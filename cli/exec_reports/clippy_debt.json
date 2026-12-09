@@ -1,20 +1,7 @@
 {
   "linux_x86_64": {
-    "dx_exec_reports": {
-      "clippy::renamed_function_params": 1,
-      "clippy::shadow_unrelated": 5,
-      "clippy::unneeded_field_pattern": 1,
-      "missing_debug_implementations": 3,
-      "unused_results": 18
-    },
     "dx_exec_reports_test": {
-      "clippy::redundant_field_names": 1,
-      "clippy::renamed_function_params": 1,
-      "clippy::shadow_unrelated": 7,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::unneeded_field_pattern": 1,
-      "missing_debug_implementations": 3,
-      "unused_results": 21
+      "clippy::redundant_field_names": 1
     }
   }
 }

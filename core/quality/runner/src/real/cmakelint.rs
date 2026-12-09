@@ -131,9 +131,7 @@ mod tests {
 
     #[test]
     fn config_allows_comments_and_the_three_keys() {
-        assert!(
-            check_config("# c\n\nfilter=-whitespace/indent\nspaces=4\n  linelength=100\n").is_ok()
-        );
+        check_config("# c\n\nfilter=-whitespace/indent\nspaces=4\n  linelength=100\n").unwrap();
         check_config("").unwrap();
     }
 

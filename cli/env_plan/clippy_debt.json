@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_env_plan_test": {
-      "clippy::unneeded_field_pattern": 4
-    }
-  }
-}

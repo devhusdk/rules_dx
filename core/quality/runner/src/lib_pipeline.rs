@@ -68,7 +68,7 @@ fn clean_inputs_converge_in_one_round_without_replacements() {
         result.original_snapshot[0].digest,
         result.terminal_snapshot[0].digest
     );
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn format_trims_trailing_whitespace_idempotently() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 6);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn format_trims_final_line_without_trailing_newline() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 7);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn diagnostic_only_tool_reports_without_edits() {
     assert_eq!(diagnostic.unfixable_reason, "no_change");
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn mixed_pipeline_marks_only_resolved_findings_fixable() {
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "src/a.rs");
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn all_capabilities_run() {
         let result =
             synthetic::run_pipeline("//core/quality:test", capability, &stages, &files).unwrap();
         assert_eq!(result.capability, expected);
-        encode_validated(&result).unwrap();
+        let _unused = encode_validated(&result).unwrap();
     }
 }
 
@@ -165,7 +165,7 @@ fn empty_file_has_no_findings() {
     assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.initial_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).unwrap();
+    let _unused = encode_validated(&result).unwrap();
 }
 
 #[test]
@@ -512,16 +512,16 @@ fn diagnostics_sort_deterministically_under_shuffled_arrival() {
 #[test]
 fn state_digest_independent_of_insertion_order() {
     let mut forward = BTreeMap::new();
-    let _unused = forward.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
-    let _unused = forward.insert("src/b.rs".to_owned(), "GOOD GOOD\n".to_owned());
-    let _unused = forward.insert("src/c.rs".to_owned(), String::new());
+    let _unused_1 = forward.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
+    let _unused_2 = forward.insert("src/b.rs".to_owned(), "GOOD GOOD\n".to_owned());
+    let _unused_3 = forward.insert("src/c.rs".to_owned(), String::new());
     let mut backward = BTreeMap::new();
-    let _unused = backward.insert("src/c.rs".to_owned(), String::new());
-    let _unused = backward.insert("src/b.rs".to_owned(), "GOOD GOOD\n".to_owned());
-    let _unused = backward.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
+    let _unused_4 = backward.insert("src/c.rs".to_owned(), String::new());
+    let _unused_5 = backward.insert("src/b.rs".to_owned(), "GOOD GOOD\n".to_owned());
+    let _unused_6 = backward.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
     assert_eq!(state_digest(&forward), state_digest(&backward));
     let mut mutated = forward.clone();
-    let _unused = mutated.insert("src/b.rs".to_owned(), "GOOD BAD\n".to_owned());
+    let _unused_7 = mutated.insert("src/b.rs".to_owned(), "GOOD BAD\n".to_owned());
     assert_ne!(state_digest(&forward), state_digest(&mutated));
 }
 
@@ -561,9 +561,9 @@ fn diagnostics_tiebreak_deterministically_across_tool_and_message() {
 fn assemble_emits_replacements_only_when_stable() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
+    let _unused_1 = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
     let mut terminal = BTreeMap::new();
-    let _unused = terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
+    let _unused_2 = terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
 
     let stable = assemble(
         "//core/quality:test",
@@ -737,13 +737,13 @@ fn assemble_replacements_follow_sorted_path_order_for_atomic_apply() {
         &["src/c.rs", "src/a.rs", "src/b.rs"],
     )];
     let mut initial = BTreeMap::new();
-    let _unused = initial.insert("src/c.rs".to_owned(), "BAD c\n".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
-    let _unused = initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
+    let _unused_1 = initial.insert("src/c.rs".to_owned(), "BAD c\n".to_owned());
+    let _unused_2 = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
+    let _unused_3 = initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
     let mut terminal = BTreeMap::new();
-    let _unused = terminal.insert("src/c.rs".to_owned(), "GOOD c\n".to_owned());
-    let _unused = terminal.insert("src/b.rs".to_owned(), "GOOD b\n".to_owned());
-    let _unused = terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
+    let _unused_4 = terminal.insert("src/c.rs".to_owned(), "GOOD c\n".to_owned());
+    let _unused_5 = terminal.insert("src/b.rs".to_owned(), "GOOD b\n".to_owned());
+    let _unused_6 = terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
 
     let result = assemble(
         "//core/quality:test",

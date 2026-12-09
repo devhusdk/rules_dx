@@ -72,7 +72,7 @@ fn has_package(workspace: &Path, file: &str, cache: &mut HashMap<String, bool>) 
         dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
     };
     for seen in walked {
-        cache.insert(seen.to_owned(), found);
+        let _unused = cache.insert(seen.to_owned(), found);
     }
     found
 }
@@ -199,11 +199,11 @@ mod tests {
         query.script_checkout_git(0, " M a.rs\n");
         let got = candidate(Path::new("/w"), &query).expect("candidate");
         assert_eq!((got.sha.as_str(), got.dirty), ("abc123", true));
-        let query = script();
-        query.script_checkout_git(0, "true\n");
-        query.script_checkout_git(0, "abc123\n");
-        query.script_checkout_git(0, "");
-        assert!(!candidate(Path::new("/w"), &query).expect("candidate").dirty);
+        let clean = script();
+        clean.script_checkout_git(0, "true\n");
+        clean.script_checkout_git(0, "abc123\n");
+        clean.script_checkout_git(0, "");
+        assert!(!candidate(Path::new("/w"), &clean).expect("candidate").dirty);
     }
 
     #[test]

@@ -186,7 +186,7 @@ pub(super) fn cargo_table_at<'a>(
     doc: &'a toml_edit::DocumentMut,
     path: &[String],
 ) -> Option<&'a toml_edit::Table> {
-    let mut item: &Item = doc.as_item();
+    let mut item = doc.as_item();
     for key in path {
         item = item.as_table()?.get(key)?;
     }
@@ -197,7 +197,7 @@ pub(super) fn cargo_table_at_mut<'a>(
     doc: &'a mut toml_edit::DocumentMut,
     path: &[String],
 ) -> Option<&'a mut toml_edit::Table> {
-    let mut item: &mut Item = doc.as_item_mut();
+    let mut item = doc.as_item_mut();
     for key in path {
         let table = item.as_table_mut()?;
         item = table.get_mut(key)?;

@@ -28,7 +28,7 @@ struct GhBackend {
 impl GhBackend {
     fn call(&self, args: &[&str]) -> Result<String, LedgerError> {
         let mut command = Command::new(&self.program);
-        command.args(args);
+        let _unused = command.args(args);
         let output = dx_process_core::capture::run_captured(&mut command, GH_TIMEOUT)
             .map_err(LedgerError::GhRun)?;
         if output.success() {
@@ -130,7 +130,7 @@ fn stage_assets(assets: &[String]) -> Result<StagedAssets, StageError> {
                 source,
             })?;
         staged.push((name.clone(), sha));
-        paths.insert(name, asset.clone());
+        let _unused = paths.insert(name, asset.clone());
     }
     Ok((staged, paths))
 }
@@ -324,8 +324,12 @@ mod tests {
         assert!(!dry_of(Some("0")));
     }
 
-    fn git_unread() -> Result<GitState, CandidateError> {
+    fn git_read_forbidden() -> ! {
         panic!("git state read before the dry-run, approval, or placeholder gate")
+    }
+
+    fn git_unread() -> Result<GitState, CandidateError> {
+        git_read_forbidden()
     }
 
     #[test]
@@ -397,18 +401,22 @@ mod tests {
         let error = live("v1.2.3", Some(SHA), "0", git_unread).expect_err("approve");
         assert!(matches!(error, ReleaseError::Tag(TagError::NotApproved)));
         assert!(error.to_string().contains("RELEASE_APPROVE=1"), "{error}");
-        let error = live("v0.0.0-dryrun", Some(SHA), "1", git_unread).expect_err("placeholder");
-        assert!(matches!(error, ReleaseError::Tag(TagError::PlaceholderTag)));
-        let error = live("v1.2.3", None, "1", git_unread).expect_err("no commit");
+        let placeholder_error =
+            live("v0.0.0-dryrun", Some(SHA), "1", git_unread).expect_err("placeholder");
         assert!(matches!(
-            error,
+            placeholder_error,
+            ReleaseError::Tag(TagError::PlaceholderTag)
+        ));
+        let commit_error = live("v1.2.3", None, "1", git_unread).expect_err("no commit");
+        assert!(matches!(
+            commit_error,
             ReleaseError::Tag(TagError::NoCommit { .. })
         ));
         assert!(
-            error
+            commit_error
                 .to_string()
                 .starts_with("release: live release of v1.2.3"),
-            "{error}"
+            "{commit_error}"
         );
     }
 
@@ -512,8 +520,8 @@ mod tests {
     fn assets_are_the_args_after_the_commit() {
         let argv: Vec<String> = ["d", "v1", SHA, "/o/a", "/o/b"].map(String::from).to_vec();
         assert_eq!(resolve_assets(&argv), ["/o/a", "/o/b"]);
-        assert_eq!(resolve_assets(&argv[..3]), [] as [String; 0]);
-        assert_eq!(resolve_assets(&argv[..1]), [] as [String; 0]);
+        assert_eq!(resolve_assets(&argv[..3]), Vec::<String>::new());
+        assert_eq!(resolve_assets(&argv[..1]), Vec::<String>::new());
     }
 
     #[cfg(unix)]
@@ -652,13 +660,13 @@ mod tests {
         let error = stage_assets(&["..".to_owned()]).unwrap_err();
         assert!(matches!(error, StageError::InvalidPath { .. }));
         assert_eq!(error.to_string(), "release: invalid asset path ..");
-        let error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
-        assert!(matches!(error, StageError::Hash { .. }));
+        let hash_error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
+        assert!(matches!(hash_error, StageError::Hash { .. }));
         assert!(
-            error
+            hash_error
                 .to_string()
                 .starts_with("release: cannot hash /nonexistent/a.bin: "),
-            "{error}"
+            "{hash_error}"
         );
     }
 }

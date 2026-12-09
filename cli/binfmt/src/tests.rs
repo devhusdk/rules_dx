@@ -32,14 +32,14 @@ fn elf_with(machine: u16, interp: Option<&str>, needed: &[&str], sections: bool)
         &u16::try_from(phnum).expect("phnum").to_le_bytes(),
     );
     let mut next = 0usize;
-    let mut header = |image: &mut Vec<u8>, kind: u32, at: u64, size: u64| {
+    let mut header = |out: &mut Vec<u8>, kind: u32, at: u64, size: u64| {
         let base = 64 + next * 56;
         next += 1;
-        put(image, base, &kind.to_le_bytes());
-        put(image, base + 8, &at.to_le_bytes());
-        put(image, base + 16, &at.to_le_bytes());
-        put(image, base + 32, &size.to_le_bytes());
-        put(image, base + 40, &size.to_le_bytes());
+        put(out, base, &kind.to_le_bytes());
+        put(out, base + 8, &at.to_le_bytes());
+        put(out, base + 16, &at.to_le_bytes());
+        put(out, base + 32, &size.to_le_bytes());
+        put(out, base + 40, &size.to_le_bytes());
     };
     if let Some(path) = interp {
         let text = format!("{path}\0");
@@ -326,11 +326,11 @@ fn fat_macho_yields_one_image_per_slice() {
 
 #[test]
 fn inspect_rejects_other_files() {
-    assert!(inspect(b"#!/bin/sh\necho hi\n").is_err());
-    assert!(inspect(&[]).is_err());
+    let _script = inspect(b"#!/bin/sh\necho hi\n").unwrap_err();
+    let _empty = inspect(&[]).unwrap_err();
     let truncated = elf(elf::EM_X86_64, None, &["libc.so.6"]);
-    assert!(inspect(&truncated[..100]).is_err());
-    assert!(inspect(b"\0asm\x02\0\0\0").is_err());
+    let _cut = inspect(&truncated[..100]).unwrap_err();
+    let _wasm = inspect(b"\0asm\x02\0\0\0").unwrap_err();
 }
 
 #[test]
@@ -445,7 +445,7 @@ fn elf_rejects_dynamic_segment_without_string_table() {
     let at = 512 + "\0libc.so.6\0".len();
     let dynamic_at = at.div_ceil(8) * 8;
     put(&mut image, dynamic_at + 16, &elf::DT_DEBUG.to_le_bytes());
-    assert!(inspect(&image).is_err());
+    let _unused = inspect(&image).unwrap_err();
 }
 
 #[test]
@@ -584,7 +584,7 @@ fn machines_names_every_archive_member() {
 
 #[test]
 fn machines_rejects_an_empty_archive() {
-    assert!(machines(&archive(&[])).is_err());
+    let _unused = machines(&archive(&[])).unwrap_err();
 }
 
 #[test]
@@ -709,10 +709,10 @@ fn machines_reads_a_big_object_header() {
 #[test]
 fn machines_rejects_a_nested_or_cut_archive() {
     let nested = archive(&[("a.a/", archive(&[]))]);
-    assert!(machines(&nested).is_err());
+    let _nested = machines(&nested).unwrap_err();
     let mut cut = archive(&[("a.obj/", coff(0xaa64))]);
     cut.truncate(cut.len() - 8);
-    assert!(machines(&cut).is_err());
+    let _cut = machines(&cut).unwrap_err();
 }
 
 #[test]
@@ -723,7 +723,7 @@ fn elf32_with_bad_program_headers_is_rejected() {
     put(&mut elf32, 40, &52u16.to_le_bytes());
     put(&mut elf32, 42, &32u16.to_le_bytes());
     put(&mut elf32, 44, &1u16.to_le_bytes());
-    assert!(inspect(&elf32).is_err());
+    let _unused = inspect(&elf32).unwrap_err();
 }
 
 #[test]

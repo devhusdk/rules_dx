@@ -49,8 +49,13 @@ fn osv_range_boundaries_project_to_native_ecosystem_scopes() {
             )]
         );
         for set in ["cargo", "npm", "go", "maven", "nuget"] {
-            let scope =
-                interval_to_scope(set, &intervals[0].0, &intervals[0].1, inclusive).expect("scope");
+            let scope = interval_to_scope(
+                set,
+                intervals[0].0.as_ref(),
+                intervals[0].1.as_ref(),
+                inclusive,
+            )
+            .expect("scope");
             assert!(version_affected(set, &scope, "1.5.0"), "{set} {scope}");
             if upper.is_some() {
                 assert_eq!(
@@ -75,7 +80,7 @@ fn osv_range_boundaries_project_to_native_ecosystem_scopes() {
             (Some("2.0.0".to_owned()), None, false)
         ]
     );
-    assert!(interval_to_scope("unknown", &None, &None, false).is_none());
+    assert!(interval_to_scope("unknown", None, None, false).is_none());
 }
 
 #[test]
@@ -92,10 +97,9 @@ fn osv_projection_skips_incomplete_packages_and_uses_severity_precedence() {
                     serde_json::json!([{"type":"CVSS_V3","score":"high"}]);
             }
             "top" => value["severity"] = serde_json::json!([{"type":"CVSS_V3","score":"medium"}]),
-            "ecosystem" => {
+            _ => {
                 value["affected"][0]["ecosystem_specific"] = serde_json::json!({"severity":"low"});
             }
-            _ => unreachable!(),
         }
         let vuln: schema::Vulnerability = serde_json::from_value(value).expect("OSV");
         let projected = project_osv_snapshot(&[vuln]);
@@ -121,10 +125,9 @@ fn osv_projection_skips_incomplete_packages_and_uses_severity_precedence() {
                     .remove("package");
             }
             "empty-name" => value["affected"][0]["package"]["name"] = serde_json::json!(" "),
-            "no-affected" => {
+            _ => {
                 let _removed = value.as_object_mut().expect("vuln").remove("affected");
             }
-            _ => unreachable!(),
         }
         let vuln: schema::Vulnerability = serde_json::from_value(value).expect("OSV");
         assert!(project_osv_snapshot(&[vuln]).is_empty(), "{variant}");
@@ -1349,7 +1352,7 @@ fn osv_shaped_scopes_are_never_incomplete() {
             .iter()
             .map(|entry| {
                 let (lower, upper, inclusive) = (&entry.0, &entry.1, &entry.2);
-                interval_to_scope(set, lower, upper, *inclusive).expect("scope")
+                interval_to_scope(set, lower.as_ref(), upper.as_ref(), *inclusive).expect("scope")
             })
             .collect();
         scopes.push(match set {

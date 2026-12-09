@@ -209,7 +209,7 @@ fn apply_widen(
         err,
         workspace,
         &target,
-        &request.selector,
+        request.selector(),
     ) {
         return exit;
     }
@@ -232,11 +232,11 @@ fn apply_widen(
     let edit = dep_edit::DepEdit {
         verb: &EDIT_VERB,
         target: &target,
-        selector: &request.selector,
+        selector: request.selector(),
         edited: format!(
             "widened {} to {} in {manifest}",
-            request.selector,
-            request.version.display()
+            request.selector(),
+            request.version().display()
         ),
         kept: format!("widen kept in {manifest}"),
     };
@@ -378,15 +378,15 @@ fn check_edit(
         }
         let message = format!(
             "update {} to {} current in {manifest}",
-            request.selector,
-            request.version.display()
+            request.selector(),
+            request.version().display()
         );
         if invocation.output == OutputMode::Json {
             if let Err(exit) = emit_built(
                 out,
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
-                    scope: Some(vec![request.selector.clone()]),
+                    scope: Some(vec![request.selector().to_owned()]),
                     path: Some(manifest),
                     ..NoticeEvent::info(CODE_UPDATE_WIDENED, message.clone())
                 }),
@@ -412,11 +412,11 @@ fn check_edit(
     }
     let message = format!(
         "update drift: {} needs widening to {} in {} (run `dx update {} {} --apply`)",
-        request.selector,
-        request.version.display(),
+        request.selector(),
+        request.version().display(),
         drifted.join(", "),
-        request.selector,
-        request.version.display()
+        request.selector(),
+        request.version().display()
     );
     operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message)
 }
@@ -451,14 +451,14 @@ fn widen_targets(request: &UpdateRequest, workspace: &Path) -> Result<Vec<String
     if let Some(manifests) = request.configured_manifests() {
         return Ok(manifests.to_vec());
     }
-    if request.set != UpdateSet::GithubActions {
+    if request.set() != UpdateSet::GithubActions {
         return Ok(vec![request.target_manifest().to_owned()]);
     }
     gha::list_workflows(workspace).map_err(|error| {
         DxError::from_io(
             format!(
                 "failed to widen {}: cannot list {}",
-                request.selector,
+                request.selector(),
                 gha::WORKFLOW_DIR
             ),
             &error,
@@ -480,13 +480,13 @@ fn plan_widens(
                 if error.kind() == std::io::ErrorKind::InvalidInput {
                     DxError::failure(format!(
                         "failed to widen {}: {manifest_owned} leaves the workspace",
-                        request.selector
+                        request.selector()
                     ))
                 } else {
                     DxError::from_io(
                         format!(
                             "failed to widen {}: cannot read {manifest_owned}",
-                            request.selector
+                            request.selector()
                         ),
                         &error,
                     )
@@ -496,7 +496,7 @@ fn plan_widens(
             tracing::info!(%error, "manifest is not valid UTF-8");
             DxError::failure(format!(
                 "failed to widen {}: {manifest_owned} is not valid UTF-8",
-                request.selector
+                request.selector()
             ))
         })?;
         match request.plan_edit_outcome(&manifest_owned, &text) {
@@ -506,17 +506,17 @@ fn plan_widens(
             Ok(EditPlanOutcome::Unchanged) => {
                 planned.push((manifest_owned, text, false));
             }
-            Err(EditError::NotFound { .. }) if request.set.spans_manifests() => {}
+            Err(EditError::NotFound { .. }) if request.set().spans_manifests() => {}
             Err(error @ EditError::NotFound { .. }) => {
                 return Err(WidenFailure::Missing(format!(
                     "failed to widen {}: {error}",
-                    request.selector
+                    request.selector()
                 )));
             }
             Err(error) => {
                 return Err(DxError::failure(format!(
                     "failed to widen {}: {error}",
-                    request.selector
+                    request.selector()
                 ))
                 .into());
             }
@@ -524,17 +524,17 @@ fn plan_widens(
     }
     if planned.is_empty() {
         let manifest = match request.configured_name() {
-            Some(name) if request.set == UpdateSet::Cargo => {
+            Some(name) if request.set() == UpdateSet::Cargo => {
                 format!("any manifest of set {name}")
             }
             _ => request.target_manifest().to_owned(),
         };
         return Err(WidenFailure::Missing(format!(
             "failed to widen {}: {}",
-            request.selector,
+            request.selector(),
             EditError::NotFound {
                 manifest,
-                package: request.package.clone(),
+                package: request.package().to_owned(),
             }
         )));
     }
@@ -546,10 +546,10 @@ fn resolve_pins_request(
     workspace: &Path,
     offline: bool,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::Release(ref version) = request.version else {
+    let WidenVersion::Release(version) = request.version() else {
         return Ok(request.clone());
     };
-    if request.set != UpdateSet::Pins {
+    if request.set() != UpdateSet::Pins {
         return Ok(request.clone());
     }
     let failed = |kind: ErrorKind, reason: String| {
@@ -557,7 +557,7 @@ fn resolve_pins_request(
             CODE_UPDATE_WIDEN_FAILED,
             DxError::new(
                 kind,
-                format!("failed to widen {}: {reason}", request.selector),
+                format!("failed to widen {}: {reason}", request.selector()),
             ),
         )
     };
@@ -566,7 +566,7 @@ fn resolve_pins_request(
             CODE_OFFLINE_REQUIRED,
             DxError::failure(format!(
                 "failed to widen {}: hashing the downloads needs the network; drop --offline",
-                request.selector
+                request.selector()
             )),
         ));
     }
@@ -575,7 +575,7 @@ fn resolve_pins_request(
         .and_then(fs::read_to_string)
         .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
     let fetch = super::update_outdated::registry_fetch();
-    let archive = pins::split(&request.package).1;
+    let archive = pins::split(request.package()).1;
     let rewritten = pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
     Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
@@ -587,10 +587,10 @@ fn resolve_gha_tag_request(
     offline: bool,
     fetch: &dyn Fetch,
 ) -> Result<UpdateRequest, (&'static str, DxError)> {
-    let WidenVersion::GitTag(ref tag) = request.version else {
+    let WidenVersion::GitTag(tag) = request.version() else {
         return Ok(request.clone());
     };
-    if request.set != UpdateSet::GithubActions {
+    if request.set() != UpdateSet::GithubActions {
         return Ok(request.clone());
     }
     let failed = |kind: ErrorKind, reason: String| {
@@ -598,7 +598,7 @@ fn resolve_gha_tag_request(
             CODE_UPDATE_WIDEN_FAILED,
             DxError::new(
                 kind,
-                format!("failed to widen {}: {reason}", request.selector),
+                format!("failed to widen {}: {reason}", request.selector()),
             ),
         )
     };
@@ -616,11 +616,11 @@ fn resolve_gha_tag_request(
             CODE_OFFLINE_REQUIRED,
             DxError::failure(format!(
                 "failed to widen {}: resolving tag {tag} needs the network; drop --offline or pass a commit SHA",
-                request.selector
+                request.selector()
             )),
         ));
     } else {
-        github::commit_sha(&request.package, tag, github::DEFAULT_BASE, fetch)
+        github::commit_sha(request.package(), tag, github::DEFAULT_BASE, fetch)
             .map_err(|reason| failed(reason.kind(), format!("{reason} (nothing widened)")))?
     };
     request
@@ -645,15 +645,15 @@ fn emit_update_no_change(
         .join(", ");
     let message = format!(
         "{} already at {} in {manifest} (no-change; nothing widened)",
-        request.selector,
-        request.version.display()
+        request.selector(),
+        request.version().display()
     );
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(
             out,
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
-                scope: Some(vec![request.selector.clone()]),
+                scope: Some(vec![request.selector().to_owned()]),
                 path: Some(manifest),
                 ..NoticeEvent::info(CODE_UPDATE_NO_CHANGE, message.clone())
             }),

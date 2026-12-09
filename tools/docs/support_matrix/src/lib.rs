@@ -143,8 +143,8 @@ impl fmt::Display for SupportMatrixError {
                 workflows::HOSTS_TABLE
             ),
             Self::UnknownRow {
-                ref labels_path,
-                ref tag,
+                labels_path,
+                tag,
                 ref row,
             } => write!(
                 f,
@@ -511,9 +511,9 @@ fn read_labels(
     path: &str,
 ) -> Result<BTreeMap<String, Vec<String>>, SupportMatrixError> {
     let text = source.read(path)?;
-    serde_json::from_str(&text).map_err(|source| SupportMatrixError::Json {
+    serde_json::from_str(&text).map_err(|err| SupportMatrixError::Json {
         path: path.to_owned(),
-        source,
+        source: err,
     })
 }
 

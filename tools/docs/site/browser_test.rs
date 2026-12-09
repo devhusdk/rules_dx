@@ -1,6 +1,7 @@
 //! The crate.
 extern crate alloc;
 
+#[cfg(test)]
 mod preview_server;
 
 #[cfg(test)]

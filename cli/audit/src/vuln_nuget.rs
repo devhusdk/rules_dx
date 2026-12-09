@@ -1,5 +1,4 @@
 use super::VersionScope;
-use core::cmp;
 use core::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -14,7 +13,7 @@ struct NugetVersion {
     prerelease: Option<Vec<NugetPrereleaseLabel>>,
 }
 
-fn compare_nuget_numeric(left: &str, right: &str) -> cmp::Ordering {
+fn compare_nuget_numeric(left: &str, right: &str) -> Ordering {
     if left.len() != right.len() {
         return left.len().cmp(&right.len());
     }
@@ -118,14 +117,14 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
 }
 
 #[must_use]
-pub(crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
+pub(crate) fn nuget_compare(left: &str, right: &str) -> Ordering {
     let left_parsed = parse_nuget_version(left);
     let right_parsed = parse_nuget_version(right);
     match (left_parsed, right_parsed) {
         (Some(left_version), Some(right_version)) => {
             for (left_part, right_part) in left_version.parts.iter().zip(&right_version.parts) {
                 match compare_nuget_numeric(left_part, right_part) {
-                    Ordering::Equal => continue,
+                    Ordering::Equal => {}
                     other @ (Ordering::Less | Ordering::Greater) => {
                         return other;
                     }
@@ -142,7 +141,7 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
                                 NugetPrereleaseLabel::Numeric(left_num),
                                 NugetPrereleaseLabel::Numeric(right_num),
                             ) => match compare_nuget_numeric(left_num, right_num) {
-                                Ordering::Equal => continue,
+                                Ordering::Equal => {}
                                 other @ (Ordering::Less | Ordering::Greater) => return other,
                             },
                             (
@@ -161,7 +160,7 @@ pub(crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
                                 NugetPrereleaseLabel::Alpha(left_text),
                                 NugetPrereleaseLabel::Alpha(right_text),
                             ) => match left_text.cmp(right_text) {
-                                Ordering::Equal => continue,
+                                Ordering::Equal => {}
                                 other @ (Ordering::Less | Ordering::Greater) => return other,
                             },
                         }

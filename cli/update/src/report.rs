@@ -28,7 +28,7 @@ mod tests {
                 .iter()
                 .map(|pair| ReportedOutcome {
                     set: pair.0.to_owned(),
-                    status: pair.1.clone(),
+                    status: pair.1,
                 })
                 .collect(),
             overall_failure,

@@ -234,7 +234,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                         let absolute = &pair.1;
                         *absolute
                     })
-                    .ok_or_else(|| super::RunnerError::UnplaceableFinding {
+                    .ok_or_else(|| RunnerError::UnplaceableFinding {
                         tool_id: tool_id.to_owned(),
                         detail: format!("finding names unstaged file: {}", found.file),
                     })?;
@@ -757,7 +757,7 @@ pub(super) fn vale_check_invocation(
     tool: &RealTool,
     refs: &[&Path],
     config: Option<&Path>,
-) -> Result<commands::Invocation, RunnerError> {
+) -> Result<Invocation, RunnerError> {
     let ini = config.ok_or_else(|| missing_base("vale"))?;
     let cwd_rel = RealBackend::cwd_rel("vale", tool.config_rel.as_deref());
     Ok(commands::vale_check(&tool.binary, ini, refs, &cwd_rel))
@@ -769,7 +769,7 @@ pub(super) fn taplo_check_invocation(
     refs: &[&Path],
     config: Option<&Path>,
     scratch_root: &Path,
-) -> commands::Invocation {
+) -> Invocation {
     if capability == "format" {
         commands::taplo_format(binary, refs, config, true)
     } else {
@@ -782,7 +782,7 @@ fn biome_check_invocation(
     capability: &str,
     refs: &[&Path],
     config_dir: &Path,
-) -> commands::Invocation {
+) -> Invocation {
     let mut invocation = if capability == "format" {
         commands::biome_format_check(&tool.binary, refs, config_dir)
     } else {

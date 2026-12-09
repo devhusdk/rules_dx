@@ -43,13 +43,13 @@ pub enum FlagError {
 
 impl Display for FlagError {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Unknown { ref flag } => write!(formatter, "unknown argument '{flag}'"),
-            Self::MissingValue { ref flag } => write!(formatter, "{flag} needs a value"),
-            Self::Empty { ref flag } => write!(formatter, "{flag} must not be empty"),
-            Self::Required { ref flag } => write!(formatter, "{flag} is required"),
-            Self::Repeated { ref flag } => write!(formatter, "{flag} given more than once"),
+            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
+            Self::MissingValue { ref flag } => write!(f, "{flag} needs a value"),
+            Self::Empty { ref flag } => write!(f, "{flag} must not be empty"),
+            Self::Required { ref flag } => write!(f, "{flag} is required"),
+            Self::Repeated { ref flag } => write!(f, "{flag} given more than once"),
         }
     }
 }
@@ -147,8 +147,8 @@ pub struct SourcesError {
 
 impl Display for SourcesError {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "bad srcs manifest line '{}'", self.line)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "bad srcs manifest line '{}'", self.line)
     }
 }
 
@@ -188,10 +188,10 @@ pub enum WriteShardError {
 
 impl Display for WriteShardError {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Encode(ref error) => write!(formatter, "cannot encode IR: {error:?}"),
-            Self::Write(ref error) => error.fmt(formatter),
+            Self::Encode(ref error) => write!(f, "cannot encode IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }

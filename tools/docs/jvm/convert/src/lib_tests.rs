@@ -174,7 +174,7 @@ fn bad_inputs_are_rejected() {
         sym("a.X", "interface", Value::Null, "")
     ]));
     reject(twice, "duplicate id");
-    convert("{", "java", "demo", MANIFEST, &[]).expect_err("malformed");
+    let _unused = convert("{", "java", "demo", MANIFEST, &[]).expect_err("malformed");
 }
 
 #[test]

@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "cosign_real_test": {
-      "clippy::shadow_unrelated": 1,
-      "unused_results": 1
-    }
-  }
-}

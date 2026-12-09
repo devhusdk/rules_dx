@@ -2,6 +2,7 @@
 
 use dx_testing::{path_text, scratch_dir};
 use std::env;
+use std::fmt::Debug;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -78,8 +79,20 @@ fn read(path: &Path) -> Result<String, String> {
     Ok(text.trim_end_matches('\n').to_owned())
 }
 
+fn ensure_eq<A, E>(actual: &A, expected: &E, what: &str) -> Result<(), String>
+where
+    A: PartialEq<E> + Debug,
+    E: Debug,
+{
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!("{what}: left {actual:?}, right {expected:?}"))
+    }
+}
+
 fn aliases(env: &Env) -> Result<(), String> {
-    let _: i32 = env.run(
+    let _unused = env.run(
         "c",
         &[
             "--alias",
@@ -94,11 +107,11 @@ fn aliases(env: &Env) -> Result<(), String> {
             "1",
         ]],
     );
-    assert_eq!(
-        env.read("c.log")?,
-        "File \"p/m.ml\", line 2, X and aXb",
-        "aliases are fixed strings"
-    );
+    ensure_eq(
+        &env.read("c.log")?,
+        &"File \"p/m.ml\", line 2, X and aXb",
+        "aliases are fixed strings",
+    )?;
     Ok(())
 }
 
@@ -107,74 +120,74 @@ fn appends(env: &Env) -> Result<(), String> {
         .map_err(|error| format!("write flags: {error}"))?;
     let flags = env.path("flags");
     let flags_out = env.path("flags.out");
-    assert_eq!(
-        env.run(
+    ensure_eq(
+        &env.run(
             "d",
             &[
-                "--append", "4", &flags_out, "--line", "-c", "--line", "-d e"
+                "--append", "4", &flags_out, "--line", "-c", "--line", "-d e",
             ],
-            &[&["x", "0", &flags]]
+            &[&["x", "0", &flags]],
         ),
-        0i32,
-        "append exits 0"
-    );
-    assert_eq!(env.read("flags")?, "-a\n-b", "the original is unchanged");
-    assert_eq!(
-        env.read("flags.out")?,
-        "-a\n-b\n-c\n-d e",
-        "append adds one line per flag"
-    );
-    assert_eq!(
-        env.read("d.log")?,
-        "x\n-a\n-b\n-c\n-d e",
-        "the step reads the copy"
-    );
+        &0i32,
+        "append exits 0",
+    )?;
+    ensure_eq(&env.read("flags")?, &"-a\n-b", "the original is unchanged")?;
+    ensure_eq(
+        &env.read("flags.out")?,
+        &"-a\n-b\n-c\n-d e",
+        "append adds one line per flag",
+    )?;
+    ensure_eq(
+        &env.read("d.log")?,
+        &"x\n-a\n-b\n-c\n-d e",
+        "the step reads the copy",
+    )?;
 
     let none_out = env.path("none.out");
     let missing = env.path("missing");
-    let _: i32 = env.run(
+    let _unused = env.run(
         "e",
         &["--append", "4", &none_out, "--line", "-c"],
         &[&["x", "0", &missing]],
     );
-    assert_eq!(
-        env.read("e.exit")?,
-        "2",
-        "missing append source is an error"
-    );
-    assert_eq!(
-        env.read("e.log")?,
-        "compile_check: no file at argv[4] to append to",
-        "the error names the missing source"
-    );
+    ensure_eq(
+        &env.read("e.exit")?,
+        &"2",
+        "missing append source is an error",
+    )?;
+    ensure_eq(
+        &env.read("e.log")?,
+        &"compile_check: no file at argv[4] to append to",
+        "the error names the missing source",
+    )?;
     Ok(())
 }
 
 fn basics(env: &Env) -> Result<(), String> {
-    assert_eq!(
-        env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
-        0i32,
-        "the replay exits 0"
-    );
-    assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
-    assert_eq!(env.read("a.log")?, "one\ntwo", "both steps log");
+    ensure_eq(
+        &env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
+        &0i32,
+        "the replay exits 0",
+    )?;
+    ensure_eq(&env.read("a.exit")?, &"3", "status is the last exit code")?;
+    ensure_eq(&env.read("a.log")?, &"one\ntwo", "both steps log")?;
 
-    let _: i32 = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
-    assert_eq!(env.read("b.exit")?, "1", "first failure is the status");
-    assert_eq!(env.read("b.log")?, "one", "later steps do not run");
+    let _unused = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
+    ensure_eq(&env.read("b.exit")?, &"1", "first failure is the status")?;
+    ensure_eq(&env.read("b.log")?, &"one", "later steps do not run")?;
     Ok(())
 }
 
 fn failures(env: &Env) -> Result<(), String> {
-    assert_eq!(
-        env.run("f", &["--bogus"], &[&["x", "0"]]),
-        2i32,
-        "unknown option must fail"
-    );
+    ensure_eq(
+        &env.run("f", &["--bogus"], &[&["x", "0"]]),
+        &2i32,
+        "unknown option must fail",
+    )?;
 
     let unwritable = env.path("no/such/dir/g.log");
-    assert_eq!(
-        dx_compile_check::run_process(&[
+    ensure_eq(
+        &dx_compile_check::run_process(&[
             unwritable,
             env.path("g.exit"),
             "--".to_owned(),
@@ -183,9 +196,9 @@ fn failures(env: &Env) -> Result<(), String> {
             "x".to_owned(),
             "0".to_owned(),
         ]),
-        1i32,
-        "an unwritable log fails the replay"
-    );
+        &1i32,
+        "an unwritable log fails the replay",
+    )?;
     Ok(())
 }
 

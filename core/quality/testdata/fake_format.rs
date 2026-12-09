@@ -151,7 +151,7 @@ fn json_escape(raw: &str) -> String {
 fn marker_position(bytes: &[u8]) -> Option<(u64, u64)> {
     let at = bytes.windows(MARKER.len()).position(|win| win == MARKER)?;
     let (before, _) = bytes.split_at_checked(at)?;
-    let line = 1 + before.iter().filter(|byte| **byte == b'\n').count() as u64;
+    let line = before.split(|byte| *byte == b'\n').count() as u64;
     let column = match before.iter().rposition(|byte| *byte == b'\n') {
         Some(newline) => before.get(newline + 1..).map_or(0, |tail| {
             String::from_utf8_lossy(tail).chars().count() as u64
@@ -244,9 +244,8 @@ fn render_header(file: &str, header: Header) -> String {
 }
 
 fn rewrite_fixed(path: &str) {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(_) => return,
+    let Ok(bytes) = fs::read(path) else {
+        return;
     };
     if let Err(error) = dx_atomic_fs::write_scratch(Path::new(path), &fixed_bytes(&bytes)) {
         eprintln!("fake_format: cannot replace {path}: {error}");
@@ -257,9 +256,8 @@ fn rewrite_fixed(path: &str) {
 #[inline]
 #[must_use]
 pub fn run(argv: &[String]) -> i32 {
-    let cwd = match env::current_dir() {
-        Ok(cwd) => cwd,
-        Err(_) => return 2,
+    let Ok(cwd) = env::current_dir() else {
+        return 2;
     };
     let (flags, files) = parse(argv);
     let Some(first) = files.first() else {

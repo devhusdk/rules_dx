@@ -49,19 +49,27 @@ mod tests {
             "inventory: runtime sdk is build_only and cannot ship"
         );
         let no_notice = runtime(dir.path(), "vc", "app_local", false);
-        let error = build(&[no_notice]).expect_err("no notice");
-        assert!(matches!(error, RuntimesError::NoNotice { .. }), "{error:?}");
+        let notice_error = build(&[no_notice]).expect_err("no notice");
+        assert!(
+            matches!(notice_error, RuntimesError::NoNotice { .. }),
+            "{notice_error:?}"
+        );
         assert_eq!(
-            error.to_string(),
+            notice_error.to_string(),
             "inventory: app_local runtime vc has no notice"
         );
         let mut missing_notice = runtime(dir.path(), "crt", "app_local", true);
         missing_notice.notice = Some(dir.path().join("absent.NOTICE"));
-        let error = build(&[missing_notice]).expect_err("missing notice");
-        assert!(matches!(error, RuntimesError::Notice(_)), "{error:?}");
+        let missing_error = build(&[missing_notice]).expect_err("missing notice");
         assert!(
-            error.to_string().starts_with("inventory: cannot read "),
-            "{error}"
+            matches!(missing_error, RuntimesError::Notice(_)),
+            "{missing_error:?}"
+        );
+        assert!(
+            missing_error
+                .to_string()
+                .starts_with("inventory: cannot read "),
+            "{missing_error}"
         );
     }
 
@@ -72,17 +80,23 @@ mod tests {
         assert!(matches!(error, RuntimesError::Json(_)), "{error:?}");
         assert!(error.to_string().starts_with("runtimes: "), "{error}");
         assert!(error.source().is_some());
-        let error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
+        let schema_error = parse_records(r#"{"schema":"runtime-inventory/v0","runtimes":[]}"#)
             .expect_err("schema");
-        assert!(matches!(error, RuntimesError::Schema { .. }), "{error:?}");
+        assert!(
+            matches!(schema_error, RuntimesError::Schema { .. }),
+            "{schema_error:?}"
+        );
         assert_eq!(
-            error.to_string(),
+            schema_error.to_string(),
             "runtimes: schema \"runtime-inventory/v0\", want \"runtime-inventory/v1\""
         );
         let dir = tempfile::tempdir().expect("dir");
-        let error = read_records(&dir.path().join("absent.json")).expect_err("missing");
-        assert!(matches!(error, RuntimesError::Io(_)), "{error:?}");
-        assert!(error.to_string().starts_with("cannot read "), "{error}");
+        let io_error = read_records(&dir.path().join("absent.json")).expect_err("missing");
+        assert!(matches!(io_error, RuntimesError::Io(_)), "{io_error:?}");
+        assert!(
+            io_error.to_string().starts_with("cannot read "),
+            "{io_error}"
+        );
     }
 
     #[test]

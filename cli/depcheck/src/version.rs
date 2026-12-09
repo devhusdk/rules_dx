@@ -81,11 +81,11 @@ pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
     } else if let Some(rest) = text.strip_prefix('~') {
         let rest = rest.trim().to_owned();
         return version_of(&locked_norm)
-            .and_then(|locked| satisfies_tilde(&rest, &locked))
+            .and_then(|parsed| satisfies_tilde(&rest, &parsed))
             .unwrap_or(rest == locked_norm);
     } else if text.starts_with(['<', '>', '!']) {
         return version_of(&locked_norm)
-            .and_then(|locked| satisfies_range(&text, &locked))
+            .and_then(|parsed| satisfies_range(&text, &parsed))
             .unwrap_or(text == locked_norm);
     }
     if text == "*" || text.is_empty() {

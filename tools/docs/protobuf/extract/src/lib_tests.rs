@@ -194,7 +194,7 @@ fn every_kind_maps_with_its_comment_and_line() {
     assert_eq!(source.file, "api/shop/v1/shop.proto");
     assert_eq!(source.line, 6);
     assert!(!source.generated);
-    assert_eq!(members(order), [] as [&str; 0]);
+    assert_eq!(members(order), Vec::<&str>::new());
 
     let id = symbol(&shard, "shop.v1.Order.id");
     assert_eq!(id.kind, i32::from(SymbolKind::Field));

@@ -176,6 +176,13 @@ pub struct LatchedOut<'a> {
     failed: Option<(io::ErrorKind, String)>,
     inner: &'a mut dyn Write,
 }
+impl fmt::Debug for LatchedOut<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LatchedOut")
+            .field("failed", &self.failed)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> LatchedOut<'a> {
     /// Implements exit code.
     #[inline]
@@ -396,6 +403,21 @@ pub struct Env<'a> {
     /// The workspace.
     pub workspace: &'a Path,
 }
+impl fmt::Debug for Env<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Env")
+            .field("actions", &self.actions)
+            .field("audit_today", &self.audit_today)
+            .field("ci", &self.ci)
+            .field("edit_commit_json", &self.edit_commit_json)
+            .field("nonce", &self.nonce)
+            .field("pid", &self.pid)
+            .field("proc_root", &self.proc_root)
+            .field("temp_dir", &self.temp_dir)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Debug, Default)]
 /// The action tally.
 pub struct ActionTally {
@@ -454,6 +476,7 @@ impl ActionTally {
         self.total.borrow().clone()
     }
 }
+#[derive(Debug, Clone, Copy)]
 /// The fs artifacts.
 pub struct FsArtifacts;
 
@@ -464,7 +487,7 @@ impl ArtifactReader for FsArtifacts {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 /// The file change.
 pub struct FileChange {
     /// The edits.
@@ -475,6 +498,7 @@ pub struct FileChange {
     pub path: String,
 }
 
+#[derive(Debug)]
 /// The source read.
 pub enum SourceRead {
     /// The bytes case.
@@ -1035,11 +1059,11 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
         line.push_str(": ");
         line.push_str(&item.message);
         if let Some(path) = item.path.as_ref() {
-            let span = item
+            let related_span = item
                 .range
-                .and(record.related_spans.get(index).copied().flatten());
+                .and_then(|_| record.related_spans.get(index).copied().flatten());
             line.push_str(" (");
-            line.push_str(&place(Some(path), span));
+            line.push_str(&place(Some(path), related_span));
             line.push(')');
         }
         if let Some(replacement) = item.replacement.as_ref() {
@@ -1349,8 +1373,8 @@ pub fn run_bazel_watched(
         runner.run_watched(argv, workspace, &[], &|| {
             let mut streams = streams.borrow_mut();
             let parts = &mut *streams;
-            let (out, err, watch) = (&mut parts.0, &mut parts.1, &mut parts.2);
-            watch(&mut **out, &mut **err);
+            let (run_out, run_err, run_watch) = (&mut parts.0, &mut parts.1, &mut parts.2);
+            run_watch(&mut **run_out, &mut **run_err);
         })
     };
     bazel_exit(invocation.output, out, err, runner, workspace, argv, status)

@@ -229,19 +229,19 @@ mod tests {
         .expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/shared/util.rs");
-        let found = parse_rustfmt(
+        let located = parse_rustfmt(
             b"",
             b"error: x\n --> /s/src/./../shared/util.rs:2:3\n",
             Some(1i32),
             &files,
         )
         .expect("parsed");
-        assert_eq!(found[0].file, "/s/shared/util.rs");
-        assert_eq!(found[0].finding.severity, ToolSeverity::Error);
+        assert_eq!(located[0].file, "/s/shared/util.rs");
+        assert_eq!(located[0].finding.severity, ToolSeverity::Error);
         let err = parse_rustfmt(b"Diff in /s/src/../other.rs:1:\n", b"", Some(1i32), &files)
             .expect_err("unknown");
         assert!(
-            matches!(err, ParseError::UnknownFile { ref path, tool: _ } if path == "/s/src/../other.rs")
+            matches!(err, ParseError::UnknownFile { ref path, .. } if path == "/s/src/../other.rs")
         );
         assert!(
             parse_rustfmt(

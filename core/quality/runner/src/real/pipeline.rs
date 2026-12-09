@@ -82,7 +82,7 @@ impl RealBackend {
                 })?;
             let text = texts
                 .get(workspace.as_str())
-                .ok_or(RunnerError::MissingFile {
+                .ok_or_else(|| RunnerError::MissingFile {
                     path: workspace.clone(),
                 })?;
             diagnostics.push(

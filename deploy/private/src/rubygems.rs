@@ -177,7 +177,7 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
         |name, _, body| {
             if data.is_none() && name == "data.tar.gz" {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
+                let _unused1 = body.read_to_end(&mut bytes)?;
                 data = Some(bytes);
             }
             Ok(())
@@ -192,7 +192,7 @@ fn gem_file_list(gem: &Path) -> Result<BTreeSet<String>, RubygemsError> {
             archive::LISTING_LIMITS,
             |name, kind, _| {
                 if kind == dx_archive::EntryKind::File {
-                    paths.insert(name.to_owned());
+                    let _unused2 = paths.insert(name.to_owned());
                 }
                 Ok(())
             },

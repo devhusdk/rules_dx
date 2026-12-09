@@ -58,7 +58,7 @@ const POWERSHELL_SUFFIXES: [&str; 1] = [".ps1"];
 
 type Captured = Arc<Mutex<Vec<u8>>>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum ForkSide {
     Exclusive,
     Forking,
@@ -66,6 +66,7 @@ enum ForkSide {
 }
 
 /// Fork guard.
+#[derive(Debug)]
 #[must_use = "the guard protects the test only while it is held"]
 pub struct ForkGuard(ForkSide);
 
@@ -335,7 +336,7 @@ pub fn copy_executable(from: &Path, to: &Path) {
         assert!(status.success(), "cp {}: {status}", from.display());
     }
     #[cfg(not(unix))]
-    fs::copy(from, to).expect("copy executable");
+    let _unused = fs::copy(from, to).expect("copy executable");
 }
 
 /// Copy test logs.
@@ -397,7 +398,7 @@ pub fn copy_tree(from: &Path, to: &Path) {
         } else if kind.is_dir() {
             copy_tree(&source, &target);
         } else {
-            fs::copy(&source, &target)
+            let _unused = fs::copy(&source, &target)
                 .unwrap_or_else(|error| panic!("copy {}: {error}", source.display()));
         }
     }
@@ -597,7 +598,7 @@ pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
         #[cfg(unix)]
         unix_symlink(tool, &target).expect("link fake generate tool");
         #[cfg(not(unix))]
-        fs::copy(tool, &target).expect("copy fake generate tool");
+        let _unused = fs::copy(tool, &target).expect("copy fake generate tool");
     }
     dir.display().to_string()
 }
@@ -869,8 +870,8 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     let out = Captured::default();
     let err = Captured::default();
     let readers = [
-        tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
-        tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
+        tree.take_stdout().map(|pipe| drain(pipe, Arc::clone(&out))),
+        tree.take_stderr().map(|pipe| drain(pipe, Arc::clone(&err))),
     ];
     let (waited, grace) = if let Some(status) = tree.wait_within(limit) {
         (Some(status), Duration::from_secs(30))
@@ -1001,7 +1002,7 @@ pub fn snapshot_diff(
                 fs::create_dir_all(parent)
                     .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
             }
-            fs::copy(actual, &dest)
+            let _unused = fs::copy(actual, &dest)
                 .map_err(|err| format!("cannot refresh {}: {err}", dest.display()))?;
             return Ok(());
         }
@@ -1060,7 +1061,7 @@ fn stage_update(actual: &Path, label: &str) -> Option<PathBuf> {
         .unwrap_or_else(|| PathBuf::from("/tmp"));
     fs::create_dir_all(&out_dir).ok()?;
     let staged = out_dir.join(format!("{label}.expected.update"));
-    fs::copy(actual, &staged).ok()?;
+    let _unused = fs::copy(actual, &staged).ok()?;
     Some(staged)
 }
 
@@ -1476,7 +1477,7 @@ mod tests {
                 read(&resolve_runfiles("../dep+1.0.0+/pkg/data.txt")),
                 "dep\n"
             );
-            rlocation("other/pkg/data.txt").unwrap_err();
+            let _unused = rlocation("other/pkg/data.txt").unwrap_err();
             return;
         }
         let dir = scratch("dx-testing-mapping-");
@@ -1752,7 +1753,7 @@ mod tests {
         write_json(&path, &value).expect("write");
         let back = read_json(&path).expect("read");
         assert_eq!(back["tools"][0]["bin_name"], "dx");
-        read_json(&first.join("missing.json")).unwrap_err();
+        let _unused = read_json(&first.join("missing.json")).unwrap_err();
         let echo = run(
             &process_probe(),
             &["--stdout-text=hello"],

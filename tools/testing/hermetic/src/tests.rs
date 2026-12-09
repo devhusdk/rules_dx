@@ -729,8 +729,8 @@ fn the_consumer_materializes_from_dx_init() {
         }
     }
     assert!(checked > 0, "no source patch was checked: {include}");
-    for (module, file) in APPLE_SUPPORT_SKIP {
-        assert!(!patches.join(format!("{module}.{file}")).exists(), "{file}");
+    for (name, file) in APPLE_SUPPORT_SKIP {
+        assert!(!patches.join(format!("{name}.{file}")).exists(), "{file}");
     }
     for needle in [
         "module(name = \"hermetic_consumer\")",
@@ -903,10 +903,10 @@ fn windows_denies_drop_grants_their_parents_and_repeats() {
 fn windows_denies_are_empty_when_the_grants_cover_everything() {
     let fake = fake_host();
     let (mut isolation, _) = planned_with_home(&fake);
-    assert_ne!(isolation.windows_denies(), [] as [PathBuf; 0]);
+    assert_ne!(isolation.windows_denies(), Vec::<PathBuf>::new());
     isolation.grants = vec![fake.dir.path().to_path_buf()];
     isolation.grants.extend(isolation.tools.clone());
-    assert_eq!(isolation.windows_denies(), [] as [PathBuf; 0]);
+    assert_eq!(isolation.windows_denies(), Vec::<PathBuf>::new());
 }
 
 #[cfg(target_os = "linux")]
@@ -928,7 +928,7 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
     let keep = fake.host.sdk_candidates.clone();
     let isolation =
         Isolation::plan_with(&fake.host, &fake.dir.path().join("shim"), &keep, None).unwrap();
-    assert_eq!(isolation.sdk_dirs, [] as [PathBuf; 0]);
+    assert_eq!(isolation.sdk_dirs, Vec::<PathBuf>::new());
     assert!(isolation.home_dirs.is_empty() && isolation.home_files.is_empty());
 }
 
@@ -1039,7 +1039,7 @@ fn each_output_root_has_its_own_dx_disk_cache() {
         cache("/q/warm", "coverage"),
         ["--disk_cache=/q/warm_cache/dx/disk-cache"]
     );
-    assert_eq!(cache("/q/cold", "cquery"), [] as [String; 0]);
+    assert_eq!(cache("/q/cold", "cquery"), Vec::<String>::new());
 }
 
 #[test]
@@ -1050,9 +1050,9 @@ fn probes_carry_the_dx_settings_only_on_build_like_verbs_of_a_rust_consumer() {
         ..fixture_session()
     };
     let settings = dx_process::head_settings("r");
-    let carried_by = |session: &Session| {
+    let carried_by = |candidate: &Session| {
         ["cquery", "build", "query", "fetch"].map(|command| {
-            let argv = session.bazel_tail(&Probe {
+            let argv = candidate.bazel_tail(&Probe {
                 command,
                 ..fixture_probe()
             });
@@ -1150,7 +1150,7 @@ fn dx_startup_options_carry_the_windows_roots() {
     }
     assert_eq!(
         dx_startup_options(Path::new("/q/cold"), false),
-        [] as [String; 0]
+        Vec::<String>::new()
     );
 }
 
@@ -1897,8 +1897,9 @@ fn windows_command_runs_the_launcher_with_grants_and_network_flag() {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     };
-    let pairs = |args: &[String], flag: &str| -> Vec<String> {
-        args.windows(2)
+    let pairs = |values: &[String], flag: &str| -> Vec<String> {
+        values
+            .windows(2)
             .filter(|pair| pair[0] == flag)
             .map(|pair| pair[1].clone())
             .collect()
@@ -2059,7 +2060,7 @@ fn windows_tool_dirs_lists_python_node_jdk_and_llvm() {
         canon(local.join("Programs").join("Python").join("Python311")),
     ];
     assert_eq!(dirs, want);
-    assert_eq!(windows_tool_dirs(None, None), [] as [PathBuf; 0]);
+    assert_eq!(windows_tool_dirs(None, None), Vec::<PathBuf>::new());
 }
 
 #[test]
@@ -2136,7 +2137,7 @@ fn windows_msvc_denies_lists_the_existing_visual_studio_and_sdk_trees() {
         windows_msvc_denies(Some(&pf), Some(&pf)),
         [pf.join("Microsoft Visual Studio")]
     );
-    assert_eq!(windows_msvc_denies(None, None), [] as [PathBuf; 0]);
+    assert_eq!(windows_msvc_denies(None, None), Vec::<PathBuf>::new());
 }
 
 #[test]
@@ -2169,7 +2170,7 @@ fn only_the_windows_ambient_probe_takes_the_isolated_path() {
         assert!(leak_flags(name).is_empty(), "{name}");
     }
     if !cfg!(windows) {
-        assert_eq!(leak_flags("ambient_tool"), [] as [String; 0]);
+        assert_eq!(leak_flags("ambient_tool"), Vec::<String>::new());
     }
 }
 

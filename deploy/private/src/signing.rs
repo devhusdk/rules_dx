@@ -645,7 +645,7 @@ pub(crate) fn write_docker_config(
     let body = serde_json::json!({"auths": {docker_auth_key(registry): {"auth": auth}}});
     let path = dir.join("config.json");
     let mut options = OpenOptions::new();
-    let _: &mut OpenOptions = options.write(true).create(true).truncate(true);
+    let _unused = options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     let _: &mut OpenOptions = OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = match options.open(&path) {

@@ -169,10 +169,11 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("build-id mismatch"), "{error}");
-        dx_symbols::check_pair(&stripped_bytes, &debug_bytes[..64]).unwrap_err();
+        let _unused_short =
+            dx_symbols::check_pair(&stripped_bytes, &debug_bytes[..64]).unwrap_err();
         let mut patched = debug_bytes;
         patched[18] = 0x3e ^ 0x28;
         patched[19] = 0;
-        dx_symbols::check_pair(&stripped_bytes, &patched).unwrap_err();
+        let _unused_patched = dx_symbols::check_pair(&stripped_bytes, &patched).unwrap_err();
     }
 }

@@ -124,7 +124,7 @@ fn marker_roundtrip() {
 fn marker_rejects_garbage() {
     assert!(matches!(
         decode_marker(b"definitely not a marker"),
-        Err(EnvError::MarkerInvalid { reason: _ })
+        Err(EnvError::MarkerInvalid { .. })
     ));
 }
 
@@ -136,7 +136,7 @@ fn marker_rejects_short_identity() {
     .encode_to_vec();
     assert!(matches!(
         decode_marker(&bytes),
-        Err(EnvError::MarkerInvalid { reason: _ })
+        Err(EnvError::MarkerInvalid { .. })
     ));
 }
 
@@ -165,11 +165,11 @@ fn parse_staged_ok() {
 fn parse_staged_rejects_syntax_and_shape() {
     assert!(matches!(
         parse_staged("{oops", false),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     assert!(matches!(
         parse_staged("{}", false),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
 }
 
@@ -177,7 +177,7 @@ fn parse_staged_rejects_syntax_and_shape() {
 fn parse_staged_rejects_empty_set() {
     assert!(matches!(
         parse_staged(r#"{"tools":[]}"#, false),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -186,17 +186,17 @@ fn parse_staged_rejects_bad_records() {
     let empty_bin = r#"{"tools":[{"bin_name":"","owner":"o","host_names":["a"]}]}"#;
     assert!(matches!(
         parse_staged(empty_bin, false),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
     let empty_owner = r#"{"tools":[{"bin_name":"a","owner":"","host_names":["a"]}]}"#;
     assert!(matches!(
         parse_staged(empty_owner, false),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
     let no_hosts = r#"{"tools":[{"bin_name":"a","owner":"o","host_names":[]}]}"#;
     assert!(matches!(
         parse_staged(no_hosts, false),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -238,7 +238,7 @@ fn host_name_table() {
         assert!(
             matches!(
                 parse_staged(&text, false),
-                Err(EnvError::InvalidTool { reason: _ })
+                Err(EnvError::InvalidTool { .. })
             ),
             "invalid host name accepted: {invalid:?}"
         );
@@ -258,7 +258,7 @@ fn windows_host_names_carry_the_exe_suffix() {
     assert_eq!(plans[0].host_names, vec!["dx.exe", "d.exe"]);
     assert!(matches!(
         parse_staged(&text, false),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -269,17 +269,14 @@ fn host_names_must_match_the_platform_mapping() {
     ]));
     assert!(matches!(
         parse_staged(&bare, true),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
     for wrong in ["dx.bat", "other.exe", "dx.exe.exe", "DX.EXE"] {
         let text = tools_json(&serde_json::json!([
             {"bin_name": "dx", "owner": "o", "host_names": [wrong]},
         ]));
         assert!(
-            matches!(
-                parse_staged(&text, true),
-                Err(EnvError::InvalidTool { reason: _ })
-            ),
+            matches!(parse_staged(&text, true), Err(EnvError::InvalidTool { .. })),
             "accepted {wrong}"
         );
     }
@@ -288,7 +285,7 @@ fn host_names_must_match_the_platform_mapping() {
     ]));
     assert!(matches!(
         parse_staged(&missing_alias, true),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -299,7 +296,7 @@ fn logical_names_with_suffixes_are_rejected_on_windows() {
     ]));
     assert!(matches!(
         parse_staged(&text, true),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -311,7 +308,7 @@ fn colliding_host_names_across_tools_are_rejected() {
     ]));
     assert!(matches!(
         parse_staged(&text, true),
-        Err(EnvError::InvalidTool { reason: _ })
+        Err(EnvError::InvalidTool { .. })
     ));
 }
 
@@ -321,7 +318,7 @@ fn generated_metadata_parses_on_its_platform() {
         let rel = env::var(var).expect("generated metadata path");
         let text = fs::read_to_string(&rel).expect("read generated metadata");
         let plans = parse_staged(&text, windows).expect("generated metadata accepted");
-        assert_ne!(plans, [] as [ToolPlan; 0]);
+        assert_ne!(plans, Vec::<ToolPlan>::new());
         let suffix_count = plans
             .iter()
             .flat_map(|plan| &plan.host_names)
@@ -392,7 +389,7 @@ fn lock_errors_convert_to_env_errors() {
     }
     assert!(matches!(
         EnvError::from(busy),
-        EnvError::Busy { path, holder: _ } if path == Path::new("/ws/.dx/local/.commit.lock")
+        EnvError::Busy { path, .. } if path == Path::new("/ws/.dx/local/.commit.lock")
     ));
     assert!(matches!(
         EnvError::from(failed),
@@ -410,7 +407,7 @@ fn workspace_missing() {
     opts.workspace_root = root.join("no-such-dir");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::WorkspaceRoot { path: _ })
+        Err(EnvError::WorkspaceRoot { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -423,12 +420,12 @@ fn staged_inputs_fail_before_workspace_mutation() {
     let missing_metadata = options(&root, staged_bin, root.join("nope.json"));
     assert!(matches!(
         refresh(&missing_metadata, &probe_symlink),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     let missing_bin = options(&root, root.join("nope"), metadata);
     assert!(matches!(
         refresh(&missing_bin, &probe_symlink),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     assert!(!root.join("ws").join(".dx").exists());
     dx_atomic_fs::discard_dir(&root);
@@ -444,17 +441,17 @@ fn staged_rejects_non_link_and_dangling() {
     let opts = options(&root, staged_bin.clone(), metadata);
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     fs::remove_file(staged_bin.join("a")).expect("remove clobber");
     test_symlink(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     assert_ne!(
         parse_staged(&text, false).expect("valid metadata"),
-        [] as [ToolPlan; 0]
+        Vec::<ToolPlan>::new()
     );
     dx_atomic_fs::discard_dir(&root);
 }
@@ -489,7 +486,7 @@ fn fresh_install_noop_and_replacement() {
 
 #[cfg(windows)]
 fn native_tool(target: &Path) -> &'static [&'static str] {
-    fs::copy(env::current_exe().expect("test binary"), target).expect("native tool");
+    let _unused = fs::copy(env::current_exe().expect("test binary"), target).expect("native tool");
     &["--list"]
 }
 
@@ -590,7 +587,7 @@ fn foreign_entry_refuses_without_mutation() {
     let error = refresh(&opts, &probe_symlink).unwrap_err();
     assert!(matches!(
         error,
-        EnvError::Unmanaged { detail, path: _ } if detail.contains("stray")
+        EnvError::Unmanaged { detail, .. } if detail.contains("stray")
     ));
     assert_eq!(fs::read(bin.join("stray")).expect("kept"), b"mine".to_vec());
     assert!(!bin.join("b").exists());
@@ -603,7 +600,7 @@ fn failed_repair_keeps_installed_tree() {
     fs::remove_file(opts.staged_bin.join("b")).expect("break staged");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { reason: _ })
+        Err(EnvError::Staged { .. })
     ));
     assert!(bin.join("a").exists());
     assert!(bin.join(MARKER_FILE_NAME).exists());
@@ -616,7 +613,7 @@ fn corrupt_marker_on_installed_tree_refuses() {
     fs::write(bin.join(MARKER_FILE_NAME), b"garbage").expect("corrupt");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { detail: _, path: _ })
+        Err(EnvError::Unmanaged { .. })
     ));
     assert!(bin.join("a").exists());
 }
@@ -648,7 +645,7 @@ fn unmanaged_states_refuse_without_mutation() {
     fs::write(dx.join("bin"), "not a directory").expect("file bin");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { detail: _, path: _ })
+        Err(EnvError::Unmanaged { .. })
     ));
     assert_eq!(
         fs::read(dx.join("bin")).expect("untouched"),
@@ -659,29 +656,29 @@ fn unmanaged_states_refuse_without_mutation() {
     test_symlink(&root.join("elsewhere"), &dx.join("bin")).expect("symlink bin");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { detail: _, path: _ })
+        Err(EnvError::Unmanaged { .. })
     ));
     fs::remove_file(dx.join("bin")).expect("remove symlink bin");
 
     fs::create_dir_all(dx.join("bin")).expect("bare bin dir");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { detail: _, path: _ })
+        Err(EnvError::Unmanaged { .. })
     ));
 
     fs::write(dx.join("bin").join(MARKER_FILE_NAME), b"garbage").expect("garbage marker");
     let error = refresh(&opts, &probe_symlink).unwrap_err();
-    assert!(matches!(error, EnvError::Unmanaged { detail: _, path: _ }));
+    assert!(matches!(error, EnvError::Unmanaged { .. }));
     assert!(matches!(
         error,
-        EnvError::Unmanaged { detail, path: _ } if detail.contains("not ours")
+        EnvError::Unmanaged { detail, .. } if detail.contains("not ours")
     ));
 
     fs::remove_file(dx.join("bin").join(MARKER_FILE_NAME)).expect("remove garbage");
     fs::create_dir_all(dx.join("bin").join(MARKER_FILE_NAME)).expect("marker dir");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { detail: _, path: _ })
+        Err(EnvError::Unmanaged { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -727,7 +724,7 @@ fn stale_stage_undeletable_reports_install() {
 
 #[cfg(windows)]
 fn hold_open(path: &Path) -> fs::File {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::fs::OpenOptionsExt as _;
     fs::write(path, b"held").expect("held file");
     fs::OpenOptions::new()
         .read(true)
@@ -757,7 +754,7 @@ fn stale_prev_undeletable_reports_install() {
         EnvError::Install { reason } if reason.contains("cannot clear stale")
     ));
     drop(held);
-    let _: io::Result<()> = fs::remove_dir_all(&root);
+    let _unused: io::Result<()> = fs::remove_dir_all(&root);
 }
 
 #[cfg(windows)]
@@ -777,7 +774,7 @@ fn stale_stage_undeletable_reports_install() {
         EnvError::Install { reason } if reason.contains("cannot clear stale staging")
     ));
     drop(held);
-    let _: io::Result<()> = fs::remove_dir_all(&root);
+    let _unused: io::Result<()> = fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -865,7 +862,7 @@ fn busy_lock_fails_after_deadline() {
     let mut opts = options(&root, staged_bin, metadata);
     opts.lock_timeout = Duration::from_millis(1);
     let error = refresh(&opts, &probe_symlink).unwrap_err();
-    assert!(matches!(error, EnvError::Busy { holder: _, path: _ }));
+    assert!(matches!(error, EnvError::Busy { .. }));
     let pid = format!("pid {}", process::id());
     let text = error.to_string();
     assert!(text.contains(&pid), "{text}");
@@ -893,7 +890,7 @@ fn lock_open_failure_aborts() {
     fs::create_dir_all(dx.join(COMMIT_LOCK_FILE_NAME)).expect("lock is a directory");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::LockFailed { path: _, reason: _ })
+        Err(EnvError::LockFailed { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -908,7 +905,7 @@ fn dx_creation_failure_aborts() {
     fs::write(root.join("ws").join(".dx"), "file blocks dir").expect("file dx");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
-        Err(EnvError::Install { reason: _ })
+        Err(EnvError::Install { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -927,7 +924,7 @@ fn probe_failure_reports_before_mutation() {
     let mut windows_opts = options(&root, win_bin, win_metadata);
     windows_opts.os = "windows";
     let error = refresh(&windows_opts, &failing).unwrap_err();
-    assert!(matches!(error, EnvError::SymlinkUnsupported { detail: _ }));
+    assert!(matches!(error, EnvError::SymlinkUnsupported { .. }));
     assert!(matches!(
         &error,
         EnvError::SymlinkUnsupported { detail }
@@ -1058,7 +1055,7 @@ fn verify_installed_reports_an_unlistable_tree() {
     let scratch = dx_test_scratch::scratch("dx-env-test-verify-missing-").unwrap();
     let root = scratch.path().to_path_buf();
     let error = verify_installed(&root.join("missing"), &[]).unwrap_err();
-    assert!(matches!(error, EnvError::Unmanaged { detail: _, path: _ }));
+    assert!(matches!(error, EnvError::Unmanaged { .. }));
     assert!(
         error.to_string().contains("cannot list installed tree"),
         "{error}"
@@ -1084,7 +1081,7 @@ fn logical_names_with_control_or_stream_characters_are_rejected() {
         assert!(
             matches!(
                 parse_staged(&text, false),
-                Err(EnvError::InvalidTool { reason: _ })
+                Err(EnvError::InvalidTool { .. })
             ),
             "accepted {bad:?}"
         );

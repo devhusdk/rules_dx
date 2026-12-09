@@ -176,7 +176,7 @@ lint = ["ruff>=0.1"]
     fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
         let parsed = version
             .parse()
-            .map_err(|_| unsupported("version is not semver"))?;
+            .map_err(|error| unsupported(format!("version is not semver: {error}")))?;
         plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
     }
 

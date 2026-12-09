@@ -1,67 +1,7 @@
 {
   "linux_x86_64": {
-    "dx_deploy_tools": {
-      "clippy::case_sensitive_file_extension_comparisons": 3,
-      "clippy::filetype_is_file": 1,
-      "clippy::match_same_arms": 4,
-      "clippy::needless_collect": 1,
-      "clippy::needless_continue": 1,
-      "clippy::redundant_type_annotations": 1,
-      "clippy::ref_binding_to_reference": 1,
-      "clippy::renamed_function_params": 4,
-      "clippy::struct_field_names": 1,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::unused_trait_names": 1,
-      "unused_results": 26
-    },
     "dx_deploy_tools_test": {
-      "clippy::case_sensitive_file_extension_comparisons": 4,
-      "clippy::clone_on_ref_ptr": 1,
-      "clippy::deref_by_slicing": 1,
-      "clippy::filetype_is_file": 2,
-      "clippy::inconsistent_struct_constructor": 1,
-      "clippy::items_after_statements": 2,
-      "clippy::match_same_arms": 4,
-      "clippy::needless_borrow": 2,
-      "clippy::needless_collect": 1,
-      "clippy::needless_continue": 1,
-      "clippy::or_fun_call": 1,
-      "clippy::partial_pub_fields": 1,
-      "clippy::redundant_clone": 1,
-      "clippy::redundant_type_annotations": 1,
-      "clippy::ref_binding_to_reference": 1,
-      "clippy::renamed_function_params": 4,
-      "clippy::struct_field_names": 1,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::unused_trait_names": 1,
-      "trivial_casts": 5,
-      "unused_qualifications": 6,
-      "unused_results": 39
-    },
-    "helm_demo_verify": {
-      "clippy::case_sensitive_file_extension_comparisons": 4,
-      "clippy::shadow_unrelated": 1,
-      "unused_results": 4
-    }
-  },
-  "windows_arm64": {
-    "dx_deploy_tools": {
-      "clippy::unnecessary_wraps": 1,
-      "unused_qualifications": 1
-    },
-    "dx_deploy_tools_test": {
-      "clippy::unnecessary_wraps": 1,
-      "unused_qualifications": 1
-    }
-  },
-  "windows_x86_64": {
-    "dx_deploy_tools": {
-      "clippy::unnecessary_wraps": 1,
-      "unused_qualifications": 1
-    },
-    "dx_deploy_tools_test": {
-      "clippy::unnecessary_wraps": 1,
-      "unused_qualifications": 1
+      "clippy::needless_borrow": 2
     }
   }
 }

@@ -558,8 +558,8 @@ mod tests {
                 .is_some()
         );
         let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
-        let error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
-        assert!(error.to_string().contains("CS8034"), "{error}");
+        let load_error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
+        assert!(load_error.to_string().contains("CS8034"), "{load_error}");
         let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
         assert!(
             parse_exit_zero(raised.as_bytes(), &["a.cs"])
@@ -623,20 +623,22 @@ mod tests {
             vec!["core/Greeter.cs", "core/Greeter.cs"]
         );
         let windows = warnings_at(&["file:///C:/b/execroot/_main/core/Greeter.cs"]);
-        let findings = parse_exit_zero(windows.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
-        assert_eq!(files_of(&findings), vec!["core/Greeter.cs"]);
+        let windows_findings =
+            parse_exit_zero(windows.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
+        assert_eq!(files_of(&windows_findings), vec!["core/Greeter.cs"]);
         let nested =
             warnings_at(&["file:///home/execroot/_main/cache/execroot/_main/core/Greeter.cs"]);
-        let findings = parse_exit_zero(nested.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
-        assert_eq!(files_of(&findings), vec!["core/Greeter.cs"]);
+        let nested_findings =
+            parse_exit_zero(nested.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
+        assert_eq!(files_of(&nested_findings), vec!["core/Greeter.cs"]);
         let absolute = warnings_at(&["file:///src/execroot/_main/core/Greeter.cs"]);
-        let findings = parse_exit_zero(
+        let absolute_findings = parse_exit_zero(
             absolute.as_bytes(),
             &["/src/execroot/_main/core/Greeter.cs"],
         )
         .expect("parsed");
         assert_eq!(
-            files_of(&findings),
+            files_of(&absolute_findings),
             vec!["/src/execroot/_main/core/Greeter.cs"]
         );
     }
@@ -672,23 +674,21 @@ mod tests {
         let findings = parse_exit_zero(located(in_source).as_bytes(), &[SAMPLE]).expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
 
-        let findings = parse_exit_zero(assembly(in_source).as_bytes(), &["a.cs"]).expect("parsed");
-        assert!(findings.is_empty(), "{findings:?}");
+        let assembly_findings =
+            parse_exit_zero(assembly(in_source).as_bytes(), &["a.cs"]).expect("parsed");
+        assert!(assembly_findings.is_empty(), "{assembly_findings:?}");
 
         let unowned = csc(
             r#"{"ruleId":"CS0103","level":"error","message":{"text":"name does not exist"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///work/execroot/_main/bazel-out/gen/Other.cs"},"region":{"startLine":1,"startColumn":1}}}],"suppressions":[{"kind":"inSource","status":"accepted"}]}"#,
         );
-        let findings = parse_exit_zero(unowned.as_bytes(), &["a.cs"]).expect("parsed");
-        assert!(findings.is_empty(), "{findings:?}");
+        let unowned_findings = parse_exit_zero(unowned.as_bytes(), &["a.cs"]).expect("parsed");
+        assert!(unowned_findings.is_empty(), "{unowned_findings:?}");
 
         let crashed = csc(
             r#"{"ruleId":"AD0001","level":"warning","message":{"text":"Analyzer 'X' threw an exception"},"suppressions":[{"kind":"inSource"}]}"#,
         );
         let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
-        assert!(
-            matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
-            "{error}"
-        );
+        assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         assert!(error.to_string().contains("AD0001"), "{error}");
 
         for open in [
@@ -697,15 +697,16 @@ mod tests {
             r#"[{"kind":"inSource"},{"kind":"external","status":"underReview"}]"#,
             "[]",
         ] {
-            let findings = parse_exit_zero(located(open).as_bytes(), &[SAMPLE]).expect("parsed");
-            assert_eq!(findings.len(), 1, "{open}");
-            assert_eq!(findings[0].finding.rule_id, "CA1822");
-            let error = parse_exit_zero(assembly(open).as_bytes(), &["a.cs"]).expect_err(open);
+            let open_findings =
+                parse_exit_zero(located(open).as_bytes(), &[SAMPLE]).expect("parsed");
+            assert_eq!(open_findings.len(), 1, "{open}");
+            assert_eq!(open_findings[0].finding.rule_id, "CA1822");
+            let open_error = parse_exit_zero(assembly(open).as_bytes(), &["a.cs"]).expect_err(open);
             assert!(
-                matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
-                "{error}"
+                matches!(open_error, ParseError::Incomplete { .. }),
+                "{open_error}"
             );
-            assert!(error.to_string().contains("CA1016"), "{error}");
+            assert!(open_error.to_string().contains("CA1016"), "{open_error}");
         }
     }
 
@@ -713,10 +714,7 @@ mod tests {
     fn roslyn_fails_when_csc_exits_nonzero_without_error_results() {
         let empty = csc("");
         let error = parse_roslyn(empty.as_bytes(), Some(1i32), &["a.cs"]).expect_err("incomplete");
-        assert!(
-            matches!(error, ParseError::Incomplete { tool: _, detail: _ }),
-            "{error}"
-        );
+        assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         assert!(
             parse_roslyn(empty.as_bytes(), None, &["a.cs"])
                 .err()
@@ -769,13 +767,7 @@ mod tests {
     fn csc_silent_failure_is_incomplete() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": []}]}"#;
         let err = parse_csc(log.as_bytes(), Some(1i32), &["a.cs"]).expect_err("incomplete");
-        assert!(matches!(
-            err,
-            ParseError::Incomplete {
-                detail: _,
-                tool: "csc",
-            }
-        ));
+        assert!(matches!(err, ParseError::Incomplete { tool: "csc", .. }));
     }
 
     #[test]
@@ -819,8 +811,8 @@ mod tests {
             "Reference @@//app:pair can be removed",
             "Reference @@//app:pair can be removed",
         ]);
-        let found = parse_unused_references(both.as_bytes(), DEPS.as_bytes()).expect("parsed");
-        assert_eq!(found.len(), 1);
+        let both_found = parse_unused_references(both.as_bytes(), DEPS.as_bytes()).expect("parsed");
+        assert_eq!(both_found.len(), 1);
     }
 
     #[test]

@@ -119,7 +119,7 @@ fn a_missing_doc_gives_an_empty_doc_marked_incomplete() {
             .any(|item| item.key == KEY_INCOMPLETE)
     );
     let documented = symbol(&shard, "shop.v1.Order.id");
-    assert_eq!(documented.extensions, [] as [Extension; 0]);
+    assert_eq!(documented.extensions, []);
 }
 
 #[test]
@@ -159,17 +159,17 @@ fn namespaces_come_from_the_name_the_field_or_the_enclosing_type() {
       {"name": "other", "type": {"type": "fixed", "name": "Id", "namespace": "z", "size": 4, "doc": "f"}}
     ]}"#;
     let shard = shard_of(&[schema]);
-    symbol(&shard, "a.b.Outer");
-    symbol(&shard, "a.b.Inner");
-    symbol(&shard, "z.Id");
+    let _unused1 = symbol(&shard, "a.b.Outer");
+    let _unused2 = symbol(&shard, "a.b.Inner");
+    let _unused3 = symbol(&shard, "z.Id");
 }
 
 #[test]
 fn a_type_without_a_namespace_has_no_prefix() {
     let schema = r#"{"type": "enum", "name": "Color", "doc": "c", "symbols": ["RED"]}"#;
     let shard = shard_of(&[schema]);
-    symbol(&shard, "Color");
-    symbol(&shard, "Color.RED");
+    let _unused1 = symbol(&shard, "Color");
+    let _unused2 = symbol(&shard, "Color.RED");
 }
 
 #[test]

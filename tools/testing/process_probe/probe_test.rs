@@ -505,11 +505,10 @@ mod tests {
         );
         dx_testing::wait_armed(&log);
         for n in 1..=2 {
+            let pid = i32::try_from(child.0.id()).unwrap();
             // SAFETY: kill takes plain integers and has no memory preconditions.
-            assert_eq!(
-                unsafe { kill(i32::try_from(child.0.id()).unwrap(), 2i32) },
-                0i32
-            );
+            let rc = unsafe { kill(pid, 2i32) };
+            assert_eq!(rc, 0i32);
             drop(sigints_logged(&log, n));
         }
         assert_eq!(

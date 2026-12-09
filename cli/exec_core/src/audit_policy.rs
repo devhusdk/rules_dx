@@ -81,7 +81,7 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
-        Err(PolicyError::Read { error, rel: _ }) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(PolicyError::Read { error, .. }) if error.kind() == ErrorKind::NotFound => Ok(None),
         other => other.map(Some),
     }
 }

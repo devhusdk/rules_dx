@@ -18,6 +18,7 @@ const MAX_LINE: u64 = 8192;
 const MAX_HEADERS: usize = 100;
 
 /// The `Site` struct.
+#[derive(Debug)]
 pub struct Site {
     listener: TcpListener,
     prefix: String,
@@ -25,6 +26,7 @@ pub struct Site {
 }
 
 /// The `Handle` struct.
+#[derive(Debug)]
 pub struct Handle {
     addr: SocketAddr,
     stop: Arc<AtomicBool>,
@@ -440,7 +442,7 @@ mod tests {
         let server = start(&dir, "");
         let addr = server.local_addr();
         drop(server);
-        TcpStream::connect(addr).unwrap_err();
+        let _unused4 = TcpStream::connect(addr).unwrap_err();
     }
 
     #[test]
@@ -467,7 +469,7 @@ mod tests {
         let dir = fixture();
         let server = start(&dir, "");
         let port = server.local_addr().port();
-        assert!(Site::bind("127.0.0.1", port, dir.as_ref().to_path_buf(), "").is_err());
+        let _unused = Site::bind("127.0.0.1", port, dir.as_ref().to_path_buf(), "").unwrap_err();
     }
 
     fn raw(handle: &Handle, bytes: &[u8]) -> String {

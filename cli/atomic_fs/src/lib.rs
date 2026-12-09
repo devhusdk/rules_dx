@@ -277,10 +277,13 @@ fn persist(
 ) -> io::Result<()> {
     let sealed = seal(staging, durability)?;
     sealed.persist(long_path(dest)?).map_err(|err| err.error)?;
-    match durability {
-        Durability::Synced => sync_parent(dest),
-        Durability::Unsynced => Ok(()),
+    #[cfg(unix)]
+    {
+        if matches!(durability, Durability::Synced) {
+            sync_parent(dest)?;
+        }
     }
+    Ok(())
 }
 
 fn seal(
@@ -326,11 +329,6 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(not(unix))]
-fn sync_parent(_path: &Path) -> io::Result<()> {
-    Ok(())
-}
-
 pub(crate) fn open_source(src: &Path) -> io::Result<File> {
     if fs::metadata(src).is_ok_and(|meta| meta.is_dir()) {
         return Err(io::Error::new(
@@ -353,7 +351,7 @@ pub(crate) fn persist_copy(
     dest: &Path,
     durability: Durability,
 ) -> io::Result<()> {
-    io::copy(&mut source, staging.as_file_mut())?;
+    let _unused = io::copy(&mut source, staging.as_file_mut())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -927,7 +925,7 @@ mod tests {
         let err = copy_atomic(&scratch.path().join("absent"), &out.join("dest"))
             .expect_err("missing source");
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
-        assert_eq!(names_in(&out), [] as [String; 0]);
+        assert_eq!(names_in(&out), Vec::<String>::new());
         scratch.close().expect("cleanup");
     }
 

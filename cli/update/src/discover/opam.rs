@@ -38,7 +38,7 @@ fn locked(text: &str) -> Vec<(String, String)> {
     let Some(tail) = text.get(start.saturating_add("depends:".len())..) else {
         return Vec::new();
     };
-    let mut chars = tail.chars().peekable();
+    let mut chars = tail.chars();
     while let Some(ch) = chars.next() {
         match ch {
             '[' if braces == 0i32 => depth = depth.saturating_add(1),

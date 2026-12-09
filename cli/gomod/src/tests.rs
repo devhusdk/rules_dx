@@ -347,10 +347,10 @@ fn duplicate_replacements_for_one_module_version_are_errors() {
             .contains("multiple replacements")
     );
     let exact = "module a\nreplace (\n\texample.com/lib v1.0.0 => ../one\n\texample.com/lib v1.0.0 => ../two\n)\n";
-    parse_mod(exact).expect_err("rejects");
+    let _rejected = parse_mod(exact).expect_err("rejects");
     let mixed =
         "module a\nreplace example.com/lib v1.0.0 => ../one\nreplace example.com/lib => ../two\n";
-    parse_mod(mixed).expect("parses");
+    let _parsed = parse_mod(mixed).expect("parses");
 }
 
 #[test]

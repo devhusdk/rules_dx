@@ -187,7 +187,7 @@ fn parse_rust_diagnostics(
             file: checked.to_owned(),
             finding: Finding {
                 tool_id: tool.to_owned(),
-                rule_id: diagnostic.code.map_or_else(String::new, |code| code.code),
+                rule_id: diagnostic.code.map_or_else(String::new, |rule| rule.code),
                 message: diagnostic.message,
                 severity: clippy_level(tool, &diagnostic.level)?,
                 start: span.start(),
@@ -360,7 +360,7 @@ mod tests {
         let big = vec![lint; copies].join("\n");
         assert!(big.len() > 8 * 1024 * 1024);
         let findings = parse_clippy(big.as_bytes(), Some(0i32), &["/s/len.rs"]).expect("parsed");
-        assert!(!findings.is_empty());
+        assert!(!findings.is_empty(), "{findings:?}");
     }
 
     #[test]
@@ -479,8 +479,9 @@ mod tests {
                 .is_some()
         );
         let artifact = "{\"$message_type\": \"artifact\", \"x\": 1}\n";
-        let actual = parse_clippy(artifact.as_bytes(), Some(0i32), &["/s/x.rs"]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let artifact_actual =
+            parse_clippy(artifact.as_bytes(), Some(0i32), &["/s/x.rs"]).expect("parsed");
+        assert!(artifact_actual.is_empty(), "{artifact_actual:?}");
         let bare = "{\"$message_type\": \"diagnostic\"}\n";
         assert!(
             parse_clippy(bare.as_bytes(), Some(0i32), &["/s/x.rs"])
@@ -493,8 +494,9 @@ mod tests {
             &span("/other.rs", 1, 1, true),
             "",
         );
-        let actual = parse_clippy(outside.as_bytes(), Some(0i32), &["/s/x.rs"]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let outside_actual =
+            parse_clippy(outside.as_bytes(), Some(0i32), &["/s/x.rs"]).expect("parsed");
+        assert!(outside_actual.is_empty(), "{outside_actual:?}");
         let err = parse_clippy(outside.as_bytes(), Some(1i32), &["/s/x.rs"])
             .expect_err("unplaced failure");
         assert!(err.to_string().contains("elsewhere"));
@@ -521,8 +523,8 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let err = parse_clippy(b"", Some(1i32), &["/s/x.rs"]).expect_err("empty failure");
-        assert!(err.to_string().contains('1'));
+        let empty_err = parse_clippy(b"", Some(1i32), &["/s/x.rs"]).expect_err("empty failure");
+        assert!(empty_err.to_string().contains('1'));
     }
 
     #[test]

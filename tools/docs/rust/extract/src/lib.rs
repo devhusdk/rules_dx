@@ -176,7 +176,7 @@ impl<'a> Walker<'a> {
         let base = self.id(&qualified);
         let signature = signature(item, name);
         let idx = self.push(item, base, (rank, tag), kind, signature, None)?;
-        self.canonical.insert(item.id, idx);
+        let _unused = self.canonical.insert(item.id, idx);
         match item.inner {
             ItemEnum::Module(_) => self.module(item.id, &qualified)?,
             ItemEnum::Struct(ref data) => {
@@ -200,9 +200,9 @@ impl<'a> Walker<'a> {
             ItemEnum::Trait(ref data) => {
                 for child in &data.items {
                     if let Some(child) = self.item(*child)
-                        && let Some(kind) = member_kind(&child.inner)
+                        && let Some(child_kind) = member_kind(&child.inner)
                     {
-                        self.member(child, &qualified, Some(item.id), kind)?;
+                        self.member(child, &qualified, Some(item.id), child_kind)?;
                     }
                 }
             }
@@ -260,7 +260,7 @@ impl<'a> Walker<'a> {
             if let (Some(id), Some(&target)) =
                 (final_alias.get(&index), canonical.get(&alias.target))
             {
-                reexported.entry(target).or_default().insert(id.clone());
+                let _unused = reexported.entry(target).or_default().insert(id.clone());
             }
         }
         let mut symbols = Vec::with_capacity(entries.len());
@@ -383,7 +383,7 @@ impl<'a> Walker<'a> {
         let base = self.id(&qualified);
         let namespace = member_namespace(kind);
         let idx = self.push(item, base, namespace, kind, signature(item, name), owner)?;
-        self.canonical.insert(item.id, idx);
+        let _unused = self.canonical.insert(item.id, idx);
         Ok(())
     }
 
@@ -501,7 +501,7 @@ impl<'a> Walker<'a> {
             let target = import.id.and_then(|id| self.item(id));
             if import.is_glob {
                 let local = target.filter(|target| target.crate_id == 0);
-                match local.map(|target| &target.inner) {
+                match local.map(|resolved| &resolved.inner) {
                     Some(ItemEnum::Module(module)) => {
                         for child in &module.items {
                             let Some(child) = self.item(*child).filter(|child| is_public(child))
@@ -549,7 +549,7 @@ impl<'a> Walker<'a> {
                     });
                     let namespace =
                         summary.map_or((3, "item"), |summary| summary_namespace(summary.kind));
-                    self.push(item, base, namespace, kind, signature, None)?;
+                    let _unused = self.push(item, base, namespace, kind, signature, None)?;
                 }
             }
         }
@@ -656,8 +656,8 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
             other => return Err(format!("srcs line has a bad generated flag '{other}'")),
         };
         sources.push(Source {
-            exec_path: exec_path.to_string(),
-            file: file.to_string(),
+            exec_path: exec_path.to_owned(),
+            file: file.to_owned(),
             generated: is_generated,
         });
     }
@@ -748,8 +748,10 @@ pub fn extract(
         .get("format_version")
         .and_then(serde_json::Value::as_u64);
     if found != Some(u64::from(FORMAT_VERSION)) {
-        let found_text =
-            found.map_or_else(|| "none".to_owned(), |value| ToString::to_string(&value));
+        let found_text = found.map_or_else(
+            || "none".to_owned(),
+            |version| ToString::to_string(&version),
+        );
         return Err(format!(
             "rustdoc JSON format_version {found_text} is not the supported {FORMAT_VERSION}"
         ));
@@ -795,11 +797,11 @@ fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCan
     for (index, alias) in aliases.iter().enumerate() {
         match kept.entry((alias.base.as_str(), alias.target)) {
             btree_map::Entry::Vacant(slot) => {
-                slot.insert((index, alias));
+                let _unused = slot.insert((index, alias));
             }
             btree_map::Entry::Occupied(mut slot) => {
                 if slot.get().1.glob && !alias.glob {
-                    slot.insert((index, alias));
+                    let _unused = slot.insert((index, alias));
                 }
             }
         }
@@ -897,10 +899,10 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
                 };
                 match *cand {
                     Cand::Entry(i, _) => {
-                        final_entry.insert(i, id);
+                        let _unused = final_entry.insert(i, id);
                     }
                     Cand::Alias(i, _) => {
-                        final_alias.insert(i, id);
+                        let _unused = final_alias.insert(i, id);
                     }
                 }
             }
@@ -1107,7 +1109,7 @@ pub fn signature(item: &Item, name: &str) -> String {
             let discriminant = variant
                 .discriminant
                 .as_ref()
-                .map(|item| format!(" = {}", item.expr))
+                .map(|discriminant| format!(" = {}", discriminant.expr))
                 .unwrap_or_default();
             format!("{name}{body}{discriminant}")
         }
@@ -1451,17 +1453,17 @@ fn generic_args(args: &GenericArgs) -> String {
                 })
                 .collect();
             for constraint in constraints {
-                let args = constraint
+                let constraint_args = constraint
                     .args
                     .as_deref()
                     .map(generic_args)
                     .unwrap_or_default();
                 parts.push(match constraint.binding {
                     rustdoc_types::AssocItemConstraintKind::Equality(ref value) => {
-                        format!("{}{args} = {}", constraint.name, term(value))
+                        format!("{}{constraint_args} = {}", constraint.name, term(value))
                     }
                     rustdoc_types::AssocItemConstraintKind::Constraint(ref list) => {
-                        format!("{}{args}: {}", constraint.name, bounds(list))
+                        format!("{}{constraint_args}: {}", constraint.name, bounds(list))
                     }
                 });
             }
@@ -1522,11 +1524,11 @@ pub fn ty(type_: &Type) -> String {
                 .inputs
                 .iter()
                 .map(|entry| {
-                    let (name, type_) = (&entry.0, &entry.1);
+                    let (name, arg_ty) = (&entry.0, &entry.1);
                     if name.is_empty() || name == "_" {
-                        ty(type_)
+                        ty(arg_ty)
                     } else {
-                        format!("{name}: {}", ty(type_))
+                        format!("{name}: {}", ty(arg_ty))
                     }
                 })
                 .collect();
@@ -1548,7 +1550,6 @@ pub fn ty(type_: &Type) -> String {
         Type::RawPointer {
             ref is_mutable,
             ref type_,
-            ..
         } => {
             format!(
                 "*{} {}",

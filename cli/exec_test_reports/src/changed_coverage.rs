@@ -85,7 +85,7 @@ pub fn changed_lines(
             .map_err(|error| DxError::from_io(format!("{path}: {error}"), &error))?;
         let lines = all_lines(&String::from_utf8_lossy(&bytes));
         if !lines.is_empty() {
-            added.insert(path.into_owned(), lines);
+            let _unused = added.insert(path.into_owned(), lines);
         }
     }
     Ok(added)
@@ -171,8 +171,8 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
             lines: Vec::new(),
         };
     };
-    let unavailable = |event: ChangedLineCoverageEvent, message: String| Verdict {
-        event,
+    let unavailable = |unavailable_event: ChangedLineCoverageEvent, message: String| Verdict {
+        event: unavailable_event,
         error: Some((CODE_CHANGED_LINE_UNAVAILABLE, message)),
         lines: Vec::new(),
     };

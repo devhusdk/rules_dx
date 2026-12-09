@@ -47,19 +47,19 @@ impl JsonError {
 
 impl fmt::Display for JsonError {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             ref at,
             ref key,
             ref problem,
         } = *self;
         match *problem {
-            JsonProblem::Missing => write!(formatter, "{at} has no '{key}'"),
-            JsonProblem::NotString => write!(formatter, "{at} '{key}' is not a string"),
-            JsonProblem::NotNumber => write!(formatter, "{at} '{key}' is not a number"),
-            JsonProblem::NotBoolean => write!(formatter, "{at} '{key}' is not a boolean"),
-            JsonProblem::NotList => write!(formatter, "{at} '{key}' is not a list"),
-            JsonProblem::NonStringItem => write!(formatter, "{at} '{key}' holds a non-string"),
+            JsonProblem::Missing => write!(f, "{at} has no '{key}'"),
+            JsonProblem::NotString => write!(f, "{at} '{key}' is not a string"),
+            JsonProblem::NotNumber => write!(f, "{at} '{key}' is not a number"),
+            JsonProblem::NotBoolean => write!(f, "{at} '{key}' is not a boolean"),
+            JsonProblem::NotList => write!(f, "{at} '{key}' is not a list"),
+            JsonProblem::NonStringItem => write!(f, "{at} '{key}' holds a non-string"),
         }
     }
 }

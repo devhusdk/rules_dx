@@ -10,13 +10,13 @@ pub(crate) struct Bzl {
     pub path: String,
 }
 
-pub(crate) fn resolve(label: &str, current: &str) -> Option<Bzl> {
+pub(crate) fn resolve(label: &str, current: &str) -> Result<Option<Bzl>, String> {
     let local = if let Some(rest) = label.strip_prefix("@rules_dx//") {
         format!("//{rest}")
     } else if let Some(rest) = label.strip_prefix("@//") {
         format!("//{rest}")
     } else if label.starts_with('@') {
-        return None;
+        return Ok(None);
     } else {
         label.to_owned()
     };
@@ -24,7 +24,7 @@ pub(crate) fn resolve(label: &str, current: &str) -> Option<Bzl> {
         Some(rest) => {
             let (package, name) = rest
                 .split_once(':')
-                .unwrap_or_else(|| panic!("load label {label} names no file"));
+                .ok_or_else(|| format!("load label {label} names no file"))?;
             (package.to_owned(), name.to_owned())
         }
         None => (
@@ -37,7 +37,7 @@ pub(crate) fn resolve(label: &str, current: &str) -> Option<Bzl> {
     } else {
         format!("{package}/{name}")
     };
-    Some(Bzl { package, path })
+    Ok(Some(Bzl { package, path }))
 }
 
 pub(crate) fn loads(text: &str) -> Vec<String> {
@@ -96,22 +96,35 @@ pub(crate) fn missing_from_runfiles(entries: Vec<(Bzl, String)>) -> Vec<String> 
             })
             .find(|rel| in_runfiles(rel).is_some());
         if build.is_none() {
-            missing
+            let _unused = missing
                 .entry(format!("{}/BUILD.bazel", bzl.package))
                 .or_insert_with(|| format!("the package of {}", bzl.path));
         }
         let Some(path) = in_runfiles(&bzl.path) else {
-            missing.entry(bzl.path.clone()).or_insert(loader);
+            let _unused = missing.entry(bzl.path.clone()).or_insert(loader);
             continue;
         };
-        let text =
-            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                let _unused = missing
+                    .entry(path.display().to_string())
+                    .or_insert_with(|| format!("{loader}, unreadable: {error}"));
+                continue;
+            }
+        };
         for label in loads(&text) {
             if generated(&label) {
                 continue;
             }
-            if let Some(next) = resolve(&label, &bzl.package) {
-                queue.push((next, bzl.path.clone()));
+            match resolve(&label, &bzl.package) {
+                Ok(Some(next)) => queue.push((next, bzl.path.clone())),
+                Ok(None) => {}
+                Err(error) => {
+                    let _unused = missing
+                        .entry(label.clone())
+                        .or_insert_with(|| format!("{}: {error}", bzl.path));
+                }
             }
         }
     }

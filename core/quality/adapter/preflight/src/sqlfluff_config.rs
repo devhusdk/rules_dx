@@ -165,9 +165,9 @@ pub fn group(
         chains.entry(chain).or_default().push(normal);
     }
     let mut groups = Vec::with_capacity(chains.len());
-    for (chain, mut files) in chains {
-        files.sort();
-        files.dedup();
+    for (chain, mut group_files) in chains {
+        group_files.sort();
+        group_files.dedup();
         let picked = chain
             .iter()
             .map(|&index| layers.get(index))
@@ -181,7 +181,7 @@ pub fn group(
             Some(merge(&texts)?)
         };
         groups.push(Group {
-            files,
+            files: group_files,
             layers: picked.iter().map(|layer| layer.1.clone()).collect(),
             merged,
         });
@@ -312,9 +312,9 @@ mod tests {
 
     #[test]
     fn bad_ini_is_an_error() {
-        assert!(parse("[sqlfluff]\nnot a pair\n").is_err());
-        assert!(parse("[sqlfluff]\na = 1\na = 2\n").is_err());
-        assert!(parse("[testenv]\n    pytest\n").is_err());
+        let _unused_pair = parse("[sqlfluff]\nnot a pair\n").unwrap_err();
+        let _unused_duplicate = parse("[sqlfluff]\na = 1\na = 2\n").unwrap_err();
+        let _unused_section = parse("[testenv]\n    pytest\n").unwrap_err();
     }
 
     #[test]

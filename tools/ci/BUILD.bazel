@@ -107,6 +107,7 @@ rust_test(
     data = ["//tools/ci/docs_scope:docs_scope_bin"],
     env = {"DX_DOCS_SCOPE_BIN": "$(rootpath //tools/ci/docs_scope:docs_scope_bin)"},
     deps = [
+        "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/docs_scope",
         "//tools/testing:dx_testing",

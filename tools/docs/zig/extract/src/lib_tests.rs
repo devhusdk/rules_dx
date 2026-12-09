@@ -23,7 +23,7 @@ fn sources() -> Vec<Source> {
         .iter()
         .map(|name| format!("src/{name}.zig\tlib/src/{name}.zig\t0\n"))
         .collect();
-    tool::parse_sources(&manifest).expect("sources")
+    parse_sources(&manifest).expect("sources")
 }
 
 fn shard(config: &str) -> DocIr {

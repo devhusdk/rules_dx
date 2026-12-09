@@ -280,10 +280,8 @@ mod tests {
         )
     }
 
-    fn release(tag: &str) -> Result<String, DxError> {
-        Ok(format!(
-            "{{\"tag_name\":\"{tag}\",\"published_at\":\"2026-01-01T00:00:00Z\"}}"
-        ))
+    fn release(tag: &str) -> String {
+        format!("{{\"tag_name\":\"{tag}\",\"published_at\":\"2026-01-01T00:00:00Z\"}}")
     }
 
     fn run(uses: &str, body: Result<String, DxError>) -> Findings {
@@ -294,7 +292,7 @@ mod tests {
     fn latest_tag_strips_the_prefix_and_checks_prereleases_after_it() {
         let tag = |name: &str, prefix: &str| {
             let body = release(name);
-            latest_tag("o/r", prefix, "b", &move |_: &str| body.clone())
+            latest_tag("o/r", prefix, "b", &move |_: &str| Ok(body.clone()))
         };
         assert_eq!(tag("capnp-v0.28.0", "capnp-v"), Ok("0.28.0".to_owned()));
         assert_eq!(tag("v1.2.0", ""), Ok("v1.2.0".to_owned()));
@@ -338,7 +336,7 @@ mod tests {
 
     #[test]
     fn comment_version_behind_is_a_candidate() {
-        let found = run(&format!("o/r@{SHA} # v4"), release("v5.0.0"));
+        let found = run(&format!("o/r@{SHA} # v4"), Ok(release("v5.0.0")));
         assert_eq!(found.candidates.len(), 1);
         assert_eq!(found.candidates[0].current, "v4");
         assert_eq!(found.candidates[0].latest, "v5.0.0");
@@ -350,19 +348,19 @@ mod tests {
 
     #[test]
     fn same_major_is_current() {
-        let found = run("o/r@v7", release("v7.0.1"));
+        let found = run("o/r@v7", Ok(release("v7.0.1")));
         assert_eq!(found, Findings::default());
     }
 
     #[test]
     fn newer_pin_is_not_a_downgrade() {
-        assert_eq!(run("o/r@v9", release("v7.0.1")), Findings::default());
+        assert_eq!(run("o/r@v9", Ok(release("v7.0.1"))), Findings::default());
     }
 
     #[test]
     fn unreadable_pins_are_unknown() {
         for uses in [format!("o/r@{SHA}"), "o/r@main".to_owned()] {
-            let found = run(&uses, release("v5.0.0"));
+            let found = run(&uses, Ok(release("v5.0.0")));
             assert_eq!(found.unknown.len(), 1, "{uses}");
             assert_eq!(found.candidates, Vec::<Candidate>::new());
         }
@@ -388,7 +386,7 @@ mod tests {
 
     #[test]
     fn prerelease_tags_are_not_offered() {
-        let found = run("o/r@v1", release("v2.0.0-rc1"));
+        let found = run("o/r@v1", Ok(release("v2.0.0-rc1")));
         assert_eq!(found.candidates, Vec::<Candidate>::new());
     }
 
@@ -398,7 +396,7 @@ mod tests {
         let fetch = |url: &str| {
             calls.set(calls.get() + 1i32);
             assert_eq!(url, "b/repos/o/r/releases/latest");
-            release("v5.0.0")
+            Ok(release("v5.0.0"))
         };
         let flows = [flow("o/r@v1"), flow("O/R/sub@v2")];
         let found = actions(&flows, &[], "b", &fetch);
@@ -408,7 +406,7 @@ mod tests {
 
     #[test]
     fn only_filters_repos() {
-        let fetch = |_: &str| release("v5.0.0");
+        let fetch = |_: &str| Ok(release("v5.0.0"));
         let flows = [flow("o/r@v1"), flow("x/y@v1")];
         let found = actions(&flows, &["x/y".to_owned()], "b", &fetch);
         assert_eq!(found.candidates.len(), 1);
@@ -419,7 +417,7 @@ mod tests {
     fn bazelversion_cases() {
         let fetch = |url: &str| {
             assert_eq!(url, "b/repos/bazelbuild/bazel/releases/latest");
-            release("8.4.0")
+            Ok(release("8.4.0"))
         };
         let found = bazelversion("8.3.1\n", "b", &fetch);
         assert_eq!(found.candidates[0].latest, "8.4.0");

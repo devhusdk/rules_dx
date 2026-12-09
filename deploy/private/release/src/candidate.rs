@@ -526,7 +526,40 @@ impl fmt::Display for CandidateError {
                 "candidate: cannot generate the {E2E_DIR} dx files: {detail}"
             ),
             Self::ScratchDir(ref source) => write!(f, "candidate: create scratch dir: {source}"),
-            ref other => other.fmt_archive(f),
+            Self::BatchRead(_)
+            | Self::BlobMissing { .. }
+            | Self::BadSize { .. }
+            | Self::BadHeader { .. }
+            | Self::ShortRead { .. }
+            | Self::SizeMismatch { .. }
+            | Self::NoOverride { .. }
+            | Self::OutsidePrefix { .. }
+            | Self::ExtraMember { .. }
+            | Self::MemberMode { .. }
+            | Self::MemberDiffers { .. }
+            | Self::DroppedMember { .. }
+            | Self::Immutable { .. }
+            | Self::IntegrityDiffers
+            | Self::OutputDirRelative { .. }
+            | Self::SourceJsonWrite(_)
+            | Self::SourceJsonNotUtf8(_)
+            | Self::ModuleCalls { .. }
+            | Self::ModuleNotClosed
+            | Self::ModuleName { .. }
+            | Self::VersionFields { .. }
+            | Self::VersionOutOfRange
+            | Self::RegistryDirRelative { .. }
+            | Self::MemberMissing { .. }
+            | Self::MemberRead { .. }
+            | Self::MemberNotUtf8 { .. }
+            | Self::NotHttps { .. }
+            | Self::MirrorDigest { .. }
+            | Self::MalformedLsRemote { .. }
+            | Self::AmbiguousLsRemote { .. }
+            | Self::NoRemoteTag { .. }
+            | Self::MalformedForEachRef { .. }
+            | Self::AmbiguousForEachRef { .. }
+            | Self::BadHead { .. } => self.fmt_archive(f),
         }
     }
 }
@@ -624,7 +657,40 @@ impl CandidateError {
             Self::SourceJsonNotUtf8(ref source) => {
                 write!(formatter, "candidate: source.json is not UTF-8: {source}")
             }
-            ref other => other.fmt_registry(formatter),
+            Self::ModuleCalls { .. }
+            | Self::ModuleNotClosed
+            | Self::ModuleName { .. }
+            | Self::VersionFields { .. }
+            | Self::VersionOutOfRange
+            | Self::RegistryDirRelative { .. }
+            | Self::MemberMissing { .. }
+            | Self::MemberRead { .. }
+            | Self::MemberNotUtf8 { .. }
+            | Self::NotHttps { .. }
+            | Self::MirrorDigest { .. }
+            | Self::MalformedLsRemote { .. }
+            | Self::AmbiguousLsRemote { .. }
+            | Self::NoRemoteTag { .. }
+            | Self::MalformedForEachRef { .. }
+            | Self::AmbiguousForEachRef { .. }
+            | Self::BadHead { .. } => self.fmt_registry(formatter),
+            Self::Io(_)
+            | Self::Git(_)
+            | Self::GitState(_)
+            | Self::Hash { .. }
+            | Self::Bcr(_)
+            | Self::Module(_)
+            | Self::Render(_)
+            | Self::InvalidCommit { .. }
+            | Self::CommitMissing { .. }
+            | Self::CommitResolves { .. }
+            | Self::MalformedTreeRecord { .. }
+            | Self::NotRegularFile { .. }
+            | Self::NewlineInPath { .. }
+            | Self::EmptyTree { .. }
+            | Self::CommittedGenerated { .. }
+            | Self::ConsumerNotWired { .. }
+            | Self::ScratchDir(_) => fmt::Display::fmt(self, formatter),
         }
     }
 
@@ -711,7 +777,40 @@ impl CandidateError {
                     "release: cannot read git state: HEAD is \"{head}\""
                 )
             }
-            ref other => other.fmt_archive(formatter),
+            Self::BatchRead(_)
+            | Self::BlobMissing { .. }
+            | Self::BadSize { .. }
+            | Self::BadHeader { .. }
+            | Self::ShortRead { .. }
+            | Self::SizeMismatch { .. }
+            | Self::NoOverride { .. }
+            | Self::OutsidePrefix { .. }
+            | Self::ExtraMember { .. }
+            | Self::MemberMode { .. }
+            | Self::MemberDiffers { .. }
+            | Self::DroppedMember { .. }
+            | Self::Immutable { .. }
+            | Self::IntegrityDiffers
+            | Self::OutputDirRelative { .. }
+            | Self::SourceJsonWrite(_)
+            | Self::SourceJsonNotUtf8(_) => self.fmt_archive(formatter),
+            Self::Io(_)
+            | Self::Git(_)
+            | Self::GitState(_)
+            | Self::Hash { .. }
+            | Self::Bcr(_)
+            | Self::Module(_)
+            | Self::Render(_)
+            | Self::InvalidCommit { .. }
+            | Self::CommitMissing { .. }
+            | Self::CommitResolves { .. }
+            | Self::MalformedTreeRecord { .. }
+            | Self::NotRegularFile { .. }
+            | Self::NewlineInPath { .. }
+            | Self::EmptyTree { .. }
+            | Self::CommittedGenerated { .. }
+            | Self::ConsumerNotWired { .. }
+            | Self::ScratchDir(_) => fmt::Display::fmt(self, formatter),
         }
     }
 }
@@ -1503,7 +1602,7 @@ pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usi
                 let start = at;
                 while bytes
                     .get(at)
-                    .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+                    .is_some_and(|next| next.is_ascii_alphanumeric() || *next == b'_')
                 {
                     at = at.saturating_add(1);
                 }
@@ -1512,7 +1611,7 @@ pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usi
                 let after_eq = rest.trim_start();
                 if let Some(value) = after_eq
                     .strip_prefix('=')
-                    .filter(|rest| !rest.starts_with('='))
+                    .filter(|tail| !tail.starts_with('='))
                 {
                     let value_trim = value.trim_start();
                     if let Some(quoted) = value_trim.strip_prefix('"')
@@ -1759,9 +1858,8 @@ fn local_tag_commit(output: &str, tag: &str) -> Result<Option<String>, Candidate
             line: line.to_owned(),
         };
         let fields: Vec<&str> = line.split(' ').collect();
-        let (reference, object, peeled) = match fields.as_slice() {
-            &[reference, object, peeled] => (reference, object, peeled),
-            _ => return Err(malformed()),
+        let &[reference, object, peeled] = fields.as_slice() else {
+            return Err(malformed());
         };
         if !dx_digest::is_lower_hex(object, 20)
             || !(peeled.is_empty() || dx_digest::is_lower_hex(peeled, 20))

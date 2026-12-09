@@ -1020,7 +1020,7 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
     });
     let (plan_path, planned) = planned_from(&root, &request);
     let stage = &planned.stages[0];
-    assert!(stage.checks.is_empty());
+    assert_eq!(stage.checks, []);
     assert!(stage.fix.is_none());
     assert_eq!(stage.check_budget, None);
     let fixture = Fixture {

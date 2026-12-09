@@ -1580,7 +1580,7 @@ fn notice_text_suffix_match_is_component_wise() {
     assert_eq!(found("LICENSE"), vec!["x/a/LICENSE", "x/ba/LICENSE"]);
     assert_eq!(
         found("LICENSE".trim_start_matches('L')),
-        [] as [alloc::string::String; 0]
+        Vec::<String>::new()
     );
     assert_eq!(found("NOTLICENSE"), vec!["y/NOTLICENSE"]);
     assert_eq!(
@@ -2009,7 +2009,8 @@ fn signing_scenario(
     sha: Option<&str>,
 ) -> Result<String, SigningError> {
     let script = write_fake_cosign(&scratch.join(name), body);
-    let actual = dx_digest::sha256_file_hex(&script).expect("hash fake cosign");
+    let actual = dx_digest::sha256_file_hex(&script)
+        .map_err(|error| SigningError::Sign(format!("hash fake cosign: {error}")))?;
     let path = script.to_string_lossy().into_owned();
     signing_run(
         "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v0.0.0-dryrun",

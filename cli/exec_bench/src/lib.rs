@@ -731,7 +731,7 @@ mod tests {
         let baseline = Baseline::parse(merged).expect("parse");
         assert!(baseline.find("//a:b", "x").is_some());
         assert!(baseline.find("//a:c", "x").is_none());
-        Baseline::parse(br#"{"schema":"other"}"#).unwrap_err();
+        let _unused = Baseline::parse(br#"{"schema":"other"}"#).unwrap_err();
     }
 
     #[test]

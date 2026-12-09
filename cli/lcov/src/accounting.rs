@@ -317,9 +317,9 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
             .filter(|held| held.test != test && held.generated == generated);
         if let Some(held) = pair {
             held.test = false;
-            unpaired.remove(path);
+            let _unused = unpaired.remove(path);
         } else {
-            unpaired.insert(path.to_owned(), manifest.rows.len());
+            let _unused = unpaired.insert(path.to_owned(), manifest.rows.len());
             manifest.rows.push(row);
         }
     }
@@ -410,12 +410,12 @@ pub fn account(
         .iter()
         .map(|module| module.cell.as_str())
         .collect();
-    result.cell = cells
+    cells
         .iter()
         .next()
         .copied()
         .unwrap_or(UNKNOWN_CELL)
-        .to_owned();
+        .clone_into(&mut result.cell);
     if manifests.is_empty() {
         result
             .errors
@@ -473,7 +473,7 @@ pub fn account(
             Disposition::Excluded => result.excluded_files += 1,
             Disposition::Unsupported => result.unsupported_files += 1,
         }
-        result.files.insert(path.to_owned(), disposition);
+        let _unused = result.files.insert(path.to_owned(), disposition);
     }
     result
 }
@@ -534,7 +534,7 @@ fn measure(
     result.excluded_lines += count.ignored;
     result.eligible_lines += count.eligible;
     result.covered_lines += count.covered;
-    result
+    let _unused = result
         .file_lines
         .insert(path.to_owned(), (count.covered, count.eligible));
     Disposition::Eligible
@@ -570,7 +570,7 @@ fn alias_errors(label: &str, paths: &[&str], errors: &mut Vec<String>) {
             )),
             Some(_) => errors.push(format!("duplicate path in {label}: {path}")),
             None => {
-                seen.insert(key, path);
+                let _unused = seen.insert(key, path);
             }
         }
     }

@@ -254,11 +254,11 @@ fn parse_xml(text: &str) -> Result<Node, String> {
     let mut reader = Reader::from_str(text);
     let mut stack: Vec<Node> = Vec::new();
     let mut root: Option<Node> = None;
-    let push_text = |stack: &mut Vec<Node>, text: &str| {
-        if let Some(top) = stack.last_mut() {
+    let push_text = |open_nodes: &mut Vec<Node>, chunk: &str| {
+        if let Some(top) = open_nodes.last_mut() {
             match top.children.last_mut() {
-                Some(&mut Child::Text(ref mut last)) => last.push_str(text),
-                _ => top.children.push(Child::Text(text.to_owned())),
+                Some(&mut Child::Text(ref mut last)) => last.push_str(chunk),
+                _ => top.children.push(Child::Text(chunk.to_owned())),
             }
         }
     };

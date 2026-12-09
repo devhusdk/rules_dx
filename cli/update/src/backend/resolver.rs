@@ -30,7 +30,28 @@ fn upgrade_flags<'input>(
     match *request {
         Selection::Full => match set.ecosystem {
             Ecosystem::Pub => Ok(vec!["--upgrade-all"]),
-            _ => Ok(Vec::new()),
+            Ecosystem::Ansible
+            | Ecosystem::Bazel
+            | Ecosystem::Bicep
+            | Ecosystem::Cabal
+            | Ecosystem::Cargo
+            | Ecosystem::Composer
+            | Ecosystem::Cpan
+            | Ecosystem::Dub
+            | Ecosystem::Fpm
+            | Ecosystem::Go
+            | Ecosystem::Hex
+            | Ecosystem::Julia
+            | Ecosystem::LuaRocks
+            | Ecosystem::Maven
+            | Ecosystem::Npm
+            | Ecosystem::Nuget
+            | Ecosystem::Opam
+            | Ecosystem::PowerShell
+            | Ecosystem::Ruby
+            | Ecosystem::SwiftPm
+            | Ecosystem::Uv
+            | Ecosystem::Zig => Ok(Vec::new()),
         },
         Selection::Packages(ref names) => match set.ecosystem {
             Ecosystem::Pub => Ok(names
@@ -41,7 +62,27 @@ fn upgrade_flags<'input>(
                 set: set.name.clone(),
                 reason: "the maven lock step resolves the versions the version catalog names; edit the catalog or update the whole set",
             }),
-            _ => Err(BackendError::Unsupported {
+            Ecosystem::Ansible
+            | Ecosystem::Bazel
+            | Ecosystem::Bicep
+            | Ecosystem::Cabal
+            | Ecosystem::Cargo
+            | Ecosystem::Composer
+            | Ecosystem::Cpan
+            | Ecosystem::Dub
+            | Ecosystem::Fpm
+            | Ecosystem::Go
+            | Ecosystem::Hex
+            | Ecosystem::Julia
+            | Ecosystem::LuaRocks
+            | Ecosystem::Npm
+            | Ecosystem::Nuget
+            | Ecosystem::Opam
+            | Ecosystem::PowerShell
+            | Ecosystem::Ruby
+            | Ecosystem::SwiftPm
+            | Ecosystem::Uv
+            | Ecosystem::Zig => Err(BackendError::Unsupported {
                 set: set.name.clone(),
                 reason: "the lock step resolves the whole set; update the whole set",
             }),

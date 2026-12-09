@@ -68,9 +68,13 @@ pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> M
         let x = lines(&our, ours_at, oe);
         let y = lines(&their, theirs_at, te);
         if x == ancestor_block {
-            y.iter().for_each(|item| out.push_str(item));
+            for item in y {
+                out.push_str(item);
+            }
         } else if y == ancestor_block || x == y {
-            x.iter().for_each(|item| out.push_str(item));
+            for item in x {
+                out.push_str(item);
+            }
         } else {
             hunks += 1usize;
             marker(&mut out, "<<<<<<<", labels.ours, eol);
@@ -129,7 +133,9 @@ fn lines<'s, 'a>(all: &'s [&'a str], from: usize, to: usize) -> &'s [&'a str] {
 
 /// Writes one side of a conflict, ending the last line.
 fn side(out: &mut String, lines: &[&str], eol: &str) {
-    lines.iter().for_each(|item| out.push_str(item));
+    for item in lines {
+        out.push_str(item);
+    }
     if lines.last().is_some_and(|line| !line.ends_with('\n')) {
         out.push_str(eol);
     }

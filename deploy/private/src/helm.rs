@@ -48,26 +48,23 @@ pub(crate) enum HelmError {
 }
 
 impl fmt::Display for HelmError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::BadName { ref name } => write!(
-                formatter,
+                f,
                 "helm_chart_deploy: Chart.yaml name \"{}\" must be lowercase letters, digits, '-' or '.'",
                 name.escape_debug()
             ),
-            Self::NoVersion => formatter.write_str("helm_chart_deploy: Chart.yaml has no version"),
+            Self::NoVersion => f.write_str("helm_chart_deploy: Chart.yaml has no version"),
             Self::OutsideChart { ref path } => write!(
-                formatter,
+                f,
                 "helm_chart_deploy: chart file path \"{}\" must stay inside the chart",
                 path.escape_debug()
             ),
-            Self::Unresolved { ref rloc } => write!(formatter, "cannot resolve {rloc}"),
-            Self::Stage { ref source } => write!(formatter, "helm_chart_deploy: {source}"),
+            Self::Unresolved { ref rloc } => write!(f, "cannot resolve {rloc}"),
+            Self::Stage { ref source } => write!(f, "helm_chart_deploy: {source}"),
             Self::ReadChart { ref source } => {
-                write!(
-                    formatter,
-                    "helm_chart_deploy: cannot read Chart.yaml: {source}"
-                )
+                write!(f, "helm_chart_deploy: cannot read Chart.yaml: {source}")
             }
         }
     }

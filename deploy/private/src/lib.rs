@@ -289,7 +289,7 @@ mod tests {
             assert!(message.contains(&approval_text), "{message}");
             for value in ["", "0", "true", "yes", " 1", "1 "] {
                 let mut env = base.clone();
-                env.insert(gate.approved, value);
+                let _unused1 = env.insert(gate.approved, value);
                 let message_inner = run(&env).unwrap_or_default();
                 assert!(
                     message_inner.starts_with(&format!("{}: ", gate.tool)),
@@ -301,11 +301,11 @@ mod tests {
                 );
             }
             let mut env = base.clone();
-            env.insert(gate.approved, "1");
+            let _unused2 = env.insert(gate.approved, "1");
             assert_eq!(run(&env), None, "{}", gate.tool);
             for credential in gate.credentials {
                 let mut env_3 = env.clone();
-                env_3.insert(credential, "");
+                let _unused3 = env_3.insert(credential, "");
                 let message_next = run(&env_3).unwrap_or_default();
                 assert!(
                     message_next.starts_with(&format!("{}: ", gate.tool)),
@@ -334,14 +334,14 @@ mod tests {
             }
             for value in ["", "0", "true", "yes", " 1", "1 "] {
                 let mut env_2 = base.clone();
-                env_2.insert("DX_DEPLOY_LIVE", value);
+                let _unused4 = env_2.insert("DX_DEPLOY_LIVE", value);
                 assert!(
                     !OwnerGate::requested(|key| lookup(&env_2, key)),
                     "{value:?}"
                 );
             }
             let mut env_inner = base.clone();
-            env_inner.insert("DX_DEPLOY_LIVE", "1");
+            let _unused5 = env_inner.insert("DX_DEPLOY_LIVE", "1");
             assert!(
                 OwnerGate::requested(|key| lookup(&env_inner, key)),
                 "{}",

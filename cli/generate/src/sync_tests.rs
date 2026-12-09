@@ -239,8 +239,8 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
     assert_eq!(run(root, Mode::Fast, &mut 0), SyncReport::default());
 
     write(root, "eslint.config.mjs", "export default [];\n").unwrap();
-    let report = run(root, Mode::Fast, &mut 0);
-    assert_eq!(report.deleted.len(), 3, "{report:?}");
+    let rerun = run(root, Mode::Fast, &mut 0);
+    assert_eq!(rerun.deleted.len(), 3, "{rerun:?}");
 }
 
 #[test]
@@ -386,9 +386,10 @@ fn a_failing_sync_is_not_retried_until_an_input_changes() {
 fn concurrent_full_syncs_both_succeed() {
     let dir = workspace();
     thread::scope(|scope| {
-        let runs: Vec<_> = (0i32..2i32)
-            .map(|_| scope.spawn(|| try_run(dir.path(), Mode::Full, &mut 0)))
-            .collect();
+        let runs: Vec<_> =
+            std::iter::repeat_with(|| scope.spawn(|| try_run(dir.path(), Mode::Full, &mut 0)))
+                .take(2)
+                .collect();
         for handle in runs {
             let _unused13 = handle.join().expect("thread").expect("sync");
         }

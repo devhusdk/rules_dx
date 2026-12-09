@@ -1,10 +1,7 @@
 {
   "linux_x86_64": {
     "fill_pins": {
-      "clippy::needless_collect": 1,
-      "clippy::too_many_arguments": 1,
-      "missing_debug_implementations": 1,
-      "unused_results": 2
+      "clippy::too_many_arguments": 1
     }
   }
 }

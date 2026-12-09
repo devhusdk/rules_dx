@@ -76,7 +76,7 @@ impl GitHub {
             github.graphql = graphql;
         }
         if let Some(name) = env("GITHUB_REPOSITORY") {
-            github.repo.get_or_init(|| name);
+            let _unused = github.repo.get_or_init(|| name);
         }
         github
     }
@@ -166,7 +166,7 @@ impl GitHub {
     #[must_use]
     #[inline]
     pub fn with_repo(self, repo: &str) -> Self {
-        self.repo.get_or_init(|| repo.to_owned());
+        let _unused = self.repo.get_or_init(|| repo.to_owned());
         self
     }
 }

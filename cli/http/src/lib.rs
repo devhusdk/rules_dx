@@ -231,17 +231,17 @@ impl Client {
     ) -> Result<Response, Failure> {
         let response = self.request(method, url, headers, body)?;
         let status = response.status().as_u16();
-        let headers = response.headers().clone();
-        let mut body = Vec::new();
-        response
+        let response_headers = response.headers().clone();
+        let mut received = Vec::new();
+        let _unused = response
             .into_body()
             .into_reader()
             .take(keep)
-            .read_to_end(&mut body)
-            .map_err(|error| classify(url, ureq::Error::from(error)))?;
+            .read_to_end(&mut received)
+            .map_err(|error| classify(url, &ureq::Error::from(error)))?;
         Ok(Response {
-            body,
-            headers,
+            body: received,
+            headers: response_headers,
             status,
         })
     }
@@ -287,7 +287,7 @@ impl Client {
             Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy)),
             Method::Delete => prepare(self.agent.delete(url), headers, proxy).call(),
         }
-        .map_err(|error| classify(url, error))
+        .map_err(|error| classify(url, &error))
     }
 
     fn retrying<T>(&self, mut attempt: impl FnMut() -> Result<T, Failure>) -> Result<T, Error> {
@@ -393,7 +393,7 @@ impl Client {
                     Ok(0) => return Ok(()),
                     Ok(read) => read,
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(classify(url, ureq::Error::from(error))),
+                    Err(error) => return Err(classify(url, &ureq::Error::from(error))),
                 };
                 let Some(chunk) = buf.get(..read) else {
                     return Err(store_failed(&io::ErrorKind::InvalidData.into()));
@@ -487,7 +487,7 @@ pub enum Body<'a> {
     /// Empty.
     Empty,
     /// File.
-    File(File),
+    File(Box<File>),
 }
 
 impl Body<'_> {
@@ -498,7 +498,7 @@ impl Body<'_> {
         match self {
             Body::Empty => request.send_empty(),
             Body::Bytes(bytes) => request.send(bytes),
-            Body::File(file) => request.send(file),
+            Body::File(file) => request.send(*file),
         }
     }
 }
@@ -606,22 +606,22 @@ fn prepare<B>(
     request.config().proxy(proxy).build()
 }
 
-fn classify(url: &str, error: ureq::Error) -> Failure {
-    if let ureq::Error::BodyExceedsLimit(limit) = error {
+fn classify(url: &str, error: &ureq::Error) -> Failure {
+    if let ureq::Error::BodyExceedsLimit(limit) = *error {
         return Failure::Final(Error::TooLarge {
             url: url.to_owned(),
             limit,
         });
     }
     let transient = matches!(
-        &error,
+        error,
         ureq::Error::Timeout(_)
             | ureq::Error::HostNotFound
             | ureq::Error::ConnectionFailed
             | ureq::Error::Protocol(_)
     ) || matches!(
-        &error,
-        ureq::Error::Io(io) if !io.get_ref().is_some_and(|inner| inner.is::<rustls::Error>())
+        error,
+        ureq::Error::Io(io) if !io.get_ref().is_some_and(<dyn std::error::Error + Send + Sync + 'static>::is::<rustls::Error>)
     );
     let error = Error::Transport {
         url: url.to_owned(),

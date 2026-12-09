@@ -29,21 +29,22 @@ struct Scene {
     ungranted: PathBuf,
 }
 
-fn scene(name: &str) -> Scene {
-    let tmp = PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR is set under Bazel"));
-    let root = tmp.join(format!("appcontainer probe {name}"));
-    assert!(
-        hermetic::remove_root(&root),
-        "{} is removed",
-        root.display()
+fn scene(name: &str) -> Result<Scene, String> {
+    let tmp = PathBuf::from(
+        std::env::var("TEST_TMPDIR")
+            .map_err(|err| format!("TEST_TMPDIR is set under Bazel: {err}"))?,
     );
+    let root = tmp.join(format!("appcontainer probe {name}"));
+    if !hermetic::remove_root(&root) {
+        return Err(format!("{} could not be removed", root.display()));
+    }
     let granted = root.join("granted");
     let ungranted = root.join("ungranted");
-    std::fs::create_dir_all(&granted).expect("granted dir");
-    std::fs::create_dir_all(&ungranted).expect("ungranted dir");
+    std::fs::create_dir_all(&granted).map_err(|err| format!("granted dir: {err}"))?;
+    std::fs::create_dir_all(&ungranted).map_err(|err| format!("ungranted dir: {err}"))?;
     let built = dx_testing::env_file("DX_HERMETIC_WINDOWS_PROBE");
     let probe = granted.join("probe.exe");
-    std::fs::copy(built, &probe).expect("copy the probe");
+    let _unused1 = std::fs::copy(built, &probe).map_err(|err| format!("copy the probe: {err}"))?;
     let launcher = dx_testing::env_file("DX_HERMETIC_APPCONTAINER");
     let isolation = Isolation {
         denies: vec![ungranted.clone()],
@@ -51,20 +52,20 @@ fn scene(name: &str) -> Scene {
         launcher,
         ..Isolation::default()
     };
-    Scene {
+    Ok(Scene {
         granted,
         isolation,
         probe,
         root,
         ungranted,
-    }
+    })
 }
 
 impl Scene {
-    fn run(&self, net: Net, args: &[&str]) -> Outcome {
+    fn run(&self, net: Net, args: &[&str]) -> Result<Outcome, String> {
         let mut argv = vec![self.probe.to_string_lossy().into_owned()];
         argv.extend(args.iter().map(|arg| (*arg).to_owned()));
-        capture(self.isolation.command(net, &argv)).expect("launcher starts")
+        capture(self.isolation.command(net, &argv))
     }
 }
 
@@ -75,35 +76,43 @@ fn text(path: &Path) -> String {
 #[test]
 fn network_denied_blocks_outbound_but_keeps_loopback() {
     let _shared = shared();
-    let scene = scene("denied");
-    let outbound = scene.run(Net::Denied, &["connect", OUTSIDE]);
+    let scene = scene("denied").expect("scene");
+    let outbound = scene
+        .run(Net::Denied, &["connect", OUTSIDE])
+        .expect("probe runs");
     assert_ne!(outbound.exit, 0, "{}", outbound.stdout);
     assert!(
         outbound.stderr.contains(WINDOWS_DENIED_MARKER),
         "{}",
         outbound.stderr
     );
-    let single = scene.run(Net::Denied, &["loopback"]);
+    let single = scene.run(Net::Denied, &["loopback"]).expect("probe runs");
     assert_eq!(single.exit, 0, "{}", single.stderr);
-    let pair = scene.run(Net::Denied, &["parent"]);
+    let pair = scene.run(Net::Denied, &["parent"]).expect("probe runs");
     assert_eq!(pair.exit, 0, "{}", pair.stderr);
 }
 
 #[test]
 fn network_denied_cannot_resolve_names() {
     let _shared = shared();
-    let scene = scene("resolve");
-    let denied = scene.run(Net::Denied, &["resolve", "example.com"]);
+    let scene = scene("resolve").expect("scene");
+    let denied = scene
+        .run(Net::Denied, &["resolve", "example.com"])
+        .expect("probe runs");
     assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene.run(Net::Allowed, &["resolve", "example.com"]);
+    let allowed = scene
+        .run(Net::Allowed, &["resolve", "example.com"])
+        .expect("probe runs");
     assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
 }
 
 #[test]
 fn network_denied_blocks_a_local_resolver_port() {
     let _shared = shared();
-    let scene = scene("resolver");
-    let denied = scene.run(Net::Denied, &["connect", "127.0.0.1:53"]);
+    let scene = scene("resolver").expect("scene");
+    let denied = scene
+        .run(Net::Denied, &["connect", "127.0.0.1:53"])
+        .expect("probe runs");
     assert_ne!(denied.exit, 0, "{}", denied.stdout);
     assert!(
         denied.stderr.contains(WINDOWS_DENIED_MARKER),
@@ -115,14 +124,18 @@ fn network_denied_blocks_a_local_resolver_port() {
 #[test]
 fn files_are_visible_only_where_granted() {
     let _shared = shared();
-    let scene = scene("files");
+    let scene = scene("files").expect("scene");
     let secret = scene.ungranted.join("secret.txt");
     std::fs::write(&secret, "hidden").expect("secret");
     let open = scene.granted.join("open.txt");
     std::fs::write(&open, "visible").expect("open");
-    let denied = scene.run(Net::Denied, &["read", &text(&secret)]);
+    let denied = scene
+        .run(Net::Denied, &["read", &text(&secret)])
+        .expect("probe runs");
     assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene.run(Net::Denied, &["read", &text(&open)]);
+    let allowed = scene
+        .run(Net::Denied, &["read", &text(&open)])
+        .expect("probe runs");
     assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
     assert!(allowed.stdout.contains("visible"));
 }
@@ -130,48 +143,65 @@ fn files_are_visible_only_where_granted() {
 #[test]
 fn a_group_set_up_once_denies_its_members_until_teardown() {
     let _shared = shared();
-    let mut scene = scene("group");
+    let mut scene = scene("group").expect("scene");
     let secret = scene.ungranted.join("secret.txt");
     std::fs::write(&secret, "hidden").expect("secret");
     let open = scene.granted.join("open.txt");
     std::fs::write(&open, "visible").expect("open");
-    let mut trail = Trail::new(&scene);
+    let mut trail = Trail::new(&scene).expect("trail");
     let name = format!("dxh-{}-test", std::process::id());
     let out = scene.root.join("out");
     let group = AclGroup::setup(&mut scene.isolation, &name, &out).expect("group setup");
-    trail.mark("group set up");
+    let _unused1 = trail.mark("group set up").expect("mark");
     let timeline = std::fs::read_to_string(out.join("logs").join("timeline.log")).unwrap();
     assert!(timeline.contains("acl deny "), "{timeline}");
-    assert!(icacls(&scene.granted).contains(&name));
-    assert!(icacls(&scene.ungranted).contains("dxh-host"));
-    let denied = scene.run(Net::Denied, &["read", &text(&secret)]);
+    assert!(icacls(&scene.granted).expect("icacls").contains(&name));
+    assert!(
+        icacls(&scene.ungranted)
+            .expect("icacls")
+            .contains("dxh-host")
+    );
+    let denied = scene
+        .run(Net::Denied, &["read", &text(&secret)])
+        .expect("probe runs");
     assert_ne!(denied.exit, 0, "{}", denied.stdout);
-    let allowed = scene.run(Net::Denied, &["read", &text(&open)]);
+    let allowed = scene
+        .run(Net::Denied, &["read", &text(&open)])
+        .expect("probe runs");
     assert_eq!(allowed.exit, 0, "{}", allowed.stderr);
     assert!(allowed.stdout.contains("visible"));
     drop(group);
-    trail.mark("group dropped");
+    let _unused2 = trail.mark("group dropped").expect("mark");
     let dropped = std::fs::read_to_string(out.join("logs").join("timeline.log")).unwrap();
     assert!(dropped.contains("acl revoke "), "{dropped}");
-    assert!(icacls(&scene.ungranted).contains("dxh-host"));
+    assert!(
+        icacls(&scene.ungranted)
+            .expect("icacls")
+            .contains("dxh-host")
+    );
     let again = AclGroup::setup(&mut scene.isolation, &name, &out).expect("second group setup");
     let again_timeline = std::fs::read_to_string(out.join("logs").join("timeline.log")).unwrap();
     assert!(
         again_timeline.contains(&format!("acl deny {}: present", text(&scene.ungranted))),
         "{again_timeline}"
     );
-    trail.mark("second group set up");
+    let _unused3 = trail.mark("second group set up").expect("mark");
     drop(again);
-    trail.mark("second group dropped");
-    remove_host_denies(&scene.isolation);
-    trail.mark("host denies removed");
-    trail.assert_restored();
+    let _unused4 = trail.mark("second group dropped").expect("mark");
+    remove_host_denies(&scene.isolation).expect("remove host denies");
+    let _unused5 = trail.mark("host denies removed").expect("mark");
+    trail.assert_restored().expect("ACL trail restored");
 }
 
-fn remove_host_denies(isolation: &Isolation) {
-    let removed =
-        capture(isolation.windows_host_command("--remove-host-denies")).expect("launcher runs");
-    assert_eq!(removed.exit, 0, "{}", removed.stderr);
+fn remove_host_denies(isolation: &Isolation) -> Result<(), String> {
+    let removed = capture(isolation.windows_host_command("--remove-host-denies"))?;
+    if removed.exit != 0 {
+        return Err(format!(
+            "--remove-host-denies exited {}: {}",
+            removed.exit, removed.stderr
+        ));
+    }
+    Ok(())
 }
 
 #[test]
@@ -179,28 +209,30 @@ fn stale_groups_are_removed_when_a_new_group_is_set_up() {
     let _alone = HOST_ACLS
         .write()
         .unwrap_or_else(PoisonError::into_inner);
-    let mut scene = scene("stale group");
-    let mut trail = Trail::new(&scene);
+    let mut scene = scene("stale group").expect("scene");
+    let mut trail = Trail::new(&scene).expect("trail");
     let mut child = std::process::Command::new(std::env::current_exe().expect("exe"))
         .arg("--list")
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("the test binary starts");
     let dead = child.id();
-    child.wait().expect("the test binary exits");
+    let _unused1 = child.wait().expect("the test binary exits");
     let stale = format!("dxh-{dead}-sweep");
     let out = scene.root.join("out");
     let _stale = core::mem::ManuallyDrop::new(
         AclGroup::setup(&mut scene.isolation, &stale, &out).expect("stale group setup"),
     );
-    trail.mark("stale group set up");
-    assert!(icacls(&scene.granted).contains(&stale));
+    let _unused2 = trail.mark("stale group set up").expect("mark");
+    assert!(icacls(&scene.granted).expect("icacls").contains(&stale));
     let fresh = format!("dxh-{}-sweep", std::process::id());
     drop(AclGroup::setup(&mut scene.isolation, &fresh, &out).expect("fresh group setup"));
-    trail.mark("fresh group set up and dropped");
-    remove_host_denies(&scene.isolation);
-    trail.mark("host denies removed");
-    trail.assert_restored();
+    let _unused3 = trail
+        .mark("fresh group set up and dropped")
+        .expect("mark");
+    remove_host_denies(&scene.isolation).expect("remove host denies");
+    let _unused4 = trail.mark("host denies removed").expect("mark");
+    trail.assert_restored().expect("ACL trail restored");
     let listed = std::process::Command::new("net")
         .args(["localgroup", stale.as_str()])
         .output()
@@ -215,26 +247,31 @@ struct Trail {
 }
 
 impl Trail {
-    fn assert_restored(&mut self) {
-        let now = self.mark("now");
+    fn assert_restored(&mut self) -> Result<(), String> {
+        let now = self.mark("now")?;
         if now != self.before {
             use std::io::Write as _;
             drop(writeln!(std::io::stderr(), "ACL trail:\n{}", self.text));
+            return Err(self.text.clone());
         }
-        assert_eq!(now, self.before, "{}", self.text);
+        Ok(())
     }
 
-    fn mark(&mut self, step: &str) -> Vec<String> {
-        let now: Vec<String> = self.paths.iter().map(|path| sddl(path)).collect();
+    fn mark(&mut self, step: &str) -> Result<Vec<String>, String> {
+        let now: Vec<String> = self
+            .paths
+            .iter()
+            .map(|path| sddl(path))
+            .collect::<Result<Vec<String>, String>>()?;
         self.text.extend([step, ":\n"]);
         for (path, sddl) in self.paths.iter().zip(&now) {
             self.text
                 .extend(["  ", &path.display().to_string(), " ", sddl.as_str(), "\n"]);
         }
-        now
+        Ok(now)
     }
 
-    fn new(scene: &Scene) -> Self {
+    fn new(scene: &Scene) -> Result<Self, String> {
         let mut trail = Self {
             before: Vec::new(),
             paths: [
@@ -244,12 +281,12 @@ impl Trail {
             ],
             text: String::new(),
         };
-        trail.before = trail.mark("before");
-        trail
+        trail.before = trail.mark("before")?;
+        Ok(trail)
     }
 }
 
-fn sddl(path: &Path) -> String {
+fn sddl(path: &Path) -> Result<String, String> {
     let literal = text(path).replace('\'', "''");
     let out = std::process::Command::new("powershell")
         .args([
@@ -259,48 +296,54 @@ fn sddl(path: &Path) -> String {
             &format!("(Get-Acl -LiteralPath '{literal}').Sddl"),
         ])
         .output()
-        .expect("powershell runs");
+        .map_err(|err| format!("powershell runs: {err}"))?;
     let sddl = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    assert!(
-        sddl.contains("D:"),
-        "no SDDL for {}: {}",
-        path.display(),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    sddl
+    if !sddl.contains("D:") {
+        return Err(format!(
+            "no SDDL for {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(sddl)
 }
 
-fn icacls(path: &Path) -> String {
+fn icacls(path: &Path) -> Result<String, String> {
     let out = std::process::Command::new("icacls")
         .arg(path)
         .output()
-        .expect("icacls runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+        .map_err(|err| format!("icacls runs: {err}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn icacls_without_run_accounts(path: &Path) -> String {
-    icacls(path)
+fn icacls_without_run_accounts(path: &Path) -> Result<String, String> {
+    Ok(icacls(path)?
         .replacen(&text(path), "", 1)
         .lines()
         .filter(|line| !line.contains("\\dxh-"))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n"))
 }
 
 #[test]
 fn directories_above_a_grant_keep_their_acls() {
     let _shared = shared();
-    let scene = scene("above");
-    let before = icacls(&scene.root);
-    let canon = scene.run(Net::Denied, &["canon", &text(&scene.granted)]);
+    let scene = scene("above").expect("scene");
+    let before = icacls(&scene.root).expect("icacls");
+    let canon = scene
+        .run(Net::Denied, &["canon", &text(&scene.granted)])
+        .expect("probe runs");
     assert_eq!(canon.exit, 0, "{}", canon.stderr);
-    assert_eq!(icacls(&scene.root), before);
+    assert_eq!(icacls(&scene.root).expect("icacls"), before);
 }
 
 #[test]
 fn network_allowed_reaches_the_outside() {
     let _shared = shared();
-    let outcome = scene("allowed").run(Net::Allowed, &["connect", OUTSIDE]);
+    let outcome = scene("allowed")
+        .expect("scene")
+        .run(Net::Allowed, &["connect", OUTSIDE])
+        .expect("probe runs");
     assert_eq!(outcome.exit, 0, "{}", outcome.stderr);
 }
 
@@ -309,7 +352,7 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
     let _alone = HOST_ACLS
         .write()
         .unwrap_or_else(PoisonError::into_inner);
-    let scene = scene("msvc");
+    let scene = scene("msvc").expect("scene");
     let program_files = std::env::var_os("ProgramFiles").map(PathBuf::from);
     let program_files_x86 = std::env::var_os("ProgramFiles(x86)").map(PathBuf::from);
     let denies =
@@ -320,39 +363,49 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
     }
     let above = scene.root.join("above.txt");
     std::fs::write(&above, "hidden").expect("above");
-    let read_before = scene.run(Net::Denied, &["read", &text(&above)]);
+    let read_before = scene
+        .run(Net::Denied, &["read", &text(&above)])
+        .expect("probe runs");
     assert_ne!(
         read_before.exit,
         0,
         "readable before the deny: {}{}",
         read_before.stdout,
-        icacls(&scene.root)
+        icacls(&scene.root).expect("icacls")
     );
-    let before: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
+    let before: Vec<String> = denies
+        .iter()
+        .map(|dir| icacls_without_run_accounts(dir).expect("icacls"))
+        .collect();
     let isolation = Isolation {
         denies: denies.clone(),
         ..scene.isolation.clone()
     };
     hermetic::isolation_check(&isolation, None, &scene.granted.join("check.cmd"))
         .expect("every denied tree is unreadable");
-    let after: Vec<String> = denies.iter().map(|dir| icacls_without_run_accounts(dir)).collect();
+    let after: Vec<String> = denies
+        .iter()
+        .map(|dir| icacls_without_run_accounts(dir).expect("icacls"))
+        .collect();
     assert_eq!(after, before);
     let own = hermetic::windows_own_run_accounts();
     for dir in &denies {
-        let listing = icacls(dir);
+        let listing = icacls(dir).expect("icacls");
         assert!(
             own.iter().all(|account| !listing.contains(account)),
             "{} keeps an ACE of this run: {listing}",
             dir.display()
         );
     }
-    let read_after = scene.run(Net::Denied, &["read", &text(&above)]);
+    let read_after = scene
+        .run(Net::Denied, &["read", &text(&above)])
+        .expect("probe runs");
     assert_ne!(
         read_after.exit,
         0,
         "readable after the deny: {}{}",
         read_after.stdout,
-        icacls(&scene.root)
+        icacls(&scene.root).expect("icacls")
     );
 }
 
@@ -361,7 +414,7 @@ fn a_granted_path_listed_as_a_deny_is_reported_readable() {
     let _alone = HOST_ACLS
         .write()
         .unwrap_or_else(PoisonError::into_inner);
-    let mut scene = scene("readable");
+    let mut scene = scene("readable").expect("scene");
     let name = format!("dxh-{}-readable", std::process::id());
     let out = scene.root.join("out");
     let group = AclGroup::setup(&mut scene.isolation, &name, &out).expect("group setup");
@@ -373,5 +426,5 @@ fn a_granted_path_listed_as_a_deny_is_reported_readable() {
         .expect_err("a granted path stays readable in group mode");
     assert!(err.contains("is still readable"), "{err}");
     drop(group);
-    remove_host_denies(&scene.isolation);
+    remove_host_denies(&scene.isolation).expect("remove host denies");
 }

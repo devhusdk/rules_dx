@@ -120,6 +120,7 @@ pub trait Bazel {
 }
 
 /// The `CommandBazel` struct.
+#[derive(Debug)]
 pub struct CommandBazel {
     /// The `bin` field.
     pub bin: PathBuf,
@@ -200,7 +201,10 @@ fn run_detail(bin: &Path, error: &RunError) -> String {
         } => {
             format!("could not run {}: {source}", bin.display())
         }
-        other => other.to_string(),
+        RunError::Failed { .. }
+        | RunError::OutputTooLarge { .. }
+        | RunError::TimedOut { .. }
+        | _ => error.to_string(),
     }
 }
 

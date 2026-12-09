@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 pub const LAST_EVENT: &str = r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#;
 
 /// The `FailingWrites` struct.
+#[derive(Debug)]
 pub struct FailingWrites {
     failing: Vec<PathBuf>,
 }
@@ -47,13 +48,14 @@ impl dx_apply::FileSystem for FailingWrites {
 }
 
 /// The `QualityWorkspace` struct.
+#[derive(Debug)]
 pub struct QualityWorkspace {
     _temp_guard: dx_test_scratch::TempDir,
     _workspace_guard: dx_test_scratch::TempDir,
     /// The `temp` field.
-    pub temp: PathBuf,
+    temp: PathBuf,
     /// The `workspace` field.
-    pub workspace: PathBuf,
+    workspace: PathBuf,
 }
 
 impl QualityWorkspace {
@@ -69,6 +71,20 @@ impl QualityWorkspace {
             _workspace_guard: workspace_guard,
             _temp_guard: temp_guard,
         }
+    }
+
+    /// The `temp` function.
+    #[must_use]
+    #[inline]
+    pub fn temp(&self) -> &Path {
+        &self.temp
+    }
+
+    /// The `workspace` function.
+    #[must_use]
+    #[inline]
+    pub fn workspace(&self) -> &Path {
+        &self.workspace
     }
 
     /// The `replacement` function.

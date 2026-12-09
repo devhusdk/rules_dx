@@ -137,6 +137,7 @@ pub enum HarnessError {
 }
 
 /// Child output.
+#[derive(Debug)]
 pub struct ChildOutput {
     /// Status.
     pub status: String,
@@ -337,6 +338,7 @@ struct RequestToolFile {
 }
 
 /// Resolved.
+#[derive(Debug)]
 pub struct Resolved {
     /// Expected.
     pub expected: PathBuf,
@@ -355,6 +357,7 @@ pub struct Resolved {
 }
 
 /// Resolved tool.
+#[derive(Debug)]
 pub struct ResolvedTool {
     /// Binary.
     pub binary: Option<PathBuf>,
@@ -1230,7 +1233,7 @@ mod tests {
                 "/runfiles/matrix_lib.rs".to_owned()
             )]
         );
-        assert_eq!(request.resolves, [] as [(String, String); 0]);
+        assert_eq!(request.resolves, Vec::<(String, String)>::new());
         assert_eq!(request.scratch_parent.as_deref(), Some("/tmp/scratch"));
         let rustfmt = &request.tools["rustfmt"];
         assert_eq!(rustfmt.binary, Some(PathBuf::from("/runfiles/rustfmt")));

@@ -385,7 +385,7 @@ pub fn reference_errors(document: &SpdxDocument) -> Vec<String> {
     for relationship in &document.relationships {
         let ends = [(&relationship.from, false), (&relationship.to, true)];
         for (end, may_be_sentinel) in ends {
-            if !known(end) && !(may_be_sentinel && sentinel(end)) {
+            if !(known(end) || may_be_sentinel && sentinel(end)) {
                 errors.push(format!(
                     "relationship {} {} {} names undeclared element '{end}'",
                     relationship.from, relationship.rel_type, relationship.to

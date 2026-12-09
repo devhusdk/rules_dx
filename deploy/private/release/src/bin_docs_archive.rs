@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn doc_files_split_on_whitespace() {
-        assert_eq!(doc_files_of(None), [] as [PathBuf; 0]);
+        assert_eq!(doc_files_of(None), Vec::<PathBuf>::new());
         assert_eq!(
             doc_files_of(Some(OsString::from("a/x.binaryproto b/y.binaryproto"))),
             [
@@ -182,7 +182,7 @@ mod tests {
             dx_deploy_tools::archive_read_member(&archive, "doc_a.binaryproto").expect("member"),
             b"a"
         );
-        write_with(&inputs, &docs).expect("rewritten");
+        let _unused = write_with(&inputs, &docs).expect("rewritten");
         assert_eq!(std::fs::read(&archive).expect("archive"), first);
     }
 
@@ -199,11 +199,18 @@ mod tests {
             error.to_string().contains("need at least one member"),
             "{error}"
         );
-        let error = write_with(&inputs, &[dir.path().join("nope.binaryproto")]).expect_err("gone");
-        assert!(error.to_string().contains("nope.binaryproto"), "{error}");
-        let argv = argv_of(&["docs_archive", "1.2.3", &commit, out_arg]);
-        let inputs = parse_docs_archive_args(&argv).expect("parsed");
-        let error = write_with(&inputs, &[]).expect_err("bad tag");
-        assert!(error.to_string().contains("must be v<SemVer>"), "{error}");
+        let missing_error =
+            write_with(&inputs, &[dir.path().join("nope.binaryproto")]).expect_err("gone");
+        assert!(
+            missing_error.to_string().contains("nope.binaryproto"),
+            "{missing_error}"
+        );
+        let bad_tag_argv = argv_of(&["docs_archive", "1.2.3", &commit, out_arg]);
+        let bad_tag_inputs = parse_docs_archive_args(&bad_tag_argv).expect("parsed");
+        let bad_tag_error = write_with(&bad_tag_inputs, &[]).expect_err("bad tag");
+        assert!(
+            bad_tag_error.to_string().contains("must be v<SemVer>"),
+            "{bad_tag_error}"
+        );
     }
 }

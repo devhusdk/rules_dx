@@ -67,7 +67,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     let events = read_output_events(&bep).expect("events");
     assert_eq!(
         read_skip_notes(&events, &foreign, dir.path()),
-        [] as [alloc::string::String; 0]
+        Vec::<String>::new()
     );
 }
 

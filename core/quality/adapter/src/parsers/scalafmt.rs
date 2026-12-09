@@ -111,7 +111,7 @@ mod tests {
         )
         .expect_err("parse error");
         assert!(err.to_string().contains("E.scala:3: error: illegal start"));
-        let err = parse_scalafmt(
+        let config_err = parse_scalafmt(
             b"",
             b"add version = 3.11.5\n",
             Some(16i32),
@@ -119,7 +119,7 @@ mod tests {
             scratch(),
         )
         .expect_err("config error");
-        assert!(err.to_string().contains("add version = 3.11.5"));
+        assert!(config_err.to_string().contains("add version = 3.11.5"));
     }
 
     #[test]

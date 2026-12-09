@@ -33,7 +33,7 @@ fn assemble_covers_insertion_deletion_and_multibyte_boundaries() {
         let mut initial = BTreeMap::new();
         let _unused = initial.insert("src/a.rs".to_owned(), original.to_owned());
         let mut terminal = BTreeMap::new();
-        let _unused = terminal.insert("src/a.rs".to_owned(), terminal_body.to_owned());
+        let _unused_terminal = terminal.insert("src/a.rs".to_owned(), terminal_body.to_owned());
         let result = assemble(
             "//core/quality:test",
             i32::from(Capability::Lint),
@@ -102,7 +102,7 @@ fn stale_source_digest_mismatch_must_reject_write() {
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
     let mut terminal = BTreeMap::new();
-    let _unused = terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
+    let _unused_terminal = terminal.insert("src/lib.rs".to_owned(), "GOOD\n".to_owned());
     let result = assemble(
         "//core/quality:test",
         i32::from(Capability::Lint),
@@ -309,9 +309,9 @@ fn incomplete_terminal_collection_rejects_before_any_replacement() {
     let stages = [stage("lint-a", &["rust"], &["src/a.rs", "src/b.rs"])];
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/a.rs".to_owned(), "BAD a\n".to_owned());
-    let _unused = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
+    let _unused_b = initial.insert("src/b.rs".to_owned(), "BAD b\n".to_owned());
     let mut partial_terminal = BTreeMap::new();
-    let _unused = partial_terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
+    let _unused_partial = partial_terminal.insert("src/a.rs".to_owned(), "GOOD a\n".to_owned());
     let err = assemble(
         "//core/quality:test",
         i32::from(Capability::Lint),
@@ -479,7 +479,7 @@ fn iteration_limit_with_mixed_stable_and_growing_files_emits_none() {
     )];
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/stable.rs".to_owned(), "BAD\n".to_owned());
-    let _unused = initial.insert("src/growing.rs".to_owned(), "a".to_owned());
+    let _unused_growing = initial.insert("src/growing.rs".to_owned(), "a".to_owned());
     let mixed = |_: &str, path: &str, text: &str| {
         if path == "src/stable.rs" {
             Ok(text.replace("BAD", "GOOD"))
@@ -580,7 +580,7 @@ fn per_stage_malformed_edits_rejected_by_validate_gate() {
             replacement: b"Y".to_vec(),
         },
     ]);
-    assert!(matches!(validate(&overlapping), Err(_)));
+    assert!(validate(&overlapping).is_err());
     let unsorted = mk(vec![
         Edit {
             start_byte: 5,
@@ -593,7 +593,7 @@ fn per_stage_malformed_edits_rejected_by_validate_gate() {
             replacement: b"b".to_vec(),
         },
     ]);
-    assert!(matches!(validate(&unsorted), Err(_)));
+    assert!(validate(&unsorted).is_err());
     let same_offset = mk(vec![
         Edit {
             start_byte: 0,
@@ -606,7 +606,7 @@ fn per_stage_malformed_edits_rejected_by_validate_gate() {
             replacement: b"y".to_vec(),
         },
     ]);
-    assert!(matches!(validate(&same_offset), Err(_)));
+    assert!(validate(&same_offset).is_err());
     let insertion_inside_range = mk(vec![
         Edit {
             start_byte: 0,
@@ -619,19 +619,19 @@ fn per_stage_malformed_edits_rejected_by_validate_gate() {
             replacement: b"y".to_vec(),
         },
     ]);
-    assert!(matches!(validate(&insertion_inside_range), Err(_)));
+    assert!(validate(&insertion_inside_range).is_err());
     let noop = mk(vec![Edit {
         start_byte: 1,
         end_byte: 1,
         replacement: vec![],
     }]);
-    assert!(matches!(validate(&noop), Err(_)));
+    assert!(validate(&noop).is_err());
     let inverted = mk(vec![Edit {
         start_byte: 2,
         end_byte: 1,
         replacement: b"x".to_vec(),
     }]);
-    assert!(matches!(validate(&inverted), Err(_)));
+    assert!(validate(&inverted).is_err());
 }
 
 #[test]
@@ -653,30 +653,30 @@ fn per_stage_malformed_digests_and_paths_rejected_by_validate_gate() {
     };
     let mut bad_digest = valid.clone();
     bad_digest.replacements[0].original_digest = vec![0xAB; DIGEST_LEN + 1];
-    assert!(matches!(validate(&bad_digest), Err(_)));
+    assert!(validate(&bad_digest).is_err());
     let mut short_digest = valid.clone();
     short_digest.replacements[0].original_digest = vec![0xAB; DIGEST_LEN - 1];
-    assert!(matches!(validate(&short_digest), Err(_)));
+    assert!(validate(&short_digest).is_err());
     let mut empty_digest = valid.clone();
     empty_digest.replacements[0].original_digest = vec![];
-    assert!(matches!(validate(&empty_digest), Err(_)));
+    assert!(validate(&empty_digest).is_err());
     let empty_edits = mk(vec![]);
-    assert!(matches!(validate(&empty_edits), Err(_)));
+    assert!(validate(&empty_edits).is_err());
     let mut unstable = valid.clone();
     unstable.convergence = i32::from(Convergence::Oscillation);
-    assert!(matches!(validate(&unstable), Err(_)));
+    assert!(validate(&unstable).is_err());
     let mut duplicated = valid.clone();
     duplicated.replacements.push(valid.replacements[0].clone());
-    assert!(matches!(validate(&duplicated), Err(_)));
+    assert!(validate(&duplicated).is_err());
     let mut empty_path = valid.clone();
     empty_path.replacements[0].path = String::new();
-    assert!(matches!(validate(&empty_path), Err(_)));
+    assert!(validate(&empty_path).is_err());
     let mut absolute_path = valid.clone();
     absolute_path.replacements[0].path = "/abs/src/lib.rs".to_owned();
-    assert!(matches!(validate(&absolute_path), Err(_)));
+    assert!(validate(&absolute_path).is_err());
     let mut non_utf8 = valid.clone();
     non_utf8.replacements[0].edits[0].replacement = vec![0xFF, 0xFE];
-    assert!(matches!(validate(&non_utf8), Err(_)));
+    assert!(validate(&non_utf8).is_err());
     for bad in [
         "src\\lib.rs",
         "src/./lib.rs",
@@ -686,9 +686,6 @@ fn per_stage_malformed_digests_and_paths_rejected_by_validate_gate() {
     ] {
         let mut malformed_path = valid.clone();
         malformed_path.replacements[0].path = bad.to_owned();
-        assert!(
-            matches!(validate(&malformed_path), Err(_)),
-            "path accepted: {bad:?}"
-        );
+        assert!(validate(&malformed_path).is_err(), "path accepted: {bad:?}");
     }
 }

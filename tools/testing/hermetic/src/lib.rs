@@ -269,6 +269,7 @@ impl HostPaths {
     }
 }
 
+#[derive(Debug)]
 /// How a probe starts on Windows, where the environment and directory are set on the process instead of by `env` and `sh`.
 pub struct WindowsRun {
     /// The env.
@@ -649,11 +650,13 @@ impl Isolation {
     }
 }
 
-/// A Windows local group holding the grants for every run of one qualification. Setting the
-/// inherited entries once, while the root is nearly empty, spares each run from rewriting the
-/// ACLs of whole trees. The denies go on the shared `dxh-host` group, which keeps them between
-/// qualifications, so a tree that already has them is not walked again. Dropping it removes the
-/// grants and the group.
+#[derive(Debug)]
+/// A Windows local group holding the grants for every run of one qualification.
+///
+/// Setting the inherited entries once, while the root is nearly empty, spares each run from
+/// rewriting the ACLs of whole trees. The denies go on the shared `dxh-host` group, which keeps
+/// them between qualifications, so a tree that already has them is not walked again. Dropping it
+/// removes the grants and the group.
 pub struct AclGroup {
     isolation: Isolation,
     name: String,
@@ -737,6 +740,7 @@ pub struct Outcome {
     pub stdout: String,
 }
 
+#[derive(Debug)]
 /// The probe.
 pub struct Probe<'a> {
     /// The command.
@@ -759,6 +763,7 @@ pub struct Probe<'a> {
     pub targets: Vec<String>,
 }
 
+#[derive(Debug)]
 /// The dx run.
 pub struct DxRun<'a> {
     /// The command.
@@ -787,6 +792,7 @@ struct Exec<'a> {
     windows: Option<WindowsRun>,
 }
 
+#[derive(Debug)]
 /// The session.
 pub struct Session {
     /// The absolute pinned coreutils applet directory; empty on Windows.
@@ -871,6 +877,7 @@ impl Session {
         );
         let bazel = dir.join("bazel");
         write(&bazel, &script)?;
+        #[cfg(unix)]
         executable(&bazel)?;
         Ok(dir)
     }
@@ -1888,9 +1895,11 @@ pub fn artifacts(workspace: &Path, listed: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
-/// On Windows the strict action PATH has no shim directory, so the ambient-tool action takes the
-/// isolated PATH, where the ambient tool resolves to the shim. It also takes PATHEXT: the strict
-/// env drops it, and without it PowerShell does not resolve the `.cmd` shim.
+/// The extra action flags the ambient-tool probe needs on Windows.
+///
+/// The strict action PATH has no shim directory, so the ambient-tool action takes the isolated
+/// PATH, where the ambient tool resolves to the shim. It also takes PATHEXT: the strict env drops
+/// it, and without it PowerShell does not resolve the `.cmd` shim.
 #[must_use]
 #[inline]
 pub fn leak_flags(name: &str) -> Vec<String> {
@@ -2336,7 +2345,7 @@ fn native(path: &Path) -> bool {
 fn read_head(path: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
     let mut head = Vec::new();
-    File::open(path)
+    let _unused42 = File::open(path)
         .and_then(|file| file.take(4096).read_to_end(&mut head))
         .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     Ok(head)
@@ -2468,11 +2477,6 @@ pub fn consumer_build(text: &str, repo_name: &str) -> String {
         joined.push('\n');
     }
     format!("{}\n", joined.trim_end())
-}
-
-#[cfg(windows)]
-fn executable(_path: &Path) -> Result<(), String> {
-    Ok(())
 }
 
 #[cfg(unix)]
@@ -2655,9 +2659,11 @@ fn host() -> Value {
     })
 }
 
-/// Where a qualification runs. Windows gets a short root on the drive of `tmp`, because
-/// bsdtar changes into each npm package directory and `SetCurrentDirectory` stops at 258
-/// characters; the nested execroot under `TEST_TMPDIR` is too deep for that.
+/// Where a qualification runs.
+///
+/// Windows gets a short root on the drive of `tmp`, because bsdtar changes into each npm package
+/// directory and `SetCurrentDirectory` stops at 258 characters; the nested execroot under
+/// `TEST_TMPDIR` is too deep for that.
 #[must_use]
 #[inline]
 pub fn qualification_root_for(tmp: &Path, windows: bool) -> PathBuf {
@@ -3229,10 +3235,12 @@ fn run_all(
         .map_err(|err| format!("cannot create {}: {err}", root.display()))?;
     let bazelisk = root.join("bin").join(format!("bazelisk{EXE_SUFFIX}"));
     copy(&found, &bazelisk)?;
+    #[cfg(unix)]
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");
     let shim = root.join("bin").join(SHIM_NAME);
     write(&shim, SHIM)?;
+    #[cfg(unix)]
     executable(&shim)?;
     let real_home = if cfg!(windows) {
         env::var_os("USERPROFILE").map(PathBuf::from)
@@ -3683,10 +3691,10 @@ fn run_all(
                 "report": "coverage.lcov",
                 "sources": sources
                     .iter()
-                    .map(|source| json!({
-                        "path": source.path,
-                        "lines_found": source.lines_found,
-                        "lines_hit": source.lines_hit,
+                    .map(|covered| json!({
+                        "path": covered.path,
+                        "lines_found": covered.lines_found,
+                        "lines_hit": covered.lines_hit,
                     }))
                     .collect::<Vec<_>>(),
             }),
@@ -3702,7 +3710,7 @@ fn run_all(
             }
         }
         let coverage_targets = session.manifest.coverage.clone();
-        for (name, command, root) in [
+        for (name, command, dir) in [
             ("dx_generate_check", "generate", &warm),
             ("dx_coverage", "coverage", &warm),
         ] {
@@ -3711,7 +3719,7 @@ fn run_all(
                 home: &clean_home,
                 name,
                 net: Net::Denied,
-                output_root: root,
+                output_root: dir,
                 repos: &repos,
                 targets: &coverage_targets,
             })?;

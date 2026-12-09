@@ -282,7 +282,7 @@ mod tests {
         release.edit(&format!("{TAR}.json"), |value| {
             value["cell"] = "dx-mystery".into();
         });
-        std::fs::copy(
+        let _unused = std::fs::copy(
             release.records().join(format!("{ZIP}.json")),
             release.records().join("copy.json"),
         )
@@ -588,10 +588,13 @@ mod tests {
                 .starts_with("publish dry-run: SBOM SPDX is not JSON: ")
         );
         let empty = write_text(dir.path(), "empty.spdx.json", r#"{"packages":[]}"#);
-        let error = sbom_subject_digest(&empty).expect_err("no packages");
-        assert!(matches!(error, PublishError::SpdxNoDigest), "got {error:?}");
+        let empty_error = sbom_subject_digest(&empty).expect_err("no packages");
+        assert!(
+            matches!(empty_error, PublishError::SpdxNoDigest),
+            "got {empty_error:?}"
+        );
         assert_eq!(
-            error.to_string(),
+            empty_error.to_string(),
             "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing"
         );
         let blank = write_text(
@@ -599,13 +602,13 @@ mod tests {
             "blank.spdx.json",
             r#"{"packages":[{"checksums":[{"checksumValue":""}]}]}"#,
         );
-        let error = sbom_subject_digest(&blank).expect_err("empty digest");
+        let blank_error = sbom_subject_digest(&blank).expect_err("empty digest");
         assert!(
-            matches!(error, PublishError::SpdxEmptyDigest),
-            "got {error:?}"
+            matches!(blank_error, PublishError::SpdxEmptyDigest),
+            "got {blank_error:?}"
         );
         assert_eq!(
-            error.to_string(),
+            blank_error.to_string(),
             "publish dry-run: SBOM subject digest is empty"
         );
     }
@@ -632,6 +635,7 @@ pub const REPORT_SCHEMA: &str = "publish-dry-run/v3";
 pub(crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
 
 /// Publish dry run inputs.
+#[derive(Debug)]
 pub struct PublishDryRunInputs {
     /// The approve.
     pub approve: bool,
@@ -728,7 +732,7 @@ impl fmt::Display for PublishError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Read {
-                ref what,
+                what,
                 source:
                     PathIoError::Read {
                         ref path,
@@ -751,10 +755,7 @@ impl fmt::Display for PublishError {
                 "publish dry-run: cannot read {what} {}: {source}",
                 path.display()
             ),
-            Self::Missing {
-                ref what,
-                ref needle,
-            } => {
+            Self::Missing { what, needle } => {
                 write!(f, "publish dry-run: {what} missing {needle:?}")
             }
             Self::SpdxJson(ref source) => {
@@ -911,14 +912,14 @@ pub fn publish_dry_run_check(
     }
     let qualified = verification.ok();
     let verification_text = cell::render_verification(&verification);
-    sbom_verify_files(
+    let _unused = sbom_verify_files(
         &inputs.sbom_artifact,
         &inputs.spdx,
         &inputs.provenance,
         super::PROVENANCE_BUILDER_RELEASE,
     )
     .map_err(PublishError::Sbom)?;
-    notice_verify_files(
+    let _unused2 = notice_verify_files(
         &inputs.notice,
         &inputs.notice_manifest,
         &inputs.notice_texts,

@@ -221,7 +221,7 @@ pub(crate) fn preflight(
     }
     if invocation.offline
         && target.needs_update_refresh()
-        && let Some((_, Err(BackendError::OfflineRequired { set: _ }))) =
+        && let Some((_, Err(BackendError::OfflineRequired { .. }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -266,7 +266,7 @@ pub(crate) fn preflight(
                 | ConfiguredKind::Maven
                 | ConfiguredKind::Go
         )))
-        && let Some((_, Err(BackendError::Unsupported { reason, set: _ }))) =
+        && let Some((_, Err(BackendError::Unsupported { reason, .. }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -482,7 +482,7 @@ fn report_plan_failure(
     error: BackendError,
 ) -> i32 {
     match error {
-        BackendError::Unsupported { reason, set: _ } => refresh_failed(
+        BackendError::Unsupported { reason, .. } => refresh_failed(
             edit,
             invocation,
             out,
@@ -490,7 +490,7 @@ fn report_plan_failure(
             manifest,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
-        BackendError::OfflineRequired { set: _ } => backend_failed(
+        BackendError::OfflineRequired { .. } => backend_failed(
             edit,
             invocation,
             out,
@@ -500,7 +500,7 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        BackendError::FrozenLocked { set: _ } => backend_failed(
+        BackendError::FrozenLocked { .. } => backend_failed(
             edit,
             invocation,
             out,
@@ -510,16 +510,10 @@ fn report_plan_failure(
                 set: update_name.to_owned(),
             },
         ),
-        unavailable @ (BackendError::BackendUnavailable {
-            set: _,
-            tool: _,
-            var: _,
-            what: _,
-            detail: _,
-        }
-        | BackendError::NoCacheDir { set: _, tool: _ }
-        | BackendError::NonUtf8Path { set: _, path: _ }
-        | BackendError::Hubs { detail: _ }) => refresh_failed(
+        unavailable @ (BackendError::BackendUnavailable { .. }
+        | BackendError::NoCacheDir { .. }
+        | BackendError::NonUtf8Path { .. }
+        | BackendError::Hubs { .. }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -544,7 +538,7 @@ fn run_refresh(
         runner,
         out,
         err,
-        query_runner: _,
+        ..
     } = io;
     let verb = edit.verb;
     let request = edit.target;
@@ -691,7 +685,7 @@ fn refresh_staged(
                 format!("failed to refresh {subject}: {error} ({kept}); {next}"),
             )
         }),
-        Err(super::staged::StagedError::Failed { message, code: _ }) => {
+        Err(super::staged::StagedError::Failed { message, .. }) => {
             Err(DxError::failure(format!("{message} ({kept}); {next}")))
         }
         Err(super::staged::StagedError::Exit(_)) => Err(DxError::failure(format!(
@@ -983,7 +977,7 @@ mod tests {
                 cwd: &Path,
                 _env: &[(&str, &str)],
             ) -> io::Result<dx_process::ChildStatus> {
-                let pins = fs::read_to_string(cwd.join("pins.json")).unwrap();
+                let pins = fs::read_to_string(cwd.join("pins.json"))?;
                 self.seen.borrow_mut().push((argv.to_vec(), pins));
                 Ok(dx_process::ChildStatus::exited(self.code))
             }
@@ -1033,7 +1027,7 @@ mod tests {
             )
             .unwrap();
             let runner = Regenerates {
-                seen: Default::default(),
+                seen: RefCell::default(),
                 code: 0,
             };
             assert_eq!(bump(&env.workspace, &runner), 0i32);
@@ -1064,7 +1058,7 @@ mod tests {
             fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
-                seen: Default::default(),
+                seen: RefCell::default(),
                 code: 3,
             };
             assert_eq!(
@@ -1078,7 +1072,7 @@ mod tests {
             let env = TestEnv::new("pins-no-data");
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
-                seen: Default::default(),
+                seen: RefCell::default(),
                 code: 0,
             };
             assert_eq!(bump(&env.workspace, &runner), 0i32);

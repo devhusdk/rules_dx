@@ -193,7 +193,7 @@ fn scan_yaml(text: &str) -> Result<Scanned, Problem> {
                 });
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                let _unused = stack.pop();
                 value_done(&mut stack);
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
@@ -494,9 +494,9 @@ mod tests {
     fn syntax_errors_are_located() {
         let problem = check_template("t.yaml", b"Resources: [\n").expect("problem");
         assert_eq!(problem.rule, RULE_SYNTAX);
-        let problem = check_template("t.json", b"{\n  \"a\": }").expect("problem");
-        assert_eq!(problem.rule, RULE_SYNTAX);
-        assert_eq!(problem.line, 2);
+        let json_problem = check_template("t.json", b"{\n  \"a\": }").expect("problem");
+        assert_eq!(json_problem.rule, RULE_SYNTAX);
+        assert_eq!(json_problem.line, 2);
     }
 
     #[test]
@@ -509,8 +509,8 @@ mod tests {
         let problem = check_template("t.yaml", &[0xff, 0xfe, 0x00]).expect("problem");
         assert_eq!(problem.rule, RULE_SYNTAX);
         let big = vec![b'a'; MAX_TEMPLATE_BYTES + 1];
-        let problem = check_template("t.yaml", &big).expect("problem");
-        assert_eq!(problem.rule, RULE_SYNTAX);
+        let oversize_problem = check_template("t.yaml", &big).expect("problem");
+        assert_eq!(oversize_problem.rule, RULE_SYNTAX);
     }
 
     #[test]
@@ -522,8 +522,8 @@ mod tests {
 
     #[test]
     fn config_accepts_regions_and_ignore_checks() {
-        assert!(check_config("regions: [us-east-1]\nignore_checks: [W2001]\n").is_ok());
-        assert!(check_config("").is_ok());
+        check_config("regions: [us-east-1]\nignore_checks: [W2001]\n").unwrap();
+        check_config("").unwrap();
     }
 
     #[test]
@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn config_ignores_nested_forbidden_names() {
-        assert!(check_config("configure_rules:\n  templates: x\n").is_ok());
+        check_config("configure_rules:\n  templates: x\n").unwrap();
     }
 
     #[test]

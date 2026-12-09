@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_binfmt_test": {
-      "clippy::assertions_on_result_states": 9,
-      "clippy::shadow_unrelated": 1
-    }
-  }
-}

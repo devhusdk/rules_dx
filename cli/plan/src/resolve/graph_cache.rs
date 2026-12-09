@@ -198,19 +198,19 @@ pub(super) fn stamp_of(path: &Path) -> (String, bool) {
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |age| age.as_nanos());
     let racy = modified.is_none_or(load_graph::is_racy);
-    let mut stamp = format!("{} {nanos}", meta.len());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        let _ok = write!(
-            stamp,
-            " {} {}.{}",
-            meta.ino(),
-            meta.ctime(),
-            meta.ctime_nsec()
-        );
-    }
+    let stamp = format!("{} {nanos}{}", meta.len(), inode_stamp(&meta));
     (stamp, racy)
+}
+
+#[cfg(unix)]
+fn inode_stamp(meta: &fs::Metadata) -> String {
+    use std::os::unix::fs::MetadataExt as _;
+    format!(" {} {}.{}", meta.ino(), meta.ctime(), meta.ctime_nsec())
+}
+
+#[cfg(not(unix))]
+fn inode_stamp(_meta: &fs::Metadata) -> String {
+    String::new()
 }
 
 fn input_digest(path: &Path) -> Option<String> {

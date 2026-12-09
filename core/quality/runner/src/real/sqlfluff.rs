@@ -183,7 +183,7 @@ fn plan_configs(
                 format!("{} is outside the scratch: {error}", file.display()),
             )
         })?;
-        by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
+        let _unused = by_rel.insert(rel.to_string_lossy().replace('\\', "/"), file);
     }
     let rels: Vec<String> = by_rel.keys().cloned().collect();
     let groups = sqlfluff_config::group(&text, &nested, &rels)

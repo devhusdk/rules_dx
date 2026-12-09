@@ -52,8 +52,8 @@ fn normalized(text: &str, files: &[&str]) -> Result<String, ParseError> {
             .into_iter()
             .find_map(|word| Some((word, line.strip_prefix(word)?.strip_prefix(": ")?)));
         if let Some((word, message)) = header {
-            if let Some(("error", message)) = pending {
-                return Err(unlocated(message));
+            if let Some(("error", pending_message)) = pending {
+                return Err(unlocated(pending_message));
             }
             pending = (!message.contains(LATIN1)).then_some((word, message));
         } else if let Some(at) = line.strip_prefix("\u{2514}\u{2500} ") {

@@ -1234,18 +1234,16 @@ fn swift_check_resolves_in_a_copy_and_compares() {
         (Selection::Full, true),
         (Selection::Packages(strings(&["a"])), false),
     ] {
-        assert!(
-            check_configured(
-                ws(),
-                &swift_set(),
-                &request,
-                offline,
-                false,
-                &no_head(),
-                &UvClosure::default()
-            )
-            .is_err()
-        );
+        let _unused = check_configured(
+            ws(),
+            &swift_set(),
+            &request,
+            offline,
+            false,
+            &no_head(),
+            &UvClosure::default(),
+        )
+        .unwrap_err();
     }
 }
 
@@ -2720,7 +2718,7 @@ fn configured_maven_update_runs_only_its_pin_target() {
         }
     );
     let BackendPlan::Run { argv, env } = plan else {
-        unreachable!()
+        panic!("expected a run");
     };
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
     assert!(env.iter().all(|entry| {

@@ -353,14 +353,18 @@ fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
         "printf '%s|' \"$PATH\" && first PATH && second".to_owned(),
     ]);
     check.env.push(("PATH".to_owned(), "/ambient".to_owned()));
-    let mut first = PathTool::default();
-    first.name = "first".to_owned();
-    first.binary = fake_tool();
-    first.args = vec!["env".to_owned()];
-    let mut second = PathTool::default();
-    second.name = "second".to_owned();
-    second.binary = fake_tool();
-    second.args = vec!["env".to_owned(), "PATH".to_owned()];
+    let first = PathTool {
+        name: "first".to_owned(),
+        binary: fake_tool(),
+        args: vec!["env".to_owned()],
+        ..PathTool::default()
+    };
+    let second = PathTool {
+        name: "second".to_owned(),
+        binary: fake_tool(),
+        args: vec!["env".to_owned(), "PATH".to_owned()],
+        ..PathTool::default()
+    };
     check.path_tools = vec![first, second];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));

@@ -664,7 +664,7 @@ mod tests {
         wrong.symbols[0].kind = i32::from(SymbolKind::Class);
         assert!(matches!(
             encode_shard(&wrong),
-            Err(Error::OrphanMember { id: _, parent: _ })
+            Err(Error::OrphanMember { .. })
         ));
     }
 

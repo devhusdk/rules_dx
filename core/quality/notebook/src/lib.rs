@@ -74,7 +74,7 @@ pub struct CellIndex {
 }
 
 /// Info.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Info {
     /// Cells.
     pub cells: usize,
@@ -837,9 +837,10 @@ mod tests {
             text.get(start..end).expect("string slice within bounds"),
             "[]"
         );
-        let (start, end) = cell.execution_count.unwrap();
+        let (count_start, count_end) = cell.execution_count.unwrap();
         assert_eq!(
-            text.get(start..end).expect("string slice within bounds"),
+            text.get(count_start..count_end)
+                .expect("string slice within bounds"),
             "null"
         );
     }
@@ -897,8 +898,8 @@ mod tests {
             &code("[\"x\"]"),
             "{\"language_info\": {\"name\": \"python\"}}",
         );
-        preflight(&py).unwrap();
-        preflight(&nb(&code("[\"x\"]"), "{}")).unwrap();
+        let _unused = preflight(&py).unwrap();
+        let _unused_plain = preflight(&nb(&code("[\"x\"]"), "{}")).unwrap();
     }
 
     #[test]
@@ -966,7 +967,7 @@ mod tests {
         let rewritten = ruff_style("[\n    \"x = 1\"\n   ]");
         let out = splice_sources(&original, &rewritten).unwrap();
         assert!(out.contains("\"x = 1\""));
-        serde_json::from_str::<serde_json::Value>(&out).unwrap();
+        let _unused = serde_json::from_str::<serde_json::Value>(&out).unwrap();
     }
 
     #[test]
@@ -1007,7 +1008,7 @@ mod tests {
         let rewritten = original.replace("x=1", "x = 1\\n\",\n    \"y = 2");
         let out = splice_sources(original, &rewritten).unwrap();
         assert!(out.contains("   \"source\": [\n    \"x = 1\\n\",\n    \"y = 2\"\n   ]"));
-        serde_json::from_str::<serde_json::Value>(&out).unwrap();
+        let _unused = serde_json::from_str::<serde_json::Value>(&out).unwrap();
     }
 
     #[test]

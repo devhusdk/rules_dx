@@ -485,7 +485,7 @@ fn oci_write_dir(dir: &Path, members: &[(String, Vec<u8>)], links: &[(&str, &str
         #[cfg(unix)]
         symlink(target, path).expect("symlink");
         #[cfg(not(unix))]
-        fs::copy(
+        let _unused = fs::copy(
             dir.join(name).parent().expect("parent").join(target),
             dir.join(name),
         )

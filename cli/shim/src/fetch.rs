@@ -90,9 +90,10 @@ impl dx_os_sys::console::CtrlHandler for RemovePart {
         if let Some(path) = INTERRUPT_PATH.lock().ok().and_then(|slot| slot.clone()) {
             dx_atomic_fs::discard_file(path);
         }
-        std::process::exit(match event {
-            CtrlEvent::Interrupt => 130,
-            _ => 143,
+        std::process::exit(if matches!(event, CtrlEvent::Interrupt) {
+            130
+        } else {
+            143
         })
     }
 }

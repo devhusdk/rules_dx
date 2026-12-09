@@ -181,9 +181,7 @@ fn a_shard_that_does_not_decode_is_refused() {
     );
 }
 
-fn anchor_site(name: &str, guide_links: &str) -> Result<(), CheckError> {
-    let guard = dx_test_scratch::scratch(name).unwrap();
-    let dir = guard.path();
+fn anchor_site(dir: &Path, guide_links: &str) -> Result<(), CheckError> {
     write(dir, "book.toml", "title = \"demo\"\n");
     write(
         dir,
@@ -201,13 +199,15 @@ fn anchor_site(name: &str, guide_links: &str) -> Result<(), CheckError> {
 
 #[test]
 fn an_anchor_with_underscores_or_dashes_resolves() {
-    let result = anchor_site("anchor-ok", "[a](api.md#rust_library) [b](#--affected)");
+    let guard = dx_test_scratch::scratch("anchor-ok").unwrap();
+    let result = anchor_site(guard.path(), "[a](api.md#rust_library) [b](#--affected)");
     assert!(result.is_ok(), "{result:?}");
 }
 
 #[test]
 fn a_fragment_without_underscores_is_dangling() {
-    let error = anchor_site("frag-bad", "[a](api.md#dxrustcrate)").unwrap_err();
+    let guard = dx_test_scratch::scratch("frag-bad").unwrap();
+    let error = anchor_site(guard.path(), "[a](api.md#dxrustcrate)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
@@ -217,7 +217,8 @@ fn a_fragment_without_underscores_is_dangling() {
 
 #[test]
 fn a_collapsed_dash_anchor_is_dangling() {
-    let error = anchor_site("anchor-bad", "[a](#-affected)").unwrap_err();
+    let guard = dx_test_scratch::scratch("anchor-bad").unwrap();
+    let error = anchor_site(guard.path(), "[a](#-affected)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingAnchor { .. }),
         "{error:?}"
@@ -227,7 +228,8 @@ fn a_collapsed_dash_anchor_is_dangling() {
 
 #[test]
 fn a_fragment_of_the_wrong_case_is_dangling() {
-    let error = anchor_site("frag-case", "[a](api.md#DX_RUST_CRATE)").unwrap_err();
+    let guard = dx_test_scratch::scratch("frag-case").unwrap();
+    let error = anchor_site(guard.path(), "[a](api.md#DX_RUST_CRATE)").unwrap_err();
     assert!(
         matches!(error, CheckError::DanglingFragment { .. }),
         "{error:?}"
@@ -240,7 +242,8 @@ fn a_fragment_of_the_wrong_case_is_dangling() {
 
 #[test]
 fn a_percent_encoded_anchor_resolves() {
-    let result = anchor_site("anchor-pct", "[a](#%E4%B8%AD%E6%96%87)");
+    let guard = dx_test_scratch::scratch("anchor-pct").unwrap();
+    let result = anchor_site(guard.path(), "[a](#%E4%B8%AD%E6%96%87)");
     assert!(result.is_ok(), "{result:?}");
 }
 
@@ -292,9 +295,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
     }
 }
 
-fn records_site(name: &str, records: &str) -> Result<(), CheckError> {
-    let guard = dx_test_scratch::scratch(name).unwrap();
-    let dir = guard.path();
+fn records_site(dir: &Path, records: &str) -> Result<(), CheckError> {
     write(dir, "book.toml", "title = \"demo\"\n");
     write(
         dir,
@@ -312,10 +313,12 @@ fn records_site(name: &str, records: &str) -> Result<(), CheckError> {
 #[test]
 fn a_search_record_url_must_resolve_to_a_rendered_page() {
     let good = "[{\"url\": \"api/rust/demo/T.html\", \"title\": \"demo::T\"}]";
-    let result = records_site("records-ok", good);
+    let ok_guard = dx_test_scratch::scratch("records-ok").unwrap();
+    let result = records_site(ok_guard.path(), good);
     assert!(result.is_ok(), "{result:?}");
     let bad = "[{\"title\": \"x\", \"url\": \"api/rust/demo/Gone.html\"}]";
-    let error = records_site("records-bad", bad).unwrap_err();
+    let bad_guard = dx_test_scratch::scratch("records-bad").unwrap();
+    let error = records_site(bad_guard.path(), bad).unwrap_err();
     assert!(
         matches!(error, CheckError::RecordUrl { ref url } if url == "api/rust/demo/Gone.html"),
         "{error:?}"

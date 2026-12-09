@@ -117,7 +117,7 @@ fn finish(raw: Raw, start: usize, end: usize, text: &str, bom: usize) -> Option<
         slice = slice.strip_prefix("---").unwrap_or(slice);
     }
     let mut pointers = raw.pointers;
-    pointers.entry(String::new()).or_insert((line, column));
+    let _unused = pointers.entry(String::new()).or_insert((line, column));
     let take = |captured: &BTreeMap<String, String>, key: &str| captured.get(key).cloned();
     Some(Document {
         api_version: take(&raw.captured, "/apiVersion"),
@@ -303,8 +303,8 @@ mod tests {
         assert_eq!(checked.documents.len(), 1);
         let actual = check_file("m.yaml", b"").documents;
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = check_file("m.yaml", b"# only\n").documents;
-        assert!(actual.is_empty(), "{actual:?}");
+        let commented = check_file("m.yaml", b"# only\n").documents;
+        assert!(commented.is_empty(), "{commented:?}");
     }
 
     #[test]
@@ -334,8 +334,8 @@ mod tests {
         assert_eq!(document.text, text);
         assert_eq!(document.locate("/spec/x").0, 4);
         let tabs = "{\n\t\"apiVersion\": \"v1\",\n\t\"kind\": \"Pod\"\n}\n";
-        let checked = check_file("p.json", tabs.as_bytes());
-        assert_eq!(checked.documents[0].kind.as_deref(), Some("Pod"));
+        let tabs_checked = check_file("p.json", tabs.as_bytes());
+        assert_eq!(tabs_checked.documents[0].kind.as_deref(), Some("Pod"));
         let plain = check_file("p.json", br#"{"name":"x"}"#);
         assert_eq!(plain.problems[0].rule, RULE_NOT_MANIFEST);
     }
@@ -345,11 +345,11 @@ mod tests {
         let checked = check_file("m.yaml", b"apiVersion: v1\nkind: [\n");
         assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
         assert!(checked.documents.is_empty(), "{:?}", checked.documents);
-        let checked = check_file("p.json", b"{\n  \"a\": }");
-        assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
-        assert_eq!(checked.problems[0].line, 2);
-        let checked = check_file("m.yaml", b"? [a]\n: b\n");
-        assert_eq!(checked.problems[0].rule, RULE_SYNTAX);
+        let json = check_file("p.json", b"{\n  \"a\": }");
+        assert_eq!(json.problems[0].rule, RULE_SYNTAX);
+        assert_eq!(json.problems[0].line, 2);
+        let flow = check_file("m.yaml", b"? [a]\n: b\n");
+        assert_eq!(flow.problems[0].rule, RULE_SYNTAX);
     }
 
     #[test]

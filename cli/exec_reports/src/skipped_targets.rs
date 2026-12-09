@@ -195,12 +195,12 @@ fn explain(
         if remaining.is_empty() {
             break;
         }
-        let Some(found) = query(&[constraint], &remaining) else {
+        let Some(current) = query(&[constraint], &remaining) else {
             complete = false;
             continue;
         };
         remaining.retain(|label| {
-            let hit = found.contains(label);
+            let hit = current.contains(label);
             if hit {
                 explained.push((label.clone(), (*constraint).to_owned()));
             }
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(warm[0].language.as_ref().unwrap().title, "PHP");
         assert_eq!(calls.borrow().len(), 3, "the warm run runs no cquery");
 
-        group_with(&[gap("//b:z")], JSON, cached_in(root), answering(&calls));
+        let _unused = group_with(&[gap("//b:z")], JSON, cached_in(root), answering(&calls));
         assert_eq!(calls.borrow().len(), 4, "another skip set queries again");
 
         dx_test_scratch::write(root, "a/BUILD.bazel", "# edit\n").unwrap();
@@ -512,7 +512,7 @@ mod tests {
             group_with(&skipped, JSON, cached_in(root), flaky),
             generic(1)
         );
-        group_with(&skipped, JSON, cached_in(root), flaky);
+        let _unused = group_with(&skipped, JSON, cached_in(root), flaky);
         assert_eq!(calls.get(), 6i32);
     }
 

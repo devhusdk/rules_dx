@@ -47,7 +47,7 @@ impl ReportSink<'_> {
                 self.out,
                 report_event(name, destination.display(), complete),
             )?;
-        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
+        } else if matches!(self.output, OutputMode::Text { .. }) && !self.stdout_report {
             check_stdout_write(writeln!(
                 self.out,
                 "Wrote {name} report to {}.",
@@ -94,7 +94,7 @@ pub(super) fn emit_outcomes(
             }
         }
         filtered_notice(output, out, err, filtered)?;
-    } else if matches!(output, OutputMode::Text { quiet: _ }) {
+    } else if matches!(output, OutputMode::Text { .. }) {
         filtered_notice(output, out, err, filtered)?;
         for outcome in reported
             .iter()
@@ -119,7 +119,7 @@ pub(super) fn emit_outcome(
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }
-    } else if matches!(output, OutputMode::Text { quiet: _ }) {
+    } else if matches!(output, OutputMode::Text { .. }) {
         if outcome.outcome == "passed_after_retry" {
             let attempt = outcome
                 .attempt
@@ -310,8 +310,8 @@ pub(super) fn coverage_summary(
     let mut worst: Vec<(&String, u64, u64)> = account
         .file_lines
         .iter()
-        .filter(|(_, (covered, eligible))| covered < eligible)
-        .map(|(path, (covered, eligible))| (path, *covered, *eligible))
+        .filter(|(_, (file_covered, file_eligible))| file_covered < file_eligible)
+        .map(|(path, (file_covered, file_eligible))| (path, *file_covered, *file_eligible))
         .collect();
     worst.sort_by(|first, second| {
         (first.1 * second.2)
@@ -323,11 +323,11 @@ pub(super) fn coverage_summary(
         return;
     }
     dx_output::write_stderr(err, format_args!("dx: least covered files:\n"));
-    for (path, covered, eligible) in worst.into_iter().take(WORST_FILES) {
-        let percent = 100.0f64 * covered as f64 / eligible as f64;
+    for (path, file_covered, file_eligible) in worst.into_iter().take(WORST_FILES) {
+        let percent = 100.0f64 * file_covered as f64 / file_eligible as f64;
         dx_output::write_stderr(
             err,
-            format_args!("  {percent:5.1}%  {covered}/{eligible}  {path}\n"),
+            format_args!("  {percent:5.1}%  {file_covered}/{file_eligible}  {path}\n"),
         );
     }
 }
@@ -412,10 +412,10 @@ pub(super) fn coverage_sources(
             OutputMode::Json => {
                 emit_built(out, notice_event(&notice(code, message.clone())))?;
             }
-            OutputMode::Text { quiet: _ } if code == CODE_COVERAGE_SOURCES => {
+            OutputMode::Text { .. } if code == CODE_COVERAGE_SOURCES => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
-            OutputMode::Text { quiet: _ } => {
+            OutputMode::Text { .. } => {
                 dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
             }
             OutputMode::Diff => {}

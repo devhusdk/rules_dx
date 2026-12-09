@@ -380,7 +380,7 @@ mod tests {
             assert_eq!(found[0].finding.severity, ToolSeverity::Error);
             assert_eq!(found[0].finding.rule_id, warnings_as_errors(tool));
             assert!(found[0].finding.message.contains("gen/B.java"), "{found:?}");
-            assert!(parse_jvm_diagnostics(tool, &bytes, Some(0i32), &[]).is_err());
+            let _unused = parse_jvm_diagnostics(tool, &bytes, Some(0i32), &[]).unwrap_err();
         }
         let failed = [
             entry("gen/B.java", 5, "warning", "compiler.warn.y"),
@@ -388,9 +388,8 @@ mod tests {
             entry("gen/B.java", 2, "error", "compiler.err.q"),
         ]
         .join(",");
-        assert!(
-            parse_jvm_diagnostics("javac", &log(1, &failed), Some(0i32), &["j/A.java"]).is_err()
-        );
+        let _unused = parse_jvm_diagnostics("javac", &log(1, &failed), Some(0i32), &["j/A.java"])
+            .unwrap_err();
     }
 
     #[test]

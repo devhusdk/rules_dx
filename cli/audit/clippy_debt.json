@@ -2,38 +2,13 @@
   "linux_x86_64": {
     "dx_audit": {
       "clippy::match_ref_pats": 1,
-      "clippy::match_same_arms": 1,
       "clippy::needless_borrow": 2,
-      "clippy::needless_borrowed_reference": 1,
-      "clippy::needless_continue": 5,
-      "clippy::or_fun_call": 1,
-      "clippy::ref_option": 1,
-      "clippy::shadow_unrelated": 4,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::zero_sized_map_values": 2,
-      "elided_lifetimes_in_paths": 1,
-      "missing_copy_implementations": 1,
-      "unused_qualifications": 2,
-      "unused_results": 2
+      "clippy::needless_borrowed_reference": 1
     },
     "dx_audit_test": {
-      "clippy::iter_on_single_items": 5,
       "clippy::match_ref_pats": 1,
-      "clippy::match_same_arms": 1,
       "clippy::needless_borrow": 2,
-      "clippy::needless_borrowed_reference": 1,
-      "clippy::needless_continue": 5,
-      "clippy::or_fun_call": 1,
-      "clippy::ref_option": 1,
-      "clippy::shadow_unrelated": 4,
-      "clippy::unnecessary_wraps": 2,
-      "clippy::unneeded_field_pattern": 10,
-      "clippy::zero_sized_map_values": 2,
-      "elided_lifetimes_in_paths": 1,
-      "missing_copy_implementations": 1,
-      "trivial_casts": 1,
-      "unused_qualifications": 3,
-      "unused_results": 5
+      "clippy::needless_borrowed_reference": 1
     }
   }
 }

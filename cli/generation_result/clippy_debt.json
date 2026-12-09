@@ -1,13 +1,7 @@
 {
   "linux_x86_64": {
-    "generation_result": {
-      "clippy::shadow_unrelated": 1,
-      "unused_results": 1
-    },
     "generation_result_test": {
-      "clippy::shadow_unrelated": 4,
-      "clippy::type_complexity": 1,
-      "unused_results": 1
+      "clippy::type_complexity": 1
     }
   }
 }

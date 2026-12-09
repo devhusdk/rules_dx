@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(parsed.tag, "v1.0.0");
         assert_eq!(parsed.commit, "abc");
         assert_eq!(parsed.out_dir, PathBuf::from("/out"));
-        assert_eq!(parsed.overrides, [] as [(&str, PathBuf); 0]);
+        assert_eq!(parsed.overrides, []);
     }
 
     #[test]
@@ -208,19 +208,25 @@ mod tests {
             error.to_string(),
             "source_archive: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
         );
-        let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad commit");
+        let commit_error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad commit");
         assert!(matches!(
-            error,
+            commit_error,
             ReleaseError::Tag(dx_release_tools::TagError::Candidate(_))
         ));
-        assert!(error.to_string().contains("invalid commit"), "{error}");
-        let argv = argv_of(&["source_archive", "1.0.0", &"a".repeat(40), "/out"]);
-        let parsed = parse_source_archive_args(&argv).expect("parsed");
-        let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad tag");
+        assert!(
+            commit_error.to_string().contains("invalid commit"),
+            "{commit_error}"
+        );
+        let tag_argv = argv_of(&["source_archive", "1.0.0", &"a".repeat(40), "/out"]);
+        let tag_parsed = parse_source_archive_args(&tag_argv).expect("parsed");
+        let tag_error = write_with(&tag_parsed, Some(PathBuf::from("/ws"))).expect_err("bad tag");
         assert!(matches!(
-            error,
+            tag_error,
             ReleaseError::Tag(dx_release_tools::TagError::NotVPrefixed { .. })
         ));
-        assert!(error.to_string().contains("must be v<SemVer>"), "{error}");
+        assert!(
+            tag_error.to_string().contains("must be v<SemVer>"),
+            "{tag_error}"
+        );
     }
 }

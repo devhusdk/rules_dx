@@ -13,12 +13,12 @@ pub(super) fn plan(
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
     let rebar = is_rebar(set)?;
+    if frozen {
+        return Err(BackendError::FrozenLocked {
+            set: set.name.clone(),
+        });
+    }
     if rebar {
-        if frozen {
-            return Err(BackendError::FrozenLocked {
-                set: set.name.clone(),
-            });
-        }
         let args = match *request {
             Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
             Selection::Packages(ref packages) => {
@@ -29,11 +29,6 @@ pub(super) fn plan(
             set, head, offline, &args,
         )?))
     } else {
-        if frozen {
-            return Err(BackendError::FrozenLocked {
-                set: set.name.clone(),
-            });
-        }
         let packages = match *request {
             Selection::Full => vec!["--all".to_owned()],
             Selection::Packages(ref packages) => packages.clone(),

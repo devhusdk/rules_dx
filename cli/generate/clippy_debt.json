@@ -1,18 +1,5 @@
 {
   "linux_x86_64": {
-    "dx_generate": {
-      "clippy::or_fun_call": 1,
-      "clippy::shadow_unrelated": 9,
-      "elided_lifetimes_in_paths": 1,
-      "missing_debug_implementations": 2
-    },
-    "dx_generate_test": {
-      "clippy::map_with_unused_argument_over_ranges": 1,
-      "clippy::or_fun_call": 1,
-      "clippy::shadow_unrelated": 10,
-      "elided_lifetimes_in_paths": 1,
-      "missing_debug_implementations": 2
-    },
     "dx_tool_configs": {
       "missing_debug_implementations": 1
     }

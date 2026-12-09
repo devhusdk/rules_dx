@@ -3,8 +3,8 @@
 #[cfg(test)]
 macro_rules! key_names {
     ($ty:path { $($field:ident),+ $(,)? }) => {{
-        let _every_field_is_listed = |value: $ty| {
-            let $ty { $($field: _),+ } = value;
+        let _every_field_is_listed = |$($field),+| {
+            $ty { $($field),+ }
         };
         vec![$(stringify!($field)),+]
     }};

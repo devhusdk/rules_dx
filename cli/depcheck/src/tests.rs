@@ -2269,7 +2269,7 @@ fn pnpm_lock_lists_every_version() {
     assert!(parsed.has_package("foo", "1.0.0"));
     assert!(parsed.has_package("foo", "2.0.0"));
     assert!(parsed.has_package("@S/n", "1.0.0"));
-    assert!(parsed.importer_keys().is_empty());
+    assert_eq!(parsed.importer_keys().len(), 0);
 }
 
 #[test]
@@ -3134,7 +3134,7 @@ fn swift_usage_covers_import_forms() {
 }
 
 #[test]
-fn test_file_detection_per_eco() {
+fn file_detection_per_eco() {
     assert!(is_test_file(Language::Rust, Path::new("a/tests/foo.rs")));
     assert!(is_test_file(Language::Python, Path::new("a/test_foo.py")));
     assert!(!is_test_file(Language::Python, Path::new("a/hello.py")));
@@ -3147,7 +3147,7 @@ fn test_file_detection_per_eco() {
 }
 
 #[test]
-fn test_file_detection_ruby() {
+fn file_detection_ruby() {
     assert!(is_test_file(Language::Ruby, Path::new("a/foo_spec.rb")));
     assert!(is_test_file(Language::Ruby, Path::new("a/foo_test.rb")));
     assert!(!is_test_file(Language::Ruby, Path::new("a/foo.rb")));

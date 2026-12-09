@@ -255,7 +255,8 @@ mod tests {
         let plain = parse_notice_manifest(&line).expect("plain");
         let with_bom = parse_notice_manifest(&format!("\u{feff}{line}")).expect("bom");
         assert_eq!(plain, with_bom);
-        parse_notice_manifest(&format!("\u{feff}# header\n{line}")).expect("bom comment");
+        let _unused =
+            parse_notice_manifest(&format!("\u{feff}# header\n{line}")).expect("bom comment");
     }
 
     #[test]

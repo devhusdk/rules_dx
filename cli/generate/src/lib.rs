@@ -147,6 +147,7 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
 ];
 
 /// The `RootBuild` struct.
+#[derive(Debug)]
 pub struct RootBuild {
     /// The `name` field.
     pub name: String,
@@ -155,6 +156,7 @@ pub struct RootBuild {
 }
 
 /// The `Inputs` struct.
+#[derive(Debug)]
 pub struct Inputs {
     /// The `config` field.
     pub config: Option<DxConfig>,
@@ -349,7 +351,7 @@ pub fn selected_configs(
     let selected = selected_tools(&selection, families);
     Ok(TOOL_CONFIGS
         .iter()
-        .filter(|config| selected.contains(config.id))
+        .filter(|tool| selected.contains(tool.id))
         .collect())
 }
 
@@ -400,8 +402,8 @@ pub fn bound_configs(
     let selected = selected_tools(&selection, families);
     let mut bound: Vec<(&'static str, String)> = TOOL_CONFIGS
         .iter()
-        .filter(|config| !config.suffixes.is_empty() && selected.contains(config.id))
-        .filter_map(|config| Some((config.id, root_file(config, root_files)?.to_owned())))
+        .filter(|tool| !tool.suffixes.is_empty() && selected.contains(tool.id))
+        .filter_map(|tool| Some((tool.id, root_file(tool, root_files)?.to_owned())))
         .collect();
     bound.sort();
     Ok(bound)
@@ -586,15 +588,15 @@ fn dx_build(
                     format!("            \"{key}\": {},\n", list(tools, 12))
                 })
                 .collect();
-            let disabled: Vec<String> = capabilities
+            let empty_capabilities: Vec<String> = capabilities
                 .iter()
                 .filter(|entry| entry.1.is_empty())
                 .map(|entry| (*entry.0).to_owned())
                 .collect();
-            if !disabled.is_empty() {
+            if !empty_capabilities.is_empty() {
                 fields.push(format!(
                     "            \"disabled\": {},\n",
-                    list(&disabled, 12)
+                    list(&empty_capabilities, 12)
                 ));
             }
             fields.sort();

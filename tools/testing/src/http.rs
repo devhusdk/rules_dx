@@ -9,6 +9,7 @@ use std::thread;
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
 
 /// Reply.
+#[derive(Debug)]
 pub struct Reply {
     /// Body.
     pub body: Vec<u8>,
@@ -69,12 +70,12 @@ where
     let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&log);
     let respond_all = Arc::new(respond);
-    thread::spawn(move || {
+    let _unused = thread::spawn(move || {
         for accepted in listener.incoming() {
             let Ok(stream) = accepted else { continue };
             let seen_here = Arc::clone(&seen);
             let respond_here = Arc::clone(&respond_all);
-            thread::spawn(move || answer(stream, &seen_here, &*respond_here));
+            let _unused = thread::spawn(move || answer(stream, &seen_here, &*respond_here));
         }
     });
     Ok((format!("http://127.0.0.1:{port}"), log))

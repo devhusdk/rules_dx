@@ -79,7 +79,7 @@ fn maps_every_kind_with_ids_signatures_and_membership() {
     assert_eq!(component.doc_markdown, "A button.");
     assert_eq!(
         component.relations.as_ref().expect("relations").member_of,
-        [] as [String; 0]
+        Vec::<String>::new()
     );
     let kinds = |id: &str| find(&shard, id).kind;
     assert_eq!(kinds("vue:ui:Button.event_click"), SymbolKind::Event as i32);

@@ -335,7 +335,7 @@ mod tests {
     fn backdate(dir: &Path, age: Duration) {
         #[cfg(windows)]
         let handle = {
-            use std::os::windows::fs::OpenOptionsExt;
+            use std::os::windows::fs::OpenOptionsExt as _;
             const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
             const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
             File::options()

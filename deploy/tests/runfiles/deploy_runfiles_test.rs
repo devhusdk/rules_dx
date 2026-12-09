@@ -57,13 +57,13 @@ mod tests {
 
     fn launch(program_var: &str, out: &Path, envs: &[(&str, &Path)]) -> Output {
         let mut command = Command::new(program(program_var));
-        command.arg(out);
-        command.env("DX_DEPLOY_CONFIG", config_for(program_var));
+        let _unused = command.arg(out);
+        let _unused2 = command.env("DX_DEPLOY_CONFIG", config_for(program_var));
         for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
-            command.env_remove(name);
+            let _unused3 = command.env_remove(name);
         }
         for &(name, value) in envs {
-            command.env(name, value);
+            let _unused4 = command.env(name, value);
         }
         command.output().expect("launcher runs")
     }

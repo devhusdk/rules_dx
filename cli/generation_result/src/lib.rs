@@ -427,7 +427,7 @@ fn modification_text<'a>(
                 index,
             });
         }
-        if previous_start.is_some_and(|start| start >= edit.start_byte)
+        if previous_start.is_some_and(|previous| previous >= edit.start_byte)
             || (index > 0 && previous_end > edit.start_byte)
         {
             return Err(Error::EditOrder {
@@ -508,7 +508,7 @@ fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<()
         });
     }
     check_scope_index("file", file.scope_index, scope_count)?;
-    candidate(file)?;
+    let _unused = candidate(file)?;
 
     if mode == Mode::Check {
         if file.outcome != 0i32 || !file.failure_code.is_empty() {
@@ -1011,10 +1011,10 @@ mod tests {
                 reason: "path must be workspace-relative, not absolute",
             })
         );
-        let mut manifest = sample(Mode::Check);
-        manifest.files[0].path = "a\\//BUILD".into();
+        let mut backslash_manifest = sample(Mode::Check);
+        backslash_manifest.files[0].path = "a\\//BUILD".into();
         assert_eq!(
-            validate(&manifest),
+            validate(&backslash_manifest),
             Err(Error::BadPath {
                 at: "file".into(),
                 path: "a\\//BUILD".into(),
@@ -1073,9 +1073,9 @@ mod tests {
             end_byte: 4,
             replacement: b"q".to_vec(),
         });
-        let manifest = sample_with(Mode::Check, inner);
+        let modified = sample_with(Mode::Check, inner);
         assert_eq!(
-            file_text(&manifest.files[0]).unwrap(),
+            file_text(&modified.files[0]).unwrap(),
             FileText::Modified(ModificationText {
                 original: "abc\n",
                 original_digest: digest(b"abc\n").as_slice(),
@@ -1094,7 +1094,7 @@ mod tests {
                 candidate: "zbc\nq".to_owned(),
             })
         );
-        assert_eq!(candidate(&manifest.files[0]).unwrap(), b"zbc\nq");
+        assert_eq!(candidate(&modified.files[0]).unwrap(), b"zbc\nq");
 
         let mut invalid = modification(b"abc\n");
         invalid.original_content = vec![0xff];
@@ -1105,10 +1105,10 @@ mod tests {
                 reason: _reason
             })
         ));
-        let mut invalid = modification(b"abc\n");
-        invalid.edits[0].replacement = vec![0xff];
+        let mut invalid_replacement = modification(b"abc\n");
+        invalid_replacement.edits[0].replacement = vec![0xff];
         assert!(matches!(
-            file_text(&sample_with(Mode::Check, invalid).files[0]),
+            file_text(&sample_with(Mode::Check, invalid_replacement).files[0]),
             Err(Error::InvalidUtf8Replacement {
                 path: _path,
                 index: _index,

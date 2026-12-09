@@ -12,10 +12,11 @@ const PROTOBUF_ARTIFACTS: &[&str] = &[
     "com.google.j2objc:j2objc-annotations",
 ];
 
-fn lock() -> Value {
-    let key = env::var(CONSUMER_MAVEN_LOCK_ENV).expect("lock env var");
-    let text = read(&rlocation(&key).expect("rlocation"));
-    serde_json::from_str(&text).expect("lock is JSON")
+fn lock() -> Result<Value, String> {
+    let key = env::var(CONSUMER_MAVEN_LOCK_ENV)
+        .map_err(|error| format!("{CONSUMER_MAVEN_LOCK_ENV}: {error}"))?;
+    let path = rlocation(&key).map_err(|error| format!("rlocation {key}: {error}"))?;
+    serde_json::from_str(&read(&path)).map_err(|error| format!("{key} is not JSON: {error}"))
 }
 
 #[cfg(test)]
@@ -24,12 +25,12 @@ mod tests {
 
     #[test]
     fn lock_is_v3() {
-        assert_eq!(lock()["version"], "3");
+        assert_eq!(lock().expect("lock")["version"], "3");
     }
 
     #[test]
     fn input_hash_covers_exactly_the_consumer_artifacts() {
-        let lock = lock();
+        let lock = lock().expect("lock");
         let hash = lock["__INPUT_ARTIFACTS_HASH"]
             .as_object()
             .expect("hash map");
@@ -43,7 +44,7 @@ mod tests {
 
     #[test]
     fn guava_is_pinned_with_checksums() {
-        let lock = lock();
+        let lock = lock().expect("lock");
         let artifacts = lock["artifacts"].as_object().expect("artifacts");
         assert_eq!(artifacts["com.google.guava:guava"]["version"], "32.0.1-jre");
         for (name, entry) in artifacts {

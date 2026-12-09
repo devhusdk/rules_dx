@@ -166,22 +166,22 @@ pub(crate) fn range_events_to_intervals(
     out
 }
 
-fn range_scope(lower: Option<&str>, upper: Option<&str>, upper_inclusive: bool) -> Option<String> {
+fn range_scope(lower: Option<&str>, upper: Option<&str>, upper_inclusive: bool) -> String {
     match (lower, upper) {
-        (None, None) => Some("*".to_owned()),
+        (None, None) => "*".to_owned(),
         (None, Some(upper)) => {
             if upper_inclusive {
-                Some(format!("<={upper}"))
+                format!("<={upper}")
             } else {
-                Some(format!("<{upper}"))
+                format!("<{upper}")
             }
         }
-        (Some(lower), None) => Some(format!(">={lower}")),
+        (Some(lower), None) => format!(">={lower}"),
         (Some(lower), Some(upper)) => {
             if upper_inclusive {
-                Some(format!(">={lower}, <={upper}"))
+                format!(">={lower}, <={upper}")
             } else {
-                Some(format!(">={lower}, <{upper}"))
+                format!(">={lower}, <{upper}")
             }
         }
     }
@@ -189,23 +189,21 @@ fn range_scope(lower: Option<&str>, upper: Option<&str>, upper_inclusive: bool) 
 
 pub(crate) fn interval_to_scope(
     set: &str,
-    lower_raw: &Option<String>,
-    upper_raw: &Option<String>,
+    lower_raw: Option<&String>,
+    upper_raw: Option<&String>,
     upper_inclusive: bool,
 ) -> Option<String> {
     let lower = lower_raw
-        .as_ref()
         .map(|value| value.trim())
         .filter(|value| !value.is_empty());
     let upper = upper_raw
-        .as_ref()
         .map(|value| value.trim())
         .filter(|value| !value.is_empty());
     match set {
         "cargo" | "npm" | "go" | "ruby" | "uv" | "cpan" => {
-            range_scope(lower, upper, upper_inclusive)
+            Some(range_scope(lower, upper, upper_inclusive))
         }
-        _ if is_version_family(set) => range_scope(lower, upper, upper_inclusive),
+        _ if is_version_family(set) => Some(range_scope(lower, upper, upper_inclusive)),
         "maven" | "nuget" => match (lower, upper) {
             (None, None) => Some("[0,)".to_owned()),
             (None, Some(upper)) => {
@@ -288,7 +286,8 @@ fn project_osv_affected(
                 continue;
             }
             for (lower, upper, inclusive) in range_events_to_intervals(&range.events) {
-                if let Some(scope) = interval_to_scope(set, &lower, &upper, inclusive)
+                if let Some(scope) =
+                    interval_to_scope(set, lower.as_ref(), upper.as_ref(), inclusive)
                     && !scope.trim().is_empty()
                     && !scopes.iter().any(|seen| seen == &scope)
                 {

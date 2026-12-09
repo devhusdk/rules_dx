@@ -237,7 +237,7 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
-    Cli::try_parse_from(iter::once("quality_markdown").chain(args.iter().map(|arg| arg as &str)))
+    Cli::try_parse_from(iter::once("quality_markdown").chain(args.iter().map(String::as_str)))
         .map_err(|error| parse_error(&error, args))
 }
 
@@ -325,7 +325,7 @@ pub fn run_cli(
             print_err(&format!("not UTF-8: {ws}"));
             return 2;
         };
-        texts.insert(ws.clone(), text);
+        let _unused = texts.insert(ws.clone(), text);
     }
 
     for ws in &ordered_ws {

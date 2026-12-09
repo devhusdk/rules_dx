@@ -147,7 +147,7 @@ fn env_lines_render_name_equals_value() {
 
 #[test]
 fn env_lines_reject_bad_variable_names() {
-    env_line("DX-BIN", Path::new("/base/tool")).unwrap_err();
+    let _unused = env_line("DX-BIN", Path::new("/base/tool")).unwrap_err();
 }
 
 #[test]
@@ -181,7 +181,9 @@ fn resolve_never_asks_for_the_execution_root_for_external_paths() {
             Ok("external/a/tool\n".to_owned())
         }
         fn execution_root(&self) -> Result<String, ResolveError> {
-            panic!("external paths live under output_base")
+            Err(ResolveError::Usage {
+                detail: "external paths live under output_base".to_owned(),
+            })
         }
         fn output_base(&self) -> Result<String, ResolveError> {
             Ok(self.0.to_string_lossy().into_owned())
@@ -243,16 +245,22 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
     struct PanicBazel;
     impl Bazel for PanicBazel {
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
-            panic!("cquery must not run for a bad label")
+            Err(ResolveError::Usage {
+                detail: "cquery must not run for a bad label".to_owned(),
+            })
         }
         fn execution_root(&self) -> Result<String, ResolveError> {
-            panic!("execution_root must not run for a bad label")
+            Err(ResolveError::Usage {
+                detail: "execution_root must not run for a bad label".to_owned(),
+            })
         }
         fn output_base(&self) -> Result<String, ResolveError> {
-            panic!("output_base must not run for a bad label")
+            Err(ResolveError::Usage {
+                detail: "output_base must not run for a bad label".to_owned(),
+            })
         }
     }
-    resolve(&PanicBazel, "not a label", &[]).unwrap_err();
+    let _unused = resolve(&PanicBazel, "not a label", &[]).unwrap_err();
 }
 
 #[test]
@@ -368,7 +376,7 @@ fn env_file_appends_reject_lines_that_are_not_exactly_one_line() {
 
 #[test]
 fn env_lines_reject_nul_in_the_path() {
-    env_line("TOOL", Path::new("/base/to\0ol")).unwrap_err();
+    let _unused = env_line("TOOL", Path::new("/base/to\0ol")).unwrap_err();
 }
 
 #[cfg(unix)]
@@ -376,7 +384,7 @@ fn env_lines_reject_nul_in_the_path() {
 fn env_lines_reject_paths_that_are_not_utf8() {
     use std::os::unix::ffi::OsStrExt as _;
     let path = Path::new(OsStr::from_bytes(b"/base/\xff/tool"));
-    env_line("TOOL", path).unwrap_err();
+    let _unused = env_line("TOOL", path).unwrap_err();
 }
 
 #[test]

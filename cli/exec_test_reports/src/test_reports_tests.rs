@@ -244,7 +244,7 @@ fn coverage_summary_prints_the_total_and_the_worst_files() {
         ..CellAccount::default()
     };
     for (path, counts) in [("a.rs", (10, 10)), ("b.rs", (3, 6)), ("c.rs", (0, 4))] {
-        account.file_lines.insert(path.to_owned(), counts);
+        let _unused = account.file_lines.insert(path.to_owned(), counts);
     }
     let text = OutputMode::Text { quiet: false };
     let mut err = Vec::new();
@@ -256,12 +256,16 @@ fn coverage_summary_prints_the_total_and_the_worst_files() {
         got.find("c.rs").unwrap() < got.find("b.rs").unwrap(),
         "{got}"
     );
-    let mut err = Vec::new();
-    super::coverage_summary(&account, false, text, &mut err);
-    assert!(!String::from_utf8(err).unwrap().contains("dx: coverage 65"));
-    let mut err = Vec::new();
-    super::coverage_summary(&account, true, OutputMode::Json, &mut err);
-    assert!(err.is_empty(), "{err:?}");
+    let mut no_total_err = Vec::new();
+    super::coverage_summary(&account, false, text, &mut no_total_err);
+    assert!(
+        !String::from_utf8(no_total_err)
+            .unwrap()
+            .contains("dx: coverage 65")
+    );
+    let mut json_err = Vec::new();
+    super::coverage_summary(&account, true, OutputMode::Json, &mut json_err);
+    assert!(json_err.is_empty(), "{json_err:?}");
 }
 
 #[test]
@@ -414,7 +418,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     );
     assert_eq!(collected.gap, None);
     assert_eq!(collected.empty_coverage, 2);
-    assert_eq!(collected.lcov_documents, [] as [alloc::string::String; 0]);
+    assert_eq!(collected.lcov_documents, Vec::<String>::new());
     let mut err = Vec::new();
     super::announce_empty_coverage(
         OutputMode::Text { quiet: false },
@@ -427,15 +431,15 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
     assert!(notice.contains("coverage_empty"), "{notice}");
     assert!(notice.contains("empty coverage"), "{notice}");
     let failed = coverage_run(&[("//a:sh_test", "PASSED"), ("//b:bench", "FAILED")]);
-    let collected = super::collect_lcov(
+    let failed_collected = super::collect_lcov(
         &failed,
         &super::summary_statuses(&failed),
         &EmptyReports,
         Evidence::default(),
         Sources::default(),
     );
-    assert_eq!(collected.empty_coverage, 0);
-    assert!(collected.gap.is_some(), "{:?}", collected.gap);
+    assert_eq!(failed_collected.empty_coverage, 0);
+    assert!(failed_collected.gap.is_some(), "{:?}", failed_collected.gap);
 }
 
 fn bep_line(event: &serde_json::Value) -> String {

@@ -26,6 +26,7 @@ impl SyntaxAt {
 }
 
 /// An open YAML collection on the scanner stack.
+#[derive(Debug)]
 pub enum Frame {
     /// An open mapping.
     Map {
@@ -46,7 +47,7 @@ pub enum Frame {
 }
 
 /// The node kind handed to the pointer recorder.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Node<'a> {
     /// An alias to an earlier anchor.
     Alias,
@@ -59,7 +60,7 @@ pub enum Node<'a> {
 }
 
 /// Raw positions gathered for one YAML document.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Raw {
     /// Captured scalar values keyed by pointer.
     pub captured: BTreeMap<String, String>,
@@ -76,6 +77,7 @@ pub struct Raw {
 }
 
 /// Maps character indices to byte offsets in a string.
+#[derive(Debug)]
 pub struct Offsets<'a> {
     table: Option<Vec<usize>>,
     text: &'a str,
@@ -114,7 +116,7 @@ impl Index {
     fn from_raw(raw: Raw) -> Self {
         let (line, column) = raw.root.unwrap_or((1, 1));
         let mut pointers = raw.pointers;
-        pointers.entry(String::new()).or_insert((line, column));
+        let _unused = pointers.entry(String::new()).or_insert((line, column));
         Self {
             column,
             line,
@@ -205,7 +207,7 @@ pub fn on_node(
                     ));
                 };
                 let child = format!("{pointer}/{}", escape(name));
-                raw.pointers.entry(child).or_insert(at);
+                let _unused1 = raw.pointers.entry(child).or_insert(at);
                 *key = Some(name.to_owned());
                 *expecting_key = false;
                 return Ok(());
@@ -221,11 +223,11 @@ pub fn on_node(
             child
         }
     };
-    raw.pointers.entry(pointer.clone()).or_insert(at);
+    let _unused2 = raw.pointers.entry(pointer.clone()).or_insert(at);
     match node {
         Node::Scalar(value, _) => {
             if let Some(slot) = captured.iter().find(|slot| **slot == pointer) {
-                raw.captured.insert((*slot).to_owned(), value.to_owned());
+                let _unused3 = raw.captured.insert((*slot).to_owned(), value.to_owned());
             }
             value_done(stack);
         }
@@ -273,7 +275,7 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
             &Event::SequenceStart(..) => Some(Node::Seq),
             &Event::Alias(_) => Some(Node::Alias),
             &Event::MappingEnd | &Event::SequenceEnd => {
-                stack.pop();
+                let _unused = stack.pop();
                 value_done(&mut stack);
                 None
             }
@@ -335,7 +337,7 @@ mod tests {
 
     #[test]
     fn yaml_syntax_errors_and_many_documents() {
-        assert!(yaml_documents("a: [1\nb: 2\n").is_err());
+        let _unused = yaml_documents("a: [1\nb: 2\n").unwrap_err();
         assert_eq!(yaml_documents("a: 1\n---\nb: 2\n").expect("yaml").len(), 2);
     }
 

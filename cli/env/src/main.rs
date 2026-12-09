@@ -309,12 +309,7 @@ mod tests {
         let raw = OsString::from_vec(b"/work/caf\xe9".to_vec());
         let args = [OsString::from("--workspace"), raw.clone()];
         match plan(&args).expect("plan accepts non-UTF-8") {
-            Plan::Install {
-                lock_timeout: _,
-                metadata: _,
-                staged_bin: _,
-                workspace,
-            } => assert_eq!(workspace, Some(raw)),
+            Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),
             Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }

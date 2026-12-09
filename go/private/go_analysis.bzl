@@ -1,4 +1,4 @@
-"""Runs the dx_gotype driver over one rules_go package and records its report."""
+"""Runs the errcheck, gotype, govet and staticcheck drivers over one rules_go package and records their reports."""
 
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")

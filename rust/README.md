@@ -38,7 +38,13 @@ a nightly toolchain to your `MODULE.bazel`, and build with
 ```starlark
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(versions = ["nightly/2026-12-01"])
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
 ```
+
+See [Your own toolchain](#your-own-toolchain) to keep musl and Windows MSVC
+builds on the rules_dx toolchains.
 
 The test runs the binary with `--bench --output-format bencher` and keeps
 criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
@@ -46,6 +52,31 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 `rust/tests/fixtures/bench` is a full example.
 
 ## Toolchain
+
+### Your own toolchain
+
+rules_dx brings its own Rust toolchains. To build with your own, declare it
+and register it in your `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "rules_rust", version = "0.75.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(versions = ["1.99.1"])
+use_repo(rust, "rust_toolchains")
+
+dx_rust = use_extension("@rules_dx//rust:extensions.bzl", "rust_toolchains")
+use_repo(dx_rust, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains")
+
+register_toolchains("@dx_rust_musl_toolchains//:all")
+register_toolchains("@dx_rust_msvc_toolchains//:all")
+register_toolchains("@rust_toolchains//:all")
+```
+
+Register `@dx_rust_musl_toolchains//:all` and `@dx_rust_msvc_toolchains//:all`
+first: the toolchains in `@rust_toolchains` also match musl and Windows MSVC
+platforms, and the first match wins. `@rust_toolchains` also brings a `rustfmt`
+toolchain, which wins over `@dx_rustfmt_toolchains`.
 
 ### Edition
 

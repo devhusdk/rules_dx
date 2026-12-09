@@ -97,6 +97,7 @@
         },
         "file_extensions": {"$ref": "#/$defs/strings"},
         "file_names": {"$ref": "#/$defs/strings"},
+        "aspect_yaml_keys": {"$ref": "#/$defs/strings"},
         "licenses": {"$ref": "#/$defs/strings"},
         "aspects": {"$ref": "#/$defs/commands"}
       }

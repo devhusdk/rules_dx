@@ -56,13 +56,15 @@ fn project_files(marks: &[String]) -> Vec<String> {
 
 fn wired(
     files: &[String],
+    content: &[String],
     license_ids: &BTreeSet<String>,
     table: &AspectTools,
     inputs: &str,
 ) -> Result<BTreeSet<String>, String> {
     let module = licenses::render_license_accept("", license_ids);
-    let marks =
+    let mut marks =
         dx_adopt::project_quality_marks(files, &module, None).map_err(|error| error.to_string())?;
+    marks.extend(content.iter().cloned());
     let (aspects, _) = prebuilt_guard::guard_aspects(inputs, &marks)?;
     Ok(aspects
         .into_iter()
@@ -74,24 +76,30 @@ fn wired(
 }
 
 fn report(table: &AspectTools, inputs: &str) -> Result<String, String> {
-    let baseline = wired(&project_files(&[]), &BTreeSet::new(), table, inputs)?;
+    let baseline = wired(&project_files(&[]), &[], &BTreeSet::new(), table, inputs)?;
     let mut text = String::from(HEADER);
     text.push_str(&line("baseline", &baseline));
     for language in dx_families::language_names() {
-        let marks = dx_families::quality_marks()
+        let (marks, content) = dx_families::quality_marks()
             .iter()
             .find(|entry| entry.language == language)
-            .map(|entry| entry.marks.clone())
+            .map(|entry| (entry.marks.clone(), entry.content.clone()))
             .unwrap_or_default();
         let license_ids: BTreeSet<String> = dx_families::licenses()
             .iter()
             .filter(|entry| entry.language == language)
             .flat_map(|entry| entry.licenses.iter().map(|license| license.id.clone()))
             .collect();
-        let extra: BTreeSet<String> = wired(&project_files(&marks), &license_ids, table, inputs)?
-            .difference(&baseline)
-            .cloned()
-            .collect();
+        let extra: BTreeSet<String> = wired(
+            &project_files(&marks),
+            &content,
+            &license_ids,
+            table,
+            inputs,
+        )?
+        .difference(&baseline)
+        .cloned()
+        .collect();
         text.push_str(&line(&language, &extra));
     }
     Ok(text)

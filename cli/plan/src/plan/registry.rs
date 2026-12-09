@@ -670,17 +670,40 @@ mod tests {
         assert!(!lint.contains(&"sql/private/quality:sql.bzl%real_sql_lint_aspect"));
     }
 
+    const KUBERNETES_LINT: &str =
+        "kubernetes/private/quality:kubernetes.bzl%real_kubernetes_lint_aspect";
+
+    fn manifest_mark() -> String {
+        dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()])
+    }
+
     #[test]
-    fn a_yaml_file_selects_the_yaml_languages() {
-        let yaml = extensions(&[".yaml"]);
+    fn a_plain_yaml_file_selects_the_yaml_languages_but_not_kubernetes() {
+        let yaml = extensions(&[".json", ".yaml", ".yml"]);
         let lint = aspects_for(Command::Lint, consumer(&yaml));
         for label in [
             "ansible/private/quality:ansible.bzl%real_ansible_lint_aspect",
             "cloudformation/private/quality:cloudformation.bzl%real_cloudformation_lint_aspect",
-            "kubernetes/private/quality:kubernetes.bzl%real_kubernetes_lint_aspect",
+            "core/quality:families/yaml.bzl%real_yaml_lint_aspect",
         ] {
             assert!(lint.contains(&label), "{label}");
         }
+        assert!(!lint.contains(&KUBERNETES_LINT), "{lint:?}");
+    }
+
+    #[test]
+    fn a_kubernetes_manifest_selects_the_kubernetes_lint() {
+        let manifest = extensions(&[".yaml", &manifest_mark()]);
+        let lint = aspects_for(Command::Lint, consumer(&manifest));
+        assert!(lint.contains(&KUBERNETES_LINT), "{lint:?}");
+        assert!(lint.contains(&"core/quality:families/yaml.bzl%real_yaml_lint_aspect"));
+    }
+
+    #[test]
+    fn a_helm_chart_selects_the_kubernetes_lint() {
+        let chart = extensions(&[".yaml", "Chart.yaml"]);
+        let lint = aspects_for(Command::Lint, consumer(&chart));
+        assert!(lint.contains(&KUBERNETES_LINT), "{lint:?}");
     }
 
     #[test]

@@ -93,11 +93,10 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
             "bazel query found no {package} rule in the {named} consumer"
         );
     }
-    let (check, docs) = guard_aspects(
-        &runfile("DX_GUARD_INPUTS"),
-        &dx_adopt::file_extensions(case.root()),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
+    let mut marks = dx_adopt::file_extensions(case.root());
+    marks.extend(dx_adopt::content_marks(case.root()));
+    let (check, docs) = guard_aspects(&runfile("DX_GUARD_INPUTS"), &marks)
+        .unwrap_or_else(|error| panic!("{error}"));
     let check_labels: Vec<&str> = check.iter().map(String::as_str).collect();
     let docs_labels: Vec<&str> = docs.iter().map(String::as_str).collect();
     write_guard_packages(&case, &check_labels, &docs_labels, &targets, &target_roots);

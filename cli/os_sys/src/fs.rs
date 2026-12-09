@@ -79,6 +79,38 @@ where
     Ok(lock.l_type != short(libc::F_UNLCK)?)
 }
 
+#[inline]
+pub fn make_writable(path: &Path) {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    if metadata.file_type().is_symlink() {
+        return;
+    }
+    let mut permissions = metadata.permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        permissions.set_mode(permissions.mode() | 0o700);
+    }
+    #[cfg(not(unix))]
+    {
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "the directory must be writable to be removed"
+        )]
+        permissions.set_readonly(false);
+    }
+    if std::fs::set_permissions(path, permissions).is_err() && !metadata.is_dir() {
+        return;
+    }
+    if metadata.is_dir() {
+        for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+            make_writable(&entry.path());
+        }
+    }
+}
+
 #[cfg(unix)]
 fn short<T>(value: T) -> io::Result<libc::c_short>
 where

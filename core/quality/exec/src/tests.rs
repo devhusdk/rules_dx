@@ -1263,6 +1263,57 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     assert_eq!(capture.runs[3].stdout, b"UP\n");
 }
 
+#[test]
+fn a_gated_step_follows_the_step_just_before_it_not_an_earlier_failure() {
+    let sep = MAIN_SEPARATOR;
+    let source = format!("{SCRATCH}{sep}a.toml");
+    let on_source = |mode: &str| running(vec![fake_tool(), mode.to_owned(), source.clone()]);
+    let rendered = Step {
+        rendered: Some(Rendered {
+            chart_root: "chart".to_owned(),
+            docs: format!("{SCRATCH}{sep}docs"),
+            from: format!("{SCRATCH}{sep}manifests.yaml"),
+        }),
+        ..step(running(vec![
+            fake_tool(),
+            "stat".to_owned(),
+            FILES.to_owned(),
+        ]))
+    };
+    let cases = [("plain", step(on_source("stat"))), ("rendered", rendered)];
+    for (name, passing) in cases {
+        let root = temp(&format!("step_gate_{name}"));
+        let mut only = stage(&["a.toml", "manifests.yaml"], None);
+        only.checks = vec![
+            step(on_source("check")),
+            passing,
+            Step {
+                if_ok: true,
+                ..step(on_source("stat"))
+            },
+        ];
+        let plan = plan(
+            &root,
+            &[
+                ("a.toml", "low"),
+                (
+                    "manifests.yaml",
+                    "---\n# Source: c/templates/b.yaml\nkind: B\n",
+                ),
+            ],
+            vec![only],
+        );
+        let capture = run_plan(&root, &plan);
+        let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
+        assert_eq!(codes, vec![Some(1i32), Some(0i32), Some(0i32)], "{name}");
+        assert_eq!(
+            capture.runs.last().map(|run| run.stdout.as_slice()),
+            Some(&b"low\n"[..]),
+            "{name}: the gated step ran"
+        );
+    }
+}
+
 fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
     let root = temp("step_stdout");
     let sep = MAIN_SEPARATOR;

@@ -1452,7 +1452,7 @@ fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeError> {
         .filter(|entry| !entry.is_empty() && !entry.starts_with("bazel-"))
     {
         let full = path.join(entry.trim_end_matches('/'));
-        dx_process_core::make_writable(&full);
+        dx_os_sys::fs::make_writable(&full);
         if entry.ends_with('/') && !host.remove_tree(&full) {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }

@@ -18,8 +18,6 @@ pub mod shell;
 use core::sync::atomic::{AtomicI32, Ordering};
 use std::env;
 use std::ffi::{OsStr, OsString};
-use std::fs;
-use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -97,38 +95,6 @@ pub fn interrupted() -> Option<i32> {
 #[must_use]
 pub const fn launcher_argv0() -> &'static str {
     "bazel"
-}
-
-#[inline]
-pub fn make_writable(path: &Path) {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_symlink() {
-        return;
-    }
-    let mut permissions = metadata.permissions();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        permissions.set_mode(permissions.mode() | 0o700);
-    }
-    #[cfg(not(unix))]
-    {
-        #[expect(
-            clippy::permissions_set_readonly_false,
-            reason = "the directory must be writable to be removed"
-        )]
-        permissions.set_readonly(false);
-    }
-    if fs::set_permissions(path, permissions).is_err() && !metadata.is_dir() {
-        return;
-    }
-    if metadata.is_dir() {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            make_writable(&entry.path());
-        }
-    }
 }
 
 #[inline]

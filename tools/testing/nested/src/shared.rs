@@ -239,7 +239,7 @@ fn empty_trash(root: &Path) {
 
 #[inline]
 pub fn remove(path: &Path) {
-    dx_process_core::make_writable(path);
+    dx_os_sys::fs::make_writable(path);
     if let Err(error) = fs::remove_dir_all(path)
         && error.kind() != ErrorKind::NotFound
     {

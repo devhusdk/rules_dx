@@ -88,14 +88,14 @@ pub mod stderr_tail;
 extern crate alloc;
 
 use dx_error::DxError;
-use dx_os_sys::fs::space as disk_usage;
+use dx_os_sys::fs::{make_writable, space as disk_usage};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use core::time::Duration;
-use dx_process_core::{interrupted, launcher_argv0, lifecycle, make_writable};
+use dx_process_core::{interrupted, launcher_argv0, lifecycle};
 use rc::{BazelRcPolicy, LocalShare, build_verb_options, current, share, user_cache_dir};
 use std::env;
 use std::fs;

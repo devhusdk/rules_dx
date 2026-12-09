@@ -1,5 +1,6 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
+use dx_os_sys::fs::make_writable;
 use std::env;
 use std::fs;
 use std::io;
@@ -202,33 +203,4 @@ fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
 #[cfg(not(windows))]
 fn canonical_root(dir: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
-}
-
-fn make_writable(path: &Path) {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_symlink() {
-        return;
-    }
-    let mut permissions = metadata.permissions();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        permissions.set_mode(permissions.mode() | 0o700);
-    }
-    #[cfg(not(unix))]
-    {
-        #[expect(
-            clippy::permissions_set_readonly_false,
-            reason = "the directory must be writable to be removed"
-        )]
-        permissions.set_readonly(false);
-    }
-    drop(fs::set_permissions(path, permissions));
-    if metadata.is_dir() {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            make_writable(&entry.path());
-        }
-    }
 }

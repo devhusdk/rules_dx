@@ -468,6 +468,19 @@ _crt_bad_test = failure_test_rule(_CRT_CONFIG)
 _crt_mixed_actions_test = failure_test_rule({_COMPILER: "msvc"})
 _crt_ok_llvm_test = platform_analysistest(_crt_ok_impl, config_settings = _CRT_CONFIG_LLVM)
 _crt_bad_llvm_test = failure_test_rule(_CRT_CONFIG_LLVM)
+_crt_exec_flag_test = platform_analysistest(_crt_ok_impl, config_settings = {
+    _COMPILER: "msvc",
+    str(Label("@rules_rust//rust/settings:extra_exec_rustc_flag")): ["-Ctarget-feature=+crt-static"],
+})
+
+def _exec_crate_impl(_ctx):
+    return []
+
+_exec_crate = rule(
+    implementation = _exec_crate_impl,
+    doc = "Builds a crate as an exec tool.",
+    attrs = {"crate": attr.label(cfg = "exec", doc = "The crate to build in the exec configuration.")},
+)
 
 _CRT_MISMATCH = {"expected_failure_substring": "MSVC CRT mismatch"}
 
@@ -500,12 +513,15 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
     ok_name = name + "_ok"
     bad_name = name + "_bad"
     target_flag_name = name + "_target_flag"
+    exec_flag_name = name + "_exec_flag"
+    _exec_crate(name = exec_flag_name + "_crate", crate = ok, testonly = True, tags = ["manual"])
     ok_llvm_name = name + "_ok_llvm"
     bad_llvm_name = name + "_bad_llvm"
     cases = [
         (ok_name, _crt_ok_test, ok, {}),
         (bad_name, _crt_bad_test, bad, _CRT_MISMATCH),
         (target_flag_name, _crt_target_flag_test, target_flag, {}),
+        (exec_flag_name, _crt_exec_flag_test, exec_flag_name + "_crate", {}),
         (ok_llvm_name, _crt_ok_llvm_test, ok, {}),
         (bad_llvm_name, _crt_bad_llvm_test, bad, _CRT_MISMATCH),
     ]
@@ -517,7 +533,7 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
             target_under_test = target,
             **expected
         )
-    native.test_suite(name = name, tests = [ok_name, bad_name, target_flag_name, ok_llvm_name, bad_llvm_name])
+    native.test_suite(name = name, tests = [ok_name, bad_name, target_flag_name, exec_flag_name, ok_llvm_name, bad_llvm_name])
 
 def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
     """Asserts +crt-static Rust shared and static libraries reject /MD C deps on MSVC."""

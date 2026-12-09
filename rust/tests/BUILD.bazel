@@ -2,9 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
-load("//rust/private/quality:host.bzl", "CLIPPY_CANONICAL_HOST")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
-load("//rust/private/quality:target_lint.bzl", "rust_lint_update")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":cargo_bazel_generator_tests.bzl", "cargo_bazel_generator_test")
 load(":crate_build_script_tests.bzl", "crate_build_scripts_no_coverage_test", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
@@ -136,7 +134,6 @@ rustfmt_platform_tests(
 lint_binary(
     name = "lint_dirty_findings",
     testonly = True,
-    canonical_host = CLIPPY_CANONICAL_HOST,
     targets = ["//rust/tests/conformance:lint_dirty"],
 )
 
@@ -150,7 +147,6 @@ filegroup(
 lint_binary(
     name = "lint_clean_findings",
     testonly = True,
-    canonical_host = CLIPPY_CANONICAL_HOST,
     targets = ["//rust/tests/conformance:conformance"],
 )
 
@@ -159,18 +155,6 @@ filegroup(
     testonly = True,
     srcs = [":lint_clean_findings"],
     output_group = "clippy_diagnostics",
-)
-
-rust_lint_update(
-    name = "lint_dirty_update",
-    targets = ["//rust/tests/conformance:lint_dirty"],
-)
-
-filegroup(
-    name = "lint_dirty_update_env",
-    testonly = True,
-    srcs = [":lint_dirty_update"],
-    output_group = "clippy_env",
 )
 
 rust_test(
@@ -183,21 +167,14 @@ rust_test(
         ":lint_clean_findings",
         ":lint_dirty_diagnostics",
         ":lint_dirty_findings",
-        ":lint_dirty_update",
-        ":lint_dirty_update_env",
     ],
     env = {
         "DX_CLEAN_DIAGNOSTICS": "$(rlocationpaths :lint_clean_diagnostics)",
         "DX_CLEAN_LINT": "$(rlocationpath :lint_clean_findings)",
         "DX_DIRTY_DIAGNOSTICS": "$(rlocationpaths :lint_dirty_diagnostics)",
         "DX_DIRTY_LINT": "$(rlocationpath :lint_dirty_findings)",
-        "DX_DIRTY_UPDATE": "$(rlocationpath :lint_dirty_update)",
-        "DX_DIRTY_UPDATE_ENV": "$(rlocationpath :lint_dirty_update_env)",
     },
-    deps = [
-        "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 cross_lint_fixture(
@@ -210,11 +187,6 @@ cross_lint_fixture(
     name = "lint_not_windows",
     hosts = [host for host in HOST_PLATFORMS if not host.startswith("windows_")],
     target = "//rust/tests/conformance:lint_not_windows",
-)
-
-rust_lint_update(
-    name = "lint_not_windows_lint_update",
-    targets = ["//rust/tests/conformance:lint_not_windows"],
 )
 
 cross_lint_fixture(
@@ -265,16 +237,6 @@ rust_test(
     data = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
     env = {"CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)"},
     toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
-    name = "clippy_debt_orphan_check_test",
-    size = "small",
-    srcs = ["clippy_debt_orphan_check_test.rs"],
-    crate_root = "clippy_debt_orphan_check_test.rs",
-    data = ["//rust/private/tools/clippy_findings"],
-    env = {"DX_CLIPPY_FINDINGS": "$(rlocationpath //rust/private/tools/clippy_findings)"},
     deps = ["//tools/testing:dx_testing"],
 )
 

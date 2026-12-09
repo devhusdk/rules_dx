@@ -313,22 +313,22 @@ mod tests {
     }
 
     #[test]
-    fn run_skips_the_windows_updates_of_a_target_windows_cannot_build() {
+    fn run_skips_the_windows_lints_of_a_target_windows_cannot_build() {
         let harness = Harness::new("run-skip-not-windows");
         harness.query.script_stdout(concat!(
-            "@@//rust/tests:lint_not_windows_lint_update bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_lint_update\n",
-            "@@//rust/tests:lint_not_windows_macos_arm64_lint_update bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_macos_arm64_lint_update\n",
-            "@@//rust/tests:lint_not_windows_windows_arm64_lint_update incompatible\n",
-            "@@//rust/tests:lint_not_windows_windows_x86_64_lint_update incompatible\n",
+            "@@//rust/tests:lint_not_windows_linux_x86_64 bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_linux_x86_64\n",
+            "@@//rust/tests:lint_not_windows_macos_arm64 bazel-out/k8-fastbuild/bin/rust/tests/lint_not_windows_macos_arm64\n",
+            "@@//rust/tests:lint_not_windows_windows_arm64 incompatible\n",
+            "@@//rust/tests:lint_not_windows_windows_x86_64 incompatible\n",
         ));
         let (run, err) = probe_skips(
             &harness,
             &[
                 "run",
-                "//rust/tests:lint_not_windows_lint_update",
-                "//rust/tests:lint_not_windows_macos_arm64_lint_update",
-                "//rust/tests:lint_not_windows_windows_arm64_lint_update",
-                "//rust/tests:lint_not_windows_windows_x86_64_lint_update",
+                "//rust/tests:lint_not_windows_linux_x86_64",
+                "//rust/tests:lint_not_windows_macos_arm64",
+                "//rust/tests:lint_not_windows_windows_arm64",
+                "//rust/tests:lint_not_windows_windows_x86_64",
             ],
             &[Some(0i32), Some(0i32), Some(0i32)],
         );
@@ -340,14 +340,14 @@ mod tests {
         assert_eq!(
             skips,
             [
-                "dx: skipped //rust/tests:lint_not_windows_windows_arm64_lint_update: incompatible with this platform",
-                "dx: skipped //rust/tests:lint_not_windows_windows_x86_64_lint_update: incompatible with this platform",
+                "dx: skipped //rust/tests:lint_not_windows_windows_arm64: incompatible with this platform",
+                "dx: skipped //rust/tests:lint_not_windows_windows_x86_64: incompatible with this platform",
             ],
             "{err}"
         );
         let windows = [
-            "//rust/tests:lint_not_windows_windows_arm64_lint_update".to_owned(),
-            "//rust/tests:lint_not_windows_windows_x86_64_lint_update".to_owned(),
+            "//rust/tests:lint_not_windows_windows_arm64".to_owned(),
+            "//rust/tests:lint_not_windows_windows_x86_64".to_owned(),
         ];
         assert_eq!(run.argv.len(), 3, "{run:?}");
         for argv in &run.argv {

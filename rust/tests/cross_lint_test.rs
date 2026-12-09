@@ -70,7 +70,7 @@ mod tests {
     }
 
     #[test]
-    fn host_gated_findings_fail_for_their_host_with_a_hint_that_names_it() {
+    fn host_gated_findings_fail_for_their_host_and_name_it() {
         let runs = runs("DX_HOST_GATED_ENVS", "lint_host_gated");
         assert_eq!(
             hosts(&runs),
@@ -87,7 +87,7 @@ mod tests {
             let host = &run.host;
             let stderr = &run.stderr;
             assert!(
-                run.linted.starts_with(&format!("{host}/")),
+                run.linted.starts_with(&format!("{host}=")),
                 "{host} is not linted: {}",
                 run.linted
             );
@@ -105,18 +105,11 @@ mod tests {
                 "clippy::len_zero"
             };
             assert_eq!(run.code, Some(1i32), "stderr:\n{stderr}");
-            let expected = [
-                format!("clippy_findings: {host}: {lint}: 1 finding(s), 0 allowed"),
-                format!(
-                    "clippy_findings: findings only {host} sees can be recorded on {host} with `dx run //rust/tests/conformance:lint_host_gated_lint_test -- --update`, or from this host with `dx run --bazel-option --config=clippy_all_hosts //rust/tests:lint_host_gated_{host} -- --update`"
-                ),
-            ];
-            for line in expected {
-                assert!(
-                    stderr.lines().any(|found| found.starts_with(&line)),
-                    "{host} lacks {line:?}\nstderr:\n{stderr}"
-                );
-            }
+            let line = format!("clippy_findings: {host}: {lint}: 1 finding(s)");
+            assert!(
+                stderr.lines().any(|found| found == line),
+                "{host} lacks {line:?}\nstderr:\n{stderr}"
+            );
         }
     }
 
@@ -182,8 +175,7 @@ mod tests {
             let stderr = &run.stderr;
             assert_eq!(run.code, Some(0i32), "stderr:\n{stderr}");
             assert!(
-                run.linted
-                    .starts_with(&format!("{host}/cli/digest:dx_digest=")),
+                run.linted.starts_with(&format!("{host}=")),
                 "{host} is not linted: {}",
                 run.linted
             );

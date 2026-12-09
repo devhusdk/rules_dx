@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//java:defs.bzl", "java_binary")
+load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 
 package(default_visibility = [
     "//avro:__subpackages__",
@@ -7,11 +7,27 @@ package(default_visibility = [
     "@dx_prebuilt//:__pkg__",
 ])
 
+java_library(
+    name = "avro_union_lib",
+    srcs = ["src/dx/avro/tools/AvroUnion.java"],
+    visibility = ["//visibility:private"],
+    deps = ["//java/private/quality/tools:avro_tools_import"],
+)
+
 java_binary(
     name = "avro_union",
-    srcs = ["src/dx/avro/tools/AvroUnion.java"],
     main_class = "dx.avro.tools.AvroUnion",
-    deps = ["//java/private/quality/tools:avro_tools_import"],
+    runtime_deps = [":avro_union_lib"],
+)
+
+java_test(
+    name = "AvroUnionTest",
+    size = "small",
+    srcs = ["tests/dx/avro/tools/AvroUnionTest.java"],
+    main_class = "dx.avro.tools.AvroUnionTest",
+    test_class = "dx.avro.tools.AvroUnionTest",
+    use_testrunner = False,
+    deps = [":avro_union_lib"],
 )
 
 real_source_target(

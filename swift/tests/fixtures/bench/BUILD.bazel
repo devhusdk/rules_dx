@@ -27,6 +27,7 @@ sh_test(
     args = [
         "$(rootpath @rules_dx//tools/testing:bench_json_check)",
         "parse_small",
+        "'parse \"quoted\" \\ ,x'",
         "--",
         "$(rootpath :parse_bench_bin)",
     ],

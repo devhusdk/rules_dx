@@ -1,5 +1,18 @@
 import Foundation
 
+private struct Row: Codable {
+  let name: String
+  let unit: String
+  let mean: Double
+  let stddev: Double
+  let iterations: Int
+}
+
+private struct Document: Codable {
+  var schema = "dx-bench/v1"
+  var results: [Row] = []
+}
+
 public func dxBench(_ name: String, iterations: Int = 1000, _ body: () -> Void) {
   var samples: [Double] = []
   for _ in 0..<10 {
@@ -9,13 +22,23 @@ public func dxBench(_ name: String, iterations: Int = 1000, _ body: () -> Void) 
   }
   let mean = samples.reduce(0, +) / Double(samples.count)
   let variance = samples.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(samples.count)
-  let json =
-    "{\"schema\":\"dx-bench/v1\",\"results\":[{\"name\":\"\(name)\",\"unit\":\"ns/iter\","
-    + "\"mean\":\(mean),\"stddev\":\(variance.squareRoot()),\"iterations\":\(iterations * samples.count)}]}\n"
   let dir = ProcessInfo.processInfo.environment["TEST_UNDECLARED_OUTPUTS_DIR"] ?? "."
+  let url = URL(fileURLWithPath: dir).appendingPathComponent("dx-bench.json")
   do {
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-    try json.write(toFile: dir + "/dx-bench.json", atomically: true, encoding: .utf8)
+    var document = Document()
+    if FileManager.default.fileExists(atPath: url.path) {
+      document = try JSONDecoder().decode(Document.self, from: Data(contentsOf: url))
+    }
+    document.results.append(
+      Row(
+        name: name, unit: "ns/iter", mean: mean, stddev: variance.squareRoot(),
+        iterations: iterations * samples.count))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    var data = try encoder.encode(document)
+    data.append(0x0a)
+    try data.write(to: url, options: .atomic)
   } catch {
     FileHandle.standardError.write(Data("dx-bench: \(error)\n".utf8))
     exit(1)

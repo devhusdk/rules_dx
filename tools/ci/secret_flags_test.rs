@@ -116,7 +116,7 @@ mod tests {
         let _unused = command
             .args([
                 "-e",
-                "process.stdout.write(require('zlib')[process.argv[1]](process.argv[2]))",
+                "const noise = Array.from({ length: 16 }, (_, i) => require('crypto').createHash('sha256').update(String(i)).digest('hex')).join(''); process.stdout.write(require('zlib')[process.argv[1]](process.argv[2] + ' ' + noise))",
                 method,
                 text,
             ])
@@ -136,25 +136,25 @@ mod tests {
         let corrupt = |magic: &[u8], text: &str| [magic, &[0xff], text.as_bytes()].concat();
         let gzip = [0x1f, 0x8b];
         let zstd = [0x28, 0xb5, 0x2f, 0xfd];
+        let gzip_key = compress_with_node("gzipSync", "has k3y");
+        let zstd_key = compress_with_node("zstdCompressSync", "has k3y");
+        for packed in [&gzip_key, &zstd_key] {
+            assert!(
+                !packed.windows(3).any(|bytes| bytes == b"k3y"),
+                "the compressed data holds the key as plain bytes"
+            );
+        }
         let cut_zstd = [
-            compress_with_node("zstdCompressSync", "has k3y"),
+            zstd_key.clone(),
             compress_with_node("zstdCompressSync", "cut off")[..6].to_vec(),
         ]
         .concat();
         let cases = [
-            (
-                "gzip with key",
-                compress_with_node("gzipSync", "has k3y"),
-                1i32,
-            ),
+            ("gzip with key", gzip_key, 1i32),
             ("gzip clean", compress_with_node("gzipSync", "clean"), 0i32),
             ("corrupt gzip with key", corrupt(&gzip, "has k3y"), 1i32),
             ("corrupt gzip clean", corrupt(&gzip, "clean"), 0i32),
-            (
-                "zstd with key",
-                compress_with_node("zstdCompressSync", "has k3y"),
-                1i32,
-            ),
+            ("zstd with key", zstd_key, 1i32),
             (
                 "zstd clean",
                 compress_with_node("zstdCompressSync", "clean"),

@@ -1,9 +1,4 @@
-"""Embed example files into docs pages.
-
-A line `<!-- snippet: PATH -->` is followed by a fenced block holding PATH,
-indented to the marker. Run with no arguments to rewrite the pages, or with
-`--check` to fail when a page differs.
-"""
+"""Embed example files into docs pages."""
 
 import os
 import re
@@ -26,6 +21,8 @@ def render(text: str, root: Path) -> str:
             indent + line if line.strip() else line
             for line in body.splitlines(keepends=True)
         )
+        if lines and not lines.endswith("\n"):
+            lines += "\n"
         return (
             f"{indent}<!-- snippet: {path} -->\n{indent}```{lang}\n{lines}{indent}```\n"
         )

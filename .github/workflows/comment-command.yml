@@ -44,6 +44,7 @@ jobs:
           line=$(printf '%s\n' "$DX_BODY" | head -n 1 | tr -d '\r')
           args=()
           key=
+          set -f
           for token in ${line#/evidence}; do
             case "$token" in
               platforms=* | task=* | scope=* | test_timeout=* | displays=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=*)
@@ -59,10 +60,13 @@ jobs:
                 ;;
             esac
           done
+          set +f
           flags=()
           for arg in "${args[@]}"; do
             flags+=(-f "$arg")
           done
+          concurrency_key=$(printf '%s\n' "${args[@]}" | sha256sum | cut -c1-64)
+          flags+=(-f "concurrency_key=$concurrency_key")
           printf '%s\n' "${args[@]}"
           runs() { gh run list --workflow evidence.yml --branch "$ref" --event workflow_dispatch --limit 50 --json databaseId,url "$@"; }
           before=$(runs --jq '[.[].databaseId] | tostring')

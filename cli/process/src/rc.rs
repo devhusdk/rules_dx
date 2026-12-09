@@ -691,7 +691,14 @@ pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
 #[must_use]
 #[inline]
 pub fn read_file(path: &Path) -> Option<String> {
-    match fs::read(path) {
+    let bytes = fs::metadata(path).and_then(|metadata| {
+        if metadata.is_file() {
+            fs::read(path)
+        } else {
+            Err(Error::new(ErrorKind::InvalidInput, "not a regular file"))
+        }
+    });
+    match bytes {
         Ok(bytes) => Some(decode(&bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => {

@@ -1,6 +1,6 @@
 """The dart_config rule and the provider the Dart quality aspects read from it."""
 
-load("//core/quality:native_config.bzl", "native_config_impl")
+load("//core/quality:native_config.bzl", "native_config_attrs", "native_config_impl")
 load("//dart/private:providers.bzl", "DartInfo")
 
 DartConfigInfo = provider(
@@ -24,28 +24,11 @@ def _dart_config_impl(ctx):
 dart_config = rule(
     implementation = _dart_config_impl,
     doc = "Native config file for dart, with the packages its include: lines name.",
-    attrs = {
-        "allow_generated": attr.bool(
-            doc = "Accepts generated config and data files, not only checked-in sources.",
-            default = False,
-        ),
-        "data": attr.label_list(
-            doc = "Extra files the tool reads alongside its config.",
-            allow_files = True,
-            default = [],
-        ),
+    attrs = native_config_attrs("dart") | {
         "deps": attr.label_list(
             doc = "Dart packages the config includes, for example @my_pub_deps//:lints.",
             providers = [DartInfo],
             default = [],
-        ),
-        "src": attr.label(
-            doc = "Config file the tool reads, normally a checked-in source.",
-            allow_single_file = True,
-            mandatory = True,
-        ),
-        "_tool_id": attr.string(
-            default = "dart",
         ),
     },
 )

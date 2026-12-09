@@ -2,7 +2,6 @@ package billing;
 
 import com.google.common.collect.ImmutableSortedMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -21,7 +20,7 @@ public final class Totals {
 
   /** Returns each customer's total in cents, sorted by customer. */
   public static SortedMap<String, Long> byCustomer(final Iterable<Invoice> invoices) {
-    final Map<String, Long> sums = new TreeMap<>();
+    final SortedMap<String, Long> sums = new TreeMap<>();
     for (final Invoice invoice : invoices) {
       sums.merge(invoice.customer(), invoice.total(), Long::sum);
     }

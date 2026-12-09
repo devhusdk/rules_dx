@@ -31,7 +31,7 @@ class GradeReaderTest {
         fun readsOneStudent() {
             val students = GradeReader.read(StringReader(ONE))
             assertEquals(Student("ada", listOf(FIRST, SECOND)), students.single())
-            assertEquals(AVERAGE, students.single().averageTenths())
+            assertEquals(AVERAGE, students.single().averageTenths)
         }
 
         /** Generated build info carries the schema file. */

@@ -1085,6 +1085,17 @@ mod tests {
     }
 
     #[test]
+    fn status_files_with_an_unloadable_dx_toml_fails_with_init_failed() {
+        let scratch = dx_test_scratch::scratch("dx-adopt-status-files-config-").unwrap();
+        let root = scratch.path().to_path_buf();
+        write_module(&root);
+        fs::write(root.join("dx.toml"), "schema_version = [\n").expect("config");
+        let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(err.contains("init_failed"), "{err}");
+    }
+
+    #[test]
     fn a_pin_mismatch_does_not_mask_other_findings() {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::scratch("dx-adopt-status-both-").unwrap();

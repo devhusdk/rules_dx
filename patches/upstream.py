@@ -1,27 +1,4 @@
-"""Reports patches whose upstream fix has shipped in a release.
-
-Each patch under patches/ names its upstream change in a header line above the
-diff, which every patch tool skips:
-
-    Upstream: bazelbuild/rules_rust#4390
-    Upstream: aran/rules_flutter@b12fd3fbfb130bb1b90ba03c790f3a8ce101363f
-    Upstream: none (rules_dx only: gates the toolchains behind //config:toolchains_on)
-    Upstream: fixed upstream in v0.9.0
-
-A header may name several refs separated by commas. A ref is a pull request, an
-issue, or a full commit sha for a fix that landed without a pull request. The
-report lists refs whose pull request is merged, or closed by the commit that
-landed it, and contained in a release tag, merged bazelbuild/bazel-central-registry
-pull requests, commits contained in a release tag, patches marked fixed in a
-release, refs that were closed without a merge, and patches with no header.
-It also lists README.md rows whose `Consumer fix: #N` issue in rules_dx is closed.
-
-A carry is rules_dx code that stands in for an upstream fix, such as extra
-toolchain args. It names the fix in a comment line of a BUILD or .bzl file,
-which the report reads like a patch header:
-
-    # Upstream: hermeticbuild/hermetic-llvm#973
-"""
+"""Reports patches whose upstream fix has shipped in a release."""
 
 import json
 import os
@@ -47,6 +24,7 @@ _RECENT = 20
 _NOT_FOUND = 404
 _UNPROCESSABLE = 422
 _ROW_CELLS = 4
+_RELEASED_MIN_ARGC = 3
 
 Json = Any
 Ref = int | str
@@ -74,11 +52,7 @@ class Findings:
 
 
 def header(text: str) -> str | None:
-    """Return the Upstream value of a patch, or None when it has none.
-
-    Only lines before the first diff line count, so a diff that adds an
-    `Upstream:` line does not count as a header.
-    """
+    """Return the Upstream value of a patch, or None when it has none."""
     for line in text.splitlines():
         if line.startswith(_DIFF_START):
             return None
@@ -100,12 +74,8 @@ def is_carry_file(name: str) -> bool:
 
 
 def refs(value: str) -> list[tuple[str, Ref]]:
-    """Return [(repo, number or sha)] for a header value; [] for `none (...)`.
-
-    Raises ValueError for a value that is neither, so a typo does not read as
-    "no upstream".
-    """
-    if value.startswith("none"):
+    """Return [(repo, number or sha)] for a header value; [] for `none (...)`."""
+    if value == "none" or value.startswith(("none ", "none(")):
         if not re.match(r"^none \(.+\)$", value):
             msg = f"'none' needs a reason in parentheses: {value!r}"
             raise ValueError(msg)
@@ -224,11 +194,7 @@ def commit_status(api: Api, repo: str, sha: str) -> State:
 
 
 def landed_commit(api: Api, repo: str, number: int) -> tuple[str, str] | None:
-    """Return (sha, closed_at) when a commit closed the pull request, else None.
-
-    Repositories that import pull requests with Copybara, such as Bazel, land
-    them as a separate commit and close the pull request unmerged.
-    """
+    """Return (sha, closed_at) when a commit closed the pull request, else None."""
     events = api.get(f"/repos/{repo}/issues/{number}/events?per_page=100") or []
     for event in reversed(events):
         if event.get("event") == "closed" and event.get("commit_id"):
@@ -242,10 +208,7 @@ def patch_files(root: str) -> list[str]:
 
 
 def carry_files(workspace: str) -> list[str]:
-    """Return every BUILD and .bzl file under workspace, sorted.
-
-    Skips hidden directories, Bazel's convenience symlinks and node_modules.
-    """
+    """Return every BUILD and .bzl file under workspace, sorted."""
     found: list[str] = []
     for directory, dirs, files in os.walk(workspace):
         dirs[:] = [
@@ -352,11 +315,7 @@ def _relative(path: str, workspace: str) -> str:
 
 
 def report(api: Api, root: str) -> str:
-    """Return the Markdown report, or "" when nothing needs a person.
-
-    root is the patches directory; carries are read from its parent, the
-    workspace. A file without a carry marker is never listed as missing one.
-    """
+    """Return the Markdown report, or "" when nothing needs a person."""
     findings = Findings()
     workspace = str(Path(root).parent)
     for path in patch_files(root):
@@ -403,6 +362,9 @@ def main(argv: Sequence[str]) -> None:
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", ".")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if list(argv[1:2]) == ["--released"]:
+        if len(argv) < _RELEASED_MIN_ARGC:
+            msg = "usage: upstream.py --released <out.json> [<patch>...]"
+            raise SystemExit(msg)
         found = released_tags(GitHub(token), workspace, argv[3:])
         with Path(argv[2]).open("w", encoding="utf-8", newline="\n") as handle:
             json.dump(found, handle, indent=2, sort_keys=True)

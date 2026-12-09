@@ -1,14 +1,6 @@
 """Qualified upstream SDK selection for Rust Android application packaging."""
 
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "REQUIRED_LICENSES", "SDK_PLATFORM")
-
-APP_SDK_REPOSITORY = "dx_androidsdk"
-
-APP_SDK_API_LEVEL = ANDROID_API_LEVEL
-
-APP_SDK_PLATFORM = SDK_PLATFORM
-
-APP_SDK_BUILD_TOOLS = BUILD_TOOLS
+load("//android/private/sdk:repos.bzl", "REQUIRED_LICENSES")
 
 APP_SDK_LICENSES = REQUIRED_LICENSES
 

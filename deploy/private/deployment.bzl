@@ -14,7 +14,7 @@ DeployInfo = provider(
         "sbom": "String: exec path of the SPDX document, empty without an sbom.",
         "size_budget": "String: the size_budget attribute, empty when unset.",
         "size_stamp": "String: exec path of the file holding the checked size, empty without a budget.",
-        "build_mode": "String or None: default build mode ('debug', 'dev', 'release'); None means the command default applies.",
+        "build_mode": "String: default build mode, one of 'debug', 'dev' or 'release'.",
     },
 )
 
@@ -33,6 +33,9 @@ def _dx_deployment_impl(ctx):
     budget_error = size_budget_error(ctx.attr.size_budget)
     if budget_error:
         fail("deployment " + str(ctx.label) + ": " + budget_error)
+    if ctx.attr.size_budget and not ctx.attr.artifacts:
+        fail("deployment " + str(ctx.label) + ": size_budget '" + ctx.attr.size_budget +
+             "' has nothing to measure; list the files it bounds in artifacts")
     artifact_labels = []
     artifact_files = []
     for target in ctx.attr.artifacts:
@@ -72,7 +75,7 @@ def _dx_deployment_impl(ctx):
         app_text = display_label(app_label)
     validation = []
     size_stamp = ""
-    if ctx.attr.size_budget and artifact_files:
+    if ctx.attr.size_budget:
         stamp = ctx.actions.declare_file(ctx.label.name + ".size_budget")
         args = ctx.actions.args()
         args.add(parse_size_budget(ctx.attr.size_budget))
@@ -154,7 +157,7 @@ deployment = rule(
             doc = "sbom target whose SPDX document is staged with the deployment and counted by a dx deploy check.",
         ),
         "size_budget": attr.string(
-            doc = "Largest total size of artifacts, such as 25MB (decimal B, KB, MB or GB). Building fails above it and prints both sizes in bytes. Empty means no budget.",
+            doc = "Largest total size of artifacts, such as 25MB (decimal B, KB, MB or GB). Needs artifacts. Building fails above it and prints both sizes in bytes. Empty means no budget.",
         ),
         "_size_checker": attr.label(
             cfg = "exec",

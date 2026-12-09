@@ -103,10 +103,7 @@ def plan(
     users: Iterable[str],
     root_only: Iterable[Label] = frozenset(),
 ) -> list[PlannedModule]:
-    """Return [(module, version, strip, dev_only, [(package, file)])] for consumers.
-
-    Exits on a gap or a stale entry.
-    """
+    """Return [(module, version, strip, dev_only, [(package, file)])] for consumers."""
     modules = patched_modules(module_text)
     applied = {
         (name, file) for name, _, _, labels, _, _ in modules for _, file in labels

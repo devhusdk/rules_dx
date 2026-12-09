@@ -4,7 +4,9 @@ void main() {
   runApp(const Probe());
 }
 
+/// Shows a fixed probe text.
 class Probe extends StatelessWidget {
+  /// Creates the probe.
   const new({super.key});
 
   @override

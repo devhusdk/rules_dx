@@ -1269,11 +1269,7 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
     if !workspace.join("cli/cli/BUILD.bazel").is_file() {
         return 0;
     }
-    let is_rules_dx = fs::read_to_string(workspace.join("MODULE.bazel")).is_ok_and(|text| {
-        text.lines()
-            .any(|line| line.trim_end_matches('\r') == "    name = \"rules_dx\",")
-    });
-    if !is_rules_dx {
+    if !dx_adopt::is_rules_dx_root(workspace) {
         return 0;
     }
     let read = rc::read_file;

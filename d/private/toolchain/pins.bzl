@@ -6,8 +6,6 @@ _PINS = DATA
 
 _ARCHIVES = _PINS["archives"]
 
-RULES_D_VERSION = _ARCHIVES["rules_d"]["version"]
-
 LDC_VERSION = _PINS["version"]
 
 MSVC_ABI = "@llvm//constraints/windows/abi:msvc"
@@ -129,13 +127,3 @@ LDC_CROSS_CELLS = {
     "windows_arm64_to_windows_x86_64": struct(host = "windows_arm64", target = "windows_x86_64", triple = "x86_64-windows-msvc"),
     "windows_x86_64_to_windows_arm64": struct(host = "windows_x86_64", target = "windows_arm64", triple = "aarch64-windows-msvc"),
 }
-
-LIBDPARSE_VERSION = _ARCHIVES["dx_d_libdparse"]["version"]
-
-DCD_VERSION = _ARCHIVES["dx_d_dcd"]["version"]
-
-CONTAINERS_VERSION = _ARCHIVES["dx_d_containers"]["version"]
-
-INIFILED_VERSION = _ARCHIVES["dx_d_inifiled"]["version"]
-
-LIBDDOC_VERSION = _ARCHIVES["dx_d_libddoc"]["version"]

@@ -5,3 +5,4 @@
         .size __libc_single_threaded, 1
 __libc_single_threaded:
         .zero 1
+        .section .note.GNU-stack,"",%progbits

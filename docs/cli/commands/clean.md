@@ -51,6 +51,7 @@ It deletes these entries of `.dx/local/`:
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `fingerprint`, `sync.fingerprint`;
+- the caches `rule_graph`, `test_support`, `skipped_targets`, `scoped_sources`, `generate_clean` and `module_fresh`;
 - the entries in `leases` that no running process holds.
 
 It keeps:
@@ -72,7 +73,7 @@ dx clean: removed 1 paths (1024 bytes)
 next: dx sync
 ```
 
-JSON emits one `notice` with code `clean_removed` per path, with `path` set and the byte size in `message`. Then it emits one more `clean_removed` notice with the total. A failure emits a `clean_failed` error.
+JSON emits one `notice` with code `clean_removed` per path, with `path` set and the byte size in `message`. Then it emits one more `clean_removed` notice with the total. A failure emits a `clean_failed` error, or `bazel_failed` when `bazel clean` fails.
 
 `dx clean` writes no reports.
 

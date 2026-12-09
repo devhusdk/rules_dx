@@ -18,13 +18,44 @@ fn runfiles_root() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+fn unescape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('b') | None => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+        }
+    }
+    out
+}
+
+fn manifest_target(text: &str, rlocation: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let (key, target) = if let Some(escaped) = line.strip_prefix(' ') {
+            let (key, target) = escaped.split_once(' ')?;
+            (unescape(key), unescape(target))
+        } else {
+            let (key, target) = line.split_once(' ')?;
+            (key.to_owned(), target.to_owned())
+        };
+        (key == rlocation).then(|| PathBuf::from(target))
+    })
+}
+
 fn manifest_lookup(rlocation: &str) -> Option<PathBuf> {
     let manifest = env::var_os("RUNFILES_MANIFEST_FILE")?;
     let text = fs::read_to_string(manifest).ok()?;
-    text.lines().find_map(|line| {
-        let (key, target) = line.split_once(' ')?;
-        (key == rlocation).then(|| PathBuf::from(target))
-    })
+    manifest_target(&text, rlocation)
 }
 
 fn resolve(rlocation: &str) -> Result<PathBuf, String> {
@@ -91,4 +122,28 @@ pub fn main() -> ExitCode {
         1i32
     });
     process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_manifest_lines_split_on_the_first_space() {
+        let text = "_main/bin/test /out/bin/my test\n_main/other /out/other\n";
+        assert_eq!(
+            manifest_target(text, "_main/bin/test"),
+            Some(PathBuf::from("/out/bin/my test"))
+        );
+    }
+
+    #[test]
+    fn escaped_manifest_lines_unescape_key_and_target() {
+        let text = " _main/my\\sdir/test C:\\bout\\bmy dir\\btest\n";
+        assert_eq!(
+            manifest_target(text, "_main/my dir/test"),
+            Some(PathBuf::from("C:\\out\\my dir\\test"))
+        );
+        assert_eq!(manifest_target(text, "_main/my\\sdir/test"), None);
+    }
 }

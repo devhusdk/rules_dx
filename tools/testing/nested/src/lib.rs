@@ -218,10 +218,9 @@ mod tests {
 
     #[test]
     fn rules_dx_config_names_every_flag() {
-        let dir = env::temp_dir().join(format!("dx-nested-config-{}", process::id()));
-        write_rules_dx_config(&dir);
-        let build = fs::read_to_string(dir.join("config/BUILD.bazel")).unwrap_or_default();
-        dx_atomic_fs::discard_dir(&dir);
+        let dir = scratch("dx-nested-config-");
+        write_rules_dx_config(dir.path());
+        let build = fs::read_to_string(dir.path().join("config/BUILD.bazel")).unwrap_or_default();
         for &(name, _) in RULES_DX_FLAGS {
             assert!(build.contains(&format!("name = \"{name}\"")), "{build}");
         }

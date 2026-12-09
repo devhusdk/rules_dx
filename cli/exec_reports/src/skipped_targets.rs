@@ -307,9 +307,7 @@ mod tests {
     use core::cell::Cell;
     use core::cell::RefCell;
     use dx_path::state::SKIPPED_TARGETS;
-    use std::env;
     use std::fs;
-    use std::process;
 
     const JSON: &str = r#"{
         "//core/platforms:php_unsupported": {"title": "PHP", "platforms": {"windows_arm64": "no PHP build"}},
@@ -385,8 +383,8 @@ mod tests {
 
     #[test]
     fn reads_only_skipped_targets() {
-        let dir = env::temp_dir().join(format!("dx-skipped-{}", process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let scratch = dx_test_scratch::scratch("dx-skipped-").unwrap();
+        let dir = scratch.path();
         let bep = dir.join("bep.bin");
         let done = serde_json::json!({
             "id": {"targetCompleted": {"label": "//a:ok", "configuration": {"id": "c"}}},
@@ -400,7 +398,6 @@ mod tests {
         );
         fs::write(&bep, dx_bep_testing::encode_stream(&text).unwrap()).unwrap();
         assert_eq!(read_skipped(&bep).len(), 2);
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -1,5 +1,3 @@
-//! Repository rules and module extensions watch every label file they consume.
-
 extern crate alloc;
 
 #[cfg(test)]

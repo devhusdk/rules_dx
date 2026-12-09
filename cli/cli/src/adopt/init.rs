@@ -1282,6 +1282,7 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("wrote MODULE.bazel\n"), "{out}");
         assert!(root.join("MODULE.bazel").is_file());
+        assert!(root.join(".bazelversion").is_file());
         assert!(!err.contains("existing repo"), "{err}");
     }
 

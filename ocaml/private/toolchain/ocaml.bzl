@@ -29,7 +29,7 @@ NATIVE_RUNTIMES = {
     "std_runtime": STDLIB + "/libasmrun.a",
 }
 
-COMPILERS = {
+_COMPILERS = {
     "sys": TOOLS["native_compiler"],
     "vm": TOOLS["compiler"],
 }
@@ -40,7 +40,7 @@ def toolchain_fields(info, extra):
     fields.update(extra)
     return fields
 
-NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
+_NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
 def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, stdlib = None):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
@@ -69,7 +69,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
 def cc_drivers(ctx):
     """Links dx under every program name ocamlopt calls and returns the links."""
     links = []
-    for tool in NATIVE_CC_TOOLS:
+    for tool in _NATIVE_CC_TOOLS:
         link = ctx.actions.declare_file(ctx.label.name + "_cc/conda-ocaml-" + tool)
         ctx.actions.symlink(output = link, target_file = ctx.executable._dx, is_executable = True)
         links.append(link)
@@ -171,7 +171,7 @@ def dx_ocaml_dist(name, emitters, licenses, version_file):
     native.filegroup(name = "licenses", srcs = licenses)
     native.filegroup(name = "version_file", srcs = [version_file])
     for emitter in emitters:
-        compiler = COMPILERS[emitter]
+        compiler = _COMPILERS[emitter]
         ocaml_toolchain_adapter(
             name = emitter + "_adapter",
             host = "sys",

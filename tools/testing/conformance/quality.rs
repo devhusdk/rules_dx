@@ -1,23 +1,11 @@
-//! Checks the quality results a conformance subject produced.
-
 use std::{env, fs, path::Path};
 
-/// One diagnostic reported by a quality run.
 struct Finding {
-    /// Path of the file the diagnostic is about.
     path: String,
-    /// Rule that produced the diagnostic.
     rule: String,
-    /// Byte offset of the diagnostic within the file.
     start: Option<u64>,
 }
 
-/// Checks the `.pb` quality results listed in `key` against `mode`.
-///
-/// # Errors
-///
-/// Returns a message when a result cannot be read or decoded, when `key`
-/// lists no result, or when the findings do not match what `mode` expects.
 #[inline]
 pub fn check(mode: &str, key: &str, text: &str) -> Result<(), String> {
     let mut findings = Vec::new();
@@ -90,7 +78,6 @@ pub fn check(mode: &str, key: &str, text: &str) -> Result<(), String> {
     }
 }
 
-/// Requires a finding for the `<rule> <line>` pair in `text`.
 fn lint_error(findings: &[Finding], text: &str, report: &dyn Fn() -> String) -> Result<(), String> {
     let source = source_file()?;
     let fields: Vec<&str> = text.split(' ').collect();

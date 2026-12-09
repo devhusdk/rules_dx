@@ -1419,7 +1419,6 @@ real_typecheck_fixture_tests(
     ],
 )
 
-# Compiled bytecode analysed by the SpotBugs runner-matrix cases.
 java_library(
     name = "spotbugs_clean",
     srcs = ["spotbugs_matrix/SpotbugsClean.java"],

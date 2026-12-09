@@ -136,10 +136,17 @@ fn mixed_edits_and_unknown_skips_are_rejected() {
         problem("schema_version = 1\n[families.cc]\nlint = [\"+yamllint\", \"typos\"]\n"),
         SelectionProblem::MixedEdit { .. }
     ));
-    assert!(matches!(
-        problem("schema_version = 1\nskip_tools = [\"nope\"]\n"),
-        SelectionProblem::UnknownTool { .. }
-    ));
+    let skipped = problem("schema_version = 1\nskip_tools = [\"nope\"]\n");
+    assert!(
+        matches!(skipped, SelectionProblem::UnknownSkippedTool { ref tool, .. } if tool == "nope"),
+        "{skipped:?}"
+    );
+    assert!(
+        skipped
+            .to_string()
+            .starts_with("unknown tool `nope` in dx.toml `skip_tools`"),
+        "{skipped}"
+    );
 }
 
 #[test]

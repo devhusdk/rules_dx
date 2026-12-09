@@ -149,10 +149,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
         &mut probe(&["--sleep-ms=60000"]),
         None,
         Duration::from_millis(300),
-        RunOptions {
-            foreground: true,
-            ..RunOptions::default()
-        },
+        RunOptions::default().with_foreground(),
     )
     .expect_err("a sleeping child must time out");
     assert!(
@@ -162,7 +159,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
 }
 
 #[test]
-fn output_is_unbounded_unless_a_cap_is_set() {
+fn captured_output_is_unbounded() {
     let _fork = dx_testing::forking();
     let captured = run_captured(
         &mut probe(&["--stdout-bytes=70000"]),
@@ -170,21 +167,6 @@ fn output_is_unbounded_unless_a_cap_is_set() {
     )
     .expect("runs");
     assert_eq!(captured.stdout.len(), 70_000);
-    let error = run_captured_with(
-        &mut probe(&["--stdout-bytes=70000"]),
-        None,
-        Duration::from_secs(60),
-        RunOptions {
-            max_bytes: Some(1024usize),
-            ..RunOptions::default()
-        },
-    )
-    .expect_err("the cap rejects the output");
-    assert!(
-        matches!(error, RunError::OutputTooLarge { command: ref _command, limit: ref _limit }),
-        "{error}"
-    );
-    assert!(error.to_string().contains("wrote more than"), "{error}");
 }
 
 #[test]

@@ -72,11 +72,7 @@ def _add_joined_option(args, name, listed, jars, map_each):
     args.add_joined(jars, join_with = ";", map_each = map_each, format_joined = prefix + head + "%s", omit_if_empty = False)
 
 def _analyzer(target, ctx, attrs, library):
-    """The rules_scala dependency analyzer jars and options for a scala target, or None.
-
-    The scala library jars are direct deps that are never reported unused. The indirect set holds the
-    whole transitive classpath of the deps, direct jars included.
-    """
+    """The rules_scala dependency analyzer jars and options for a scala target, or None."""
     plugin = ctx.attr._dependency_analyzer
     if JavaInfo not in plugin:
         return None

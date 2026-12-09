@@ -43,27 +43,31 @@ def _ops_launcher(ctx, lines, runfiles):
     merged = launcher_runfiles.merge_all([ctx.attr._runtime[0][DefaultInfo].default_runfiles] + runfiles)
     return DefaultInfo(executable = launcher, runfiles = merged)
 
-def _manifest_text(app_id, activity, api_level, library, permissions, version_code, version_name):
+def _xml_attr(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+def apk_manifest_text(app_id, activity, api_level, library, permissions, version_code, version_name):
+    """Returns the AndroidManifest.xml text android_rust_apk generates."""
     lines = [
         "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"",
-        "    package=\"" + app_id + "\"",
+        "    package=\"" + _xml_attr(app_id) + "\"",
         "    android:versionCode=\"" + str(version_code) + "\"",
-        "    android:versionName=\"" + version_name + "\">",
+        "    android:versionName=\"" + _xml_attr(version_name) + "\">",
         "",
         "    <uses-sdk android:minSdkVersion=\"" + str(api_level) +
         "\" android:targetSdkVersion=\"" + _TARGET_SDK + "\" />",
         "",
     ]
     for permission in permissions:
-        lines.append("    <uses-permission android:name=\"" + permission + "\" />")
+        lines.append("    <uses-permission android:name=\"" + _xml_attr(permission) + "\" />")
     if len(permissions) > 0:
         lines.append("")
     lines.extend([
         "    <application android:label=\"@string/app_name\">",
-        "        <activity android:name=\"" + activity + "\"",
+        "        <activity android:name=\"" + _xml_attr(activity) + "\"",
         "            android:exported=\"true\"",
         "            android:configChanges=\"orientation|keyboardHidden|screenSize\">",
-        "            <meta-data android:name=\"android.app.lib_name\" android:value=\"" + library + "\" />",
+        "            <meta-data android:name=\"android.app.lib_name\" android:value=\"" + _xml_attr(library) + "\" />",
         "            <intent-filter>",
         "                <action android:name=\"android.intent.action.MAIN\" />",
         "                <category android:name=\"android.intent.category.LAUNCHER\" />",
@@ -118,7 +122,7 @@ def _apk_manifest_impl(ctx):
     failures = android_apk_manifest_errors(ctx.attr.app_id, ctx.attr.api_level, ctx.attr.version_code, ctx.attr.activity)
     if len(failures) > 0:
         fail("; ".join(failures))
-    content = _manifest_text(
+    content = apk_manifest_text(
         ctx.attr.app_id,
         ctx.attr.activity,
         ctx.attr.api_level,
@@ -660,7 +664,7 @@ _sign_launcher = rule(
     } | NATIVE_LAUNCHER_ATTRS,
 )
 
-def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
+def android_sign(name, package, schemes = None, min_sdk = 0, testonly = None, visibility = None):
     """Declares an explicit release signing launcher for an APK or App Bundle; builds never sign or read keys."""
     _sign_selection(
         name = name + "_selection",
@@ -668,6 +672,7 @@ def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
         min_sdk = min_sdk,
         schemes = schemes or [],
         tags = ["manual"],
+        testonly = testonly,
         visibility = ["//visibility:private"],
     )
     _sign_launcher(
@@ -677,6 +682,7 @@ def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
         min_sdk = min_sdk,
         schemes = schemes or DEFAULT_SCHEMES,
         tags = ["manual"],
+        testonly = testonly,
         visibility = visibility,
     )
 

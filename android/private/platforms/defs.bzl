@@ -3,10 +3,6 @@
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL")
 load(":validate.bzl", "TUPLES")
 
-DEVICE_TUPLE = "device"
-
-EMULATOR_TUPLE = "emulator"
-
 _ANDROID_OS = str(Label("@platforms//os:android"))
 
 _NDK_PREBUILT = "toolchains/llvm/prebuilt/linux-x86_64"

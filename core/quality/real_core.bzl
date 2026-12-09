@@ -248,7 +248,7 @@ def _worker_args(ctx):
     return args
 
 def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inputs, parse_inputs, out):
-    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker, so a runner change re-keys only plan and parse. Plan and parse skip the remote cache, since a worker runs them in less time than one remote lookup takes."""
+    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker."""
     plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
     capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
     plan_args = _worker_args(ctx)
@@ -901,16 +901,7 @@ def _workspace_crate(ctx):
     return crate
 
 def real_member(cfg, shards = None, follows_crate = False):
-    """Names the shards of one family config a bundle runs; all of them by default.
-
-    Args:
-      cfg: The family's real_config.
-      shards: Shard names to run, or None for every shard; a bundle runs those of its capability.
-      follows_crate: Whether format results also merge the output groups of a test rule's workspace crate.
-
-    Returns:
-      The member struct.
-    """
+    """Names the shards of one family config a bundle runs; all of them by default."""
     return struct(cfg = cfg, shards = shards, follows_crate = follows_crate)
 
 def _follow_crate(found, ctx):
@@ -987,15 +978,7 @@ def _union_unique(lists):
     return out
 
 def real_make_bundle_aspect(capability, members):
-    """Builds one aspect that runs the capability shards of several family members, each with its own pipeline and shard name.
-
-    Args:
-      capability: The capability every bundled shard runs.
-      members: Non-empty list of real_member structs.
-
-    Returns:
-      The aspect.
-    """
+    """Builds one aspect that runs the capability shards of several family members."""
     error = real_bundle_error(capability, members)
     if error != "":
         fail("real_make_bundle_aspect: " + error)

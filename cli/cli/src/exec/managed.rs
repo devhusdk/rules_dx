@@ -557,6 +557,18 @@ mod tests {
     }
 
     #[test]
+    fn managed_exact_expansion_query_that_cannot_start_is_operational() {
+        let harness = Harness::new("managed-expand-launch");
+        let (code, _, err) = harness.run(&["sync", "//core/codegen:result_proto"]);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(err.contains("query_launch_failed"), "{err}");
+        assert!(
+            harness.seen_env.borrow().is_empty(),
+            "expansion failure launches nothing"
+        );
+    }
+
+    #[test]
     fn managed_exact_env_expansion_failure_is_pre_exec() {
         use dx_plan::resolve::QueryResult;
 

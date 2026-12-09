@@ -1,12 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
-
-python_library(
-    name = "terms_check",
-    srcs = ["terms_check.py"],
-    imports = ["."],
-    visibility = ["//visibility:public"],
-)
+load("@rules_dx//python:defs.bzl", "python_test")
+load("@rules_py//py:defs.bzl", "py_unittest_test")
 
 python_test(
     name = "terms_upstream_test",
@@ -19,6 +13,17 @@ python_test(
         "external",
         "requires-network",
     ],
+)
+
+py_unittest_test(
+    name = "terms_check_unit_test",
+    size = "small",
+    srcs = [
+        "terms_check.py",
+        "terms_check_test.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 real_source_target(

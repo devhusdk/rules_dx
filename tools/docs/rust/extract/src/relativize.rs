@@ -92,7 +92,6 @@ pub(crate) fn run_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process;
 
     fn text(bytes: &[u8]) -> String {
         String::from_utf8_lossy(bytes).into_owned()
@@ -128,14 +127,14 @@ mod tests {
 
     #[test]
     fn rewrites_nested_files() {
-        let dir = env::temp_dir().join(format!("rustdoc_relativize_{}", process::id()));
+        let scratch = dx_test_scratch::scratch("rustdoc_relativize").unwrap();
+        let dir = scratch.path();
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested/a.json"), r#"{"f":"/exec/x.rs"}"#).unwrap();
-        strip_tree(&dir, "/exec", false).unwrap();
+        strip_tree(dir, "/exec", false).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("nested/a.json")).unwrap(),
             r#"{"f":"x.rs"}"#
         );
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

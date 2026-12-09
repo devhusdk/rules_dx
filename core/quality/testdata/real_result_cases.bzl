@@ -150,7 +150,6 @@ def _nvcc_case(name, contains, absent):
     }
 
 def _cuda_tidy_case(name, target, contains, absent):
-    # The default policy's curated cuda lint is clang_tidy, so no dedicated test config is needed.
     return {
         "name": "real_result_clang_tidy_cuda_" + name,
         "target": "//core/quality/testdata/nvcc_syntax:" + target,
@@ -444,7 +443,7 @@ REAL_RESULT_CASES = [
     _go_case("govet", "lint", "deep", "//go/tests/fixtures/gotype:deep", ["govet"], ["no export data", "could not import"]),
     _go_case("staticcheck", "lint", "clean", "//go/tests/fixtures/staticcheck:clean", ["staticcheck"], ["SA4017"]),
     _go_case("staticcheck", "lint", "dirty", "//go/tests/fixtures/staticcheck:dirty", ["SA4017", "double", "U1000", "unusedHelper"], []),
-    _go_case("staticcheck", "lint", "shipped_config", "//go/tests/fixtures/staticcheck:initialisms_shipped", ["ST1003", "HttpServer"], []),
+    _go_case("staticcheck", "lint", "shipped_config", "//go/tests/fixtures/staticcheck:initialisms_shipped", ["staticcheck"], ["ST1003"]),
     _go_case("staticcheck", "lint", "opt_in", "//go/tests/fixtures/staticcheck:initialisms_opt_in", ["ST1003", "HttpServer"], []),
     _go_case("staticcheck", "lint", "initialisms", "//go/tests/fixtures/staticcheck:initialisms_custom", ["staticcheck"], ["ST1003"]),
     _go_case("staticcheck", "lint", "unused_value", "//go/tests/fixtures/staticcheck:unused_value", ["SA4006", "this value of n is never used"], []),

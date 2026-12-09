@@ -116,10 +116,11 @@ cc_bench(
 
 It links `benchmark_main` from the `google_benchmark` module, which rules_dx
 brings, so you add no `bazel_dep`. `<name>` is the test that `dx bench` runs
-and `<name>_bin` is the binary. `size`, `timeout`, `args`, `data` and `env`
-go to the test. The other attributes go to the binary. The test writes
-`dx-bench.json` with one row per benchmark, in real time and in the unit the
-benchmark reports.
+and `<name>_bin` is the binary. `size`, `timeout`, `args`, `data`, `env`,
+`flaky`, `shard_count`, `local`, `target_compatible_with` and `visibility` go
+to the test. `tags` goes to both. The other attributes go to the binary. The
+test writes `dx-bench.json` with one row per benchmark, in real time and in the
+unit the benchmark reports.
 
 ## API docs
 

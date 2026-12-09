@@ -12,7 +12,7 @@ rules_dx needs the patched Bazel that `.bazelversion` names, `devhusdk/9.4.0-dx9
   `MODULE.bazel`. The file names your module and the modules it depends on.
 - **Package**: a directory that contains a `BUILD.bazel` file.
 - **Target**: a named thing in a package, such as a library or a test.
-- **Label**: the full name of a target: `//cli/worktree:worktree_test`.
+- **Label**: the full name of a target: `//cli/worktree:dx_worktree_test`.
   `//` is the module root, the part before `:` is the package, the part after
   is the target name. Inside a package, `:name` is enough.
 - `//cli/worktree/...` means every target in that package and below.

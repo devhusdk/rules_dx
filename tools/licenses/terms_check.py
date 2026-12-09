@@ -1,16 +1,4 @@
-"""Fetch the terms of each licence in core/licenses/pins.json and check its sha256.
-
-Run by the scheduled terms-check workflow, never in presubmit: vendor pages change on
-their own schedule, and a change is a reason to ask users to re-accept, not a red PR.
-
-The hash covers the terms text, not the raw page: for HTML the script, style and
-markup are dropped and whitespace is collapsed, because pages such as
-developer.android.com embed a fresh nonce and shuffled feature flags in every
-response. Other content types (PDF, RTF) are hashed as served.
-
-Usage: python3 -I terms_check.py <path to core/licenses/pins.json>
-Prints one line per licence and exits 1 when any hash differs or a fetch fails.
-"""
+"""Check each licence in core/licenses/pins.json against its pinned terms sha256."""
 
 import hashlib
 import html
@@ -77,6 +65,10 @@ def main(argv: Sequence[str]) -> int:
             actual = terms_sha256(url)
         except OSError as error:
             sys.stdout.write(f"{name}: fetch failed: {url}: {error}\n")
+            changed = True
+            continue
+        except ValueError as error:
+            sys.stdout.write(f"{name}: {error}\n")
             changed = True
             continue
         if actual == pinned:

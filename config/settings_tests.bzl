@@ -60,16 +60,10 @@ def tool_flag_scope_tests(name):
         ],
     )
 
-_WORKSPACE_CONFIG_OVERRIDES = {
-    "biome": "biome.json",
-    "buildifier": ".buildifier.json",
-    "clang_format": ".clang-format",
-    "lychee": "lychee.toml",
-    "ruff": "ruff.toml",
-    "rustfmt": "rustfmt.toml",
-    "scalafmt": ".scalafmt.conf",
-    "shellcheck": ".shellcheckrc",
-    "typos": "typos.toml",
+_PINNED_SHIPPED_CONFIGS = {
+    "config.buf": "shipped:buf",
+    "config.hadolint": "shipped:hadolint",
+    "config.yamllint": "shipped:yamllint",
 }
 
 _WORKSPACE_FAMILY_OVERRIDES = {
@@ -82,7 +76,7 @@ def _expected_workspace_fields():
     for tool_id in base_dirs():
         if tool_id not in CONFIG_REQUIRED_TOOLS:
             fields["config." + tool_id] = "shipped:" + base_dirs()[tool_id]
-    fields.update({"config." + tool_id: path for tool_id, path in _WORKSPACE_CONFIG_OVERRIDES.items()})
+    fields.update(_PINNED_SHIPPED_CONFIGS)
     for family_id, entry in CURATED_DEFAULTS.items():
         for capability in CAPABILITIES:
             fields["family.%s.%s" % (family_id, capability)] = ",".join(entry[capability])

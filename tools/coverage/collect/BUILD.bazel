@@ -111,7 +111,7 @@ rust_test(
         package_name = "tools/coverage/collect_native",
         normal = True,
         normal_dev = True,
-    ),
+    ) + ["//cli/test_scratch:dx_test_scratch"],
 )
 
 real_source_target(

@@ -25,7 +25,7 @@ function Get-DxCoverageSource {
     if (-not $env:DX_POWERSHELL_COVERAGE_SOURCES) {
         return
     }
-    foreach ($line in Get-Content -LiteralPath (Join-Path $env:RUNFILES_DIR $env:DX_POWERSHELL_COVERAGE_SOURCES)) {
+    foreach ($line in Get-Content -LiteralPath (Get-DxRunfilesPath $env:DX_POWERSHELL_COVERAGE_SOURCES)) {
         $rlocation, $name = $line -split "`t", 2
         [pscustomobject]@{ Path = Get-DxRunfilesPath $rlocation; Name = $name }
     }
@@ -40,10 +40,21 @@ function Get-DxRunfilesPath {
         Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
         Select-Object -First 1
     if ($manifest) {
-        $prefix = "$Rlocation "
         foreach ($entry in [System.IO.File]::ReadLines($manifest)) {
-            if ($entry.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
-                return [System.IO.Path]::GetFullPath($entry.Substring($prefix.Length))
+            $escaped = $entry.StartsWith(' ')
+            if ($escaped) {
+                $entry = $entry.Substring(1)
+            }
+            $key, $target = $entry.Split(' ', 2)
+            if (-not $target) {
+                continue
+            }
+            if ($escaped) {
+                $key = $key.Replace('\s', ' ').Replace('\n', "`n").Replace('\b', '\')
+                $target = $target.Replace('\n', "`n").Replace('\b', '\')
+            }
+            if ($key -ceq $Rlocation) {
+                return [System.IO.Path]::GetFullPath($target)
             }
         }
     }

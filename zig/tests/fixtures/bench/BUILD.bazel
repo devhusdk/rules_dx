@@ -20,6 +20,7 @@ sh_test(
     args = [
         "$(rootpath @rules_dx//tools/testing:bench_json_check)",
         "'parse ns/op'",
+        "'parse/\"a,b\"\\c ns/op'",
         "--",
         "$(rootpath @rules_dx//zig/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",

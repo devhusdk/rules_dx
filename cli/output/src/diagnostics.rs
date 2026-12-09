@@ -238,11 +238,8 @@ mod tests {
     use std::fmt::Write as _;
     use std::fs;
     use std::io::Error;
-    use std::io::ErrorKind;
     use std::io::Result;
     use std::io::Write;
-    use std::path::Path;
-    use std::process;
     use std::process::Command;
 
     const INIT_TEST_PATH: &str =
@@ -257,14 +254,6 @@ mod tests {
 
         fn write(&mut self, _: &[u8]) -> Result<usize> {
             Err(Error::other("closed"))
-        }
-    }
-
-    fn discard(path: &Path) {
-        if let Err(error) = fs::remove_file(path)
-            && error.kind() != ErrorKind::NotFound
-        {
-            panic!("cannot remove {}: {error}", path.display());
         }
     }
 
@@ -607,8 +596,8 @@ mod tests {
             fs::write(sentinel, b"ok").expect("sentinel");
             return;
         }
-        let sentinel = env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
-        discard(&sentinel);
+        let scratch = dx_test_scratch::scratch("dx-output-no-color-").unwrap();
+        let sentinel = scratch.path().join("sentinel");
         let before = env::var_os("NO_COLOR");
         let spawn = |mode: &str| {
             Command::new(env::current_exe().expect("test binary"))
@@ -633,7 +622,6 @@ mod tests {
             before,
             "child NO_COLOR mutation dies with the child"
         );
-        discard(&sentinel);
     }
 
     #[test]

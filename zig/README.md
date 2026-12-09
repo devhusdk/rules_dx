@@ -140,8 +140,10 @@ benchmark: `bench <name> <ns_per_op> <iterations>`. The test turns those lines
 into `dx-bench.json`.
 
 `<name>` is the `dx-bench` test that `dx bench` runs, and `<name>_bin` is the
-binary, built with `mode = "release_fast"`. `size`, `timeout`, `args`, `data`
-and `env` go to the test. The other attributes go to the binary.
+binary, built with `mode = "release_fast"`. `size`, `timeout`, `args`, `data`,
+`env`, `flaky`, `shard_count`, `local`, `target_compatible_with` and
+`visibility` go to the test. `tags` goes to both. The other attributes go to the
+binary.
 
 There is no `zig_fuzz_test`. Zig's fuzzer runs only under `zig build --fuzz`,
 and a Bazel-built test binary cannot run it with a time limit and crash

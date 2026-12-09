@@ -83,7 +83,7 @@ JSON adds one `config_file` event (`tool`, `file`, `role` `root`) per bound root
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 
-A failed check emits `status_check_failed` naming the checks.
+A failed check emits `status_check_failed` naming the checks. When `--files` cannot plan the files dx init owns, dx emits `init_failed`.
 
 ```text
 dx: status_check_failed: failed checks: module, tools (see hint)
@@ -98,6 +98,6 @@ dx: status_check_failed: failed checks: module, tools (see hint)
 | Code | Meaning |
 | --- | --- |
 | `0` | All checks pass. |
-| `1` | A check failed. |
+| `1` | A check failed, or `--files` could not plan the files dx init owns, for example because `dx.toml` does not parse. |
 | `2` | Usage error. |
-| `3` | `--files` could not read or plan the files dx init owns. |
+| `3` | `--files` could not read a file it needs to plan the files dx init owns. |

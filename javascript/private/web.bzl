@@ -46,8 +46,7 @@ def _javascript_web_app_impl(ctx):
     staged.append(index)
     bindgen = ctx.attr.bindgen
     if _RustWasmBindgenInfo not in bindgen:
-        fail("javascript_web_app " + str(ctx.label) +
-             ": javascript_web_app requires bindgen to provide RustWasmBindgenInfo")
+        fail("javascript_web_app " + str(ctx.label) + ": requires bindgen to provide RustWasmBindgenInfo")
     info = bindgen[_RustWasmBindgenInfo]
     entry = _web_bindgen_entry(ctx, info)
     if info.wasm == None:

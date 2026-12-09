@@ -222,6 +222,21 @@ failure_test(
     target = ":thin_demo_missing_executable",
 )
 
+starlark_test(
+    name = "empty_ignored_observation",
+    expected_observations = "subject //core/tests:subject_under_test",
+    ignored_observations = [""],
+    mode = "analysis",
+    subjects = [":subject_under_test"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "empty_ignored_observation_test",
+    expected_failure_substring = "ignored_observations holds an empty prefix",
+    target = ":empty_ignored_observation",
+)
+
 filegroup(
     name = "wrapper_forward_hint",
     srcs = [],
@@ -257,6 +272,7 @@ test_suite(
     tests = [
         ":aspect_subject_analysis",
         ":config_subject_analysis",
+        ":empty_ignored_observation_test",
         ":exec_group_forwarder_analysis",
         ":fixture_execution",
         ":fuzz_bench_kwargs",

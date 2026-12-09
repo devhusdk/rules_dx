@@ -35,7 +35,6 @@ static GIT_PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 #[non_exhaustive]
 pub struct RunOptions {
     pub foreground: bool,
-    pub max_bytes: Option<usize>,
 }
 
 impl RunOptions {
@@ -43,13 +42,6 @@ impl RunOptions {
     #[must_use]
     pub const fn with_foreground(mut self) -> Self {
         self.foreground = true;
-        self
-    }
-
-    #[inline]
-    #[must_use]
-    pub const fn with_max_bytes(mut self, max_bytes: usize) -> Self {
-        self.max_bytes = Some(max_bytes);
         self
     }
 }
@@ -316,9 +308,7 @@ pub fn run_captured_with(
     options: RunOptions,
 ) -> Result<Captured, RunError> {
     let label = describe(command);
-    let capture = CapturePolicy {
-        max_bytes: options.max_bytes.unwrap_or(usize::MAX),
-    };
+    let capture = CapturePolicy::new(usize::MAX);
     let outcome = run_command_with_input(
         command,
         input,

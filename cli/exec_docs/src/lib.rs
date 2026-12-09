@@ -56,7 +56,11 @@ struct DocsPlan {
 type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
 
 fn preview_url(host: &str, port: u16) -> String {
-    format!("http://{host}:{port}/")
+    if host.contains(':') {
+        format!("http://[{host}]:{port}/")
+    } else {
+        format!("http://{host}:{port}/")
+    }
 }
 
 fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
@@ -419,7 +423,7 @@ fn open_browser(env: &mut Env<'_>, url: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{opener_argv, opener_argv_for};
+    use super::{opener_argv, opener_argv_for, preview_url};
     use dx_testing::cli::strings;
 
     #[test]
@@ -434,5 +438,13 @@ mod tests {
             assert_eq!(opener_argv_for(os, url), strings(&["xdg-open", url]));
         }
         assert!(!opener_argv(url).contains(&"python3".to_owned()));
+    }
+
+    #[test]
+    fn preview_url_brackets_ipv6_hosts() {
+        assert_eq!(preview_url("127.0.0.1", 8000), "http://127.0.0.1:8000/");
+        assert_eq!(preview_url("localhost", 80), "http://localhost:80/");
+        assert_eq!(preview_url("::1", 8000), "http://[::1]:8000/");
+        assert_eq!(preview_url("::", 9), "http://[::]:9/");
     }
 }

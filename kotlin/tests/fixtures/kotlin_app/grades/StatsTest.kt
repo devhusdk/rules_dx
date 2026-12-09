@@ -13,10 +13,10 @@ class StatsTest {
     /** Averages round half up in tenths. */
     @Test
     fun averagesRoundHalfUpInTenths() {
-        assertEquals(ADA_AVERAGE, ada.averageTenths())
-        assertEquals(BO_AVERAGE, bo.averageTenths())
-        assertEquals(CY_AVERAGE, cy.averageTenths())
-        assertEquals(HALF_TENTH, Student("x", listOf(0, 1)).averageTenths())
+        assertEquals(ADA_AVERAGE, ada.averageTenths)
+        assertEquals(BO_AVERAGE, bo.averageTenths)
+        assertEquals(CY_AVERAGE, cy.averageTenths)
+        assertEquals(HALF_TENTH, Student("x", listOf(0, 1)).averageTenths)
     }
 
     /** Formats tenths. */

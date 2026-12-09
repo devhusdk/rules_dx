@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +10,10 @@ const tool = path.join(
 );
 
 test("svelte_build fails on a compile error and names the file", () => {
-	const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "build-")), "o");
+	const out = path.join(
+		fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "build-")),
+		"o",
+	);
 	const child = spawnSync(
 		process.execPath,
 		[tool, "build", out, "vite.config.mjs"],

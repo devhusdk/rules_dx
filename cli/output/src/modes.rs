@@ -26,9 +26,7 @@ impl OutputMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum OutputModeName {
-    #[value(help = "The json case")]
     Json,
-    #[value(help = "The text case")]
     Text,
 }
 

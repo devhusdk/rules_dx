@@ -439,6 +439,10 @@ fn module_path(module: &str) -> String {
     format!("{}.lua", module.replace('.', "/"))
 }
 
+fn has_drive(path: &str) -> bool {
+    matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
+}
+
 fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> {
     let globals = rockspec::parse(text)?;
     let package = globals.get("package").and_then(Value::text);
@@ -469,7 +473,11 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
         let path = raw.text().ok_or_else(|| {
             format!("{rock}: module {module} is a C module; only Lua sources are supported")
         })?;
-        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+        if path.starts_with('/')
+            || path.contains('\\')
+            || has_drive(path)
+            || path.split('/').any(|part| part == "..")
+        {
             return Err(format!(
                 "{rock}: module {module} has the path {path:?}; it must be a relative path inside the source"
             ));

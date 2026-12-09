@@ -132,11 +132,7 @@ def _tool_map(prefix, exec_os, exec_cpu):
     return ":" + prefix + "_tools"
 
 def clang_cl_toolchains(name):
-    """Declares one clang-cl cc_toolchain per LLVM execution platform for MSVC targets.
-
-    Args:
-      name: Unused; each target is named after its execution platform.
-    """
+    """Declares one clang-cl cc_toolchain per LLVM execution platform for MSVC targets."""
     for (exec_os, exec_cpu) in MSVC_TARGET_STAGE0_SUPPORTED_EXECS:
         prefix = exec_os + "_" + exec_cpu
         case_overlays = [] if exec_os == "windows" else [":case_overlays"]

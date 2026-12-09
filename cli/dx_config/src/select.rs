@@ -69,6 +69,8 @@ pub enum SelectionProblem {
         family: String,
         hint: Option<String>,
     },
+    #[error("unknown tool `{tool}` in dx.toml `skip_tools`{}", suggestion(.hint.as_deref()))]
+    UnknownSkippedTool { hint: Option<String>, tool: String },
     #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint.as_deref()))]
     UnknownTool {
         family: String,
@@ -190,8 +192,11 @@ fn apply(
 
 pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProblem> {
     let skip = config.map_or(&[][..], |loaded| loaded.skip_tools.as_slice());
-    for tool in skip {
-        check_known("skip_tools", tool)?;
+    if let Some(tool) = skip.iter().find(|tool| !TOOLS.contains(&tool.as_str())) {
+        return Err(SelectionProblem::UnknownSkippedTool {
+            hint: closest(tool, TOOLS.iter().copied()),
+            tool: tool.clone(),
+        });
     }
     if let Some(loaded) = config {
         for id in loaded.families.keys() {

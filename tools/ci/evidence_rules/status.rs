@@ -82,6 +82,54 @@ mod tests {
     }
 
     #[test]
+    fn a_set_concurrency_key_replaces_the_raw_inputs_in_the_group() {
+        let workflow = workflow();
+        let group = workflow["concurrency"]["group"]
+            .as_str()
+            .expect("evidence.yml has a concurrency group");
+        let keyed = "evidence-${{ github.ref }}-${{ inputs.concurrency_key || format(";
+        assert!(group.starts_with(keyed), "{group}");
+        assert_eq!(group.matches("inputs.scope").count(), 1, "{group}");
+        assert_eq!(
+            workflow["on"]["workflow_dispatch"]["inputs"]["concurrency_key"]["default"],
+            ""
+        );
+    }
+
+    #[test]
+    fn git_bash_keeps_a_double_slash_scope() {
+        let workflow = workflow();
+        let excluded = workflow["env"]["MSYS2_ENV_CONV_EXCL"]
+            .as_str()
+            .expect("evidence.yml sets MSYS2_ENV_CONV_EXCL");
+        assert!(
+            excluded.split(';').any(|name| name == "DX_SCOPE"),
+            "{excluded}"
+        );
+    }
+
+    #[test]
+    fn the_comment_dispatch_passes_a_fixed_length_concurrency_key() {
+        let script = ci_workflow::scripts(".github/workflows/comment-command.yml", "evidence")
+            .expect("comment-command.yml has an evidence job");
+        let hash = r#"concurrency_key=$(printf '%s\n' "${args[@]}" | sha256sum | cut -c1-64)"#;
+        assert!(script.contains(hash), "{script}");
+        assert!(script.contains(r#"flags+=(-f "concurrency_key=$concurrency_key")"#));
+    }
+
+    #[test]
+    fn the_comment_dispatch_splits_tokens_without_globbing() {
+        let script = ci_workflow::scripts(".github/workflows/comment-command.yml", "evidence")
+            .expect("comment-command.yml has an evidence job");
+        let split = script
+            .find("for token in ${line#/evidence}; do")
+            .expect("the dispatch splits the comment line");
+        let noglob = script.find("set -f\n").expect("globbing is off");
+        let glob = script.find("set +f\n").expect("globbing is restored");
+        assert!(noglob < split && split < glob, "{script}");
+    }
+
+    #[test]
     fn only_the_evidence_job_receives_secrets() {
         let workflow = workflow();
         assert!(

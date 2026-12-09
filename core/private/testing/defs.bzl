@@ -323,6 +323,9 @@ def _analysis_test_impl(ctx):
     if len(ctx.attr.subjects) == 0:
         fail("starlark_test (analysis mode): subjects must be non-empty: " +
              "analysis tests observe subject targets")
+    if "" in ctx.attr.ignored_observations:
+        fail("starlark_test (analysis mode): ignored_observations holds an empty prefix: " +
+             "it would leave every observed line out of the comparison")
     observed = _observe_subjects(ctx.attr.subjects)
     records = _check_records(ctx)
     if ctx.attr.expected_observations != "":

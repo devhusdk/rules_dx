@@ -148,7 +148,7 @@ fn github_json(github: &GitHub, url: &str) -> Result<Value, DxError> {
         .send(Method::Get, url, None)
         .map_err(|error| DxError::infra(error.to_string()))?;
     if !(200..300).contains(&response.status) {
-        return Err(DxError::failure(format!(
+        return Err(DxError::infra(format!(
             "GitHub answered {} for {url}: {}",
             response.status,
             response.text()
@@ -611,6 +611,9 @@ fn passed_targets(results: &[TestResultRecord]) -> (Vec<TargetResults>, Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
+    use std::net::TcpListener;
+    use std::thread;
 
     fn row(name: &str, mean: f64) -> Measurement {
         Measurement {
@@ -635,6 +638,30 @@ mod tests {
             strategy: None,
             files,
         }
+    }
+
+    #[test]
+    fn a_github_refusal_is_an_infra_failure() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let api = format!("http://{}", listener.local_addr().expect("addr"));
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = [0u8; 4096];
+            drop(stream.read(&mut request));
+            stream
+                .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 9\r\nConnection: close\r\n\r\nforbidden")
+                .expect("reply");
+        });
+        let github = GitHub::new(&api, Some("t".to_owned()), Path::new("."), Path::new("git"));
+        let error = github_json(&github, &format!("{api}/repos/o/r/actions/runs"))
+            .expect_err("a 403 is refused");
+        server.join().expect("server");
+        assert_eq!(error.exit_code(), 3, "{}", error.message());
+        assert!(
+            error.message().contains("GitHub answered 403"),
+            "{}",
+            error.message()
+        );
     }
 
     #[test]

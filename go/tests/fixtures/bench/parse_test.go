@@ -8,3 +8,11 @@ func BenchmarkParse(b *testing.B) {
 		Parse(data)
 	}
 }
+
+func BenchmarkQuoted(b *testing.B) {
+	b.Run(`name "x" \y`, func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			Parse([]byte("a"))
+		}
+	})
+}

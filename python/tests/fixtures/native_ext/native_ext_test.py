@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -15,6 +16,7 @@ import dxlinked
 import dxnative
 
 LINKED_ADD_RESULT = 5
+BEYOND_C_INT = 2**31
 WINDOWS = sys.platform == "win32"
 CRT_DLLS = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
@@ -31,6 +33,15 @@ def interpreter() -> str:
     if WINDOWS:
         return str(Path(sys.base_exec_prefix) / "python.exe")
     return sys.executable
+
+
+def raised(call: Callable[[], object]) -> type[Exception] | None:
+    """Return the type of the TypeError or OverflowError the call raises, or None."""
+    try:
+        call()
+    except (TypeError, OverflowError) as error:
+        return type(error)
+    return None
 
 
 def crt_dlls() -> dict[str, str]:
@@ -51,6 +62,13 @@ class NativeExtTest(unittest.TestCase):
         """The join extension joins strings."""
         assert dxnative.join(["a", "b", "c"], ", ") == "a, b, c"
         assert dxnative.join([], "-") == ""
+
+    def test_join_rejects_bad_arguments(self) -> None:
+        """The join extension raises TypeError for a wrong arity or a non-list."""
+        join = cast("Callable[..., object]", dxnative.join)
+        assert raised(lambda: join(["a"])) is TypeError
+        assert raised(lambda: join(["a"], "-", "+")) is TypeError
+        assert raised(lambda: join("ab", "-")) is TypeError
 
     def test_built_for_running_interpreter(self) -> None:
         """The extension is built for the running interpreter."""
@@ -99,6 +117,14 @@ class NativeExtTest(unittest.TestCase):
     def test_linked_extension_calls_helper(self) -> None:
         """The linked extension calls its helper library."""
         assert dxlinked.add(2, 3) == LINKED_ADD_RESULT
+
+    def test_linked_extension_rejects_bad_arguments(self) -> None:
+        """The linked extension raises for a wrong arity, a non-int or an int beyond C int."""
+        add = cast("Callable[..., object]", dxlinked.add)
+        assert raised(lambda: add(2)) is TypeError
+        assert raised(lambda: add(2, 3, 4)) is TypeError
+        assert raised(lambda: add("2", 3)) is TypeError
+        assert raised(lambda: add(BEYOND_C_INT, 3)) is OverflowError
 
     def test_missing_helper_library_fails_clearly(self) -> None:
         """A missing helper library fails with a clear import error."""

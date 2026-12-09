@@ -750,19 +750,6 @@ pub fn build_file_labels(workspace: &Path) -> Result<BTreeSet<String>, DxError> 
     Ok(out)
 }
 
-/// Build file repos.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn build_file_repos(workspace: &Path) -> Result<BTreeSet<String>, DxError> {
-    Ok(build_file_labels(workspace)?
-        .iter()
-        .filter_map(|label| repo_of(label).map(str::to_owned))
-        .collect())
-}
-
 fn build_files(workspace: &Path) -> Result<Vec<(String, String)>, DxError> {
     let mut found: Vec<(String, String)> = Vec::new();
     walk_workspace(workspace, &[".git"], |name, rel, dir| {

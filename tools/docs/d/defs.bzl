@@ -2,25 +2,11 @@
 
 load("@rules_d//d/private:providers.bzl", "DInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
 
 visibility(["//..."])
 
 D_TOOLCHAIN = str(Label("@rules_d//d:toolchain_type"))
-
-_DDirectSrcsInfo = provider(
-    doc = "The .d and .di files one D library lists in its own srcs.",
-    fields = {"srcs": "List[File]: the library's direct D srcs."},
-)
-
-def _direct_srcs_aspect_impl(_target, ctx):
-    srcs = getattr(ctx.rule.files, "srcs", [])
-    return [_DDirectSrcsInfo(srcs = [f for f in srcs if f.extension in ("d", "di")])]
-
-_direct_srcs_aspect = aspect(
-    doc = "Reads the direct D srcs of a d_library, through its public forwarder.",
-    implementation = _direct_srcs_aspect_impl,
-)
 
 def d_shard_action(ctx, info, own, package, config, stem, extract_tool):
     """Runs `ldc2 -D -X` over a D library's own sources and extracts its DocIr shard."""
@@ -75,7 +61,7 @@ def d_shard_action(ctx, info, own, package, config, stem, extract_tool):
 
 def _d_doc_shard_impl(ctx):
     lib = ctx.attr.lib
-    own = lib[_DDirectSrcsInfo].srcs
+    own = direct_srcs(lib, ["d", "di"])
     if not own:
         fail("d_doc_shard " + str(ctx.label) + ": lib lists no .d srcs")
     package = ctx.attr.package or lib.label.name
@@ -97,7 +83,7 @@ d_doc_shard = rule(
         "lib": attr.label(
             mandatory = True,
             providers = [DInfo],
-            aspects = [_direct_srcs_aspect],
+            aspects = [direct_srcs_aspect],
             doc = "The d_library to document.",
         ),
         "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the lib name."),

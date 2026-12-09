@@ -79,6 +79,17 @@ mod tests {
         assert_eq!(quote_arg(""), "\"\"");
     }
 
+    #[test]
+    fn quotes_target_args_by_windows_command_line_rules() {
+        assert_eq!(quote_arg("C:\\x\\y"), "C:\\x\\y");
+        assert_eq!(
+            quote_arg("C:\\Program Files\\x"),
+            "\"C:\\Program Files\\x\""
+        );
+        assert_eq!(quote_arg("C:\\my dir\\"), "\"C:\\my dir\\\\\"");
+        assert_eq!(quote_arg("a\\\"b"), "\"a\\\\\\\"b\"");
+    }
+
     #[cfg(unix)]
     #[test]
     fn owner_only_dir_drops_group_and_other_access() {
@@ -171,7 +182,26 @@ fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
         return arg.to_owned();
     }
-    format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
+    let mut out = String::from('"');
+    let mut backslashes = 0;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(ch);
+                backslashes = 0;
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
 }
 
 fn coverlet_args(run: &CoverletRun<'_>) -> Vec<String> {

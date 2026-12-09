@@ -17,7 +17,7 @@ expect() {
 		exit 1
 	fi
 }
-err="$(mktemp)"
+err="${TEST_TMPDIR:?}/device_check.err"
 case "${mode}" in
 ok)
 	expect 0 logcat "${data}/logcat_ok.txt" 30

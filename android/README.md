@@ -110,6 +110,7 @@ signature yet.
 - `schemes`: any of `v1`, `v2`, `v3` and `v4`. Default `v1`, `v2`, `v3`.
 - `min_sdk`: the signing minimum SDK. Default the manifest value, at
   least 31.
+- `testonly`: set it to sign a testonly package.
 
 Unknown or duplicate schemes, `v4` without `v2` or `v3`, and a low
 `min_sdk` fail at analysis. A run with `v4` also writes the signature

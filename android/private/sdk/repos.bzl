@@ -33,8 +33,6 @@ NDK_TRIPLES = ["aarch64-linux-android", "x86_64-linux-android"]
 
 ANDROID_API_LEVEL = 31
 
-ANDROID_TARGET = "aarch64-linux-android"
-
 DEFAULT_PLATFORM_LEVEL = 34
 
 SDK_PLATFORM = "android-%d" % DEFAULT_PLATFORM_LEVEL
@@ -42,8 +40,6 @@ SDK_PLATFORM = "android-%d" % DEFAULT_PLATFORM_LEVEL
 BUILD_TOOLS = "35.0.0"
 
 PLATFORM_TOOLS = "37.0.1"
-
-EMULATOR_BUILD = "16428233"
 
 BUNDLETOOL_VERSION = "1.15.5"
 
@@ -54,12 +50,6 @@ BUNDLETOOL_REPOSITORY = "dx_android_bundletool"
 DEFAULT_MIRROR = "https://dl.google.com/android/repository"
 
 REQUIRED_LICENSES = ["android-sdk-license"]
-
-SDK_PACKAGES = [
-    "platforms;android-34",
-    "build-tools;35.0.0",
-    "ndk;27.0.12077973",
-]
 
 OPT_IN_PACKAGES = [
     "platform-tools",

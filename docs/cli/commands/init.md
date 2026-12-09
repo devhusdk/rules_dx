@@ -57,7 +57,7 @@ The module name is the directory name, lowercased, with every run of other chara
 
 A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENSE*`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/` or `.gitlab-ci.yml`. In a fresh directory, init also writes a `MODULE.bazel` that depends on `rules_dx` and a `.bazelversion`. `MODULE.bazel` is the file where a Bazel module declares its name and dependencies.
 
-A tree with other files keeps its own `MODULE.bazel`. If it has none, `--apply` names the entry that made it an existing tree, for example `dx: src/ exists, treating this as an existing repo`.
+A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` and `.bazelversion` as in a fresh directory.
 
 You choose no language up front. dx wires each language when its sources appear.
 

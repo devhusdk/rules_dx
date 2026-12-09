@@ -40,7 +40,7 @@ _MSVC_OPT = Label("//core/platforms:msvc_opt")
 
 _MSVC_LINK = Label("//rust/private/tools/msvc_paths:msvc_link_exec")
 
-MSVC_OPT_LINK_FLAGS = [
+_MSVC_OPT_LINK_FLAGS = [
     "-Clinker=$(execpath {})".format(_MSVC_LINK),
     "-Clinker-flavor=lld-link",
 ]
@@ -111,7 +111,7 @@ def rust_libstdcxx_upstream(kwargs, link):
             _CLANG_CL: CLANG_CL_LINK_FLAGS,
             "//conditions:default": [],
         }) + select({
-            _MSVC_OPT: MSVC_OPT_LINK_FLAGS,
+            _MSVC_OPT: _MSVC_OPT_LINK_FLAGS,
             "//conditions:default": [],
         })
         out["compile_data"] = (out.get("compile_data") or []) + select({

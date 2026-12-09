@@ -343,10 +343,8 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    use std::env;
     #[cfg(all(unix, not(target_os = "macos")))]
     use std::ffi::OsStr;
-    use std::process;
 
     const PINS: &str = r#"{
   "cells": {
@@ -524,8 +522,8 @@ mod tests {
 
     #[test]
     fn listed_reads_json_pins_of_each_lang_json() {
-        let root = env::temp_dir().join(format!("dx-pins-listed-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = dx_test_scratch::scratch("pins_listed").unwrap();
+        let root = scratch.path();
         fs::create_dir_all(root.join("b")).unwrap();
         fs::create_dir_all(root.join("a")).unwrap();
         fs::write(
@@ -534,8 +532,7 @@ mod tests {
         )
         .unwrap();
         fs::write(root.join("a/lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
-        assert_eq!(listed(&root), vec!["a/pins.json", "b/toolchain/pins.json"]);
-        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(listed(root), vec!["a/pins.json", "b/toolchain/pins.json"]);
     }
 
     #[test]
@@ -557,29 +554,27 @@ mod tests {
 
     #[test]
     fn listed_skips_pins_that_leave_their_directory() {
-        let root = env::temp_dir().join(format!("dx-pins-escape-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = dx_test_scratch::scratch("pins_escape").unwrap();
+        let root = scratch.path();
         fs::create_dir_all(root.join("a")).unwrap();
         fs::write(
             root.join("a/lang.json"),
             r#"{"pins":["../x.json","/abs/x.json","ok/pins.json","./y.json"]}"#,
         )
         .unwrap();
-        assert_eq!(listed(&root), vec!["a/ok/pins.json"]);
-        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(listed(root), vec!["a/ok/pins.json"]);
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
         use std::os::unix::ffi::OsStrExt as _;
-        let root = env::temp_dir().join(format!("dx-pins-bytes-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = dx_test_scratch::scratch("pins_bytes").unwrap();
+        let root = scratch.path();
         let odd = root.join(OsStr::from_bytes(b"bad\xff"));
         fs::create_dir_all(&odd).unwrap();
         fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
-        assert_eq!(listed(&root), Vec::<String>::new());
-        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(listed(root), Vec::<String>::new());
     }
 
     #[test]

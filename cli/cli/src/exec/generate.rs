@@ -1961,7 +1961,6 @@ fn root_lock(
     }
     let apply = request.applies();
     let digests_due = at_root || crate_inputs;
-    // One walk serves every cache until a step rewrites what it read.
     let scan = RefCell::new(None);
     let cache = |variant: &str| {
         let mut slot = scan.borrow_mut();
@@ -2577,13 +2576,11 @@ fn run_generate_request(
         .and_then(|body| recorded_notes(&body));
     let unchanged = recorded.is_some();
     let (mut wiring, unlocked, after) = if let Some((before, after)) = recorded {
-        // The clean check had every manifest locked.
         (replay_notes(env.err, before), Some(Vec::new()), after)
     } else {
         let (wiring, unlocked) = wire_module(request, &mut env);
         (wiring, unlocked, Vec::new())
     };
-    // Resolvers read the user's environment, config files and registries, which no stamp covers.
     let locks_from = wiring.notices.len();
     if let Some(manifests) = unlocked.as_deref() {
         lock_sets(request, &mut env, &mut wiring, manifests, &resolved);

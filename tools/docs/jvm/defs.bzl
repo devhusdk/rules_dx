@@ -1,30 +1,11 @@
 """JVM API reference shards built from public sources by Javadoc, Dokka and Scaladoc."""
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DirectSrcsInfo", "DocsShardInfo", "direct_srcs_aspect")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "KOTLIN_TOOLCHAIN", "jvm_shard_action")
 load("//tools/docs/scala:version.bzl", "SCALA_VERSION_ATTRS", "unsupported_scala_version")
 
 visibility(["//..."])
-
-_JvmDirectSrcsInfo = provider(
-    doc = "The sources one JVM library lists in its own srcs.",
-    fields = {
-        "plugins": "bool: whether the library runs annotation processors.",
-        "srcs": "List[File]: the library's direct srcs.",
-    },
-)
-
-def _direct_srcs_aspect_impl(_target, ctx):
-    return [_JvmDirectSrcsInfo(
-        srcs = list(getattr(ctx.rule.files, "srcs", [])),
-        plugins = bool(getattr(ctx.rule.attr, "plugins", [])),
-    )]
-
-_direct_srcs_aspect = aspect(
-    doc = "Reads the direct srcs of a JVM library, through its public forwarder.",
-    implementation = _direct_srcs_aspect_impl,
-)
 
 def _where(ctx):
     return ctx.attr._language + "_doc_shard " + str(ctx.label)
@@ -32,7 +13,7 @@ def _where(ctx):
 def _shard_impl(ctx):
     language = ctx.attr._language
     lib = ctx.attr.lib
-    info = lib[_JvmDirectSrcsInfo]
+    info = lib[DirectSrcsInfo]
     extensions = ctx.attr._extensions
     own = sorted([f for f in info.srcs if f.extension in extensions], key = lambda f: f.path)
     shown = " or ".join(["." + e for e in extensions])
@@ -76,7 +57,7 @@ def _jvm_shard_rule(language, adapter, mnemonic, extensions, toolchains = [], ex
             "lib": attr.label(
                 mandatory = True,
                 providers = [JavaInfo],
-                aspects = [_direct_srcs_aspect],
+                aspects = [direct_srcs_aspect],
                 doc = "The documented library; its direct srcs are documented.",
             ),
             "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),

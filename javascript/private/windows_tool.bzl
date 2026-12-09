@@ -8,8 +8,7 @@ _LAUNCHER = "\r\n".join([
     "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"",
     "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"",
     ":run",
-    "call \"%~dp0{tool}\" %*",
-    "exit /b %ERRORLEVEL%",
+    "\"%~dp0{tool}\" %*",
     "",
 ])
 

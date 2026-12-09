@@ -1194,6 +1194,15 @@ fn read_file_is_none_for_a_missing_or_unreadable_path() {
     assert_eq!(read_file(dir.path()), None);
 }
 
+#[cfg(unix)]
+#[test]
+fn read_file_skips_an_rc_that_links_to_a_device() {
+    let dir = dx_test_scratch::scratch("dx-rc-device-").unwrap();
+    let path = dir.path().join(".bazelrc");
+    std::os::unix::fs::symlink("/dev/zero", &path).expect("symlink");
+    assert_eq!(read_file(&path), None);
+}
+
 #[test]
 fn import_path_joins_workspace_imports_per_component() {
     let ws = Path::new("/ws");

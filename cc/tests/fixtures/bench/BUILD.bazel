@@ -18,6 +18,7 @@ sh_test(
     args = [
         "$(rootpath //tools/testing:bench_json_check)",
         "'BM_Parse ns'",
+        "'BM_Parse/\"a,b\"\\c ns'",
         "--",
         "$(rootpath //cc/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",

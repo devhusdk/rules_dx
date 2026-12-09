@@ -183,9 +183,6 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
         Some(sub @ ("version" | "where")) => Err(LaunchError::usage(format!(
             "dx shim {sub} takes no arguments"
         ))),
-        Some(sub @ ("self-update" | "prune")) => Err(LaunchError::usage(format!(
-            "dx shim {sub} is not available yet"
-        ))),
         Some(sub) => Err(LaunchError::usage(format!(
             "unknown dx shim command '{sub}'; use dx shim version or dx shim where"
         ))),

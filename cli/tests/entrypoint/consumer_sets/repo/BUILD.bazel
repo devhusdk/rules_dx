@@ -197,7 +197,6 @@ if "$$public" update crates:serde 2.0.0 --workspace "$$ok" > "$(execpath edit_ca
   exit 1
 fi
 grep -q 'update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml' "$(execpath edit_cargo.txt)"
-# The crate_universe hub is not in use_repo: dx refuses to run it.
 if "$$public" update --workspace "$$ok" crates >> "$(execpath edit_cargo.txt)" 2>&1; then
   echo "update checked a cargo set without its crate_universe hub" >&2
   exit 1

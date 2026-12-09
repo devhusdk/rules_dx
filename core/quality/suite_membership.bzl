@@ -15,10 +15,7 @@ def _normalize(label):
     return label
 
 def suite_membership_test(name, views = []):
-    """Declares a test over every rule declared before it in the package.
-
-    Generated clippy lint tests for every host that no suite lists join <name>_lints.
-    """
+    """Declares a test over every rule declared before it in the package."""
     rules = native.existing_rules()
     suites = {n: r for n, r in rules.items() if r["kind"] == "test_suite"}
     owners = {}

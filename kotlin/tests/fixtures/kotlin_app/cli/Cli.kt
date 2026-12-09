@@ -124,7 +124,7 @@ object Cli {
         }
 
     private fun describe(student: Student): String {
-        val average = student.averageTenths()
+        val average = student.averageTenths
         return "${student.name} ${Stats.tenths(average)} ${Stats.letter(average)}"
     }
 
@@ -140,7 +140,7 @@ object Cli {
             return NOT_FOUND
         }
         out.println("${student.name} ${student.scores.joinToString(" ")}")
-        out.println("average ${Stats.tenths(student.averageTenths())}")
+        out.println("average ${Stats.tenths(student.averageTenths)}")
         return OK
     }
 

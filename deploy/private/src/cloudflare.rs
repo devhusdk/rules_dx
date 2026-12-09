@@ -735,12 +735,15 @@ fn pages_deploy_staged(
         }
     };
     if !output.success() {
-        let code = output.code.unwrap_or(1i32);
+        let (code, ending) = match output.code {
+            Some(code) => (code, format!("failed with exit {code}")),
+            None => (1i32, "was killed by a signal".to_owned()),
+        };
         let tail = pages_failure_text(&output, &env.token);
         dx_output::write_stderr(
             err,
             format_args!(
-                "cloudflare_pages_deploy: {name}: wrangler failed with exit {code}; nothing is confirmed published\n{tail}\n"
+                "cloudflare_pages_deploy: {name}: wrangler {ending}; nothing is confirmed published\n{tail}\n"
             ),
         );
         return code;
@@ -916,6 +919,7 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use std::ffi::OsStr;
     use std::fs::File;
     use std::io::ErrorKind;
@@ -1651,7 +1655,7 @@ exit 7
         let special = site(&[("index.html", "x")]);
         let made = Command::new("mkfifo")
             .arg(special.path().join("sock"))
-            .status()
+            .run_status()
             .expect("mkfifo");
         assert!(made.success());
         assert!(matches!(
@@ -1775,7 +1779,7 @@ exit 7
         let (code, out, err, _) = run_capture("main", &SITE, "kill -9 $$", "production", TOKEN);
         assert_eq!(code, 1i32);
         assert_eq!(out, "");
-        assert!(err.contains("wrangler failed with exit 1"), "{err}");
+        assert!(err.contains("wrangler was killed by a signal;"), "{err}");
     }
 
     #[test]

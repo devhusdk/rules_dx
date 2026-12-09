@@ -7,39 +7,14 @@ pub(crate) use dx_sbom::{
 use core::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// A failure checking an SPDX document.
 pub enum SpdxError {
-    /// The document id is wrong.
     DocumentId,
-    /// A file digest does not match.
-    FileDigest {
-        /// The digest found.
-        digest: String,
-        /// The artifact base name.
-        base: String,
-    },
-    /// The license data is invalid.
+    FileDigest { digest: String, base: String },
     License(String),
-    /// The artifact is not named by a file.
-    NoFile {
-        /// The artifact base name.
-        base: String,
-    },
-    /// No package carries the digest.
-    NoPackage {
-        /// The artifact digest.
-        digest: String,
-    },
-    /// A package digest does not match.
-    PackageDigest {
-        /// The digest found.
-        digest: String,
-        /// The package name.
-        package: String,
-    },
-    /// A package has no name.
+    NoFile { base: String },
+    NoPackage { digest: String },
+    PackageDigest { digest: String, package: String },
     UnnamedPackage,
-    /// The SPDX version is wrong.
     Version,
 }
 

@@ -48,6 +48,19 @@ class ConsumerModuleTest(unittest.TestCase):
         assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
 
 
+class ManifestEntryTest(unittest.TestCase):
+    """Check how runfiles manifest lines split into key and target."""
+
+    def test_plain_line_splits_at_the_first_space(self) -> None:
+        """Keep the rest of a plain line as the target."""
+        assert languages.manifest_entry("_main/a /x/a b\n") == ("_main/a", "/x/a b")
+
+    def test_escaped_line_is_unescaped(self) -> None:
+        """Unescape both halves of a line that starts with a space."""
+        line = " _main/a\\sb C:/Users/J\\sD\\bq\\n\n"
+        assert languages.manifest_entry(line) == ("_main/a b", "C:/Users/J D\\q\n")
+
+
 class RebaseLinksTest(unittest.TestCase):
     """Check how rebase_links rewrites relative links."""
 

@@ -3,13 +3,12 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use dx_test_scratch::TempDir;
 use dx_testing::{env_file, resolve_runfiles};
 use serde_json::{Value, json};
 
@@ -171,20 +170,20 @@ fn diff(left: &Set, right: &Set) -> Vec<String> {
     left.difference(right).cloned().collect()
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let tmp = env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
-    let root = PathBuf::from(tmp).join(format!("dart_config_{}_{name}", process::id()));
-    fs::create_dir_all(root.join("lib")).expect("mkdir");
-    let canonical = fs::canonicalize(root).expect("canonicalize");
-    dx_testing::without_verbatim(&canonical)
+fn scratch(name: &str) -> (TempDir, PathBuf) {
+    let dir = dx_test_scratch::scratch(&format!("dart_config_{name}")).unwrap();
+    fs::create_dir_all(dir.path().join("lib")).expect("mkdir");
+    let canonical = fs::canonicalize(dir.path()).expect("canonicalize");
+    let root = dx_testing::without_verbatim(&canonical);
+    (dir, root)
 }
 
-fn project(name: &str, options: &str, source: &str) -> PathBuf {
-    let root = scratch(name);
+fn project(name: &str, options: &str, source: &str) -> (TempDir, PathBuf) {
+    let (dir, root) = scratch(name);
     fs::write(root.join("pubspec.yaml"), OPTIONS_PROJECT).expect("pubspec");
     fs::write(root.join("analysis_options.yaml"), options).expect("options");
     fs::write(root.join("lib").join("a.dart"), source).expect("source");
-    root
+    (dir, root)
 }
 
 fn file_uri(path: &Path) -> String {
@@ -192,7 +191,7 @@ fn file_uri(path: &Path) -> String {
 }
 
 fn analyzer_lints() -> Set {
-    let root = project("lints", "linter:\n  rules:\n    - \n", "void main() {}\n");
+    let (_scratch, root) = project("lints", "linter:\n  rules:\n    - \n", "void main() {}\n");
     let root_uri = file_uri(&root);
     let options_uri = format!("{root_uri}/analysis_options.yaml");
     let mut server = Server::start(&env_file("DART"));
@@ -314,7 +313,7 @@ fn config_turns_on_every_language_mode() {
 
 #[test]
 fn config_has_no_incompatible_lints() {
-    let root = project("compatible", &options(&[]), "void main() {}\n");
+    let (_scratch, root) = project("compatible", &options(&[]), "void main() {}\n");
     let found = codes(&analyze(&root));
     for code in ["incompatible_lint", "undefined_lint"] {
         assert!(
@@ -327,7 +326,7 @@ fn config_has_no_incompatible_lints() {
 #[test]
 fn every_exclusion_is_incompatible_with_a_config_lint() {
     for &(rule, reason) in EXCLUDED {
-        let root = project(
+        let (_scratch, root) = project(
             &format!("exclusion_{rule}"),
             &options(&[rule]),
             "void main() {}\n",
@@ -351,7 +350,8 @@ fn config_reports_style_bugs_and_implicit_downcasts() {
         ("bug", BUG_DIRTY, "unawaited_futures"),
         ("cast", CAST_DIRTY, "invalid_assignment"),
     ] {
-        let found = codes(&analyze(&project(name, &options(&[]), source)));
+        let (_scratch, root) = project(name, &options(&[]), source);
+        let found = codes(&analyze(&root));
         assert!(found.contains(code), "{code}: {found:?}");
     }
 }

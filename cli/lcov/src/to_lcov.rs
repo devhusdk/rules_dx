@@ -97,7 +97,6 @@ pub fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::ffi::OsString;
-    use std::process;
 
     fn strings(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()
@@ -141,8 +140,8 @@ mod tests {
     fn reads_and_writes_non_utf8_paths() {
         use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt as _;
-        let dir = env::temp_dir().join(format!("to_lcov_raw_{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("to_lcov_raw").expect("temp dir");
+        let dir = scratch.path();
         let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());
         let input = dir.join(&name);
         fs::write(
@@ -164,8 +163,8 @@ mod tests {
 
     #[test]
     fn converts_cobertura_end_to_end() {
-        let dir = env::temp_dir().join(format!("to_lcov_{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("to_lcov").expect("temp dir");
+        let dir = scratch.path();
         let input = dir.join("cobertura.xml");
         let output = dir.join("coverage.dat");
         let list = dir.join("sources");
@@ -189,8 +188,8 @@ mod tests {
 
     #[test]
     fn replaces_an_existing_output_whole() {
-        let dir = env::temp_dir().join(format!("to_lcov_replace_{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("to_lcov_replace").expect("temp dir");
+        let dir = scratch.path();
         let input = dir.join("clover.xml");
         let output = dir.join("coverage.dat");
         fs::write(
@@ -208,7 +207,7 @@ mod tests {
         run(&args).expect("converts");
         let lcov = fs::read_to_string(&output).expect("read output");
         assert_eq!(lcov, "SF:/w/a.php\nDA:1,1\nLF:1\nLH:1\nend_of_record\n");
-        let leftovers: Vec<_> = fs::read_dir(&dir)
+        let leftovers: Vec<_> = fs::read_dir(dir)
             .expect("list dir")
             .flatten()
             .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
@@ -218,8 +217,8 @@ mod tests {
 
     #[test]
     fn reports_unreadable_input_sources_and_unwritable_output() {
-        let dir = env::temp_dir().join(format!("to_lcov_err_{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("to_lcov_err").expect("temp dir");
+        let dir = scratch.path();
         let input = dir.join("clover.xml");
         fs::write(
             &input,

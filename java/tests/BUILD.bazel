@@ -35,7 +35,10 @@ unused_deps_map_test(
 java_test(
     name = "javac_check_test",
     size = "small",
-    srcs = ["src/dx/quality/javac/JavacCheckTest.java"],
+    srcs = [
+        "src/dx/quality/javac/JavacCheckTest.java",
+        "src/dx/quality/javac/JavacErrorProneCases.java",
+    ],
     data = [
         "//core/quality/configs/errorprone:config.flags",
         "//core/quality/configs/errorprone:excluded.txt",
@@ -99,7 +102,11 @@ runtime_jars_rule(
 java_test(
     name = "scalac_check_test",
     size = "small",
-    srcs = ["src/dx/quality/scalac/ScalacCheckTest.java"],
+    srcs = [
+        "src/dx/quality/scalac/ScalacCheckTest.java",
+        "src/dx/quality/scalac/ScalacSettleCases.java",
+        "src/dx/quality/scalac/ScalacWarningCases.java",
+    ],
     args = ["$(rlocationpaths :scalac_compiler_jars)"],
     data = [
         ":scalac_compiler_jars",
@@ -128,7 +135,10 @@ java_test(
 java_test(
     name = "scala3_check_test",
     size = "small",
-    srcs = ["src/dx/quality/scalac/Scala3CheckTest.java"],
+    srcs = [
+        "src/dx/quality/scalac/Scala3CheckTest.java",
+        "src/dx/quality/scalac/Scala3WarningCases.java",
+    ],
     args = ["$(rlocationpaths :scala3_compiler_jars)"],
     data = [
         ":scala3_compiler_jars",
@@ -630,6 +640,9 @@ test_suite(
 java_library(
     name = "tests",
     testonly = True,
-    srcs = ["src/dx/quality/checktest/CheckTestSupport.java"],
+    srcs = [
+        "src/dx/quality/checktest/CheckTestSupport.java",
+        "src/dx/quality/checktest/CompilerChecks.java",
+    ],
     visibility = ["//visibility:public"],
 )

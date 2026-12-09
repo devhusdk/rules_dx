@@ -2,25 +2,11 @@
 
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
 
 visibility(["//..."])
 
 FORTRAN_SOURCE_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
-
-_FortranDirectSrcsInfo = provider(
-    doc = "The Fortran sources one library lists in its own srcs.",
-    fields = {"srcs": "List[File]: the library's direct Fortran srcs."},
-)
-
-def _direct_srcs_aspect_impl(_target, ctx):
-    srcs = getattr(ctx.rule.files, "srcs", [])
-    return [_FortranDirectSrcsInfo(srcs = [f for f in srcs if f.extension in FORTRAN_SOURCE_EXTENSIONS])]
-
-_direct_srcs_aspect = aspect(
-    doc = "Reads the direct Fortran srcs of a fortran_library, through its public forwarder.",
-    implementation = _direct_srcs_aspect_impl,
-)
 
 def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
     """Runs FORD and the extractor for one Fortran library."""
@@ -79,7 +65,7 @@ def _fortran_doc_shard_impl(ctx):
     package = ctx.attr.package or ctx.attr.lib.label.name
     action = fortran_shard_action(
         ctx,
-        ctx.attr.lib[_FortranDirectSrcsInfo].srcs,
+        direct_srcs(ctx.attr.lib, FORTRAN_SOURCE_EXTENSIONS),
         package,
         ctx.label.name,
         ctx.executable._driver,
@@ -101,7 +87,7 @@ docs_fortran_shard = rule(
         "lib": attr.label(
             mandatory = True,
             providers = [FortranInfo],
-            aspects = [_direct_srcs_aspect],
+            aspects = [direct_srcs_aspect],
             doc = "The documented fortran_library; its direct Fortran srcs are documented.",
         ),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),

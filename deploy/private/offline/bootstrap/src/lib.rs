@@ -36,6 +36,7 @@ pub enum BootstrapError {
     NoHostLauncher(&'static str),
     NoInstallDir,
     Permissions(PathBuf, io::Error),
+    Read(PathBuf, io::Error),
     UnknownArgument(String),
     UnpinnedLauncher(&'static str),
     UnsupportedHost(String, String),
@@ -95,6 +96,9 @@ impl fmt::Display for BootstrapError {
             Self::Permissions(ref path, ref source) => {
                 write!(f, "cannot make {} executable: {source}", path.display())
             }
+            Self::Read(ref path, ref source) => {
+                write!(f, "cannot read {}: {source}", path.display())
+            }
             Self::Copy(ref from, ref to, ref source) => write!(
                 f,
                 "cannot copy {} to {}: {source}",
@@ -122,6 +126,7 @@ impl Error for BootstrapError {
         match *self {
             Self::Create(_, ref source)
             | Self::Permissions(_, ref source)
+            | Self::Read(_, ref source)
             | Self::Copy(_, _, ref source) => Some(source),
             Self::Io(ref error) => error.source(),
             Self::FlagNeedsDir(_)
@@ -328,7 +333,7 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     let Some(want) = pinned(&bazelisk_manifest, asset) else {
         return Err(BootstrapError::UnpinnedLauncher(asset));
     };
-    let got = digest(&launcher);
+    let got = digest(&launcher)?;
     if got != want {
         return Err(BootstrapError::ChecksumMismatch(
             asset.to_owned(),
@@ -416,7 +421,7 @@ fn verify(dir: &Path) -> Result<String, BootstrapError> {
             let named = if name.is_empty() { "<empty>" } else { &name };
             return Err(BootstrapError::ManifestMissingFile(named.to_owned(), path));
         }
-        let got = digest(&file);
+        let got = digest(&file)?;
         if got != want {
             return Err(BootstrapError::ChecksumMismatch(name, got, want));
         }
@@ -446,7 +451,7 @@ fn install(
     };
     let target = dir.join(name);
     copy(source, &target)?;
-    let got = digest(&target);
+    let got = digest(&target)?;
     if got != want {
         return Err(BootstrapError::InstalledMismatch(
             target,
@@ -470,6 +475,7 @@ fn copy(from: &Path, to: &Path) -> Result<(), BootstrapError> {
         .map_err(|cause| BootstrapError::Copy(from.to_path_buf(), to.to_path_buf(), cause))
 }
 
-fn digest(path: &Path) -> String {
-    dx_digest::sha256_file_hex(path).unwrap_or_default()
+fn digest(path: &Path) -> Result<String, BootstrapError> {
+    dx_digest::sha256_file_hex(path)
+        .map_err(|cause| BootstrapError::Read(path.to_path_buf(), cause))
 }

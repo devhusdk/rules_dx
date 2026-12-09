@@ -17,8 +17,6 @@ def _friend_path_impl(ctx):
         argv = action.argv
         asserts.true(env, _FRIENDS in argv, "no %s argument" % _FRIENDS)
         friends = argv[argv.index(_FRIENDS) + 1:] if _FRIENDS in argv else []
-
-        # The argv spells the output root "cfg", so match on the root-relative path.
         asserts.true(env, [jar for jar in jars if [f for f in friends if f.endswith("/" + jar)]], "no jar of %s is a friend path" % associate.label)
     return analysistest.end(env)
 

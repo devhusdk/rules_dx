@@ -50,16 +50,21 @@ on:
         description: "release_cell only: comma-separated licence ids the cell's consumer accepts at dx init, as release-cells.yml windows_accept_licenses passes to Windows cells."
         required: false
         default: ""
+      concurrency_key:
+        description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: evidence-${{ github.ref }}-${{ inputs.platforms }}-${{ inputs.task }}-${{ inputs.scope }}-${{ inputs.flags }}-${{ inputs.test_timeout }}-${{ inputs.displays }}-${{ inputs.android }}-${{ inputs.qualify }}-${{ inputs.relocate }}-${{ inputs.release_cell }}-${{ inputs.accept_licenses }}
+  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.displays, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses) }}
   cancel-in-progress: true
 
 env:
   MSYS2_ARG_CONV_EXCL: "//"
+  MSYS2_ENV_CONV_EXCL: "DX_SCOPE"
   DX_ANDROID_API: "34"
   DX_ANDROID_ABI: "x86_64"
 
@@ -139,8 +144,6 @@ jobs:
           DX_FLAGS: ${{ inputs.flags }}
           DX_RELOCATE: ${{ inputs.relocate }}
         run: |
-          # A cold producers_bin build takes minutes, so this command reads the remote cache. The release
-          # cell step must build uncached, so user.bazelrc turns the cache on only after it.
           cache=()
           [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS"
           bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs
@@ -263,7 +266,6 @@ jobs:
         run: |
           read -ra flags <<< "$DX_FLAGS"
           denies=()
-          # Git Bash upper-cases ProgramFiles but keeps ProgramFiles(x86) as is.
           for root in "${PROGRAMFILES:-$(printenv ProgramFiles)}" "$(printenv 'ProgramFiles(x86)')"; do
             [ -n "$root" ] || continue
             for name in "Microsoft Visual Studio" "Windows Kits" "Microsoft SDKs"; do

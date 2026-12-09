@@ -10,7 +10,6 @@ cuda_library(
         "compute_89:compute_89,sm_89",
         "sm_120",
     ],
-    # The license-gated pinned component, never @cuda//:cublas.
     deps = ["//cuda:cublas"],
 )
 

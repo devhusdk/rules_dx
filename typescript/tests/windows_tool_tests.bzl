@@ -21,8 +21,9 @@ def _windows_launcher_impl(ctx):
     ]:
         asserts.true(env, line in content, "missing line: " + line)
     rel = "../" * _bin_relative(ctx, launcher).count("/") + _bin_relative(ctx, tool)
-    call = "call \"%~dp0" + rel.replace("/", "\\") + "\" %*\r\n"
-    asserts.true(env, call in content, "expected %r in %r" % (call, content))
+    run = ":run\r\n\"%~dp0" + rel.replace("/", "\\") + "\" %*\r\n"
+    asserts.true(env, content.endswith(run), "expected %r at the end of %r" % (run, content))
+    asserts.false(env, "call " in content, "call re-expands % and doubles ^ in arguments: " + content)
     asserts.true(env, tool in target[DefaultInfo].default_runfiles.files.to_list(), "launcher runfiles lack " + tool.path)
     asserts.true(env, hasattr(target[OutputGroupInfo], "execroot_data_files"), "launcher lacks the execroot_data_files output group")
     return analysistest.end(env)

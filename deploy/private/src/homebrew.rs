@@ -384,6 +384,22 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
                 return 1;
             }
         };
+        let checked = run
+            .outdir()
+            .join(format!("{}-{}.rb", launch.deploy_name, launch.formula));
+        if let Err(error) = fs::write(&checked, formula.as_bytes()) {
+            stderr_line(format_args!(
+                "homebrew_tap_deploy: cannot write {}: {error}",
+                checked.display()
+            ));
+            return 1;
+        }
+        let Some(ruby) = run.resolve(launch.ruby_rloc) else {
+            return 1;
+        };
+        if !homebrew_syntax_check(&ruby, &checked) {
+            return 1;
+        }
         let Some(gh) = run.resolve(launch.gh_rloc) else {
             return 1;
         };
@@ -572,6 +588,7 @@ mod tests {
         );
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
+        let ruby = pinned_ruby();
         let code = with_env(
             &[
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
@@ -583,6 +600,7 @@ mod tests {
             || {
                 let mut launch = launch();
                 launch.gh_rloc = "gh";
+                launch.ruby_rloc = &ruby;
                 homebrew_tap_main(&launch, &argv)
             },
         );
@@ -601,6 +619,50 @@ mod tests {
             "{logged}"
         );
         assert!(!lines[1].contains("sha="), "{logged}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_pushes_nothing_when_the_formula_fails_the_syntax_check() {
+        if env_test_in_child(
+            "homebrew::tests::live_run_pushes_nothing_when_the_formula_fails_the_syntax_check",
+        ) {
+            return;
+        }
+        let scratch = scratch_dir();
+        let runfiles = scratch.path().join("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::write(runfiles.join("t-darwin-arm64.tar.gz"), b"mac").expect("write asset");
+        fs::write(
+            runfiles.join("release.json"),
+            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+        )
+        .expect("write release");
+        let log = scratch.path().join("gh.log");
+        dx_testing::executable_script(
+            &runfiles.join("gh"),
+            &format!("#!/bin/sh\necho \"$*\" >> {}\n", log.display()),
+        );
+        dx_testing::executable_script(&runfiles.join("ruby"), "#!/bin/sh\nexit 1\n");
+        let outdir = scratch.path().join("out");
+        let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
+        let code = with_env(
+            &[
+                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+                ("RUNFILES_MANIFEST_FILE", None),
+                ("DX_DEPLOY_LIVE", Some("1")),
+                ("HOMEBREW_TAP_PUBLISH_APPROVED", Some("1")),
+                ("HOMEBREW_TAP_API_TOKEN", Some("tok")),
+            ],
+            || {
+                let mut launch = launch();
+                launch.gh_rloc = "gh";
+                launch.ruby_rloc = "ruby";
+                homebrew_tap_main(&launch, &argv)
+            },
+        );
+        assert_eq!(code, 1i32);
+        assert!(!log.exists(), "gh ran");
     }
 
     #[test]

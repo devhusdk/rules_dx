@@ -79,12 +79,7 @@ _CASES = [
 ]
 
 def perl_resolution_tests(name, size):
-    """Declares one test per platform, distribution and xs setting that checks the Perl toolchains it resolves to.
-
-    Args:
-      name: Prefix of the declared targets and name of the test suite.
-      size: Size of each test.
-    """
+    """Declares one test per platform, distribution and xs setting that checks the Perl toolchains it resolves to."""
     _resolved(name = name + "_resolved", tags = ["manual"])
     tests = []
     for platform, distribution, xs, want in _CASES:

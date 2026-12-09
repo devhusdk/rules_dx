@@ -2,16 +2,11 @@
 
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line", "srcs_manifest_row")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line", "srcs_manifest_row")
 
 visibility(["//..."])
 
 _RUBY_TOOLCHAIN = "@rules_ruby//ruby:toolchain_type"
-
-_RubyDirectSrcsInfo = provider(
-    doc = "The .rb files one Ruby library lists in its own srcs.",
-    fields = {"srcs": "List[File]: the library's direct .rb srcs."},
-)
 
 _RubyDocShardInfo = provider(
     doc = "The package and own files of one ruby_doc_shard, for shards that depend on it.",
@@ -19,15 +14,6 @@ _RubyDocShardInfo = provider(
         "files": "List[File]: the .rb files the shard documents.",
         "package": "Package segment of the shard's symbol ids.",
     },
-)
-
-def _direct_srcs_aspect_impl(_target, ctx):
-    srcs = getattr(ctx.rule.files, "srcs", [])
-    return [_RubyDirectSrcsInfo(srcs = [f for f in srcs if f.extension == "rb"])]
-
-_direct_srcs_aspect = aspect(
-    doc = "Reads the direct .rb srcs of a ruby_library, through its public forwarder.",
-    implementation = _direct_srcs_aspect_impl,
 )
 
 def _where(ctx):
@@ -131,7 +117,7 @@ def _ruby_doc_shard_impl(ctx):
     package = ctx.attr.package or lib.label.name
     action = ruby_shard_action(
         ctx,
-        lib[_RubyDirectSrcsInfo].srcs,
+        direct_srcs(lib, ["rb"]),
         lib[RubyFilesInfo].transitive_srcs,
         [dep[_RubyDocShardInfo] for dep in ctx.attr.deps],
         package,
@@ -166,7 +152,7 @@ docs_ruby_shard = rule(
         "lib": attr.label(
             mandatory = True,
             providers = [RubyFilesInfo],
-            aspects = [_direct_srcs_aspect],
+            aspects = [direct_srcs_aspect],
             doc = "The documented ruby_library; its direct .rb srcs are documented.",
         ),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),

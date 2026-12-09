@@ -247,7 +247,20 @@ mod tests {
     fn clean_removes_rebuildable_entries_and_keeps_user_data() {
         let harness = Harness::new("clean-reset");
         drop(commit_clean_pair(&harness, '1', '2'));
-        for name in ["bin", "bin.next", "bin.prev", "ide", "docs", "profile"] {
+        for name in [
+            "bin",
+            "bin.next",
+            "bin.prev",
+            "ide",
+            "docs",
+            "profile",
+            "rule_graph",
+            "test_support",
+            "skipped_targets",
+            "scoped_sources",
+            "generate_clean",
+            "module_fresh",
+        ] {
             fill(&harness, name);
         }
         for name in ["fuzz", "bench", "advisory", "launcher"] {
@@ -269,6 +282,12 @@ mod tests {
             "profile",
             "results.json",
             "fingerprint",
+            "rule_graph",
+            "test_support",
+            "skipped_targets",
+            "scoped_sources",
+            "generate_clean",
+            "module_fresh",
         ] {
             assert!(
                 fs::symlink_metadata(local(&harness, name)).is_err(),
@@ -457,6 +476,9 @@ mod tests {
         let (code, out, err) = harness.run(&["clean", "--bazel"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("bazel clean"), "{err}");
+        let (json_code, json_out, json_err) = harness.run(&["clean", "--bazel", "--output=json"]);
+        assert_eq!(json_code, 1i32, "{json_out}{json_err}");
+        assert!(json_out.contains("\"code\":\"bazel_failed\""), "{json_out}");
     }
 
     #[test]

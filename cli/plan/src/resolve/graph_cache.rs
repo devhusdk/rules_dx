@@ -98,10 +98,6 @@ impl GraphCache {
         content.extend_from_slice(key.as_bytes());
         content.push(b'\n');
         content.extend_from_slice(body);
-        // The old single-file cache.
-        if self.dir.is_file() {
-            drop(fs::remove_file(&self.dir));
-        }
         let entry = self.dir.join(key);
         let written = fs::create_dir_all(&self.dir)
             .and_then(|()| dx_atomic_fs::write_atomic(&entry, &content));
@@ -360,7 +356,6 @@ fn prune(dir: &Path) {
     let mut aged: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
         .filter_map(|entry| {
-            // Not a staging file.
             let name = entry.file_name();
             if !name.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit) {
                 return None;
@@ -381,12 +376,11 @@ mod tests {
     use crate::resolve::FakeQuery;
     use crate::resolve::rule_graph;
     use core::time::Duration;
-    use std::time::SystemTime;
-    // Fixtures are settled, so a key of them is recorded.
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
+    use std::time::SystemTime;
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])
@@ -560,11 +554,10 @@ mod tests {
     }
 
     #[test]
-    fn a_write_keeps_the_newest_entries_and_replaces_a_single_file_cache() {
+    fn a_write_keeps_the_newest_entries() {
         let scratch = workspace();
         let root = scratch.path();
         let dir = state::local_dir(root).join(RULE_GRAPH);
-        write(root, ".dx/local/rule_graph", "old single-file cache\n").unwrap();
         let cache =
             |scope: usize| GraphCache::new(root, RULE_GRAPH, &strings(&[&scope.to_string()]));
         cache(0).write(b"0\n");

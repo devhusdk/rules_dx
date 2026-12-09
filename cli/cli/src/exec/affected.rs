@@ -2014,6 +2014,30 @@ mod tests {
     }
 
     #[test]
+    fn a_query_that_cannot_start_exits_1_and_a_git_problem_exits_2() {
+        let launch = PlanError::Resolve(dx_plan::resolve::ResolveError::QueryFailed {
+            label: "graph".to_owned(),
+            failure: dx_plan::resolve::QueryFailure::Launch {
+                detail: "not found".to_owned(),
+            },
+        });
+        let git = PlanError::Git("not inside a git work tree".to_owned());
+        for (failure, want_code, want_exit) in [
+            (launch, "query_launch_failed", 1i32),
+            (git, "invalid_arguments", 2i32),
+        ] {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let exit = report(&failure, OutputMode::Json, &mut out, &mut err);
+            let text = String::from_utf8(out).expect("utf8");
+            assert_eq!(exit, want_exit, "{text}");
+            assert!(
+                text.contains(&format!("\"code\":\"{want_code}\"")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn local_path_override_change_outside_the_workspace_widens() {
         let (dir, workspace) = nested_repo(OVERRIDE);
         write(dir.path(), "lib/l.txt", "changed\n").unwrap();

@@ -5,10 +5,11 @@ mod tests {
     use alloc::collections::BTreeSet;
     use dx_testing::CommandExt as _;
     use serde_json::Value;
+    use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
-    use std::{env, fs, process};
 
+    use dx_test_scratch::TempDir;
     use dx_testing::{env_file, resolve_runfiles};
 
     const EXCLUDED_WARNINGS: &[(&str, &str)] = &[
@@ -277,11 +278,11 @@ mod tests {
         flag: &'static str,
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let tmp = env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
-        let root = PathBuf::from(tmp).join(format!("haskell_config_{}_{name}", process::id()));
-        fs::create_dir_all(&root).expect("mkdir");
-        dx_testing::without_verbatim(&fs::canonicalize(root).expect("canonicalize"))
+    fn scratch(name: &str) -> (TempDir, PathBuf) {
+        let dir = dx_test_scratch::scratch(&format!("haskell_config_{name}")).unwrap();
+        let root =
+            dx_testing::without_verbatim(&fs::canonicalize(dir.path()).expect("canonicalize"));
+        (dir, root)
     }
 
     fn write_files(dir: &Path, files: &[(&str, &str)]) {
@@ -309,7 +310,7 @@ mod tests {
     }
 
     fn ghc(name: &str, files: &[(&str, &str)], options: &[&str]) -> (bool, String) {
-        let dir = scratch(name);
+        let (_scratch, dir) = scratch(name);
         write_files(&dir, files);
         let names: Vec<&str> = files.iter().rev().map(|&(file, _)| file).collect();
         let mut args = vec!["-fno-code", "-package-env", "-"];
@@ -337,7 +338,7 @@ mod tests {
     }
 
     fn ghc_warnings() -> Set {
-        let dir = scratch("show_options");
+        let (_scratch, dir) = scratch("show_options");
         let output = run(&env_file("GHC"), &dir, &["--show-options"]);
         assert!(output.status.success(), "{}", text(&output));
         String::from_utf8_lossy(&output.stdout)
@@ -387,7 +388,7 @@ mod tests {
     }
 
     fn hlint(name: &str, files: &[(&str, &str)]) -> String {
-        let dir = scratch(name);
+        let (_scratch, dir) = scratch(name);
         write_files(&dir, files);
         let names: Vec<&str> = files.iter().map(|&(file, _)| file).collect();
         let config_path = hlint_config();
@@ -547,7 +548,7 @@ mod tests {
         assert!(valid_ok, "{valid_report}");
         let (rewritten_ok, _) = ghc("mono_rewritten", &[("Mono.hs", rewritten)], &["-w"]);
         assert!(!rewritten_ok, "the rewrite compiles");
-        let dir = scratch("mono_hlint");
+        let (_scratch, dir) = scratch("mono_hlint");
         write_files(&dir, &[("Mono.hs", valid)]);
         fs::write(
             dir.join("mono.yaml"),

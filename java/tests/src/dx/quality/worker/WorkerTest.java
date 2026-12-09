@@ -15,6 +15,9 @@ import java.util.Objects;
 
 /** Self-checking test for {@link Worker}; exits non-zero on the first failed expectation. */
 public final class WorkerTest {
+  /** The response field of the exit code. */
+  private static final String EXIT_CODE = "exitCode";
+
   private WorkerTest() {}
 
   /** Runs the program. */
@@ -48,7 +51,7 @@ public final class WorkerTest {
 
     final Map<?, ?> response = (Map<?, ?>) JsonText.read(new StringReader(responses.get(0)));
     expect(
-        Long.valueOf(0).equals(response.get("exitCode")),
+        Long.valueOf(0).equals(response.get(EXIT_CODE)),
         "first request succeeds",
         responses.get(0));
     expect(
@@ -62,9 +65,7 @@ public final class WorkerTest {
 
     final Map<?, ?> failed = (Map<?, ?>) JsonText.read(new StringReader(responses.get(1)));
     expect(
-        Long.valueOf(1).equals(failed.get("exitCode")),
-        "check failure is exit 1",
-        responses.get(1));
+        Long.valueOf(1).equals(failed.get(EXIT_CODE)), "check failure is exit 1", responses.get(1));
     expect(
         String.valueOf(failed.get("output")).contains("worker_test: java.io.IOException: boom"),
         "failure is reported",
@@ -72,16 +73,15 @@ public final class WorkerTest {
     expect(!Files.exists(second), "no log on failure", second.toString());
 
     final Map<?, ?> crash = (Map<?, ?>) JsonText.read(new StringReader(responses.get(2)));
-    expect(Long.valueOf(1).equals(crash.get("exitCode")), "a crash is exit 1", responses.get(2));
+    expect(Long.valueOf(1).equals(crash.get(EXIT_CODE)), "a crash is exit 1", responses.get(2));
     expect(
-        String.valueOf(crash.get("output")).contains("java.io.UncheckedIOException: java.io.IOException: crash"),
+        String.valueOf(crash.get("output"))
+            .contains("java.io.UncheckedIOException: java.io.IOException: crash"),
         "the crash is reported",
         responses.get(2));
     final Map<?, ?> after = (Map<?, ?>) JsonText.read(new StringReader(responses.get(3)));
     expect(
-        Long.valueOf(0).equals(after.get("exitCode")),
-        "the worker keeps serving",
-        responses.get(3));
+        Long.valueOf(0).equals(after.get(EXIT_CODE)), "the worker keeps serving", responses.get(3));
   }
 
   private static String check(final List<String> request) throws IOException {
@@ -100,9 +100,8 @@ public final class WorkerTest {
     final Path two = Files.write(dir.resolve("two.jar"), new byte[] {2, 2});
     final List<String> first = List.of(one.toString());
     final List<String> second = List.of(two.toString());
-    final ClassLoader dead = new FailingLoader();
-    final ClassLoader cached = CompilerLoader.get(first, (urls, parent) -> dead);
-    expect(cached.equals(dead), "the loader is cached", "");
+    final ClassLoader dead = CompilerLoader.get(first, (urls, parent) -> new FailingLoader());
+    expect(dead instanceof FailingLoader, "the factory's loader is cached", "");
     CompilerLoader.get(second);
     expect(CompilerLoader.get(first).equals(dead), "another toolchain keeps it cached", "");
     Files.write(one, new byte[] {3, 3, 3});
@@ -120,7 +119,7 @@ public final class WorkerTest {
   /** A loader whose close always fails. */
   private static final class FailingLoader extends ClassLoader implements Closeable {
     private FailingLoader() {
-      super(ClassLoader.getPlatformClassLoader());
+      super(getPlatformClassLoader());
     }
 
     @Override

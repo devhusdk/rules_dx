@@ -127,6 +127,14 @@ const PMD_EXCLUDED: &[(&str, &str)] = &[
         "design/LawOfDemeter",
         "style that google-java-format or taste covers",
     ),
+    (
+        "bestpractices/UnitTestContainsTooManyAsserts",
+        "splits one behavior across tests to keep one assert each",
+    ),
+    (
+        "errorprone/TestClassWithoutTestCases",
+        "flags main-based tests that java_test runs with use_testrunner = False",
+    ),
 ];
 
 const DETEKT_EXCLUDED: &[(&str, &str)] = &[(

@@ -172,6 +172,16 @@ mod tests {
     }
 
     #[test]
+    fn check_reports_a_bazel_that_cannot_start_as_lock_failed() {
+        let mut harness = lock_workspace("lock-check-launch", "kept\n");
+        harness.io_error = true;
+        let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert_eq!(codes(&out), ["lock_failed"], "{out}");
+        assert_eq!(lock_text(&harness), "kept\n");
+    }
+
+    #[test]
     fn lock_rewrites_a_stale_lock_and_leaves_a_current_one() {
         for (recorded, want_code) in [("fresh\n", "lock_updated"), ("kept\n", "lock_current")] {
             let harness = lock_workspace(&format!("lock-update-{want_code}"), recorded);

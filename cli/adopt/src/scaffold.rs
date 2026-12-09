@@ -1106,7 +1106,6 @@ mod tests {
     use std::env;
     use std::fs;
     use std::path::Path;
-    use std::process;
     #[cfg(unix)]
     use std::process::Command;
 
@@ -1788,16 +1787,16 @@ mod tests {
 
     #[test]
     fn detects_default_branch_from_git_config_and_falls_back() {
-        let dir = env::temp_dir().join(format!("dx-adopt-branch-{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("dx-adopt-branch-").unwrap();
+        let dir = scratch.path();
         let git = |args: &[&str]| {
-            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
+            capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"]) && git(&["config", "init.defaultBranch", "trunk"]) {
-            assert_eq!(detect_default_branch(&dir), "trunk");
+            assert_eq!(detect_default_branch(dir), "trunk");
             assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
         }
-        dx_atomic_fs::discard_dir(&dir);
+        scratch.close().expect("cleanup");
         assert_eq!(
             detect_default_branch(Path::new("/nonexistent-dx-dir")),
             "main"
@@ -1806,11 +1805,10 @@ mod tests {
 
     #[test]
     fn ignores_origin_head_pointing_at_missing_branch() {
-        let dir = env::temp_dir().join(format!("dx-adopt-stale-head-{}", process::id()));
-        dx_atomic_fs::discard_dir(&dir);
-        fs::create_dir_all(&dir).expect("temp dir");
+        let scratch = dx_test_scratch::scratch("dx-adopt-stale-head-").unwrap();
+        let dir = scratch.path();
         let git = |args: &[&str]| {
-            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
+            capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"])
             && git(&["config", "init.defaultBranch", "trunk"])
@@ -1820,9 +1818,9 @@ mod tests {
                 "refs/remotes/origin/master",
             ])
         {
-            assert_eq!(detect_default_branch(&dir), "trunk");
+            assert_eq!(detect_default_branch(dir), "trunk");
         }
-        dx_atomic_fs::discard_dir(&dir);
+        scratch.close().expect("cleanup");
     }
 
     #[test]

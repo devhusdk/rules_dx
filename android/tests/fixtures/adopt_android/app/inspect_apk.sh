@@ -22,6 +22,7 @@ for want in "package: name='${app_id}'" "sdkVersion:'${min_sdk}'" "application-l
 	}
 done
 work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 unzip -p "${apk}" classes.dex >"${work}/classes.dex"
 classes="$("${dexdump}" "${work}/classes.dex")"
 for class in NativeBridge Report MainActivity; do

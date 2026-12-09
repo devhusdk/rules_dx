@@ -976,6 +976,7 @@ mod tests {
     use crate::test_support::*;
     use alloc::collections::BTreeMap;
     use core::slice;
+    use dx_testing::CommandExt as _;
     use std::process::Command;
 
     #[cfg(unix)]
@@ -1393,7 +1394,7 @@ mod tests {
             .env("RUSTFLAGS", format!("-L {}", std_dir.display()))
             .env("CARGO_TARGET_DIR", scratch.path().join("target"))
             .env("CARGO_HOME", scratch.path().join("cargo_home"))
-            .output()
+            .run_output()
             .expect("cargo run");
         assert!(
             output.status.success(),

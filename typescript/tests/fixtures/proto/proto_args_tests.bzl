@@ -11,9 +11,6 @@ def _impl(ctx):
     flags = [i for i, arg in enumerate(argv) if arg == "--descriptor_set_in"]
     asserts.equals(env, 1, len(flags), "expected one --descriptor_set_in: %s" % argv)
     joined = argv[flags[0] + 1]
-
-    # protoc splits --descriptor_set_in on the exec host's path list
-    # separator, which is ';' on Windows and ':' elsewhere.
     sep = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":"
     asserts.true(env, len(joined.split(sep)) >= 2, "descriptor sets not joined by '%s': %s" % (sep, joined))
     return analysistest.end(env)

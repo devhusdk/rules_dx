@@ -53,9 +53,6 @@ fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
 mod tests {
     use super::*;
     use dx_error::ErrorKind;
-    use std::env;
-    use std::fs;
-    use std::process;
 
     #[test]
     fn missing_output_is_usage() {
@@ -65,10 +62,8 @@ mod tests {
 
     #[test]
     fn unwritable_output_is_infra() {
-        let dir = env::temp_dir().join(format!("dx_man_{}", process::id()));
-        fs::create_dir_all(&dir).expect("temp dir");
-        let error = run(Some(dir.clone())).expect_err("directory is not a file");
-        fs::remove_dir_all(&dir).expect("cleanup");
+        let dir = dx_test_scratch::scratch("dx_man").expect("temp dir");
+        let error = run(Some(dir.path().to_path_buf())).expect_err("directory is not a file");
         assert_eq!(error.kind(), ErrorKind::Infra);
         assert_eq!(error.kind().exit_code(), 3i32);
     }

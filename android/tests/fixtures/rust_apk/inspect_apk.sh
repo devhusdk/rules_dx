@@ -58,6 +58,7 @@ fi
 }
 listing="$(unzip -l "${apk}")"
 work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 old_ifs="${IFS}"
 IFS=","
 for abi in ${abis}; do

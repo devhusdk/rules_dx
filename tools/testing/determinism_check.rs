@@ -376,7 +376,6 @@ mod tests {
     use super::*;
     use std::env;
     use std::fs;
-    use std::process;
 
     const FIRST: &[u8] = include_bytes!("exec_log/fixtures/first.log.zst");
     const SECOND: &[u8] = include_bytes!("exec_log/fixtures/second.log.zst");
@@ -418,7 +417,8 @@ mod tests {
 
     #[test]
     fn the_entry_points_are_read_from_each_lang_json() {
-        let dir = env::temp_dir().join(format!("determinism_kinds_{}", process::id()));
+        let scratch = dx_test_scratch::scratch("determinism_kinds").unwrap();
+        let dir = scratch.path();
         for (lang, names) in [("x", "[\"b\", \"a\"]"), ("y", "[\"a\", \"c\"]")] {
             fs::create_dir_all(dir.join(lang)).unwrap();
             fs::write(
@@ -427,8 +427,7 @@ mod tests {
             )
             .unwrap();
         }
-        assert_eq!(entry_points(&dir).unwrap(), ["a", "b", "c"]);
-        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(entry_points(dir).unwrap(), ["a", "b", "c"]);
     }
 
     #[test]

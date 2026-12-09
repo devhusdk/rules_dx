@@ -460,6 +460,10 @@ pub(crate) fn npm_run_publish(
             if out.success() {
                 0i32
             } else {
+                stderr_line(format_args!(
+                    "npm_deploy: npm publish failed with {}",
+                    exit_text(&out)
+                ));
                 out.code.unwrap_or(1)
             }
         }
@@ -908,6 +912,7 @@ mod tests {
     use core::slice;
     #[cfg(unix)]
     use dx_process_core::capture;
+    use dx_testing::CommandExt as _;
     use flate2::read::GzDecoder;
     #[cfg(unix)]
     use std::fs::Permissions;
@@ -1270,7 +1275,7 @@ mod tests {
             .arg(&tgz)
             .env("npm_config_cache", scratch.path().join("npm-cache"))
             .current_dir(&consumer)
-            .output()
+            .run_output()
             .expect("npm install");
         assert!(
             install.status.success(),
@@ -1283,7 +1288,7 @@ mod tests {
                 "console.log(require('npm-nested').value + require('npm-nested/util').one)",
             ])
             .current_dir(&consumer)
-            .output()
+            .run_output()
             .expect("node");
         assert!(
             run.status.success(),
@@ -1333,7 +1338,7 @@ mod tests {
                 .env("npm_config_userconfig", scratch.path().join("npmrc"))
                 .env("npm_config_update_notifier", "false")
                 .current_dir(scratch.path())
-                .output()
+                .run_output()
                 .expect("npm")
         };
         let packed = run(vec![
@@ -2013,6 +2018,12 @@ mod tests {
         assert_eq!(
             npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
             7i32
+        );
+        let killed = scratch.path().join("killed");
+        dx_testing::executable_script(&killed, "#!/bin/sh\nkill -9 $$\n");
+        assert_eq!(
+            npm_run_publish(&killed, Path::new("npm-cli.js"), "r", "tok", &args),
+            1i32
         );
         assert_eq!(
             npm_run_publish(

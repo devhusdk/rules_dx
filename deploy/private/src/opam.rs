@@ -1,7 +1,7 @@
 use crate::http;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, pages_redact,
-    scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    pages_redact, run_publish, scrubbed_command,
 };
 use alloc::fmt;
 use base64::Engine as _;
@@ -219,7 +219,7 @@ pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     branch_owned
 }
 
-fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {
+fn opam_lint(opam: &Path, file: &Path, home: &Path) -> Result<(), String> {
     let home_text = home.to_string_lossy().into_owned();
     let mut cmd = scrubbed_command(
         opam,
@@ -230,29 +230,21 @@ fn opam_lint(opam: &Path, file: &Path, home: &Path) -> bool {
             ("OPAMYES", "1"),
         ],
     );
-    let _unused4 = cmd.arg("lint").arg(file);
-    match cmd.output() {
-        Ok(out) => {
-            drop(write!(
-                io::stdout(),
-                "{}",
-                String::from_utf8_lossy(&out.stdout)
-            ));
-            drop(write!(
-                io::stderr(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
-            out.status.success()
-        }
-        Err(error) => {
-            drop(writeln!(
-                io::stderr(),
-                "opam_deploy: cannot run {}: {error}",
-                opam.display()
-            ));
-            false
-        }
+    let out = run_publish(cmd.arg("lint").arg(file)).map_err(|error| error.to_string())?;
+    drop(write!(
+        io::stdout(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    ));
+    drop(write!(
+        io::stderr(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    ));
+    if out.success() {
+        Ok(())
+    } else {
+        Err(format!("opam lint failed with {}", exit_text(&out)))
     }
 }
 
@@ -264,6 +256,19 @@ fn text_field(value: &serde_json::Value, pointer: &str) -> Result<String, OpamEr
         .ok_or_else(|| OpamError::NoField {
             pointer: pointer.to_owned(),
         })
+}
+
+fn fork_ready(probe: Result<(u16, serde_json::Value), OpamError>) -> Result<bool, OpamError> {
+    match probe {
+        Ok(_) => Ok(true),
+        Err(OpamError::Status {
+            status: 404,
+            method: _method,
+            path: _path,
+            body: _body,
+        }) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 fn opam_live_pull_request(
@@ -288,7 +293,7 @@ fn opam_live_pull_request(
     )?;
     let mut ready = false;
     for _ in 0i32..30i32 {
-        if github.call("GET", &format!("/repos/{fork}"), None).is_ok() {
+        if fork_ready(github.call("GET", &format!("/repos/{fork}"), None))? {
             ready = true;
             break;
         }
@@ -423,10 +428,10 @@ pub(crate) fn opam_main(
         ));
         return 1;
     }
-    if !opam_lint(&opam, &file, &home) {
+    if let Err(reason) = opam_lint(&opam, &file, &home) {
         drop(writeln!(
             io::stderr(),
-            "opam_deploy: {target_name}: opam lint failed"
+            "opam_deploy: {target_name}: {reason}"
         ));
         return 1;
     }
@@ -534,6 +539,22 @@ mod tests {
     }
 
     #[test]
+    fn fork_wait_retries_only_while_the_fork_is_missing() {
+        assert!(fork_ready(Ok((200, serde_json::Value::Null))).expect("ready"));
+        assert!(!fork_ready(Err(status(404, "Not Found"))).expect("pending"));
+        let denied = fork_ready(Err(status(401, "Bad credentials"))).expect_err("denied");
+        assert!(
+            matches!(denied, OpamError::Status { status: 401, .. }),
+            "{denied}"
+        );
+        let transport = fork_ready(Err(OpamError::Transport {
+            message: "connection reset".to_owned(),
+        }))
+        .expect_err("transport");
+        assert_eq!(transport.to_string(), "connection reset");
+    }
+
+    #[test]
     fn branch_name_is_a_valid_git_ref() {
         assert_eq!(opam_branch_name("demo", "1.0.0"), "demo.1.0.0");
         assert_eq!(opam_branch_name("demo", "1.2.0~rc1"), "demo.1.2.0-rc1");
@@ -541,6 +562,26 @@ mod tests {
         assert_eq!(opam_branch_name("demo+x", "1.0.0+a b"), "demo-x.1.0.0-a-b");
         assert_eq!(opam_branch_name("demo", "1."), "demo.1");
         assert_eq!(opam_branch_name("demo", "lock"), "demo.lock-release");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lint_reports_how_opam_ended() {
+        let scratch = crate::test_support::scratch_dir();
+        let fake = scratch.path().join("opam");
+        let file = scratch.path().join("demo.opam");
+        dx_testing::executable_script(&fake, "#!/bin/sh\n[ \"$1\" = lint ] || exit 9\nexit 3\n");
+        assert_eq!(
+            opam_lint(&fake, &file, scratch.path()),
+            Err("opam lint failed with exit status: 3".to_owned())
+        );
+        dx_testing::executable_script(&fake, "#!/bin/sh\nkill -9 $$\n");
+        assert_eq!(
+            opam_lint(&fake, &file, scratch.path()),
+            Err("opam lint failed with signal".to_owned())
+        );
+        dx_testing::executable_script(&fake, "#!/bin/sh\nexit 0\n");
+        assert_eq!(opam_lint(&fake, &file, scratch.path()), Ok(()));
     }
 
     #[test]

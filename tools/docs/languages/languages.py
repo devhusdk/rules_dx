@@ -1,9 +1,4 @@
-"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md.
-
-A language gets a page once <lang>/lang.json and <lang>/defs.bzl both exist.
-Usage: languages.py OUT_DIR LANG... writes one OUT_DIR/LANG.md per language and
-fails unless LANG... names exactly the languages that have a page.
-"""
+"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md."""
 
 import json
 import os
@@ -33,6 +28,8 @@ ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
+_MANIFEST_ESCAPE = re.compile(r"\\([snb])")
+_UNESCAPED = {"s": " ", "n": "\n", "b": "\\"}
 STRING_LITERAL = r"(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")"
 
 Attr = tuple[str, str, bool, str]
@@ -41,13 +38,28 @@ Load = tuple[str, str]
 Row = Mapping[str, str | None]
 
 
+def manifest_entry(line: str) -> tuple[str, str]:
+    """Return the key and target of one runfiles manifest line, unescaped."""
+    body = line.rstrip("\n")
+    if not body.startswith(" "):
+        key, _, value = body.partition(" ")
+        return key, value
+    key, _, value = body[1:].partition(" ")
+    return _unescape(key), _unescape(value)
+
+
+def _unescape(text: str) -> str:
+    """Undo the backslash escapes of an escaped manifest line."""
+    return _MANIFEST_ESCAPE.sub(lambda found: _UNESCAPED[found.group(1)], text)
+
+
 def manifest_lookup(key: str) -> str | None:
     """Return the runfiles manifest entry for key, or None when there is none."""
     manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
     if manifest is not None and Path(manifest).is_file():
         with Path(manifest).open(encoding="utf-8") as handle:
             for line in handle:
-                name, _, value = line.rstrip("\n").partition(" ")
+                name, value = manifest_entry(line)
                 if name == key:
                     return value
     return None
@@ -358,10 +370,7 @@ def describe_factory(text: str, name: str) -> Info | None:
 
 
 def describe(root: Path, path: str, name: str, depth: int = 0) -> Info | None:
-    """Return (kind, signature, doc, attrs) for the definition behind name, or None.
-
-    A load from another repository returns ("reexport", label, upstream name, []).
-    """
+    """Return (kind, signature, doc, attrs) for the definition behind name, or None."""
     if depth > MAX_DESCRIBE_DEPTH:
         return None
     text = read(root, path)
@@ -442,11 +451,7 @@ def render(name: str, info: Info | None) -> list[str]:
 
 
 def rebase_links(text: str, lang: str) -> str:
-    """Rewrite the relative links of <lang>/README.md text to resolve from OUT.
-
-    Links to paths under docs/ stay relative, because the docs site holds those
-    pages; links to any other repository path become GitHub blob URLs.
-    """
+    """Rewrite the relative links of <lang>/README.md text to resolve from OUT."""
 
     def rebase(match: re.Match[str]) -> str:
         target = match.group(1)

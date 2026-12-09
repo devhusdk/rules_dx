@@ -35,10 +35,12 @@ fn unescape(raw: &str) -> String {
     out
 }
 
-fn escape(raw: &str) -> String {
-    raw.replace('\\', "\\b")
-        .replace('\n', "\\n")
-        .replace(' ', "\\s")
+fn escape_target(raw: &str) -> String {
+    raw.replace('\\', "\\b").replace('\n', "\\n")
+}
+
+fn escape_key(raw: &str) -> String {
+    escape_target(raw).replace(' ', "\\s")
 }
 
 pub(crate) fn parse_manifest(text: &str) -> Vec<Entry> {
@@ -79,9 +81,9 @@ pub(crate) fn render_manifest(entries: &[Entry], root: &str) -> String {
         };
         if entry.rlocation.contains([' ', '\n', '\\']) || target.contains(['\n', '\\']) {
             out.push(' ');
-            out.push_str(&escape(&entry.rlocation));
+            out.push_str(&escape_key(&entry.rlocation));
             out.push(' ');
-            out.push_str(&escape(&target));
+            out.push_str(&escape_target(&target));
         } else {
             out.push_str(&entry.rlocation);
             out.push(' ');
@@ -163,7 +165,7 @@ mod tests {
 
     #[test]
     fn parses_escaped_lines() {
-        let entries = parse_manifest(" _main/a\\sb.cs C:\\bout\\bspaced\\sdir\\ba.cs\n");
+        let entries = parse_manifest(" _main/a\\sb.cs C:\\bout\\bspaced dir\\ba.cs\n");
         assert_eq!(
             entries,
             vec![entry("_main/a b.cs", Some("C:\\out\\spaced dir\\a.cs"))]
@@ -180,7 +182,7 @@ mod tests {
         let text = render_manifest(&entries, "/tmp/m");
         assert_eq!(
             text,
-            "_main/a.dll /tmp/m/_main/a.dll\n _main/a\\sb.cs /tmp/m/_main/a\\sb.cs\n_main/empty \n"
+            "_main/a.dll /tmp/m/_main/a.dll\n _main/a\\sb.cs /tmp/m/_main/a b.cs\n_main/empty \n"
         );
         assert_eq!(
             parse_manifest(&text)[1],

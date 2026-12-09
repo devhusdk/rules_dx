@@ -36,9 +36,13 @@ string resolve(string rpath)
 ///
 @system unittest
 {
+    immutable saved = environment.get("RUNFILES_DIR");
+    scope (exit)
+    {
+        saved is null ? environment.remove("RUNFILES_DIR") : cast(void)(environment["RUNFILES_DIR"] = saved);
+    }
     environment["RUNFILES_DIR"] = "/runfiles";
     assert(resolve("repo/data.txt") == "/runfiles/repo/data.txt", "the directory prefixes the path");
-    environment.remove("RUNFILES_DIR");
 }
 
 void main(string[] args)

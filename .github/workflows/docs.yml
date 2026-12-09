@@ -92,4 +92,4 @@ jobs:
           test -n "$PAGES_URL"
           curl --fail --silent --show-error --location --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "${PAGES_URL%/}/index.html"
           read -ra options <<< "$BAZEL_CONFIG $BB_ARGS"
-          bazel test "${options[@]}" --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"
+          bazel test "${options[@]}" --sandbox_default_allow_network --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"

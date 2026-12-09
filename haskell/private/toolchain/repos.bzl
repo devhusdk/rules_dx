@@ -688,6 +688,7 @@ def _haskell_hub_impl(rctx):
     rctx.file("REPO.bazel", "")
     for path, content in hub_files(host_os = rctx.os.name, host_arch = rctx.os.arch).items():
         rctx.file(path, content)
+    return rctx.repo_metadata(reproducible = False)
 
 haskell_hub = repository_rule(
     implementation = _haskell_hub_impl,

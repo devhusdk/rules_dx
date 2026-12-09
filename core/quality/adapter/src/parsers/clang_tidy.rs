@@ -29,7 +29,6 @@ fn is_driver_warning(line: &str) -> bool {
         (None, None) => return false,
     };
     let (message, rule) = split_rule(body);
-    // WarningsAsErrors prints a driver warning as an error; clang-diagnostic-error is a real failure.
     !message.is_empty()
         && rule.starts_with("clang-diagnostic-")
         && !(escalated && rule.split(',').next() == Some("clang-diagnostic-error"))

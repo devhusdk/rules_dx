@@ -3022,29 +3022,17 @@ sdist_cargo_vendor.crates(
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
 
-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(
-    edition = "2024",
-    extra_target_triples = [
-        "wasm32-unknown-unknown",
-        "wasm32-wasip1",
-    ],
-    rustfmt_version = "1.99.1",
-    target_settings = ["//config:toolchains_on"],
-    versions = ["1.99.1"],
-)
-use_repo(rust, "rust_toolchains")
-
-dx_rust_toolchains = use_extension("//rust:extensions.bzl", "rust_toolchains")
+dx_rust_toolchains = use_extension("//rust:toolchains.bzl", "rust_toolchains")
 use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains", "dx_rust_toolchains", "dx_rustfmt_toolchains")
+
+dx_rust_tools = use_extension("//rust/private/toolchain:tools.bzl", "dx_rust_tools")
+use_repo(dx_rust_tools, "dx_rust_tools")
 
 register_toolchains("@dx_rust_musl_toolchains//:all")
 
 register_toolchains("@dx_rust_msvc_toolchains//:all")
 
 register_toolchains("@dx_rustfmt_toolchains//:all")
-
-register_toolchains("@rust_toolchains//:all")
 
 register_toolchains("@dx_rust_toolchains//:all")
 
@@ -3377,7 +3365,7 @@ crate.from_cargo(
         "//d/private/tools/lock:Cargo.toml",
         "//dart/private/tools/lock:Cargo.toml",
         "//csharp/private/tools/lock:Cargo.toml",
-        "//java/private/tools/lock:Cargo.toml",
+        "//java/private/tools/lock/src:Cargo.toml",
         "//php/private/tools/lock:Cargo.toml",
         "//ansible/private/tools/lock:Cargo.toml",
         "//bicep/private/tools/lock:Cargo.toml",

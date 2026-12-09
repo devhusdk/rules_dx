@@ -1377,7 +1377,7 @@ mod tests {
             "{argv:?}"
         );
         assert_eq!(argv[argv.len() - 2], "//...");
-        assert!(argv[argv.len() - 1].ends_with("//tools/docs/site:scope_tools"));
+        assert!(argv[argv.len() - 1].ends_with("//tools/docs/site/mdbook:scope_tools"));
         let err = plan_docs(
             &resolved(&[]),
             &strings(&["--output_groups=other"]),

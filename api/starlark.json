@@ -19751,14 +19751,25 @@
             "name": "toolchain"
           }
         ]
-      },
+      }
+    ],
+    "functions": [],
+    "load": "@rules_dx//rust:extensions.bzl",
+    "macros": [],
+    "providers": [],
+    "repository_rules": [],
+    "rules": []
+  },
+  {
+    "aspects": [],
+    "extensions": [
       {
         "name": "rust_toolchains",
         "tag_classes": []
       }
     ],
     "functions": [],
-    "load": "@rules_dx//rust:extensions.bzl",
+    "load": "@rules_dx//rust:toolchains.bzl",
     "macros": [],
     "providers": [],
     "repository_rules": [],

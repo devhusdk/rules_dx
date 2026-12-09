@@ -153,11 +153,13 @@ _HOSTS = {
 }
 
 def rust_owner(host_tools, triple):
-    """Returns the rules_rust toolchain repo that compiles for triple on host_tools."""
+    """Returns the rules_rust toolchain repo that compiles for triple on host_tools, named as `dx_rust_tools` names it."""
     repo = "rust_" + host_tools + "__" + triple + "__stable"
-    if host_tools.startswith("windows"):
+    if triple.endswith("-pc-windows-msvc"):
+        repo = "rwm-" + str(abs(hash(repo)))
+    elif host_tools.startswith("windows"):
         repo = "rw-" + str(abs(hash(repo)))
-    return "rules_rust++rust+" + repo + "_tools//:rust_toolchain"
+    return "+dx_rust_tools+" + repo + "_tools//:rust_toolchain"
 
 def host_select(name, render):
     """Declares one config_setting per host and selects render(host_tools, host_triple) on it."""

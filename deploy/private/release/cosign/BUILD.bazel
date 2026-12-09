@@ -1,0 +1,61 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":cosign.bzl", "COSIGN_PLATFORMS", "cosign_binary")
+
+[
+    config_setting(
+        name = "cosign_" + key,
+        constraint_values = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
+    )
+    for key, pin in COSIGN_PLATFORMS.items()
+]
+
+[
+    cosign_binary(
+        name = "cosign_" + key + "_bin",
+        binary = "@cosign_" + key + "//file",
+        sha256 = pin["sha256"],
+        target_compatible_with = [
+            "@platforms//os:" + pin["os"],
+            "@platforms//cpu:" + pin["cpu"],
+        ],
+        visibility = ["//visibility:public"],
+    )
+    for key, pin in COSIGN_PLATFORMS.items()
+]
+
+filegroup(
+    name = "cosign_unsupported",
+    target_compatible_with = ["@platforms//:incompatible"],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "cosign",
+    actual = select({
+        ":cosign_linux_arm64": ":cosign_linux_arm64_bin",
+        ":cosign_linux_x86_64": ":cosign_linux_x86_64_bin",
+        ":cosign_macos_arm64": ":cosign_macos_arm64_bin",
+        ":cosign_windows_x86_64": ":cosign_windows_x86_64_bin",
+        "//conditions:default": ":cosign_unsupported",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "cosign.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

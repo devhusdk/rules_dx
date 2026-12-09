@@ -5,14 +5,14 @@ load("//core/private/pins:dx_cosign.bzl", "DATA")
 load("//deploy/private:config.bzl", "deploy_config")
 load("//deploy/private:deployment.bzl", "deployment")
 load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
+load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 
 SIGNING_TRUST_ROOT = "https://tuf-repo-cdn.sigstore.dev"
 SIGNING_ISSUER = "https://token.actions.githubusercontent.com"
 
 SIGNING_COSIGN_VERSION = DATA["version"]
 
-SIGNING_COSIGN_PLATFORMS = {name[len("cosign_"):]: pin for name, pin in DATA["archives"].items()}
-_COSIGN = Label("//deploy/private/release:cosign")
+_COSIGN = Label("//deploy/private/release/cosign")
 SIGNING_BUNDLE_MEDIA_TYPE = "application/vnd.dev.sigstore.bundle.v0.3+json"
 
 def signing_cosign_error(version):
@@ -42,39 +42,6 @@ def signing_identity_error(identity, issuer):
 def signing_bundle_names(name):
     """Returns the deterministic bundle output names."""
     return (name + ".bundle", name + ".attestation")
-
-CosignInfo = provider(
-    doc = "A pinned cosign binary and its sha256.",
-    fields = {
-        "file": "The cosign binary File.",
-        "sha256": "The pinned sha256 of the binary.",
-    },
-)
-
-def _cosign_binary_impl(ctx):
-    """Pairs a pinned cosign binary with its sha256."""
-    f = ctx.file.binary
-    return [
-        DefaultInfo(files = depset([f]), runfiles = ctx.runfiles(files = [f])),
-        CosignInfo(file = f, sha256 = ctx.attr.sha256),
-    ]
-
-cosign_binary = rule(
-    implementation = _cosign_binary_impl,
-    doc = "Pairs a pinned cosign binary with its sha256.",
-    attrs = {
-        "binary": attr.label(
-            doc = "Pinned cosign executable file provided by this target.",
-            mandatory = True,
-            allow_single_file = True,
-        ),
-        "sha256": attr.string(
-            doc = "Expected sha256 digest of the pinned cosign binary.",
-            mandatory = True,
-        ),
-    },
-    provides = [CosignInfo],
-)
 
 def _signing_config_impl(ctx):
     """Writes the owner-gated signing deploy config."""

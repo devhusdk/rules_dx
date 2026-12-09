@@ -93,7 +93,7 @@ TOOLS = {
 
 _LINT_ATTRS = {
     "_actionlint_shellcheck": attr.label(default = "//config:tool_shellcheck", doc = "The pinned shellcheck actionlint runs on run: blocks."),
-    "_taplo_lint_schema": attr.label(default = "//core/quality:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
+    "_taplo_lint_schema": attr.label(default = "//core/quality/schema:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
 }
 
 SHARD_SPECS = {

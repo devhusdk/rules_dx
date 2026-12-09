@@ -1,0 +1,102 @@
+load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//visibility:private"])
+
+rust_library(
+    name = "maven_lock_lib",
+    srcs = ["resolve.rs"],
+    aliases = aliases(
+        package_name = "java/private/tools/lock/maven_lock",
+        normal = True,
+    ),
+    crate_name = "maven_lock",
+    crate_root = "resolve.rs",
+    visibility = ["//cli/cli:__pkg__"],
+    deps = all_crate_deps(
+        package_name = "java/private/tools/lock/maven_lock",
+        normal = True,
+    ) + [
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "@crates//:serde_json",
+    ],
+)
+
+rust_binary(
+    name = "java_lock",
+    srcs = ["main.rs"],
+    aliases = aliases(
+        package_name = "java/private/tools/lock/maven_lock",
+        normal = True,
+    ),
+    crate_name = "maven_lock",
+    crate_root = "main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":maven_lock_lib"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    aliases = aliases(
+        package_name = "java/private/tools/lock/maven_lock",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "resolve_test",
+    crate_root = "resolve_test.rs",
+    data = [
+        "//java/private/quality/tools:jdk",
+        "//java/private/quality/tools:jdk_java",
+        "//java/private/tools/lock:resolver_deploy.jar",
+        "//java/tests/fixtures/maven_lock:golden.json",
+        "//java/tests/fixtures/maven_lock:repo",
+        "//java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom",
+    ],
+    env = {
+        "DX_MAVEN_JAVA": "$(rlocationpath //java/private/quality/tools:jdk_java)",
+        "DX_MAVEN_RESOLVER": "$(rlocationpath //java/private/tools/lock:resolver_deploy.jar)",
+        "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.json)",
+        "REPO": "$(rootpath //java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = all_crate_deps(
+        package_name = "java/private/tools/lock/maven_lock",
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":maven_lock_lib",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

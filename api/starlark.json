@@ -12094,6 +12094,7 @@
           },
           {
             "attrs": [
+              "ghc_mingw",
               "srcs",
               "tags",
               "target_compatible_with",
@@ -18423,6 +18424,7 @@
               "crate_name",
               "crate_root",
               "edition",
+              "features",
               "rustc_flags",
               "srcs",
               "tags",
@@ -18615,6 +18617,7 @@
               "crate",
               "crate_name",
               "edition",
+              "features",
               "link_deps",
               "rustc_env",
               "rustc_flags",

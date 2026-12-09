@@ -1314,11 +1314,9 @@ mod tests {
     use super::*;
     use dx_update::discover::LookupError;
     use dx_update::discover::Overridden;
-    use std::env;
     use std::fs;
     use std::io::Read as _;
     use std::net::TcpListener;
-    use std::process;
     use std::thread;
 
     const NOT_FOUND: &str =
@@ -1454,10 +1452,11 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_urls_to_mirrored_files() {
-        let dir = env::temp_dir().join(format!("dx-outdated-{}", process::id()));
+        let scratch = dx_test_scratch::scratch("dx-outdated").expect("scratch");
+        let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("index.crates.io/3/o")).expect("mkdir");
         fs::write(dir.join("index.crates.io/3/o/old"), "body").expect("write");
-        let fetch = DirFetch(dir.clone());
+        let fetch = DirFetch(dir);
         assert_eq!(
             fetch.get("https://index.crates.io/3/o/old"),
             Ok("body".into())
@@ -1466,20 +1465,19 @@ mod tests {
             fetch.get("https://index.crates.io/3/o/none"),
             Err(DxError::failure("HTTP 404"))
         );
-        dx_atomic_fs::discard_dir(dir);
     }
 
     #[test]
     fn dir_fetch_maps_scoped_npm_urls() {
-        let dir = env::temp_dir().join(format!("dx-outdated-npm-{}", process::id()));
+        let scratch = dx_test_scratch::scratch("dx-outdated-npm").expect("scratch");
+        let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("registry.npmjs.org/@scope")).expect("mkdir");
         fs::write(dir.join("registry.npmjs.org/@scope/pkg"), "{}").expect("write");
-        let fetch = DirFetch(dir.clone());
+        let fetch = DirFetch(dir);
         assert_eq!(
             fetch.get("https://registry.npmjs.org/@scope/pkg"),
             Ok("{}".into())
         );
-        dx_atomic_fs::discard_dir(dir);
     }
 
     #[test]
@@ -1496,11 +1494,11 @@ mod tests {
 
     #[test]
     fn download_sha256_reads_the_file_a_dir_fetch_serves() {
-        let dir = env::temp_dir().join(format!("dx-pins-dl-{}", process::id()));
-        dx_atomic_fs::discard_dir(&dir);
+        let scratch = dx_test_scratch::scratch("dx-pins-dl").expect("scratch");
+        let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("host/p")).unwrap();
         fs::write(dir.join("host/p/f.tgz"), b"abc").unwrap();
-        let fetch = DirFetch(dir.clone());
+        let fetch = DirFetch(dir);
         assert_eq!(
             fetch.download_sha256("https://host/p/f.tgz").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -1508,7 +1506,6 @@ mod tests {
         let _failure = fetch
             .download_sha256("https://host/p/none.tgz")
             .expect_err("expected an error");
-        dx_atomic_fs::discard_dir(dir);
     }
 
     #[test]
@@ -1593,7 +1590,8 @@ mod tests {
     fn containers_builtin_reports_a_moved_latest_digest() {
         let old = format!("sha256:{}", "1".repeat(64));
         let new = format!("sha256:{}", "2".repeat(64));
-        let root = env::temp_dir().join(format!("dx-containers-{}", process::id()));
+        let scratch = dx_test_scratch::scratch("dx-containers").expect("scratch");
+        let root = scratch.path().to_path_buf();
         let manifest = root.join("mirror/gcr.io/v2/distroless/static-debian12/manifests");
         fs::create_dir_all(&manifest).expect("mirror");
         fs::write(manifest.join("latest"), format!("{new}\n")).expect("digest");
@@ -1608,7 +1606,6 @@ mod tests {
         assert!(builtins.selects_all_containers() && rest.is_empty());
         let fetch = DirFetch(root.join("mirror"));
         let collected = collect(&root, &[], &builtins, false, &fetch);
-        dx_atomic_fs::discard_dir(&root);
         let candidate = &collected.found.candidates[0];
         assert_eq!(candidate.set, "containers");
         assert_eq!(candidate.package, "distroless_static");
@@ -1622,7 +1619,8 @@ mod tests {
 
     #[test]
     fn bcr_newest_selector_writes_the_snapshot() {
-        let root = env::temp_dir().join(format!("dx-bcr-newest-{}", process::id()));
+        let scratch = dx_test_scratch::scratch("dx-bcr-newest").expect("scratch");
+        let root = scratch.path().to_path_buf();
         let metadata = root.join("mirror/bcr.bazel.build/modules/rules_cc");
         fs::create_dir_all(&metadata).expect("mirror");
         fs::create_dir_all(root.join("core/modules")).expect("out dir");
@@ -1640,7 +1638,6 @@ mod tests {
         assert!(builtins.bcr_newest && rest.is_empty());
         let collected = collect(&root, &[], &builtins, false, &DirFetch(root.join("mirror")));
         let written = fs::read_to_string(root.join(BCR_NEWEST_FILE));
-        dx_atomic_fs::discard_dir(&root);
         assert!(
             collected.found.errors.is_empty(),
             "{:?}",
@@ -1671,15 +1668,15 @@ mod tests {
 
     #[test]
     fn dir_fetch_maps_github_release_urls() {
-        let dir = env::temp_dir().join(format!("dx-outdated-gh-{}", process::id()));
+        let scratch = dx_test_scratch::scratch("dx-outdated-gh").expect("scratch");
+        let dir = scratch.path().to_path_buf();
         fs::create_dir_all(dir.join("api.github.com/repos/o/r/releases")).expect("mkdir");
         fs::write(dir.join("api.github.com/repos/o/r/releases/latest"), "{}").expect("write");
-        let fetch = DirFetch(dir.clone());
+        let fetch = DirFetch(dir);
         assert_eq!(
             fetch.get("https://api.github.com/repos/o/r/releases/latest"),
             Ok("{}".into())
         );
-        dx_atomic_fs::discard_dir(dir);
     }
 
     #[test]

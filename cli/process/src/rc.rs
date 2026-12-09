@@ -50,6 +50,8 @@ const EXECUTION_LOG_FLAGS: [&str; 3] = [
     "--execution_log_binary_file",
 ];
 
+const NESTED_SHARED_ENV: &str = "DX_NESTED_SHARED";
+const WRITABLE_PATH_FLAG: &str = "--sandbox_writable_path";
 const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
 static PROFILE_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -68,6 +70,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     gc_idle_delay_secs: None,
     local_cpu: VerbMask::ALL,
     local_memory: VerbMask::ALL,
+    nested_shared: None,
     profile_dir: None,
     rc_color: BazelRcColor::NONE,
     rc_lines: Vec::new(),
@@ -232,6 +235,7 @@ pub struct BazelRcPolicy {
     pub gc_idle_delay_secs: Option<u64>,
     pub local_cpu: VerbMask,
     pub local_memory: VerbMask,
+    pub nested_shared: Option<PathBuf>,
     pub profile_dir: Option<PathBuf>,
     pub rc_color: BazelRcColor,
     pub rc_lines: Vec<sections::Line>,
@@ -295,6 +299,20 @@ impl BazelRcPolicy {
                 dir.display()
             )
         })
+    }
+
+    #[inline]
+    pub fn ensure_nested_shared_dir(&mut self) {
+        let Some(dir) = self.nested_shared.as_ref() else {
+            return;
+        };
+        if let Err(error) = fs::create_dir_all(dir) {
+            stdio::eprint_line(format_args!(
+                "dx: warning: cannot create {NESTED_SHARED_ENV} directory {}, nested tests use private caches: {error}",
+                dir.display()
+            ));
+            self.nested_shared = None;
+        }
     }
 
     #[must_use]
@@ -377,6 +395,7 @@ impl BazelRcPolicy {
             gc_idle_delay_secs,
             local_cpu: VerbMask::where_rc_leaves_free(&lines, "cpu"),
             local_memory: VerbMask::where_rc_leaves_free(&lines, "memory"),
+            nested_shared: nested_shared_dir(&lines),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
@@ -492,6 +511,12 @@ impl BazelRcPolicy {
                 ));
             }
         }
+        if let Some(dir) = self.nested_shared.as_ref()
+            && matches!(bazel_command, "test" | "coverage")
+            && !user_sets_flag(WRITABLE_PATH_FLAG)
+        {
+            options.push(format!("{WRITABLE_PATH_FLAG}={}", dir.display()));
+        }
         let Some(local) = share else {
             return options;
         };
@@ -515,6 +540,26 @@ impl BazelRcPolicy {
         }
         options
     }
+}
+
+fn nested_shared_dir(lines: &[sections::Line]) -> Option<PathBuf> {
+    if !cfg!(unix) || sections::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
+        return None;
+    }
+    let test = sections::effective_options(lines, "test", &[]);
+    let prefix = format!("{NESTED_SHARED_ENV}=");
+    let mut winner = None;
+    for (index, option) in test.iter().enumerate() {
+        let next = test.get(index.saturating_add(1)).map(String::as_str);
+        if let Some(value) = flag_value(option, next, "--test_env")
+            .and_then(|value| value.strip_prefix(prefix.as_str()))
+        {
+            winner = Some(value);
+        }
+    }
+    winner
+        .filter(|path| Path::new(path).is_absolute())
+        .map(PathBuf::from)
 }
 
 fn choose_sandbox_base(
@@ -637,12 +682,10 @@ pub fn configure_real(workspace: &Path) {
 
 #[inline]
 pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
-    configure(BazelRcPolicy::from_env_in(
-        &|name| env::var(name).ok(),
-        workspace,
-        &read_file,
-        lane,
-    ));
+    let mut policy =
+        BazelRcPolicy::from_env_in(&|name| env::var(name).ok(), workspace, &read_file, lane);
+    policy.ensure_nested_shared_dir();
+    configure(policy);
 }
 
 #[must_use]

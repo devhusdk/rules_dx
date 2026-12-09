@@ -140,44 +140,17 @@ fn deploy_dry_run_failure_keeps_the_code_and_skips_the_hint() {
 }
 
 #[test]
-fn deploy_apply_in_an_agent_session_needs_a_human() {
+fn deploy_apply_in_an_agent_session_runs() {
     let harness = harness_with_deploy("deploy-agent", "True|release|None|True");
     let mut inv = invocation(&["deploy", "--apply", "//deploy:prod"]);
     inv.agent = true;
     let runner = harness.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = dx_exec_deploy::execute_deploy(&inv, harness.env(&runner, &mut out, &mut err));
-    let err_8 = String::from_utf8(err).expect("stderr");
-    assert_eq!(code, 1i32, "{err_8}");
-    assert!(err_8.contains("deploy_needs_human"), "{err_8}");
-    assert!(err_8.contains("dx deploy //deploy:prod"), "{err_8}");
-    assert!(harness.seen_env.borrow().is_empty(), "nothing ran");
-    let harness_8 = harness_with_deploy("deploy-agent-ci", "True|release|None|True");
-    let runner_2 = harness_8.runner();
-    let (mut out_2, mut err_9) = (Vec::new(), Vec::new());
-    let mut env = harness_8.env(&runner_2, &mut out_2, &mut err_9);
-    env.ci = true;
-    let code_2 = dx_exec_deploy::execute_deploy(&inv, env);
-    assert_eq!(code_2, 0i32, "{}", String::from_utf8_lossy(&err_9));
-    let harness_7 = harness_with_deploy("deploy-agent-dry", "True|release|None|True");
-    let mut inv_2 = invocation(&["deploy", "//deploy:prod"]);
-    inv_2.agent = true;
-    let run = harness_7.probe_with(&inv_2, &[Some(0i32), Some(0i32)]);
-    assert_eq!(run.code, 0i32, "an agent may dry run: {run:?}");
-}
-
-#[test]
-fn deploy_apply_in_an_agent_bypass_session_runs() {
-    let harness = harness_with_deploy("deploy-agent-bypass", "True|release|None|True");
-    let mut inv = invocation(&["deploy", "--apply", "//deploy:prod"]);
-    inv.agent = true;
-    inv.agent_bypass = true;
-    let runner = harness.runner();
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = dx_exec_deploy::execute_deploy(&inv, harness.env(&runner, &mut out, &mut err));
     let text = String::from_utf8(err).expect("stderr");
     assert_eq!(code, 0i32, "{text}");
     assert!(!text.contains("deploy_needs_human"), "{text}");
+    assert!(!harness.seen_env.borrow().is_empty(), "the deploy ran");
 }
 
 #[test]

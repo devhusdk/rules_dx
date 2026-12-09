@@ -108,7 +108,6 @@ pub const CODE_UPDATE_FAILED: &str = "update_failed";
 pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
 pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
 pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
-pub const CODE_DEPLOY_NEEDS_HUMAN: &str = "deploy_needs_human";
 pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
 pub const BAZEL_BUILD_FAILED: i32 = 1;
 pub const BAZEL_USAGE: i32 = 2;

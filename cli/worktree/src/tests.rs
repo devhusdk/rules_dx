@@ -5434,13 +5434,12 @@ fn the_guard_tips_but_never_blocks_in_the_main_checkout() {
             "tool_input": {"command": command},
         })
     };
-    let specific = |request: &serde_json::Value| match hook::guard(request, &who("s1", 10), &|_| {
-        None
-    }) {
-        Guard::Rewrite(output) | Guard::Ask(output) => output.get("hookSpecificOutput").cloned(),
-        Guard::Allow => None,
-        Guard::Block(line) => Some(serde_json::json!({ "blocked": line })),
-    };
+    let specific =
+        |request: &serde_json::Value| match hook::guard(request, &who("s1", 10), &|_| None) {
+            Guard::Rewrite(output) => output.get("hookSpecificOutput").cloned(),
+            Guard::Allow => None,
+            Guard::Block(line) => Some(serde_json::json!({ "blocked": line })),
+        };
     let tip = Some(serde_json::json!({
         "hookEventName": "PreToolUse",
         "additionalContext": hook::MAIN_CHECKOUT_TIP,

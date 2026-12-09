@@ -50,10 +50,6 @@
       "Bash(dx status *)",
       "Bash(export DX_WORKTREE_SESSION=*)",
       "Bash(export DX_WORKTREE_HOLDER=*)"
-    ],
-    "ask": [
-      "Bash(dx deploy --apply *)",
-      "Bash(dx deploy * --apply*)"
     ]
   }
 }

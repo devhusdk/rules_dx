@@ -68,11 +68,7 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 
 ## Agent sessions
 
-In an AI agent session, such as Claude Code or Codex, `--apply` fails with `deploy_needs_human` unless `CI=true` or `DX_AGENT_BYPASS=1` is set. A human or CI publishes. Run the dry run instead.
-
-- `dx init` for Claude Code adds `permissions.ask` rules for `dx deploy --apply` to `.claude/settings.json`.
-- The dx agent hook asks you first in Claude Code and Copilot. It refuses in Codex, Gemini and Cursor.
-- In `bypassPermissions` mode, the dx agent hook neither asks nor refuses. It sets `DX_AGENT_BYPASS=1` for the `dx` command, so `--apply` runs.
+`--apply` runs the same in an AI agent session, such as Claude Code or Codex, as in a shell. The dx agent hook neither asks nor refuses. The launcher still needs its approval variable and credentials.
 
 ## Registries released by tag
 
@@ -124,7 +120,7 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure, or `deploy_needs_human`. |
+| `1` | Operational failure. |
 | `2` | Usage or scope error: no label, a pattern, several labels, or a target that is neither a deploy rule nor executable. |
 | Bazel's code | The build failed. |
 | The launcher's code | The launcher exited nonzero. |

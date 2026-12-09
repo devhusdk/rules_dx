@@ -62,12 +62,13 @@ in, following links in the main checkout; the copy of `user.bazelrc` leaves out
 `startup` lines that set `--output_base`, and `add` fails when that file is
 larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
 then starts `<branch>` from `origin/HEAD`, `origin/main` or `origin/master`.
-It refuses a branch checked out by another holder or outside the pool. It
+It refuses a branch checked out by another holder, except in
+[bypass mode](#bypass-mode), or outside the pool. It
 returns your own slot for `<branch>` as is. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
-It never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when every slot is
+Outside bypass mode it never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when every slot is
 held or in use it exits `1` with `pool_full`; release a slot or raise the limit.
 A slot that failed to delete counts until it is gone.
 It deletes the main checkout's `reference-transaction` git hook when its second
@@ -80,7 +81,7 @@ slot you are in. It stops the slot's Bazel server and detaches the checkout.
 The branch stays. Without `--force` it refuses a checkout that dx would keep
 (see below), with `dirty_slot`, `unpushed_commits`, `ignored_files`,
 `operation_in_progress` or `not_a_checkout`.
-Another holder's slot is freed only when it is reclaimable or with `--force`. It exits `1` with
+Another holder's slot is freed only when it is reclaimable, with `--force` or in bypass mode. It exits `1` with
 `slot_busy` while a `dx` command runs in the slot. On an external worktree of
 this repository it removes the checkout and keeps the branch.
 
@@ -299,24 +300,26 @@ Cursor or Gemini CLI. They ignore `DX_*` variables and print text.
 | `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. For the same commands in the main checkout, lets them run and prints `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
 
 `create`, `remove` and `stop` exit `1` on any failure, including empty or
-invalid stdin. `guard` exits `0` on empty or invalid stdin. For Cursor and
+invalid stdin, except in bypass mode below. `guard` exits `0` on empty or invalid stdin. For Cursor and
 Gemini CLI, `guard` prefixes a `dx` command with
 `export DX_WORKTREE_SESSION=<id>`. It also exports `DX_WORKTREE_HOLDER=<agent_id>`
 when the input has an `agent_id`.
 
-When the input has `permission_mode` set to `bypassPermissions`, `guard` never
-exits `2` and never asks. It prefixes a `dx` command with
-`export DX_AGENT_BYPASS=1`, which lets [`dx deploy --apply`](deploy.md#agent-sessions) run.
-In that mode `create` adds a slot past the limit and takes over a held branch,
-with a warning on stderr, and `remove` and `stop` print failures as warnings and
-exit `0`.
+No hook asks for permission or blocks `dx deploy --apply`.
+
+When the input has `permission_mode` set to `bypassPermissions`, no hook blocks.
+`guard` exits `0` for every command and prefixes a `dx` command with
+`export DX_AGENT_BYPASS=1`, so the `dx` command runs in [bypass mode](#bypass-mode).
+`create` adds a slot past the limit and takes over a held branch, with a warning
+on stderr. `remove` and `stop` print failures as warnings and exit `0`.
 
 ## Bypass mode
 
 With `DX_AGENT_BYPASS=1`:
 
-- `add` takes over a branch another holder has (`branch_taken_over`) and adds a
-  slot past `DX_WORKTREE_MAX_SLOTS` (`pool_full`), with a warning.
+- `add` takes over a branch another holder has, live or gone (`branch_taken_over`),
+  and adds a slot past `DX_WORKTREE_MAX_SLOTS` (`pool_full`), with a warning.
+  The taken-over slot keeps its files.
 - `release` frees another holder's slot with a `slot_leased` warning.
 - Other `dx` commands run in a slot leased to another session.
 - `release` still keeps uncommitted or unpushed work; pass `--force` to discard it.

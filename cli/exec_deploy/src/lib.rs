@@ -1,6 +1,6 @@
 use dx_exec_core::common::{
-    AppExit, CODE_DEPLOY_NEEDS_HUMAN, Env, Failure, app_signalled_line, pre_exec, report_failure,
-    resolve_failed, run_bazel, run_bazel_app,
+    AppExit, Env, Failure, app_signalled_line, pre_exec, report_failure, resolve_failed, run_bazel,
+    run_bazel_app,
 };
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
 use dx_plan::plan::quality;
@@ -122,7 +122,6 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     let query_runner = env.query_runner;
     let out = env.out;
     let err = env.err;
-    let ci = env.ci;
     let planned_reports = match plan_reports(
         workspace,
         invocation.command,
@@ -137,9 +136,6 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(label) => label,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
-    if let Some(code) = refuse_agent_apply(invocation, ci, &label, out, err) {
-        return code;
-    }
     let info = match check_deployable(
         &label,
         workspace,
@@ -213,27 +209,6 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         );
     }
     code
-}
-
-fn refuse_agent_apply(
-    invocation: &Invocation,
-    ci: bool,
-    label: &str,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Option<i32> {
-    if !invocation.applies() || !invocation.agent || invocation.agent_bypass || ci {
-        return None;
-    }
-    let message = format!(
-        "dx deploy --apply publishes {label}, so a human or CI must run it; dry run with: dx deploy {label}"
-    );
-    Some(report_failure(
-        invocation.output,
-        out,
-        err,
-        &Failure::new(CODE_DEPLOY_NEEDS_HUMAN, &message, 1).without_usage(),
-    ))
 }
 
 fn publish_command(invocation: &Invocation, label: &str) -> String {

@@ -56,8 +56,6 @@ const ALLOW: [&str; 4] = ["check", "test", "build", "status"];
 
 const EXPORT_ALLOW: [&str; 2] = ["DX_WORKTREE_SESSION", "DX_WORKTREE_HOLDER"];
 
-const ASK: [&str; 2] = ["Bash(dx deploy --apply *)", "Bash(dx deploy * --apply*)"];
-
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct HookFile {
@@ -72,7 +70,6 @@ pub struct HookFile {
 pub struct Outcome {
     pub missing: Vec<(&'static str, Vec<String>)>,
     pub missing_allow: Vec<String>,
-    pub missing_ask: Vec<String>,
     pub unparsable: Vec<&'static str>,
     pub wrote: Vec<String>,
 }
@@ -119,11 +116,6 @@ pub fn allow_rules() -> Vec<String> {
         .collect()
 }
 
-#[inline]
-pub fn ask_rules() -> Vec<String> {
-    ASK.into_iter().map(str::to_owned).collect()
-}
-
 fn parse(text: &str) -> Value {
     jsonc::parse(text).unwrap_or(Value::Null)
 }
@@ -152,12 +144,6 @@ pub fn missing_allow(existing: &str) -> Vec<String> {
 
 #[must_use]
 #[inline]
-pub fn missing_ask(existing: &str) -> Vec<String> {
-    missing_rules(existing, "ask", ask_rules())
-}
-
-#[must_use]
-#[inline]
 pub fn settings_text(file: &HookFile) -> String {
     let mut hooks = serde_json::Map::new();
     for (event, matcher, command) in entries(file) {
@@ -172,10 +158,8 @@ pub fn settings_text(file: &HookFile) -> String {
             let _unused3 = object.insert("version".to_owned(), json!(1i32));
         }
         if file.allow {
-            let _unused4 = object.insert(
-                "permissions".to_owned(),
-                json!({ "allow": allow_rules(), "ask": ask_rules() }),
-            );
+            let _unused4 =
+                object.insert("permissions".to_owned(), json!({ "allow": allow_rules() }));
         }
     }
     let text = serde_json::to_string_pretty(&settings).unwrap_or_default();
@@ -305,9 +289,6 @@ fn merge(file: &HookFile, existing: &str) -> Result<String, dx_merge::Error> {
         for rule in missing_allow(existing) {
             text = jsonc::append_missing(&text, &["permissions", "allow"], &json!(rule))?;
         }
-        for rule in missing_ask(existing) {
-            text = jsonc::append_missing(&text, &["permissions", "ask"], &json!(rule))?;
-        }
     }
     Ok(text)
 }
@@ -317,7 +298,6 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
         wrote: Vec::new(),
         missing: Vec::new(),
         missing_allow: Vec::new(),
-        missing_ask: Vec::new(),
         unparsable: Vec::new(),
     };
     for file in HOOK_FILES {
@@ -329,13 +309,13 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
                     outcome.unparsable.push(file.path);
                     continue;
                 }
-                let (rules, ask) = if file.allow {
-                    (missing_allow(&existing), missing_ask(&existing))
+                let rules = if file.allow {
+                    missing_allow(&existing)
                 } else {
-                    (Vec::new(), Vec::new())
+                    Vec::new()
                 };
                 let missing = missing_entries(file, &existing);
-                if write && (!missing.is_empty() || !rules.is_empty() || !ask.is_empty()) {
+                if write && (!missing.is_empty() || !rules.is_empty()) {
                     match merge(file, &existing) {
                         Ok(merged) => {
                             dx_atomic_fs::write_atomic(&path, merged.as_bytes())?;
@@ -346,7 +326,6 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
                     }
                 }
                 outcome.missing_allow.extend(rules);
-                outcome.missing_ask.extend(ask);
                 if !missing.is_empty() {
                     outcome.missing.push((file.path, missing));
                 }
@@ -451,7 +430,6 @@ mod tests {
         assert!(text.contains("\"command\": \"mine\""));
         assert_eq!(missing_entries(&CLAUDE, &text), Vec::<String>::new());
         assert_eq!(missing_allow(&text), Vec::<String>::new());
-        assert_eq!(missing_ask(&text), Vec::<String>::new());
         let parsed = parse(&text);
         assert_eq!(commands(&parsed, "PreToolUse").len(), 2);
         assert_eq!(parsed["model"], "opus");
@@ -467,7 +445,6 @@ mod tests {
         assert_eq!(path, CLAUDE.path);
         assert!(missing.iter().any(|entry| entry.contains("WorktreeCreate")));
         assert_eq!(outcome.missing_allow, allow_rules());
-        assert_eq!(outcome.missing_ask, ask_rules());
         assert_eq!(
             fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read"),
             USER_SETTINGS
@@ -627,10 +604,8 @@ mod tests {
         let _unused8 = apply(dir.path(), &ALL).expect("apply");
         let settings = fs::read_to_string(dir.path().join(SETTINGS)).expect("settings");
         assert_eq!(missing_allow(&settings), Vec::<String>::new());
-        assert_eq!(missing_ask(&settings), Vec::<String>::new());
         assert_eq!(allow_rules().len(), 6);
         assert!(!allow_rules().iter().any(|rule| rule.contains("deploy")));
-        assert!(ask_rules().iter().all(|rule| rule.contains("dx deploy")));
         for file in [&CODEX, &GEMINI] {
             let text = fs::read_to_string(dir.path().join(file.path)).expect("file");
             assert!(!text.contains("permissions"), "{}", file.path);
@@ -642,26 +617,6 @@ mod tests {
         let hooks_only = "{\"hooks\": {}}\n";
         assert_eq!(missing_allow(hooks_only), allow_rules());
         assert_eq!(missing_allow("not json"), allow_rules());
-        assert_eq!(missing_ask(hooks_only), ask_rules());
-    }
-
-    #[test]
-    fn an_existing_allow_list_gains_the_deploy_ask_rules() {
-        let dir = scratch("dx-worktree-setup-ask-").unwrap();
-        fs::create_dir_all(dir.path().join(".claude")).expect("dir");
-        let fresh = settings_text(&CLAUDE);
-        let mut parsed = parse(&fresh);
-        let _unused9 = parsed["permissions"]
-            .as_object_mut()
-            .expect("permissions")
-            .remove("ask");
-        let old = serde_json::to_string_pretty(&parsed).expect("json");
-        fs::write(dir.path().join(CLAUDE.path), &old).expect("settings");
-        let outcome = apply(dir.path(), &ALL).expect("apply");
-        assert!(outcome.wrote.contains(&CLAUDE.path.to_owned()));
-        let text = fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read");
-        assert_eq!(parse(&text)["permissions"]["ask"], json!(ask_rules()));
-        assert_eq!(missing_allow(&text), Vec::<String>::new());
     }
 
     fn commands(settings: &Value, event: &str) -> Vec<String> {

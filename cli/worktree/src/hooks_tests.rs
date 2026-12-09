@@ -96,7 +96,7 @@ fn in_foreign_slot(command: &str, cwd: &str, caller: &str, calls: &Cell<u32>) ->
 fn blocked_in(command: &str, cwd: &str, caller: &str) -> Option<String> {
     match in_foreign_slot(command, cwd, caller, &Cell::new(0)) {
         Guard::Block(line) => Some(line),
-        Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
+        Guard::Allow | Guard::Rewrite(_) => None,
     }
 }
 
@@ -219,7 +219,7 @@ fn a_block_beats_the_dx_rewrite() {
 fn blocked(command: &str) -> Option<String> {
     match guard(&serde_json::json!({"tool_input": {"command": command}})) {
         Guard::Block(line) => Some(line),
-        Guard::Allow | Guard::Rewrite(_) | Guard::Ask(_) => None,
+        Guard::Allow | Guard::Rewrite(_) => None,
     }
 }
 
@@ -230,9 +230,10 @@ fn guard_for_agent(command: &str) -> Guard {
     }))
 }
 
-fn deploy_guard(event: &str, command: &str, codex: bool) -> Guard {
+fn deploy_guard(event: &str, mode: &str, command: &str, codex: bool) -> Guard {
     let input = serde_json::json!({
         "hook_event_name": event,
+        "permission_mode": mode,
         "tool_input": {"command": command},
     });
     hook::guard_with(&input, &who("s1", 1), &|_| None, &|name| {
@@ -241,47 +242,33 @@ fn deploy_guard(event: &str, command: &str, codex: bool) -> Guard {
 }
 
 #[test]
-fn deploy_apply_asks_in_claude_and_copilot() {
-    for command in [
-        "tools/dx deploy --apply //x:y",
-        "tools/dx deploy //x:y --apply",
-        "cd /r && tools/dx.cmd deploy --debug //x:y --apply",
-        "bash -euo pipefail -c 'tools/dx deploy --apply //x:y'",
+fn deploy_apply_is_never_asked_or_blocked() {
+    for (event, codex) in [
+        ("PreToolUse", false),
+        ("PreToolUse", true),
+        ("BeforeTool", false),
     ] {
-        let Guard::Ask(output) = deploy_guard("PreToolUse", command, false) else {
-            panic!("{command} asks");
-        };
-        assert_eq!(output["hookSpecificOutput"]["permissionDecision"], "ask");
-    }
-}
-
-#[test]
-fn deploy_apply_is_denied_in_codex_and_gemini() {
-    let codex = deploy_guard("PreToolUse", "tools/dx deploy //x:y --apply", true);
-    let gemini = deploy_guard("BeforeTool", "tools/dx deploy --apply //x:y", false);
-    for guard in [codex, gemini] {
-        let Guard::Block(line) = guard else {
-            panic!("denied");
-        };
-        assert!(line.contains("tools/dx deploy"));
-        assert!(line.contains("human or CI"));
-    }
-}
-
-#[test]
-fn deploy_without_apply_is_allowed() {
-    for command in [
-        "tools/dx deploy //x:y",
-        "tools/dx test //x:y --apply",
-        "tools/dx deploy //x:y -- --apply",
-    ] {
-        assert!(
-            !matches!(
-                deploy_guard("PreToolUse", command, false),
-                Guard::Ask(_) | Guard::Block(_)
-            ),
-            "{command}"
-        );
+        for mode in ["default", "bypassPermissions"] {
+            for command in [
+                "tools/dx deploy --apply //x:y",
+                "cd /r && tools/dx.cmd deploy --debug //x:y --apply",
+                "bash -euo pipefail -c 'tools/dx deploy --apply //x:y'",
+            ] {
+                let guard = deploy_guard(event, mode, command, codex);
+                assert!(
+                    !matches!(guard, Guard::Block(_)),
+                    "{event} {mode} {command}"
+                );
+                if let Guard::Rewrite(output) = guard {
+                    assert!(
+                        output["hookSpecificOutput"]
+                            .get("permissionDecision")
+                            .is_none(),
+                        "{output}"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -297,22 +284,20 @@ fn in_mode(mode: &str, command: &str) -> Guard {
 }
 
 #[test]
-fn bypass_mode_neither_blocks_nor_asks() {
+fn bypass_mode_never_blocks() {
     for command in [
         "git worktree add x",
+        "git worktree remove x",
+        "git worktree prune",
         "git checkout x",
         "tools/dx build //x",
-        "tools/dx deploy --apply //x:y",
     ] {
         assert!(
-            matches!(in_mode("default", command), Guard::Block(_) | Guard::Ask(_)),
+            matches!(in_mode("default", command), Guard::Block(_)),
             "{command} is guarded by default"
         );
         assert!(
-            !matches!(
-                in_mode("bypassPermissions", command),
-                Guard::Block(_) | Guard::Ask(_)
-            ),
+            !matches!(in_mode("bypassPermissions", command), Guard::Block(_)),
             "{command} runs in bypass mode"
         );
     }
@@ -903,6 +888,51 @@ fn bypass_release_frees_another_sessions_slot_but_keeps_uncommitted_work() {
         .expect_err("dirty work stays");
     assert_eq!(kept.code, "dirty_slot");
     assert!(kept.message.contains("--force"), "{}", kept.message);
+}
+
+#[test]
+fn bypass_takes_over_a_stale_holders_branch_and_keeps_its_work() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(20);
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    host.advance(ops::STOP_GRACE_SECS);
+    fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
+    let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
+    assert_eq!(refused.code, "branch_held");
+    let taken = ops::add(&pool, &host, &bypassing("s2", 20), &existing("feature/a"))
+        .expect("bypass takes over");
+    assert_eq!(taken.path, first.path);
+    assert!(
+        taken
+            .warnings
+            .iter()
+            .any(|warning| warning.message.contains("holder gone")),
+        "{:?}",
+        taken.warnings
+    );
+    assert_eq!(
+        fs::read_to_string(first.path.join("a.txt")).expect("kept"),
+        "dirty\n"
+    );
+    let kept = ops::release(&pool, &host, &bypassing("s3", 20), &first.path, false)
+        .expect_err("dirty work stays");
+    assert_eq!(kept.code, "dirty_slot");
+    assert!(kept.message.contains("--force"), "{}", kept.message);
+}
+
+#[test]
+fn bypass_comes_from_the_agent_bypass_variable() {
+    for (value, bypass) in [(None, false), (Some("0"), false), (Some("1"), true)] {
+        let who = Who::from_env(&|name| {
+            (name == dx_process::AGENT_BYPASS_ENV)
+                .then_some(value)
+                .flatten()
+                .map(str::to_owned)
+        });
+        assert_eq!(who.bypass, bypass, "{value:?}");
+    }
 }
 
 #[test]

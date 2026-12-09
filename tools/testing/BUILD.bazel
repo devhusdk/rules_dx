@@ -176,6 +176,16 @@ testing_rust_test(
 )
 
 testing_rust_test(
+    name = "repo_watch_test",
+    size = "small",
+    data = ["//:module_srcs"],
+    deps = [
+        ":dx_testing",
+        "@crates//:starlark_syntax",
+    ],
+)
+
+testing_rust_test(
     name = "aspect_core_impact_test",
     data = ["//:module_srcs"],
     deps = [

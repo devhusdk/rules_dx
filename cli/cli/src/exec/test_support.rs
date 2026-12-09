@@ -75,6 +75,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::cell::{Cell, RefCell};
+use core::fmt::Write as _;
 #[cfg(unix)]
 use core::time::Duration;
 use dx_audit::secrets::BASE_CONFIG_PATH;
@@ -248,8 +249,10 @@ impl ScriptQuery {
             stderr: Vec::new(),
             stdout: labels
                 .iter()
-                .map(|label| format!("{label}\n"))
-                .collect::<String>()
+                .fold(String::new(), |mut out, label| {
+                    writeln!(out, "{label}").unwrap_or_default();
+                    out
+                })
                 .into_bytes(),
         });
     }

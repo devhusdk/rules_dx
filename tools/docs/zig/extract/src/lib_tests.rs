@@ -1,4 +1,5 @@
 use super::*;
+use core::fmt::Write as _;
 
 const DUMP: &str = r#"{"schema":1,"files":[
  {"path":"src/geometry.zig","doc":"Geometry helpers.","imports":["shapes.zig"],"fields":[],"decls":[
@@ -19,10 +20,12 @@ const DUMP: &str = r#"{"schema":1,"files":[
   {"name":"nope","public":true,"kind":"fn","doc":"","line":1,"signature":"pub fn nope() void"}]}]}"#;
 
 fn sources() -> Vec<Source> {
-    let manifest: String = ["geometry", "shapes", "unused"]
+    let manifest = ["geometry", "shapes", "unused"]
         .iter()
-        .map(|name| format!("src/{name}.zig\tlib/src/{name}.zig\t0\n"))
-        .collect();
+        .fold(String::new(), |mut out, name| {
+            writeln!(out, "src/{name}.zig\tlib/src/{name}.zig\t0").unwrap_or_default();
+            out
+        });
     parse_sources(&manifest).expect("sources")
 }
 

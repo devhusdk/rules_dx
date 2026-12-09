@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use core::fmt::Write as _;
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -131,8 +132,10 @@ pub(crate) fn without_vendored_dirs(text: &str) -> Option<String> {
     Some(
         text.lines()
             .filter(|line| !line.starts_with("(vendored_dirs"))
-            .map(|line| format!("{line}\n"))
-            .collect(),
+            .fold(String::new(), |mut out, line| {
+                writeln!(out, "{line}").unwrap_or_default();
+                out
+            }),
     )
 }
 

@@ -154,7 +154,6 @@ CLIPPY_FLAGS = [
     "-Wunused_extern_crates",
     "-Wunnameable_types",
     "-Wredundant_lifetimes",
-    "-Aclippy::format_collect",
     "-Aclippy::format_push_string",
     "-Aclippy::missing_errors_doc",
     "-Aclippy::missing_panics_doc",

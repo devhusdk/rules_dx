@@ -470,7 +470,7 @@ fn audit_update_hub_table_matches_rules_dx_lock_sets() {
         .split_once("## Dependency Sets")
         .expect("Dependency Sets section")
         .1;
-    let mut checked = 0;
+    let mut checked = BTreeSet::new();
     for row in table.lines().take_while(|line| !line.starts_with("##")) {
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         let [_, hub, _, manifests_cell, locks_cell, _] = cells.as_slice() else {
@@ -514,9 +514,10 @@ fn audit_update_hub_table_matches_rules_dx_lock_sets() {
             })
             .collect();
         assert_eq!(quoted(locks_cell), locks, "{tag}");
-        checked += 1;
+        let _new = checked.insert(tag);
     }
-    assert!(checked >= 8, "only {checked} rules_dx lock hubs found");
+    assert!(checked.len() >= 9, "only {checked:?} rules_dx lock hubs found");
+    assert!(checked.contains("hex.lock"), "{checked:?}");
 }
 
 #[test]

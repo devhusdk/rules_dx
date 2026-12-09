@@ -405,7 +405,7 @@ dx update --outdated github-actions bazel:.bazelversion
 | `cpan` | `requires` modules of `cpanfile` against the latest release on MetaCPAN. |
 | `dub` | Selections of `dub.selections.json` against `code.dlang.org` (`/api/packages/<name>/latest`). Skips branch pins such as `~master`. Prints no apply command. |
 | `go` | Direct `require` lines of `go.mod` against proxy.golang.org. Skips indirect and replaced modules. |
-| `hex` | `mix.lock` against hex.pm. |
+| `hex` | `packages` of `hex.lock.json` against hex.pm. |
 | `julia` | `[deps]` of `Project.toml`, as locked in `Manifest.toml`, against the General registry (`Versions.toml`). Skips standard libraries without a locked version. |
 | `maven` | Literal `maven.install` coordinates, at their locked version, against Maven Central. Ignores snapshot, alpha, beta, rc and milestone versions. |
 | `npm` | `dependencies`, `devDependencies` and `optionalDependencies` against the npm registry. |
@@ -604,11 +604,12 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `*.rockspec` beside the lock | `lock` |
 | `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
 | `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
+| `hex.lock` of `@rules_dx//elixir:extensions.bzl` | `name` | `mix.exs` beside the lock | `hex.lock.json` beside the lock |
 | `pub.from_lock` of `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
 | `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
 
-The sections below also cover `swiftpm`, `opam`, `hex`, `cabal`, `ansible` and `bicep` sets.
+The sections below also cover `swiftpm`, `opam`, `cabal`, `ansible` and `bicep` sets.
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2` with `no dependency sets`, and `dx security` fails and prints an example hub.
@@ -864,7 +865,7 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 
 ### hex
 
-- `mix.exs` must sit beside `mix.lock`.
+- A hex set reads `mix.exs` and `hex.lock.json` in the directory of the `hex.lock` `lock` label. `mix.lock` or `rebar.lock` beside them is the input the lock is built from.
 - `dx update <set>` checks the lock with `mix deps.get`. `dx update --apply <set>` runs `mix deps.update --all`. Both use the pinned mix.
 - `dx update <set>:<package> <version>` edits the requirement in the `deps` of `mix.exs`, keeping the operator, then runs `mix deps.update <package>`.
 

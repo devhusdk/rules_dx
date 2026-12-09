@@ -1,5 +1,3 @@
-//! Protobuf extract subcommand.
-
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

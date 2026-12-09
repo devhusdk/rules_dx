@@ -1,5 +1,3 @@
-//! The crate.
-
 extern crate alloc;
 
 mod html;
@@ -27,43 +25,27 @@ const KEY_CONFIG: &str = "ocaml.config";
 
 const KEY_ITEM: &str = "ocaml.item";
 
-/// The `OcamlExtractError` enum.
 #[derive(Debug)]
 pub enum OcamlExtractError {
-    /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
-    /// The `InvalidPackage` variant.
     InvalidPackage {
-        /// The `package` field.
         package: String,
     },
-    /// The `Io` variant.
     Io(PathIoError),
-    /// The `Malformed` variant.
     Malformed {
-        /// The `key` field.
         key: String,
-        /// The `source` field.
         source: serde_json::Error,
     },
-    /// The `NoPublicApi` variant.
     NoPublicApi {
-        /// The `package` field.
         package: String,
     },
-    /// The `NotBelowPackage` variant.
     NotBelowPackage {
-        /// The `key` field.
         key: String,
     },
-    /// The `Stat` variant.
     Stat {
-        /// The `path` field.
         path: PathBuf,
-        /// The `source` field.
         source: io::Error,
     },
-    /// The `Write` variant.
     Write(WriteShardError),
 }
 
@@ -122,16 +104,11 @@ impl error::Error for OcamlExtractError {
     }
 }
 
-/// The `Options` struct.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The `config` field.
     pub config: String,
-    /// The `html` field.
     pub html: Vec<String>,
-    /// The `out` field.
     pub out: String,
-    /// The `package` field.
     pub package: String,
 }
 
@@ -146,24 +123,18 @@ struct Item {
     signature: String,
 }
 
-/// The `run_process` function.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("ocaml_extract", usage(), parse_args, run, args)
 }
 
-/// The `usage` function.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: ocaml_extract --html DIR... --package NAME [--config TEXT] --out FILE"
 }
 
-/// The `parse_args` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--html", "--package", "--config", "--out"])?;
@@ -184,10 +155,6 @@ pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// The `run` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     let mut pages = Vec::new();
@@ -361,10 +328,6 @@ fn qualified(path: &str) -> String {
         .join(".")
 }
 
-/// The `convert` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     pages: &[(String, String)],

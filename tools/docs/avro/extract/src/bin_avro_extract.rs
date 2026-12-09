@@ -1,5 +1,3 @@
-//! Command-line entry point for the Avro documentation extractor.
-
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

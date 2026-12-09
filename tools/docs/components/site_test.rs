@@ -1,5 +1,3 @@
-//! Renders component shards into the docs site.
-
 #[cfg(test)]
 mod tests {
     use documentation_ir::proto::DocIr;

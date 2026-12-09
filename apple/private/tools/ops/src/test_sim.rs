@@ -2,11 +2,9 @@ use crate::simctl::{device, list};
 use crate::util::{Env, Failure, Outcome, exit_code, usage};
 use crate::xcode::Tools;
 
-/// The prefix.
 pub const PREFIX: &str = "dx-apple-test-simulator";
 
 #[must_use]
-/// Implements owner.
 #[inline]
 pub fn owner(name: &str) -> Option<i32> {
     let (head, group) = name.strip_prefix("dx ")?.rsplit_once(" pgid ")?;
@@ -37,8 +35,6 @@ fn sweep(tools: &Tools<'_>, alive: &dyn Fn(i32) -> bool) {
     }
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn create(
     tools: &Tools<'_>,
@@ -95,8 +91,6 @@ pub fn create(
     Ok(udid)
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn delete(tools: &Tools<'_>, env: Env<'_>) -> Outcome {
     let udid = env("SIMULATOR_UDID")

@@ -1,7 +1,6 @@
 use cxx::let_cxx_string;
 use libz_sys::{crc32, zlibVersion};
 
-/// Returns the linked zlib version.
 #[must_use]
 pub fn zlib_version() -> String {
     // SAFETY: zlibVersion returns a static NUL-terminated string.
@@ -10,7 +9,6 @@ pub fn zlib_version() -> String {
         .into_owned()
 }
 
-/// CRC-32 checksum of the bytes.
 #[must_use]
 pub fn checksum(bytes: &[u8]) -> u64 {
     let len = u32::try_from(bytes.len()).expect("fits in u32");
@@ -18,7 +16,6 @@ pub fn checksum(bytes: &[u8]) -> u64 {
     u64::from(unsafe { crc32(0, bytes.as_ptr(), len) })
 }
 
-/// Round-trips text through a C++ string.
 #[must_use]
 pub fn cxx_string(text: &str) -> String {
     let_cxx_string!(value = text);

@@ -1,4 +1,3 @@
-//! The resolve test crate.
 #[cfg(test)]
 mod tests {
     use dx_lock::{Args, Download, Error, Outcome, run};

@@ -1,4 +1,3 @@
-//! Packs an application directory into an `AppImage`.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -19,63 +18,33 @@ pub use dx_digest::sha256_hex;
 
 const FIXED_ARGS: usize = 13;
 
-/// FILE COMMAND.
 pub const FILE_COMMAND: &str = "file";
 
-/// Entry.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {
-    /// File copied to a path inside the `AppImage`.
-    Data {
-        /// Path of the file inside the `AppImage`.
-        rel: String,
-        /// Source file on disk.
-        src: PathBuf,
-    },
-    /// Lib.
+    Data { rel: String, src: PathBuf },
     Lib(PathBuf),
-    /// Notice.
     Notice(PathBuf),
 }
 
-/// Request.
 #[derive(Debug)]
 pub struct Request {
-    /// Arch.
     pub arch: String,
-    /// Binary.
     pub binary: PathBuf,
-    /// Desktop.
     pub desktop: PathBuf,
-    /// Entries.
     pub entries: Vec<Entry>,
-    /// Icon.
     pub icon: PathBuf,
-    /// Identity.
     pub identity: PathBuf,
-    /// Image.
     pub image: PathBuf,
-    /// Name.
     pub name: String,
-    /// Runtime.
     pub runtime: PathBuf,
-    /// Runtime version.
     pub runtime_version: String,
-    /// Squashfs version.
     pub squashfs_version: String,
-    /// Tool version.
     pub tool_version: String,
-    /// Tools.
     pub tools: PathBuf,
-    /// Version.
     pub version: String,
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Request, String> {
     let [
@@ -146,7 +115,6 @@ fn hash_file(path: &Path) -> Result<String, String> {
     dx_digest::sha256_reader_hex(file).map_err(|error| format!("read {}: {error}", path.display()))
 }
 
-/// Highest glibc.
 #[must_use]
 #[inline]
 pub fn highest_glibc(bytes: &[u8]) -> Option<Vec<u64>> {
@@ -178,7 +146,6 @@ pub fn highest_glibc(bytes: &[u8]) -> Option<Vec<u64>> {
     best
 }
 
-/// Interpreter.
 #[must_use]
 #[inline]
 pub fn interpreter(bytes: &[u8]) -> Option<String> {
@@ -273,11 +240,6 @@ fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<
     Ok(())
 }
 
-/// Pack.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn pack(request: &Request) -> Result<(), String> {
     let work = PathBuf::from(format!("{}.work", request.image.display()));
@@ -391,7 +353,6 @@ fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
     }
 }
 
-/// Refuse file.
 #[must_use]
 #[inline]
 pub fn refuse_file() -> u8 {
@@ -399,7 +360,6 @@ pub fn refuse_file() -> u8 {
     2
 }
 
-/// Run.
 #[must_use]
 #[inline]
 pub fn run(args: &[String]) -> u8 {

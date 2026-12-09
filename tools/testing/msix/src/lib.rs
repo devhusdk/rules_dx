@@ -1,28 +1,17 @@
-//! Reads the architecture and packed executable out of an MSIX package.
-
 use std::path::Path;
 
 const MANIFEST: &str = "AppxManifest.xml";
 const MANIFEST_MAX_BYTES: u64 = 1 << 20i32;
 const EXE_MAX_BYTES: u64 = 512 << 20i32;
 
-/// Facts extracted from an MSIX package.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Package {
-    /// Processor architecture declared in the manifest identity.
     pub arch: String,
-    /// Bytes of the packed executable.
     pub exe: Vec<u8>,
-    /// Executable path declared in the manifest, with forward slashes.
     pub executable: String,
 }
 
-/// Reads the package at `path`.
-///
-/// # Errors
-///
-/// Returns a message when the archive, manifest or executable cannot be read.
 #[inline]
 pub fn read(path: &Path) -> Result<Package, String> {
     let manifest_bytes = member(path, MANIFEST, MANIFEST_MAX_BYTES)?;

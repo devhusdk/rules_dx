@@ -1,5 +1,3 @@
-//! The documentation IR: shard validation, encoding and symbol id escaping.
-
 extern crate alloc;
 
 pub mod json;
@@ -15,95 +13,58 @@ use dx_path::proto_validate::{
 use dx_path::reject_reason;
 use proto::{DocIr, Symbol};
 
-/// Why a shard was rejected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
-    /// An alias equals another symbol id or alias.
     AliasCollision {
-        /// The symbol that owns the alias.
         id: String,
-        /// The colliding alias.
         alias: String,
-        /// The id or owner that already claims it.
         other: String,
     },
-    /// The bytes did not decode.
     Decode(String),
-    /// An alias is listed twice.
     DuplicateAlias {
-        /// The symbol that owns the alias.
         id: String,
-        /// The repeated alias.
         alias: String,
     },
-    /// An extension key is listed twice.
     DuplicateExtension {
-        /// The symbol that owns the extension.
         id: String,
-        /// The repeated key.
         key: String,
     },
-    /// A symbol id is listed twice.
     DuplicateSymbolId {
-        /// The repeated id.
         id: String,
     },
-    /// The language is empty.
     EmptyLanguage,
-    /// The package is empty.
     EmptyPackage,
-    /// A symbol id is empty.
     EmptySymbolId {
-        /// The position of the symbol.
         index: usize,
     },
-    /// An alias does not start with the shard prefix.
     ForeignAlias {
-        /// The symbol that owns the alias.
         id: String,
-        /// The foreign alias.
         alias: String,
     },
-    /// An event or slot has no component parent, or a component has a parent.
     OrphanMember {
-        /// The member symbol.
         id: String,
-        /// The parents it lists.
         parent: String,
     },
-    /// A display name holds a control character.
     UnsafeDisplayName {
-        /// The symbol with the display name.
         id: String,
     },
-    /// A source path is not safe.
     UnsafeSourcePath {
-        /// The symbol with the source.
         id: String,
-        /// The rejected path.
         path: String,
-        /// Why the path was rejected.
         reason: &'static str,
     },
-    /// Aliases are not sorted.
     UnsortedAliases {
-        /// The symbol that owns the aliases.
         id: String,
     },
-    /// Extensions are not sorted.
     UnsortedExtensions {
-        /// The symbol that owns the extensions.
         id: String,
     },
-    /// Symbols are not sorted by id.
     UnsortedSymbols {
-        /// The first id out of order.
         id: String,
     },
 }
 
-/// Escapes every byte outside letters, digits and `_` as `~XX`.
 #[inline]
 #[must_use]
 pub fn escape_segment(segment: &str) -> String {
@@ -118,25 +79,18 @@ pub fn escape_segment(segment: &str) -> String {
     out
 }
 
-/// Escapes a symbol id segment.
 #[inline]
 #[must_use]
 pub fn escape_id_segment(segment: &str) -> String {
     escape_segment(segment)
 }
 
-/// Returns why a source path is unsafe, or `None` when it is fine.
 #[inline]
 #[must_use]
 pub fn source_path_reason(file: &str) -> Option<&'static str> {
     reject_reason(file)
 }
 
-/// Checks a shard.
-///
-/// # Errors
-///
-/// Fails on the first rule the shard breaks.
 #[inline]
 pub fn validate_shard(shard: &DocIr) -> Result<(), Error> {
     if shard.language.is_empty() {
@@ -307,21 +261,11 @@ fn validate_aliases(symbol: &Symbol, prefix: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Validates a shard and encodes it.
-///
-/// # Errors
-///
-/// Fails when the shard does not validate.
 #[inline]
 pub fn encode_shard(shard: &DocIr) -> Result<Vec<u8>, Error> {
     encode_with_validation(shard, validate_shard)
 }
 
-/// Decodes a shard and validates it.
-///
-/// # Errors
-///
-/// Fails when the bytes do not decode or the shard does not validate.
 #[inline]
 pub fn decode_shard(bytes: &[u8]) -> Result<DocIr, Error> {
     decode_with_validation(bytes, validate_shard, Error::Decode)

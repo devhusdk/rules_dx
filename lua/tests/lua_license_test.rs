@@ -1,5 +1,3 @@
-//! Checks the shipped Lua licence text.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{env_file, read_text};

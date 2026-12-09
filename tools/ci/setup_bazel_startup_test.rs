@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Every workspace a job runs Bazel in gets the same startup options and its own output base.
 
 #[cfg(test)]
 mod tests {

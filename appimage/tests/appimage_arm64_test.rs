@@ -1,5 +1,3 @@
-//! Checks the aarch64 `AppImage` layout and identity.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::env_file;

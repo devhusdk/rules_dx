@@ -1,4 +1,3 @@
-//! Starlark harness.
 use std::path::{Path, PathBuf};
 
 use dx_path::Resolver;
@@ -11,31 +10,23 @@ use std::io::Result;
 use std::io::Write;
 use std::process::ExitCode;
 
-/// Manifest env.
 pub const MANIFEST_ENV: &str = "STARLARK_HARNESS_MANIFEST";
-/// Manifest version.
 pub const MANIFEST_VERSION: u64 = 2;
 
-/// Report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// Failed.
     pub failed: usize,
-    /// Lines.
     pub lines: Vec<String>,
-    /// Passed.
     pub passed: usize,
 }
 
 impl Report {
-    /// Ok.
     #[must_use]
     #[inline]
     pub const fn ok(&self) -> bool {
         self.failed == 0
     }
 
-    /// Text.
     #[must_use]
     #[inline]
     pub fn text(&self) -> String {
@@ -294,11 +285,6 @@ fn evaluate_file(
     Ok(())
 }
 
-/// Evaluate.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn evaluate(manifest: &serde_json::Value) -> Result<Report> {
     let version = manifest
@@ -337,11 +323,6 @@ pub fn evaluate(manifest: &serde_json::Value) -> Result<Report> {
     Ok(report)
 }
 
-/// Evaluate files.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn evaluate_files(
     manifest: &serde_json::Value,
@@ -358,11 +339,6 @@ pub fn evaluate_files(
     Ok(())
 }
 
-/// Evaluate observations.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn evaluate_observations(manifest: &serde_json::Value, report: &mut Report) -> Result<()> {
     let observations = string_list(manifest, "manifest", "observations")?;
@@ -430,11 +406,6 @@ fn env_value(name: &str) -> Result<String> {
     Ok(value)
 }
 
-/// Run with.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_with(exe: &Path, key: &str) -> Result<Report> {
     let resolver = resolver_for(exe)?;

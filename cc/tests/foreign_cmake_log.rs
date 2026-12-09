@@ -1,5 +1,3 @@
-//! Crate root.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{assert_no_host_compiler, env_file_ending, read};

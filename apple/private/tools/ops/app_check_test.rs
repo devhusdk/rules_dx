@@ -1,5 +1,3 @@
-//! Tests the app check operation.
-
 mod fake;
 
 use std::path::{Path, PathBuf};

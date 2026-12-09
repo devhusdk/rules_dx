@@ -1,5 +1,3 @@
-//! Tests that the bootstrapped dune is byte-identical across builds and runs from any root.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

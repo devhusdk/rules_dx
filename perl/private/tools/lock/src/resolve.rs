@@ -1,5 +1,3 @@
-//! Resolves a Carton snapshot into a dx lock.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -11,12 +9,10 @@ use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
 
-/// The CPAN resolver.
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 pub struct Cpan;
 
-/// One distribution pinned by a snapshot.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Distribution {
     key: String,
@@ -26,7 +22,6 @@ pub struct Distribution {
 }
 
 impl Cpan {
-    /// The lock spec for the hub.
     #[inline]
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -65,10 +60,6 @@ impl Resolver for Cpan {
     }
 }
 
-/// Parses a Carton snapshot into its distributions.
-///
-/// # Errors
-/// Fails when the text is not a version 1.0 snapshot, an entry has no `pathname`, or a key has no version.
 #[inline]
 pub fn parse_snapshot(text: &str) -> Result<Vec<Distribution>, Error> {
     let mut lines = text.lines();
@@ -134,7 +125,6 @@ pub fn parse_snapshot(text: &str) -> Result<Vec<Distribution>, Error> {
     Ok(out)
 }
 
-/// Lists the modules a cpanfile requires.
 #[inline]
 #[must_use]
 pub fn parse_requires(text: &str) -> Vec<String> {
@@ -151,10 +141,6 @@ pub fn parse_requires(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Builds lock packages from a cpanfile and its snapshot.
-///
-/// # Errors
-/// Fails when the snapshot does, two distributions share a name, or a required module is in no distribution.
 #[inline]
 pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
     let distributions = parse_snapshot(snapshot)?;
@@ -209,7 +195,6 @@ pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
         .collect())
 }
 
-/// Runs the lock subcommand and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

@@ -1,4 +1,3 @@
-//! Module srcs test.
 #[path = "module_srcs_closure.rs"]
 mod closure;
 

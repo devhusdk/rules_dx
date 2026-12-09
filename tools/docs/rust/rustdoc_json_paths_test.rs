@@ -1,5 +1,3 @@
-//! Tests that the rustdoc JSON of the docs fixture names every source by a relative path.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

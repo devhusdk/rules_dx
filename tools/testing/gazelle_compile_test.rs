@@ -1,5 +1,3 @@
-//! Gazelle compile test.
-
 extern crate alloc;
 #[cfg(test)]
 mod tests {

@@ -1,5 +1,3 @@
-//! Tests the log of the foreign `CMake` build under `MSVC`.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{env_file_ending, read};

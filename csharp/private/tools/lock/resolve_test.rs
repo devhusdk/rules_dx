@@ -1,5 +1,3 @@
-//! Locks `NuGet` packages from a fixture registry.
-
 #[cfg(test)]
 mod tests {
     use base64 as _;

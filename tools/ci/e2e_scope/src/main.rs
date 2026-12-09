@@ -1,5 +1,3 @@
-//! Prints whether the consumer e2e job is needed for a dx events file.
-
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};

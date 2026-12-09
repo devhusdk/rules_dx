@@ -1,5 +1,3 @@
-//! The extract crate.
-
 use core::error::Error;
 use core::fmt;
 use documentation_ir::tool;
@@ -18,60 +16,19 @@ const KEY_CONFIG: &str = "go.config";
 const KEY_EXCLUDED: &str = "go.excluded";
 
 #[derive(Debug)]
-/// The go extract error.
 pub enum GoExtractError {
-    /// The empty name.
-    EmptyName {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// The invalid importpath.
-    InvalidImportpath {
-        /// The rejected import path.
-        importpath: String,
-    },
-    /// The invalid ir case.
+    EmptyName { at: String },
+    InvalidImportpath { importpath: String },
     InvalidIr(documentation_ir::Error),
-    /// The json case.
     Json(JsonError),
-    /// The malformed case.
     Malformed(serde_json::Error),
-    /// The no symbols case.
     NoSymbols,
-    /// The not object.
-    NotObject {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// The read case.
+    NotObject { at: String },
     Read(PathIoError),
-    /// The receiver mismatch.
-    ReceiverMismatch {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The receiver name that does not match.
-        name: String,
-    },
-    /// The unknown kind.
-    UnknownKind {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The kind that is not recognized.
-        kind: String,
-    },
-    /// The unknown type kind.
-    UnknownTypeKind {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The type kind that is not recognized.
-        type_kind: String,
-    },
-    /// The unsupported schema.
-    UnsupportedSchema {
-        /// The schema version found in the input.
-        found: u64,
-    },
-    /// The write case.
+    ReceiverMismatch { at: String, name: String },
+    UnknownKind { at: String, kind: String },
+    UnknownTypeKind { at: String, type_kind: String },
+    UnsupportedSchema { found: u64 },
     Write(WriteShardError),
 }
 
@@ -150,33 +107,23 @@ impl From<JsonError> for GoExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-/// The options.
 pub struct Options {
-    /// The json.
     pub json: String,
-    /// The out.
     pub out: String,
 }
 
 #[must_use]
-/// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("go_extract", usage(), parse, run, args)
 }
 
 #[must_use]
-/// Implements usage.
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: go_extract --json FILE --out FILE"
 }
 
-/// Implements parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--out"])?;
@@ -186,11 +133,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// Implements run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), GoExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(GoExtractError::Read)?;
@@ -286,11 +228,6 @@ fn item_symbol(
     })
 }
 
-/// Implements convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
     let at = "Go doc JSON";

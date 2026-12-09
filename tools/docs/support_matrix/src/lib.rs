@@ -1,12 +1,7 @@
-//! The crate.
-
 extern crate alloc;
 
-/// The `render` module.
 pub mod render;
-/// The `runfiles_source` module.
 pub mod runfiles_source;
-/// The `workflows` module.
 pub mod workflows;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -18,103 +13,63 @@ use serde::Deserialize;
 
 pub use workflows::WorkflowError;
 
-/// The `UNSUPPORTED_PATH` constant.
 pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
 
-/// The `UPDATE_COMMAND` constant.
 pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
 
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 
-/// The `ROW_LABELS_PATH` constant.
 pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
 
-/// The `CONSUMER_LABELS_PATH` constant.
 pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
 
-/// The `ROW_TESTS_COMMAND` constant.
 pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
 
-/// The `SupportMatrixError` enum.
 #[derive(Debug)]
 pub enum SupportMatrixError {
-    /// The `Facts` variant.
     Facts(serde_json::Error),
-    /// The `FilteredConsumer` variant.
     FilteredConsumer {
-        /// The `label` field.
         label: String,
     },
-    /// The `Json` variant.
     Json {
-        /// The `path` field.
         path: String,
-        /// The `source` field.
         source: serde_json::Error,
     },
-    /// The `ManifestEntries` variant.
     ManifestEntries {
-        /// The `row` field.
         row: String,
-        /// The `test` field.
         test: String,
-        /// The `platform` field.
         platform: String,
-        /// The `count` field.
         count: usize,
     },
-    /// The `NotInRunfiles` variant.
     NotInRunfiles {
-        /// The `path` field.
         path: String,
     },
-    /// The `Read` variant.
     Read {
-        /// The `path` field.
         path: String,
-        /// The `source` field.
         source: PathIoError,
     },
-    /// The `Runfiles` variant.
     Runfiles(runfiles::RunfilesError),
-    /// The `UndeclaredSuiteTest` variant.
     UndeclaredSuiteTest {
-        /// The `row` field.
         row: String,
-        /// The `test` field.
         test: String,
-        /// The `platform` field.
         platform: String,
     },
-    /// The `UnknownPlatform` variant.
     UnknownPlatform {
-        /// The `platform` field.
         platform: String,
     },
-    /// The `UnknownRow` variant.
     UnknownRow {
-        /// The `labels_path` field.
         labels_path: &'static str,
-        /// The `tag` field.
         tag: &'static str,
-        /// The `row` field.
         row: String,
     },
-    /// The `UnknownWorkflow` variant.
     UnknownWorkflow {
-        /// The `row` field.
         row: String,
-        /// The `workflow` field.
         workflow: String,
     },
-    /// The `UnqueriedLabel` variant.
     UnqueriedLabel {
-        /// The `row` field.
         row: String,
-        /// The `label` field.
         label: String,
     },
-    /// The `Workflow` variant.
     Workflow(WorkflowError),
 }
 
@@ -210,171 +165,110 @@ impl From<WorkflowError> for SupportMatrixError {
     }
 }
 
-/// The `PlatformFact` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct PlatformFact {
-    /// The `constraints` field.
     #[serde(default)]
     pub constraints: Vec<String>,
-    /// The `cpu` field.
     pub cpu: String,
-    /// The `id` field.
     pub id: String,
-    /// The `os` field.
     pub os: String,
 }
 
-/// The `Row` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Row {
-    /// The `dead_code` field.
     #[serde(default)]
     pub dead_code: Option<Vec<String>>,
-    /// The `doc` field.
     #[serde(default)]
     pub doc: Option<String>,
-    /// The `doc_not_applicable` field.
     #[serde(default)]
     pub doc_not_applicable: BTreeMap<String, String>,
-    /// The `families` field.
     pub families: Vec<String>,
-    /// The `identity` field.
     #[serde(default)]
     pub identity: Identity,
-    /// The `name` field.
     pub name: String,
-    /// The `section` field.
     pub section: String,
-    /// The `title` field.
     pub title: String,
-    /// The `workflows` field.
     pub workflows: Vec<String>,
 }
 
-/// The `Identity` struct.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Identity {
-    /// The `coverage` field.
     #[serde(default)]
     pub coverage: String,
-    /// The `driver` field.
     #[serde(default)]
     pub driver: String,
-    /// The `platform_probes` field.
     #[serde(default)]
     pub platform_probes: BTreeMap<String, String>,
 }
 
-/// The `ConformanceEntry` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConformanceEntry {
-    /// The `capability` field.
     pub capability: String,
-    /// The `label` field.
     #[serde(default)]
     pub label: String,
-    /// The `lang` field.
     pub lang: String,
-    /// The `platform` field.
     pub platform: String,
-    /// The `reason` field.
     pub reason: String,
-    /// The `status` field.
     pub status: String,
 }
 
-/// The `Conformance` struct.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Conformance {
-    /// The `entries` field.
     pub entries: Vec<ConformanceEntry>,
-    /// The `platforms` field.
     pub platforms: BTreeMap<String, Vec<String>>,
 }
 
-/// The `Support` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Support {
-    /// The `capability` field.
     pub capability: String,
-    /// The `family` field.
     pub family: String,
-    /// The `platforms` field.
     pub platforms: Vec<String>,
-    /// The `tool` field.
     pub tool: String,
 }
 
-/// The `Facts` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Facts {
-    /// The `api_compat_tools` field.
     #[serde(default)]
     pub api_compat_tools: BTreeMap<String, String>,
-    /// The `bench` field.
     #[serde(default)]
     pub bench: BTreeMap<String, String>,
-    /// The `compiler_blockers` field.
     #[serde(default)]
     pub compiler_blockers: BTreeMap<String, BTreeMap<String, String>>,
-    /// The `conformance` field.
     #[serde(default)]
     pub conformance: Conformance,
-    /// The `dependencies` field.
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
-    /// The `fuzz` field.
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
-    /// The `not_applicable` field.
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
-    /// The `not_languages` field.
     pub not_languages: Vec<String>,
-    /// The `platform_not_applicable` field.
     #[serde(default)]
     pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
-    /// The `platforms` field.
     pub platforms: Vec<PlatformFact>,
-    /// The `quality` field.
     pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-    /// The `rows` field.
     pub rows: Vec<Row>,
-    /// The `sections` field.
     pub sections: Vec<String>,
-    /// The `support` field.
     pub support: Vec<Support>,
-    /// The `tool_not_applicable` field.
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
-    /// The `unsupported_constraints` field.
     #[serde(default)]
     pub unsupported_constraints: BTreeMap<String, String>,
 }
 
-/// The `Source` trait.
 pub trait Source {
-    /// The `read` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     fn read(&self, path: &str) -> Result<String, SupportMatrixError>;
 }
 
-/// The `RowPlatforms` struct.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RowPlatforms {
-    /// The `build` field.
     pub build: Vec<String>,
-    /// The `consumer` field.
     pub consumer: Vec<String>,
 }
 
-/// The `ToolNotApplicable` type.
 pub type ToolNotApplicable =
     BTreeMap<String, BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>>;
 
-/// The `RowTests` type.
 pub type RowTests = BTreeMap<String, Vec<String>>;
 
 struct Context {
@@ -456,19 +350,11 @@ impl Context {
     }
 }
 
-/// The `parse_facts` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
     serde_json::from_str(text).map_err(SupportMatrixError::Facts)
 }
 
-/// The `read_row_tests` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_row_tests(
     facts: &Facts,
@@ -484,10 +370,6 @@ pub fn read_row_tests(
     Ok(out)
 }
 
-/// The `read_row_labels` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_row_labels(
     source: &dyn Source,
@@ -495,10 +377,6 @@ pub fn read_row_labels(
     read_labels(source, ROW_LABELS_PATH)
 }
 
-/// The `read_consumer_labels` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_consumer_labels(
     source: &dyn Source,
@@ -528,10 +406,6 @@ fn merge_tag_jobs(into: &mut BTreeMap<String, Vec<String>>, from: BTreeMap<Strin
     }
 }
 
-/// The `row_platforms` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn row_platforms(
     facts: &Facts,
@@ -619,10 +493,6 @@ pub fn row_platforms(
     Ok(out)
 }
 
-/// The `check_conformance` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
     let every = vec!["*".to_owned()];
@@ -666,10 +536,6 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
     Ok(())
 }
 
-/// The `generate` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, SupportMatrixError> {
     let facts = parse_facts(facts_json)?;
@@ -678,7 +544,6 @@ pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, Support
     Ok(render::render(&facts, &platforms))
 }
 
-/// The `unsupported_json` function.
 #[must_use]
 #[inline]
 pub fn unsupported_json(facts: &Facts) -> String {
@@ -708,7 +573,6 @@ pub fn unsupported_json(facts: &Facts) -> String {
     text
 }
 
-/// The `diff` function.
 #[must_use]
 #[inline]
 pub fn diff(have: &str, want: &str) -> Option<String> {

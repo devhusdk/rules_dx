@@ -1,5 +1,3 @@
-//! Command-line entry point for the site aggregator.
-
 use std::env;
 use std::io::{self, Write as _};
 use std::process;

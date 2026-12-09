@@ -1,4 +1,3 @@
-//! The wasi test runner crate.
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

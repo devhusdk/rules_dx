@@ -1,4 +1,3 @@
-//! Nested bazel probe.
 use std::process::ExitCode;
 
 use dx_nested as nested;

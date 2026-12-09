@@ -1,5 +1,3 @@
-//! Checks the gpu probe reports an unavailable or undeclared device.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

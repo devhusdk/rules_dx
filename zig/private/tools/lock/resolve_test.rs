@@ -1,5 +1,3 @@
-//! Resolution tests for the zig lock tool.
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;

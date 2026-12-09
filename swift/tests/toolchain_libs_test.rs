@@ -1,5 +1,3 @@
-//! Checks that the swift toolchain binaries only need toolchain or glibc libraries.
-
 extern crate alloc;
 
 #[cfg(test)]

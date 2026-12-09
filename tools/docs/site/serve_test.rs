@@ -1,4 +1,3 @@
-//! The crate.
 extern crate alloc;
 
 #[cfg(test)]

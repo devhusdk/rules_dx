@@ -1,4 +1,3 @@
-//! Launches a JavaScript quality tool through node.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,

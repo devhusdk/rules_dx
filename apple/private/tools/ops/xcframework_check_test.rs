@@ -1,5 +1,3 @@
-//! Tests the xcframework check operation.
-
 extern crate alloc;
 
 mod fake;

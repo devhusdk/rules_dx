@@ -1,5 +1,3 @@
-//! Ruby lock resolve tests.
-
 #[cfg(test)]
 mod tests {
 

@@ -1,4 +1,3 @@
-//! Checks the clippy findings of a `lint_test` against the clippy debt table, or records them in it.
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};

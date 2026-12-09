@@ -1,5 +1,3 @@
-//! Checks the protobuf documentation extractor against its fixture.
-
 #[cfg(test)]
 mod tests {
     use documentation_ir::proto::{DocIr, Symbol, SymbolKind};

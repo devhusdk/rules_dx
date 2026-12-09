@@ -3,7 +3,6 @@ use core::fmt;
 use crate::{Source, SupportMatrixError};
 use dx_atomic_fs::path_io;
 
-/// The `RunfilesSource` struct.
 pub struct RunfilesSource {
     runfiles: runfiles::Runfiles,
 }
@@ -16,10 +15,6 @@ impl fmt::Debug for RunfilesSource {
 }
 
 impl RunfilesSource {
-    /// The `create` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn create() -> Result<Self, SupportMatrixError> {
         runfiles::Runfiles::create()

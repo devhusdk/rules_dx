@@ -1,4 +1,3 @@
-//! Locks the Bicep registry modules referenced by the set's `.bicep` files.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -16,12 +15,7 @@ const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
 
 const PUBLIC: &str = "mcr.microsoft.com/bicep";
 
-/// Fetches OCI manifests for Bicep modules.
 pub trait Registry {
-    /// Downloads the manifest at `url`.
-    ///
-    /// # Errors
-    /// Fails when the download does.
     fn manifest(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
@@ -39,13 +33,10 @@ impl Registry for Site {
     }
 }
 
-/// A `br:` module reference split into repository name and tag.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
 pub struct Reference {
-    /// Registry host and repository path.
     pub name: String,
-    /// Tag the reference pins.
     pub tag: String,
 }
 
@@ -103,7 +94,6 @@ impl Reference {
     }
 }
 
-/// Resolves Bicep module references through a registry.
 pub struct Bicep<'registry> {
     registry: &'registry dyn Registry,
 }
@@ -116,7 +106,6 @@ impl fmt::Debug for Bicep<'_> {
 }
 
 impl<'registry> Bicep<'registry> {
-    /// Creates a resolver that reads manifests from `registry`.
     #[inline]
     #[must_use]
     pub fn new(registry: &'registry dyn Registry) -> Self {
@@ -152,7 +141,6 @@ impl<'registry> Bicep<'registry> {
         })
     }
 
-    /// Builds the lock spec for the Bicep hub entry.
     #[inline]
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -230,10 +218,6 @@ fn strings(text: &str) -> Vec<String> {
     out
 }
 
-/// Collects the `br:` and `br/public:` references quoted in `text`.
-///
-/// # Errors
-/// Fails on a `br:` or `br/public:` string that is not a valid reference.
 #[inline]
 pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
     strings(text)
@@ -249,8 +233,6 @@ fn hex(digest: &str) -> Option<&str> {
         .filter(|hex| dx_lock::is_sha256(hex))
 }
 
-/// # Errors
-/// Fails when the manifest is not an OCI manifest with exactly one Bicep module layer.
 fn module_layer(name: &str, manifest: &[u8]) -> Result<String, Error> {
     let value: serde_json::Value = serde_json::from_slice(manifest)
         .map_err(|error| Error::new(format!("{name}: manifest is not JSON: {error}")))?;
@@ -318,7 +300,6 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
         .collect())
 }
 
-/// Runs the `bicep_lock` subcommand with `args` and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

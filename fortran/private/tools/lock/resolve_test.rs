@@ -1,5 +1,3 @@
-//! Resolves fpm dependencies against fixture archives.
-
 use toml as _;
 
 #[cfg(test)]

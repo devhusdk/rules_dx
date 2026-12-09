@@ -1,5 +1,3 @@
-//! Checks the typescript documentation extractor against its fixtures.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

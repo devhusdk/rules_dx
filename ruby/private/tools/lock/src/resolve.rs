@@ -1,5 +1,3 @@
-//! Resolves a Gemfile into the dx lock and a Bundler-style lockfile for the Ruby rules.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -14,7 +12,6 @@ use dx_lock::{
 use std::fs;
 use std::io::{self, Cursor};
 
-/// Base URL of the gem index.
 pub const BASE: &str = "https://rubygems.org";
 
 const GEM_LIMITS: dx_archive::Limits = dx_archive::Limits {
@@ -29,7 +26,6 @@ const PINS: &str = include_str!("../../../../pins.json");
 
 const ROUNDS: usize = 64;
 
-// Explicit discriminants make the derived ordering put text before numbers.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 enum Segment {
@@ -47,14 +43,12 @@ struct Indexed {
     version: Version,
 }
 
-/// One version requirement of a gem, such as `~> 2.4`.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Requirement {
     op: String,
     version: String,
 }
 
-/// The gem resolver.
 pub struct Ruby<'download> {
     download: &'download dyn Download,
     manifest: String,
@@ -65,13 +59,10 @@ pub struct Ruby<'download> {
 #[derive(Clone, Debug)]
 struct Version(Vec<Segment>);
 
-/// A gem a Gemfile asks for.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Wanted {
-    /// Whether only development and test groups ask for the gem.
     pub dev: bool,
-    /// The version requirements, `>= 0` when the Gemfile gives none.
     pub requirements: Vec<Requirement>,
 }
 
@@ -105,10 +96,6 @@ impl Requirement {
         Version::parse(&self.version).is_some_and(|version| version.prerelease())
     }
 
-    /// Parses one requirement clause.
-    ///
-    /// # Errors
-    /// Fails on an unknown operator or a version that is not a gem version.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         let trimmed = text.trim();
@@ -207,7 +194,6 @@ impl<'download> Ruby<'download> {
         Ok(found)
     }
 
-    /// Builds a resolver from the hub's manifest and state file names.
     #[inline]
     #[must_use]
     pub fn new(spec: &Spec, download: &'download dyn Download) -> Self {
@@ -292,7 +278,6 @@ impl<'download> Ruby<'download> {
         )))
     }
 
-    /// Builds the lock spec for a hub.
     #[inline]
     #[must_use]
     pub fn spec(hub: &Hub) -> Spec {
@@ -676,14 +661,12 @@ fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     Ok(provides)
 }
 
-/// The URL of a gem's download.
 #[inline]
 #[must_use]
 pub fn gem_url(name: &str, version: &str) -> String {
     format!("{BASE}/gems/{name}-{version}.gem")
 }
 
-/// The URL of a gem's compact index entry.
 #[inline]
 #[must_use]
 pub fn info_url(name: &str) -> String {
@@ -697,10 +680,6 @@ fn is_dev(groups: &[String]) -> bool {
             .all(|group| group == "development" || group == "test")
 }
 
-/// Reads the gems a Gemfile asks for.
-///
-/// # Errors
-/// Fails on a source other than rubygems.org, on a git, path or gemspec dependency, and on a line it does not read.
 #[inline]
 pub fn parse_gemfile(text: &str) -> Result<BTreeMap<String, Wanted>, Error> {
     let mut gems = BTreeMap::new();
@@ -795,7 +774,6 @@ fn parse_info(name: &str, text: &str) -> Result<Vec<Indexed>, Error> {
     Ok(versions)
 }
 
-/// The Ruby version the rules pin, or an empty string when the pins are unreadable.
 #[inline]
 #[must_use]
 pub fn pinned_ruby() -> String {
@@ -869,7 +847,6 @@ fn requirement_suffix(requirements: &[Requirement]) -> String {
     format!(" ({})", clauses.join(", "))
 }
 
-/// Runs the `ruby_lock` subcommand and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

@@ -1,5 +1,3 @@
-//! Tests that typed trees record a fixed build directory, not the sandbox they were compiled in.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

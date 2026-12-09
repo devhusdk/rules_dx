@@ -1,4 +1,3 @@
-//! Runs a compiler once and records its exit code and output in a log file.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"

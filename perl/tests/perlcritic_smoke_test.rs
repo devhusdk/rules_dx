@@ -1,5 +1,3 @@
-//! The perlcritic wrapper under the config dx binds.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

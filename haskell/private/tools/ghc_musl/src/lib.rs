@@ -1,4 +1,3 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use serde::Deserialize;
@@ -14,34 +13,22 @@ use std::process::Command;
 #[cfg(test)]
 mod lib_tests;
 
-/// The `CONFIG` constant.
 pub const CONFIG: &str = "dx_ghc_musl.json";
 
-/// The `Config` struct.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The `library_path` field.
     pub library_path: Vec<String>,
-    /// The `loader` field.
     pub loader: String,
-    /// The `tools` field.
     pub tools: BTreeMap<String, Vec<String>>,
 }
 
-/// The `Plan` struct.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Plan {
-    /// The `args` field.
     pub args: Vec<OsString>,
-    /// The `loader` field.
     pub loader: PathBuf,
 }
 
-/// The `repo_root` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
     let package = wrapper_dir
@@ -68,10 +55,6 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
     Ok(package.to_path_buf())
 }
 
-/// The `plan` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan(
     argv0: &Path,
@@ -147,7 +130,6 @@ fn exec(plan: &Plan) -> String {
     format!("{} runs only on Linux exec hosts", plan.loader.display())
 }
 
-/// The `run_tool` function.
 #[must_use]
 #[inline]
 pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {

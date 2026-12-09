@@ -1,5 +1,3 @@
-//! Python griffe JSON extractor.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -90,7 +88,6 @@ impl<'val> Walker<'val> {
     }
 }
 
-/// Runs the extractor with command line arguments.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

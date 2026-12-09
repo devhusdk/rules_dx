@@ -1,5 +1,3 @@
-//! Checks that a pull request, a push to a branch and the merge queue run only the `check` job of `ci.yml` and the `docs` job of `docs.yml`, that only a push splits `check` into shards, and that plain Bazel steps on Windows run with the bash dx uses.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -19,7 +17,6 @@ mod tests {
             || triggers.get("push").is_some_and(pushes_branches)
     }
 
-    // A push filtered to tags alone never fires for a branch push; `paths` or no filter does.
     fn pushes_branches(push: &Value) -> bool {
         let names = |keys: [&str; 2]| keys.iter().any(|key| push.get(key).is_some());
         names(["branches", "branches-ignore"]) || !names(["tags", "tags-ignore"])

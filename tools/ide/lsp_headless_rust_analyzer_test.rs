@@ -1,5 +1,3 @@
-//! Crate root.
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;

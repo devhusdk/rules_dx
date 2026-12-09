@@ -1,5 +1,3 @@
-//! Checks config consistency.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -12,9 +10,7 @@ mod tests {
     const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
-    /// Options that set the test configuration; in a test-only section they make dx test re-analyse.
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
-    // configparser files the keys above the first [section] under this one.
     const INI_GLOBAL: &str = "default";
 
     const REASON_CLASSES: &[&str] = &[
@@ -25,7 +21,6 @@ mod tests {
         "project input",
     ];
 
-    // One logical rc line, `command[:config] args...`, split into words the way Bazel does.
     struct RcLine {
         args: Vec<String>,
         command: String,
@@ -443,7 +438,6 @@ mod tests {
         );
     }
 
-    /// Extension results and facts in `lock` that differ by host: CRLF text and absolute inputs.
     fn host_dependent_values(lock: &serde_json::Value) -> Vec<String> {
         fn walk(at: &str, value: &serde_json::Value, found: &mut Vec<String>) {
             match *value {
@@ -826,7 +820,6 @@ mod tests {
         );
     }
 
-    // Only test and test:<config> lines; build, which test inherits, is fine.
     fn test_only_configuration_options(rc: &str) -> Vec<String> {
         let mut offenders = Vec::new();
         for line in rc_lines(rc)

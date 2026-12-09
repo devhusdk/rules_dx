@@ -1,5 +1,3 @@
-//! The crate.
-
 use core::error;
 use core::fmt;
 use serde as _;

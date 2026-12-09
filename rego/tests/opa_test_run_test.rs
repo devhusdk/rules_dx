@@ -1,4 +1,3 @@
-//! Runs `rego_test` targets and checks exit codes and output.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

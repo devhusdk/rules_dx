@@ -1,5 +1,3 @@
-//! The runtimes archive holds the bytes that the source path builds, whatever the build settings.
-
 #[cfg(test)]
 mod tests {
 

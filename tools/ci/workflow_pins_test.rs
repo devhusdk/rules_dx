@@ -1,5 +1,3 @@
-//! Checks workflow pins.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{read_runfiles, runfiles_root, sha256_file};

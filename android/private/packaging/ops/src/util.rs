@@ -1,30 +1,21 @@
-//! Shared failure and process helpers.
-
 use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// A failed run with its exit code and message.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Failure {
-    /// Exit code.
     pub code: u8,
-    /// Message for the user.
     pub message: String,
 }
 
-/// The result of a subcommand.
 pub type Outcome = Result<u8, Failure>;
 
-/// The output of a finished process.
 #[derive(Debug)]
 pub struct Captured {
-    /// Exit code, if the process exited.
     pub code: Option<i32>,
-    /// Standard output followed by standard error.
     pub text: String,
 }
 

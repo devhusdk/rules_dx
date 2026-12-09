@@ -1,6 +1,3 @@
-//! Validates the docs scope input and builds the dx lint arguments for it.
-
-/// Environment variable holding the space separated target patterns.
 pub const SCOPE_ENV: &str = "DX_DOCS_SCOPE";
 
 fn is_package_char(ch: char) -> bool {
@@ -24,11 +21,6 @@ fn is_pattern(pattern: &str) -> bool {
         && name.is_none_or(|text| !text.is_empty() && text.chars().all(is_package_char))
 }
 
-/// Builds the lint command line for `scope`, passing `config` before and after the dx arguments.
-///
-/// # Errors
-///
-/// Returns a message when `scope` is empty or holds something that is not a target pattern.
 #[inline]
 pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> {
     let patterns = parse_scope(scope)?;
@@ -41,11 +33,6 @@ pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> 
     Ok(argv)
 }
 
-/// Splits `text` into target patterns.
-///
-/// # Errors
-///
-/// Returns a message when `text` is empty or holds something that is not a target pattern.
 #[inline]
 pub fn parse_scope(text: &str) -> Result<Vec<String>, String> {
     if text.trim_matches(' ').is_empty() {

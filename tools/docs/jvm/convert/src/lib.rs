@@ -1,5 +1,3 @@
-//! JVM documentation JSON converter.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -127,7 +125,6 @@ impl Resolver {
     }
 }
 
-/// Runs the converter with command line arguments.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

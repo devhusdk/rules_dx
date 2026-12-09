@@ -1,4 +1,3 @@
-//! Resolves an opam lock into packages with pinned archives.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -11,7 +10,6 @@ use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
 
-/// The lock file suffix opam writes.
 const LOCKED: &str = ".opam.locked";
 
 const REPOSITORY: &str = concat!(
@@ -32,7 +30,6 @@ const TOOLCHAIN_PACKAGES: [&str; 7] = [
     "ocaml-variants",
 ];
 
-/// The extra key naming dependencies that are not pinned.
 pub const UNPINNED: &str = "opam_unpinned";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,7 +40,6 @@ enum Kind {
     Word,
 }
 
-/// Resolves opam packages from a repository checkout.
 pub struct Opam<'src> {
     download: &'src dyn Download,
     repository: &'src str,
@@ -60,7 +56,6 @@ impl fmt::Debug for Opam<'_> {
 }
 
 impl<'src> Opam<'src> {
-    /// Builds a resolver that downloads opam files under `repository`.
     #[must_use]
     #[inline]
     pub const fn new(repository: &'src str, download: &'src dyn Download) -> Self {
@@ -79,11 +74,6 @@ impl<'src> Opam<'src> {
         String::from_utf8(bytes).map_err(|error| Error::new(format!("{url} is not UTF-8: {error}")))
     }
 
-    /// Builds the packages for the pinned versions.
-    ///
-    /// # Errors
-    ///
-    /// Fails when an opam file cannot be read or has no usable url section.
     #[inline]
     pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
         let mut out = Vec::new();
@@ -128,7 +118,6 @@ impl<'src> Opam<'src> {
         Ok(out)
     }
 
-    /// Builds the lock spec for an opam hub.
     #[must_use]
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -182,13 +171,10 @@ impl Resolver for Opam<'_> {
     }
 }
 
-/// The url section of an opam file.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Source {
-    /// The sha256 checksum, empty when absent.
     pub sha256: String,
-    /// The https archive url.
     pub src: String,
 }
 
@@ -377,11 +363,6 @@ fn skipped(filter: &str) -> bool {
         .any(|term| SKIPPED_FILTERS.contains(&term.trim()))
 }
 
-/// Reads the pinned versions from a locked opam file.
-///
-/// # Errors
-///
-/// Fails when the text is not opam syntax.
 #[inline]
 pub fn parse_locked(text: &str) -> Result<BTreeMap<String, String>, Error> {
     let mut out = BTreeMap::new();
@@ -403,11 +384,6 @@ pub fn parse_locked(text: &str) -> Result<BTreeMap<String, String>, Error> {
     Ok(out)
 }
 
-/// Lists the dependency names that are not skipped by a filter.
-///
-/// # Errors
-///
-/// Fails when the text is not opam syntax.
 #[inline]
 pub fn parse_depend_names(text: &str) -> Result<Vec<String>, Error> {
     Ok(depends(text)?
@@ -417,11 +393,6 @@ pub fn parse_depend_names(text: &str) -> Result<Vec<String>, Error> {
         .collect())
 }
 
-/// Reads the archive source from an opam file.
-///
-/// # Errors
-///
-/// Fails when the file has no url section with an https `src`.
 #[inline]
 pub fn parse_url(text: &str) -> Result<Source, Error> {
     let all = tokens(text)?;
@@ -458,7 +429,6 @@ pub fn parse_url(text: &str) -> Result<Source, Error> {
     Ok(Source { sha256, src })
 }
 
-/// Runs the lock process for the opam hub.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

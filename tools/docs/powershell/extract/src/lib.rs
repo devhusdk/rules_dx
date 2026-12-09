@@ -1,5 +1,3 @@
-//! PowerShell API JSON to documentation IR shard converter.
-
 extern crate alloc;
 
 mod convert;
@@ -129,7 +127,6 @@ struct Options {
     package: String,
 }
 
-/// Run the `powershell_extract` tool with command line arguments and return its exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

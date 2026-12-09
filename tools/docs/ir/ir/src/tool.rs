@@ -1,5 +1,3 @@
-//! Flag parsing, srcs manifests and shard writing shared by the docs extractors.
-
 use core::error::Error;
 use core::fmt::{self, Display};
 use core::mem;
@@ -10,35 +8,14 @@ pub use dx_atomic_fs::path_io::{self, PathIoError};
 
 use crate::proto::DocIr;
 
-/// A flag name was rejected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FlagError {
-    /// The flag has an empty value.
-    Empty {
-        /// The flag name.
-        flag: String,
-    },
-    /// The flag has no value.
-    MissingValue {
-        /// The flag name.
-        flag: String,
-    },
-    /// The flag was given more than once.
-    Repeated {
-        /// The flag name.
-        flag: String,
-    },
-    /// The flag is required.
-    Required {
-        /// The flag name.
-        flag: String,
-    },
-    /// The flag is not known.
-    Unknown {
-        /// The flag name.
-        flag: String,
-    },
+    Empty { flag: String },
+    MissingValue { flag: String },
+    Repeated { flag: String },
+    Required { flag: String },
+    Unknown { flag: String },
 }
 
 impl Display for FlagError {
@@ -78,14 +55,12 @@ impl From<FlagError> for String {
     }
 }
 
-/// Parsed flag and value pairs.
 #[derive(Debug)]
 pub struct Flags {
     pairs: Vec<(String, String)>,
 }
 
 impl Flags {
-    /// Takes every value given for `flag`.
     #[inline]
     pub fn many(&mut self, flag: &str) -> Vec<String> {
         let (taken, rest) = mem::take(&mut self.pairs).into_iter().partition(|entry| {
@@ -96,11 +71,6 @@ impl Flags {
         taken.into_iter().map(|(_, value)| value).collect()
     }
 
-    /// Takes the single value given for `flag`.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the flag is missing or repeated.
     #[inline]
     pub fn one(&mut self, flag: &str) -> Result<String, FlagError> {
         self.optional(flag)?.ok_or_else(|| FlagError::Required {
@@ -108,11 +78,6 @@ impl Flags {
         })
     }
 
-    /// Takes the value given for `flag`, if any.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the flag is repeated.
     #[inline]
     pub fn optional(&mut self, flag: &str) -> Result<Option<String>, FlagError> {
         let mut values = self.many(flag);
@@ -125,23 +90,17 @@ impl Flags {
     }
 }
 
-/// One source file from a srcs manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Source {
-    /// The path to read the file from.
     pub exec_path: String,
-    /// Whether the file is generated.
     pub generated: bool,
-    /// The path relative to the package.
     pub rel: String,
 }
 
-/// A srcs manifest line was malformed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SourcesError {
-    /// The rejected line.
     pub line: String,
 }
 
@@ -176,13 +135,10 @@ impl From<SourcesError> for String {
     }
 }
 
-/// Writing a shard failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WriteShardError {
-    /// The shard did not validate.
     Encode(crate::Error),
-    /// The file could not be written.
     Write(PathIoError),
 }
 
@@ -223,7 +179,6 @@ impl From<WriteShardError> for String {
     }
 }
 
-/// Parses flags and runs a subcommand, then returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process<O, PE, RE, P, R>(
@@ -286,11 +241,6 @@ where
     }
 }
 
-/// Splits `args` into flag and value pairs.
-///
-/// # Errors
-///
-/// Fails on an unknown flag, a missing value or an empty value.
 #[inline]
 pub fn flags(args: &[String], known: &[&str]) -> Result<Flags, FlagError> {
     let mut pairs = Vec::new();
@@ -320,11 +270,6 @@ pub fn flags(args: &[String], known: &[&str]) -> Result<Flags, FlagError> {
     Ok(Flags { pairs })
 }
 
-/// Parses a tab separated srcs manifest.
-///
-/// # Errors
-///
-/// Fails on a line that is not `exec_path`, `rel` and a `0` or `1` flag.
 #[inline]
 pub fn parse_sources(text: &str) -> Result<Vec<Source>, SourcesError> {
     text.lines()
@@ -351,11 +296,6 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, SourcesError> {
         .collect()
 }
 
-/// Validates a shard and writes it to `out`.
-///
-/// # Errors
-///
-/// Fails when the shard is invalid or the file cannot be written.
 #[inline]
 pub fn write_shard(out: &str, shard: &DocIr) -> Result<(), WriteShardError> {
     let bytes = crate::encode_shard(shard).map_err(WriteShardError::Encode)?;

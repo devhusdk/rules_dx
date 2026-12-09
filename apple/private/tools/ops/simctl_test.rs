@@ -1,5 +1,3 @@
-//! Tests the simctl operation.
-
 mod fake;
 
 use std::path::PathBuf;

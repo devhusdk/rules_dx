@@ -1,5 +1,3 @@
-//! Round-trips a generated Cap'n Proto message through serialization.
-
 #[cfg(test)]
 mod tests {
     use api_rs::kind_capnp::Kind;

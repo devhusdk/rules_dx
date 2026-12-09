@@ -1,4 +1,3 @@
-//! Launches `opa test` over staged Rego files.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -12,7 +11,6 @@ mod opa_tests;
 use std::io::{self, Write as _};
 use std::process::ExitCode;
 
-/// Runs `opa test` and returns its exit code.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

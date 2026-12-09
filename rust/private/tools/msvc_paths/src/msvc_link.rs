@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -13,7 +12,6 @@ use std::process::{Command, ExitCode};
 
 use msvc_paths::{Rewriter, edit_args, exit_code, link_copy_dir, rustc_temp_file, split_option};
 
-/// Hashes the PE timestamp and PDB GUID from the content and keeps the build directory out of the PDB.
 const REPRODUCIBLE_ARGS: [&str; 3] = ["/Brepro", r"/pdbsourcepath:X:\dx", "/pdbaltpath:%_PDB%"];
 
 fn main() -> ExitCode {

@@ -1,4 +1,3 @@
-//! Tests the JET command line.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

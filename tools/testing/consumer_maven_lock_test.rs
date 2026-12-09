@@ -1,4 +1,3 @@
-//! Consumer maven lock test.
 use dx_nested::{CONSUMER_MAVEN_LOCK_ENV, consumer_maven};
 use dx_testing::{read, rlocation};
 use serde_json::Value;

@@ -1,4 +1,3 @@
-//! Composes the consumer MODULE.bazel from the one `dx init` writes.
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
@@ -18,7 +17,6 @@ fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Overrides `rules_dx` with the checkout at `rules_dx`.
 #[must_use]
 #[inline]
 pub fn local_rules_dx(rules_dx: &Path) -> String {
@@ -28,7 +26,6 @@ pub fn local_rules_dx(rules_dx: &Path) -> String {
     )
 }
 
-/// The root tags that build every `rules_dx` prebuilt from source, for a root that names `rules_dx` as `repo`.
 #[must_use]
 #[inline]
 pub fn rules_dx_from_source(repo: &str) -> String {
@@ -47,7 +44,6 @@ pub fn rules_dx_from_source(repo: &str) -> String {
     })
 }
 
-/// Overrides `rules_dx` with the checkout at `rules_dx`, every prebuilt built from source.
 #[must_use]
 #[inline]
 pub fn rules_dx_override(rules_dx: &Path) -> String {
@@ -58,7 +54,6 @@ pub fn rules_dx_override(rules_dx: &Path) -> String {
     )
 }
 
-/// The workspace rules log contexts of the modules that `module` overrides with `local_path_override`.
 #[must_use]
 #[inline]
 pub fn local_override_repos(module: &str) -> Vec<String> {
@@ -79,7 +74,6 @@ pub fn local_override_repos(module: &str) -> Vec<String> {
         .collect()
 }
 
-/// Drops the `module()` line and any comment or blank lines before it.
 fn without_module_line(snippet: &str) -> String {
     let mut lines = snippet.lines().peekable();
     while let Some(line) = lines.peek() {
@@ -98,15 +92,6 @@ fn without_module_line(snippet: &str) -> String {
     snippet.to_owned()
 }
 
-/// Builds the consumer MODULE.bazel from the `MODULE.bazel` a fresh `dx init` wrote.
-///
-/// Its `module()` line is replaced by one named `module`.
-///
-/// The fragment is appended.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn compose_module(
     snippet: &str,
@@ -144,14 +129,6 @@ pub fn compose_module(
     ))
 }
 
-/// Gives `workspace` the `rules_dx` patches as `dx generate` does, without each `(module, file)` of `skip`.
-///
-/// Returns the text of the include file it wrote.
-///
-/// # Errors
-///
-/// Returns `Err` when `skip` names a patch `rules_dx` does not give, the workspace MODULE.bazel has
-/// no `rules_dx` dependency, or a file cannot be written.
 #[inline]
 pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
     for &(module, file) in skip {
@@ -194,11 +171,6 @@ pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<Str
     })
 }
 
-/// The files of `<lang>/tests/consumer/` in a consumer.json snapshot, keyed by their path under it.
-///
-/// # Errors
-///
-/// Returns `Err` when the snapshot is not a JSON object of path to text.
 #[inline]
 pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{lang}/tests/consumer/");
@@ -210,15 +182,6 @@ pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, S
         .collect())
 }
 
-/// The files of the `langs` consumer fixtures in a consumer.json snapshot, keyed by workspace path.
-///
-/// The first language sits at the workspace root as `consumer_fixture` keeps it; each later
-/// language sits under `<lang>/` without its `consumer.MODULE.bazel`.
-///
-/// # Errors
-///
-/// Returns `Err` when the snapshot is not a JSON object of path to text, a language has no
-/// fixture files, or a later language's module has lines other than its license accepts.
 #[inline]
 pub fn consumer_fixtures(
     snapshot: &str,
@@ -265,8 +228,6 @@ pub fn consumer_fixtures(
     Ok(files)
 }
 
-/// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested
-/// consumer writes.
 #[must_use]
 #[inline]
 pub fn module_body(module: &str) -> String {

@@ -1,5 +1,3 @@
-//! Converts `TypeDoc` JSON into one validated `DocIr` shard.
-
 mod convert;
 mod types;
 
@@ -8,40 +6,27 @@ use documentation_ir::tool;
 
 use std::fs;
 
-/// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The `config` field.
     pub config: String,
-    /// The `out` field.
     pub out: String,
-    /// The `package` field.
     pub package: String,
-    /// The `source_prefix` field.
     pub source_prefix: String,
-    /// The `typedoc` field.
     pub typedoc: String,
 }
 
-/// Runs `typescript_extract` with the arguments after its name and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("typescript_extract", usage(), parse, run, args)
 }
 
-/// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: typescript_extract --typedoc FILE --out FILE --package NAME [--source-prefix DIR] [--config TEXT]"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = tool::flags(
@@ -68,11 +53,6 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
-/// Reads, converts, validates and writes one shard, returning the failure text on error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let json = fs::read_to_string(&options.typedoc)

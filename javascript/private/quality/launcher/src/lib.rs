@@ -1,4 +1,3 @@
-//! Resolves the node command line of a JavaScript quality tool launcher.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt;
@@ -8,44 +7,29 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The descriptor file that names every launch input.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Descriptor {
-    /// Runfiles key of the entry script.
     pub entry: String,
-    /// Runfiles key of the node binary.
     pub node: String,
-    /// Extra node options.
     pub node_options: Vec<String>,
-    /// Runfiles key of the node patches module.
     pub require: String,
-    /// Runfiles key of the node wrapper.
     pub wrapper: String,
 }
 
-/// A resolved launch command line and environment.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Plan {
-    /// Arguments passed to the entry script.
     pub args: Vec<String>,
-    /// Absolute path of the entry script.
     pub entry: PathBuf,
-    /// Environment variables set only when unset.
     pub env_default: Vec<(String, String)>,
-    /// Environment variables always set.
     pub env_set: Vec<(String, String)>,
-    /// Arguments passed to node before the entry script.
     pub node_args: Vec<String>,
-    /// Directory prepended to `PATH`.
     pub path_prefix: PathBuf,
-    /// Absolute path of the node binary.
     pub program: PathBuf,
 }
 
 impl Plan {
-    /// Returns the full command line for the node binary.
     #[inline]
     #[must_use]
     pub fn argv(&self) -> Vec<OsString> {
@@ -59,7 +43,6 @@ impl Plan {
     }
 }
 
-/// Returns the descriptor path that belongs to a launcher executable.
 #[inline]
 #[must_use]
 pub fn descriptor_path(exe: &Path) -> PathBuf {
@@ -68,8 +51,6 @@ pub fn descriptor_path(exe: &Path) -> PathBuf {
     exe.with_file_name(name)
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn descriptor(path: &Path) -> io::Result<Descriptor> {
     let text = read(path)?;
@@ -104,8 +85,6 @@ pub fn descriptor(path: &Path) -> io::Result<Descriptor> {
     })
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan(exe: &Path, args: &[String]) -> io::Result<Plan> {
     let cwd = env::current_dir().map_err(|error| {
@@ -117,8 +96,6 @@ pub fn plan(exe: &Path, args: &[String]) -> io::Result<Plan> {
     plan_in(exe, args, &cwd)
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn plan_in(exe: &Path, args: &[String], cwd: &Path) -> io::Result<Plan> {
     let owned = descriptor(&descriptor_path(exe))?;

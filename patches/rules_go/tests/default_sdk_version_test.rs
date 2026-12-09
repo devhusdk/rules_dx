@@ -1,7 +1,3 @@
-//! `default_sdk_version.patch` spells out the version of `rules_go`'s `go_default_sdk`, which upstream
-//! reads from the `toolchain` line of `rules_go`'s `go.mod`. The two must name the same Go release, so
-//! the patched `rules_go` downloads the same default SDK as upstream.
-
 #[cfg(test)]
 mod tests {
     fn go_mod_version(go_mod: &str) -> Option<&str> {

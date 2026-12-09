@@ -1,4 +1,3 @@
-//! Resolves PowerShell Gallery modules for the lock file.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -9,20 +8,17 @@ use std::fs;
 
 const SOURCE: &str = "https://www.powershellgallery.com/api/v2";
 
-/// Resolver for `PowerShell` Gallery modules.
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 pub struct Powershell;
 
 impl Powershell {
-    /// Returns the resolver.
     #[inline]
     #[must_use]
     pub const fn new() -> Self {
         Self
     }
 
-    /// Builds the lock spec from the registry entry.
     #[inline]
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -70,10 +66,6 @@ impl Resolver for Powershell {
     }
 }
 
-/// Parses the module requirements file into name and version pairs.
-///
-/// # Errors
-/// Fails when a line is not an entry, a module is listed twice, or the file lists no module.
 #[inline]
 pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     let mut entries: Vec<(String, String)> = Vec::new();
@@ -116,7 +108,6 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     Ok(entries)
 }
 
-/// Runs the lock command with the given arguments and returns the exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

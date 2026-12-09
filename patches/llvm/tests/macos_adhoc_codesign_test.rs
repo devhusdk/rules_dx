@@ -1,5 +1,3 @@
-//! Every macOS executable the toolchain links carries an `LC_CODE_SIGNATURE` load command, the Xcode toolchain's `x86_64` links included.
-
 #[cfg(test)]
 mod tests {
 

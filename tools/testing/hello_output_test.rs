@@ -1,4 +1,3 @@
-//! Hello output test.
 #[cfg(test)]
 mod tests {
     use std::env;

@@ -1,5 +1,3 @@
-//! Reads `gcov` JSON output and renders it as LCOV.
-
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::Value;

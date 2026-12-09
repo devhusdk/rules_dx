@@ -1,4 +1,3 @@
-//! Java diagnostics test.
 use dx_testing::env_file as file;
 use std::env;
 use std::fs;

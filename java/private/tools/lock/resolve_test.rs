@@ -1,5 +1,3 @@
-//! Checks the maven lock resolver against runfile repositories.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

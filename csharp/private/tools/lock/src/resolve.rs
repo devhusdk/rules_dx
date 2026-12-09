@@ -1,5 +1,3 @@
-//! Resolves the `NuGet` packages of a C# lock.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -18,51 +16,35 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 
-/// SOURCE.
 pub const SOURCE: &str = "https://api.nuget.org/v3/index.json";
 
-/// FLAT.
 pub const FLAT: &str = "https://api.nuget.org/v3-flatcontainer";
 
-/// MAIN.
 pub const MAIN: &str = "main";
 
 const MEMBER_LIMIT: u64 = 8 << 20;
 
-/// Pinned.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Pinned {
-    /// Deps.
     pub deps: Vec<String>,
-    /// Name.
     pub name: String,
-    /// Version.
     pub version: String,
 }
 
-/// Tool.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Tool {
-    /// Entrypoint.
     pub entrypoint: String,
-    /// Name.
     pub name: String,
-    /// Runner.
     pub runner: String,
 }
 
-/// Paket.
 #[derive(Clone, Debug)]
 pub struct Paket {
-    /// Dotnet.
     pub dotnet: PathBuf,
-    /// Nupkg.
     pub nupkg: PathBuf,
 }
 
 impl Paket {
-    /// # Errors
-    /// Fails when the package cannot be unpacked or Paket fails.
     #[inline]
     pub fn install(&self, scratch: &Scratch) -> Result<(), Error> {
         let failed = |error: &dyn Display| Error::new(format!("paket: {error}"));
@@ -95,7 +77,6 @@ impl Paket {
     }
 }
 
-/// Nuget.
 pub struct Nuget<'a> {
     download: &'a dyn Download,
     manifest: String,
@@ -104,7 +85,6 @@ pub struct Nuget<'a> {
 }
 
 impl<'a> Nuget<'a> {
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
@@ -198,7 +178,6 @@ impl<'a> Nuget<'a> {
         })
     }
 
-    /// Spec.
     #[must_use]
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -209,7 +188,6 @@ impl<'a> Nuget<'a> {
         }
     }
 
-    /// With paket.
     #[must_use]
     #[inline]
     pub fn with_paket(mut self, paket: Paket) -> Self {
@@ -272,8 +250,6 @@ impl Resolver for Nuget<'_> {
     }
 }
 
-/// # Errors
-/// Fails on a source other than [`SOURCE`] and on a group named twice.
 #[inline]
 pub fn manifest_groups(text: &str) -> Result<Vec<String>, Error> {
     let mut groups = vec![MAIN.to_owned()];
@@ -300,7 +276,6 @@ pub fn manifest_groups(text: &str) -> Result<Vec<String>, Error> {
     Ok(groups)
 }
 
-/// Manifest frameworks.
 #[must_use]
 #[inline]
 pub fn manifest_frameworks(text: &str) -> BTreeMap<String, Vec<String>> {
@@ -323,7 +298,6 @@ pub fn manifest_frameworks(text: &str) -> BTreeMap<String, Vec<String>> {
     frameworks
 }
 
-/// Normalize version.
 #[must_use]
 #[inline]
 pub fn normalize_version(version: &str) -> String {
@@ -346,8 +320,6 @@ pub fn normalize_version(version: &str) -> String {
     format!("{}{build_free}", parts.join("."))
 }
 
-/// # Errors
-/// Fails on a section other than `NUGET`, a remote other than [`SOURCE`] and a line outside a package.
 #[inline]
 pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
     let mut groups: BTreeMap<String, Vec<Pinned>> = BTreeMap::new();
@@ -417,7 +389,6 @@ fn package_line(body: &str) -> Option<(&str, &str)> {
     Some((name.trim(), version.trim()))
 }
 
-/// Archive url.
 #[must_use]
 #[inline]
 pub fn archive_url(name: &str, version: &str) -> String {
@@ -426,8 +397,6 @@ pub fn archive_url(name: &str, version: &str) -> String {
     format!("{FLAT}/{id}/{lower}/{id}.{lower}.nupkg")
 }
 
-/// # Errors
-/// Fails when the bytes are not a zip archive.
 #[inline]
 pub fn assemblies(bytes: &[u8]) -> Result<Vec<String>, Error> {
     let mut names = Vec::new();
@@ -481,8 +450,6 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
     found
 }
 
-/// # Errors
-/// Fails when the bytes are not a zip archive or a tool settings file is unreadable.
 #[inline]
 pub fn tools(bytes: &[u8]) -> Result<BTreeMap<String, Vec<Tool>>, Error> {
     let files = members(bytes, |name| {
@@ -586,7 +553,6 @@ fn tool_settings(name: &str) -> Option<&str> {
     }
 }
 
-/// Sha512.
 #[must_use]
 #[inline]
 pub fn sha512(bytes: &[u8]) -> String {
@@ -596,7 +562,6 @@ pub fn sha512(bytes: &[u8]) -> String {
     )
 }
 
-/// Run process.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

@@ -1,4 +1,3 @@
-//! The crate.
 #[cfg(test)]
 mod preview_server;
 

@@ -1,5 +1,3 @@
-//! Test probe that stands in for Bazel in nested-run tests.
-
 use std::env;
 use std::fs::OpenOptions;
 use std::io::{self, Read as _, Write as _};

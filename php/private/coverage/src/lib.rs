@@ -1,4 +1,3 @@
-//! Runs `PHPUnit` under pcov and converts the clover report to lcov.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -138,7 +137,6 @@ fn run(request: &Request) -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-/// Runs the coverage run described by the process arguments and exits with its status.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

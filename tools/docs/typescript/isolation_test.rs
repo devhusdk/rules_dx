@@ -1,5 +1,3 @@
-//! Checks the typescript extractor loads no consumer plugins or output options.
-
 #[cfg(test)]
 mod tests {
     use documentation_ir::{decode_shard, validate_shard};

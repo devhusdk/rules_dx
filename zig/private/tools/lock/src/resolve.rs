@@ -1,4 +1,3 @@
-//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_lock::{
@@ -24,17 +23,12 @@ const LIMITS: dx_archive::Limits = dx_archive::Limits {
 const XZ_TAR_LIMIT: u64 = 2 * LIMITS.max_total_bytes;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// The dependency.
 pub struct Dependency {
-    /// The hash.
     pub hash: String,
-    /// The name.
     pub name: String,
-    /// The url.
     pub url: String,
 }
 
-/// The zig.
 pub struct Zig<'a> {
     download: &'a dyn Download,
     manifest: String,
@@ -114,7 +108,6 @@ impl<'a> Zig<'a> {
     }
 
     #[must_use]
-    /// Implements new.
     #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
@@ -124,7 +117,6 @@ impl<'a> Zig<'a> {
     }
 
     #[must_use]
-    /// Implements spec.
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
@@ -262,7 +254,6 @@ impl Resolver for Zig<'_> {
 }
 
 #[must_use]
-/// Implements main candidates.
 #[inline]
 pub fn main_candidates(name: &str) -> Vec<String> {
     vec![
@@ -356,8 +347,6 @@ fn dependency_name(head: &str) -> String {
         .unwrap_or_else(|| trimmed.to_owned())
 }
 
-/// # Errors
-/// Fails on a dependency without a URL or hash, or with a URL that is not HTTPS.
 #[inline]
 pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
     let code = strip_comments(text);
@@ -495,7 +484,6 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
     })
 }
 
-/// Implements run process.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

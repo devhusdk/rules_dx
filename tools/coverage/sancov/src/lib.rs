@@ -1,5 +1,3 @@
-//! Runs a sancov-instrumented test and writes its coverage as lcov.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the test and the pinned llvm tools, which exit on their own"
@@ -126,7 +124,6 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     Ok(code)
 }
 
-/// Runs the wrapped sancov test and writes its lcov report.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

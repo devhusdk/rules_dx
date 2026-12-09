@@ -1,5 +1,3 @@
-//! The macOS SDK repo holds copies of header files, not file symlinks, and flat frameworks whose Versions holds only .tbd stubs.
-
 #[cfg(test)]
 mod tests {
 

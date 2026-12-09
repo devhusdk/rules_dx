@@ -1,5 +1,3 @@
-//! Checks the dub lock resolver against registry fixtures.
-
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;

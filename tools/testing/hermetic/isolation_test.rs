@@ -1,4 +1,3 @@
-//! Runs commands inside the hermetic isolation and checks what they can see.
 #![cfg(unix)]
 #![expect(
     clippy::disallowed_methods,

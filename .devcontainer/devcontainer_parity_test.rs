@@ -1,5 +1,3 @@
-//! Checks the checked-in devcontainer.json matches what dx init scaffolds.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::env_file;

@@ -5,15 +5,11 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::thread;
 
-/// Request log.
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
 
-/// Reply.
 #[derive(Debug)]
 pub struct Reply {
-    /// Body.
     pub body: Vec<u8>,
-    /// Str.
     pub content_type: &'static str,
 }
 
@@ -47,7 +43,6 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
     }
 }
 
-/// Requests.
 #[inline]
 pub fn requests(log: &RequestLog) -> Vec<String> {
     log.lock()
@@ -55,11 +50,6 @@ pub fn requests(log: &RequestLog) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Serve.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn serve<F>(respond: F) -> IoResult<(String, RequestLog)>
 where

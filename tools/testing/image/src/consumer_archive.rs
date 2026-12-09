@@ -13,13 +13,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A consumer archive unpacked into a scratch directory that lives as long as this value.
 pub struct Unpacked {
-    /// The guard.
     pub guard: Box<dyn Any>,
-    /// The dir.
     pub dir: PathBuf,
-    /// The scratch.
     pub scratch: PathBuf,
 }
 
@@ -32,22 +28,14 @@ impl Debug for Unpacked {
     }
 }
 
-/// One GCC consumer archive and what it must hold, for one CPU architecture.
 #[derive(Debug)]
 pub struct GccArchive<'a> {
-    /// The app.
     pub app: &'a str,
-    /// The `machine` name every ELF member must report.
     pub machine: &'a str,
-    /// Every member the archive lists, sorted.
     pub members: &'a [&'a str],
-    /// Runtimes IDENTITY must list as `(name, version, kind)`.
     pub runtimes: &'a [[&'a str; 3]],
-    /// The scratch prefix.
     pub scratch_prefix: &'a str,
-    /// Libraries the app must need and the archive must ship next to it.
     pub shipped_libs: &'a [&'a str],
-    /// The stdout.
     pub stdout: &'a str,
 }
 
@@ -60,7 +48,6 @@ where
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
-/// The names in a consumer archive, in the order the archive lists them.
 #[must_use]
 #[inline]
 pub fn listing(archive: &Path) -> Vec<String> {
@@ -70,7 +57,6 @@ pub fn listing(archive: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Unpacks `archive` under a fresh scratch directory named after `prefix`.
 #[must_use]
 #[inline]
 pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
@@ -85,7 +71,6 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     }
 }
 
-/// The `name version kind` triples of the `runtime:` lines in an IDENTITY file.
 #[must_use]
 #[expect(clippy::panic, reason = "test helper: a malformed line fails the test")]
 #[inline]
@@ -102,7 +87,6 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
         .collect()
 }
 
-/// Checks that a GCC archive lists the expected members and runs on a clean environment.
 #[inline]
 pub fn assert_gcc_archive(archive: &Path, case: &GccArchive<'_>) {
     let mut names = listing(archive);

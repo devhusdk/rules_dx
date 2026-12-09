@@ -1,4 +1,3 @@
-//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -15,10 +14,8 @@ use dx_lock::{
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
-/// The base.
 pub const BASE: &str = "https://luarocks.org";
 
-/// The manifest.
 pub const MANIFEST: &str = "manifest-5.5.json";
 
 const WIDTH: usize = 16;
@@ -165,7 +162,6 @@ struct Described {
     urls: Vec<String>,
 }
 
-/// The lua.
 pub struct Lua<'a> {
     base: String,
     download: &'a dyn Download,
@@ -174,7 +170,6 @@ pub struct Lua<'a> {
 
 impl<'a> Lua<'a> {
     #[must_use]
-    /// Implements new.
     #[inline]
     pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
         Self {
@@ -198,7 +193,6 @@ impl<'a> Lua<'a> {
     }
 
     #[must_use]
-    /// Implements spec.
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
@@ -514,7 +508,6 @@ fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
     .then(|| package.clone())
 }
 
-/// The needs of every rockspec in the set that the manifest pattern names.
 fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
     let (head, tail) = manifest.split_once('*').unwrap_or((manifest, ""));
     let mut names: Vec<String> = fs::read_dir(scratch.set())
@@ -542,7 +535,6 @@ fn queued(scratch: &Scratch, manifest: &str) -> Result<Vec<Need>, Error> {
     Ok(queue)
 }
 
-/// Implements run process.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

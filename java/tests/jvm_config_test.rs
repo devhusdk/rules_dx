@@ -1,7 +1,3 @@
-//! Reads the shipped JVM config files and the pinned tools' own rule lists, and compares exact rule sets.
-//!
-//! Each config is "every rule of the pinned tool minus the documented exclusions", so a tool upgrade
-//! that adds a rule fails here until the rule is either picked up or excluded with a reason.
 use std::collections::BTreeSet;
 use std::io::Read as _;
 
@@ -9,7 +5,6 @@ use dx_testing::{env_file, env_files, resolve_runfiles};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
-/// PMD rules the config leaves out: incorrect next to another check, or against Java idiom.
 const PMD_EXCLUDED: &[(&str, &str)] = &[
     (
         "codestyle/AtLeastOneConstructor",
@@ -30,13 +25,11 @@ const PMD_EXCLUDED: &[(&str, &str)] = &[
     ),
 ];
 
-/// detekt rules the config leaves off.
 const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
     "comments/AbsentOrWrongFileLicense",
     "needs a license template the repo does not have",
 )];
 
-/// Warts the config leaves off, grouped by reason; the others are listed in the config files.
 const WART_EXCLUDED: &[(&str, &[&str])] = &[
     (
         "a group whose members the config lists one by one",
@@ -82,7 +75,6 @@ fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
     })
 }
 
-/// The `<rule>` elements that sit directly under `<ruleset>`, as `(attribute, deprecated)`.
 fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
     let mut reader = Reader::from_str(xml);
     let (mut depth, mut rules) = (0usize, Vec::new());
@@ -206,7 +198,6 @@ fn pmd_config_is_every_rule_of_the_pinned_pmd_minus_the_documented_exclusions() 
     );
 }
 
-/// `ruleset/Rule` for every rule that a detekt config maps, with whether it is active.
 fn detekt_rules(text: &str, what: &str) -> Vec<(String, bool)> {
     let document: yaml_serde::Value =
         yaml_serde::from_str(text).unwrap_or_else(|error| panic!("{what}: {error}"));
@@ -306,7 +297,6 @@ fn grouped(groups: &[(&str, &[&str])]) -> Set {
         .collect()
 }
 
-/// The super class and interfaces a class file names.
 fn class_parents(class: &[u8]) -> Vec<String> {
     let u16_at = |at: usize| usize::from(u16::from_be_bytes([class[at], class[at + 1]]));
     let count = u16_at(8);
@@ -348,7 +338,6 @@ fn class_parents(class: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The warts of a plugin jar (Scala 2.13 addresses a nested wart as `Outer.Inner`, Scala 3 as `Outer$Inner`): every `warts/<Name>$.class` module that is a `WartTraverser`.
 fn wart_names(jar_env: &str) -> Set {
     let path = env_file(jar_env);
     let file = std::fs::File::open(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"));

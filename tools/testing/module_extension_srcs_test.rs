@@ -1,5 +1,3 @@
-//! Module extension srcs test.
-
 extern crate alloc;
 
 #[path = "module_srcs_closure.rs"]

@@ -1,5 +1,3 @@
-//! Tests the xcode operation.
-
 mod fake;
 
 use std::path::PathBuf;

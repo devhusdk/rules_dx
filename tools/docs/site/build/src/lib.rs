@@ -1,5 +1,3 @@
-//! Assembles one mdBook source tree and runs the pinned mdBook build.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -22,54 +20,29 @@ use std::process::{Command, ExitStatus};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 
-/// One source page of the book and the route it renders under.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
-    /// The path.
     pub path: String,
-    /// The route.
     pub route: String,
 }
 
-/// The inputs of one site build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The api summary.
     pub api_summary: String,
-    /// The api tree.
     pub api_tree: String,
-    /// The book.
     pub book: String,
-    /// The manifest.
     pub manifest: String,
-    /// The mdbook.
     pub mdbook: String,
-    /// The out.
     pub out: String,
-    /// The summary.
     pub summary: String,
 }
 
-/// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
-    /// The api pair case.
     ApiPair,
-    /// The missing value.
-    MissingValue {
-        /// The command-line flag.
-        flag: String,
-    },
-    /// The required.
-    Required {
-        /// The command-line flag.
-        flag: String,
-    },
-    /// The unknown.
-    Unknown {
-        /// The command-line flag.
-        flag: String,
-    },
+    MissingValue { flag: String },
+    Required { flag: String },
+    Unknown { flag: String },
 }
 
 impl fmt::Display for ArgsError {
@@ -86,108 +59,65 @@ impl fmt::Display for ArgsError {
 
 impl Error for ArgsError {}
 
-/// Why the book cannot be assembled or rendered.
 #[derive(Debug)]
 pub enum BuildError {
-    /// The alias case.
     Alias {
-        /// The target.
         target: PathBuf,
-        /// The source.
         source: io::Error,
     },
-    /// The bad segment case.
     BadSegment {
-        /// The route.
         route: String,
     },
-    /// The duplicate route case.
     DuplicateRoute {
-        /// The route.
         route: String,
     },
-    /// The empty api tree case.
     EmptyApiTree {
-        /// The tree.
         tree: PathBuf,
     },
-    /// The empty manifest case.
     EmptyManifest {
-        /// The path.
         path: String,
     },
-    /// The empty route case.
     EmptyRoute,
-    /// The io case.
     Io(PathIoError),
-    /// The manifest line case.
     ManifestLine {
-        /// The line.
         line: String,
     },
-    /// The manifest path case.
     ManifestPath {
-        /// The route.
         route: String,
     },
-    /// The mdbook exit case.
     MdbookExit {
-        /// The mdbook.
         mdbook: String,
-        /// The status.
         status: ExitStatus,
     },
-    /// The mdbook reported case.
     MdbookReported {
-        /// The line.
         line: String,
     },
-    /// The no rendered index case.
     NoRenderedIndex {
-        /// The index.
         index: PathBuf,
-        /// The route.
         route: String,
     },
-    /// The no source case.
     NoSource {
-        /// The route.
         route: String,
     },
-    /// The not clean case.
     NotClean {
-        /// The route.
         route: String,
     },
-    /// The not markdown case.
     NotMarkdown {
-        /// The route.
         route: String,
     },
-    /// The outside api tree case.
     OutsideApiTree {
-        /// The path.
         path: PathBuf,
-        /// The source.
         source: StripPrefixError,
     },
-    /// The run mdbook case.
     RunMdbook {
-        /// The mdbook.
         mdbook: String,
-        /// The source.
         source: io::Error,
     },
-    /// The stage case.
     Stage {
-        /// The from.
         from: PathBuf,
-        /// The to.
         to: PathBuf,
-        /// The source.
         source: io::Error,
     },
-    /// The staging case.
     Staging(io::Error),
 }
 
@@ -315,7 +245,6 @@ impl From<PathIoError> for BuildError {
     }
 }
 
-/// Runs `site_build` with the arguments after its name and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -339,7 +268,6 @@ pub fn run_process(args: &[String]) -> i32 {
     }
 }
 
-/// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
 pub fn usage() -> String {
@@ -348,12 +276,6 @@ pub fn usage() -> String {
     line
 }
 
-/// Parses argv into inputs.
-///
-/// # Errors
-///
-/// Returns an error for an unknown flag, a flag without a value, a missing
-/// required flag or an API tree without its summary.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut options = Options::default();
@@ -393,11 +315,6 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     Ok(options)
 }
 
-/// Validates one source route.
-///
-/// # Errors
-///
-/// Returns an error when mdBook cannot render the route.
 #[inline]
 pub fn check_route(route: &str) -> Result<(), BuildError> {
     if route.is_empty() {
@@ -426,11 +343,6 @@ pub fn check_route(route: &str) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Validates one page list.
-///
-/// # Errors
-///
-/// Returns an error unless mdBook can render every route once.
 #[inline]
 pub fn check_pages(pages: &[Page]) -> Result<(), BuildError> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -450,10 +362,6 @@ pub fn check_pages(pages: &[Page]) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Returns the alias mdBook's own link rewriting needs for one route.
-///
-/// mdBook renders `dir/README.md` as `dir/index.html` but rewrites a link to
-/// `dir/README.md` as `dir/README.html`, so the rendered index is copied.
 #[must_use]
 #[inline]
 pub fn alias_route(route: &str) -> Option<String> {
@@ -464,11 +372,6 @@ pub fn alias_route(route: &str) -> Option<String> {
     Some(format!("{name}.html"))
 }
 
-/// Validates the page lines of one manifest.
-///
-/// # Errors
-///
-/// Returns an error for a line without a route and a path.
 #[inline]
 pub fn check_manifest(text: &str) -> Result<(), BuildError> {
     for line in text.lines() {
@@ -489,7 +392,6 @@ pub fn check_manifest(text: &str) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Returns the pages one manifest text declares, in file order.
 #[must_use]
 #[inline]
 pub fn manifest_pages(text: &str) -> Vec<Page> {
@@ -504,14 +406,6 @@ pub fn manifest_pages(text: &str) -> Vec<Page> {
         .collect()
 }
 
-/// Checks an mdBook log for a warning or error line.
-///
-/// mdBook exits 0 after logging a warning, so its log decides whether the
-/// render is trustworthy.
-///
-/// # Errors
-///
-/// Returns the first warning or error line mdBook logged.
 #[inline]
 pub fn check_log(log: &str) -> Result<(), BuildError> {
     for line in log.lines() {
@@ -527,12 +421,6 @@ pub fn check_log(log: &str) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Assembles the book and runs mdBook.
-///
-/// # Errors
-///
-/// Returns an error when an input is unreadable or invalid, staging fails,
-/// mdBook fails or logs a warning, or a README alias cannot be written.
 #[inline]
 pub fn run(options: &Options) -> Result<(), BuildError> {
     let manifest = path_io::read_to_string(Path::new(&options.manifest))?;
@@ -607,11 +495,6 @@ fn stage(book: &Path, options: &Options, pages: &[Page]) -> Result<(), BuildErro
     Ok(())
 }
 
-/// Returns one page per Markdown file of an API tree, routed under `api/`.
-///
-/// # Errors
-///
-/// Returns an error when the tree cannot be listed or holds no page.
 #[inline]
 pub fn api_pages(tree: &Path) -> Result<Vec<Page>, BuildError> {
     let mut pages = Vec::new();

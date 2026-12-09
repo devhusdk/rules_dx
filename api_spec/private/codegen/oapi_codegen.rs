@@ -74,7 +74,6 @@ fn run(args: &[String]) -> Result<i32, String> {
     Ok(code)
 }
 
-/// The `run_process` function.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

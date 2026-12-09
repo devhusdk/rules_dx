@@ -1,5 +1,3 @@
-//! The adb subcommand.
-
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
@@ -8,30 +6,18 @@ use crate::util::{Outcome, apks_in, missing, usage};
 
 pub(crate) const PREFIX: &str = "dx-android-adb";
 
-/// Parsed adb flags.
 #[derive(Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Flags {
-    /// Activity to start.
     pub activity: String,
-    /// Path to adb.
     pub adb: String,
-    /// APK to install.
     pub apk: String,
-    /// Directory of split APKs.
     pub apks: String,
-    /// Application id.
     pub app: String,
-    /// Operation to run.
     pub op: String,
-    /// Device serial.
     pub serial: String,
 }
 
-/// Parses `--name=value` flags.
-///
-/// # Errors
-/// Returns an error when an argument is unknown.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Flags, String> {
     let mut flags = Flags::default();
@@ -54,10 +40,6 @@ pub fn parse(args: &[String]) -> Result<Flags, String> {
     Ok(flags)
 }
 
-/// Builds the adb argument list for the flags.
-///
-/// # Errors
-/// Returns an error when a flag is missing or the operation is unknown.
 #[inline]
 pub fn adb_args(flags: &Flags) -> Result<Vec<String>, String> {
     if flags.serial.is_empty() {

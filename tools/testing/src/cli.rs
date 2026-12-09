@@ -1,17 +1,14 @@
-/// Strings.
 #[inline]
 pub fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(ToString::to_string).collect()
 }
 
-/// Graph rule.
 #[must_use]
 #[inline]
 pub fn graph_rule(name: &str, inputs: &[&str], tags: &[&str]) -> String {
     render_graph_rule(name, None, inputs, tags)
 }
 
-/// Graph rule of kind.
 #[must_use]
 #[inline]
 pub fn graph_rule_of_kind(name: &str, kind: &str, inputs: &[&str], tags: &[&str]) -> String {
@@ -30,7 +27,6 @@ fn render_graph_rule(name: &str, kind: Option<&str>, inputs: &[&str], tags: &[&s
     serde_json::json!({"type": "RULE", "rule": rule}).to_string()
 }
 
-/// Graph stdout.
 #[must_use]
 #[inline]
 pub fn graph_stdout(lines: &[String]) -> String {
@@ -39,7 +35,6 @@ pub fn graph_stdout(lines: &[String]) -> String {
     out
 }
 
-/// Json events.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
@@ -50,7 +45,6 @@ pub fn json_events(out: &str) -> Vec<serde_json::Value> {
         .unwrap_or_else(|err| panic!("NDJSON: {err}"))
 }
 
-/// Event kinds.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -66,7 +60,6 @@ pub fn event_kinds(events: &[serde_json::Value]) -> Vec<&str> {
         .collect()
 }
 
-/// Event.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -78,7 +71,6 @@ pub fn event<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json:
         .unwrap_or_else(|| panic!("missing {kind} event"))
 }
 
-/// Events of kind.
 #[must_use]
 #[inline]
 pub fn events_of_kind<'a>(

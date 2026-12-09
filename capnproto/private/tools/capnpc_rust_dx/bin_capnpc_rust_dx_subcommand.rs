@@ -1,4 +1,3 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

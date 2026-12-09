@@ -1,5 +1,3 @@
-//! Crate root.
-
 #[cfg(test)]
 mod tests {
     use std::net::TcpListener;
@@ -48,7 +46,6 @@ mod tests {
         let mut module = String::from(
             "module(name = \"ci_remote_outage\")\n\nchain = use_repo_rule(\"//:chain.bzl\", \"chain\")\n",
         );
-        // Each repository reads the previous one, so the remote cache lookups run one after another.
         for index in 0..CHAIN {
             let previous = if index == 0 {
                 String::new()

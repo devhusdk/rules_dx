@@ -1,5 +1,3 @@
-//! Extract.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -23,40 +21,24 @@ const LANGUAGE: &str = "swift";
 
 type Place = (usize, usize);
 
-/// Swift extract error.
 #[derive(Debug)]
 pub enum SwiftExtractError {
-    /// Bad extension graph.
     BadExtensionGraph {
-        /// Module.
         module: String,
-        /// Other.
         other: String,
-        /// Source.
         source: serde_json::Error,
     },
-    /// Bad graph.
     BadGraph(serde_json::Error),
-    /// Empty path.
     EmptyPath,
-    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
-    /// Io.
     Io(PathIoError),
-    /// Source out of range.
     SourceOutOfRange {
-        /// Index.
         index: usize,
     },
-    /// Sources.
     Sources(SourcesError),
-    /// Write.
     Write(WriteShardError),
-    /// Wrong module.
     WrongModule {
-        /// Found.
         found: String,
-        /// Module.
         module: String,
     },
 }
@@ -84,20 +66,13 @@ struct Entry<'a> {
     precise: String,
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Config.
     pub config: String,
-    /// Graphs.
     pub graphs: String,
-    /// Module.
     pub module: String,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
-    /// Sources.
     pub sources: String,
 }
 
@@ -332,11 +307,6 @@ fn collect<'a>(root: &'a Value, other: Option<&str>, entries: &mut Vec<Entry<'a>
     }
 }
 
-/// Convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     graph: &str,
@@ -638,11 +608,6 @@ fn locate(
     order.iter().find_map(|file| search(*file, 1))
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
@@ -696,11 +661,6 @@ fn read_extension_graphs(
     Ok(found)
 }
 
-/// Run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), SwiftExtractError> {
     let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(SwiftExtractError::Io);
@@ -726,7 +686,6 @@ pub fn run(options: &Options) -> Result<(), SwiftExtractError> {
     tool::write_shard(&options.out, &shard).map_err(SwiftExtractError::Write)
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -858,7 +817,6 @@ fn split_doc(lines: &[String]) -> (String, Vec<(String, String)>, Option<String>
     (doc, params, returns)
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {

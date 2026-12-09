@@ -1,27 +1,17 @@
-//! Fills the pinned checksums of the release manifests.
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use std::path::Path;
 
-/// Main checksum manifest name.
 pub const MANIFEST: &str = "dx-sha256sums.txt";
-/// Gazelle checksum manifest name.
 pub const GAZELLE_MANIFEST: &str = "dx-gazelle-sha256sums.txt";
-/// Jar checksum manifest name.
 pub const JAR_MANIFEST: &str = "dx-jar-sha256sums.txt";
-/// Haskell checksum manifest name.
 pub const HASKELL_MANIFEST: &str = "dx-haskell-sha256sums.txt";
-/// Tool checksum manifest name.
 pub const TOOL_MANIFEST: &str = "dx-tool-sha256sums.txt";
-/// Runtimes checksum manifest name.
 pub const RUNTIMES_MANIFEST: &str = "dx-runtimes-sha256sums.txt";
-/// Sigstore bundle name for the main manifest.
 pub const BUNDLE: &str = "dx-sha256sums.txt.sigstore.json";
 
-/// All checksum manifest names.
 pub const MANIFESTS: [&str; 6] = [
     MANIFEST,
     GAZELLE_MANIFEST,
@@ -31,13 +21,10 @@ pub const MANIFESTS: [&str; 6] = [
     RUNTIMES_MANIFEST,
 ];
 
-/// Tool registry text.
 pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 
-/// Archive registry text.
 pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
 
-/// Command that regenerates the inputs file.
 pub const UPDATE_INPUTS: &str = "dx run //cli/prebuilt:update_inputs";
 
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
@@ -51,50 +38,34 @@ const LIBRARY_COMPANIONS: [&str; 4] = [
 
 const COMPANION_SUFFIXES: [&str; 3] = [".tar.gz", ".zip", "-pdb.zip"];
 
-/// One registry line: tool, platform key and asset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// Asset file name.
     pub asset: String,
-    /// Platform key.
     pub key: String,
-    /// Tool name.
     pub tool: String,
 }
 
-/// Filled pins file and runtimes index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pinned {
-    /// Filled pins file text.
     pub pins_bzl: String,
-    /// Runtimes index JSON.
     pub runtimes: String,
 }
 
-/// One prebuilt archive for a platform.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Archive {
-    /// Fingerprint of the build inputs.
     pub inputs: String,
-    /// SHA-256 of the archive.
     pub sha256: String,
-    /// Download URL.
     pub url: String,
 }
 
-/// Prebuilt archives keyed by platform.
 pub type Index = BTreeMap<String, Archive>;
 
-/// One input file of the fingerprint.
 #[derive(Debug)]
 pub struct Input {
-    /// Bytes of the file.
     pub bytes: Vec<u8>,
-    /// Path of the file.
     pub path: String,
 }
 
-/// Parses registry text into entries.
 pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
     text.lines()
         .filter(|line| !line.is_empty())
@@ -111,7 +82,6 @@ pub fn parse_registry(text: &str) -> Result<Vec<Entry>, String> {
         .collect()
 }
 
-/// Verifies the manifests and fills the pins from them.
 pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
     tag: &str,
     dir: &Path,
@@ -136,12 +106,10 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
     fill_from_manifests(tag, &texts, pins_bzl, inputs, repo)
 }
 
-/// Reads a file as text.
 pub fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|err| format!("read {}: {err}", path.display()))
 }
 
-/// Builds the pins and runtimes from the manifest texts.
 pub fn fill_from_manifests(
     tag: &str,
     manifests: &[(String, String)],
@@ -233,12 +201,10 @@ fn manifest_hashes<'a>(
     Ok(hashes)
 }
 
-/// Parses the inputs file into tool fingerprints.
 pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
     serde_json::from_str(text).map_err(|err| format!("cli/prebuilt/inputs.json: {err}"))
 }
 
-/// Fails when a tag was built from other inputs than the current ones.
 pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String> {
     let tagged_inputs = parse_inputs(tagged)?;
     let current_inputs = parse_inputs(current)?;
@@ -259,14 +225,12 @@ pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String>
     ))
 }
 
-/// Renders a value as pretty JSON with a trailing newline.
 pub fn render_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
     serde_json::to_string_pretty(value)
         .map(|text| format!("{text}\n"))
         .map_err(|err| err.to_string())
 }
 
-/// Keeps the prebuilt runtimes that match the fingerprint.
 pub fn fresh_index(
     text: &str,
     fingerprint: &str,
@@ -398,7 +362,6 @@ fn rewrite_repo(pins_bzl: &str, repo: &str) -> Result<String, String> {
     Ok(out)
 }
 
-/// Checks the current pins against the attested manifests of the tag.
 pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<(), String>>(
     tag: &str,
     dir: &Path,
@@ -440,7 +403,6 @@ fn declared_version(pins_bzl: &str) -> Result<String, String> {
         .ok_or_else(|| "pins.bzl has no DX_VERSION".to_owned())
 }
 
-/// Hashes the module file, its override and the input files.
 pub fn fingerprint(
     module_bazel: &str,
     module: &str,

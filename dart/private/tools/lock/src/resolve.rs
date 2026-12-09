@@ -1,5 +1,3 @@
-//! Resolves the pub packages of a Dart lock.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::io::{self, Write as _};
@@ -9,53 +7,34 @@ use dx_lock::{RESOLVER_TIMEOUT, Scratch};
 use std::env;
 use std::fs;
 
-/// MARKER.
 pub const MARKER: &str = "# dx inputs sha256: ";
 
-/// UPGRADE ALL.
 pub const UPGRADE_ALL: &str = "--upgrade-all";
 
-/// Request.
 pub struct Request {
-    /// Check.
     pub check: bool,
-    /// Dir.
     pub dir: PathBuf,
-    /// Lock.
     pub lock: String,
-    /// Manifest.
     pub manifest: String,
-    /// Path.
     pub path: Option<PathBuf>,
-    /// Upgrade.
     pub upgrade: Option<Vec<String>>,
 }
 
-/// Outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Fresh.
     Fresh,
-    /// Stale.
     Stale,
-    /// Written.
     Written,
 }
 
-/// Parsed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Parsed {
-    /// Args.
     pub args: dx_lock::Args,
-    /// Chmod.
     pub chmod: PathBuf,
-    /// Dart.
     pub dart: PathBuf,
-    /// Upgrade.
     pub upgrade: Option<Vec<String>>,
 }
 
-/// Pub args.
 #[must_use]
 #[inline]
 pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
@@ -97,9 +76,6 @@ fn with_marker(lock: &str, digest: &str) -> String {
     out
 }
 
-/// # Errors
-/// Fails when the manifest cannot be read, `pub` fails, the request both checks and upgrades, or
-/// the lock cannot be written.
 #[inline]
 pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
@@ -146,8 +122,6 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     Ok(Outcome::Written)
 }
 
-/// # Errors
-/// Fails on a missing tool path, a bad shared flag, or `--upgrade-all` beside `--upgrade`.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     let (paths, rest) = dx_lock::tool_paths(args, &["--dart", "--chmod"])?;
@@ -175,7 +149,6 @@ pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     })
 }
 
-/// Run process.
 #[inline]
 pub fn run_process(argv: &[String]) -> i32 {
     let Parsed {

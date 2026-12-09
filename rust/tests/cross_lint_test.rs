@@ -1,4 +1,3 @@
-//! The cross lint test crate.
 #[cfg(test)]
 mod tests {
     use std::env;

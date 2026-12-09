@@ -1,4 +1,3 @@
-//! Resolves fpm git dependencies into a lock.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -20,7 +19,6 @@ struct Dependency {
     url: String,
 }
 
-/// Resolver for fpm manifests with git dependencies.
 pub struct Fpm<'download> {
     download: &'download dyn Download,
     manifest: String,
@@ -51,7 +49,6 @@ impl<'download> Fpm<'download> {
         Ok((package, deps))
     }
 
-    /// Builds a resolver from the spec's manifest name and an archive downloader.
     #[inline]
     #[must_use]
     pub fn new(spec: &Spec, download: &'download dyn Download) -> Self {
@@ -61,7 +58,6 @@ impl<'download> Fpm<'download> {
         }
     }
 
-    /// Builds the lock spec from the fpm hub entry.
     #[inline]
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -137,8 +133,6 @@ impl Resolver for Fpm<'_> {
     }
 }
 
-/// # Errors
-/// Fails when `git` is not an `https://github.com/<owner>/<repo>` URL.
 fn archive_url(git: &str, reference: &str) -> Result<String, Error> {
     let repo = git
         .strip_prefix("https://github.com/")
@@ -157,8 +151,6 @@ fn archive_url(git: &str, reference: &str) -> Result<String, Error> {
     ))
 }
 
-/// # Errors
-/// Fails when the text is not TOML or a dependency is not a GitHub git URL pinned to a tag or rev.
 fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Error> {
     let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
     let tables: &[&str] = if with_dev {
@@ -200,8 +192,6 @@ fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Err
     Ok(out)
 }
 
-/// # Errors
-/// Fails when the archive is unreadable, has no single top directory, or has no `manifest`.
 #[inline]
 pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String), Error> {
     let limits = dx_archive::Limits {
@@ -260,7 +250,6 @@ fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
     })
 }
 
-/// Runs the fortran lock for a command line and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

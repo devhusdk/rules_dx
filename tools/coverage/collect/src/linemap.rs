@@ -1,5 +1,3 @@
-//! Maps coverage of generated `nvcc` sources back to the files they were generated from.
-
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use std::fs;

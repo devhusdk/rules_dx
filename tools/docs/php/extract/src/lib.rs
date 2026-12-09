@@ -1,4 +1,3 @@
-//! Crate root.
 #[cfg(test)]
 mod lib_tests;
 
@@ -22,33 +21,20 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "php.config";
 const KEY_INCOMPLETE: &str = "php.incomplete";
 
-/// Php extract error.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum PhpExtractError {
-    /// Empty fqsen or name.
     EmptyFqsenOrName(String),
-    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
-    /// Invalid package.
     InvalidPackage(String),
-    /// Json.
     Json(JsonError),
-    /// Malformed.
     Malformed(serde_json::Error),
-    /// No public api.
     NoPublicApi(String),
-    /// Str.
     NotList(String, &'static str),
-    /// Not object.
     NotObject(String),
-    /// Read.
     Read(PathIoError),
-    /// Unknown type.
     UnknownType(String, String),
-    /// Unsupported format.
     UnsupportedFormat(u64),
-    /// Write.
     Write(WriteShardError),
 }
 
@@ -115,15 +101,11 @@ impl From<JsonError> for PhpExtractError {
     }
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Json.
     pub json: String,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
 }
 
@@ -174,26 +156,19 @@ fn not_object(at: &str) -> PhpExtractError {
     PhpExtractError::NotObject(at.to_owned())
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("php_extract", usage(), parse, run, args)
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: php_extract --json FILE --package NAME --out FILE"
 }
 
-/// Parse.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
     let json = flags.one("--json")?;
@@ -202,12 +177,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), PhpExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(PhpExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
@@ -617,12 +587,7 @@ fn symbol(
     }
 }
 
-/// Convert.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(PhpExtractError::InvalidPackage(package.to_owned()));

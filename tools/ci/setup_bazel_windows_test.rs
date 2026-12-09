@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Checks setup bazel windows.
 
 #[cfg(test)]
 mod tests {

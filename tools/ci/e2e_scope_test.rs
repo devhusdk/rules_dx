@@ -1,5 +1,3 @@
-//! Checks e2e scope.
-
 #[cfg(test)]
 mod tests {
     use e2e_scope::expect::{Expectation, judge};

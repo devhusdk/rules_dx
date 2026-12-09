@@ -1,5 +1,3 @@
-//! Tests the Windows `AppContainer` isolation.
-
 #![cfg(windows)]
 #![expect(
     clippy::disallowed_methods,
@@ -16,9 +14,7 @@ const OUTSIDE: &str = "1.1.1.1:443";
 static HOST_ACLS: RwLock<()> = RwLock::new(());
 
 fn shared() -> RwLockReadGuard<'static, ()> {
-    HOST_ACLS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
+    HOST_ACLS.read().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Scene {
@@ -206,9 +202,7 @@ fn remove_host_denies(isolation: &Isolation) -> Result<(), String> {
 
 #[test]
 fn stale_groups_are_removed_when_a_new_group_is_set_up() {
-    let _alone = HOST_ACLS
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _alone = HOST_ACLS.write().unwrap_or_else(PoisonError::into_inner);
     let mut scene = scene("stale group").expect("scene");
     let mut trail = Trail::new(&scene).expect("trail");
     let mut child = std::process::Command::new(std::env::current_exe().expect("exe"))
@@ -227,9 +221,7 @@ fn stale_groups_are_removed_when_a_new_group_is_set_up() {
     assert!(icacls(&scene.granted).expect("icacls").contains(&stale));
     let fresh = format!("dxh-{}-sweep", std::process::id());
     drop(AclGroup::setup(&mut scene.isolation, &fresh, &out).expect("fresh group setup"));
-    let _unused3 = trail
-        .mark("fresh group set up and dropped")
-        .expect("mark");
+    let _unused3 = trail.mark("fresh group set up and dropped").expect("mark");
     remove_host_denies(&scene.isolation).expect("remove host denies");
     let _unused4 = trail.mark("host denies removed").expect("mark");
     trail.assert_restored().expect("ACL trail restored");
@@ -349,9 +341,7 @@ fn network_allowed_reaches_the_outside() {
 
 #[test]
 fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
-    let _alone = HOST_ACLS
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _alone = HOST_ACLS.write().unwrap_or_else(PoisonError::into_inner);
     let scene = scene("msvc").expect("scene");
     let program_files = std::env::var_os("ProgramFiles").map(PathBuf::from);
     let program_files_x86 = std::env::var_os("ProgramFiles(x86)").map(PathBuf::from);
@@ -411,9 +401,7 @@ fn the_msvc_denies_hide_visual_studio_and_restore_its_acls() {
 
 #[test]
 fn a_granted_path_listed_as_a_deny_is_reported_readable() {
-    let _alone = HOST_ACLS
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _alone = HOST_ACLS.write().unwrap_or_else(PoisonError::into_inner);
     let mut scene = scene("readable").expect("scene");
     let name = format!("dxh-{}-readable", std::process::id());
     let out = scene.root.join("out");

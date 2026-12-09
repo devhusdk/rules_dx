@@ -1,19 +1,11 @@
-//! The clippy debt table and the counts it allows.
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
 
-/// Lint name to finding count.
 pub type Counts = BTreeMap<String, u64>;
 
-/// Host to target name to counts.
 pub type Table = BTreeMap<String, BTreeMap<String, Counts>>;
 
-/// Renders the table as the pretty JSON the ledger file holds.
-///
-/// # Errors
-///
-/// Returns the serializer error text.
 #[inline]
 pub fn render(table: &Table) -> Result<String, String> {
     serde_json::to_string_pretty(table)
@@ -24,11 +16,6 @@ pub fn render(table: &Table) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Parses the ledger file text; empty text is an empty table.
-///
-/// # Errors
-///
-/// Returns the parser error text.
 #[inline]
 pub fn parse(text: &str) -> Result<Table, String> {
     if text.trim().is_empty() {
@@ -37,7 +24,6 @@ pub fn parse(text: &str) -> Result<Table, String> {
     serde_json::from_str(text).map_err(|error| error.to_string())
 }
 
-/// Records the counts of a target on a host, dropping the entry when the counts are empty.
 #[inline]
 pub fn set(table: &mut Table, host: &str, target: &str, counts: Counts) {
     let targets = table.entry(host.to_owned()).or_default();
@@ -51,7 +37,6 @@ pub fn set(table: &mut Table, host: &str, target: &str, counts: Counts) {
     }
 }
 
-/// The count the ledger allows a target for a lint: the canonical host's entry plus, off the canonical host, the entry of each other host listed.
 #[must_use]
 #[inline]
 pub fn allowed(

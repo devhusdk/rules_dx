@@ -1,5 +1,3 @@
-//! Checks gcc x86_64 artifacts carry the pinned compiler and glibc floor.
-
 #[cfg(test)]
 mod tests {
 

@@ -1,5 +1,3 @@
-//! Converts Elixir and Erlang driver JSON into a documentation IR shard.
-
 extern crate alloc;
 
 use alloc::fmt;
@@ -17,70 +15,28 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "beam.config";
 const KEY_INCOMPLETE: &str = "beam.incomplete";
 
-/// Why a BEAM extraction failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BeamExtractError {
-    /// The symbol has an empty module or name.
-    EmptyName {
-        /// Location of the symbol.
-        at: String,
-    },
-    /// The IR validator rejected the shard.
+    EmptyName { at: String },
     InvalidIr(documentation_ir::Error),
-    /// The package name is empty or contains `:` or whitespace.
-    InvalidPackage {
-        /// The rejected package name.
-        package: String,
-    },
-    /// A JSON accessor failed.
+    InvalidPackage { package: String },
     Json(JsonError),
-    /// The driver JSON does not parse.
     Malformed(serde_json::Error),
-    /// The package lists no public API.
-    NoPublicApi {
-        /// The language of the driver JSON.
-        language: String,
-        /// The requested package.
-        package: String,
-    },
-    /// A JSON value that must be an object is not.
-    NotObject {
-        /// Location of the value.
-        at: String,
-    },
-    /// The input file could not be read.
+    NoPublicApi { language: String, package: String },
+    NotObject { at: String },
     Read(PathIoError),
-    /// The symbol has an unknown `kind`.
-    UnknownKind {
-        /// Location of the symbol.
-        at: String,
-        /// The unknown kind.
-        kind: String,
-    },
-    /// The driver language is neither Elixir nor Erlang.
-    UnknownLanguage {
-        /// The unknown language.
-        language: String,
-    },
-    /// The driver JSON format version is not supported.
-    UnsupportedFormat {
-        /// The format version found.
-        found: u64,
-    },
-    /// The shard could not be written.
+    UnknownKind { at: String, kind: String },
+    UnknownLanguage { language: String },
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
-/// Parsed command-line flags.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Path of the driver JSON input.
     pub json: String,
-    /// Path of the shard output.
     pub out: String,
-    /// Package the symbols belong to.
     pub package: String,
 }
 
@@ -152,11 +108,6 @@ impl From<JsonError> for BeamExtractError {
     }
 }
 
-/// Parses the command-line flags.
-///
-/// # Errors
-///
-/// Returns a [`FlagError`] when a flag is missing or unknown.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
@@ -166,11 +117,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Reads the driver JSON, converts it and writes the shard.
-///
-/// # Errors
-///
-/// Returns a [`BeamExtractError`] when reading, converting or writing fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), BeamExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(BeamExtractError::Read)?;
@@ -178,14 +124,12 @@ pub fn run(options: &Options) -> Result<(), BeamExtractError> {
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(BeamExtractError::Write)
 }
 
-/// Runs the extractor and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("beam_extract", usage(), parse, run, args)
 }
 
-/// The usage line.
 #[inline]
 #[must_use]
 pub const fn usage() -> &'static str {
@@ -304,12 +248,6 @@ fn symbol(
     })
 }
 
-/// Converts driver JSON text into a validated shard for `package`.
-///
-/// # Errors
-///
-/// Returns a [`BeamExtractError`] when the JSON is malformed, a symbol is
-/// invalid, or the package lists no public API.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, BeamExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {

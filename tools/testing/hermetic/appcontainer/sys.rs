@@ -1,7 +1,7 @@
-use dx_os_sys::job_object::{JobObject, Limit};
-use dx_os_sys::win32;
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
+use dx_os_sys::job_object::{JobObject, Limit};
+use dx_os_sys::win32;
 use std::os::windows::ffi::OsStrExt as _;
 use std::os::windows::io::{
     AsHandle as _, AsRawHandle as _, BorrowedHandle, FromRawHandle as _, HandleOrNull, OwnedHandle,
@@ -122,8 +122,6 @@ impl Drop for EnvironmentBlock {
     }
 }
 
-/// # Safety
-/// `text` must point to a NUL-terminated UTF-16 string.
 pub(crate) unsafe fn wide_len(text: *const u16) -> usize {
     let mut len = 0;
     loop {
@@ -137,8 +135,6 @@ pub(crate) unsafe fn wide_len(text: *const u16) -> usize {
     }
 }
 
-/// # Safety
-/// `text` must point to a NUL-terminated UTF-16 string.
 pub(crate) unsafe fn wide_text(text: *const u16) -> String {
     // SAFETY: the caller guarantees text is NUL-terminated.
     let len = unsafe { wide_len(text) };
@@ -184,8 +180,8 @@ pub(crate) fn start_in_job(
 }
 
 pub(crate) fn wait_exit(process: BorrowedHandle<'_>) -> Result<i32, String> {
-    let _unused = win32::wait(process, None)
-        .map_err(|err| format!("cannot wait for the command: {err}"))?;
+    let _unused =
+        win32::wait(process, None).map_err(|err| format!("cannot wait for the command: {err}"))?;
     let code = win32::exit_code(process)
         .map_err(|err| format!("cannot read the command's exit code: {err}"))?;
     Ok(i32::from_ne_bytes(code.to_ne_bytes()))
@@ -402,9 +398,7 @@ fn dacl_control(path: &str, descriptor: *mut c_void) -> Result<u16, String> {
     let mut control = 0u16;
     let mut revision = 0u32;
     // SAFETY: descriptor is a valid security descriptor and both out-pointers are valid.
-    if unsafe {
-        GetSecurityDescriptorControl(descriptor, &raw mut control, &raw mut revision)
-    } == 0
+    if unsafe { GetSecurityDescriptorControl(descriptor, &raw mut control, &raw mut revision) } == 0
     {
         return Err(format!(
             "reading the ACL control of {path}: {}",

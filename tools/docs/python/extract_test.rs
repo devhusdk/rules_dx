@@ -1,5 +1,3 @@
-//! Checks the python documentation extractor against its fixture.
-
 #[cfg(test)]
 mod tests {
     use documentation_ir::validate_shard;

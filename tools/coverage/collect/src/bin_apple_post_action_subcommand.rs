@@ -1,5 +1,3 @@
-//! The `apple_post_action` subcommand entry point.
-
 use collect_native::apple_post;
 use std::env;
 use std::io::{self, Write as _};

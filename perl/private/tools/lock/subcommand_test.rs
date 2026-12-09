@@ -1,4 +1,3 @@
-//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the lock launcher under test, which exits on its own"

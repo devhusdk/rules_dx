@@ -1,4 +1,3 @@
-//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +10,6 @@ use dx_lock::{
 };
 use dx_semver::Version;
 
-/// The host.
 pub const HOST: &str = "registry.terraform.io";
 
 const PLATFORMS: [(&str, &str, &str); 6] = [
@@ -25,19 +23,14 @@ const PLATFORMS: [(&str, &str, &str); 6] = [
 
 type Candidate = (Version, String, Vec<(String, String)>);
 
-/// The registry.
 pub trait Registry {
-    /// # Errors
-    /// Fails when the download does.
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-/// The site.
 pub struct Site(HttpFetch);
 
 impl Site {
     #[must_use]
-    /// Implements new.
     #[inline]
     pub fn new() -> Self {
         Self(HttpFetch::new())
@@ -68,15 +61,11 @@ enum Token {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-/// The requirement.
 pub struct Requirement {
-    /// The constraint.
     pub constraint: String,
-    /// The source.
     pub source: String,
 }
 
-/// The terraform.
 pub struct Terraform<'a> {
     registry: &'a dyn Registry,
     state: String,
@@ -89,7 +78,6 @@ impl<'a> Terraform<'a> {
     }
 
     #[must_use]
-    /// Implements new.
     #[inline]
     pub fn new(registry: &'a dyn Registry, hub: &dx_families::Hub) -> Self {
         Self {
@@ -136,7 +124,6 @@ impl<'a> Terraform<'a> {
     }
 
     #[must_use]
-    /// Implements spec.
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
@@ -342,8 +329,6 @@ fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
     }
 }
 
-/// # Errors
-/// Fails on a provider source that is not on the public registry.
 #[inline]
 pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
     let tokens = tokens(&uncommented(text));
@@ -434,8 +419,6 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
     Ok(out)
 }
 
-/// # Errors
-/// Fails on a clause the resolver does not read.
 #[inline]
 pub fn satisfies(version: &str, constraint: &str) -> Result<bool, Error> {
     let Ok(have) = Version::parse(version) else {
@@ -516,7 +499,6 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
 }
 
 #[must_use]
-/// Implements state.
 #[inline]
 pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<String>>) -> String {
     let mut out =
@@ -579,7 +561,6 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
     found
 }
 
-/// Implements run process.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

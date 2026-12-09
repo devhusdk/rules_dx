@@ -1,34 +1,3 @@
-//! A consumer whose root module pins every registry tool for the host compiles no `rules_dx` tool.
-//!
-//! The test writes a stub file per registry tool of the host, adds one `dx_prebuilt.asset`
-//! (or `dx_gazelle.asset`) per tool to a consumer of the `<lang>/tests/consumer` fixtures of the
-//! languages the `var` environment variable names (the first at the root, each later one under `<lang>/`),
-//! and runs `bazel cquery 'deps(...)'` over the fixtures, the `@rules_dx` targets dx commands run
-//! and the hub target of every pinned tool.
-//! A tool of `DX_PREBUILT_TARGET_TOOLS` runs on the target platform, so it gets one tag per
-//! registry key instead, and the test writes the `dx_target_guard` package: its `targets` depend
-//! on the hub target of each such tool through a split transition over
-//! `@rules_dx//tools/platforms:<key>` for each registry key of the tool. A target tool that does
-//! not select the download of each of its keys fails the test.
-//! A jar tool gets `os = "any"` and `cpu = "any"`, and its hub target is a root only when a
-//! language is a JVM language. cquery follows exec and target configurations alike. Any compiled binary that a
-//! `rules_dx` repository declares fails the test unless `prebuilt_guard_allowlist.txt` names it;
-//! the `java_binary` the `dx_prebuilt` hub wraps around a downloaded jar compiles nothing, and
-//! so does a `rules_dx` `java_binary` when neither it nor a `rules_dx` JVM rule under it has `srcs`.
-//! A rustfmt toolchain from a `rules_rust++rust+rustfmt_*` repository fails the test: `rules_dx`
-//! registers its pinned rustfmt ahead of `rules_rust`'s own.
-//!
-//! `cquery --aspects` and `aquery --aspects` leave out the tool targets of command-line aspects,
-//! while cquery follows aspects a rule attribute carries. So the test also writes the
-//! `dx_prebuilt_guard` package: its `check` and `docs` targets depend on every non-manual rule
-//! of the consumer through a `deps` attribute that carries the aspects `dx check` and `dx docs`
-//! pick for the consumer's files.
-//!
-//! The stub of a Python tool is a `tar.gz` with its `bin/` launcher, so the hub's
-//! `python_tool_<name>` target analyzes the pinned archive path.
-//!
-//! cquery only analyzes, so the stubs never run; their sha256 is all the hubs check.
-
 #![expect(
     clippy::indexing_slicing,
     clippy::panic,
@@ -50,19 +19,15 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Registry tools served by `dx_gazelle` instead of `dx_prebuilt`.
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
-/// The consumer languages whose fixture roots the jar tools.
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
-/// The names the hub serves for one registry tool, one per line.
 struct HubNames {
     dx: String,
     go: String,
 }
 
-/// The `asset` tag of one stub, on the hub that serves `tool`.
 fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String {
     let hub = hub(tool);
     format!(
@@ -70,7 +35,6 @@ fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String
     )
 }
 
-/// Compiles no rules dx tool.
 #[inline]
 pub fn compiles_no_rules_dx_tool(var: &str) {
     let names_text = dx_testing::env_text(var);
@@ -171,7 +135,6 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     );
 }
 
-/// Runs `bazel cquery` over `query` in the consumer of `case`, printing results as `output`.
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
     case.bazel(&[
         "cquery",
@@ -185,7 +148,6 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
     ])
 }
 
-/// A consumer of the fixtures of `langs` that reads `rules_dx` from the runfiles, and that runfiles root.
 fn guard_consumer(langs: &[&str], extra: &str) -> (Case, PathBuf) {
     let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
     let name = format!("{}_prebuilt_guard", langs[0]);
@@ -194,8 +156,6 @@ fn guard_consumer(langs: &[&str], extra: &str) -> (Case, PathBuf) {
     (case, rules)
 }
 
-/// Roots the hub targets of the host tools and of each target tool released for `key`, and
-/// returns the target roots of every target tool.
 fn guard_roots(
     tools: &BTreeMap<String, String>,
     targeted: &BTreeMap<String, Vec<String>>,
@@ -224,7 +184,6 @@ fn guard_roots(
     target_roots
 }
 
-/// Writes the `dx_prebuilt_guard` and `dx_target_guard` packages into the consumer of `case`.
 fn write_guard_packages(
     case: &Case,
     check: &[&str],
@@ -249,7 +208,6 @@ fn write_guard_packages(
     );
 }
 
-/// Requires the guard targets and every command label in the `cquery` output `stdout`.
 fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
     for label in [
         "@@//dx_prebuilt_guard:check",
@@ -268,7 +226,6 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
     }
 }
 
-/// The problems with the docs of the consumer's `lang` reaching the foreign docs `fragments`.
 fn foreign_docs_problems(
     case: &Case,
     lang: &str,
@@ -287,7 +244,6 @@ fn foreign_docs_problems(
         .collect()
 }
 
-/// The host as a registry platform key such as `linux_x86_64`.
 fn host() -> Result<String, String> {
     let os = match OS {
         os @ ("linux" | "macos" | "windows") => os,
@@ -301,7 +257,6 @@ fn host() -> Result<String, String> {
     Ok(format!("{os}_{cpu}"))
 }
 
-/// The registry tools released for `key`, plus every tool released as a jar for any platform.
 fn host_tools(registry: &str, key: &str) -> BTreeMap<String, String> {
     registry
         .lines()
@@ -313,7 +268,6 @@ fn host_tools(registry: &str, key: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The extension that serves `tool`.
 fn hub(tool: &str) -> &'static str {
     if GAZELLE_TOOLS.contains(&tool) {
         "dx_gazelle"
@@ -322,10 +276,6 @@ fn hub(tool: &str) -> &'static str {
     }
 }
 
-/// The hub targets of `tool`, by canonical name so the consumer needs no
-/// `use_repo`. The `dx` registry tool is also served as `dx:<name>` per name in `names.dx`. The `go`
-/// registry tool is the dx-go multicall, served as one hub target per name in `names.go`;
-/// a Python tool in `bundle` is served as `python_tool_<name>`.
 fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<String> {
     if let Some(python) = bundle.iter().find(|python| python.name == tool) {
         return vec![python.hub_target()];
@@ -349,7 +299,6 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
     }
 }
 
-/// The `rules_dx` inputs the repositories of `case` recorded that `rules` holds only as placeholders.
 fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
     let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
     let placeholder = dx_testing::rlocation(key.trim())
@@ -385,7 +334,6 @@ fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.
 fn rooted(platform: &str, langs: &[&str]) -> bool {
     platform != "any" || langs.iter().any(|lang| JVM_LANGS.contains(lang))
 }
@@ -444,7 +392,6 @@ fn stub_pins(
     tags
 }
 
-/// The registry keys of each tool in `names`.
 fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
     let wanted: Vec<&str> = names.split_whitespace().collect();
     let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();

@@ -1,5 +1,3 @@
-//! Check tools.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};

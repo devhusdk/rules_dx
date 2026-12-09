@@ -1,4 +1,3 @@
-//! Bench json check.
 use serde::Deserialize;
 use std::env;
 use std::fs;

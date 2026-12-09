@@ -1,5 +1,3 @@
-//! Checks cargo deny.
-
 extern crate alloc;
 
 #[cfg(test)]

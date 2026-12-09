@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Runs the component extractors against hostile fixtures.
 
 #[cfg(test)]
 mod tests {

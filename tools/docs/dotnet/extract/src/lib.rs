@@ -1,5 +1,3 @@
-//! API JSON to documentation IR shard converter for C# and F#.
-
 extern crate alloc;
 
 mod convert;
@@ -168,7 +166,6 @@ struct Options {
     srcs_file: String,
 }
 
-/// Run the `dotnet_extract` tool with command line arguments and return its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

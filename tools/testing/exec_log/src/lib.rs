@@ -1,5 +1,3 @@
-//! Exec log.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -13,7 +11,6 @@ const INPUT_LINES: usize = 20;
 
 const ORIGIN_LINES: usize = 5;
 
-/// Log.
 pub type Log = BTreeMap<String, String>;
 
 #[derive(Debug)]
@@ -54,7 +51,6 @@ enum Why {
     SameInputs,
 }
 
-/// Exec log.
 #[derive(Debug, Default)]
 pub struct ExecLog {
     nodes: BTreeMap<u64, Node>,
@@ -65,29 +61,19 @@ struct Fields<'a> {
     bytes: &'a [u8],
 }
 
-/// Spawn.
 #[derive(Debug, Default)]
 pub struct Spawn {
-    /// Args.
     args: Vec<String>,
-    /// Cache hit.
     cache_hit: bool,
-    /// Digest.
     digest: String,
-    /// Env.
     env: BTreeMap<String, String>,
     input_set: u64,
-    /// Label.
     label: String,
-    /// Mnemonic.
     mnemonic: String,
     outputs: Vec<u64>,
-    /// Remote cacheable.
     remote_cacheable: bool,
-    /// Runner.
     runner: String,
     tool_set: u64,
-    /// Total millis.
     total_millis: u64,
 }
 
@@ -186,11 +172,6 @@ impl<'a> Fields<'a> {
 }
 
 impl ExecLog {
-    /// Inputs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn inputs(&self, spawn: &Spawn) -> Result<BTreeMap<String, String>, String> {
         let mut found = BTreeMap::new();
@@ -226,7 +207,6 @@ impl ExecLog {
         Ok(found)
     }
 
-    /// Key.
     #[must_use]
     #[inline]
     pub fn key(&self, spawn: &Spawn) -> String {
@@ -239,11 +219,6 @@ impl ExecLog {
         format!("{} {} {path}", spawn.label, spawn.mnemonic)
     }
 
-    /// Outputs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn outputs(&self, spawn: &Spawn) -> Result<Vec<(String, String)>, String> {
         spawn
@@ -259,11 +234,6 @@ impl ExecLog {
             .collect()
     }
 
-    /// Parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let mut decoder = StreamingDecoder::new(bytes).map_err(|err| err.to_string())?;
@@ -301,7 +271,6 @@ impl ExecLog {
         Ok(log)
     }
 
-    /// Producers.
     #[must_use]
     #[inline]
     pub fn producers(&self) -> BTreeMap<String, usize> {
@@ -438,11 +407,6 @@ fn child_path(dir: &str, child: &str) -> String {
     }
 }
 
-/// Diff.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>, String> {
     let mut tracer = Tracer::new(first, second);
@@ -597,7 +561,6 @@ fn pair(bytes: &[u8]) -> Result<(String, String), String> {
     Ok((name, value))
 }
 
-/// Problems.
 #[must_use]
 #[inline]
 pub fn problems(first: &Log, second: &Log) -> Vec<String> {
@@ -625,11 +588,6 @@ fn ran_here(spawn: &Spawn) -> bool {
     !spawn.cache_hit && spawn.runner != "remote"
 }
 
-/// Read.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read(bytes: &[u8]) -> Result<Log, String> {
     let parsed = ExecLog::parse(bytes)?;

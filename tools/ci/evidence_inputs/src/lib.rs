@@ -1,18 +1,13 @@
-//! Validates the inputs of the evidence workflow.
-
 use serde_json::{Value, json};
 
 const TASKS: [&str; 4] = ["test", "build", "coverage", "build_scripts"];
 
 const DISPLAYS: [&str; 4] = ["xcb", "wayland", "xcb,wayland", "wayland,xcb"];
 
-/// Accepted workflow inputs.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Validated {
-    /// Step outputs as name and value pairs.
     pub outputs: Vec<(String, String)>,
-    /// One-line summary of the accepted inputs.
     pub summary: String,
 }
 
@@ -111,10 +106,6 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
     Ok(platforms)
 }
 
-/// Checks the workflow inputs read through `get`.
-///
-/// # Errors
-/// Returns the first input that is missing or malformed.
 #[inline]
 pub fn validate<F>(get: F) -> Result<Validated, String>
 where

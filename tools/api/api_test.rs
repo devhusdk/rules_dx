@@ -1,5 +1,3 @@
-//! Checks the committed API snapshot against the code.
-
 mod forwards;
 mod snapshot;
 

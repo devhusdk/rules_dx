@@ -1,5 +1,3 @@
-//! `cc_windows` records no facts, so a host that never evaluates it locks the same as one that does.
-
 #[cfg(test)]
 mod tests {
 

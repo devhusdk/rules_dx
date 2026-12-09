@@ -1,5 +1,3 @@
-//! The aarch64 builtins archive keeps one `lse_<pat>_<size>_<model>.o` per atomic helper.
-
 #[cfg(test)]
 mod tests {
 

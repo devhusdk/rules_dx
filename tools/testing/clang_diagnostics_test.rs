@@ -1,4 +1,3 @@
-//! Clang diagnostics test.
 use dx_testing::{env_file as file, env_text as text};
 
 fn compile(source: &str) -> dx_testing::Run {

@@ -1,5 +1,3 @@
-//! The sign-apk and sign-aab subcommands.
-
 use std::env::{self, consts::EXE_SUFFIX};
 use std::fs;
 use std::io::{self, Write as _};
@@ -27,7 +25,6 @@ fn var(name: &str) -> String {
     env::var(name).unwrap_or_default()
 }
 
-/// Returns the last `--name=value` value for a flag.
 #[inline]
 #[must_use]
 pub fn flag(args: &[String], flag: &str) -> String {
@@ -119,10 +116,6 @@ fn publish(from: &Path, to: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Tells whether the schemes ask for a v4 signature.
-///
-/// # Errors
-/// Returns an error when v4 is chosen without v2 or v3.
 #[inline]
 pub fn wants_v4(schemes: &[&str]) -> Result<bool, &'static str> {
     if !schemes.contains(&"v4") {
@@ -134,7 +127,6 @@ pub fn wants_v4(schemes: &[&str]) -> Result<bool, &'static str> {
     Err("scheme v4 needs v2 or v3")
 }
 
-/// Builds the apksigner scheme flags.
 #[inline]
 #[must_use]
 pub fn scheme_flags(schemes: &[&str]) -> Vec<String> {
@@ -268,7 +260,6 @@ pub(crate) fn run_apk(args: &[String]) -> Outcome {
     Ok(0)
 }
 
-/// Picks the jarsigner algorithm from a keytool listing.
 #[inline]
 #[must_use]
 pub fn signature_algorithm(listing: &str) -> Option<&'static str> {
@@ -284,7 +275,6 @@ pub fn signature_algorithm(listing: &str) -> Option<&'static str> {
     None
 }
 
-/// Returns the failure text for a jarsigner verify run, if it failed.
 #[inline]
 #[must_use]
 pub fn verify_error(ran: &Captured) -> Option<&'static str> {

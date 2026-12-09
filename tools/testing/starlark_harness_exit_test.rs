@@ -1,4 +1,3 @@
-//! Starlark harness exit test.
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::Path;
@@ -15,7 +14,6 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
-/// A fork during the copy inherits the write fd and exec of `exe` fails with ETXTBSY.
 fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
     let _guard = SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let _unused = fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)

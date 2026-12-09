@@ -1,5 +1,3 @@
-//! Runs `dx update` from the workspace root with the shared output base.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"

@@ -1,4 +1,3 @@
-//! The resolve test crate.
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;

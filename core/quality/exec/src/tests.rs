@@ -1680,7 +1680,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 10] = [
+    let cases: [TokenCase<'_>; 11] = [
         (
             &windows,
             &windows_replay,
@@ -1692,8 +1692,15 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
             &windows,
             &windows_replay,
             "flatc C:/s/dx-scratch-1/a.fbs c:/s/dx-scratch-1/b.fbs",
-            "flatc ${scratch}/a.fbs ${scratch}/b.fbs",
-            r"flatc D:\t\dx-scratch-9/a.fbs D:\t\dx-scratch-9/b.fbs",
+            "flatc ${scratch_fwd}/a.fbs ${scratch_fwd}/b.fbs",
+            "flatc D:/t/dx-scratch-9/a.fbs D:/t/dx-scratch-9/b.fbs",
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r#"{"file":"C:/s/dx-scratch-1/a.json"}"#,
+            r#"{"file":"${scratch_fwd}/a.json"}"#,
+            r#"{"file":"D:/t/dx-scratch-9/a.json"}"#,
         ),
         (
             &windows,

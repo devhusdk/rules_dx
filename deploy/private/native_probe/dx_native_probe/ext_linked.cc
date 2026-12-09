@@ -10,6 +10,8 @@
 #include <tupleobject.h>
 
 #include <array>
+#include <limits>
+#include <optional>
 
 extern "C" int dx_probe_add(int lhs, int rhs);
 
@@ -18,20 +20,35 @@ static_assert(PY_MAJOR_VERSION == 3, "Python 3 is required");
 namespace {
 
 constexpr Py_ssize_t kNoModuleState = -1;
+constexpr Py_ssize_t kAddArgs = 2;
+
+std::optional<int> IntArg(PyObject *args, Py_ssize_t index) {
+  const long long value = PyLong_AsLongLong(PyTuple_GetItem(args, index));
+  if (PyErr_Occurred() != nullptr) {
+    return std::nullopt;
+  }
+  if (value < std::numeric_limits<int>::min() ||
+      value > std::numeric_limits<int>::max()) {
+    PyErr_SetString(PyExc_OverflowError, "add() argument does not fit in int");
+    return std::nullopt;
+  }
+  return static_cast<int>(value);
+}
 
 PyObject *Add(PyObject * /*self*/, PyObject *args) {
-  PyObject *lhs = PyTuple_GetItem(args, 0);
-  PyObject *rhs = PyTuple_GetItem(args, 1);
-  if (lhs == nullptr || rhs == nullptr) {
+  if (PyTuple_Size(args) != kAddArgs) {
+    PyErr_SetString(PyExc_TypeError, "add() takes exactly 2 arguments");
     return nullptr;
   }
-  const long left = PyLong_AsLong(lhs);
-  const long right = PyLong_AsLong(rhs);
-  if (PyErr_Occurred() != nullptr) {
+  const std::optional<int> left = IntArg(args, 0);
+  if (!left.has_value()) {
     return nullptr;
   }
-  return PyLong_FromLong(
-      dx_probe_add(static_cast<int>(left), static_cast<int>(right)));
+  const std::optional<int> right = IntArg(args, 1);
+  if (!right.has_value()) {
+    return nullptr;
+  }
+  return PyLong_FromLong(dx_probe_add(*left, *right));
 }
 
 } // namespace

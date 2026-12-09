@@ -19,18 +19,7 @@ int add(int a, int b) pure @safe
 }
 
 /// Returns the input unchanged.
-///
-/// Params:
-///     a = the value to return
-///
-/// Returns: `a`
-int unused(int a) pure @safe
+private int unused(int a) pure @safe
 {
     return a;
-}
-
-///
-@system unittest
-{
-    assert(unused(7) == 7, "the input is returned unchanged");
 }

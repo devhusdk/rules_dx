@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include <winbase.h>
 #include <wincrypt.h>
 
 enum {
@@ -104,6 +105,7 @@ int main(void) {
       (void)fclose(out);
     }
   }
+  (void)LocalFree(argv);
   length = GetEnvironmentVariableW(L"DX_MSIX_ARGV_EXIT", code,
                                    (DWORD)(sizeof(code) / sizeof(code[0])));
   return length > 0 && length < sizeof(code) / sizeof(code[0]) ? _wtoi(code) : 0;

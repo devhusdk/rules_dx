@@ -169,6 +169,16 @@ def javascript_wrapper_contract_tests(name):
                 [":x", "//p:y", "@r//:z"],
             ),
             expect_equal(
+                "args scan finds the legacy location functions",
+                dx_args_label_references(["$(%s :x)" % "location", "$(%s //p:y :z)" % "locations"]),
+                [":x", "//p:y", ":z"],
+            ),
+            expect_equal(
+                "legacy location label only in tools is an error naming tools",
+                dx_args_label_error("t", ["$(%s //javascript/tests:d)" % "location"], [":a.js"], {"deps": [], "tools": [":d"]}),
+                "t: args names //javascript/tests:d, which is only in tools; add it to data",
+            ),
+            expect_equal(
                 "label only in deps is an error naming deps",
                 dx_args_label_error("t", ["$(rootpath :d)"], [":a.js"], {"deps": [":d"], "tools": None}),
                 "t: args names :d, which is only in deps; add it to data",

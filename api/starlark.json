@@ -2256,6 +2256,11 @@
           {
             "default": "None",
             "mandatory": false,
+            "name": "deps"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
             "name": "visibility"
           },
           {
@@ -12085,7 +12090,6 @@
               "srcs",
               "tags",
               "target_compatible_with",
-              "testonly",
               "tools",
               "version",
               "visibility"
@@ -12094,6 +12098,7 @@
           },
           {
             "attrs": [
+              "ghc_mingw",
               "srcs",
               "tags",
               "target_compatible_with",
@@ -12112,8 +12117,7 @@
               "multi",
               "repl_ghci_args",
               "repl_ghci_commands",
-              "tags",
-              "testonly"
+              "tags"
             ],
             "kind": "_haskell_repl"
           },
@@ -12127,16 +12131,14 @@
               "multi",
               "repl_ghci_args",
               "repl_ghci_commands",
-              "tags",
-              "testonly"
+              "tags"
             ],
             "kind": "_hie_bios"
           },
           {
             "attrs": [
               "srcs",
-              "tags",
-              "testonly"
+              "tags"
             ],
             "kind": "sh_binary"
           }
@@ -12157,11 +12159,6 @@
             "default": "None",
             "mandatory": false,
             "name": "visibility"
-          },
-          {
-            "default": "False",
-            "mandatory": false,
-            "name": "testonly"
           },
           {
             "default": "",
@@ -18423,6 +18420,7 @@
               "crate_name",
               "crate_root",
               "edition",
+              "features",
               "rustc_flags",
               "srcs",
               "tags",
@@ -18615,6 +18613,7 @@
               "crate",
               "crate_name",
               "edition",
+              "features",
               "link_deps",
               "rustc_env",
               "rustc_flags",

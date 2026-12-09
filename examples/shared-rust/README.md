@@ -8,8 +8,8 @@ iOS XCFramework. Every output loads the same board and asset files,
 applies the same commands, and prints the same replies.
 
 ```sh
-bazel build //examples/shared-rust/...
-bazel test //examples/shared-rust/...
+dx build //examples/shared-rust/...
+dx test //examples/shared-rust/...
 ```
 
 ## Layout
@@ -32,11 +32,11 @@ unreadable or invalid board, or a missing asset.
 ## Run
 
 ```sh
-bazel run //examples/shared-rust:tasks -- \
+dx run //examples/shared-rust:tasks -- \
   --asset=$PWD/examples/shared-rust/assets/notes.txt \
   $PWD/examples/shared-rust/assets/board.txt "add Ship it" "done 2"
-bazel run //examples/shared-rust:serve
-bazel test //examples/shared-rust:wasi_test
+dx run //examples/shared-rust:serve
+dx test //examples/shared-rust:wasi_test
 ```
 
 For Android, start an emulator as `emulator-5554` on a Linux x86_64 host, then

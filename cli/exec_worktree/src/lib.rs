@@ -24,8 +24,6 @@ use dx_worktree::ops::{self, AddRequest, Added, Listing, PrunePlan, Released, Ro
 use dx_worktree::pool::{Pool, Who, cache_base, lease_for_dir};
 use dx_worktree::{WorktreeError, hook};
 
-const CODE_WORKTREE_FAILED: &str = "worktree_failed";
-
 enum Failed {
     Error(WorktreeError),
     Exit(i32),
@@ -121,18 +119,11 @@ fn fail(
     err: &mut dyn Write,
     error: &WorktreeError,
 ) -> i32 {
-    let code = if error.signal.is_some() {
-        "cancelled"
-    } else if error.usage {
-        "invalid_arguments"
-    } else {
-        CODE_WORKTREE_FAILED
-    };
     report_failure(
         invocation.output,
         out,
         err,
-        &Failure::new(code, &error.message, error.exit()),
+        &Failure::new(error.code, &error.message, error.exit()),
     )
 }
 
@@ -1145,6 +1136,29 @@ mod tests {
             String::from_utf8(err).expect("utf8"),
             "dx: cancelled: stopped by signal 15\n"
         );
+    }
+
+    #[test]
+    fn failures_report_the_code_of_the_worktree_error() {
+        let invocation = parsed(&["worktree", "list"]);
+        for (error, want_code, want_err) in [
+            (
+                WorktreeError::from(io::Error::other("disk gone")),
+                1i32,
+                "dx: io_failed: disk gone\n",
+            ),
+            (
+                WorktreeError::usage("not_a_slot", "/tmp/x is not a slot"),
+                2i32,
+                "dx: not_a_slot: /tmp/x is not a slot\n",
+            ),
+        ] {
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            let code = fail(&invocation, &mut out, &mut err, &error);
+            assert_eq!(code, want_code);
+            assert_eq!(String::from_utf8(err).expect("utf8"), want_err);
+        }
     }
 
     fn added() -> Added {

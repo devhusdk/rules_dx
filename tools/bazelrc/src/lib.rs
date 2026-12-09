@@ -347,7 +347,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 14] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
@@ -367,10 +367,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 14] = [
     (
         "common:ci --incompatible_remote_local_fallback_for_remote_cache",
         "Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.",
-    ),
-    (
-        "common:ci --remote_retries=5",
-        "Under --config=ci, retry a failed remote cache call 5 times.",
     ),
     (
         "common:ci --loading_phase_threads=32",

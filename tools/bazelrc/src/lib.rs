@@ -468,6 +468,8 @@ const CC_OFF_FLAGS: [&str; 5] = [
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];
 
+const RUST_OFF_FLAG: &str = "common --repo_env=DX_RUST_SETTINGS=off";
+
 const USER_BAZELRC: &str = "user.bazelrc";
 
 const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
@@ -545,6 +547,12 @@ pub fn render_cc_off(repo: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+#[must_use]
+#[inline]
+pub fn render_rust_off() -> String {
+    format!("\n# No family sets a rules_rust setting.\n{RUST_OFF_FLAG}\n")
 }
 
 #[must_use]

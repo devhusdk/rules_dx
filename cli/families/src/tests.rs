@@ -323,6 +323,14 @@ fn cc_toolchains_follow_the_named_languages() {
 }
 
 #[test]
+fn rust_settings_follow_the_named_languages() {
+    assert!(!rust_settings_off(["python", "rust"]));
+    assert!(rust_settings_off(["cc", "core", "yaml"]));
+    assert!(!rust_settings_off(["not_a_language"]));
+    assert!(!rust_settings_off([]));
+}
+
+#[test]
 fn quality_marks_list_each_quality_language_with_its_files() {
     let marks = quality_marks();
     assert_eq!(marks.len(), quality_languages_by_name());

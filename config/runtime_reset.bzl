@@ -1,5 +1,6 @@
 """Settings the llvm runtime transitions reset to their defaults, and a value targets carry for each, since no runtime reads them."""
 
+load("@dx_rust_settings//:defs.bzl", "RUST_SETTINGS")
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
@@ -11,6 +12,22 @@ def runtime_reset_scala(version, versions, carried):
     if not others:
         return {}
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
+
+_RUST_RESET = {
+    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
+    Label("@rules_rust//rust/settings:clippy_flag"): [],
+    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
+    Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
+    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
+} if RUST_SETTINGS else {}
+
+_RUST_CARRIED = {
+    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
+    Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
+    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
+    Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
+    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
+} if RUST_SETTINGS else {}
 
 RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(tool_flag_default(name))
@@ -42,14 +59,9 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_py//py/private/interpreter:python_version"): "",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
-    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
-    Label("@rules_rust//rust/settings:clippy_flag"): [],
-    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
-    Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
-    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
     Label("//rust/private/toolchain:test_browser"): "chrome",
     Label("//zig/private/toolchain:mode"): "auto",
-} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
+} | _RUST_RESET | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
 RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
@@ -81,11 +93,6 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
-    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
-    Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
-    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
-    Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
-    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
     Label("//rust/private/toolchain:test_browser"): "firefox",
     Label("//zig/private/toolchain:mode"): "release_fast",
-} | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)
+} | _RUST_CARRIED | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

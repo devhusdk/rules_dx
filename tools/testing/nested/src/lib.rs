@@ -1715,8 +1715,12 @@ impl Case {
                 case.write(rel, text);
             }
         }
+        let preset = dx_preset::PRESET_FILE;
+        if dx_families::rust_settings_off(langs.iter().copied()) {
+            let text = dx_testing::read_text(&case.root().join(preset));
+            case.write(preset, &format!("{text}{}", dx_preset::render_rust_off()));
+        }
         if dx_families::cc_toolchains_off(langs.iter().copied()) {
-            let preset = dx_preset::PRESET_FILE;
             let text = dx_testing::read_text(&case.root().join(preset));
             let off = dx_preset::render_cc_off(dx_preset::DEFAULT_REPO);
             case.write(preset, &format!("{text}{off}"));

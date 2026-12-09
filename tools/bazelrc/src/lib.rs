@@ -234,7 +234,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 23] = [
+const RESOURCE_FLAGS: [Flag; 21] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -306,14 +306,6 @@ const RESOURCE_FLAGS: [Flag; 23] = [
     (
         "build:macos --experimental_worker_multiplex_sandboxing",
         "On macOS, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
-    ),
-    (
-        "coverage:linux --noexperimental_worker_multiplex_sandboxing",
-        "Under coverage on Linux, run Javac in singleplex sandboxed workers, since a multiplex JavaBuilder reads the paths-for-coverage file from the execroot, where a mapped output path does not exist.",
-    ),
-    (
-        "coverage:macos --noexperimental_worker_multiplex_sandboxing",
-        "Under coverage on macOS, run Javac in singleplex sandboxed workers too.",
     ),
     (
         "build --worker_max_instances=JavacCheck=2",
@@ -751,13 +743,6 @@ mod tests {
             rendered_flag_lines(&render("my_dx"))
                 .contains("build:linux --experimental_worker_multiplex_sandboxing")
         );
-    }
-
-    #[test]
-    fn coverage_javac_workers_are_never_multiplex_sandboxed() {
-        let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("coverage:linux --noexperimental_worker_multiplex_sandboxing"));
-        assert!(flags.contains("coverage:macos --noexperimental_worker_multiplex_sandboxing"));
     }
 
     #[test]

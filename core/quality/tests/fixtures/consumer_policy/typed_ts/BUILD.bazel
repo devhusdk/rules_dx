@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:native_config.bzl", "eslint_config")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
-package(default_visibility = ["//core/quality:__pkg__"])
+package(default_visibility = ["//core/quality/tests:__pkg__"])
 
 copy_file(
     name = "tsconfig_base",

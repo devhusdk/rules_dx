@@ -4,7 +4,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:families/oci_image.bzl", "HOOKS")
 load("//deploy/private:image_providers.bzl", "OciImageQualityInfo")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _STAGES = [{"tool": "container_structure_test"}, {"tool": "trivy_image_config"}]
 

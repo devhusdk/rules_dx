@@ -19,8 +19,8 @@ quality_family(
 workspace_policy(
     name = "cc_syntax_policy",
     visibility = [
-        "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
     ],
     families = [":cc_syntax_family"],
 )
@@ -59,8 +59,8 @@ quality_family(
 workspace_policy(
     name = "cc_tidy_policy",
     visibility = [
-        "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
     ],
     families = [":cc_tidy_family"],
 )
@@ -79,7 +79,7 @@ cc_library(
         ":generated_h",
     ],
     aspect_hints = [":tidy_config"],
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 cc_library(
@@ -91,7 +91,7 @@ cc_library(
 cc_library(
     name = "header_only_cpp_dep",
     hdrs = ["widget.h"],
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
     tags = ["manual"],
     deps = [":cpp_dep"],
 )
@@ -103,7 +103,7 @@ cc_library(
         "@platforms//os:windows": ["/std:c++17"],
         "//conditions:default": ["-std=c++17"],
     }),
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
     tags = ["manual"],
 )
 
@@ -115,7 +115,7 @@ cc_library(
 cc_library(
     name = "header_only_c_api",
     hdrs = ["dep.h"],
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
     deps = [":c_impl"],
 )
 
@@ -133,12 +133,12 @@ dx_cc_library(
         ":generated_h",
     ],
     copts = ["-DCLEAN_OFFSET=1"],
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 cc_library(
     name = "windows_param_file",
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
     srcs = ["clean.c"],
     tags = ["manual"],
 )
@@ -170,8 +170,8 @@ cc_library(
 cc_library(
     name = "dirty",
     visibility = [
-        "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
     ],
     srcs = ["dirty.c"],
     copts = ["-DCLEAN_OFFSET=1"],

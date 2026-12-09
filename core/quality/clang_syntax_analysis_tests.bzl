@@ -11,7 +11,7 @@ load("//core/quality/testdata:all_languages.bzl", "real_cc_format_aspect", "real
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _syntax_subject = config_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 _lint_subject = config_subject_rule([real_cc_lint_aspect])
@@ -161,7 +161,7 @@ def _without_cuda_impl(ctx):
 
 _without_cuda_test = platform_analysistest(
     _without_cuda_impl,
-    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
+    config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality/tests:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
@@ -185,7 +185,7 @@ def _other_configs_unread_impl(ctx):
 _other_configs_unread_test = platform_analysistest(
     _other_configs_unread_impl,
     config_settings = {
-        str(Label("//config:" + flag)): str(Label("//core/quality:" + _UNREAD_CONFIG))
+        str(Label("//config:" + flag)): str(Label("//core/quality/tests:" + _UNREAD_CONFIG))
         for flag in CONFIG_FLAG_DEFAULTS
         if flag[len("config_"):] not in CC_TOOLS
     },

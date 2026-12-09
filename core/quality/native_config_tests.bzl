@@ -16,7 +16,7 @@ load(
     "native_config_scratch_rel",
 )
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _HINTS = [
     struct(tool_id = "biome"),

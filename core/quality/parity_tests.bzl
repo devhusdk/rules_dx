@@ -3,7 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":parity.bzl", "unbacked_classes", "unclassified_adapter_classes")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 def parity_unit_tests(name):
     """Declares the parity gate unit test."""

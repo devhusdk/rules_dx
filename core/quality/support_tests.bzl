@@ -16,7 +16,7 @@ load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
 load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "TERRAFORM_FORMAT_SUPPORT", "TERRAFORM_TYPECHECK_SUPPORT", "TEXT_KEEP_SORTED_SUPPORT", "is_support_tool", "support", "support_gap_error", "support_record_error", "support_record_gap_error", "support_schema_error", "support_state", "support_unpinned_tools", "with_platforms")
 load(":tool_defs.bzl", "row")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 def _without(wired, tool, capability):
     """Returns a copy of the wired map with one tool capability removed."""

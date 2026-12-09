@@ -7,7 +7,7 @@ load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
 load(":repos.bzl", "DX_TOOL_REPOS")
 
-visibility("private")
+visibility(["//core/quality/artifacts/tests"])
 
 TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
 

@@ -21,7 +21,7 @@ public final class CompilerLoader {
   /** The loaders by jar paths, one per toolchain a worker serves. */
   private static final Map<List<String>, Cached> CACHE = new ConcurrentHashMap<>();
 
-  /** Tests for cached. */
+  /** A loader with the jar sizes and times it was opened over. */
   private static final class Cached {
     /** The jar sizes and times the loader was opened over. */
     private final List<String> key;
@@ -94,10 +94,10 @@ public final class CompilerLoader {
     T run(ClassLoader loader) throws IOException, ReflectiveOperationException;
   }
 
-  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
+  /** Opens the loader of a toolchain. */
   /* default */ @FunctionalInterface
   interface Factory {
-    /** Handles open. */
+    /** Opens a loader over {@code urls} with {@code parent}. */
     ClassLoader open(URL[] urls, ClassLoader parent);
   }
 }

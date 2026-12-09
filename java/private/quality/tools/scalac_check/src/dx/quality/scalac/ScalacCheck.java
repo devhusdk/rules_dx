@@ -15,32 +15,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Runs scalac on a target's sources without keeping classes and renders a JSON log.
- *
- * <p>The driver is never built against scala-compiler. It loads the consumer toolchain's own
- * compiler jars in an isolated class loader and talks to the compiler by reflection, so it follows
- * whichever version the consumer uses: {@code Global} and {@code StoreReporter} for Scala 2.13, or
- * dotc's {@code Driver} for Scala 3 (see {@link Scala3Frontend}).
- */
+/** Runs scalac on a target's sources without keeping classes and renders a JSON log. */
 public final class ScalacCheck {
 
-  /**
-   * Code of the error reported when {@code -Werror} turned warnings into a failure. scalac reports
-   * that error without a position or a name, and the runner's parser looks for this exact code.
-   */
+  /** Code of the error reported when {@code -Werror} turned warnings into a failure. */
   /* default */ static final String WERROR_CODE = "scalac.warnings.as.errors";
 
-  /**
-   * Code of the rules_scala dependency analyzer warning about a direct dependency the sources never
-   * use. The runner's parser looks for this exact code.
-   */
+  /** Code of the dependency analyzer warning about a direct dependency the sources never use. */
   /* default */ static final String UNUSED_DEP_CODE = "scalac.unused.dep";
 
-  /**
-   * Code of the rules_scala dependency analyzer warning about a dependency the sources use but the
-   * rule does not list. The runner's parser looks for this exact code.
-   */
+  /** Code of the dependency analyzer warning about a used dependency the rule does not list. */
   /* default */ static final String MISSING_DEP_CODE = "scalac.missing.dep";
 
   /** Code of every scalac diagnostic: Scala 2 has no diagnostic ids. */

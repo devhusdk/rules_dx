@@ -37,7 +37,7 @@ public final class Worker {
   /** One check run: the request lines without {@code output=}, returning the rendered log. */
   @FunctionalInterface
   public interface Check {
-    /** Handles run. */
+    /** Runs the check on {@code request} and returns the log to write. */
     String run(List<String> request) throws IOException;
   }
 
@@ -46,7 +46,7 @@ public final class Worker {
     if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
       try {
         serve(name, System.in, STDOUT, check);
-      } catch (IOException | IllegalStateException | IllegalArgumentException err) {
+      } catch (IOException | RuntimeException err) {
         STDERR.println(name + ": worker stopped: " + err);
         return 1;
       }
@@ -58,7 +58,7 @@ public final class Worker {
     }
     try {
       handle(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
-    } catch (IOException | IllegalStateException | IllegalArgumentException err) {
+    } catch (IOException | RuntimeException err) {
       STDERR.println(name + ": " + err);
       return 1;
     }
@@ -112,7 +112,7 @@ public final class Worker {
     try {
       handle(lines, check);
       return 0;
-    } catch (IOException | IllegalStateException | IllegalArgumentException err) {
+    } catch (IOException | RuntimeException err) {
       capture.println(name + ": " + err);
       return 1;
     }

@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,13 +23,20 @@ public final class WorkerTest {
     closeFailureDropsTheCachedLoader(dir);
     final Path first = dir.resolve("first.json");
     final Path second = dir.resolve("second.json");
+    final Path crashed = dir.resolve("crashed.json");
     final String requests =
         "{\n  \"arguments\": [\"output="
             + json(first)
             + "\", \"source=a \\\"b\\\"\\u00e9\"],\n  \"requestId\": 0\n}\n"
             + "{\"arguments\":[\"output="
             + json(second)
-            + "\",\"fail\"],\"inputs\":[{\"path\":\"x\",\"digest\":\"YQ==\"}],\"requestId\":0}\n";
+            + "\",\"fail\"],\"inputs\":[{\"path\":\"x\",\"digest\":\"YQ==\"}],\"requestId\":0}\n"
+            + "{\"arguments\":[\"output="
+            + json(crashed)
+            + "\",\"crash\"],\"requestId\":2}\n"
+            + "{\"arguments\":[\"output="
+            + json(dir.resolve("last.json"))
+            + "\"],\"requestId\":3}\n";
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     Worker.serve(
         "worker_test",
@@ -36,7 +44,7 @@ public final class WorkerTest {
         out,
         WorkerTest::check);
     final List<String> responses = out.toString(StandardCharsets.UTF_8).lines().toList();
-    expect(responses.size() == 2, "two responses", out.toString(StandardCharsets.UTF_8));
+    expect(responses.size() == 4, "four responses", out.toString(StandardCharsets.UTF_8));
 
     final Map<?, ?> response = (Map<?, ?>) JsonText.read(new StringReader(responses.get(0)));
     expect(
@@ -62,11 +70,26 @@ public final class WorkerTest {
         "failure is reported",
         responses.get(1));
     expect(!Files.exists(second), "no log on failure", second.toString());
+
+    final Map<?, ?> crash = (Map<?, ?>) JsonText.read(new StringReader(responses.get(2)));
+    expect(Long.valueOf(1).equals(crash.get("exitCode")), "a crash is exit 1", responses.get(2));
+    expect(
+        String.valueOf(crash.get("output")).contains("java.io.UncheckedIOException: java.io.IOException: crash"),
+        "the crash is reported",
+        responses.get(2));
+    final Map<?, ?> after = (Map<?, ?>) JsonText.read(new StringReader(responses.get(3)));
+    expect(
+        Long.valueOf(0).equals(after.get("exitCode")),
+        "the worker keeps serving",
+        responses.get(3));
   }
 
   private static String check(final List<String> request) throws IOException {
     if (request.contains("fail")) {
       throw new IOException("boom");
+    }
+    if (request.contains("crash")) {
+      throw new UncheckedIOException(new IOException("crash"));
     }
     System.out.println("printed");
     return String.join("\n", request);

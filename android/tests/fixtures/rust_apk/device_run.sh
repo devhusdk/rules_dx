@@ -81,23 +81,18 @@ wait_focus() {
         sleep 1
         waited=$((waited + 1))
     done
-    echo "device_run: $1 has no window focus after 60 s, sending input anyway" >&2
+    echo "device_run: $1 has no window focus after 60 s" >&2
+    device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
+    return 1
 }
 
-send_until() {
+send_once() {
     want="$1"
     shift
-    waited=0
-    while [ "${waited}" -lt 60 ]; do
-        device "$@"
-        sleep 2
-        if "${ADB}" -s "${serial}" logcat -d -s DxRustApk:I 2>/dev/null | grep -q -- "${want}"; then
-            echo "device_run: saw ${want} after $((waited / 2 + 1)) sends"
-            return 0
-        fi
-        waited=$((waited + 2))
-    done
-    echo "device_run: logcat never showed '${want}' after 60 s of sends" >&2
+    device "$@"
+    if wait_log "${want}" 1; then
+        return 0
+    fi
     device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1
     device shell dumpsys input > "${evidence}/input-$$.txt" 2>&1
     return 1
@@ -156,8 +151,8 @@ drive_app() {
     out="$1"
     wait_log "lifecycle=resume" 1
     wait_focus "${app}"
-    send_until "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
-    send_until "input=key" shell input keyevent KEYCODE_ENTER
+    send_once "input=touch" shell 'input touchscreen tap 200 400; input touchscreen swipe 200 400 210 410 150'
+    send_once "input=key" shell input keyevent KEYCODE_ENTER
     device shell input keyevent KEYCODE_HOME
     wait_log "lifecycle=stop" 1
     "${DX}" run "${pkg}:start"

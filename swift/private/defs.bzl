@@ -204,8 +204,8 @@ def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts 
         "srcs": srcs,
         "copts": ["-sanitize=fuzzer,address"] + (copts or []),
         "linkopts": linkopts or [],
-        "deps": kwargs.pop("deps", []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
-        "features": kwargs.pop("features", []) + ["swift.no_entry_point_rename"],
+        "deps": (kwargs.pop("deps", None) or []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
+        "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
         "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH,
     }
     dx_fuzz_test(name, swift_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)

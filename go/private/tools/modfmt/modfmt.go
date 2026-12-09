@@ -1,3 +1,4 @@
+/* Package modfmt formats go.mod files. */
 package modfmt
 
 import (

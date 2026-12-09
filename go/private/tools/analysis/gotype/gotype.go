@@ -1,3 +1,4 @@
+/* Package gotype provides the gotype analyzer. */
 package gotype
 
 import (

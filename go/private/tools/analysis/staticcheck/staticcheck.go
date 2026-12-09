@@ -1,3 +1,4 @@
+/* Package staticcheck provides the staticcheck analyzer set. */
 package staticcheck
 
 import (

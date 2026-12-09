@@ -13,19 +13,30 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+/**
+ * Runs dotc, the Scala 3 compiler, through its documented {@code Driver.process} entry point.
+ *
+ * <p>Nothing is compiled against dotty: diagnostics arrive in a {@link Proxy} of the stable {@code
+ * dotty.tools.dotc.interfaces} types, and every call goes through those interface methods.
+ */
 final class Scala3Frontend {
+  /** The dotc level of an error. */
   private static final int ERROR = 2;
 
+  /** The dotc level of a warning. */
   private static final int WARNING = 1;
 
+  /** The "1 warning found" lines dotc prints at the end of a run. */
   private static final Pattern SUMMARY = Pattern.compile("\\d+ (warnings?|errors?) found");
 
   private Scala3Frontend() {}
 
+  /** Whether the compiler jars hold dotc. */
   /* default */ static boolean present(final ClassLoader loader) {
     return loader.getResource("dotty/tools/dotc/Driver.class") != null;
   }
 
+  /** Compiles the inputs and adds every diagnostic to {@code entries}. */
   /* default */ static void compile(
       final ClassLoader loader,
       final List<String> options,
@@ -35,35 +46,12 @@ final class Scala3Frontend {
       throws ReflectiveOperationException {
     final Class<?> reporterType = loader.loadClass("dotty.tools.dotc.interfaces.SimpleReporter");
     final Class<?> callbackType = loader.loadClass("dotty.tools.dotc.interfaces.CompilerCallback");
-    final Class<?> diagnosticType = loader.loadClass("dotty.tools.dotc.interfaces.Diagnostic");
-    final Class<?> positionType = loader.loadClass("dotty.tools.dotc.interfaces.SourcePosition");
-    final Class<?> sourceType = loader.loadClass("dotty.tools.dotc.interfaces.SourceFile");
-    final Method level = diagnosticType.getMethod("level");
-    final Method message = diagnosticType.getMethod("message");
-    final Method position = diagnosticType.getMethod("position");
-    final Method line = positionType.getMethod("line");
-    final Method point = positionType.getMethod("point");
-    final Method source = positionType.getMethod("source");
-    final Method path = sourceType.getMethod("path");
-    final Method content = sourceType.getMethod("content");
-
+    final Methods methods = Methods.load(loader);
     final InvocationHandler handler =
         (proxy, method, args) -> {
           if (Objects.equals(method.getName(), "report")) {
-            final Object diagnostic = args[0];
             try {
-              final Entry found =
-                  entry(
-                      diagnostic,
-                      level,
-                      message,
-                      position,
-                      line,
-                      point,
-                      source,
-                      path,
-                      content,
-                      names);
+              final Entry found = entry(args[0], methods, names);
               if (!SUMMARY.matcher(found.message()).matches()) {
                 entries.add(found);
               }
@@ -83,45 +71,80 @@ final class Scala3Frontend {
   }
 
   private static Entry entry(
-      final Object diagnostic,
-      final Method level,
-      final Method message,
-      final Method position,
-      final Method line,
-      final Method point,
-      final Method source,
-      final Method path,
-      final Method content,
-      final Map<String, String> names)
+      final Object diagnostic, final Methods methods, final Map<String, String> names)
       throws ReflectiveOperationException {
-    final int levelValue = ((Number) level.invoke(diagnostic)).intValue();
-    final String severity =
-        levelValue == ERROR ? "error" : levelValue == WARNING ? "warning" : "note";
-    final String text = String.valueOf(message.invoke(diagnostic));
-    String file = "";
-    long lineNumber = 0;
-    long column = 0;
-    final Optional<?> pos = (Optional<?>) position.invoke(diagnostic);
-    if (pos.isPresent()) {
-      final Object location = pos.get();
-      final Object src = source.invoke(location);
-      final String name = String.valueOf(path.invoke(src));
-      final char[] chars = (char[]) content.invoke(src);
-      final int offset = ((Number) point.invoke(location)).intValue();
-      if (offset >= 0 && offset <= chars.length) {
-        int start = offset;
-        while (start > 0 && chars[start - 1] != '\n') {
-          start--;
-        }
-        file = names.getOrDefault(name, ScalacCheck.relative(name));
-        lineNumber = ((Number) line.invoke(location)).longValue() + 1;
-        column = (long) offset - start + 1;
-      }
-    }
+    final String severity = severityOf(((Number) methods.level().invoke(diagnostic)).intValue());
+    final String text = String.valueOf(methods.message().invoke(diagnostic));
+    final Optional<?> pos = (Optional<?>) methods.position().invoke(diagnostic);
+    final Place place = pos.isPresent() ? locate(pos.get(), methods, names) : new Place("", 0, 0);
     String code = ScalacCheck.GENERIC_CODE;
-    if (Objects.equals(severity, "error") && file.isEmpty() && text.contains("-Werror")) {
+    if (Objects.equals(severity, "error") && place.file().isEmpty() && text.contains("-Werror")) {
       code = ScalacCheck.WERROR_CODE;
     }
-    return new Entry(file, lineNumber, column, severity, code, Diagnostics.stable(text, names));
+    return new Entry(
+        place.file(),
+        place.line(),
+        place.column(),
+        severity,
+        code,
+        Diagnostics.stable(text, names));
+  }
+
+  private static String severityOf(final int level) {
+    return switch (level) {
+      case ERROR -> "error";
+      case WARNING -> "warning";
+      default -> "note";
+    };
+  }
+
+  private static Place locate(
+      final Object location, final Methods methods, final Map<String, String> names)
+      throws ReflectiveOperationException {
+    final Object src = methods.source().invoke(location);
+    final String name = String.valueOf(methods.path().invoke(src));
+    final char[] chars = (char[]) methods.content().invoke(src);
+    final int offset = ((Number) methods.point().invoke(location)).intValue();
+    if (offset < 0 || offset > chars.length) {
+      return new Place("", 0, 0);
+    }
+    int start = offset;
+    while (start > 0 && chars[start - 1] != '\n') {
+      start--;
+    }
+    return new Place(
+        names.getOrDefault(name, ScalacCheck.relative(name)),
+        ((Number) methods.line().invoke(location)).longValue() + 1,
+        (long) offset - start + 1);
+  }
+
+  /** Where a diagnostic points; the empty file means nowhere. */
+  private record Place(String file, long line, long column) {}
+
+  /** The dotc interface methods the diagnostics are read through. */
+  private record Methods(
+      Method level,
+      Method message,
+      Method position,
+      Method line,
+      Method point,
+      Method source,
+      Method path,
+      Method content) {
+    /* default */ static Methods load(final ClassLoader loader)
+        throws ReflectiveOperationException {
+      final Class<?> diagnosticType = loader.loadClass("dotty.tools.dotc.interfaces.Diagnostic");
+      final Class<?> positionType = loader.loadClass("dotty.tools.dotc.interfaces.SourcePosition");
+      final Class<?> sourceType = loader.loadClass("dotty.tools.dotc.interfaces.SourceFile");
+      return new Methods(
+          diagnosticType.getMethod("level"),
+          diagnosticType.getMethod("message"),
+          diagnosticType.getMethod("position"),
+          positionType.getMethod("line"),
+          positionType.getMethod("point"),
+          positionType.getMethod("source"),
+          sourceType.getMethod("path"),
+          sourceType.getMethod("content"));
+    }
   }
 }

@@ -8,7 +8,10 @@ java_library(
     srcs = [
         "src/dx/quality/worker/CompilerLoader.java",
         "src/dx/quality/worker/Diagnostics.java",
-        "src/dx/quality/worker/Json.java",
+        "src/dx/quality/worker/JsonParser.java",
+        "src/dx/quality/worker/JsonSource.java",
+        "src/dx/quality/worker/JsonText.java",
+        "src/dx/quality/worker/Request.java",
         "src/dx/quality/worker/Worker.java",
     ],
 )

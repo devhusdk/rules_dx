@@ -1,5 +1,5 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library", "java_test")
@@ -113,6 +113,7 @@ java_test(
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
         "WARTS_SCALA2": "$(rlocationpath //core/quality/configs/wartremover:scala2.txt)",
     },
+    jvm_flags = JVM_CHECK_HEAP_FLAGS,
     main_class = "dx.quality.scalac.ScalacCheckTest",
     shard_count = 4,
     use_testrunner = False,
@@ -141,6 +142,7 @@ java_test(
         "WARTS_CONFIG": "$(rlocationpath //core/quality/configs/wartremover:config.txt)",
         "WARTS_SCALA3": "$(rlocationpath //core/quality/configs/wartremover:scala3.txt)",
     },
+    jvm_flags = JVM_CHECK_HEAP_FLAGS,
     main_class = "dx.quality.scalac.Scala3CheckTest",
     shard_count = 4,
     use_testrunner = False,

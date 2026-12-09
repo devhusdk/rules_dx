@@ -1,3 +1,4 @@
+/* Package clean is a gotype fixture. */
 package clean
 
 import (

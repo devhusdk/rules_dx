@@ -6,15 +6,19 @@ package(default_visibility = ["//:__subpackages__"])
 
 java_library(
     name = "javac_check_lib",
-    srcs = ["src/dx/quality/javac/JavacCheck.java"],
+    srcs = [
+        "src/dx/quality/javac/JavacArguments.java",
+        "src/dx/quality/javac/JavacCheck.java",
+        "src/dx/quality/javac/JavacDiagnostics.java",
+    ],
     deps = ["//java/private/quality/tools/worker"],
 )
 
 java_binary(
     name = "javac_check",
-    srcs = ["src/dx/quality/javac/Main.java"],
+    srcs = ["src/dx/quality/javac/JavacMain.java"],
     jvm_flags = JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS,
-    main_class = "dx.quality.javac.Main",
+    main_class = "dx.quality.javac.JavacMain",
     visibility = [
         "//:__subpackages__",
         "@dx_prebuilt//:__pkg__",

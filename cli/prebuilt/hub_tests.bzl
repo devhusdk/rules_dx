@@ -220,7 +220,7 @@ def _checks():
         expect_contains("a pinned jar tool aliases its download as the deploy jar", pinned_jars_build, 'name = "javac_check_deploy.jar",\n    actual = "@dx_prebuilt_javac_check//file:dx-javac-check-any.jar",'),
         expect_true("a pinned jar hub loads the java rules first", pinned_jars_build.startswith('load("@rules_java//java:defs.bzl", "java_binary", "java_import")\n')),
         expect_contains("a pinned jar is imported", pinned_jars_build, 'name = "javac_check_jar",\n    jars = ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"],'),
-        expect_contains("a pinned jar runs its main class", pinned_jars_build, 'name = "javac_check_jvm",\n    main_class = "dx.quality.javac.Main",'),
+        expect_contains("a pinned jar runs its main class", pinned_jars_build, 'name = "javac_check_jvm",\n    main_class = "dx.quality.javac.JavacMain",'),
         expect_equal("the javac check jar runs with the heap cap and the Error Prone module flags", javac.jvm_flags, JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS),
         expect_contains("a pinned jar writes its jvm flags", pinned_jars_build, "    jvm_flags = " + json.encode(JVM_CHECK_HEAP_FLAGS + ERROR_PRONE_JVM_FLAGS) + ","),
         expect_contains("a pinned jar tool aliases its java_binary", pinned_jars_build, 'name = "javac_check",\n    actual = ":javac_check_jvm",'),

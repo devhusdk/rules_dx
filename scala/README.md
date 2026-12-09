@@ -82,9 +82,7 @@ scala_bench(
 ```
 
 Write each benchmark as a non-final `class` with a public no-argument
-constructor, not as an `object`. scalac runs no Java annotation processors,
-so the rule runs the JMH bytecode generator over the compiled classes and
-compiles the Java it writes.
+constructor, not as an `object`.
 
 ## API docs
 

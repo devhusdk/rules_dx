@@ -196,7 +196,7 @@ npm_deploy(
 ```
 
 - `package`: the npm package name, `name` or `@scope/name`. Defaults to `name`.
-- `srcs`: files to pack. They must include `package.json`. Defaults to `[]`.
+- `srcs`: required. Files to pack. They must include `package.json`.
 - `dist_tag`: the dist-tag. Defaults to `latest`.
 - `registry_url`: defaults to `https://registry.npmjs.org`.
 - `access`: `public` or `restricted`. Defaults to `public`. `restricted`

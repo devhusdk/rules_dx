@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality/testdata:all_languages.bzl", "real_protobuf_lint_aspect")
+load("//core/quality:families/protobuf.bzl", "real_protobuf_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_transition")
 
 visibility(["//core/..."])

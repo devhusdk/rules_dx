@@ -1,5 +1,5 @@
 {
-  "checksum": "34d0c4c7459129db79ce5d188b123f7399dfda0320cd812d7920c523cdcf3b39",
+  "checksum": "bbf299209044edab220cfd6439c3d8b9a39cb5859dd3265057b17329fb119250",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -34693,7 +34693,7 @@
     "quality_preflight 0.0.0": "core/quality/adapter/quality_preflight",
     "quality_result 0.0.0": "core/quality/quality_result",
     "quality_runner 0.0.0": "core/quality/quality_runner",
-    "quality_tests 0.0.0": "core/quality/quality_tests",
+    "quality_tests 0.0.0": "core/quality/tests/quality_tests",
     "quality_tools_jvm 0.0.0": "java/quality_tools_jvm",
     "rego_tests 0.0.0": "rego/rego_tests",
     "repin_all 0.0.0": "tools/repin_all",

@@ -3296,7 +3296,7 @@ crate.from_cargo(
         "//core/quality/runner:Cargo.toml",
         "//core/quality:Cargo.toml",
         "//core/quality/configs/gopls:Cargo.toml",
-        "//core/quality/tests:Cargo.toml",
+        "//core/quality/tests/adapters:Cargo.toml",
         "//java/tests:Cargo.toml",
         "//tools/docs/ir/ir:Cargo.toml",
         "//tools/docs/rust/extract:Cargo.toml",

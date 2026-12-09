@@ -3,11 +3,10 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
-load("//cc/private/quality:cc.bzl", CC_TOOLS = "TOOLS")
+load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect", "real_cc_typecheck_aspect", CC_TOOLS = "TOOLS")
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//core/quality/testdata:all_languages.bzl", "real_cc_format_aspect", "real_cc_lint_aspect", "real_cc_typecheck_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 

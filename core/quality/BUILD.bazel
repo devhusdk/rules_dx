@@ -82,6 +82,8 @@ rust_binary(
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
+        "//core/quality/tests/adapters:__pkg__",
+        "//core/quality/tests/all_languages:__pkg__",
     ],
     deps = ["//tools/testing:dx_testing"],
 )

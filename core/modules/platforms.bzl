@@ -85,7 +85,8 @@ PLATFORMS = json.decode("""{
       "musl": {
         "c": "aarch64-unknown-linux-musl",
         "constraints": [
-          "@llvm//constraints/libc:musl"
+          "@llvm//constraints/libc:musl",
+          "@rules_rs//rs/platforms/constraints:musl"
         ],
         "rust": "aarch64-unknown-linux-musl"
       }
@@ -119,7 +120,8 @@ PLATFORMS = json.decode("""{
       "musl": {
         "c": "x86_64-unknown-linux-musl",
         "constraints": [
-          "@llvm//constraints/libc:musl"
+          "@llvm//constraints/libc:musl",
+          "@rules_rs//rs/platforms/constraints:musl"
         ],
         "rust": "x86_64-unknown-linux-musl"
       }

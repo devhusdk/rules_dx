@@ -10691,6 +10691,12 @@
             "type": "STRING"
           },
           {
+            "default": "\"flutter_localizations\"",
+            "mandatory": false,
+            "name": "localizations_package",
+            "type": "STRING"
+          },
+          {
             "default": "",
             "mandatory": true,
             "name": "name",

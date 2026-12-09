@@ -84,10 +84,11 @@ discover and flycheck launchers that `dx sync` copies to
 
 ## What to commit
 
-- `dx*`
-- `MODULE.bazel` and `MODULE.bazel.lock`
-- `.bazelrc`
-- `AGENTS.md`
+- `dx`
+- `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
+- `.bazelrc`, `.bazelignore` and `.gitignore`
+- every `BUILD.bazel`, and `.dx/BUILD.bazel` and `.dx/config/`
+- `AGENTS.md`, `.vscode/` and `.github/workflows/`
 
 Do not commit the paths `dx init` adds to `.gitignore`. The full file list is
 in [`dx init`](cli/commands/init.md).

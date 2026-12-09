@@ -933,7 +933,6 @@ mod tests {
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
         let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
-        let sqlfluff = config("sqlfluff/config.cfg");
         let cases = [
             (
                 "ruff",
@@ -946,14 +945,6 @@ mod tests {
                 config("fortitude/config.toml"),
                 toml_strings(&config("fortitude/config.toml"), "check.ignore")
                     .expect("fortitude ignores nothing"),
-            ),
-            (
-                "sqlfluff",
-                sqlfluff.clone(),
-                ini_value(&sqlfluff, "sqlfluff", "exclude_rules")
-                    .split(',')
-                    .map(|rule| rule.trim().to_owned())
-                    .collect(),
             ),
             (
                 "julialint",

@@ -1,11 +1,16 @@
 package dx.quality.kotlinc;
 
+import static dx.quality.checktest.CheckTestSupport.EXIT_FAILED;
+import static dx.quality.checktest.CheckTestSupport.EXIT_OK;
+import static dx.quality.checktest.CheckTestSupport.NO_DIAGNOSTICS;
+import static dx.quality.checktest.CheckTestSupport.SOURCE;
 import static dx.quality.checktest.CheckTestSupport.compilerRequest;
 import static dx.quality.checktest.CheckTestSupport.expect;
 import static dx.quality.checktest.CheckTestSupport.with;
 import static dx.quality.checktest.CheckTestSupport.write;
 
 import dx.quality.checktest.CheckTestSupport;
+import dx.quality.checktest.CompilerChecks;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,8 +47,8 @@ public final class KotlincCheckTest {
   }
 
   private static void strictFlags(final Path dir) throws IOException {
-    CheckTestSupport.strictFlagsCheck(
-        KotlincCheckTest::checkUnchecked,
+    CompilerChecks.strictFlagsCheck(
+        KotlincCheckTest::check,
         "kotlincopt",
         dir,
         "kt",
@@ -52,26 +57,18 @@ public final class KotlincCheckTest {
         "UNUSED_VARIABLE");
   }
 
-  private static String checkUnchecked(final List<String> request) {
-    try {
-      return check(request);
-    } catch (IOException err) {
-      throw new IllegalStateException(err);
-    }
-  }
-
   private static void clean(final Path dir) throws IOException {
     final Path source = write(dir, "clean/A.kt", "fun f(): Int = 1\n");
-    final String log = check(List.of("source=" + source));
-    expect(log.contains("\"exit\":0"), "clean exits 0", log);
-    expect(log.contains("\"diagnostics\":[]"), "clean has no diagnostics", log);
+    final String log = check(List.of(SOURCE + source));
+    expect(log.contains(EXIT_OK), "clean exits 0", log);
+    expect(log.contains(NO_DIAGNOSTICS), "clean has no diagnostics", log);
   }
 
   private static void typeError() throws IOException {
     final Path source =
         write(Path.of(""), "kotlinc_err/B.kt", "fun f(): Int {\n\treturn \"s\"\n}\n");
-    final String log = check(List.of("source=" + source));
-    expect(log.contains("\"exit\":1"), "error exits 1", log);
+    final String log = check(List.of(SOURCE + source));
+    expect(log.contains(EXIT_FAILED), "error exits 1", log);
     expect(log.contains("\"file\":\"kotlinc_err/B.kt\""), "file is relative to the cwd", log);
     expect(log.contains("\"line\":2,\"column\":9"), "UTF-16 column, tab not expanded", log);
     expect(log.contains("\"severity\":\"error\""), "severity error", log);
@@ -84,8 +81,8 @@ public final class KotlincCheckTest {
 
   private static void werror(final Path dir) throws IOException {
     final Path source = write(dir, "werror/C.kt", "fun f(): Int { val a = 1 as Int; return a }\n");
-    final String log = check(List.of("source=" + source, "kotlincopt=-Werror"));
-    expect(log.contains("\"exit\":1"), "werror exits 1", log);
+    final String log = check(List.of(SOURCE + source, "kotlincopt=-Werror"));
+    expect(log.contains(EXIT_FAILED), "werror exits 1", log);
     expect(log.contains("\"severity\":\"warning\""), "warning kept", log);
     expect(log.contains("\"code\":\"" + KotlincCheck.WERROR_CODE + "\""), "werror sentinel", log);
   }
@@ -94,14 +91,14 @@ public final class KotlincCheckTest {
     final Path javaSource =
         write(dir, "mixed/J.java", "public class J { public static int one() { return 1; } }\n");
     final Path kotlinSource = write(dir, "mixed/K.kt", "fun f(): Int = J.one()\n");
-    final String log = check(List.of("source=" + kotlinSource, "source=" + javaSource));
-    expect(log.contains("\"exit\":0"), "java symbols resolve without a false error", log);
+    final String log = check(List.of(SOURCE + kotlinSource, SOURCE + javaSource));
+    expect(log.contains(EXIT_OK), "java symbols resolve without a false error", log);
   }
 
   private static void friend(final Path dir) throws IOException {
     final Path source = write(dir, "friend/A.kt", "fun f(): Int = 1\n");
     final String log =
-        check(List.of("source=" + source, "module=lib", "friend=" + dir.resolve("none.jar")));
-    expect(log.contains("\"exit\":0"), "module and friend flags are accepted", log);
+        check(List.of(SOURCE + source, "module=lib", "friend=" + dir.resolve("none.jar")));
+    expect(log.contains(EXIT_OK), "module and friend flags are accepted", log);
   }
 }

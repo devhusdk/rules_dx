@@ -19,77 +19,85 @@ public class CliTest {
   /** The temp. */
   @Rule public TemporaryFolder temp = new TemporaryFolder();
 
-  /** The out. */
-  private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+  /** The command that prints the grand total. */
+  private static final String TOTAL = "total";
 
-  /** The err. */
-  private final ByteArrayOutputStream err = new ByteArrayOutputStream();
+  /** The flag that names the invoice file. */
+  private static final String FILE = "--file";
 
-  private int run(final Map<String, String> env, final String... args) {
-    final boolean autoFlush = true;
-    return Cli.run(
-        List.of(args),
-        env,
-        new PrintStream(out, autoFlush, StandardCharsets.UTF_8),
-        new PrintStream(err, autoFlush, StandardCharsets.UTF_8));
-  }
+  /** One run's exit code and output. */
+  private record Result(int exit, String out, String err) {
+    static Result of(final Map<String, String> env, final String... args) {
+      final boolean autoFlush = true;
+      final ByteArrayOutputStream out = new ByteArrayOutputStream();
+      final ByteArrayOutputStream err = new ByteArrayOutputStream();
+      final int exit =
+          Cli.run(
+              List.of(args),
+              env,
+              new PrintStream(out, autoFlush, StandardCharsets.UTF_8),
+              new PrintStream(err, autoFlush, StandardCharsets.UTF_8));
+      return new Result(exit, text(out), text(err));
+    }
 
-  private String stdout() {
-    return out.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
-  }
-
-  private String stderr() {
-    return err.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
+    private static String text(final ByteArrayOutputStream bytes) {
+      return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
+    }
   }
 
   /** Test case: list reads the bundled invoices. */
   @Test
   public void listReadsTheBundledInvoices() {
-    assertEquals(Cli.SUCCESS, run(Map.of(), "list"));
+    final Result result = Result.of(Map.of(), "list");
+    assertEquals(Cli.SUCCESS, result.exit());
     assertEquals(
         "INV-1001 acme 2 items 51.00\nINV-1002 globex 1 items 11.00\nINV-1003 acme 1 items 6.00\n",
-        stdout());
+        result.out());
   }
 
   /** Test case: total and customers. */
   @Test
   public void totalAndCustomers() {
-    assertEquals(Cli.SUCCESS, run(Map.of(), "total"));
-    assertEquals("total 68.00\n", stdout());
-    out.reset();
-    assertEquals(Cli.SUCCESS, run(Map.of(), "customers"));
-    assertEquals("acme 57.00\nglobex 11.00\n", stdout());
+    final Result total = Result.of(Map.of(), TOTAL);
+    assertEquals(Cli.SUCCESS, total.exit());
+    assertEquals("total 68.00\n", total.out());
+    final Result customers = Result.of(Map.of(), "customers");
+    assertEquals(Cli.SUCCESS, customers.exit());
+    assertEquals("acme 57.00\nglobex 11.00\n", customers.out());
   }
 
   /** Test case: show prints lines. */
   @Test
   public void showPrintsLines() {
-    assertEquals(Cli.SUCCESS, run(Map.of(), "show", "INV-1001"));
+    final Result result = Result.of(Map.of(), "show", "INV-1001");
+    assertEquals(Cli.SUCCESS, result.exit());
     assertEquals(
-        "bolt-m6 100 x 0.35 = 35.00\nwasher-m6 200 x 0.08 = 16.00\ntotal 51.00\n", stdout());
+        "bolt-m6 100 x 0.35 = 35.00\nwasher-m6 200 x 0.08 = 16.00\ntotal 51.00\n", result.out());
   }
 
   /** Test case: schema comes from the generated class. */
   @Test
   public void schemaComesFromTheGeneratedClass() {
-    assertEquals(Cli.SUCCESS, run(Map.of(), "schema"));
-    assertEquals("schema 3\n", stdout());
+    final Result result = Result.of(Map.of(), "schema");
+    assertEquals(Cli.SUCCESS, result.exit());
+    assertEquals("schema 3\n", result.out());
   }
 
   /** Test case: unknown invoice exits4. */
   @Test
   public void unknownInvoiceExits4() {
-    assertEquals(Cli.NOT_FOUND, run(Map.of(), "show", "INV-9"));
-    assertEquals("invoice: no invoice INV-9\n", stderr());
+    final Result result = Result.of(Map.of(), "show", "INV-9");
+    assertEquals(Cli.NOT_FOUND, result.exit());
+    assertEquals("invoice: no invoice INV-9\n", result.err());
   }
 
   /** Test case: bad usage exits2. */
   @Test
   public void badUsageExits2() {
-    assertEquals(Cli.USAGE, run(Map.of()));
-    assertEquals(Cli.USAGE, run(Map.of(), "sell"));
-    assertEquals(Cli.USAGE, run(Map.of(), "show"));
-    assertEquals(Cli.USAGE, run(Map.of(), "--file"));
+    assertEquals(Cli.USAGE, Result.of(Map.of()).exit());
+    assertEquals(Cli.USAGE, Result.of(Map.of(), "sell").exit());
+    assertEquals(Cli.USAGE, Result.of(Map.of(), "show").exit());
+    assertEquals(Cli.USAGE, Result.of(Map.of(), FILE).exit());
   }
 
   /** Test case: file flag and env select the input. */
@@ -99,11 +107,12 @@ public class CliTest {
     Files.writeString(
         file,
         "[{\"id\":\"X\",\"customer\":\"c\",\"items\":[{\"sku\":\"s\",\"quantity\":1,\"cents\":250}]}]");
-    assertEquals(Cli.SUCCESS, run(Map.of(), "--file", file.toString(), "total"));
-    assertEquals("total 2.50\n", stdout());
-    out.reset();
-    assertEquals(Cli.SUCCESS, run(Map.of("INVOICE_FILE", file.toString()), "total"));
-    assertEquals("total 2.50\n", stdout());
+    final Result flag = Result.of(Map.of(), FILE, file.toString(), TOTAL);
+    assertEquals(Cli.SUCCESS, flag.exit());
+    assertEquals("total 2.50\n", flag.out());
+    final Result env = Result.of(Map.of("INVOICE_FILE", file.toString()), TOTAL);
+    assertEquals(Cli.SUCCESS, env.exit());
+    assertEquals("total 2.50\n", env.out());
   }
 
   /** Test case: relative file resolves against the invoking directory. */
@@ -112,15 +121,17 @@ public class CliTest {
     final Path file = temp.newFile("rel.json").toPath();
     Files.writeString(file, "[]");
     final Map<String, String> env = Map.of("BUILD_WORKING_DIRECTORY", temp.getRoot().toString());
-    assertEquals(Cli.SUCCESS, run(env, "--file", "rel.json", "total"));
-    assertEquals("total 0.00\n", stdout());
+    final Result result = Result.of(env, FILE, "rel.json", TOTAL);
+    assertEquals(Cli.SUCCESS, result.exit());
+    assertEquals("total 0.00\n", result.out());
   }
 
   /** Test case: missing file exits3. */
   @Test
   public void missingFileExits3() {
-    assertEquals(Cli.BAD_FILE, run(Map.of(), "--file", "/nonexistent/x.json", "list"));
-    assertEquals("invoice: cannot read invoice file\n", stderr());
+    final Result result = Result.of(Map.of(), FILE, "/nonexistent/x.json", "list");
+    assertEquals(Cli.BAD_FILE, result.exit());
+    assertEquals("invoice: cannot read invoice file\n", result.err());
   }
 
   /** Test case: malformed file exits3. */
@@ -130,7 +141,8 @@ public class CliTest {
     Files.writeString(
         file,
         "[{\"id\":\"X\",\"customer\":\"c\",\"items\":[{\"sku\":\"s\",\"quantity\":-4,\"cents\":1}]}]");
-    assertEquals(Cli.BAD_FILE, run(Map.of(), "--file", file.toString(), "list"));
-    assertEquals("invoice: quantity must be a whole number from 0 to 1000000\n", stderr());
+    final Result result = Result.of(Map.of(), FILE, file.toString(), "list");
+    assertEquals(Cli.BAD_FILE, result.exit());
+    assertEquals("invoice: quantity must be a whole number from 0 to 1000000\n", result.err());
   }
 }

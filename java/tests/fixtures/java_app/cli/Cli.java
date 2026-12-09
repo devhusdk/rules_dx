@@ -46,29 +46,14 @@ public final class Cli {
       final Map<String, String> env,
       final PrintStream out,
       final PrintStream err) {
-    String file = env.get("INVOICE_FILE");
-    int index = 0;
-    if (args.size() >= 2 && Objects.equals(args.get(0), "--file")) {
-      file = args.get(1);
-      index = 2;
-    }
-    if (index >= args.size()) {
-      err.println(USAGE_TEXT);
-      return USAGE;
-    }
-    final String command = args.get(index);
-    final int rest = args.size() - index - 1;
-    if (Objects.equals(command, "schema") && rest == 0) {
+    final boolean hasFile = args.size() >= 2 && Objects.equals(args.get(0), "--file");
+    final String file = hasFile ? args.get(1) : env.get("INVOICE_FILE");
+    final List<String> command = args.subList(hasFile ? 2 : 0, args.size());
+    if (command.equals(List.of("schema"))) {
       out.println("schema " + BuildInfo.SCHEMA);
       return SUCCESS;
     }
-    final boolean known =
-        (rest == 0
-                && (Objects.equals(command, "list")
-                    || Objects.equals(command, "total")
-                    || Objects.equals(command, "customers")))
-            || (rest == 1 && Objects.equals(command, "show"));
-    if (!known) {
+    if (!known(command)) {
       err.println(USAGE_TEXT);
       return USAGE;
     }
@@ -82,20 +67,16 @@ public final class Cli {
       err.println("invoice: " + e.getMessage());
       return BAD_FILE;
     }
-    return switch (command) {
-      case "list" -> {
-        for (final Invoice invoice : invoices) {
-          out.println(
-              invoice.id()
-                  + " "
-                  + invoice.customer()
-                  + " "
-                  + invoice.items().size()
-                  + " items "
-                  + Totals.money(invoice.total()));
-        }
-        yield SUCCESS;
-      }
+    return execute(command, invoices, out, err);
+  }
+
+  private static int execute(
+      final List<String> command,
+      final List<Invoice> invoices,
+      final PrintStream out,
+      final PrintStream err) {
+    return switch (command.get(0)) {
+      case "list" -> list(invoices, out);
       case "total" -> {
         out.println("total " + Totals.money(Totals.all(invoices)));
         yield SUCCESS;
@@ -105,8 +86,30 @@ public final class Cli {
             .forEach((customer, cents) -> out.println(customer + " " + Totals.money(cents)));
         yield SUCCESS;
       }
-      default -> show(invoices, args.get(index + 1), out, err);
+      default -> show(invoices, command.get(1), out, err);
     };
+  }
+
+  private static boolean known(final List<String> command) {
+    return switch (command.size()) {
+      case 1 -> List.of("list", "total", "customers").contains(command.get(0));
+      case 2 -> Objects.equals(command.get(0), "show");
+      default -> false;
+    };
+  }
+
+  private static int list(final List<Invoice> invoices, final PrintStream out) {
+    for (final Invoice invoice : invoices) {
+      out.println(
+          invoice.id()
+              + " "
+              + invoice.customer()
+              + " "
+              + invoice.items().size()
+              + " items "
+              + Totals.money(invoice.total()));
+    }
+    return SUCCESS;
   }
 
   private static int show(

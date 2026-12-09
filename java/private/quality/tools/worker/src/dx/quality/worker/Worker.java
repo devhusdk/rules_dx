@@ -2,6 +2,8 @@ package dx.quality.worker;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -15,6 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 
 /**
  * Entry point of the JVM check drivers, as a one-shot command or a Bazel persistent worker.
@@ -27,10 +32,12 @@ public final class Worker {
   private static final boolean AUTO_FLUSH = true;
 
   /** The process's own standard output, which the protocol answers on. */
-  private static final PrintStream STDOUT = System.out;
+  private static final PrintStream STDOUT =
+      new PrintStream(new FileOutputStream(FileDescriptor.out), AUTO_FLUSH, StandardCharsets.UTF_8);
 
   /** The process's own standard error. */
-  private static final PrintStream STDERR = System.err;
+  private static final PrintStream STDERR =
+      new PrintStream(new FileOutputStream(FileDescriptor.err), AUTO_FLUSH, StandardCharsets.UTF_8);
 
   private Worker() {}
 
@@ -44,25 +51,26 @@ public final class Worker {
   /** Runs one check tool and returns its process exit code. */
   public static int run(final String name, final List<String> args, final Check check) {
     if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
-      try {
-        serve(name, System.in, STDOUT, check);
-      } catch (IOException | RuntimeException err) {
-        STDERR.println(name + ": worker stopped: " + err);
-        return 1;
-      }
-      return 0;
+      return guarded(
+          name + ": worker stopped: ",
+          STDERR,
+          () -> {
+            serve(name, System.in, STDOUT, check);
+            return null;
+          });
     }
     if (args.size() != 1 || !args.get(0).startsWith("@")) {
       STDERR.println(name + ": usage: " + name + " @params | --persistent_worker");
       return 1;
     }
-    try {
-      handle(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
-    } catch (IOException | RuntimeException err) {
-      STDERR.println(name + ": " + err);
-      return 1;
-    }
-    return 0;
+    return guarded(
+        name + ": ",
+        STDERR,
+        () -> {
+          handle(
+              Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
+          return null;
+        });
   }
 
   /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
@@ -109,11 +117,29 @@ public final class Worker {
         lines.add(String.valueOf(argument));
       }
     }
+    return guarded(
+        name + ": ",
+        capture,
+        () -> {
+          handle(lines, check);
+          return null;
+        });
+  }
+
+  /** Runs {@code body} and returns 0, or prints its failure after {@code prefix} and returns 1. */
+  private static int guarded(
+      final String prefix, final PrintStream log, final Callable<Void> body) {
+    final FutureTask<Void> task = new FutureTask<>(body);
+    task.run();
     try {
-      handle(lines, check);
+      task.get();
       return 0;
-    } catch (IOException | RuntimeException err) {
-      capture.println(name + ": " + err);
+    } catch (ExecutionException err) {
+      log.println(prefix + err.getCause());
+      return 1;
+    } catch (InterruptedException err) {
+      Thread.currentThread().interrupt();
+      log.println(prefix + err);
       return 1;
     }
   }

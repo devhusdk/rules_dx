@@ -74,14 +74,17 @@ public final class InvoiceReader {
       throw new InvoiceException("items must be an array");
     }
     for (final JsonElement line : lines.getAsJsonArray()) {
-      final JsonObject item = object(line, "item");
-      items.add(new LineItem(text(item, "sku"), whole(item, "quantity"), whole(item, "cents")));
+      items.add(lineItem(object(line, "item")));
     }
     try {
       return new Invoice(text(json, "id"), text(json, "customer"), items.build());
     } catch (IllegalArgumentException e) {
       throw new InvoiceException(e.getMessage(), e);
     }
+  }
+
+  private static LineItem lineItem(final JsonObject item) throws InvoiceException {
+    return new LineItem(text(item, "sku"), whole(item, "quantity"), whole(item, "cents"));
   }
 
   private static JsonObject object(final JsonElement element, final String what)
@@ -100,12 +103,17 @@ public final class InvoiceReader {
     return value.getAsString();
   }
 
-  private static int whole(final JsonObject json, final String key) throws InvoiceException {
+  private static BigDecimal number(final JsonObject json, final String key)
+      throws InvoiceException {
     final JsonElement value = json.get(key);
     if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
       throw new InvoiceException(key + " must be a number");
     }
-    final BigDecimal number = value.getAsBigDecimal();
+    return value.getAsBigDecimal();
+  }
+
+  private static int whole(final JsonObject json, final String key) throws InvoiceException {
+    final BigDecimal number = number(json, key);
     try {
       final int whole = number.intValueExact();
       if (whole >= 0 && whole <= MAX) {

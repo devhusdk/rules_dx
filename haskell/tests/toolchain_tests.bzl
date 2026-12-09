@@ -219,6 +219,7 @@ def _checks():
         expect_contains("executables see every library of the package", happy, 'deps = ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"],'),
         expect_false("sublibraries are no aliases", "alias(" in happy),
         expect_contains("package build renders tools", build, 'tools = ["@hub_alex//:alex-exe-alex"]'),
+        expect_contains("package build resolves the mingw C toolchain on windows only", build, "ghc_mingw = ghc_mingw_on_windows(),"),
         expect_contains("a lock package dep points at its repository", build, '"@hub_alex//:alex"'),
         expect_contains("a dep outside the lock is a GHC boot package", build, '"@dx_haskell_toolchains//lib:base"'),
         expect_contains("a sublibrary dep points at its alias", build, '"@hub_sub//:sub-lib-inner"'),

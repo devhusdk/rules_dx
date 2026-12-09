@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream", "kinds_predicate", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "helper_admits", "single_target")
 load("//dotnet/private/quality:roslyn.bzl", "tfm_sort_key")
 
 visibility(["//dotnet/..."])
@@ -145,20 +145,11 @@ def _fsc_impl(target, ctx):
     )
     return [FscInfo(logs = [log], statuses = [status], tfms = [tfm]), OutputGroupInfo(dx_fsc_out = [out_tree])]
 
-_PROPAGATED_KINDS = [
-    "fsharp_library",
-    "fsharp_binary",
-    "fsharp_test",
-    "_fsharp_library_forward",
-    "_fsharp_binary_forward",
-    "_fsharp_forward_test",
-]
-
 fsc_aspect = aspect(
     implementation = _fsc_impl,
     doc = "Replays the F# compilation of a target and records the fsc diagnostics.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
-    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
+    propagation_predicate = helper_admits,
     attrs = {
         "_capture": attr.label(
             default = "@dx_prebuilt//dx:capture",

@@ -5,7 +5,7 @@ load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "kinds_predicate", "single_target")
+load("//core/quality:sources.bzl", "helper_admits", "single_target")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JvmCheckInfo", "unused_deps_map")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
@@ -140,21 +140,11 @@ def _kotlinc_check_impl(target, ctx):
         return []
     return _kotlinc_check(target, ctx, attrs)
 
-_PROPAGATED_KINDS = [
-    "kt_jvm_library",
-    "kt_jvm_binary",
-    "kt_jvm_test",
-    "kt_android_library",
-    "_kotlin_library_forward",
-    "_kotlin_binary_forward",
-    "_kotlin_forward_test",
-]
-
 kotlinc_check_aspect = aspect(
     implementation = _kotlinc_check_impl,
     doc = "Runs kotlinc (rules_kotlin) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
-    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
+    propagation_predicate = helper_admits,
     required_aspect_providers = [[JvmAndroidSdkInfo]],
     toolchains = [config_common.toolchain_type(_KT_TOOLCHAIN_TYPE, mandatory = False)],
     attrs = dict(_kotlinc_check = attr.label(

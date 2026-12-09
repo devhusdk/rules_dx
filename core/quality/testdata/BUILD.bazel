@@ -1489,6 +1489,7 @@ real_source_target(
         "cache_key_tests.bzl",
         "clippy_flags.bzl",
         "config_subject.bzl",
+        "consumer_forward.bzl",
         "foreign_hint.bzl",
         "js_node_fixture.bzl",
         "platform_subject.bzl",

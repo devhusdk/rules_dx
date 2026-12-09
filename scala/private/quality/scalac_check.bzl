@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "kinds_predicate", "single_target")
+load("//core/quality:sources.bzl", "helper_admits", "single_target")
 load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JvmCheckInfo", "unused_deps_map")
 load("//java/private/quality:strict_flags.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 
@@ -209,20 +209,11 @@ def _scalac_check_impl(target, ctx):
         return []
     return _scalac_check(target, ctx, attrs)
 
-_PROPAGATED_KINDS = [
-    "scala_library",
-    "scala_binary",
-    "scala_test",
-    "_scala_library_forward",
-    "_scala_binary_forward",
-    "_scala_forward_test",
-]
-
 scalac_check_aspect = aspect(
     implementation = _scalac_check_impl,
     doc = "Runs scalac (rules_scala, Scala 2.13 and 3.3+) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
-    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
+    propagation_predicate = helper_admits,
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
     attrs = dict(_wartremover_2_13_18 = attr.label(
         default = "@dx_wartremover_2_13_18//jar",

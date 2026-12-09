@@ -5,7 +5,7 @@ load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
-load("//core/quality:sources.bzl", "kinds_predicate", "single_target")
+load("//core/quality:sources.bzl", "helper_admits", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "policy_config_targets")
 
 GO_TOOLCHAIN_TYPE = "@rules_go//go:toolchain"
@@ -170,20 +170,11 @@ def _go_analysis_impl(target, ctx):
         reports[tool] = report
     return [GoAnalysisInfo(reports = reports), OutputGroupInfo(**{"dx_" + tool: depset([report]) for tool, report in reports.items()})]
 
-_PROPAGATED_KINDS = [
-    "go_library",
-    "go_binary",
-    "go_test",
-    "_go_library_forward",
-    "_go_binary_forward",
-    "_go_forward_test",
-]
-
 go_analysis_aspect = aspect(
     implementation = _go_analysis_impl,
     doc = "Runs the dx Go analysis drivers once per rules_go package against the compiled export data of its direct dependencies.",
     attr_aspects = ["upstream"],
-    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
+    propagation_predicate = helper_admits,
     attrs = {
         "_policy": attr.label(
             default = "//config:workspace",

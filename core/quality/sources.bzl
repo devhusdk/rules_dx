@@ -237,14 +237,64 @@ def single_target(value):
     """Returns the one target of an attribute that a transition may wrap in a list."""
     return value[0] if type(value) == "list" else value
 
-def kinds_predicate(kinds):
-    """Returns an aspect propagation predicate that admits only the given rule kinds."""
-    admitted = {kind: True for kind in kinds}
+# Native rules that never own sources. Alias-like rules (alias, label_flag,
+# label_setting) stay admitted: an aspect reaches their actual target through them.
+_INERT_NATIVE_KINDS = {kind: True for kind in [
+    "config_setting",
+    "constraint_setting",
+    "constraint_value",
+    "filegroup",
+    "genquery",
+    "genrule",
+    "platform",
+    "starlark_doc_extract",
+    "test_suite",
+    "toolchain",
+    "toolchain_type",
+]}
 
-    def _admits(ctx):
-        return ctx.rule.qualified_kind.rule_name in admitted
+# Files whose rules are test harness, build settings or file plumbing. Keyed by the
+# defining file so a rule elsewhere that happens to share a name is still checked.
+# Rules missing here are still visited; that only costs analysis time.
+_INERT_RULE_FILES = {Label(f): True for f in [
+    "//cc/private/toolchain:select.bzl",
+    "//core:failure_test.bzl",
+    "//core/private/testing:defs.bzl",
+    "//core/quality:fixtures.bzl",
+    "//core/quality:policy.bzl",
+    "//core/quality:quality_tool.bzl",
+    "//core/quality/testdata:config_subject.bzl",
+    "//core/quality/testdata:runner_matrix_tests.bzl",
+    "//deploy/private:deployment.bzl",
+    "//rust/private/quality:lint_test.bzl",
+    "//tools/ci:foreign_repos.bzl",
+    "//tools/testing/conformance:defs.bzl",
+    "@bazel_lib//lib:transitions.bzl",
+    "@bazel_lib//lib/private:copy_file.bzl",
+    "@bazel_lib//lib/private:copy_to_bin.bzl",
+    "@bazel_lib//lib/private:diff_test.bzl",
+    "@bazel_lib//lib/private:directory_path.bzl",
+    "@bazel_lib//lib/private:run_binary.bzl",
+    "@bazel_lib//lib/private:write_source_file.bzl",
+    "@bazel_skylib//rules:build_test.bzl",
+    "@bazel_skylib//rules:common_settings.bzl",
+    "@bazel_skylib//rules:diff_test.bzl",
+    "@bazel_skylib//rules:native_binary.bzl",
+    "@bazel_skylib//rules/private:copy_file_private.bzl",
+    "@bazel_skylib//rules/private:write_file_private.bzl",
+    "@rules_cc//cc/toolchains:args.bzl",
+    "@rules_cc//cc/toolchains:args_list.bzl",
+    "@rules_cc//cc/toolchains:feature_set.bzl",
+    "@rules_cc//cc/toolchains:tool.bzl",
+    "@rules_cc//cc/toolchains:tool_map.bzl",
+]}
 
-    return _admits
+def helper_admits(ctx):
+    """Propagation predicate for helper aspects: skips only rule kinds known to own no sources."""
+    kind = ctx.rule.qualified_kind
+    if kind.file_label == None:
+        return kind.rule_name not in _INERT_NATIVE_KINDS
+    return kind.file_label not in _INERT_RULE_FILES
 
 def forwarded_upstream(attrs, provider):
     """Returns the `upstream` target of `attrs` when it carries `provider`, else None."""

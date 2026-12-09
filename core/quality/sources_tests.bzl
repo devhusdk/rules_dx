@@ -1,7 +1,7 @@
 """Versioned semantic-class registry tests (freeze)."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -110,6 +110,31 @@ _CMAKE_ACCEPTED = ["CMakeLists.txt", "helpers.cmake", "FindFoo.cmake"]
 
 _CMAKE_REJECTED = ["CMakeLists.txt.in", "config.cmake.in", "cmakelists.txt", "CMakeCache.txt", ".cmake", "CMakeLists.TXT", "README.md"]
 
+def _kind(file_label, rule_name):
+    return struct(rule = struct(qualified_kind = struct(file_label = file_label, rule_name = rule_name)))
+
+_ADMITTED_KINDS = [
+    _kind(Label("//apple/private/ios:app.bzl"), "_device_app"),
+    _kind(Label("//apple/private/ios:app.bzl"), "_simulator_app"),
+    _kind(Label("//apple/private/macos:app.bzl"), "_macos_app_check"),
+    _kind(Label("@rules_cc//cc/private/rules_impl:cc_import.bzl"), "cc_import"),
+    _kind(Label("@rules_cc//cc/private/rules_impl:objc_import.bzl"), "objc_import"),
+    _kind(Label("//erlang/private:defs.bzl"), "_escript_binary"),
+    _kind(Label("@@consumer+//build:forward.bzl"), "my_cc_forward"),
+    _kind(Label("@@consumer+//build:forward.bzl"), "cross_lint_test"),
+    _kind(Label("@@rules_haskell+//haskell:defs.bzl"), "_haskell_library_renamed"),
+    _kind(None, "alias"),
+    _kind(None, "label_flag"),
+]
+
+_INERT_KINDS = [
+    _kind(None, "filegroup"),
+    _kind(None, "genrule"),
+    _kind(Label("//rust/private/quality:lint_test.bzl"), "cross_lint_test"),
+    _kind(Label("//core/quality:fixtures.bzl"), "_real_source_target"),
+    _kind(Label("@bazel_skylib//rules:native_binary.bzl"), "native_test"),
+]
+
 def sources_registry_tests(name):
     starlark_test(
         name = name,
@@ -129,6 +154,16 @@ def sources_registry_tests(name):
             expect_equal("helm class is known", is_known_semantic_class("helm"), True),
             expect_equal("cloudformation class is known", is_known_semantic_class("cloudformation"), True),
             expect_equal("bicep class is known", is_known_semantic_class("bicep"), True),
+            expect_equal(
+                "helper aspects visit every rule kind not known to own no sources",
+                [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS if not helper_admits(k)],
+                [],
+            ),
+            expect_equal(
+                "helper aspects skip native and harness kinds that own no sources",
+                [k.rule.qualified_kind.rule_name for k in _INERT_KINDS if helper_admits(k)],
+                [],
+            ),
             expect_equal(
                 "upstream rust extension maps to rust",
                 upstream_source_class("rs"),

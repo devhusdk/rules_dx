@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream", "kinds_predicate")
+load("//core/quality:sources.bzl", "forwarded_upstream", "helper_admits")
 
 visibility(["//cc/..."])
 
@@ -157,17 +157,11 @@ def _nvcc_syntax_impl(target, ctx):
         OutputGroupInfo(nvcc_syntax = depset(diagnostics + statuses)),
     ]
 
-_PROPAGATED_KINDS = [
-    "cuda_library",
-    "cuda_objects",
-    "_cuda_library_forward",
-]
-
 nvcc_syntax_aspect = aspect(
     implementation = _nvcc_syntax_impl,
     doc = "Replays the CudaCompile actions of a CUDA target up to nvcc's -cuda stage.",
     attr_aspects = ["upstream"],
-    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
+    propagation_predicate = helper_admits,
     attrs = {
         "_capture": attr.label(
             default = "@dx_prebuilt//dx:capture",

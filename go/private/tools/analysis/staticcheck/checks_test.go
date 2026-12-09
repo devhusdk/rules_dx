@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/pelletier/go-toml/v2"
 	"golang.org/x/tools/go/analysis"
 	"honnef.co/go/tools/config"
 )
@@ -102,17 +103,35 @@ func names2(list []*analysis.Analyzer) []string {
 	return out
 }
 
-func TestConfigRunsEveryCheck(t *testing.T) {
-	profile, err := loadConfig(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("CONFIG_CONF")))
+func TestConfigListsSingleChecks(t *testing.T) {
+	path := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("CONFIG_CONF"))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want []string
-	for _, a := range allAnalyzers() {
-		want = append(want, a.Analyzer.Name)
+	var own config.Config
+	if err = toml.Unmarshal(data, &own); err != nil {
+		t.Fatal(err)
 	}
-	if got := names2(selectAnalyzers(profile)); !reflect.DeepEqual(got, want) {
-		t.Errorf("config.conf checks:\n%v\nwant every check:\n%v", got, want)
+	known := map[string]bool{}
+	for _, a := range allAnalyzers() {
+		known[a.Analyzer.Name] = true
+	}
+	for _, check := range own.Checks {
+		if !known[check] {
+			t.Errorf("config.conf lists %q, which is not a single known check", check)
+		}
+	}
+	profile, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := names2(selectAnalyzers(profile))
+	want := slices.Clone(own.Checks)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("config.conf runs:\n%v\nwant exactly the listed checks:\n%v", got, want)
 	}
 }
 

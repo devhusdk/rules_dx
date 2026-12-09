@@ -34,15 +34,14 @@ pub(crate) fn print(args: &[String]) -> Result<(), String> {
     let mut without_log = 0usize;
     for pair in pairs {
         let [kind, location] = pair.each_ref();
+        if kind != "--bep" {
+            return Err(USAGE.to_owned());
+        }
         let bep_path = Path::new(location);
         if !bep_path.exists() {
             continue;
         }
-        let read = match kind.as_str() {
-            "--bep" => bep_failures(bep_path, &workspace),
-            _ => return Err(USAGE.to_owned()),
-        };
-        match read {
+        match bep_failures(bep_path, &workspace) {
             Ok((found, missing)) => {
                 failures.extend(found);
                 without_log = without_log.saturating_add(missing);
@@ -184,7 +183,7 @@ fn stop_token() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failure, GROUP_LIMIT, bep_failures, render};
+    use super::{Failure, GROUP_LIMIT, bep_failures, print, render};
     use std::fs;
     use std::path::Path;
 
@@ -228,6 +227,15 @@ mod tests {
                 log,
                 title: "//a:broken TIMEOUT".to_owned(),
             }]
+        );
+    }
+
+    #[test]
+    fn unknown_flag_is_rejected_even_when_its_file_is_missing() {
+        let args = ["--bes".to_owned(), "/no/such/bep.bin".to_owned()];
+        assert_eq!(
+            print(&args),
+            Err("usage: producers_bin --test-log-tails (--bep FILE)...".to_owned())
         );
     }
 

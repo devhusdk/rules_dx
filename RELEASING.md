@@ -112,7 +112,7 @@ Wait until every `consumer` job is green.
 
 ## 7. Submit to the Bazel Central Registry
 
-Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6 and its consumers resolve `rules_dx` from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` while `BCR_REGISTRY_FORK` is unset, in the run summary and the `bcr-ledger` artifact. The `bcr` job is the only way `rules_dx` is submitted to the BCR.
+Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6 and its consumers resolve `rules_dx` from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact. The `bcr` job is the only way `rules_dx` is submitted to the BCR.
 
 Before the first release, the owner sets up two things once:
 

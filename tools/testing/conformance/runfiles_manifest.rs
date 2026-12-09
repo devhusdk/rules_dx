@@ -1,5 +1,3 @@
-//! Builds a runfiles manifest for subjects that only get a runfiles tree.
-
 use std::{
     env, fs,
     path::{Path, PathBuf},

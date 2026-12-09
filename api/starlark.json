@@ -353,6 +353,11 @@
           {
             "default": "None",
             "mandatory": false,
+            "name": "testonly"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
             "name": "visibility"
           }
         ]

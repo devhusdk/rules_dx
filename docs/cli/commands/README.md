@@ -202,7 +202,7 @@ dx test //... --build-slots-wait 10m
 `--build-slots` takes:
 
 - `auto`: one slot per 8 GiB of the memory left after a system reserve, at
-  least 1 and at most 16 or a quarter of the CPUs. dx uses the machine memory,
+  least 1 and at most 16. dx uses the machine memory,
   or the cgroup limit if it is lower. This is the default inside a
   `dx worktree` slot. See [`dx worktree`](worktree.md) for the formula.
 - `<n>`: exactly `n` slots, from 1 to 1024.

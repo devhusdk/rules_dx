@@ -12,7 +12,7 @@ def msvc_cc_toolchain(name, msvc_version, sdk_version, vc_repo = "", sdk_repo = 
     """Declare a cc_toolchain that runs cl.exe from the msvc_runtime and windows_sdk layouts."""
     if (exec_cpu, target_cpu) not in SUPPORTED_CELLS:
         fail("msvc_cc_toolchain does not support exec_cpu = %r, target_cpu = %r" % (exec_cpu, target_cpu))
-    package = native.repository_name().removeprefix("@")
+    package = native.repo_name()
     package = ("external/" + package + "/" if package else "") + native.package_name()
     package = package + "/" if native.package_name() else package
 

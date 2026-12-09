@@ -2,38 +2,43 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS")
+load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "rust_libstdcxx_upstream")
 
 _COMPILER = str(Label("//cc:compiler"))
 _LINKER_PREFERENCE = str(Label("@rules_rust//rust/settings:toolchain_linker_preference"))
 _RUST_TOOLCHAIN_TYPE = "@rules_rust//rust:toolchain_type"
+_MSVCSTL_PLATFORM = "windows_x86_64_msvcstl"
 
-_FlagsInfo = provider(doc = "The link flags a select resolved to.", fields = ["flags"])
+_FlagsInfo = provider(doc = "The rustc flags the Rust upstream link selects resolved to.", fields = ["flags"])
 
 def _probe_impl(ctx):
-    return [_FlagsInfo(flags = ctx.attr.flags)]
+    return [_FlagsInfo(flags = ctx.attr.rustc_flags)]
 
 _flags_probe = rule(
     implementation = _probe_impl,
-    attrs = {"flags": attr.string_list()},
+    attrs = {"rustc_flags": attr.string_list()},
 )
 
-def _flags_impl(ctx):
+def _libcxx_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.equals(env, CLANG_CL_LINK_FLAGS, analysistest.target_under_test(env)[_FlagsInfo].flags)
+    flags = analysistest.target_under_test(env)[_FlagsInfo].flags
+    for flag in CLANG_CL_LINK_FLAGS:
+        asserts.equals(env, ctx.attr.libcxx, flag in flags, "%s in %s" % (flag, flags))
     return analysistest.end(env)
 
 def _make(platform):
     return platform_analysistest(
-        _flags_impl,
+        _libcxx_impl,
+        attrs = {"libcxx": attr.bool(mandatory = True)},
         config_settings = {
-            "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
+            "//command_line_option:platforms": platform,
             _COMPILER: "llvm",
         },
     )
 
-_windows_arm64_test = _make("windows_arm64")
-_windows_x86_64_test = _make("windows_x86_64")
+_windows_arm64_test = _make(str(Label("//tools/platforms:windows_arm64")))
+_windows_x86_64_test = _make(str(Label("//tools/platforms:windows_x86_64")))
+_windows_x86_64_msvcstl_test = _make(str(Label("//rust/tests:" + _MSVCSTL_PLATFORM)))
 
 _LinkerInfo = provider(doc = "The linker preference and type of the resolved Rust toolchain.", fields = ["preference", "type"])
 
@@ -66,17 +71,20 @@ _windows_arm64_linker_test = _make_linker("windows_arm64")
 _windows_x86_64_linker_test = _make_linker("windows_x86_64")
 
 def cross_link_tests(name, size = "small"):
-    """Checks that the Windows cross platforms take the clang-cl Rust link flags and link with rust-lld without a linker preference."""
+    """Checks the clang-cl libc++ link flags per C++ stdlib and the rust-lld linker on Windows cross platforms."""
     probe = name + "_probe"
     _flags_probe(
         name = probe,
-        flags = select({
-            Label("//core/platforms:clang_cl"): CLANG_CL_LINK_FLAGS,
-            "//conditions:default": [],
-        }),
+        rustc_flags = rust_libstdcxx_upstream({}, link = True)["rustc_flags"],
     )
-    _windows_arm64_test(name = name + "_windows_arm64", target_under_test = ":" + probe, size = size)
-    _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe, size = size)
+    native.platform(
+        name = _MSVCSTL_PLATFORM,
+        constraint_values = ["@llvm//constraints/cxxstdlib:msvcstl"],
+        parents = [Label("//tools/platforms:windows_x86_64")],
+    )
+    _windows_arm64_test(name = name + "_windows_arm64", target_under_test = ":" + probe, libcxx = True, size = size)
+    _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe, libcxx = True, size = size)
+    _windows_x86_64_msvcstl_test(name = name + "_windows_x86_64_msvcstl", target_under_test = ":" + probe, libcxx = False, size = size)
     linker_probe = name + "_linker_probe"
     _linker_probe(name = linker_probe)
     _windows_arm64_linker_test(name = name + "_windows_arm64_linker", target_under_test = ":" + linker_probe, size = size)
@@ -88,5 +96,6 @@ def cross_link_tests(name, size = "small"):
             ":" + name + "_windows_arm64_linker",
             ":" + name + "_windows_x86_64",
             ":" + name + "_windows_x86_64_linker",
+            ":" + name + "_windows_x86_64_msvcstl",
         ],
     )

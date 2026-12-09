@@ -37,7 +37,7 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | `--path-only` | Print only the path on stdout. `add` only. |
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
-| `--bases` | List every free slot's output base. `prune` only. |
+| `--bases` | List every free slot's output base, or delete them with `--apply`. `prune` only. |
 | `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
@@ -260,8 +260,8 @@ the output bases the release deletes. `summary` fields: `slots`,
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
-| `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, a flag on the wrong subcommand, an unknown `--create` ref, `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
+| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
+| `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `list --disk`, `prune` or the memory wait of `hook bazel`. |
 
@@ -357,7 +357,7 @@ dx commands that take a [build slot](README.md#build-slots) wait until the
 machine has room for it. A workspace whose server runs, `bazel shutdown` and a
 call without a command go ahead at once.
 
-A new server starts when both hold:
+A new server starts when all of these hold:
 
 - what the running servers hold, plus one heap and `W`, plus 2 GiB, fits in
   `U`;

@@ -6,8 +6,7 @@ package(default_visibility = _PUBLIC)
 
 exports_files(["LICENSE.md"])
 
-# Astring 0.8.5 (ISC) without its toplevel printers, in `src/astring.mllib` order.
-# The upstream code predates this repo's warning set, so warnings stay off here only.
+# Why: upstream Astring 0.8.5 predates this repo's warning set.
 _OPTS = [
     "-w",
     "-a",

@@ -173,9 +173,6 @@ common:ci --remote_local_fallback
 # Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.
 common:ci --incompatible_remote_local_fallback_for_remote_cache
 
-# Under --config=ci, retry a failed remote cache call 5 times.
-common:ci --remote_retries=5
-
 # Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.
 common:ci --loading_phase_threads=32
 

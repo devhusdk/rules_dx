@@ -149,11 +149,7 @@ _WINDOWS_X86_64 = [
     "@platforms//os:windows",
 ]
 
-# The zlib_msvc_* fixtures pin cl.exe: zlib_msvc_log_test asserts CMake
-# identifies MSVC, and CMake links MSVC-style compilers with the linker
-# directly, so clang-cl's /clang:-wrapped link flags would reach lld-link as
-# file names. They only build under //cc:compiler=msvc; the *_cl targets below
-# transition into it.
+# Why: CMake links MSVC-style compilers directly, so clang-cl's /clang: link flags would reach lld-link as file names.
 _WINDOWS_X86_64_CL_EXE = _WINDOWS_X86_64 + select({
     "//cc/private/toolchain:msvc_selected": [],
     "//conditions:default": ["@platforms//:incompatible"],

@@ -249,6 +249,7 @@ impl PruneSlot {
 #[non_exhaustive]
 pub struct PruneRelease {
     pub bytes: u64,
+    pub idle_hours: u64,
     pub path: PathBuf,
     pub record: Record,
     pub slot: u32,
@@ -2395,6 +2396,14 @@ fn last_activity(
         .unwrap_or(0)
 }
 
+fn release_idle_secs(host: &dyn Host, record: &Record) -> u64 {
+    if holder_running(host, record) {
+        RELEASE_LIVE_IDLE_SECS
+    } else {
+        RELEASE_IDLE_SECS
+    }
+}
+
 fn idle_releasable(
     pool: &Pool,
     host: &dyn Host,
@@ -2407,13 +2416,8 @@ fn idle_releasable(
     let idle = host
         .now()
         .saturating_sub(last_activity(host, servers, bases, record, &path));
-    let limit = if holder_running(host, record) {
-        RELEASE_LIVE_IDLE_SECS
-    } else {
-        RELEASE_IDLE_SECS
-    };
     record.held
-        && idle >= limit
+        && idle >= release_idle_secs(host, record)
         && procs.inside(&path) == Some(false)
         && keep(host, &pool.main, &path).is_none()
 }
@@ -2440,6 +2444,7 @@ fn plan_releases(
         }
         releases.push(PruneRelease {
             bytes,
+            idle_hours: release_idle_secs(host, &record).div_euclid(3600),
             path,
             slot: record.slot,
             record,

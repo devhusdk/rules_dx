@@ -1,6 +1,4 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-
-# Keep in sync with _MINGW_CC_LOADS in haskell/private/toolchain/repos.bzl.
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")

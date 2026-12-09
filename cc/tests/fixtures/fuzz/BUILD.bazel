@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
-load("//cc:defs.bzl", "cc_fuzz_test")
+load("//cc:defs.bzl", "cc_fuzz_test", "cc_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
@@ -66,4 +66,16 @@ dx_runner_attr_test(
     name = "parse_fuzz_run_attrs",
     expected = {"args": ["libfuzzer", "$(rootpath :parse_fuzz)"]},
     runner = "parse_fuzz_run",
+)
+
+cc_library(
+    name = "prefix",
+    srcs = ["prefix.cc"],
+    hdrs = ["prefix.h"],
+)
+
+cc_fuzz_test(
+    name = "deps_fuzz",
+    srcs = ["deps_fuzz.cc"],
+    deps = [":prefix"],
 )

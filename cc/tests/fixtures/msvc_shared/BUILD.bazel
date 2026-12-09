@@ -20,8 +20,7 @@ exports_files([
 
 _MSVC_ONLY = ["@platforms//os:windows"]
 
-# These tests #error under clang-cl, the default Windows compiler, so they only
-# build with //cc:compiler=msvc; //cc/tests:msvc_*_test transitions into it.
+# Why: these tests #error under clang-cl.
 _CL_EXE_ONLY = _MSVC_ONLY + select({
     "//cc/private/toolchain:msvc_selected": [],
     "//conditions:default": ["@platforms//:incompatible"],

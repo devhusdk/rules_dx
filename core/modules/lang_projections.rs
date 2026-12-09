@@ -1489,7 +1489,7 @@ fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), S
             })
             .ok_or_else(|| {
                 format!(
-                    "{text}: expected <kind>=<path>, kind one of {}",
+                    "{text}: expected <kind>=<path>, kind one of {} or {TOOLCHAINS_PREFIX}<lang>",
                     KINDS.join(", ")
                 )
             })?;
@@ -2067,7 +2067,8 @@ mod tests {
     #[test]
     fn parse_rejects_unknown_kinds() {
         let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
-        let _unused = parse(&args).unwrap_err();
+        let error = parse(&args).unwrap_err();
+        assert!(error.ends_with(" or toolchains/<lang>"), "{error}");
         let langs_args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
             .map(OsString::from)
             .to_vec();

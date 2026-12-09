@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_haskell//haskell:defs.bzl", _haskell_binary = "haskell_binary", _haskell_library = "haskell_library", _haskell_test = "haskell_test")
 load("@rules_haskell//haskell:providers.bzl", _HaskellCoverageInfo = "HaskellCoverageInfo", _HaskellInfo = "HaskellInfo", _HaskellLibraryInfo = "HaskellLibraryInfo")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_test_coverage")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
@@ -73,23 +73,10 @@ def with_gmp(deps, gmp = GMP):
         deps.append(gmp)
     return deps
 
-def _forward_kwargs(kwargs, testonly):
-    out = {"ghc_mingw": ghc_mingw_on_windows()}
-    if testonly:
-        out["testonly"] = True
-    for key in ("tags", "target_compatible_with"):
-        if kwargs.get(key) != None:
-            out[key] = kwargs[key]
-    return out
-
-def haskell_library(name, srcs = None, visibility = None, testonly = False, **kwargs):
+def haskell_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_haskell haskell_library macro."""
-    srcs = srcs or []
     kwargs = haskell_kwargs(kwargs)
-    upstream = haskell_upstream_kwargs(kwargs, library = True)
-    upstream["tags"] = dx_upstream_tags(upstream.get("tags"))
-    _haskell_library(name = name + "_upstream", srcs = srcs, testonly = testonly, visibility = ["//visibility:private"], **upstream)
-    _haskell_library_forward(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **_forward_kwargs(kwargs, testonly))
+    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps the rules_haskell haskell_binary macro with strict ghcopts and GMP in deps."""

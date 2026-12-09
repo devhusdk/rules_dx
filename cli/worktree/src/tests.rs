@@ -5747,6 +5747,7 @@ fn prune_releases_a_live_holders_slot_unused_for_25_hours_with_no_process_in_it(
     host.advance(25 * 60 * 60);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(released_paths(&pruned), vec![path.clone()]);
+    assert_eq!(pruned.plan.releases[0].idle_hours, 24);
     assert!(!slot_held(&pool, &path));
     assert!(!base.exists());
 }
@@ -5795,6 +5796,7 @@ fn prune_dry_run_lists_the_releases_without_applying_them() {
     let pruned = ops::prune(&pool, &host, false, false, None).expect("plan");
     assert_eq!(pruned.plan.releases.len(), 1);
     assert_eq!(pruned.plan.releases[0].path, gone);
+    assert_eq!(pruned.plan.releases[0].idle_hours, 8);
     assert!(base.exists());
     assert!(
         pool.record(pool.slot_of(&gone).expect("slot"))

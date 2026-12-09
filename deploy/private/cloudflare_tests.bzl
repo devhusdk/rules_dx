@@ -17,6 +17,7 @@ def _site_dir_impl(ctx):
         outputs = [out],
         inputs = ctx.files.srcs,
         command = "\n".join(commands),
+        mnemonic = "CloudflareSiteDir",
     )
     return [DefaultInfo(files = depset([out]))]
 

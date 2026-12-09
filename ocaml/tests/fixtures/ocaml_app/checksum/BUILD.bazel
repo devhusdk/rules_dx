@@ -14,9 +14,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# C stubs need the native (sys) cell; the bytecode cell links no C code.
-# `//ocaml/private/toolchain:emitter` picks the C-backed module or the portable one.
-
 ocaml_signature(
     name = "checksum_sig",
     src = "checksum.mli",

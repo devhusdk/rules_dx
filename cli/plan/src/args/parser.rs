@@ -15,7 +15,7 @@ use dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
-pub const BREAKING_AGAINST_OPTION: &str = "--//config:buf_breaking_against";
+pub const BREAKING_AGAINST_OPTION: &str = "--@rules_dx//config:buf_breaking_against";
 
 pub const OFFLINE_OPTION: &str = "--repository_disable_download";
 

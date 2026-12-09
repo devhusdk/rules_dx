@@ -2,7 +2,6 @@ use super::*;
 use core::time::Duration;
 #[cfg(unix)]
 use dx_adopt::user_patches::MODULES;
-#[cfg(unix)]
 use std::time::SystemTime;
 
 const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];

@@ -3,7 +3,6 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use super::*;
 use crate::lib_tests::probe_argv;
 #[cfg(unix)]
-#[cfg(unix)]
 use dx_atomic_fs::lease;
 use std::fs;
 #[cfg(unix)]

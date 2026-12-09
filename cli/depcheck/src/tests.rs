@@ -1,6 +1,5 @@
 use super::*;
 use crate::ecosystem::swift;
-#[cfg(unix)]
 use alloc::collections::BTreeMap;
 use core::error::Error;
 use core::fmt::Write as _;

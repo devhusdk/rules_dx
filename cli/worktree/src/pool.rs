@@ -770,7 +770,6 @@ fn marker_path(bytes: &[u8]) -> Option<PathBuf> {
 mod tests {
     use super::*;
     #[cfg(unix)]
-    #[cfg(unix)]
     #[test]
     fn the_marker_round_trips_a_non_utf8_path() {
         use std::os::unix::ffi::OsStrExt as _;

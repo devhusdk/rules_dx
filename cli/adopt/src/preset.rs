@@ -260,7 +260,6 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use dx_preset::IMPORT_COMMENT;
     use dx_test_scratch::{git, scratch as temp_scratch};
 

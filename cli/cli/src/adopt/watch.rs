@@ -266,9 +266,7 @@ fn run_iteration(
         iteration,
         Env {
             workspace,
-            runner: held
-                .as_ref()
-                .map_or(runner, |slot_runner| slot_runner as &dyn dx_process::Runner),
+            runner: held.as_ref().map_or(runner, |slot_runner| slot_runner),
             query_runner,
             temp_dir,
             pid,
@@ -682,7 +680,7 @@ mod tests {
             code
         }
 
-        fn run_with_truncated_out(&mut self, words: &[&str], max_iterations: Option<u32>) -> i32 {
+        fn run_with_truncated_out(&self, words: &[&str], max_iterations: Option<u32>) -> i32 {
             let query = NullQuery;
             let runner = CountingRunner {
                 seen: RefCell::new(Vec::new()),
@@ -818,7 +816,7 @@ mod tests {
     fn later_rounds_clear_the_screen_only_when_asked() {
         let announce = |clear_screen: bool, round: u32| {
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            announce_round(
+            let _unused = announce_round(
                 Progress::Stdout,
                 clear_screen,
                 round,
@@ -1066,7 +1064,7 @@ mod tests {
             vec!["watch", "build", "//..."],
             vec!["watch", "build", "//..."],
         ] {
-            let mut harness = Harness::new("dx-watch-pipe-");
+            let harness = Harness::new("dx-watch-pipe-");
             assert_eq!(
                 harness.run_with_truncated_out(&words, Some(1)),
                 141i32,
@@ -1077,7 +1075,7 @@ mod tests {
 
     #[test]
     fn watch_quiet_never_writes_a_summary_so_no_pipe_can_break() {
-        let mut harness = Harness::new("dx-watch-quiet-pipe-");
+        let harness = Harness::new("dx-watch-quiet-pipe-");
         assert_eq!(
             harness.run_with_truncated_out(&["watch", "--quiet", "build", "//..."], Some(1)),
             0i32
@@ -1087,7 +1085,7 @@ mod tests {
     #[test]
     fn watch_wraps_a_validated_quality_request() {
         let wrapped = invocation(&["watch", "lint", "//..."]);
-        let mut iteration = wrapped.clone();
+        let mut iteration = wrapped;
         iteration.command = Command::Lint;
         iteration.targets = vec!["//...".to_owned()];
         let request = iteration.quality_request().expect("validated request");
@@ -1359,7 +1357,7 @@ mod tests {
     #[test]
     fn watch_reaches_the_loop_with_affected() {
         let mut harness = Harness::new("dx-watch-affected-");
-        harness.run(&["watch", "test", "--affected"], Some(1), &mut |_| {
+        let _unused = harness.run(&["watch", "test", "--affected"], Some(1), &mut |_| {
             Ok(Vec::new())
         });
         let stdout = harness.stdout();
@@ -1578,7 +1576,7 @@ mod tests {
         use crate::exec::test_support::Harness as ExecHarness;
         let mut harness = ExecHarness::new("watch-diff");
         harness.write_source("src/a.py", "x = 1\n");
-        harness.results.insert(
+        let _unused = harness.results.insert(
             "//test:corpus".to_owned(),
             harness.valid_result(
                 vec![ExecHarness::diagnostic("unused", true)],
@@ -1897,7 +1895,7 @@ mod tests {
         let counter = Arc::clone(&calls);
         let gate =
             Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reclaiming(move || {
-                counter.fetch_add(1, Ordering::SeqCst);
+                let _unused = counter.fetch_add(1, Ordering::SeqCst);
                 Some("low disk: reclaimed".to_owned())
             });
         let (code, busy, err) = slot_watch_through(
@@ -1938,7 +1936,7 @@ mod tests {
             Some(1),
             |_, _| Ok(Vec::new()),
         );
-        releaser.join().expect("join");
+        drop(releaser.join().expect("join"));
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(busy, [(true, true)]);
         assert_eq!(

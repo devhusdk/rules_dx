@@ -86,7 +86,7 @@ fn both_ways_for(
 fn leftover_events(harness: &Harness) -> Vec<String> {
     fs::read_dir(&harness.temp)
         .expect("temp")
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.starts_with("dx-bep-") && !name.contains(".json.shards"))
         .collect()
@@ -132,7 +132,10 @@ fn shared_phases_report_what_their_own_builds_report() {
         !format.iter().any(|message| message.contains("lint")),
         "{format:?}"
     );
-    assert!(leftover_events(&harness).is_empty());
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 #[test]
@@ -161,7 +164,10 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
         "format reports no lint failure: {}",
         runs[1][0].1
     );
-    assert!(leftover_events(&harness).is_empty());
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 fn affected_scopes(harness: &Harness) -> Invocation {
@@ -233,7 +239,10 @@ fn phases_with_different_targets_share_one_build_over_their_union() {
         finding_messages(&runs[1][1].1),
         ["lint finding on //a:f", "lint finding on //a:l"]
     );
-    assert!(leftover_events(&harness).is_empty());
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 #[test]
@@ -273,7 +282,10 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
     let lint = failed_targets(&runs[1][1].1);
     assert!(!lint.is_empty(), "{}", runs[1][1].1);
     assert!(lint.iter().all(|target| target == LINT_TARGET), "{lint:?}");
-    assert!(leftover_events(&harness).is_empty());
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 #[test]
@@ -306,12 +318,15 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
         .filter(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
         .count();
     assert_eq!(sets, 1, "{builds:?}");
-    let phases: Vec<Value> = json_events(&out)
+    let phases = json_events(&out)
         .into_iter()
         .filter(|event| event["event"] == "phase_finished")
-        .collect();
-    assert_eq!(phases.len(), 4, "{out}");
-    assert!(leftover_events(&harness).is_empty());
+        .count();
+    assert_eq!(phases, 4, "{out}");
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 #[test]
@@ -347,7 +362,10 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
         ],
         "{out}"
     );
-    assert!(leftover_events(&harness).is_empty());
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
 }
 
 #[test]

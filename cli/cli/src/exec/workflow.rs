@@ -964,8 +964,7 @@ mod tests {
         let flag = format!("--profile={}", trace.display());
         assert!(run.argv[0].contains(&flag), "{:?}", run.argv);
         assert!(
-            run.argv[0]
-                .contains(&"--experimental_collect_local_sandbox_action_metrics".to_string()),
+            run.argv[0].contains(&"--experimental_collect_local_sandbox_action_metrics".to_owned()),
             "{:?}",
             run.argv
         );
@@ -1400,7 +1399,7 @@ mod tests {
     #[cfg(unix)]
     fn workflow_non_utf8_bep_is_operational() {
         use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         use std::path::PathBuf;
         let mut harness = Harness::new("wf-nonutf8");
         harness.temp = PathBuf::from(OsString::from_vec(vec![0xff]));

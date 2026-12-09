@@ -33,7 +33,7 @@ fn a_failed_start_event_starts_no_child_and_no_selection() {
         assert_eq!(code, want, "{kind:?}");
         assert_eq!(launches(&harness), 0, "{kind:?}");
         assert!(!selected(&harness));
-        assert!(sink.bytes.is_empty(), "{:?}", sink.bytes);
+        assert!(sink.bytes().is_empty(), "{:?}", sink.bytes());
     }
 }
 

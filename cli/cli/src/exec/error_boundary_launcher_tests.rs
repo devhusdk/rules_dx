@@ -123,7 +123,7 @@ impl Consumer {
         dx_atomic_fs::discard_file(self.base.join("bazel.log.gate"));
         dx_atomic_fs::discard_file(self.base.join("bazel.log.started"));
         let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
-        command
+        let _unused = command
             .args(args)
             .current_dir(self.workspace())
             .env_clear()
@@ -137,7 +137,7 @@ impl Consumer {
             .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());
         for &(key, value) in env {
-            command.env(key, value);
+            let _unused_2 = command.env(key, value);
         }
         command
     }

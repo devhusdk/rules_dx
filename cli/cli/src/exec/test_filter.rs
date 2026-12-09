@@ -1,61 +1,3 @@
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use dx_testing::cli::strings;
-
-    #[test]
-    fn last_test_filter_reads_both_forms_and_keeps_the_last() {
-        assert_eq!(last_test_filter(&strings(&["--jobs=2"])), None);
-        assert_eq!(
-            last_test_filter(&strings(&["--test_filter=slots"])).as_deref(),
-            Some("slots")
-        );
-        assert_eq!(
-            last_test_filter(&strings(&["--test_filter", "a", "--test_filter=b"])).as_deref(),
-            Some("b")
-        );
-        assert_eq!(
-            last_test_filter(&strings(&["--test_filter=b", "--test_filter", "a"])).as_deref(),
-            Some("a")
-        );
-        assert_eq!(last_test_filter(&strings(&["--test_filter="])), None);
-        assert_eq!(last_test_filter(&strings(&["--test_filter"])), None);
-    }
-
-    #[test]
-    fn tests_expression_subtracts_negative_patterns() {
-        assert_eq!(
-            tests_expression(&strings(&["//a/...", "//b:t", "-//a/skip/..."])).as_deref(),
-            Some("tests(\"//a/...\" + \"//b:t\" - \"//a/skip/...\")")
-        );
-        assert_eq!(tests_expression(&strings(&["-//a/..."])), None);
-    }
-
-    #[test]
-    fn a_select_with_any_false_branch_turns_the_harness_off() {
-        let rule = |attribute: Value| {
-            format!(
-                "{}\n",
-                serde_json::json!({"rule": {"name": "//a:t", "ruleClass": "rust_test", "attribute": [attribute]}})
-            )
-        };
-        let selected = |branches: [bool; 2]| {
-            let entries: Vec<_> = branches
-                .iter()
-                .map(|value| serde_json::json!({"label": "//c", "booleanValue": value}))
-                .collect();
-            rule(
-                serde_json::json!({"name": "use_libtest_harness", "selectorList": {"elements": [{"entries": entries}]}}),
-            )
-        };
-        let plain = rule(serde_json::json!({"name": "use_libtest_harness", "booleanValue": true}));
-        let harness_off = |stdout: &str| parse_rules(stdout.as_bytes())[0].harness_off;
-        assert!(harness_off(&selected([true, false])));
-        assert!(!harness_off(&selected([true, true])));
-        assert!(!harness_off(&plain));
-    }
-}
-
 use dx_codegen::quote_label;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
 use serde_json::Value;
@@ -194,4 +136,62 @@ fn parse_rules(stdout: &[u8]) -> Vec<QueriedRule> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dx_testing::cli::strings;
+
+    #[test]
+    fn last_test_filter_reads_both_forms_and_keeps_the_last() {
+        assert_eq!(last_test_filter(&strings(&["--jobs=2"])), None);
+        assert_eq!(
+            last_test_filter(&strings(&["--test_filter=slots"])).as_deref(),
+            Some("slots")
+        );
+        assert_eq!(
+            last_test_filter(&strings(&["--test_filter", "a", "--test_filter=b"])).as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            last_test_filter(&strings(&["--test_filter=b", "--test_filter", "a"])).as_deref(),
+            Some("a")
+        );
+        assert_eq!(last_test_filter(&strings(&["--test_filter="])), None);
+        assert_eq!(last_test_filter(&strings(&["--test_filter"])), None);
+    }
+
+    #[test]
+    fn tests_expression_subtracts_negative_patterns() {
+        assert_eq!(
+            tests_expression(&strings(&["//a/...", "//b:t", "-//a/skip/..."])).as_deref(),
+            Some("tests(\"//a/...\" + \"//b:t\" - \"//a/skip/...\")")
+        );
+        assert_eq!(tests_expression(&strings(&["-//a/..."])), None);
+    }
+
+    #[test]
+    fn a_select_with_any_false_branch_turns_the_harness_off() {
+        let rule = |attribute: Value| {
+            format!(
+                "{}\n",
+                serde_json::json!({"rule": {"name": "//a:t", "ruleClass": "rust_test", "attribute": [attribute]}})
+            )
+        };
+        let selected = |branches: [bool; 2]| {
+            let entries: Vec<_> = branches
+                .iter()
+                .map(|value| serde_json::json!({"label": "//c", "booleanValue": value}))
+                .collect();
+            rule(
+                serde_json::json!({"name": "use_libtest_harness", "selectorList": {"elements": [{"entries": entries}]}}),
+            )
+        };
+        let plain = rule(serde_json::json!({"name": "use_libtest_harness", "booleanValue": true}));
+        let harness_off = |stdout: &str| parse_rules(stdout.as_bytes())[0].harness_off;
+        assert!(harness_off(&selected([true, false])));
+        assert!(!harness_off(&selected([true, true])));
+        assert!(!harness_off(&plain));
+    }
 }

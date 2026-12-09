@@ -288,7 +288,7 @@ fn a_broken_stdout_fails_the_announcement_only_when_bazel_passed() {
         let harness = with_bep("fr-broken-announce", bazel_code, lines);
         let runner = harness.runner();
         let mut before = Sink::new(Fault::None, 0);
-        harness.run_streams(
+        let _unused = harness.run_streams(
             &invocation(&["build"]),
             &runner,
             &mut before,

@@ -55,7 +55,7 @@ fn a_failed_start_event_starts_no_child_and_no_mutation() {
             assert_eq!(code, want, "{command} {kind:?}");
             assert_eq!(launches(&harness), 0, "{command} {kind:?}");
             assert_eq!(source(&harness), b"x = 1\n", "{command} {kind:?}");
-            assert!(sink.bytes.is_empty(), "{:?}", sink.bytes);
+            assert!(sink.bytes().is_empty(), "{:?}", sink.bytes());
         }
     }
 }
@@ -136,7 +136,7 @@ fn a_failed_diff_never_returns_success() {
         let mut sink = Sink::new(Fault::WriteFails(kind), 1);
         let (code, _) = run(&harness, &["format", "--diff"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
-        assert!(sink.bytes.is_empty(), "{:?}", sink.bytes);
+        assert!(sink.bytes().is_empty(), "{:?}", sink.bytes());
         assert_eq!(source(&harness), b"x = 1\n");
     }
 }
@@ -166,8 +166,8 @@ fn partial_writes_deliver_the_whole_diff() {
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let (code, _) = run(&h_2, &["format", "--diff"], &mut sink);
     assert_eq!(code, want);
-    assert_eq!(sink.bytes, whole.bytes);
-    assert!(!sink.bytes.is_empty(), "expected non-empty");
+    assert_eq!(sink.bytes(), whole.bytes());
+    assert!(!sink.bytes().is_empty(), "expected non-empty");
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn a_stdout_report_owns_stdout() {
         &["lint", "--output=text", "--report=sarif=-"],
         &mut sink,
     );
-    let document: serde_json::Value = serde_json::from_slice(&sink.bytes).expect("only SARIF");
+    let document: serde_json::Value = serde_json::from_slice(sink.bytes()).expect("only SARIF");
     assert!(document.get("runs").is_some());
     assert!(err.contains("unused"), "{err}");
 }

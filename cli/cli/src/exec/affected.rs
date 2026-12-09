@@ -48,13 +48,14 @@ mod tests {
                     stdout: out.stdout,
                 });
             }
-            let mut seen = argv.last().cloned().unwrap_or_default();
-            if let Some(path) = argv
+            let seen = if let Some(path) = argv
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--query_file="))
             {
-                seen = fs::read_to_string(path)?;
-            }
+                fs::read_to_string(path)?
+            } else {
+                argv.last().cloned().unwrap_or_default()
+            };
             self.expressions.borrow_mut().push(seen);
             let answer = self.bazel.borrow_mut().remove(0);
             Ok(QueryResult {
@@ -303,7 +304,10 @@ mod tests {
             let names_2: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
             generate_scope(root, &names_2)
         };
-        assert!(scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty());
+        assert!(
+            scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty(),
+            "generated and vendored paths are out of scope"
+        );
         assert_eq!(
             scope(&["fixtures/rawer/a.py", "lib/gen/a.py", "distro/a.py"]),
             ["//distro:all", "//fixtures/rawer:all", "//lib/gen:all"]
@@ -381,7 +385,7 @@ mod tests {
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(root, Command::Check, &[&graph()]);
-        assert!(!plan.targets.is_empty());
+        assert!(!plan.targets.is_empty(), "expected non-empty");
         assert!(plan.generate.is_empty(), "{:?}", plan.generate);
     }
 
@@ -2207,10 +2211,7 @@ impl Write for InjectAffected<'_> {
             .position(|byte| *byte == b'\n')
             .and_then(|end| buf.split_at_checked(end))
         {
-            None => {
-                self.first.extend_from_slice(buf);
-                Ok(buf.len())
-            }
+            None => self.first.extend_from_slice(buf),
             Some((head, rest)) => {
                 self.first.extend_from_slice(head);
                 let line = mem::take(&mut self.first);
@@ -2220,9 +2221,9 @@ impl Write for InjectAffected<'_> {
                 self.inner.write_all(&rewritten)?;
                 self.inner
                     .write_all(rest.strip_prefix(b"\n").unwrap_or(rest))?;
-                Ok(buf.len())
             }
         }
+        Ok(buf.len())
     }
 }
 
@@ -2587,10 +2588,10 @@ fn widen_aspect_scopes(
     } else {
         &mut [&mut plan.targets]
     };
-    for scope in scopes {
-        scope.extend(rules.iter().cloned());
-        scope.sort();
-        scope.dedup();
+    for bucket in scopes {
+        bucket.extend(rules.iter().cloned());
+        bucket.sort();
+        bucket.dedup();
     }
     plan.graph = Some(graph);
     Ok(())

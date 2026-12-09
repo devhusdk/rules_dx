@@ -238,8 +238,8 @@ pub(super) fn execute_config(
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;
     }
-    let result = match words.as_slice() {
-        &["diff", tool] => {
+    let result = match *words.as_slice() {
+        ["diff", tool] => {
             let patched = one(workspace, tool)
                 .and_then(|entry| diff(workspace, &entry).map(|patch| (entry, patch)));
             match patched {
@@ -258,7 +258,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        &["override", tool] => {
+        ["override", tool] => {
             let written = override_tool(workspace, tool)
                 .and_then(|name| one(workspace, tool).map(|entry| (entry, name)));
             match written {
@@ -272,7 +272,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        &[tool] => match one(workspace, tool) {
+        [tool] => match one(workspace, tool) {
             Ok(entry) => {
                 let events = files(&entry);
                 let lines: Vec<String> = events.iter().map(|event| event.file.clone()).collect();
@@ -390,8 +390,8 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config", "hlint"]);
         assert_eq!(code, 0i32);
         assert_eq!(out, ".hlint.yaml\n.dx/config/hlint/base.yaml\n");
-        let (_, out) = run(scratch.path(), &["config", "ruff"]);
-        assert_eq!(out, "ruff.toml\n.dx/config/ruff/base.toml\n");
+        let (_, out_2) = run(scratch.path(), &["config", "ruff"]);
+        assert_eq!(out_2, "ruff.toml\n.dx/config/ruff/base.toml\n");
     }
 
     #[test]
@@ -428,7 +428,7 @@ mod tests {
             capture::run_checked(capture::git(scratch.path()).args(args), DEFAULT_TIMEOUT)
                 .expect("git")
         };
-        git(&["init", "-q"]);
+        let _unused = git(&["init", "-q"]);
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
         let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]).stdout_text();
@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn json_override_is_one_event_with_the_written_file() {
         let scratch = workspace(FILES);
-        capture::run_checked(
+        let _unused = capture::run_checked(
             capture::git(scratch.path()).args(["init", "-q"]),
             DEFAULT_TIMEOUT,
         )
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn diff_of_a_fresh_override_shows_no_header() {
         let scratch = workspace(FILES);
-        capture::run_checked(
+        let _unused = capture::run_checked(
             capture::git(scratch.path()).args(["init", "-q"]),
             DEFAULT_TIMEOUT,
         )

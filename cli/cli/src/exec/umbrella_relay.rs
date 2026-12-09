@@ -187,7 +187,7 @@ impl Write for Relay<'_> {
 }
 
 pub(super) struct Tee<'a> {
-    pub copy: Vec<u8>,
+    copy: Vec<u8>,
     err: &'a mut dyn Write,
 }
 
@@ -197,6 +197,10 @@ impl<'input> Tee<'input> {
             copy: Vec::new(),
             err,
         }
+    }
+
+    pub(super) fn into_copy(self) -> Vec<u8> {
+        self.copy
     }
 }
 

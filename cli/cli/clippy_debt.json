@@ -1,59 +1,11 @@
 {
   "linux_x86_64": {
-    "dx": {
-      "clippy::semicolon_if_nothing_returned": 1,
-      "clippy::shadow_unrelated": 2,
-      "clippy::unneeded_field_pattern": 1,
-      "trivial_casts": 2,
-      "unused_results": 1
-    },
     "dx_cli": {
-      "clippy::branches_sharing_code": 1,
       "clippy::cfg_not_test": 1,
-      "clippy::match_ref_pats": 1,
-      "clippy::needless_pass_by_value": 1,
-      "clippy::partial_pub_fields": 1,
-      "clippy::question_mark": 1,
-      "clippy::shadow_unrelated": 14,
-      "clippy::unneeded_field_pattern": 3,
-      "clippy::wildcard_enum_match_arm": 2,
-      "missing_debug_implementations": 1,
-      "trivial_casts": 1,
-      "unused_results": 8
+      "clippy::wildcard_enum_match_arm": 2
     },
     "dx_cli_test": {
-      "clippy::assert_is_empty": 10,
-      "clippy::assertions_on_result_states": 2,
-      "clippy::branches_sharing_code": 1,
-      "clippy::deref_by_slicing": 2,
-      "clippy::equatable_if_let": 2,
-      "clippy::items_after_test_module": 3,
-      "clippy::map_with_unused_argument_over_ranges": 2,
-      "clippy::match_ref_pats": 1,
-      "clippy::missing_asserts_for_indexing": 2,
-      "clippy::needless_collect": 7,
-      "clippy::needless_pass_by_ref_mut": 1,
-      "clippy::needless_pass_by_value": 1,
-      "clippy::partial_pub_fields": 2,
-      "clippy::question_mark": 1,
-      "clippy::redundant_clone": 4,
-      "clippy::redundant_closure_for_method_calls": 1,
-      "clippy::redundant_type_annotations": 2,
-      "clippy::renamed_function_params": 1,
-      "clippy::return_and_then": 2,
-      "clippy::semicolon_if_nothing_returned": 1,
-      "clippy::shadow_unrelated": 114,
-      "clippy::str_to_string": 1,
-      "clippy::string_lit_as_bytes": 1,
-      "clippy::uninlined_format_args": 2,
-      "clippy::unneeded_field_pattern": 3,
-      "clippy::unused_trait_names": 3,
-      "clippy::use_self": 3,
-      "clippy::useless_let_if_seq": 1,
-      "clippy::wildcard_enum_match_arm": 2,
-      "missing_debug_implementations": 1,
-      "trivial_casts": 1,
-      "unused_results": 53
+      "clippy::wildcard_enum_match_arm": 2
     }
   }
 }

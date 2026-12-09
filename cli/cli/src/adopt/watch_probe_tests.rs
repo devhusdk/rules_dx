@@ -5,7 +5,7 @@ use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
 use std::env;
 use std::fs;
 use std::fs::File;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Instant;
@@ -159,7 +159,7 @@ impl Probe {
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
-        command
+        let _unused = command
             .args(words)
             .current_dir(&workspace)
             .env_clear()
@@ -184,10 +184,10 @@ impl Probe {
                     fs::create_dir_all(parent).expect("touch dir");
                 }
             }
-            command.env(key, value);
+            let _unused_2 = command.env(key, value);
         }
         let child = command.spawn().expect("dx starts");
-        Probe {
+        Self {
             _scratch: scratch,
             child,
             exited: None,
@@ -213,7 +213,7 @@ impl Probe {
         self.exit()
     }
 
-    fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
+    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let log = self.log.clone();
         let mut exited = None;
         let waited = {
@@ -246,7 +246,7 @@ impl Probe {
 
 impl Drop for Probe {
     fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
+        if matches!(self.child.try_wait(), Ok(None)) {
             drop(signal(
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
@@ -280,8 +280,8 @@ fn zombie(pid: i32) -> bool {
     fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()
         .and_then(|stat| {
-            stat.rsplit_once(')')
-                .and_then(|(_, rest)| rest.trim_start().chars().next())
+            let (_, rest) = stat.rsplit_once(')')?;
+            rest.trim_start().chars().next()
         })
         .is_some_and(|state| state == 'Z' || state == 'X')
 }
@@ -587,6 +587,10 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
         .collect();
     let cache = probe.disk_cache_flag();
     for pair in starts.chunks(2) {
+        assert!(
+            pair.len() == 2,
+            "every build is followed by its run:\n{log}"
+        );
         let build = command_args(pair[0], "build");
         assert!(
             has_cache_and_settings(&build, &cache)

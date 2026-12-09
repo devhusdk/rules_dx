@@ -298,14 +298,14 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         edit_commit_json: _edit_commit_json,
     } = env;
     let output = invocation.output;
-    let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
-        report_dx_error(output, out, err, CODE_INVALID_ARGUMENTS, error)
+    let usage = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
+        report_dx_error(output, stdout, stderr, CODE_INVALID_ARGUMENTS, error)
     };
-    let failed = |out: &mut dyn Write, err: &mut dyn Write, message: String| {
+    let failed = |stdout: &mut dyn Write, stderr: &mut dyn Write, message: String| {
         report_dx_error(
             output,
-            out,
-            err,
+            stdout,
+            stderr,
             CODE_AUDIT_FAILED,
             &DxError::failure(message),
         )

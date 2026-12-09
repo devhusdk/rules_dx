@@ -88,18 +88,18 @@ impl Write for Truncated {
     }
 
     #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.remaining == 0 {
             return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
         }
         let spent = match self.unit {
-            Unit::Bytes => self.remaining.min(bytes.len()),
-            Unit::Lines => bytes.iter().filter(|byte| **byte == b'\n').count(),
+            Unit::Bytes => self.remaining.min(buf.len()),
+            Unit::Lines => buf.iter().filter(|byte| **byte == b'\n').count(),
         };
         self.remaining = self.remaining.saturating_sub(spent);
         Ok(match self.unit {
             Unit::Bytes => spent,
-            Unit::Lines => bytes.len(),
+            Unit::Lines => buf.len(),
         })
     }
 }
@@ -182,11 +182,11 @@ mod tests {
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains("next: run `dx sync`"), "{err}");
 
-        let scratch = dx_test_scratch::scratch("dx-adopt-run-refused-").unwrap();
-        let (code, out, err) = run(&invocation(&["init", "../escape"]), scratch.path());
-        assert_eq!(code, pre_exec_code());
-        assert!(out.is_empty(), "{out}");
-        assert!(err.contains("invalid directory for dx init"), "{err}");
+        let scratch_2 = dx_test_scratch::scratch("dx-adopt-run-refused-").unwrap();
+        let (code_2, out_2, err_2) = run(&invocation(&["init", "../escape"]), scratch_2.path());
+        assert_eq!(code_2, pre_exec_code());
+        assert!(out_2.is_empty(), "{out_2}");
+        assert!(err_2.contains("invalid directory for dx init"), "{err_2}");
     }
 
     #[test]

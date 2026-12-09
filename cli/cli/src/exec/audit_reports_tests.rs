@@ -944,7 +944,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
     drop(serde_json::from_str::<serde_json::Value>(&out_3).expect("stdout stays SARIF"));
     let line_2 = err_3
         .lines()
-        .find(|line| line.contains("AGPL-3.0-only"))
+        .find(|candidate| candidate.contains("AGPL-3.0-only"))
         .unwrap_or_else(|| panic!("no license line: {err_3}"));
     assert!(
         line_2.starts_with(&format!(

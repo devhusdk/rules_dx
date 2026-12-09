@@ -147,7 +147,7 @@ impl Run {
         let scratch = dx_test_scratch::scratch(name).unwrap();
         let base = scratch.path().to_path_buf();
         let mut command = dx_session(&base, words, "", &query_args(&base));
-        command.process_group(0);
+        let _unused = command.process_group(0);
         Self::spawn(scratch, &mut command)
     }
 
@@ -193,7 +193,7 @@ impl Run {
 
 impl Drop for Run {
     fn drop(&mut self) {
-        if let Ok(None) = self.child.try_wait() {
+        if matches!(self.child.try_wait(), Ok(None)) {
             drop(self.child.kill());
             drop(self.child.wait());
         }
@@ -216,7 +216,7 @@ fn dx_binary() -> PathBuf {
 
 fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
     let mut command = dx_session(base, words, probe_args, "");
-    command.process_group(0);
+    let _unused = command.process_group(0);
     command
 }
 
@@ -241,7 +241,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
     let log = base.join("bazel.log");
     fs::write(&log, "").expect("log");
     let mut command = Command::new(dx_binary());
-    command
+    let _unused = command
         .args(words)
         .current_dir(&workspace)
         .env_clear()
@@ -560,7 +560,7 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
         }
         Sender::Unattributed => {
             queue_unattributed(i32::try_from(run.child.id()).expect("pid fits i32"), SIGINT)
-                .expect("rt_sigqueueinfo")
+                .expect("rt_sigqueueinfo");
         }
     }
     let expected = b"I";
@@ -657,7 +657,7 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     let build = run.build_pid();
     let log = run.dir().join("sigint");
     wait_for_file(&mut run, &log);
-    assert_foreground_build(&run, &pty, build);
+    let _unused = assert_foreground_build(&run, &pty, build);
     let dx = i32::try_from(run.child.id()).expect("pid fits i32");
     signal(dx, SIGSTOP).expect("SIGSTOP");
     let stopped = dx_test_wait::within("dx stopping", Duration::from_secs(30), move || {
@@ -685,12 +685,12 @@ fn the_terminal_returns_to_dx_after_a_build() {
         dx_testing::process_probe().display()
     );
     let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(script).stdin(Stdio::null());
-    command.current_dir(session.get_current_dir().expect("workspace"));
-    command.env_clear();
+    let _unused = command.arg("-c").arg(script).stdin(Stdio::null());
+    let _unused_2 = command.current_dir(session.get_current_dir().expect("workspace"));
+    let _unused_3 = command.env_clear();
     for (key, value) in session.get_envs() {
         if let Some(env_value) = value {
-            command.env(key, env_value);
+            let _unused_4 = command.env(key, env_value);
         }
     }
     spawn::in_terminal(&mut command, pty.slave);
@@ -771,7 +771,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
         wait_for_file(&mut run, &alive);
         wait_for_lease(&mut run, query);
         run.signal(SIGKILL);
-        let _: ExitStatus = run.exit();
+        let _status = run.exit();
         assert!(group_alive(query), "the descendant should outlive dx");
         let mut next_words = vec!["build", "//..."];
         if json {
@@ -829,7 +829,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
         let alive = run.dir().join("descendant.alive");
         wait_for_file(&mut run, &alive);
         run.signal(SIGKILL);
-        let _: ExitStatus = run.exit();
+        let _status = run.exit();
         let leftover_dirs = run_dirs(&run);
         assert_eq!(leftover_dirs.len(), 1, "{leftover_dirs:?}");
         assert!(group_alive(build), "the descendant should outlive dx");
@@ -973,7 +973,7 @@ fn gated_words(base: &Path, exit: i32, words: &[&str]) -> (Command, PathBuf) {
     let bazel = base.join("bin/bazel");
     dx_testing::executable_script(&bazel, GATED_BAZEL);
     let gate = base.join("gate");
-    command
+    let _unused = command
         .env("FAKE_GATE", &gate)
         .env("FAKE_EXIT", exit.to_string());
     (command, gate)
@@ -1003,7 +1003,7 @@ fn hang_up_waits_for_every_reader_copy() {
         "the pipe read as closed while the child held the read end"
     );
     holder.kill().expect("kill cat");
-    holder.wait().expect("cat exits");
+    let _unused = holder.wait().expect("cat exits");
     waiter
         .join()
         .expect("hang_up returns once the child is gone");
@@ -1231,11 +1231,11 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
 fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
-    (0..MAX_SLOTS)
-        .map(|_| {
-            dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {}).expect("slot")
-        })
-        .collect()
+    std::iter::repeat_with(|| {
+        dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {}).expect("slot")
+    })
+    .take(MAX_SLOTS)
+    .collect()
 }
 
 fn spawn_waiting(base: &Path, words: &[&str]) -> (Child, PathBuf, PathBuf) {

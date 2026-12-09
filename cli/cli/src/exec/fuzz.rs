@@ -101,9 +101,7 @@ fn report_crash(
         crash.clone(),
     ];
     if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_event(out, &crash_event(label, &run, &crash, &repro)) {
-            return Err(exit);
-        }
+        emit_event(out, &crash_event(label, &run, &crash, &repro))?;
     } else {
         dx_output::write_stderr(
             err,
@@ -184,8 +182,8 @@ fn fuzz_targets(
             }
             (None, 0i32) => {}
             (None, CRASH_EXIT) => {
-                if let Err(exit) = report_crash(invocation, workspace, out, err, label, &dir) {
-                    return exit;
+                if let Err(crashed) = report_crash(invocation, workspace, out, err, label, &dir) {
+                    return crashed;
                 }
                 if status == 0i32 {
                     status = 1i32;

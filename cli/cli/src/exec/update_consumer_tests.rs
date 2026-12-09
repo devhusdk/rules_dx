@@ -2043,12 +2043,12 @@ fn consumer_cpan_check_installs_the_snapshot_in_deployment_mode() {
     );
     assert_eq!(
         carton_tail(argv),
-        &strings_of(&[
+        &*strings_of(&[
             "@rules_dx//perl/private/tools:carton",
             "--",
             "install",
             "--deployment"
-        ])[..],
+        ]),
         "{argv:?}"
     );
     assert_eq!(launches[0].env[0].0, "PERL_CARTON_PATH");
@@ -2069,12 +2069,12 @@ fn consumer_cpan_apply_module_runs_carton_then_the_lock_step() {
     assert_eq!(launches.len(), 2, "{launches:?}");
     assert_eq!(
         carton_tail(&launches[0].argv),
-        &strings_of(&[
+        &*strings_of(&[
             "@rules_dx//perl/private/tools:carton",
             "--",
             "update",
             "Text::CSV"
-        ])[..]
+        ])
     );
     assert_eq!(
         launches[1].argv[launches[1].argv.len() - 4..launches[1].argv.len() - 1],

@@ -1,11 +1,10 @@
 #[cfg(test)]
 mod tests {
+    use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
-    use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
-    use std::process;
     use std::process::{Command, Output};
 
     const CLEAN: &str = "void main() {\n  print(1);\n}\n";
@@ -14,6 +13,7 @@ mod tests {
     const ASTRAL: &str = "void main() {\n  var s = '\u{1F600}'; int x = 'a'; print(s + x);\n}\n";
 
     struct Project {
+        _scratch: TempDir,
         root: PathBuf,
     }
 
@@ -32,13 +32,15 @@ mod tests {
                 .expect("spawn")
         }
         fn new(name: &str, options: &str) -> Self {
-            let tmp = env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
-            let raw_root =
-                PathBuf::from(tmp).join(format!("dart_analyze_{}_{name}", process::id()));
-            fs::create_dir_all(raw_root.join("lib")).expect("mkdir");
-            let root =
-                dx_testing::without_verbatim(&fs::canonicalize(raw_root).expect("canonicalize"));
-            let project = Self { root };
+            let scratch = dx_test_scratch::scratch(&format!("dart_analyze_{name}")).unwrap();
+            fs::create_dir_all(scratch.path().join("lib")).expect("mkdir");
+            let root = dx_testing::without_verbatim(
+                &fs::canonicalize(scratch.path()).expect("canonicalize"),
+            );
+            let project = Self {
+                _scratch: scratch,
+                root,
+            };
             drop(project.write("analysis_options.yaml", options));
             project
         }

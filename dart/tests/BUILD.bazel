@@ -103,6 +103,7 @@ rust_test(
     env = {"DART": "$(rootpath //dart/private/tools:dart)"},
     target_compatible_with = DART_COMPATIBLE_WITH,
     deps = [
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
         "@crates//:yaml_serde",

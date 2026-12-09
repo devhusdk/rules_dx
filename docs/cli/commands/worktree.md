@@ -68,9 +68,13 @@ returns your own slot for `<branch>` as is. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
-Outside bypass mode it never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when every slot is
-held or in use it exits `1` with `pool_full`; release a slot or raise the limit.
-A slot that failed to delete counts until it is gone.
+It reuses a free slot whose commits are on a local branch or a remote, and
+keeps a free slot with uncommitted, ignored or unbranched work.
+Outside bypass mode it never grows the pool past `DX_WORKTREE_MAX_SLOTS` slots: when no
+slot is reusable it exits `1` with `pool_full` and says how many slots are held;
+release a slot or raise the limit.
+A slot that failed to delete counts until it is gone. A slot directory deleted
+by hand is unlocked in git and reused.
 It deletes the main checkout's `reference-transaction` git hook when its second
 line is `# Written by dx worktree add, which rewrites it.`, and warns with
 `git_hook_failed` when it cannot.

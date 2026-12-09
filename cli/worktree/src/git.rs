@@ -307,13 +307,24 @@ pub(super) fn unpushed(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<u64, WorktreeError> {
-    let text = run_until(
-        checkout,
-        &["rev-list", "--count", "HEAD", "--not", "--remotes"],
-        READ_TIMEOUT,
-        stop,
-    )?;
-    let args = ["rev-list", "--count", "HEAD", "--not", "--remotes"];
+    count_beyond(checkout, &["--remotes"], stop)
+}
+
+pub(super) fn unbranched(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<u64, WorktreeError> {
+    count_beyond(checkout, &["--remotes", "--branches"], stop)
+}
+
+fn count_beyond(
+    checkout: &Path,
+    refs: &[&str],
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<u64, WorktreeError> {
+    let mut args = vec!["rev-list", "--count", "HEAD", "--not"];
+    args.extend_from_slice(refs);
+    let text = run_until(checkout, &args, READ_TIMEOUT, stop)?;
     text.trim().parse().map_err(|error| {
         WorktreeError::git(&args, &format!("unreadable commit count {text:?}: {error}"))
     })

@@ -268,6 +268,7 @@ mod tests {
         }
         fs::write(local(&harness, "results.json"), "{}").expect("results");
         fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
+        fs::write(local(&harness, "remote_cache_last_run.json"), "{}").expect("last run");
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0i32, "{out}{err}");
         for name in [
@@ -282,6 +283,7 @@ mod tests {
             "profile",
             "results.json",
             "fingerprint",
+            "remote_cache_last_run.json",
             "rule_graph",
             "test_support",
             "skipped_targets",

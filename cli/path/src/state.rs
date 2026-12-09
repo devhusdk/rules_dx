@@ -33,6 +33,7 @@ pub const SKIPPED_TARGETS: &str = "skipped_targets";
 pub const SCOPED_SOURCES: &str = "scoped_sources";
 pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
+pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -50,7 +51,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 19] = [
+pub const CLEAN_ENTRIES: [&str; 20] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -70,6 +71,7 @@ pub const CLEAN_ENTRIES: [&str; 19] = [
     SCOPED_SOURCES,
     GENERATE_CLEAN,
     MODULE_FRESH,
+    REMOTE_CACHE_LAST_RUN,
 ];
 
 #[must_use]

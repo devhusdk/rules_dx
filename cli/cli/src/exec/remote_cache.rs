@@ -11,8 +11,6 @@ use std::fs;
 
 use super::ActionTally;
 
-const LAST_RUN_FILE: &str = "remote_cache_last_run.json";
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LastRun {
@@ -83,7 +81,7 @@ pub fn warn_if_off(
 }
 
 fn last_run_path(workspace: &Path) -> PathBuf {
-    dx_path::state::local_dir(workspace).join(LAST_RUN_FILE)
+    dx_path::state::local_dir(workspace).join(dx_path::state::REMOTE_CACHE_LAST_RUN)
 }
 
 /// Keeps this run's cache hits for `dx status`.

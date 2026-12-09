@@ -1,16 +1,15 @@
 [advisories]
 disable-yank-checking = true
-unused-ignored-advisory = "allow"
+unused-ignored-advisory = "deny"
 ignore = [
-  { id = "RUSTSEC-2021-0145", reason = "#15246" },
-  { id = "RUSTSEC-2022-0104", reason = "#15246" },
-  { id = "RUSTSEC-2023-0071", reason = "#15246" },
-  { id = "RUSTSEC-2024-0375", reason = "#15246" },
-  { id = "RUSTSEC-2024-0436", reason = "#15246" },
-  { id = "RUSTSEC-2026-0344", reason = "#15246" },
-  { id = "RUSTSEC-2026-0387", reason = "#15246" },
-  { id = "RUSTSEC-2026-0543", reason = "#15246" },
-  { id = "RUSTSEC-2026-0620", reason = "#15246" },
+  { id = "RUSTSEC-2021-0145", reason = "atty via selene's clap 2 stays until selene drops atty" },
+  { id = "RUSTSEC-2022-0104", reason = "structopt is pinned by selene, which has no release without it" },
+  { id = "RUSTSEC-2023-0071", reason = "rsa has no patched release; pgp 0.22 still pins rsa 0.9 and only signs here" },
+  { id = "RUSTSEC-2024-0375", reason = "atty is pulled by selene's clap 2 and structopt" },
+  { id = "RUSTSEC-2024-0436", reason = "paste is pulled by selene, which has no release without it" },
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 is pinned by pgp 0.22 and the patched 0.7 line is incompatible" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is required by osv, quick-junit and selene" },
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend needs a nightly cfg; the patched 5.x line is incompatible with ed25519-dalek 2" },
 ]
 
 [licenses]

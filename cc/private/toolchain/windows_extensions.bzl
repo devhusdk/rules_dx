@@ -1,8 +1,8 @@
 """The cc_windows extension: the MSVC runtime and Windows SDK repositories, kept apart so windows_support is fetched only when they are."""
 
-load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "MSVC_RUNTIME_CONFIGURE_ATTRS", "msvc_runtime_repository")
+load("@dx_windows_support//windows/private/extensions:msvc_runtime.bzl", "MSVC_RUNTIME_CONFIGURE_ATTRS", "msvc_asan_repository", "msvc_runtime_repository")
 load("@dx_windows_support//windows/private/extensions:windows_sdk.bzl", "WINDOWS_SDK_CONFIGURE_ATTRS", "windows_sdk_repository")
-load("//cc/private/toolchain/msvc:repos.bzl", "RUNTIME_NAME", "SDK_NAME")
+load("//cc/private/toolchain/msvc:repos.bzl", "ASAN_NAME", "RUNTIME_NAME", "SDK_NAME")
 load("//core:license.bzl", "ACCEPTED_LABEL")
 
 _HOSTS = ["arm64", "x64"]
@@ -33,6 +33,7 @@ def _host_tools(mctx):
 def _cc_windows_impl(mctx):
     hosts = _host_tools(mctx)
     msvc_runtime = msvc_runtime_repository(mctx, RUNTIME_NAME, _tag(mctx, "msvc_runtime"), hosts, Label(ACCEPTED_LABEL))
+    msvc_asan_repository(mctx, ASAN_NAME, _tag(mctx, "msvc_runtime"), Label(ACCEPTED_LABEL))
     windows_sdk = windows_sdk_repository(mctx, SDK_NAME, _tag(mctx, "windows_sdk"), hosts)
     if not msvc_runtime.reproducible:
         fail("cc_windows.msvc_runtime needs pins or visual_studio_installer_manifest_url with visual_studio_installer_manifest_integrity")
@@ -57,7 +58,7 @@ cc_windows = module_extension(
         ),
         "msvc_runtime": tag_class(
             attrs = MSVC_RUNTIME_CONFIGURE_ATTRS,
-            doc = "Configures the dx_msvc_runtime repository.",
+            doc = "Configures the dx_msvc_runtime and dx_msvc_asan repositories.",
         ),
         "windows_sdk": tag_class(
             attrs = WINDOWS_SDK_CONFIGURE_ATTRS,

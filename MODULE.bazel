@@ -228,6 +228,7 @@ single_version_override(
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
+        "//patches/windows_support:asan_packages.patch",
     ],
     version = "0.5.0",
 )
@@ -765,7 +766,7 @@ cc_windows.windows_sdk(
     },
     windows_sdk_version = "10.0.26100.7705",
 )
-use_repo(cc_windows, "dx_msvc_runtime", "dx_windows_sdk")
+use_repo(cc_windows, "dx_msvc_asan", "dx_msvc_runtime", "dx_windows_sdk")
 
 protoc_prebuilt = use_extension("@protobuf//bazel/private/oss/toolchains/prebuilt:protoc_extension.bzl", "protoc")
 use_repo(
@@ -951,6 +952,7 @@ dx_pins.archive(
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
+        "//patches/windows_support:asan_packages.patch",
     ],
     pins = "//cc:pins.json",
 )

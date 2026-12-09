@@ -588,8 +588,17 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         "deps": (deps or []) + [libfuzzer_sys] + select({
             Label("@platforms//os:macos"): [
                 Label("//rust/private:fuzz_asan_runtime_macos"),
-                Label("//rust/private:fuzz_libfuzzer_macos"),
+                Label("//rust/private:fuzz_libfuzzer"),
             ],
+            Label("@platforms//os:windows"): [
+                Label("//rust/private:fuzz_asan_runtime_windows"),
+                Label("//rust/private:fuzz_asan_runtime_thunk_windows"),
+                Label("//rust/private:fuzz_libfuzzer"),
+            ],
+            "//conditions:default": [],
+        }),
+        "runtime_dlls": select({
+            Label("@platforms//os:windows"): [Label("@dx_msvc_asan//:asan_dll_x64")],
             "//conditions:default": [],
         }),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + select({

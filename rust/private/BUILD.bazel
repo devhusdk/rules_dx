@@ -23,11 +23,40 @@ cc_import(
 )
 
 cc_import(
-    name = "fuzz_libfuzzer_macos",
+    name = "fuzz_libfuzzer",
     static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static",
-    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//visibility:public"],
     alwayslink = True,
+)
+
+cc_import(
+    name = "fuzz_asan_runtime_windows",
+    interface_library = "@dx_msvc_asan//:asan_import_library_x64",
+    shared_library = "@dx_msvc_asan//:asan_dll_x64",
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+)
+
+[
+    cc_import(
+        name = "fuzz_asan_{}_runtime_thunk_windows".format(crt),
+        static_library = "@dx_msvc_asan//:asan_{}_runtime_thunk_x64".format(crt),
+        target_compatible_with = ["@platforms//os:windows"],
+        alwayslink = True,
+    )
+    for crt in [
+        "dynamic",
+        "static",
+    ]
+]
+
+alias(
+    name = "fuzz_asan_runtime_thunk_windows",
+    actual = select({
+        "@llvm//toolchain/features/msvc:static_crt_config": ":fuzz_asan_static_runtime_thunk_windows",
+        "//conditions:default": ":fuzz_asan_dynamic_runtime_thunk_windows",
+    }),
+    visibility = ["//visibility:public"],
 )
 
 cc_import(

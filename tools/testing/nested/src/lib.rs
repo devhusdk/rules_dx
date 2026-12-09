@@ -1818,6 +1818,22 @@ impl Case {
         langs: &[&str],
         extra_module: &str,
     ) -> Result<Self, String> {
+        Self::languages_consumer_at(name, langs, &dx_testing::rules_dx_source()?, extra_module)
+    }
+
+    /// Like `languages_consumer`, with `rules_dx` read from `rules`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the snapshot, a fixture or the first fixture's module is missing, or a
+    /// later fixture's module has lines other than license accepts.
+    #[inline]
+    pub fn languages_consumer_at(
+        name: &str,
+        langs: &[&str],
+        rules: &Path,
+        extra_module: &str,
+    ) -> Result<Self, String> {
         let first = langs.first().ok_or("languages_consumer needs a language")?;
         let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
             .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
@@ -1825,10 +1841,9 @@ impl Case {
         let module = files
             .get("consumer.MODULE.bazel")
             .ok_or_else(|| format!("{first}/tests/consumer/consumer.MODULE.bazel is missing"))?;
-        let source = dx_testing::rules_dx_source()?;
         let case = Self::consumer_at(
             name,
-            &source,
+            rules,
             &format!("{}{extra_module}", compose::module_body(module)),
         );
         drop(compose::write_user_patches(case.root(), &[])?);

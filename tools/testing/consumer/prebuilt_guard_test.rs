@@ -40,9 +40,9 @@ use dx_nested::Case;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, foreign_docs_labels, guard_aspects,
-    jvm_sources_query, missing_target_repos, problems, release_platform, resolver_roots,
-    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl, upstream_rust_repos,
-    wrapper_build, wrapper_bzl,
+    jvm_sources_query, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
+    release_platform, resolver_roots, stale_repos, stub_bundle, stub_url, target_guard_build,
+    target_guard_bzl, upstream_rust_repos, wrapper_build, wrapper_bzl,
 };
 use std::env::consts::ARCH;
 use std::env::consts::OS;
@@ -96,8 +96,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     roots.extend(command_roots("@rules_dx", &langs));
     roots.extend(resolver_roots(&langs));
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
-    let case = Case::languages_consumer(&format!("{}_prebuilt_guard", langs[0]), &langs, &extra)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let (case, rules) = guard_consumer(&langs, &extra);
     let listed = case.bazel(&[
         "query",
         "--color=no",
@@ -157,6 +156,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));
+    problems.extend(placeholder_inputs(&case, &rules));
     if let [lang] = langs.as_slice()
         && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
     {
@@ -183,6 +183,15 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
         output,
         query,
     ])
+}
+
+/// A consumer of the fixtures of `langs` that reads `rules_dx` from the runfiles, and that runfiles root.
+fn guard_consumer(langs: &[&str], extra: &str) -> (Case, PathBuf) {
+    let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
+    let name = format!("{}_prebuilt_guard", langs[0]);
+    let case = Case::languages_consumer_at(&name, langs, &rules, extra)
+        .unwrap_or_else(|error| panic!("{error}"));
+    (case, rules)
 }
 
 /// Roots the hub targets of the host tools and of each target tool released for `key`, and
@@ -338,6 +347,42 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
             .collect(),
         _ => vec![format!("@@rules_dx++{hub}+{hub}//:{tool}")],
     }
+}
+
+/// The `rules_dx` inputs the repositories of `case` recorded that `rules` holds only as placeholders.
+fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
+    let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
+    let placeholder = dx_testing::rlocation(key.trim())
+        .and_then(fs::canonicalize)
+        .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
+    let info = case.bazel(&["info", "output_base"]);
+    assert!(info.status.success(), "bazel info: {}", info.combined());
+    let external = Path::new(info.stdout.trim()).join("external");
+    let mut recorded = dx_testing::read_text(&case.root().join("MODULE.bazel.lock"));
+    let entries =
+        fs::read_dir(&external).unwrap_or_else(|error| panic!("{}: {error}", external.display()));
+    for entry in entries {
+        let path = entry
+            .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
+            .path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "marker")
+        {
+            recorded.push_str(&dx_testing::read_text(&path));
+            recorded.push('\n');
+        }
+    }
+    recorded_rules_dx_inputs(&recorded)
+        .into_iter()
+        .filter(|entry| !real_input(&rules.join(&entry.0), entry.1, &placeholder))
+        .map(|entry| {
+            format!(
+                "a repository reads {} ({:?}), which analysis_srcs leaves out or replaces with a placeholder",
+                entry.0, entry.1
+            )
+        })
+        .collect()
 }
 
 /// Whether a consumer of `langs` roots the hub target of a tool released for `platform`.

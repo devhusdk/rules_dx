@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
+load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs_glob")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
@@ -498,9 +499,12 @@ real_source_target(
         "test_macros.bzl",
         "web_hello.bzl",
         "analysis_srcs.bzl",
+        "analysis_srcs_test.bzl",
     ],
     tags = ["corpus"],
 )
+
+analysis_srcs_tests(name = "analysis_srcs_test")
 
 real_source_target(
     name = "corpus_toml",

@@ -2,8 +2,8 @@ load("//ocaml:defs.bzl", "ocaml_module")
 load("//core/quality:policy.bzl", "quality_family")
 
 package(default_visibility = [
-    "//core/quality:__pkg__",
     "//core/quality/testdata:__pkg__",
+    "//core/quality/tests:__pkg__",
     "//core/quality/tests/fixtures/consumer_policy:__pkg__",
 ])
 

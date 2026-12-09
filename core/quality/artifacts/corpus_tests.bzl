@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/quality/testdata:all_languages.bzl", "real_format_aspect", "real_lint_aspect")
 
-visibility("private")
+visibility(["//core/quality/artifacts/tests"])
 
 def _corpus_coverage_impl(ctx):
     env = analysistest.begin(ctx)
@@ -19,7 +19,11 @@ def _corpus_coverage_impl(ctx):
     asserts.equals(
         env,
         covered,
-        sorted(ctx.attr.owned_srcs),
+        sorted([
+            f.short_path
+            for f in ctx.files.owned
+            if f.basename == "BUILD.bazel" or f.extension == "bzl"
+        ]),
         "quality source set must hold every owned Starlark file",
     )
     return analysistest.end(env)
@@ -31,24 +35,16 @@ _corpus_coverage_test = analysistest.make(
         real_lint_aspect,
     ],
     attrs = {
-        "owned_srcs": attr.string_list(),
+        "owned": attr.label_list(allow_files = True),
     },
 )
 
-def _owned_srcs():
-    """Returns the workspace paths of the Starlark files this package owns."""
-    prefix = native.package_name()
-    return [prefix + "/BUILD.bazel"] + [
-        prefix + "/" + f.lstrip(":")
-        for f in native.glob(["*.bzl"])
-    ]
-
-def corpus_coverage_test(name, subject, **kwargs):
-    """Instantiates the proof that the subject checks every owned metadata file."""
+def corpus_coverage_test(name, subject, owned, **kwargs):
+    """Instantiates the proof that the subject checks every Starlark file in owned."""
     kwargs.setdefault("size", "small")
     _corpus_coverage_test(
         name = name,
-        owned_srcs = _owned_srcs(),
+        owned = owned,
         target_under_test = subject,
         **kwargs
     )

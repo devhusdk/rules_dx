@@ -5,7 +5,7 @@ load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CORE_DEFAULTS", "CURATED_DEFAULTS", "LANG_JSON_DEFAULTS", "curated_schema_error")
 load(":tools.bzl", "TOOLS")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _OPT_IN = "opt-in family with no curated defaults"
 

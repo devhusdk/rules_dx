@@ -125,7 +125,7 @@ dx_rust_library(
     name = "self_contained",
     srcs = ["self_contained.rs"],
     crate_root = "self_contained.rs",
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 dx_rust_test(
@@ -137,5 +137,5 @@ dx_rust_test(
     ],
     coverage_lib = ":self_contained",
     crate_root = "self_contained.rs",
-    visibility = ["//core/quality:__pkg__"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )

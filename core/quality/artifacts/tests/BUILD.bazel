@@ -1,0 +1,31 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality/artifacts:corpus_tests.bzl", "corpus_coverage_test")
+load("//core/quality/artifacts:metadata_tests.bzl", "metadata_tests")
+load("//core/quality/artifacts:platforms_tests.bzl", "platforms_tests")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+metadata_tests(name = "metadata")
+
+platforms_tests(name = "platforms")
+
+corpus_coverage_test(
+    name = "corpus_coverage",
+    owned = ["//core/quality/artifacts:module_srcs"],
+    subject = "//core/quality/artifacts:corpus_starlark",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

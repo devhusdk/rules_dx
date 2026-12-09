@@ -61,7 +61,7 @@ mod tests {
             assert!(
                 packages
                     .iter()
-                    .any(|package| package == "//core/quality:all"),
+                    .any(|package| package == "//core/quality/tests:all"),
                 "{path}: {packages:?}"
             );
             for label in [

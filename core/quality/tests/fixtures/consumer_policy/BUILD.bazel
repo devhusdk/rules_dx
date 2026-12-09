@@ -8,8 +8,8 @@ load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
 
 package(default_visibility = [
-    "//core/quality:__pkg__",
     "//core/quality/testdata:__pkg__",
+    "//core/quality/tests:__pkg__",
 ])
 
 exports_files([
@@ -121,8 +121,8 @@ workspace_policy(
         "//core/quality/testdata:tool_override_zig_family",
     ],
     visibility = [
-        "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
     ],
 )
 

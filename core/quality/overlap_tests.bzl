@@ -7,7 +7,7 @@ load(":overlaps.bzl", "owners")
 load(":tool_defs.bzl", "tool")
 load(":tools.bzl", "TOOLS")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 EXPECTED_ALTERNATIVES = {
     "format/toml": ["taplo", "tombi"],

@@ -3,7 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools_gen.bzl", "configs_prefix")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 def tools_gen_unit_tests(name):
     starlark_test(

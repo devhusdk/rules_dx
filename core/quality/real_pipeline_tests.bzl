@@ -17,7 +17,7 @@ load(":policy.bzl", "family_section_error")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 def _f(path, is_source = True, extension = "rs", repo_name = ""):
     return struct(path = path, is_source = is_source, extension = extension, owner = struct(repo_name = repo_name))
@@ -1393,7 +1393,7 @@ def unsupported_platform_analysis_tests(name):
     )
     _marked_tool_subject(
         name = name + "_zanuda_tool_subject",
-        platform = str(Label("//core/quality:unsupported_tool_platform")),
+        platform = str(Label("//core/quality/tests:unsupported_tool_platform")),
         tags = ["manual"],
         target = "//ocaml/private/quality:zanuda_tool",
         testonly = True,
@@ -1405,7 +1405,7 @@ def unsupported_platform_analysis_tests(name):
     )
     _marked_tool_subject(
         name = name + "_swift_format_tool_subject",
-        platform = str(Label("//core/quality:unsupported_tool_platform")),
+        platform = str(Label("//core/quality/tests:unsupported_tool_platform")),
         tags = ["manual"],
         target = "//swift/private/tools:swift_format",
         testonly = True,

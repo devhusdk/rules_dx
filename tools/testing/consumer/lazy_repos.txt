@@ -2,9 +2,6 @@
 # java_prebuilt_guard_test consumers may fetch only for one of their languages.
 # `<canonical repo> <lang>...  # reason`, or `<canonical repo> *  # reason` for any consumer.
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
-rules_dart+ *  # Q: //core/quality and //core/quality/artifacts load test .bzl files that load it (#16510)
 rules_flutter+ flutter  # registered_toolchains_lazy.patch
-rules_kotlin+ *  # Q: //core/quality and //core/quality/artifacts load test .bzl files that load it (#16510)
-rules_rust+ *  # D: hub.bzl and @rust_toolchains//:all fetch it for every consumer (#16510)
-rules_rust_prost+ *  # B: the root module registers @rules_rust_prost//:default_prost_toolchain (#16510)
-rules_rust_wasm_bindgen+ *  # D: //rust:defs.bzl loads it, and rules_dx tool packages load //rust:defs.bzl (#16510)
+rules_rust+ *  # D: hub.bzl and @rust_toolchains//:all fetch it for every consumer
+rules_rust_wasm_bindgen+ *  # D: //rust:defs.bzl loads it, and rules_dx tool packages load //rust:defs.bzl

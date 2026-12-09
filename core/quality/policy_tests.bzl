@@ -5,7 +5,7 @@ load("//core/quality/private:generated_policy.bzl", "generated_families_error")
 load(":applicability.bzl", "capability_selection", "effective_classes", "selected_adapters")
 load(":policy.bzl", "merge_configs", "merge_policy")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _FIXTURE_ADAPTERS = {
     "fmt-a": ["rust"],
@@ -136,7 +136,7 @@ def policy_unit_tests(name):
         ],
     )
 
-EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality:disable_policy_under_test
+EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality/tests:disable_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -147,9 +147,9 @@ field family.python.lint=lint-a
 field family.python.typecheck=
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:disable_policy_under_test
+aspect_field subject_label=//core/quality/tests:disable_policy_under_test
 aspect_field transitive_count=0
-subject //core/quality:extends_policy_under_test
+subject //core/quality/tests:extends_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -168,9 +168,9 @@ field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:extends_policy_under_test
+aspect_field subject_label=//core/quality/tests:extends_policy_under_test
 aspect_field transitive_count=0
-subject //core/quality:override_policy_under_test
+subject //core/quality/tests:override_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -189,9 +189,9 @@ field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:override_policy_under_test
+aspect_field subject_label=//core/quality/tests:override_policy_under_test
 aspect_field transitive_count=0
-subject //core/quality:policy_under_test
+subject //core/quality/tests:policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -210,7 +210,7 @@ field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:policy_under_test
+aspect_field subject_label=//core/quality/tests:policy_under_test
 aspect_field transitive_count=0"""
 
 def policy_analysis_tests(name):
@@ -227,7 +227,7 @@ def policy_analysis_tests(name):
         ignored_observations = ["aspect_field field_count="],
     )
 
-EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality:generated_policy_under_test
+EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality/tests:generated_policy_under_test
 field config.ansible_lint=core/quality/configs/ansible_lint/config.yaml
 field config.bicep=core/quality/configs/bicep/config.bicepconfig.json
 field config.biome=core/quality/configs/biome/config.json
@@ -307,9 +307,9 @@ field family.python.lint=lint-a
 field family.python.typecheck=
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:generated_policy_under_test
+aspect_field subject_label=//core/quality/tests:generated_policy_under_test
 aspect_field transitive_count=0
-subject //core/quality:merged_generated_policy_under_test
+subject //core/quality/tests:merged_generated_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -328,7 +328,7 @@ field family.rust.lint=clippy,typos
 field family.rust.typecheck=rustc
 aspect_field aspect_seen=True
 aspect_field has_subject=True
-aspect_field subject_label=//core/quality:merged_generated_policy_under_test
+aspect_field subject_label=//core/quality/tests:merged_generated_policy_under_test
 aspect_field transitive_count=0"""
 
 def policy_profile_analysis_tests(name):

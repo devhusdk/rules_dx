@@ -3,7 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "FAMILY_TOOLS", "TOOLS")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _COMPILER = "compiler or compile check; its warnings come from compiler flags"
 _SCHEMA = "schema compiler or validator with no rule set to configure"

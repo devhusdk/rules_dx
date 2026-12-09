@@ -4,7 +4,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_
 load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
 load(":pipeline.bzl", "aspect_capability_blocked", "authorize_classes", "depset_subject_paths", "drop_pipeline_tool", "file_subject_paths", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "runfiles_subject_paths", "stage_sources", "target_subject_classes", "upstream_tags")
 
-visibility("private")
+visibility(["//core/quality/tests"])
 
 _LINT_SELECTIONS = {
     "python": ["lint-a"],

@@ -34,7 +34,7 @@ PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
   return PyUnicode_FromString(buffer.data());
 }
 
-}
+} // namespace
 
 PyMODINIT_FUNC PyInit_ext_core() {
   static std::array<PyMethodDef, 2> methods = {

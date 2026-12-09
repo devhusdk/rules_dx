@@ -4,7 +4,7 @@ namespace {
 
 std::string greet(const std::string &name) { return "hi " + name; }
 
-}
+} // namespace
 
 int main() {
   try {

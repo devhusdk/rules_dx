@@ -320,5 +320,5 @@ TEST(FactsJson, WritesTheLinkedRuntimeWithoutADriver) {
             std::string::npos);
 }
 
-}
-}
+} // namespace
+} // namespace dx_gpu

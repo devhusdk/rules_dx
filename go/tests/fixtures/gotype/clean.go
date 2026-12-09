@@ -2,9 +2,8 @@ package clean
 
 import (
 	"fmt"
-	"strings"
-
 	"rules_dx/go/tests/fixtures/gotype/base"
+	"strings"
 )
 
 func Greeting() string {

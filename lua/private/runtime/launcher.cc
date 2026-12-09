@@ -324,7 +324,7 @@ int Run(int argc, const char *const *argv) {
   return 0;
 }
 
-}
+} // namespace
 
 int main(int argc, char *const *argv) {
   try {

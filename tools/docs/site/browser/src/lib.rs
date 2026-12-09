@@ -527,14 +527,9 @@ fn wait_for_control(
             exited = child.wait().ok();
         }
         if let Some(status) = exited {
+            await_stderr_closed(&closed, &woken, deadline);
             return Err(Launch::Fatal(BrowserError::Exited {
-                report: format!(
-                    "{}{}\nprofile {} is_dir={}",
-                    missing_libraries(log),
-                    log_tail(log),
-                    home.display(),
-                    home.is_dir()
-                ),
+                report: format!("{}{}", missing_libraries(log), log_tail(log)),
                 status,
             }));
         }
@@ -559,6 +554,21 @@ fn wait_for_control(
                 last,
                 tail: log_tail(log),
             }));
+        }
+    }
+}
+
+fn await_stderr_closed(
+    closed: &Path,
+    woken: &mpsc::Receiver<notify::Result<notify::Event>>,
+    deadline: Instant,
+) {
+    while !closed.exists() {
+        if woken
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .is_err()
+        {
+            return;
         }
     }
 }

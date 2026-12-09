@@ -1,5 +1,6 @@
 load("@rules_dx//go:defs.bzl", "go_binary")
 load("@rules_dx//msix:defs.bzl", "msix_package")
+
 # dx: written once, yours to edit
 
 go_binary(

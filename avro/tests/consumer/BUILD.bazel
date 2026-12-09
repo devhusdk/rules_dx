@@ -1,4 +1,5 @@
 load("@rules_dx//avro:defs.bzl", "avro_library")
+
 # dx: written once, yours to edit
 
 avro_library(

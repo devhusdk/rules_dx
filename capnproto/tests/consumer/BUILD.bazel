@@ -1,4 +1,5 @@
 load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+
 # dx: written once, yours to edit
 
 capnproto_library(

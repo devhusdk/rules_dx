@@ -1,4 +1,5 @@
 load("@rules_dx//lua:defs.bzl", "lua_library", "lua_test")
+
 # dx: written once, yours to edit
 
 lua_library(

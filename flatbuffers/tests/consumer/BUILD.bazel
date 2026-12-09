@@ -1,4 +1,5 @@
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
+
 # dx: written once, yours to edit
 
 flatbuffers_library(

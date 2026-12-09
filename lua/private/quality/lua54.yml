@@ -1,4 +1,5 @@
 ---
+# base must stay unset: StandardLibrary::extend replaces lua_versions instead of merging.
 lua_versions:
   - lua52
   - lua53

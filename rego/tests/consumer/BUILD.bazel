@@ -1,4 +1,5 @@
 load("@rules_dx//rego:defs.bzl", "rego_library", "rego_test")
+
 # dx: written once, yours to edit
 
 rego_library(

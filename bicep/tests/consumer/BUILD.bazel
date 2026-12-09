@@ -1,4 +1,5 @@
 load("@rules_dx//bicep:defs.bzl", "bicep_library")
+
 # dx: written once, yours to edit
 
 bicep_library(

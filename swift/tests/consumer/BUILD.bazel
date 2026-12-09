@@ -1,4 +1,5 @@
 load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
+
 # dx: written once, yours to edit
 
 swift_library(

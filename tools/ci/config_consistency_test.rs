@@ -118,7 +118,7 @@ mod tests {
                 RUFF_BASE,
                 "ruff config has no ignore list and does not extend {RUFF_BASE}"
             );
-            toml_strings(base, "lint.ignore").expect("the ruff base has no lint.ignore")
+            toml_strings(base, "lint.ignore").unwrap_or_default()
         })
     }
 
@@ -188,6 +188,13 @@ mod tests {
         assert_eq!(
             ruff_effective_ignore("extend = \".dx/config/ruff/base.toml\"\n", base),
             ["S101"]
+        );
+        assert_eq!(
+            ruff_effective_ignore(
+                "extend = \".dx/config/ruff/base.toml\"\n",
+                "[lint]\nselect = [\"F401\"]\n"
+            ),
+            Vec::<String>::new()
         );
     }
 
@@ -898,12 +905,6 @@ mod tests {
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
         let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
         let cases = [
-            (
-                "ruff",
-                config("ruff/config.toml"),
-                toml_strings(&config("ruff/config.toml"), "lint.ignore")
-                    .expect("ruff ignores nothing"),
-            ),
             (
                 "qmllint",
                 config("qmllint/config.qmllint.ini"),

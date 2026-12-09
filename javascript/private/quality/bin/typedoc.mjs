@@ -49,7 +49,6 @@ class FilteredTSConfigReader {
   }
 }
 
-// TypeDoc records the absolute path of a symbol's file when it finds no package.json; keep the output free of the build directory.
 function relativeSymbolPaths(json, cwd) {
   for (const symbol of Object.values(json.symbolIdMap ?? {})) {
     if (symbol.packageName === td.ReflectionSymbolId.UNKNOWN_PACKAGE && isAbsolute(symbol.packagePath)) {

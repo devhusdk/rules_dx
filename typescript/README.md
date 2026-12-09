@@ -47,8 +47,13 @@ dx lint
 dx typecheck
 ```
 
-To lint with `eslint` too, put `eslint.config.mjs` at the root and bind it
-with `eslint_config`.
+To lint with `eslint` too, add it in `dx.toml`. dx binds an
+`eslint.config.mjs` at the workspace root:
+
+```toml
+[families.typescript]
+lint = ["+eslint"]
+```
 
 ### Browser tests
 

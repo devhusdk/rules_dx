@@ -34,7 +34,7 @@ dx format [flags] [scope...] [-- bazel-options ...]
 | `--diff` | Print a unified patch of the proposed fixes instead of findings. |
 | `--fail-on info\|warning\|error` | Severity that fails the run. Default `warning`. |
 | `--report sarif=<dest>` | Write a SARIF report. Repeatable. `lint` and `typecheck` only; `format` has no report. |
-| `-o, --output text\|json` | Result shape. Default `text`. |
+| `-o, --output text\|json` | Choose the output format. Default `text`, or `json` when a coding agent runs dx. |
 | `--include-edits` | Add `source_digest` and full `edits` to JSON `change` events. Needs `--output json`, else exit `2`. |
 | `--max-findings <n>` | Print at most `n` `diagnostic` events per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`, else exit `2`. A `findings_truncated` notice says how many were left out, and `command_finished` carries `findings.omitted`, `findings.by_tool` and `findings.by_rule` with exact counts. |
 | `--here` | Scope to the current directory tree. |

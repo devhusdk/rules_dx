@@ -63,16 +63,8 @@ struct Mapping {
 struct Cli {
     #[arg(long)]
     kind: Vec<String>,
-    #[arg(long, allow_hyphen_values = true, value_parser = parse_sibling_mapping)]
-    sibling: Vec<Mapping>,
     #[arg(long, allow_hyphen_values = true, value_parser = parse_source_mapping)]
     source: Vec<Mapping>,
-}
-
-enum EmptyRejection {
-    Attached(String),
-    Neither,
-    Separate(&'static str),
 }
 
 #[must_use]
@@ -133,60 +125,14 @@ pub const fn kind_id(kind: FindingKind) -> &'static str {
 }
 
 fn usage() -> String {
-    "usage: quality_markdown --source WS_PATH=EXEC_PATH [--source ...] [--sibling WS_PATH=EXEC_PATH ...] [--kind KIND ...]".into()
+    "usage: quality_markdown --source WS_PATH=EXEC_PATH [--source ...] [--kind KIND ...]".into()
 }
 
-fn previous_arg(args: &[String], index: usize) -> Option<&str> {
-    index
-        .checked_sub(1)
-        .and_then(|previous| args.get(previous))
-        .map(String::as_str)
-}
-
-fn empty_rejection(args: &[String]) -> EmptyRejection {
-    for (index, arg) in args.iter().enumerate() {
-        if arg == "--source=" || arg == "--sibling=" {
-            return EmptyRejection::Attached(arg.clone());
-        }
-        if arg.is_empty() {
-            match previous_arg(args, index) {
-                Some("--sibling") => return EmptyRejection::Separate("--sibling"),
-                Some("--source") => return EmptyRejection::Separate("--source"),
-                _ => {}
-            }
-        }
-    }
-    EmptyRejection::Neither
-}
-
-fn check_mapping(flag: &str, raw: &str, error: &clap::Error) -> Vec<String> {
-    let mapping = if flag == "--sibling" {
-        parse_sibling_mapping(raw)
-    } else {
-        parse_source_mapping(raw)
-    };
-    match mapping {
+fn check_mapping(raw: &str, error: &clap::Error) -> Vec<String> {
+    match parse_source_mapping(raw) {
         Err(message) => vec![message, usage()],
         Ok(_) => vec![dx_output::first_line(error), usage()],
     }
-}
-
-fn rejecting_flag(args: &[String], raw: &str) -> &'static str {
-    for (index, arg) in args.iter().enumerate() {
-        if arg == raw {
-            match previous_arg(args, index) {
-                Some("--sibling") => return "--sibling",
-                Some("--source") => return "--source",
-                _ => {}
-            }
-        }
-    }
-    for flag in ["--source", "--sibling"] {
-        if args.iter().any(|arg| arg == &format!("{flag}={raw}")) {
-            return flag;
-        }
-    }
-    "--source"
 }
 
 fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
@@ -204,15 +150,12 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
         vec![format!("missing value for {flag}"), usage()]
     } else if kind == ErrorKind::ValueValidation {
         if let Some(raw) = dx_output::rejected_value(error) {
-            let flag = rejecting_flag(args, &raw);
-            return check_mapping(flag, &raw, error);
+            return check_mapping(&raw, error);
         }
-        match empty_rejection(args) {
-            EmptyRejection::Attached(echoed) => {
-                vec![format!("unknown argument: {echoed}"), usage()]
-            }
-            EmptyRejection::Separate(flag) => check_mapping(flag, "", error),
-            EmptyRejection::Neither => check_mapping("--source", "", error),
+        if args.iter().any(|arg| arg == "--source=") {
+            vec!["unknown argument: --source=".to_owned(), usage()]
+        } else {
+            check_mapping("", error)
         }
     } else {
         vec![dx_output::first_line(error), usage()]
@@ -222,16 +165,6 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
 fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
     Cli::try_parse_from(iter::once("quality_markdown").chain(args.iter().map(String::as_str)))
         .map_err(|error| parse_error(&error, args))
-}
-
-fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {
-    match raw.split_once('=') {
-        Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
-            exec: exec.to_owned(),
-            ws: ws.to_owned(),
-        }),
-        _ => Err(format!("malformed {flag} {raw:?}, want WS_PATH=EXEC_PATH")),
-    }
 }
 
 fn parse_kinds(raw: &[String]) -> Result<Vec<FindingKind>, String> {
@@ -249,11 +182,13 @@ fn parse_kinds(raw: &[String]) -> Result<Vec<FindingKind>, String> {
 }
 
 fn parse_source_mapping(raw: &str) -> Result<Mapping, String> {
-    parse_mapping("--source", raw)
-}
-
-fn parse_sibling_mapping(raw: &str) -> Result<Mapping, String> {
-    parse_mapping("--sibling", raw)
+    match raw.split_once('=') {
+        Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
+            exec: exec.to_owned(),
+            ws: ws.to_owned(),
+        }),
+        _ => Err(format!("malformed --source {raw:?}, want WS_PATH=EXEC_PATH")),
+    }
 }
 
 #[inline]

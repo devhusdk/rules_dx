@@ -2354,9 +2354,9 @@ fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
     let (ran, expected) = widened_parity(case, &make, &around);
     assert_eq!(without_program(ran.clone()), expected);
     assert!(
-        ran.iter()
+        !ran.iter()
             .any(|row| row.0.iter().any(|arg| arg.contains("b.md"))),
-        "the sibling is named: {ran:?}"
+        "the checker takes no siblings: {ran:?}"
     );
 }
 

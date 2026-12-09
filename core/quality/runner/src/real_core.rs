@@ -494,52 +494,27 @@ pub(super) fn markdown_check_pipeline_is_stable_without_rewriting() {
     let _unused = encode_validated(&result).expect("result encodes");
 }
 
-pub(super) fn markdown_sibling_links(
+pub(super) fn markdown_without_sibling_flag(
     argv: &[OsString],
-    _cwd: &Path,
+    cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let mut out = String::new();
-    let seen_sibling = argv.iter().any(|arg| arg == "--sibling");
-    let mut index = 0;
-    while index < argv.len() {
-        if argv[index] == "--source" {
-            let mapping = argv[index + 1].to_string_lossy().into_owned();
-            let (workspace, absolute) = mapping
-                .split_once('=')
-                .ok_or_else(|| io::Error::other("--source maps WS=ABS"))?;
-            let bytes = fs::read(absolute)?;
-            let text = String::from_utf8(bytes).map_err(io::Error::other)?;
-            if text.contains("BROKEN") && !seen_sibling {
-                writeln!(out, "{{\"path\":\"{workspace}\",\"line\":2,\"kind\":\"heading-hierarchy\",\"message\":\"link target nope.md does not match a checked source\"}}").map_err(io::Error::other)?;
-            }
-            index += 1;
-        }
-        index += 1;
+    if argv.iter().any(|arg| arg == "--sibling") {
+        return Ok(ChildOutput {
+            code: Some(2),
+            stdout: Vec::new(),
+            stderr: b"unknown argument: --sibling\n".to_vec(),
+        });
     }
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: out.into_bytes(),
-        stderr: Vec::new(),
-    })
+    markdown_links(argv, cwd, env)
 }
 
 #[test]
-pub(super) fn markdown_siblings_reach_the_checker_invocation() {
-    let backend = backend_for("markdown_check", plain_tool(), markdown_sibling_links);
+pub(super) fn markdown_siblings_stay_off_the_checker_invocation() {
+    let backend = backend_for("markdown_check", plain_tool(), markdown_without_sibling_flag);
     let mut siblings = BTreeMap::new();
     let _unused = siblings.insert("LICENSE".to_owned(), "license text\n".to_owned());
-    let without = backend
-        .diagnose_with_siblings(
-            "markdown_check",
-            "lint",
-            &single("doc/guide.md", "# Guide\n\nBROKEN\n"),
-            &BTreeMap::new(),
-        )
-        .expect("diagnosed");
-    assert_eq!(without.len(), 1);
-    let with = backend
+    let found = backend
         .diagnose_with_siblings(
             "markdown_check",
             "lint",
@@ -547,7 +522,7 @@ pub(super) fn markdown_siblings_reach_the_checker_invocation() {
             &siblings,
         )
         .expect("diagnosed");
-    assert_eq!(with, Vec::<Diagnostic>::new());
+    assert_eq!(found.len(), 1);
 }
 
 #[test]

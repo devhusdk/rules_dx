@@ -201,7 +201,6 @@ fn markdown_check_maps_workspace_to_absolute() {
             ("doc/guide.md", Path::new("/scratch/doc/guide.md")),
             ("README.md", Path::new("/scratch/README.md")),
         ],
-        &[("LICENSE", Path::new("/scratch/LICENSE"))],
         &["heading-hierarchy"],
     );
     assert_argv(
@@ -209,7 +208,6 @@ fn markdown_check_maps_workspace_to_absolute() {
         &[],
         &[
             ("--kind", "heading-hierarchy"),
-            ("--sibling", "LICENSE=/scratch/LICENSE"),
             ("--source", "doc/guide.md=/scratch/doc/guide.md"),
             ("--source", "README.md=/scratch/README.md"),
         ],

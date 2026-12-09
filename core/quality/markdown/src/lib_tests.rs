@@ -320,6 +320,16 @@ fn cli_unknown_argument_fails() {
 }
 
 #[test]
+fn cli_sibling_is_unknown_argument() {
+    let files = cli_files(&[]);
+    let (code, out, err) = run_harness(&files, &["--sibling", "LICENSE=/exec/LICENSE"]);
+    assert_eq!(code, 2i32);
+    assert!(out.is_empty(), "{out:?}");
+    assert_eq!(err[0], "unknown argument: --sibling", "{err:?}");
+    assert!(!err[1].contains("--sibling"), "{err:?}");
+}
+
+#[test]
 fn cli_missing_value_fails() {
     let files = cli_files(&[]);
     let (code, _, err) = run_harness(&files, &["--source"]);

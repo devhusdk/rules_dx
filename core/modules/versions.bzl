@@ -155,6 +155,7 @@ JAVA_RUNTIME_VERSION = "remotejdk_" + JAVA_MAJOR
 
 JVM_CHECK_HEAP_FLAGS = [
     "-Xmx512m",
+    "-Xss64m",
     "-XX:+UseSerialGC",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=30",

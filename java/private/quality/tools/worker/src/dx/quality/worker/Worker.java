@@ -2,9 +2,6 @@ package dx.quality.worker;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
-import java.io.FileDescriptor;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -29,6 +26,12 @@ public final class Worker {
   /** Whether the worker's print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
 
+  /** The process's own standard output, which the protocol answers on. */
+  private static final PrintStream STDOUT = System.out;
+
+  /** The process's own standard error. */
+  private static final PrintStream STDERR = System.err;
+
   private Worker() {}
 
   /** One check run: the request lines without {@code output=}, returning the rendered log. */
@@ -40,25 +43,23 @@ public final class Worker {
 
   /** Runs one check tool and returns its process exit code. */
   public static int run(final String name, final List<String> args, final Check check) {
-    final PrintStream stderr = processStream(FileDescriptor.err);
     if (args.size() == 1 && Objects.equals(args.get(0), "--persistent_worker")) {
       try {
-        serve(
-            name, new FileInputStream(FileDescriptor.in), processStream(FileDescriptor.out), check);
-      } catch (IOException | RuntimeException err) {
-        stderr.println(name + ": worker stopped: " + err);
+        serve(name, System.in, STDOUT, check);
+      } catch (IOException | IllegalStateException | IllegalArgumentException err) {
+        STDERR.println(name + ": worker stopped: " + err);
         return 1;
       }
       return 0;
     }
     if (args.size() != 1 || !args.get(0).startsWith("@")) {
-      stderr.println(name + ": usage: " + name + " @params | --persistent_worker");
+      STDERR.println(name + ": usage: " + name + " @params | --persistent_worker");
       return 1;
     }
     try {
       handle(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8), check);
-    } catch (IOException | RuntimeException err) {
-      stderr.println(name + ": " + err);
+    } catch (IOException | IllegalStateException | IllegalArgumentException err) {
+      STDERR.println(name + ": " + err);
       return 1;
     }
     return 0;
@@ -74,7 +75,9 @@ public final class Worker {
     System.setOut(capture);
     System.setErr(capture);
     try {
-      for (Object message = Json.read(reader); message != null; message = Json.read(reader)) {
+      for (Object message = JsonText.read(reader);
+          message != null;
+          message = JsonText.read(reader)) {
         if (!(message instanceof Map<?, ?> request)) {
           throw new IOException("work request is not a JSON object");
         }
@@ -85,7 +88,7 @@ public final class Worker {
             "{\"exitCode\":"
                 + exit
                 + ",\"output\":"
-                + Json.quote(captured.toString(StandardCharsets.UTF_8))
+                + JsonText.quote(captured.toString(StandardCharsets.UTF_8))
                 + ",\"requestId\":"
                 + requestId(request)
                 + "}\n";
@@ -93,8 +96,8 @@ public final class Worker {
         out.flush();
       }
     } finally {
-      System.setOut(processStream(FileDescriptor.out));
-      System.setErr(processStream(FileDescriptor.err));
+      System.setOut(STDOUT);
+      System.setErr(STDERR);
     }
   }
 
@@ -109,7 +112,7 @@ public final class Worker {
     try {
       handle(lines, check);
       return 0;
-    } catch (IOException | RuntimeException err) {
+    } catch (IOException | IllegalStateException | IllegalArgumentException err) {
       capture.println(name + ": " + err);
       return 1;
     }
@@ -117,10 +120,6 @@ public final class Worker {
 
   private static long requestId(final Map<?, ?> request) {
     return request.get("requestId") instanceof Number number ? number.longValue() : 0;
-  }
-
-  private static PrintStream processStream(final FileDescriptor descriptor) {
-    return new PrintStream(new FileOutputStream(descriptor), AUTO_FLUSH, StandardCharsets.UTF_8);
   }
 
   private static void handle(final List<String> lines, final Check check) throws IOException {

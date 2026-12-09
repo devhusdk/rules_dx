@@ -2,6 +2,7 @@ package dx.quality.javac;
 
 import dx.quality.worker.Diagnostics;
 import dx.quality.worker.Diagnostics.Entry;
+import dx.quality.worker.Request;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
@@ -9,13 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
-import javax.tools.Diagnostic;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -25,173 +23,86 @@ import javax.tools.ToolProvider;
 
 /** Runs javac up to flow analysis on a target's sources and renders a JSON log. */
 public final class JavacCheck {
+  /** The request keys a javac check accepts. */
+  private static final String[] KEYS = {
+    "source",
+    "srcjar",
+    "classpath",
+    "bootclasspath",
+    "processorpath",
+    "processor",
+    "javacopt",
+    "errorprone"
+  };
 
   private JavacCheck() {}
 
-  /** The werror code. */
-  private static final String WERROR_CODE = "compiler.err.warnings.and.werror";
-
   /** Checks the request and returns the JSON log. */
   public static String check(final List<String> request) throws IOException {
-    final List<String> sources = new ArrayList<>();
-    final List<String> srcjars = new ArrayList<>();
-    final List<String> classpath = new ArrayList<>();
-    final List<String> bootclasspath = new ArrayList<>();
-    final List<String> processorpath = new ArrayList<>();
-    final List<String> processors = new ArrayList<>();
-    final List<String> options = new ArrayList<>();
-    final List<String> errorProne = new ArrayList<>();
-    for (final String line : request) {
-      if (line.isEmpty()) {
-        continue;
-      }
-      final int split = line.indexOf('=');
-      if (split < 0) {
-        throw new IOException("malformed request line: " + line);
-      }
-      final String value = line.substring(split + 1);
-      switch (line.substring(0, split)) {
-        case "source" -> sources.add(value);
-        case "srcjar" -> srcjars.add(value);
-        case "classpath" -> classpath.add(value);
-        case "bootclasspath" -> bootclasspath.add(value);
-        case "processorpath" -> processorpath.add(value);
-        case "processor" -> processors.add(value);
-        case "javacopt" -> options.add(value);
-        case "errorprone" -> errorProne.addAll(flagLines(Path.of(value)));
-        default -> throw new IOException("unknown request key: " + line.substring(0, split));
-      }
-    }
+    final Request parsed = Request.parse(request, KEYS);
     final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     if (compiler == null) {
       throw new IOException("the running JVM has no system java compiler");
     }
     final Path work = Files.createTempDirectory("javac_check");
     try {
-      final Path classes = Files.createDirectory(work.resolve("classes"));
-      final List<String> inputs = new ArrayList<>(sources);
-      final Map<String, String> names = new LinkedHashMap<>();
-      int index = 0;
-      for (final String srcjar : srcjars) {
-        inputs.addAll(
-            Diagnostics.extract(
-                srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names, ".java"));
-        index++;
-      }
-      final boolean werror = options.removeIf("-Werror"::equals);
-      final List<String> consumerFlags =
-          options.stream().filter(o -> o.startsWith("-Xep")).collect(Collectors.toList());
-      options.removeAll(consumerFlags);
-      final List<String> args = new ArrayList<>(options);
-      args.addAll(
-          List.of(
-              "-XDshould-stop.ifError=FLOW",
-              "-XDshould-stop.ifNoError=FLOW",
-              "-d",
-              classes.toString()));
-      if (!classpath.isEmpty()) {
-        args.addAll(List.of("-classpath", String.join(File.pathSeparator, classpath)));
-      }
-      if (!bootclasspath.isEmpty()) {
-        args.add("-Xlint:-options");
-      }
-      if (processors.isEmpty()) {
-        args.add("-proc:none");
-      } else {
-        args.addAll(List.of("-processor", String.join(",", processors)));
-      }
-      if (!processorpath.isEmpty()) {
-        args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
-      }
-      if (!errorProne.isEmpty()) {
-        args.add("-XDcompilePolicy=simple");
-        final List<String> flags = new ArrayList<>(errorProne);
-        flags.addAll(consumerFlags);
-        args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
-      }
-      final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-      int exit;
-      try (StandardJavaFileManager files =
-          compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
-        if (!bootclasspath.isEmpty()) {
-          final List<Path> boot = new ArrayList<>();
-          for (final String entry : bootclasspath) {
-            boot.add(Path.of(entry));
-          }
-          files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, boot);
-        }
-        final List<File> units = new ArrayList<>();
-        for (final String input : inputs) {
-          units.add(new File(input));
-        }
-        final boolean succeeded =
-            compiler
-                .getTask(
-                    new StringWriter(),
-                    files,
-                    collector,
-                    args,
-                    null,
-                    files.getJavaFileObjectsFromFiles(units))
-                .call();
-        exit = succeeded ? 0 : 1;
-      }
-      final List<Entry> entries = new ArrayList<>();
-      for (final Diagnostic<? extends JavaFileObject> d : collector.getDiagnostics()) {
-        if (!ignored(d.getCode())) {
-          entries.add(entry(d, names));
-        }
-      }
-      if (werror && entries.stream().anyMatch(e -> Objects.equals(e.severity(), "warning"))) {
-        entries.add(
-            new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified"));
-        exit = 1;
-      }
-      Diagnostics.sort(entries);
-      return Diagnostics.render("javac", exit, entries);
+      return run(compiler, parsed, work);
     } finally {
       Diagnostics.delete(work);
     }
   }
 
-  private static List<String> flagLines(final Path file) throws IOException {
-    return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-        .map(String::strip)
-        .filter(flag -> !flag.isEmpty())
-        .collect(Collectors.toList());
+  private static String run(final JavaCompiler compiler, final Request request, final Path work)
+      throws IOException {
+    final Path classes = Files.createDirectory(work.resolve("classes"));
+    final Map<String, String> names = new ConcurrentHashMap<>();
+    final List<String> inputs = new ArrayList<>(request.all("source"));
+    int index = 0;
+    for (final String srcjar : request.all("srcjar")) {
+      inputs.addAll(
+          Diagnostics.extract(
+              srcjar, Files.createDirectory(work.resolve("srcjar" + index)), names, ".java"));
+      index++;
+    }
+    final List<String> options = new ArrayList<>(request.all("javacopt"));
+    final boolean werror = options.removeIf("-Werror"::equals);
+    final List<String> args = JavacArguments.build(request, options, classes);
+    final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
+    int exit = compile(compiler, collector, request.all("bootclasspath"), args, inputs);
+    final List<Entry> entries = JavacDiagnostics.convert(collector.getDiagnostics(), names);
+    if (werror && JavacDiagnostics.hasWarning(entries)) {
+      entries.add(JavacDiagnostics.werror());
+      exit = 1;
+    }
+    Diagnostics.sort(entries);
+    return Diagnostics.render("javac", exit, entries);
   }
 
-  private static boolean ignored(final String code) {
-    return switch (code) {
-      case "compiler.warn.proc.unmatched.processor.options",
-          "compiler.warn.big.major.version",
-          "compiler.warn.proc.processor.incompatible.source.version",
-          "compiler.warn.unknown.enum.constant",
-          "compiler.warn.unknown.enum.constant.reason",
-          "compiler.warn.annotation.method.not.found",
-          "compiler.warn.annotation.method.not.found.reason" ->
-          true;
-      default -> false;
-    };
-  }
-
-  private static Entry entry(
-      final Diagnostic<? extends JavaFileObject> diagnostic, final Map<String, String> names) {
-    final String severity =
-        switch (diagnostic.getKind()) {
-          case ERROR -> "error";
-          case WARNING, MANDATORY_WARNING -> "warning";
-          default -> "note";
-        };
-    final JavaFileObject source = diagnostic.getSource();
-    final boolean located =
-        source != null && diagnostic.getLineNumber() > 0 && diagnostic.getColumnNumber() > 0;
-    return new Entry(
-        source == null ? "" : names.getOrDefault(source.getName(), source.getName()),
-        located ? diagnostic.getLineNumber() : 0,
-        located ? diagnostic.getColumnNumber() : 0,
-        severity,
-        String.valueOf(diagnostic.getCode()),
-        Diagnostics.stable(diagnostic.getMessage(Locale.ROOT), names));
+  private static int compile(
+      final JavaCompiler compiler,
+      final DiagnosticCollector<JavaFileObject> collector,
+      final List<String> bootclasspath,
+      final List<String> args,
+      final List<String> inputs)
+      throws IOException {
+    try (StandardJavaFileManager files =
+        compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
+      if (!bootclasspath.isEmpty()) {
+        files.setLocationFromPaths(
+            StandardLocation.PLATFORM_CLASS_PATH, bootclasspath.stream().map(Path::of).toList());
+      }
+      final List<File> units = inputs.stream().map(File::new).toList();
+      final boolean succeeded =
+          compiler
+              .getTask(
+                  new StringWriter(),
+                  files,
+                  collector,
+                  args,
+                  null,
+                  files.getJavaFileObjectsFromFiles(units))
+              .call();
+      return succeeded ? 0 : 1;
+    }
   }
 }

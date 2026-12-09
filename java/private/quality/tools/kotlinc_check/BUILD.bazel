@@ -25,9 +25,9 @@ java_library(
 
 java_binary(
     name = "kotlinc_check",
-    srcs = ["src/dx/quality/kotlinc/Main.java"],
+    srcs = ["src/dx/quality/kotlinc/KotlincMain.java"],
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
-    main_class = "dx.quality.kotlinc.Main",
+    main_class = "dx.quality.kotlinc.KotlincMain",
     visibility = [
         "//:__subpackages__",
         "@dx_prebuilt//:__pkg__",

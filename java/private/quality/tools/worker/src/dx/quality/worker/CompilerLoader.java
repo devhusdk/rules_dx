@@ -7,9 +7,10 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** Hands out one class loader per toolchain's compiler jars and keeps it for later requests. */
@@ -18,7 +19,7 @@ public final class CompilerLoader {
   private static final ReentrantLock LOCK = new ReentrantLock();
 
   /** The loaders by jar paths, one per toolchain a worker serves. */
-  private static final Map<List<String>, Cached> CACHE = new HashMap<>();
+  private static final Map<List<String>, Cached> CACHE = new ConcurrentHashMap<>();
 
   /** Tests for cached. */
   private static final class Cached {
@@ -60,7 +61,9 @@ public final class CompilerLoader {
         return held.loader;
       }
       if (held != null && held.loader instanceof Closeable closeable) {
-        closeable.close();
+        try (closeable) {
+          Objects.requireNonNull(closeable);
+        }
       }
       final ClassLoader opened = factory.open(urls, ClassLoader.getPlatformClassLoader());
       CACHE.put(paths, new Cached(wanted, opened));
@@ -70,9 +73,30 @@ public final class CompilerLoader {
     }
   }
 
-  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
+  /** Runs {@code task} with the loader of {@code jars} as the thread's context class loader. */
+  public static <T> T within(final List<String> jars, final LoaderTask<T> task)
+      throws IOException, ReflectiveOperationException {
+    final ClassLoader loader = get(jars);
+    final Thread thread = Thread.currentThread();
+    final ClassLoader previous = thread.getContextClassLoader();
+    try {
+      thread.setContextClassLoader(loader);
+      return task.run(loader);
+    } finally {
+      thread.setContextClassLoader(previous);
+    }
+  }
+
+  /** Work that needs a toolchain's compiler loader. */
   @FunctionalInterface
-  /* default */ interface Factory {
+  public interface LoaderTask<T> {
+    /** Runs the work against {@code loader}. */
+    T run(ClassLoader loader) throws IOException, ReflectiveOperationException;
+  }
+
+  /** Opens a loader over {@code urls}; a test replaces it to make closing fail. */
+  /* default */ @FunctionalInterface
+  interface Factory {
     /** Handles open. */
     ClassLoader open(URL[] urls, ClassLoader parent);
   }

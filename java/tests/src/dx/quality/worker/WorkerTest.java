@@ -38,7 +38,7 @@ public final class WorkerTest {
     final List<String> responses = out.toString(StandardCharsets.UTF_8).lines().toList();
     expect(responses.size() == 2, "two responses", out.toString(StandardCharsets.UTF_8));
 
-    final Map<?, ?> response = (Map<?, ?>) Json.read(new StringReader(responses.get(0)));
+    final Map<?, ?> response = (Map<?, ?>) JsonText.read(new StringReader(responses.get(0)));
     expect(
         Long.valueOf(0).equals(response.get("exitCode")),
         "first request succeeds",
@@ -52,7 +52,7 @@ public final class WorkerTest {
         "log written to output=",
         Files.readString(first));
 
-    final Map<?, ?> failed = (Map<?, ?>) Json.read(new StringReader(responses.get(1)));
+    final Map<?, ?> failed = (Map<?, ?>) JsonText.read(new StringReader(responses.get(1)));
     expect(
         Long.valueOf(1).equals(failed.get("exitCode")),
         "check failure is exit 1",

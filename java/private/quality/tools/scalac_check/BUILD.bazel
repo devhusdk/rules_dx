@@ -7,6 +7,7 @@ package(default_visibility = ["//:__subpackages__"])
 java_library(
     name = "scalac_check_lib",
     srcs = [
+        "src/dx/quality/scalac/Scala2Frontend.java",
         "src/dx/quality/scalac/Scala3Frontend.java",
         "src/dx/quality/scalac/ScalacCheck.java",
     ],
@@ -15,9 +16,9 @@ java_library(
 
 java_binary(
     name = "scalac_check",
-    srcs = ["src/dx/quality/scalac/Main.java"],
+    srcs = ["src/dx/quality/scalac/ScalacMain.java"],
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
-    main_class = "dx.quality.scalac.Main",
+    main_class = "dx.quality.scalac.ScalacMain",
     visibility = [
         "//:__subpackages__",
         "@dx_prebuilt//:__pkg__",

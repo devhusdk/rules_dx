@@ -1,4 +1,4 @@
-"""The pinned cosign binary of the host, kept apart from the release rules so naming it loads no rule set."""
+"""The pinned cosign binary of the host."""
 
 load("//core/private/pins:dx_cosign.bzl", "DATA")
 

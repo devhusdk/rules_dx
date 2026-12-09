@@ -58,5 +58,5 @@ swift_format_windows = rule(
         "program": attr.label(allow_single_file = True, mandatory = True, doc = "swift-format.exe inside the Swift Windows toolchain."),
     },
     executable = True,
-    doc = "Runs swift-format.exe of the pinned Swift Windows toolchain from its real path, beside its DLLs and side-by-side assemblies.",
+    doc = "Runs swift-format.exe of the pinned Swift Windows toolchain.",
 )

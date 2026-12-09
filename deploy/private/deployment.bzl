@@ -157,7 +157,7 @@ deployment = rule(
             doc = "sbom target whose SPDX document is staged with the deployment and counted by a dx deploy check.",
         ),
         "size_budget": attr.string(
-            doc = "Largest total size of artifacts, such as 25MB (decimal B, KB, MB or GB). Needs artifacts. Building fails above it and prints both sizes in bytes. Empty means no budget.",
+            doc = "Largest total size of artifacts, such as 25MB (decimal B, KB, MB or GB). Empty means no budget.",
         ),
         "_size_checker": attr.label(
             cfg = "exec",

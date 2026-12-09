@@ -193,7 +193,7 @@ swift_libs_linux_repo = repository_rule(
         "patchelf": attr.string(mandatory = True, doc = "JSON of the patchelf pins by host cell; the repository downloads its own patchelf."),
         "triple": attr.string(mandatory = True, values = ["aarch64-linux-gnu", "x86_64-linux-gnu"]),
     },
-    doc = "The sysroot libraries the Swift tools load, with their RUNPATH set to their own directory, and the libraries Swift binaries link, stubbed on non-Linux hosts.",
+    doc = "The sysroot libraries the Swift tools load and Swift binaries link, stubbed on non-Linux hosts.",
 )
 
 _SWIFT_LINUX_STUB_TOOLS = [

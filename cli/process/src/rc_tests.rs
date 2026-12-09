@@ -1583,6 +1583,51 @@ fn other_jvm_args_and_build_lines_leave_the_slot_heap_ours() {
     );
 }
 
+fn preset_policy(preset: &str, user: &str) -> BazelRcPolicy {
+    let workspace = "try-import %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\n";
+    BazelRcPolicy::from_env_with(
+        &|name| (name == "HOME").then(|| "/home/u".to_owned()),
+        Path::new("/ws"),
+        &|path| {
+            [
+                ("/ws/.bazelrc", workspace),
+                ("/ws/.dx/bazelrc", preset),
+                ("/ws/user.bazelrc", user),
+            ]
+            .into_iter()
+            .find(|entry| path == Path::new(entry.0))
+            .map(|entry| entry.1.to_owned())
+        },
+        Some(LANE),
+        SLOT_MEMORY,
+    )
+}
+
+#[test]
+fn preset_heap_flags_leave_the_slot_heap_ours() {
+    let rc = "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30\n\
+              startup --host_jvm_args=-XX:MinHeapFreeRatio=10\n\
+              startup --host_jvm_args=-XX:G1PeriodicGCInterval=0\n\
+              startup --host_jvm_args=-Xmx4g\n";
+    let ours = LANE.heap_args(SLOT_MEMORY);
+    let preset = preset_policy(rc, "");
+    assert_eq!(preset.slot_heap_args, ours);
+    assert!(startup_argv_with(&preset, &[]).ends_with(&ours));
+    assert_eq!(preset_policy("", rc).slot_heap_args, Vec::<String>::new());
+}
+
+#[test]
+fn a_preset_max_idle_secs_leaves_the_slot_idle_ours() {
+    let rc = "startup --max_idle_secs=10800\n";
+    let preset = preset_policy(rc, "");
+    assert_eq!(preset.slot_idle_secs, Some(300));
+    assert_eq!(preset.gc_idle_delay_secs, Some(100));
+    assert!(startup_argv_with(&preset, &[]).contains(&"--max_idle_secs=300".to_owned()));
+    let user = preset_policy(rc, "startup --max_idle_secs=120\n");
+    assert_eq!(user.slot_idle_secs, None);
+    assert_eq!(user.gc_idle_delay_secs, Some(40));
+}
+
 #[test]
 fn no_slot_idle_means_no_heap_flag() {
     let policy = BazelRcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);

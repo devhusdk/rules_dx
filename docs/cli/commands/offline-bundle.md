@@ -71,12 +71,13 @@ It prints `bootstrap-offline:` lines on stdout: the installed launcher with its 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success, or `--help`. |
-| `1` | Refusal or bad argument. stderr has `bootstrap-offline: <reason>`; nothing goes to stdout. |
+| `1` | Refusal or bad argument. stderr has `bootstrap-offline: <reason>`, and the usage line after a bad argument; nothing goes to stdout. |
 
 Refusals:
 
-- Missing `--bundle`, or a bundle without `bazelisk/`.
+- Missing `--bundle`, a bundle directory that does not exist, or a bundle without `bazelisk/`.
 - Unsupported host, or no launcher for the host.
-- A manifest that names a missing file or no files, or a checksum mismatch.
+- A missing `bazelisk/SHA256SUMS`, a manifest that names a missing file or no files, a manifest that does not pin the host launcher, or a checksum mismatch.
+- An install directory that cannot be created or written.
 - An `--advisory` directory that does not exist or is not named `YYYY-MM-DD`. Nothing is installed.
 - Advisory data that holds a symlink or another entry that is not a file or directory.

@@ -214,6 +214,35 @@ fn a_launcher_that_cannot_be_copied_is_reported() {
     assert!(Error::source(&error).is_some());
 }
 
+#[test]
+fn a_bundle_without_a_manifest_is_refused() {
+    let (root, options) = bundle_with_launcher("dx-bootstrap-nomanifest-", b"launcher");
+    fs::remove_file(root.path().join("bazelisk").join("SHA256SUMS")).expect("remove manifest");
+    let manifest = fs::canonicalize(root.path())
+        .expect("root")
+        .join("bazelisk")
+        .join("SHA256SUMS");
+    assert_eq!(
+        refused(&options, "linux", "x86_64"),
+        format!("missing manifest: {}", manifest.display())
+    );
+    assert!(!root.path().join("bin").join("bazel").exists());
+}
+
+#[test]
+fn a_manifest_that_does_not_pin_the_host_launcher_is_refused() {
+    let (root, options) = bundle_with_launcher("dx-bootstrap-unpinned-", b"launcher");
+    let bazelisk = root.path().join("bazelisk");
+    fs::write(bazelisk.join("other"), b"other").expect("other file");
+    let sum = dx_digest::sha256_file_hex(&bazelisk.join("other")).expect("digest");
+    fs::write(bazelisk.join("SHA256SUMS"), format!("{sum}  other\n")).expect("manifest");
+    assert_eq!(
+        refused(&options, "linux", "x86_64"),
+        "manifest does not pin this host launcher: bazelisk-linux-amd64"
+    );
+    assert!(!root.path().join("bin").join("bazel").exists());
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|arg| (*arg).to_owned()).collect()
 }

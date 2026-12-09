@@ -2,23 +2,9 @@
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", "ZigModuleInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
 
 visibility(["//..."])
-
-_ZigDirectSrcsInfo = provider(
-    doc = "The .zig files one Zig library lists in its own srcs, main file first.",
-    fields = {"srcs": "List[File]: the library's direct Zig srcs."},
-)
-
-def _direct_srcs_aspect_impl(_target, ctx):
-    srcs = getattr(ctx.rule.files, "srcs", [])
-    return [_ZigDirectSrcsInfo(srcs = [f for f in srcs if f.extension == "zig"])]
-
-_direct_srcs_aspect = aspect(
-    doc = "Reads the direct Zig srcs of a zig_library, through its public forwarder.",
-    implementation = _direct_srcs_aspect_impl,
-)
 
 def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
     """Dumps a Zig library's own sources with `std.zig.Ast` and extracts its DocIr shard."""
@@ -61,7 +47,7 @@ def zig_shard_action(ctx, own, package, config, stem, dump_tool, extract_tool):
 
 def _zig_doc_shard_impl(ctx):
     lib = ctx.attr.lib
-    own = lib[_ZigDirectSrcsInfo].srcs
+    own = direct_srcs(lib, ["zig"])
     if not own:
         fail("zig_doc_shard " + str(ctx.label) + ": lib lists no .zig srcs")
     package = ctx.attr.package or lib.label.name
@@ -83,7 +69,7 @@ zig_doc_shard = rule(
         "lib": attr.label(
             mandatory = True,
             providers = [ZigModuleInfo],
-            aspects = [_direct_srcs_aspect],
+            aspects = [direct_srcs_aspect],
             doc = "The zig_library to document.",
         ),
         "package": attr.string(doc = "Package segment of the symbol ids. Defaults to the lib name."),

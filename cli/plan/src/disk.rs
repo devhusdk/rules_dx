@@ -27,11 +27,11 @@ pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
 
 fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> Vec<PathBuf> {
     let mut paths = vec![workspace.to_path_buf()];
-    let mut args = argv.iter();
-    while let Some(arg) = args.next() {
+    let mut words = argv.iter();
+    while let Some(arg) = words.next() {
         for flag in ["--output_base", "--output_user_root"] {
             let raw = match arg.strip_prefix(flag) {
-                Some("") => args.next().map(String::as_str),
+                Some("") => words.next().map(String::as_str),
                 Some(rest) => rest.strip_prefix('='),
                 None => None,
             };

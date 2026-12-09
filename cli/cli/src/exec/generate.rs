@@ -413,8 +413,8 @@ mod tests {
             args.push(scope);
             let (code, out, err) = harness.run(&args);
             assert_eq!(code, 0i32, "{name}: {out}{err}");
-            let argvs = harness.build_argv.borrow();
-            let mods: Vec<_> = argvs
+            let build_commands = harness.build_argv.borrow();
+            let mods: Vec<_> = build_commands
                 .iter()
                 .filter(|argv| argv.iter().any(|arg| arg == "mod"))
                 .collect();
@@ -2115,7 +2115,7 @@ fn lock_sets(
     let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
-    let states = super::lock_tools::ready(
+    let readiness = super::lock_tools::ready(
         env.query_runner,
         env.runner,
         env.workspace,
@@ -2125,7 +2125,7 @@ fn lock_sets(
     );
     let done = if apply { "written" } else { "checked" };
     for set in sets_2 {
-        let launcher = match states.get(set.resolver) {
+        let launcher = match readiness.get(set.resolver) {
             Some(&super::lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,

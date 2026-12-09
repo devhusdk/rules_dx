@@ -74,14 +74,16 @@ pub struct CommandBazel {
 impl Bazel for CommandBazel {
     #[inline]
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
-        let mut argv = vec![
+        let mut command_line = vec![
             "cquery".to_owned(),
             "--output=files".to_owned(),
             label.to_owned(),
         ];
-        argv.extend(args.iter().cloned());
+        command_line.extend(args.iter().cloned());
         let output = capture::run_captured_with(
-            Command::new(&self.bin).args(&argv).current_dir(&self.dir),
+            Command::new(&self.bin)
+                .args(&command_line)
+                .current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
             RunOptions::default().with_foreground(),

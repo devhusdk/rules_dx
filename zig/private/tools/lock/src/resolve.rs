@@ -12,6 +12,7 @@ use std::io;
 use std::io::Cursor;
 use std::io::Read;
 use std::io::Write;
+use std::path::Path;
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
@@ -405,15 +406,21 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
     Ok(deps)
 }
 
+fn has_extension(path: &str, extension: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|found| found.eq_ignore_ascii_case(extension))
+}
+
 fn archive_kind(url: &str) -> Option<Kind> {
     let path = url.split(['?', '#']).next().unwrap_or(url);
-    if path.ends_with(".tar.gz") || path.ends_with(".tgz") {
+    if path.ends_with(".tar.gz") || has_extension(path, "tgz") {
         Some(Kind::TarGz)
     } else if path.ends_with(".tar.xz") {
         Some(Kind::TarXz)
     } else if path.ends_with(".tar.zst") {
         Some(Kind::TarZst)
-    } else if path.ends_with(".zip") {
+    } else if has_extension(path, "zip") {
         Some(Kind::Zip)
     } else {
         None

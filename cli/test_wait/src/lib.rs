@@ -58,9 +58,9 @@ pub fn watch_until(
         RecursiveMode::Recursive
     };
     let (sender, events) = mpsc::channel();
-    let mut watcher = notify::recommended_watcher(sender)
+    let mut subscription = notify::recommended_watcher(sender)
         .map_err(|error| format!("watch {}: {error}", watched.display()))?;
-    watcher
+    subscription
         .watch(watched, mode)
         .map_err(|error| format!("watch {}: {error}", watched.display()))?;
     while !done() {

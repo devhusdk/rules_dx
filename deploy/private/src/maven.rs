@@ -336,10 +336,10 @@ pub(crate) fn maven_central_completeness_error(classified: &[&str]) -> Option<St
     ))
 }
 
-fn maven_classifiers_check(classified: &[(&str, &Path)]) -> io::Result<()> {
+fn maven_classifiers_check(entries: &[(&str, &Path)]) -> io::Result<()> {
     let bad = |message: String| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
     let mut seen = HashSet::new();
-    for classifier_row in classified {
+    for classifier_row in entries {
         let (classifier, _) = *classifier_row;
         if classifier.is_empty()
             || !classifier

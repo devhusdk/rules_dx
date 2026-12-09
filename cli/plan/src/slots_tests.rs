@@ -309,7 +309,7 @@ fn slot_holder_helper() {
 fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
     let mut seen = SystemTime::now();
     let mut passes = 0i32;
-    let passed = dx_test_wait::watch_until(
+    let outcome = dx_test_wait::watch_until(
         &queue_dir(dir).join("ticket"),
         "another waiter pass",
         ANNOUNCE_TIMEOUT,
@@ -328,7 +328,7 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
             passes >= 2i32 || waiter.is_finished()
         },
     );
-    if let Err(error) = passed {
+    if let Err(error) = outcome {
         panic!("waiter never polled: {error:?}");
     }
 }

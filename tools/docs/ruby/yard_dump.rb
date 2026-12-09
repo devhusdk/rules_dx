@@ -21,7 +21,7 @@ def parse_args(argv)
     fail_with("#{flag} given more than once") if options.key?(flag)
     options[flag] = value
   end
-  missing = flags.reject { |flag| options.key?(flag) }
+  missing = flags.reject { |required| options.key?(required) }
   fail_with("#{missing.join(", ")} is required\n#{USAGE}") unless missing.empty?
   options
 end

@@ -365,6 +365,8 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 `ty` takes its config from `core/quality/configs/ty/`. `error-on-warning` fails the run on any warning. It sets every rule to `error` except `redundant-condition-strict`, so a blanket `# ty: ignore`, an unused suppression comment and `division-by-zero` fail.
 
+`rubocop` takes its config from `core/quality/configs/rubocop/`. It sets `DisabledByDefault` and enables 385 listed cops, so only those run: every `Layout` cop, the `Lint` cops of the pinned rubocop including the pending ones, the `Security` cops, a few `Style`, `Naming`, `Bundler`, `Gemspec`, `Migration`, `Performance` and `RSpec` cops, the `Minitest` cops that catch broken tests, and `Sorbet/ForbidTUnsafe`, `Sorbet/ForbidTUntyped` and `Sorbet/StrictSigil`. `Metrics` and the style-only cops are off, and `NewCops` is `disable`, so a rubocop upgrade adds no cop. Security cops report as errors, the rest as warnings.
+
 ### JVM and .NET
 
 | Tool | Checks | Not on |

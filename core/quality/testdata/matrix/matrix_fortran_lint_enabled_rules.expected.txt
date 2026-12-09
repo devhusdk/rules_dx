@@ -4,7 +4,7 @@ stages 1
 stage fortitude classes=fortran sources=matrix/fortran_enabled_rules.f90
 completed_rounds 1
 convergence STABLE
-initial 27
+initial 32
 initial ERROR fortitude C022 matrix/fortran_enabled_rules.f90 128 132 fixable=false "real has implicit kind"
 initial WARNING fortitude S221 matrix/fortran_enabled_rules.f90 128 151 fixable=false "Function missing result() specifier"
 initial ERROR fortitude C022 matrix/fortran_enabled_rules.f90 155 159 fixable=false "real has implicit kind"
@@ -13,6 +13,10 @@ initial WARNING fortitude MOD001 matrix/fortran_enabled_rules.f90 225 241 fixabl
 initial WARNING fortitude S221 matrix/fortran_enabled_rules.f90 225 259 fixable=false "Function missing result() specifier"
 initial WARNING fortitude MOD001 matrix/fortran_enabled_rules.f90 263 279 fixable=false "Use of 'double precision' is discouraged"
 initial WARNING fortitude MOD002 matrix/fortran_enabled_rules.f90 312 317 fixable=false "Use of 'd' exponentiation in '1.0d0' is discouraged"
+initial WARNING fortitude S103 matrix/fortran_enabled_rules.f90 418 420 fixable=false "Missing space around `::`"
+initial WARNING fortitude S082 matrix/fortran_enabled_rules.f90 431 432 fixable=false "multiple statements per line"
+initial WARNING fortitude S104 matrix/fortran_enabled_rules.f90 438 439 fixable=false "Should be 0 space after the opening bracket"
+initial WARNING fortitude S104 matrix/fortran_enabled_rules.f90 440 441 fixable=false "Should be 0 space before the closing bracket"
 initial WARNING fortitude S252 matrix/fortran_enabled_rules.f90 469 475 fixable=false "Unnecessary else after `return` statement"
 initial WARNING fortitude S251 matrix/fortran_enabled_rules.f90 517 523 fixable=false "useless `return` statement`"
 initial WARNING fortitude S253 matrix/fortran_enabled_rules.f90 661 666 fixable=false "Unnecessary else after `cycle` statement"
@@ -32,7 +36,8 @@ initial ERROR fortitude C122 matrix/fortran_enabled_rules.f90 1361 1393 fixable=
 initial WARNING fortitude S271 matrix/fortran_enabled_rules.f90 1361 1426 fixable=false "`use` statements are not sorted"
 initial ERROR fortitude C122 matrix/fortran_enabled_rules.f90 1396 1426 fixable=false "'use' for intrinsic module missing 'intrinsic' modifier"
 initial WARNING fortitude S212 matrix/fortran_enabled_rules.f90 1483 1496 fixable=false "Program and module in one file, split into their own files"
-terminal 27
+initial WARNING fortitude S102 matrix/fortran_enabled_rules.f90 1544 1544 fixable=false "need at least 2 spaces before inline comment"
+terminal 32
 terminal ERROR fortitude C022 matrix/fortran_enabled_rules.f90 128 132 fixable=false "real has implicit kind"
 terminal WARNING fortitude S221 matrix/fortran_enabled_rules.f90 128 151 fixable=false "Function missing result() specifier"
 terminal ERROR fortitude C022 matrix/fortran_enabled_rules.f90 155 159 fixable=false "real has implicit kind"
@@ -41,6 +46,10 @@ terminal WARNING fortitude MOD001 matrix/fortran_enabled_rules.f90 225 241 fixab
 terminal WARNING fortitude S221 matrix/fortran_enabled_rules.f90 225 259 fixable=false "Function missing result() specifier"
 terminal WARNING fortitude MOD001 matrix/fortran_enabled_rules.f90 263 279 fixable=false "Use of 'double precision' is discouraged"
 terminal WARNING fortitude MOD002 matrix/fortran_enabled_rules.f90 312 317 fixable=false "Use of 'd' exponentiation in '1.0d0' is discouraged"
+terminal WARNING fortitude S103 matrix/fortran_enabled_rules.f90 418 420 fixable=false "Missing space around `::`"
+terminal WARNING fortitude S082 matrix/fortran_enabled_rules.f90 431 432 fixable=false "multiple statements per line"
+terminal WARNING fortitude S104 matrix/fortran_enabled_rules.f90 438 439 fixable=false "Should be 0 space after the opening bracket"
+terminal WARNING fortitude S104 matrix/fortran_enabled_rules.f90 440 441 fixable=false "Should be 0 space before the closing bracket"
 terminal WARNING fortitude S252 matrix/fortran_enabled_rules.f90 469 475 fixable=false "Unnecessary else after `return` statement"
 terminal WARNING fortitude S251 matrix/fortran_enabled_rules.f90 517 523 fixable=false "useless `return` statement`"
 terminal WARNING fortitude S253 matrix/fortran_enabled_rules.f90 661 666 fixable=false "Unnecessary else after `cycle` statement"
@@ -60,4 +69,5 @@ terminal ERROR fortitude C122 matrix/fortran_enabled_rules.f90 1361 1393 fixable
 terminal WARNING fortitude S271 matrix/fortran_enabled_rules.f90 1361 1426 fixable=false "`use` statements are not sorted"
 terminal ERROR fortitude C122 matrix/fortran_enabled_rules.f90 1396 1426 fixable=false "'use' for intrinsic module missing 'intrinsic' modifier"
 terminal WARNING fortitude S212 matrix/fortran_enabled_rules.f90 1483 1496 fixable=false "Program and module in one file, split into their own files"
+terminal WARNING fortitude S102 matrix/fortran_enabled_rules.f90 1544 1544 fixable=false "need at least 2 spaces before inline comment"
 replacements 0

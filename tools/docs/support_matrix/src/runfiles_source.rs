@@ -1,9 +1,18 @@
+use core::fmt;
+
 use crate::{Source, SupportMatrixError};
 use dx_atomic_fs::path_io;
 
 /// The `RunfilesSource` struct.
 pub struct RunfilesSource {
     runfiles: runfiles::Runfiles,
+}
+
+impl fmt::Debug for RunfilesSource {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RunfilesSource").finish_non_exhaustive()
+    }
 }
 
 impl RunfilesSource {

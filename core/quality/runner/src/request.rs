@@ -1,5 +1,6 @@
 use crate::StageSpec;
-use crate::real::{PathTool, REAL_TOOLS};
+pub use crate::real::PathTool;
+use crate::real::REAL_TOOLS;
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -681,10 +682,10 @@ mod tests {
                 path: "a.py".to_owned()
             }
         );
-        let (stages, sources, tools) = one_source();
-        let doubled = json!([stages[0].clone(), stages[0].clone()]);
+        let (dup_stages, sources, dup_tools) = one_source();
+        let doubled = json!([dup_stages[0].clone(), dup_stages[0].clone()]);
         assert_eq!(
-            parse_skeleton(doubled, sources, tools).expect_err("duplicate stage"),
+            parse_skeleton(doubled, sources, dup_tools).expect_err("duplicate stage"),
             RequestError::DuplicateStage {
                 tool: "ruff".to_owned()
             }
@@ -701,12 +702,13 @@ mod tests {
             parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("producer"),
             RequestError::EmptyProducer
         );
-        let (stages, sources, tools) = one_source();
-        let mut raw: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("skeleton decodes");
-        raw["capability"] = json!("frobnicate");
+        let (cap_stages, cap_sources, cap_tools) = one_source();
+        let mut cap_raw: serde_json::Value =
+            serde_json::from_slice(&skeleton(cap_stages, cap_sources, cap_tools))
+                .expect("skeleton decodes");
+        cap_raw["capability"] = json!("frobnicate");
         assert_eq!(
-            parse_real_request(&serde_json::to_vec(&raw).expect("encodes"))
+            parse_real_request(&serde_json::to_vec(&cap_raw).expect("encodes"))
                 .expect_err("capability"),
             RequestError::UnknownCapability {
                 capability: "frobnicate".to_owned()
@@ -759,13 +761,13 @@ mod tests {
             ),
             "a '..' stage source must fail"
         );
-        let (stages, _sources, tools) = one_source();
+        let (abs_stages, _, abs_tools) = one_source();
         assert!(
             matches!(
                 parse_skeleton(
-                    stages,
+                    abs_stages,
                     json!([mapping("/abs.py", "exec/abs.py")]),
-                    tools,
+                    abs_tools,
                 ),
                 Err(RequestError::BadPath { role, .. }) if role == "source"
             ),
@@ -788,12 +790,12 @@ mod tests {
             ),
             "a backslash tool file must fail"
         );
-        let (stages, sources, _tools) = one_source();
+        let (empty_stages, empty_sources, _) = one_source();
         assert!(
             matches!(
                 parse_skeleton(
-                    stages,
-                    sources,
+                    empty_stages,
+                    empty_sources,
                     json!({"ruff": {
                         "binary": "",
                         "files": [],
@@ -854,16 +856,16 @@ mod tests {
         let (stages, sources, tools) = one_source();
         let request =
             parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
-        assert_eq!(request.resolve_lists, [] as [ResolveList; 0]);
+        assert_eq!(request.resolve_lists, Vec::<ResolveList>::new());
 
         let mut doc: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
         doc["resolve_lists"] =
             json!([{"list": "out/ty-resolves.txt", "extensions": ["py", "pyi"]}]);
-        let request =
+        let with_lists =
             parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
         assert_eq!(
-            request.resolve_lists,
+            with_lists.resolve_lists,
             [ResolveList {
                 list: PathBuf::from("out/ty-resolves.txt"),
                 extensions: vec!["py".to_owned(), "pyi".to_owned()],
@@ -872,10 +874,10 @@ mod tests {
         );
         doc["resolve_lists"] =
             json!([{"list": "out/buf-resolves.txt", "strip_roots": "out/buf-roots.txt"}]);
-        let request =
+        let with_strip =
             parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
         assert_eq!(
-            request.resolve_lists,
+            with_strip.resolve_lists,
             [ResolveList {
                 list: PathBuf::from("out/buf-resolves.txt"),
                 extensions: Vec::new(),
@@ -914,12 +916,12 @@ mod tests {
             ),
             "a string schema version must fail"
         );
-        let mut raw: serde_json::Value =
+        let mut with_bogus: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("skeleton decodes");
-        raw["bogus"] = json!(true);
+        with_bogus["bogus"] = json!(true);
         assert!(
             matches!(
-                parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
+                parse_real_request(&serde_json::to_vec(&with_bogus).expect("encodes")),
                 Err(RequestError::Json { .. })
             ),
             "an unknown field must fail"
@@ -980,20 +982,20 @@ mod tests {
                 tool: "ruff".to_owned()
             }
         );
-        let (stages, sources, tools) = one_source();
-        let mut with_extra: serde_json::Value = tools;
+        let (extra_stages, extra_sources, extra_tools) = one_source();
+        let mut with_extra: serde_json::Value = extra_tools;
         with_extra["ty"] = binary_tool("bin/ty");
         assert_eq!(
-            parse_skeleton(stages, sources, with_extra).expect_err("unreferenced tool"),
+            parse_skeleton(extra_stages, extra_sources, with_extra).expect_err("unreferenced tool"),
             RequestError::UnreferencedTool {
                 tool: "ty".to_owned()
             }
         );
-        let (stages, sources, _tools) = one_source();
+        let (bare_stages, bare_sources, _) = one_source();
         assert_eq!(
             parse_skeleton(
-                stages,
-                sources,
+                bare_stages,
+                bare_sources,
                 json!({"ruff": {"files": [], "env": [], "upstream": []}}),
             )
             .expect_err("no binary"),
@@ -1034,7 +1036,7 @@ mod tests {
             request.tools["prettier"].dialect.as_deref(),
             Some("postgresql")
         );
-        parse_real_request(&doc("")).unwrap_err();
+        let _unused1 = parse_real_request(&doc("")).unwrap_err();
     }
 
     #[test]
@@ -1063,14 +1065,14 @@ mod tests {
             request.tools["vale"].path_tools,
             [helper("rst2html", "bin/rst2html", &[])]
         );
-        assert!(
-            parse_real_request(&doc("vale", json!([{"name": "ruby", "binary": "x"}]))).is_err()
-        );
-        assert!(
-            parse_real_request(&doc("vale", json!([{"name": "rst2html", "binary": ""}]))).is_err()
-        );
-        parse_real_request(&doc("vale", json!([ok[0].clone(), ok[0].clone()]))).unwrap_err();
-        parse_real_request(&doc("chktex", ok.clone())).unwrap_err();
+        let _unused1 =
+            parse_real_request(&doc("vale", json!([{"name": "ruby", "binary": "x"}]))).unwrap_err();
+        let _unused2 =
+            parse_real_request(&doc("vale", json!([{"name": "rst2html", "binary": ""}])))
+                .unwrap_err();
+        let _unused3 =
+            parse_real_request(&doc("vale", json!([ok[0].clone(), ok[0].clone()]))).unwrap_err();
+        let _unused4 = parse_real_request(&doc("chktex", ok.clone())).unwrap_err();
         let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["buf_diff"]}]);
         assert_eq!(
             parse_real_request(&doc("buf", diff.clone()))
@@ -1079,8 +1081,8 @@ mod tests {
                 .path_tools,
             [helper("diff", "bin/dx", &["buf_diff"])]
         );
-        parse_real_request(&doc("buf", ok)).unwrap_err();
-        parse_real_request(&doc("vale", diff)).unwrap_err();
+        let _unused5 = parse_real_request(&doc("buf", ok)).unwrap_err();
+        let _unused6 = parse_real_request(&doc("vale", diff)).unwrap_err();
         let shellcheck = json!([{"name": "shellcheck", "binary": "bin/shellcheck"}]);
         assert_eq!(
             parse_real_request(&doc("actionlint", shellcheck.clone()))
@@ -1089,14 +1091,12 @@ mod tests {
                 .path_tools,
             [helper("shellcheck", "bin/shellcheck", &[])]
         );
-        assert!(
-            parse_real_request(&doc(
-                "actionlint",
-                json!([{"name": "diff", "binary": "bin/diff"}])
-            ))
-            .is_err()
-        );
-        parse_real_request(&doc("vale", shellcheck)).unwrap_err();
+        let _unused7 = parse_real_request(&doc(
+            "actionlint",
+            json!([{"name": "diff", "binary": "bin/diff"}]),
+        ))
+        .unwrap_err();
+        let _unused8 = parse_real_request(&doc("vale", shellcheck)).unwrap_err();
     }
 
     #[test]
@@ -1155,13 +1155,13 @@ mod tests {
         let request = parse_skeleton(stages, sources, tools).expect("parses");
         assert!(!request.unsafe_fixes);
 
-        let (stages, sources, tools) = one_source();
+        let (on_stages, on_sources, on_tools) = one_source();
         let mut doc: serde_json::Value =
-            serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
+            serde_json::from_slice(&skeleton(on_stages, on_sources, on_tools)).expect("decodes");
         doc["unsafe_fixes"] = json!(true);
-        let request =
+        let enabled =
             parse_real_request(&serde_json::to_vec(&doc).expect("encodes")).expect("parses");
-        assert!(request.unsafe_fixes);
+        assert!(enabled.unsafe_fixes);
     }
 
     #[test]

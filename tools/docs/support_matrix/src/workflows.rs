@@ -223,10 +223,10 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
         .into_iter()
         .flat_map(|env| env.values())
     {
-        let Some(text) = value.as_str() else {
+        let Some(env_text) = value.as_str() else {
             continue;
         };
-        for filter in text.split("--test_tag_filters=").skip(1) {
+        for filter in env_text.split("--test_tag_filters=").skip(1) {
             let excluded: Vec<String> = filter
                 .split(|ch: char| ch.is_whitespace() || ch == '\'')
                 .next()
@@ -468,7 +468,7 @@ fn label_platforms(
                     return Err(error(
                         path,
                         Problem::PlatformWithoutRunner {
-                            job: job_id.clone(),
+                            job: job_id,
                             platform: value.to_string(),
                         },
                     ));
@@ -548,7 +548,7 @@ jobs:
                 &hosts()
             )
             .expect("platforms"),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -598,7 +598,7 @@ jobs:
         let extra = "jobs:\n  finish:\n    runs-on: ubuntu-slim\n";
         assert_eq!(
             workflow_platforms("evidence.yml", extra, &runners).expect("platforms"),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -644,7 +644,7 @@ jobs:
             "platform: [linux_x86_64, macos_arm64]",
             "platform: [linux_x86_64, macos_arm64, windows_x86_64]",
         );
-        tag_job_platforms("ci.yml", &missing, &runners).unwrap_err();
+        let _unused1 = tag_job_platforms("ci.yml", &missing, &runners).unwrap_err();
     }
 
     #[test]
@@ -664,8 +664,8 @@ jobs:
         let runners = hosts();
         let bad_runner =
             "jobs:\n  j:\n    runs-on: macos-26\n    steps:\n      - run: attr(tags, t, //...)\n";
-        tag_job_platforms("ci.yml", bad_runner, &runners).unwrap_err();
+        let _unused1 = tag_job_platforms("ci.yml", bad_runner, &runners).unwrap_err();
         let regex = "jobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: attr(tags, a.b, //...)\n";
-        tag_job_platforms("ci.yml", regex, &runners).unwrap_err();
+        let _unused2 = tag_job_platforms("ci.yml", regex, &runners).unwrap_err();
     }
 }

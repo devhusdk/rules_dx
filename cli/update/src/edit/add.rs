@@ -109,10 +109,10 @@ impl AddRequest {
     #[inline]
     pub fn from_request(request: &UpdateRequest) -> Self {
         Self {
-            raw_version: request.raw_version.clone(),
-            selector: request.selector.clone(),
+            raw_version: request.raw_version().to_owned(),
+            selector: request.selector().to_owned(),
             target: request.target(),
-            version: request.version.clone(),
+            version: request.version().clone(),
         }
     }
 

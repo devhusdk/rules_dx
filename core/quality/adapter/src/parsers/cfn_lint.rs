@@ -102,7 +102,10 @@ pub fn parse_cfn_lint(
         let (start, _) = point(line, column);
         let end = place(entry, "End")
             .ok()
-            .map(|(line, column)| crate::TextPosition { column, line });
+            .map(|(end_line, end_column)| crate::TextPosition {
+                column: end_column,
+                line: end_line,
+            });
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {

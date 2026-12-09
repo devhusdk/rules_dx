@@ -76,14 +76,17 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
             ));
         };
         let file = known_relative(TOOL, files, cwd, path)?;
-        let (line, col) = within_file(file, row, column);
+        let (placed_line, placed_col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line, column: col },
+            TextPosition {
+                line: placed_line,
+                column: placed_col,
+            },
             ColumnEncoding::Scalars,
         ));
     }
@@ -160,14 +163,17 @@ fn vet_errors(
                 format!("error without a known location: {message}"),
             ));
         };
-        let (line, col) = within_file(file, row, column);
+        let (placed_line, placed_col) = within_file(file, row, column);
         findings.push(finding(
             TOOL,
             file,
             String::new(),
             message,
             ToolSeverity::Error,
-            TextPosition { line, column: col },
+            TextPosition {
+                line: placed_line,
+                column: placed_col,
+            },
             ColumnEncoding::Scalars,
         ));
     }

@@ -92,7 +92,8 @@ mod tests {
         std::fs::create_dir_all(&work).expect("mkdir");
         std::fs::write(work.join("release"), "").expect("write");
         let mut run = Command::new("/bin/bash");
-        run.env_clear()
+        let _unused = run
+            .env_clear()
             .env("PATH", &path)
             .current_dir(scratch.path())
             .args(["-c", "ln -s Contents/Home/* ."]);
@@ -947,13 +948,13 @@ mod portable_tests {
     #[cfg(windows)]
     #[test]
     fn alive_sees_this_process_and_not_a_dead_child() {
-        assert!(alive(std::process::id()));
+        assert!(alive(process::id()));
         let mut child = Command::new("cmd")
             .args(["/C", "exit 259"])
             .spawn()
             .expect("spawn");
         let pid = child.id();
-        child.wait().expect("wait");
+        let _unused = child.wait().expect("wait");
         assert!(!alive(pid));
     }
 
@@ -1048,7 +1049,7 @@ mod portable_tests {
         }
         assert!(alive(pid));
         owner.kill().expect("kill owner");
-        let _: std::io::Result<std::process::ExitStatus> = owner.wait();
+        drop(owner.wait());
         if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(30)) {
             let status = reaper.try_wait();
             drop(reaper.kill());
@@ -1058,8 +1059,8 @@ mod portable_tests {
                 servers_in_workspaces(&workspaces)
             );
         }
-        let _: std::io::Result<std::process::ExitStatus> = stray.wait();
-        let _: std::io::Result<std::process::ExitStatus> = reaper.wait();
+        drop(stray.wait());
+        drop(reaper.wait());
     }
 
     #[cfg(windows)]
@@ -1073,7 +1074,7 @@ mod portable_tests {
         let found = servers_in_workspaces(scratch.path()).contains(&pid);
         let elsewhere = servers_in_workspaces(&scratch.path().join("other")).contains(&pid);
         child.kill().expect("kill");
-        child.wait().expect("wait");
+        let _unused = child.wait().expect("wait");
         assert!(found);
         assert!(!elsewhere);
     }
@@ -2133,11 +2134,6 @@ fn make_executable(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("cannot chmod {}: {error}", path.display()))
 }
 
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), String> {
-    Ok(())
-}
-
 fn write(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -2343,7 +2339,9 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
     }
     fs::write(dst, &wanted).map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
     make_file_writable(dst);
-    make_executable(dst)
+    #[cfg(unix)]
+    make_executable(dst)?;
+    Ok(())
 }
 
 fn old_shim(dst: &Path, pid: u32) -> PathBuf {
@@ -2728,12 +2726,7 @@ fn spawn_reaper(launcher: &Path, owner: u32, home: &Path, stderr: Stdio) -> Opti
 }
 
 #[cfg(windows)]
-fn spawn_reaper(
-    launcher: &Path,
-    owner: u32,
-    home: &Path,
-    stderr: std::process::Stdio,
-) -> Option<Child> {
+fn spawn_reaper(launcher: &Path, owner: u32, home: &Path, stderr: Stdio) -> Option<Child> {
     use std::os::windows::process::CommandExt as _;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
@@ -2741,8 +2734,8 @@ fn spawn_reaper(
     Command::new(launcher)
         .env(REAP_ENV, owner.to_string())
         .arg(&workspaces)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
         .stderr(stderr)
         .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
         .spawn()
@@ -2755,12 +2748,7 @@ fn reaper_log(home: &Path) -> Stdio {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn spawn_reaper(
-    _launcher: &Path,
-    _owner: u32,
-    _home: &Path,
-    _stderr: std::process::Stdio,
-) -> Option<Child> {
+fn spawn_reaper(_launcher: &Path, _owner: u32, _home: &Path, _stderr: Stdio) -> Option<Child> {
     None
 }
 
@@ -2860,10 +2848,10 @@ fn exit_status(exit: Exit) -> ExitStatus {
 }
 
 #[cfg(windows)]
-fn exit_status(exit: dx_process_core::lifecycle::Exit) -> std::process::ExitStatus {
+fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
     use std::os::windows::process::ExitStatusExt as _;
     let code = exit.code().unwrap_or(1);
-    std::process::ExitStatus::from_raw(code.cast_unsigned())
+    process::ExitStatus::from_raw(code.cast_unsigned())
 }
 
 #[track_caller]

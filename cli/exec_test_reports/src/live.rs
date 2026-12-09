@@ -11,7 +11,7 @@ use dx_bep::{
 use dx_exec_core::common::FsArtifacts;
 use std::fs::File;
 use std::io;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{Seek as _, SeekFrom};
 use std::time::Instant;
 
 pub(crate) const PROGRESS_EVERY: Duration = Duration::from_secs(60);
@@ -36,6 +36,7 @@ impl Streamed {
     }
 }
 
+#[derive(Debug)]
 /// The live tests type.
 pub struct LiveTests<'input> {
     bep: &'input Path,
@@ -180,7 +181,8 @@ impl<'input> LiveTests<'input> {
             self.unsent.clear();
         }
         let start = u64::try_from(self.events.len()).unwrap_or(u64::MAX);
-        if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut self.events).is_err()
+        if file.seek(SeekFrom::Start(start)).is_err()
+            || io::Read::read_to_end(&mut file, &mut self.events).is_err()
         {
             return Ok(());
         }
@@ -188,14 +190,14 @@ impl<'input> LiveTests<'input> {
         self.scanned = scanned;
         for event in &events {
             if let Some(label) = configured_test(event) {
-                self.tests.insert(label.to_owned());
+                let _new_test = self.tests.insert(label.to_owned());
             }
             if let Some((label, passed)) = finished_test(event) {
                 if !passed {
-                    self.failed.insert(label.to_owned());
+                    let _new_failure = self.failed.insert(label.to_owned());
                 }
-                self.finished.insert(label.to_owned());
-                self.unsent.insert(label.to_owned());
+                let _new_finish = self.finished.insert(label.to_owned());
+                let _new_unsent = self.unsent.insert(label.to_owned());
             }
         }
         Ok(())

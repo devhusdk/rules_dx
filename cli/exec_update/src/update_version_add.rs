@@ -44,7 +44,7 @@ pub(super) fn add_missing(
         out,
         err,
     } = io;
-    if update.set == UpdateSet::GithubActions {
+    if update.set() == UpdateSet::GithubActions {
         return operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, missing);
     }
     let request = AddRequest::from_request(update);

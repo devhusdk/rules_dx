@@ -289,7 +289,7 @@ fn yarn_is_local_protocol(value: &str) -> bool {
         || value_trimmed.contains("@workspace:")
 }
 
-fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> {
+fn yarn_entry_package(entry: &yarn_lock_parser::Entry<'_>) -> Option<LockedPackage> {
     let name = entry.name.trim();
     let version = entry.version.trim();
     let resolved = entry.resolved.trim();

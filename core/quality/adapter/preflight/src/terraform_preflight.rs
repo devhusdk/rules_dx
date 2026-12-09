@@ -63,12 +63,12 @@ struct Lexer {
 impl Lexer {
     fn block_comment(&mut self) -> Result<bool, String> {
         let start = self.line;
-        self.bump();
-        self.bump();
+        let _unused = self.bump();
+        let _unused1 = self.bump();
         loop {
             match self.bump() {
                 Some('*') if self.peek(0) == Some('/') => {
-                    self.bump();
+                    let _unused2 = self.bump();
                     return Ok(self.line != start);
                 }
                 Some(_) => {}
@@ -94,17 +94,17 @@ impl Lexer {
     }
 
     fn heredoc(&mut self) -> Result<(), String> {
-        self.bump();
-        self.bump();
+        let _unused = self.bump();
+        let _unused3 = self.bump();
         if self.peek(0) == Some('-') {
-            self.bump();
+            let _unused4 = self.bump();
         }
         let marker = self.ident();
         if marker.is_empty() {
             return Err(self.fail("heredoc without a marker"));
         }
         while self.peek(0).is_some_and(|ch| ch != '\n') {
-            self.bump();
+            let _unused5 = self.bump();
         }
         loop {
             if self.bump().is_none() {
@@ -116,7 +116,7 @@ impl Lexer {
                     break;
                 }
                 text.push(next);
-                self.bump();
+                let _unused6 = self.bump();
             }
             if text.trim() == marker {
                 return Ok(());
@@ -129,7 +129,7 @@ impl Lexer {
         while let Some(next) = self.peek(0) {
             if next.is_alphanumeric() || next == '_' || next == '-' {
                 out.push(next);
-                self.bump();
+                let _unused = self.bump();
             } else {
                 break;
             }
@@ -142,7 +142,7 @@ impl Lexer {
             if next == '\n' {
                 return;
             }
-            self.bump();
+            let _unused = self.bump();
         }
     }
 
@@ -151,7 +151,7 @@ impl Lexer {
     }
 
     fn string(&mut self) -> Result<Option<String>, String> {
-        self.bump();
+        let _unused = self.bump();
         let mut out = String::new();
         let mut plain = true;
         loop {
@@ -166,11 +166,11 @@ impl Lexer {
                     None => return Err(self.fail("unterminated string")),
                 },
                 Some(ch @ ('$' | '%')) if self.peek(0) == Some(ch) && self.peek(1) == Some('{') => {
-                    self.bump();
+                    let _unused7 = self.bump();
                     out.push(ch);
                 }
                 Some('$' | '%') if self.peek(0) == Some('{') => {
-                    self.bump();
+                    let _unused8 = self.bump();
                     plain = false;
                     self.template()?;
                 }
@@ -185,18 +185,18 @@ impl Lexer {
         while depth > 0 {
             match self.peek(0) {
                 Some('"') => {
-                    self.string()?;
+                    let _unused = self.string()?;
                 }
                 Some('{') => {
-                    self.bump();
+                    let _unused = self.bump();
                     depth += 1;
                 }
                 Some('}') => {
-                    self.bump();
+                    let _unused = self.bump();
                     depth -= 1;
                 }
                 Some(_) => {
-                    self.bump();
+                    let _unused = self.bump();
                 }
                 None => return Err(self.fail("unterminated template")),
             }
@@ -210,11 +210,11 @@ impl Lexer {
             let (line, column) = (self.line, self.column);
             let token = match next {
                 '\n' => {
-                    self.bump();
+                    let _unused = self.bump();
                     Token::Newline
                 }
                 ' ' | '\t' | '\r' => {
-                    self.bump();
+                    let _unused = self.bump();
                     continue;
                 }
                 '#' => {
@@ -238,20 +238,20 @@ impl Lexer {
                     Token::Heredoc
                 }
                 '{' => {
-                    self.bump();
+                    let _unused = self.bump();
                     Token::Open
                 }
                 '}' => {
-                    self.bump();
+                    let _unused = self.bump();
                     Token::Close
                 }
                 '=' if self.peek(1) != Some('=') && self.peek(1) != Some('>') => {
-                    self.bump();
+                    let _unused = self.bump();
                     Token::Equals
                 }
                 ch if ch.is_alphabetic() || ch == '_' => Token::Ident(self.ident()),
                 _ => {
-                    self.bump();
+                    let _unused = self.bump();
                     Token::Other
                 }
             };
@@ -268,7 +268,7 @@ pub fn is_terraform(path: &Path) -> bool {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("");
-    name.ends_with(".tf") || name.ends_with(".tf.json")
+    name.strip_suffix(".tf").is_some() || name.strip_suffix(".tf.json").is_some()
 }
 
 /// Reports whether a path is a Terraform test file.
@@ -727,10 +727,6 @@ mod tests {
             .collect()
     }
 
-    fn some(value: &str) -> Option<String> {
-        Some(value.to_owned())
-    }
-
     #[test]
     fn hcl_module_sources_are_found() {
         let text = r#"
@@ -760,9 +756,9 @@ module "parent" {
         assert_eq!(
             values("main.tf", text),
             vec![
-                some("terraform-aws-modules/vpc/aws"),
-                some("./modules/local"),
-                some("../shared"),
+                Some("terraform-aws-modules/vpc/aws".to_owned()),
+                Some("./modules/local".to_owned()),
+                Some("../shared".to_owned()),
             ]
         );
     }
@@ -772,14 +768,14 @@ module "parent" {
         let text = "module \"a\" {\n  source = \"./${var.dir}\"\n}\nmodule \"b\" {\n  source = local.dir\n}\nmodule \"c\" {\n  source = \"./a\" # ok\n}\nmodule \"d\" {\n  source = \"$${x}\"\n}\n";
         assert_eq!(
             values("main.tf", text),
-            vec![None, None, some("./a"), some("${x}")]
+            vec![None, None, Some("./a".to_owned()), Some("${x}".to_owned())]
         );
     }
 
     #[test]
     fn hcl_heredocs_hide_their_text() {
         let text = "locals {\n  doc = <<-EOT\n    module \"x\" {\n      source = \"git::x\"\n    }\n  EOT\n}\nmodule \"y\" {\n  source = \"./y\"\n}\n";
-        assert_eq!(values("main.tf", text), vec![some("./y")]);
+        assert_eq!(values("main.tf", text), vec![Some("./y".to_owned())]);
     }
 
     #[test]
@@ -791,7 +787,7 @@ module "parent" {
             vec![ModuleSource {
                 column: 3,
                 line: 2,
-                value: some("x"),
+                value: Some("x".to_owned()),
             }]
         );
     }
@@ -805,9 +801,9 @@ module "parent" {
             "/* open",
             "x = <<EOT\nno end\n",
         ] {
-            module_sources("main.tf", text.as_bytes()).expect_err(text);
+            let _unused = module_sources("main.tf", text.as_bytes()).expect_err(text);
         }
-        module_sources("main.tf", &[0xff]).expect_err("utf8");
+        let _unused = module_sources("main.tf", &[0xff]).expect_err("utf8");
     }
 
     #[test]
@@ -815,11 +811,15 @@ module "parent" {
         let text = r#"{"module": {"a": {"source": "./a"}, "b": [{"source": "hashicorp/x/aws"}], "c": {"source": 3}}, "resource": {"source": "y"}}"#;
         assert_eq!(
             values("main.tf.json", text),
-            vec![some("./a"), some("hashicorp/x/aws"), None]
+            vec![
+                Some("./a".to_owned()),
+                Some("hashicorp/x/aws".to_owned()),
+                None
+            ]
         );
         let list = r#"{"module": [{"a": {"source": "../a"}}]}"#;
-        assert_eq!(values("main.tf.json", list), vec![some("../a")]);
-        module_sources("main.tf.json", b"{").expect_err("bad json");
+        assert_eq!(values("main.tf.json", list), vec![Some("../a".to_owned())]);
+        let _unused = module_sources("main.tf.json", b"{").expect_err("bad json");
     }
 
     #[test]
@@ -917,11 +917,11 @@ module "parent" {
             unreadable.message
         );
 
-        check_file(root, &root.join("absent.tf")).expect_err("absent file");
+        let _unused = check_file(root, &root.join("absent.tf")).expect_err("absent file");
     }
 
     #[test]
-    fn test_file_run_module_sources_are_found() {
+    fn file_run_module_sources_are_found() {
         let text = r#"
 module "top" { source = "not/in/a/run" }
 run "a" {
@@ -940,12 +940,15 @@ run "b" {
 "#;
         assert_eq!(
             values("a.tftest.hcl", text),
-            vec![some("hashicorp/consul/aws"), some("./setup")]
+            vec![
+                Some("hashicorp/consul/aws".to_owned()),
+                Some("./setup".to_owned())
+            ]
         );
         let json = r#"{"run": {"a": {"module": {"source": "x/y/aws"}}, "b": [{"module": [{"source": "./s"}]}], "c": {}}}"#;
         assert_eq!(
             values("a.tftest.json", json),
-            vec![some("x/y/aws"), some("./s")]
+            vec![Some("x/y/aws".to_owned()), Some("./s".to_owned())]
         );
     }
 
@@ -1015,7 +1018,7 @@ run "b" {
             ]
         );
 
-        check_init_dir(root, &root.join("absent")).expect_err("absent dir");
+        let _unused = check_init_dir(root, &root.join("absent")).expect_err("absent dir");
     }
 
     #[test]

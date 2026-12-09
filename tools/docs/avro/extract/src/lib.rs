@@ -376,7 +376,7 @@ impl Builder<'_> {
             Some(existing)
                 if !existing.doc_markdown.is_empty() || symbol.doc_markdown.is_empty() => {}
             _ => {
-                self.symbols.insert(id, symbol);
+                let _unused = self.symbols.insert(id, symbol);
             }
         }
     }
@@ -660,7 +660,7 @@ pub fn convert(
                 Some(existing)
                     if !existing.doc_markdown.is_empty() || symbol.doc_markdown.is_empty() => {}
                 _ => {
-                    symbols.insert(id, symbol);
+                    let _unused = symbols.insert(id, symbol);
                 }
             }
         }

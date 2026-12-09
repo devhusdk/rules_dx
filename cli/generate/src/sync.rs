@@ -111,11 +111,11 @@ impl Snapshot {
             .transpose()?;
         let mut root_texts = BTreeMap::new();
         let mut targets = BTreeSet::new();
-        for config in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
-            let Some(name) = config
+        for tool in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
+            let Some(name) = tool
                 .files
                 .iter()
-                .filter(|name| config.suffixes.iter().any(|suffix| name.ends_with(suffix)))
+                .filter(|name| tool.suffixes.iter().any(|suffix| name.ends_with(suffix)))
                 .find(|name| root_files.contains(**name))
             else {
                 continue;
@@ -123,7 +123,7 @@ impl Snapshot {
             let path = root.join(name);
             match fs::read_to_string(&path) {
                 Ok(text) => {
-                    targets.extend(references::targets(config, &text));
+                    targets.extend(references::targets(tool, &text));
                     let _unused3 = root_texts.insert((*name).to_owned(), text);
                 }
                 Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
@@ -133,7 +133,7 @@ impl Snapshot {
         let mut dx_refs = BTreeMap::new();
         for name in TOOL_CONFIGS
             .iter()
-            .flat_map(|config| config.files.iter())
+            .flat_map(|tool| tool.files.iter())
             .filter(|name| !name.contains('*'))
         {
             let path = root.join(name);
@@ -372,7 +372,7 @@ fn is_not_found(error: &io::Error) -> bool {
 fn remove_stale(
     dir: &Path,
     rel: &str,
-    keep: &Stale,
+    keep: &Stale<'_>,
     deleted: &mut Vec<String>,
 ) -> Result<bool, SyncError> {
     let top = rel == state::DX_DIR;

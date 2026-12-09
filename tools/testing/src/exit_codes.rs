@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// Cli.
+#[derive(Debug)]
 pub struct Cli {
     cwd: Option<PathBuf>,
     name: &'static str,

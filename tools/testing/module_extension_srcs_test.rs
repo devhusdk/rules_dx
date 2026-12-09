@@ -69,7 +69,7 @@ fn non_dev_statements(module: &str) -> Vec<String> {
         let dev = statement.contains("dev_dependency = True");
         if dev {
             if let Some(binding) = binding {
-                dev_proxies.insert(binding);
+                let _unused = dev_proxies.insert(binding);
             }
             continue;
         }
@@ -167,7 +167,9 @@ mod tests {
             .iter()
             .map(|label| {
                 (
-                    resolve(label, "").expect("//-labels stay in rules_dx"),
+                    resolve(label, "")
+                        .expect("well-formed label")
+                        .expect("//-labels stay in rules_dx"),
                     "MODULE.bazel".to_owned(),
                 )
             })
@@ -193,11 +195,13 @@ mod tests {
             let (kind, label) = line
                 .rsplit_once(' ')
                 .expect("label_kind lines end in a label");
-            let target = resolve(label, "").expect("the closure holds //-labels only");
+            let target = resolve(label, "")
+                .expect("well-formed label")
+                .expect("the closure holds //-labels only");
             if kind == "source file" && in_runfiles(&target.path).is_none() {
                 missing.push(format!("{} (a source of {label})", target.path));
             }
-            packages.insert(target.package);
+            let _unused = packages.insert(target.package);
         }
         assert!(!packages.is_empty(), "the dx source closure is empty");
         let entries = packages
@@ -235,7 +239,7 @@ mod tests {
                 } else {
                     format!("{}/BUILD.bazel", target.package)
                 };
-                entries.insert((
+                let _unused = entries.insert((
                     Bzl {
                         package: target.package.clone(),
                         path: build,
@@ -248,7 +252,7 @@ mod tests {
                     || (target.path.ends_with("BUILD.bazel")
                         && !target.path.ends_with(".BUILD.bazel"));
                 if starlark {
-                    entries.insert((target, format!("{label} in MODULE.bazel")));
+                    let _queued = entries.insert((target, format!("{label} in MODULE.bazel")));
                 } else if in_runfiles(&target.path).is_none() {
                     missing.push(format!(
                         "{} (needed by {label} in MODULE.bazel)",
@@ -284,7 +288,7 @@ mod tests {
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("bzl"))
                 {
-                    names.insert(piece.to_owned());
+                    let _unused = names.insert(piece.to_owned());
                 }
             }
         }

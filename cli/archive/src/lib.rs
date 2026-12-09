@@ -276,7 +276,10 @@ impl<'ext> Extraction<'ext> {
         out.flush().map_err(context(&what))?;
         self.total = self.total.saturating_add(written);
         let executable = mode.is_some_and(|bits| bits & 0o111 != 0);
+        #[cfg(unix)]
         set_mode(&out, executable).map_err(context(&what))?;
+        #[cfg(not(unix))]
+        set_mode(&out, executable);
         self.members.push(Member {
             executable,
             name,
@@ -548,9 +551,7 @@ fn set_mode(file: &File, executable: bool) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn set_mode(_file: &File, _executable: bool) -> io::Result<()> {
-    Ok(())
-}
+fn set_mode(_file: &File, _executable: bool) {}
 
 fn prepare_dest(dest: &Path) -> io::Result<()> {
     match fs::symlink_metadata(dest) {

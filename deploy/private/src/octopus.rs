@@ -727,7 +727,7 @@ mod tests {
                     (route.to_owned(), *status, body.to_owned())
                 })
                 .collect();
-            let record = seen.clone();
+            let record = Arc::clone(&seen);
             let _unused1 = thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(mut stream_next) = stream else { return };
@@ -743,10 +743,13 @@ mod tests {
                             let (ref want, _, _) = **want_row;
                             want == route
                         })
-                        .map_or((404, "{}".to_owned()), |status_row| {
-                            let (_, ref status, ref body_owned) = *status_row;
-                            (*status, body_owned.clone())
-                        });
+                        .map_or_else(
+                            || (404, "{}".to_owned()),
+                            |status_row| {
+                                let (_, ref status, ref body_owned) = *status_row;
+                                (*status, body_owned.clone())
+                            },
+                        );
                     record.lock().expect("seen").push(SeenRequest {
                         body,
                         headers,

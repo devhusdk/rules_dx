@@ -43,25 +43,26 @@ pub enum Error {
 }
 impl Display for Error {
     #[inline]
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
-            Self::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
-            Self::Malformed(detail) => write!(formatter, "lsp: malformed message: {detail}"),
+            Self::Unavailable(detail) => write!(f, "lsp: unavailable server: {detail}"),
+            Self::Transport(detail) => write!(f, "lsp: transport failed: {detail}"),
+            Self::Malformed(detail) => write!(f, "lsp: malformed message: {detail}"),
             Self::Server(code, message) => {
-                write!(formatter, "lsp: server error {code}: {message}")
+                write!(f, "lsp: server error {code}: {message}")
             }
-            Self::Timeout(what) => write!(formatter, "lsp: timed out waiting for {what}"),
+            Self::Timeout(what) => write!(f, "lsp: timed out waiting for {what}"),
             Self::MissingContext(detail) => {
-                write!(formatter, "lsp: missing generated context: {detail}")
+                write!(f, "lsp: missing generated context: {detail}")
             }
-            Self::Io(detail) => write!(formatter, "lsp: io failed: {detail}"),
+            Self::Io(detail) => write!(f, "lsp: io failed: {detail}"),
         }
     }
 }
 
 impl core::error::Error for Error {}
 
+#[derive(Debug)]
 /// The session.
 pub struct Session {
     child: Child,
@@ -72,7 +73,7 @@ pub struct Session {
     stdin: ChildStdin,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct StderrLog {
     bytes: Mutex<Vec<u8>>,
     grew: Condvar,
@@ -223,11 +224,11 @@ impl Session {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn notify(&mut self, method: &str, params: serde_json::Value) -> Result<(), Error> {
-        let message = serde_json::json!({
-            "jsonrpc": "2.0",
-            "method": method,
-            "params": params,
-        });
+        let message = serde_json::Value::Object(serde_json::Map::from_iter([
+            ("jsonrpc".to_owned(), "2.0".into()),
+            ("method".to_owned(), method.into()),
+            ("params".to_owned(), params),
+        ]));
         self.send(&message)
     }
 
@@ -264,12 +265,12 @@ impl Session {
     pub fn request(&mut self, method: &str, params: serde_json::Value) -> Result<i64, Error> {
         self.next_id += 1;
         let id = self.next_id;
-        let message = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "method": method,
-            "params": params,
-        });
+        let message = serde_json::Value::Object(serde_json::Map::from_iter([
+            ("jsonrpc".to_owned(), "2.0".into()),
+            ("id".to_owned(), id.into()),
+            ("method".to_owned(), method.into()),
+            ("params".to_owned(), params),
+        ]));
         self.send(&message)?;
         Ok(id)
     }

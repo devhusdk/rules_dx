@@ -82,7 +82,7 @@ impl Entities {
                 continue;
             }
             let name: String = trimmed.chars().take_while(|ch| is_name_char(*ch)).collect();
-            entities.declared.insert(name);
+            let _unused = entities.declared.insert(name);
         }
         if parameter_reference(subset) {
             entities.open = true;
@@ -233,13 +233,13 @@ impl Walk {
                 self.open.push(name);
             }
             Event::Empty(tag) => {
-                self.element(reader, &tag, offset)?;
+                let _unused = self.element(reader, &tag, offset)?;
                 if self.open.is_empty() {
                     self.root = Root::After;
                 }
             }
             Event::End(_) => {
-                self.open.pop();
+                let _unused = self.open.pop();
                 if self.open.is_empty() {
                     self.root = Root::After;
                 }
@@ -257,10 +257,11 @@ impl Walk {
                     return Err(syntax(offset + at, "']]>' is not allowed in text"));
                 }
             }
-            Event::CData(_) if self.open.is_empty() => {
-                return Err(syntax(offset, "CDATA outside the root element"));
+            Event::CData(_) => {
+                if self.open.is_empty() {
+                    return Err(syntax(offset, "CDATA outside the root element"));
+                }
             }
-            Event::CData(_) => {}
             Event::GeneralRef(reference) => {
                 if self.open.is_empty() {
                     return Err(syntax(offset, "reference outside the root element"));
@@ -663,7 +664,7 @@ mod tests {
             b"\xFF\xFE\x00\xD8",
         ] {
             assert_eq!(
-                check(bytes).map(|found| found.rule),
+                check(bytes).map(|hit| hit.rule),
                 Some("encoding"),
                 "{bytes:?}"
             );
@@ -704,17 +705,17 @@ mod tests {
         assert_eq!(finding.path, "bad.xml");
         assert_eq!(finding.rule, "syntax");
         assert_eq!((finding.line, finding.column), (1, 4));
-        for args in [
+        for case in [
             vec![],
             vec!["--fix".to_owned()],
             vec!["gone.xml".to_owned()],
         ] {
-            let mut err = Vec::new();
-            let code = run_cli(&args, &read, &mut |_| {}, &mut |line| {
-                err.push(line.to_owned())
+            let mut stderr = Vec::new();
+            let status = run_cli(&case, &read, &mut |_| {}, &mut |line| {
+                stderr.push(line.to_owned());
             });
-            assert_eq!(code, 2, "{args:?}");
-            assert_eq!(err.len(), 1, "{err:?}");
+            assert_eq!(status, 2, "{case:?}");
+            assert_eq!(stderr.len(), 1, "{stderr:?}");
         }
     }
 }

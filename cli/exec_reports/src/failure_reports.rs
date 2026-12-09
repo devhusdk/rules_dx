@@ -92,19 +92,19 @@ fn record(failure: &BuildFailure, budget: &mut u64) -> Value {
     let mut value = build_failure_event(&event).unwrap_or_else(|_| json!({}));
     let capture = capture_stderr(failure, structured, budget);
     if let Some(map) = value.as_object_mut() {
-        map.remove("event");
+        drop(map.remove("event"));
         let mut stderr = Map::new();
-        stderr.insert("status".to_owned(), Value::from(capture.status));
-        stderr.insert("bytes".to_owned(), Value::from(capture.bytes));
-        stderr.insert("truncated".to_owned(), Value::Bool(capture.truncated));
-        stderr.insert(
+        drop(stderr.insert("status".to_owned(), Value::from(capture.status)));
+        drop(stderr.insert("bytes".to_owned(), Value::from(capture.bytes)));
+        drop(stderr.insert("truncated".to_owned(), Value::Bool(capture.truncated)));
+        drop(stderr.insert(
             "redacted_lines".to_owned(),
             Value::from(capture.redacted_lines),
-        );
+        ));
         if let Some(text) = capture.text {
-            stderr.insert("text".to_owned(), Value::String(text));
+            drop(stderr.insert("text".to_owned(), Value::String(text)));
         }
-        map.insert("stderr".to_owned(), Value::Object(stderr));
+        drop(map.insert("stderr".to_owned(), Value::Object(stderr)));
     }
     value
 }
@@ -139,15 +139,15 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
             )
         });
     let mut root = Map::new();
-    root.insert("record_version".to_owned(), Value::from(1i32));
-    root.insert("exit_code".to_owned(), Value::from(bazel_code));
-    root.insert("complete".to_owned(), Value::Bool(complete));
-    root.insert("truncated".to_owned(), Value::Bool(truncated));
-    root.insert("failures_omitted".to_owned(), Value::from(omitted));
+    drop(root.insert("record_version".to_owned(), Value::from(1i32)));
+    drop(root.insert("exit_code".to_owned(), Value::from(bazel_code)));
+    drop(root.insert("complete".to_owned(), Value::Bool(complete)));
+    drop(root.insert("truncated".to_owned(), Value::Bool(truncated)));
+    drop(root.insert("failures_omitted".to_owned(), Value::from(omitted)));
     if let Some(problem) = problem {
-        root.insert("problem".to_owned(), Value::String(problem));
+        drop(root.insert("problem".to_owned(), Value::String(problem)));
     }
-    root.insert("failures".to_owned(), Value::Array(records));
+    drop(root.insert("failures".to_owned(), Value::Array(records)));
     let text = serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default();
     (text, complete)
 }
@@ -188,7 +188,7 @@ pub fn write_failure_reports(
                 out,
                 report_event("failures", planned.destination.display(), complete),
             )?;
-        } else if matches!(invocation.output, OutputMode::Text { quiet: _ })
+        } else if matches!(invocation.output, OutputMode::Text { .. })
             && planned.destination != Destination::Stdout
         {
             check_stdout_write(writeln!(

@@ -84,7 +84,7 @@ pub(crate) struct FakeRequest {
     pub transfer_encoding: Option<String>,
 }
 
-struct FakeState {
+pub(crate) struct FakeState {
     blobs: Vec<String>,
     config: FakeConfig,
     content: HashMap<String, (Vec<u8>, Option<String>)>,
@@ -97,9 +97,9 @@ struct FakeState {
 }
 
 pub(crate) struct FakeRegistry {
-    pub origin: String,
-    pub other_origin: String,
-    state: Arc<Mutex<FakeState>>,
+    pub(crate) origin: String,
+    pub(crate) other_origin: String,
+    pub(crate) state: Arc<Mutex<FakeState>>,
 }
 
 impl FakeRegistry {

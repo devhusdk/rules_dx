@@ -403,7 +403,7 @@ mod tests {
         ] {
             let err = render_patch(&[modify(bad, "x\n", "y\n")]).expect_err(bad);
             assert!(
-                matches!(&err, DiffError::InvalidPath { path, reason: _ } if path == bad),
+                matches!(&err, DiffError::InvalidPath { path, .. } if path == bad),
                 "{bad:?}: {err:?}"
             );
         }
@@ -428,7 +428,7 @@ mod tests {
         };
         assert!(matches!(
             render_patch(&[patch]),
-            Err(DiffError::InvalidPath { path: _, reason: _ })
+            Err(DiffError::InvalidPath { .. })
         ));
     }
 

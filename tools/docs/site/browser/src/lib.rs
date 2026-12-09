@@ -216,10 +216,10 @@ impl Error for BrowserError {
         match *self {
             Self::ArmSocket(ref source)
             | Self::OpenLog(ref source)
-            | Self::ReadReply(ref source) => Some(source),
-            Self::Profile(ref source) => Some(source),
-            Self::Spawn { ref source, .. } => Some(source),
-            Self::Send { ref source, .. } => Some(source),
+            | Self::ReadReply(ref source)
+            | Self::Spawn { ref source, .. }
+            | Self::Send { ref source, .. } => Some(source),
+            Self::Profile(ref error) => Some(error),
             Self::ParseReply { ref source, .. } => Some(source),
             Self::FrameLength { ref source, .. } => Some(source),
             Self::NoControlPort { ref last, .. } => Some(last),

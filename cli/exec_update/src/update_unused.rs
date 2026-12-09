@@ -453,7 +453,9 @@ pub(super) fn find_missing(
             let Ok(found_next) = found else {
                 continue;
             };
-            let dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
+            let dir = Path::new(manifest)
+                .parent()
+                .unwrap_or_else(|| Path::new(""));
             for dep in found_next {
                 let wanted = match target.request {
                     Selection::Full => true,

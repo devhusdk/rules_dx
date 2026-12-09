@@ -11,19 +11,19 @@ pub struct Rewrites {
     all_blocked_message: Option<String>,
     allow: Vec<String>,
     block: Vec<String>,
-    rewrites: Vec<(Regex, Vec<String>)>,
+    patterns: Vec<(Regex, Vec<String>)>,
 }
 
 impl Rewrites {
     fn add(&mut self, regex: Regex, replacement: String) {
         let same = self
-            .rewrites
+            .patterns
             .iter_mut()
             .find(|entry| entry.0.as_str() == regex.as_str());
         match same {
             Some(entry) if entry.1.contains(&replacement) => {}
             Some(entry) => entry.1.push(replacement),
-            None => self.rewrites.push((regex, vec![replacement])),
+            None => self.patterns.push((regex, vec![replacement])),
         }
     }
 
@@ -36,7 +36,7 @@ impl Rewrites {
     pub fn amend(&self, url: &str) -> Result<Vec<String>, Error> {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
         let mut urls: Vec<String> = Vec::new();
-        for entry in &self.rewrites {
+        for entry in &self.patterns {
             let (regex, replacements) = (&entry.0, &entry.1);
             let Some(captures) = regex.captures(rest) else {
                 continue;
@@ -273,7 +273,7 @@ mod tests {
             rewrites.amend("https://cdn.mirror.example:8443/x"),
             Ok(vec!["https://cdn.mirror.example:8443/x".to_owned()])
         );
-        rewrites.amend("https://elsewhere.example/x").unwrap_err();
+        let _unused = rewrites.amend("https://elsewhere.example/x").unwrap_err();
     }
 
     #[test]
@@ -312,6 +312,6 @@ mod tests {
     #[test]
     fn comments_and_blank_lines_are_skipped() {
         let rewrites = parsed("# note\n\n   \nblock a.example\n");
-        rewrites.amend("https://a.example/x").unwrap_err();
+        let _unused = rewrites.amend("https://a.example/x").unwrap_err();
     }
 }

@@ -1,11 +1,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Backend {
+pub(crate) enum Backend {
     AppContainer,
     User,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
+pub(crate) enum Mode {
     EnsureHostDenies,
     RemoveHostDenies,
     Run,
@@ -13,10 +13,10 @@ pub enum Mode {
     TeardownGroup,
 }
 
-pub const HOST_GROUP: &str = "dxh-host";
+pub(crate) const HOST_GROUP: &str = "dxh-host";
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Config {
+pub(crate) struct Config {
     pub backend: Backend,
     pub command: Vec<String>,
     pub denies: Vec<String>,
@@ -194,7 +194,7 @@ fn run_config(scan: Scan) -> Result<Config, String> {
     })
 }
 
-pub fn parse(args: &[String]) -> Result<Config, String> {
+pub(crate) fn parse(args: &[String]) -> Result<Config, String> {
     let mut scan = scan_args(args)?;
     if let Some(mode) = scan.host {
         return host_config(scan, mode);
@@ -205,12 +205,12 @@ pub fn parse(args: &[String]) -> Result<Config, String> {
     run_config(scan)
 }
 
-pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
+pub(crate) fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
     let mut granted = Vec::new();
     for grant in grants {
         let path = grant.replace('/', "\\");
         let parts: Vec<&str> = path.split('\\').filter(|part| !part.is_empty()).collect();
-        let drive = parts.first().map_or(&[] as &[u8], |part| part.as_bytes());
+        let drive = parts.first().map_or(&b""[..], |part| part.as_bytes());
         if path.starts_with('\\')
             || !matches!(*drive, [letter, b':'] if letter.is_ascii_alphabetic())
         {
@@ -242,7 +242,7 @@ pub fn ancestors(grants: &[String]) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
+pub(crate) fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
     let norm: Vec<String> = paths
         .iter()
         .map(|path| {
@@ -275,7 +275,7 @@ pub fn acl_waves(paths: &[&str]) -> Vec<Vec<usize>> {
     waves
 }
 
-pub fn path_key(path: &str) -> String {
+pub(crate) fn path_key(path: &str) -> String {
     let normalized = path.replace('/', "\\");
     dx_path::without_verbatim_str(&normalized)
         .trim_end_matches('\\')
@@ -292,7 +292,11 @@ fn group_owner(name: &str) -> Option<(u32, &str)> {
     Some((digits.parse().ok()?, scope))
 }
 
-pub fn stale_groups(names: &[String], own: &str, alive: impl Fn(u32) -> bool) -> Vec<String> {
+pub(crate) fn stale_groups(
+    names: &[String],
+    own: &str,
+    alive: impl Fn(u32) -> bool,
+) -> Vec<String> {
     let own_scope = group_owner(own).map_or("", |(_, scope)| scope);
     names
         .iter()
@@ -304,7 +308,7 @@ pub fn stale_groups(names: &[String], own: &str, alive: impl Fn(u32) -> bool) ->
         .collect()
 }
 
-pub fn password(bytes: &[u8]) -> String {
+pub(crate) fn password(bytes: &[u8]) -> String {
     const CLASSES: [&str; 4] = [
         "ABCDEFGHJKLMNPQRSTUVWXYZ",
         "abcdefghijkmnpqrstuvwxyz",
@@ -318,7 +322,7 @@ pub fn password(bytes: &[u8]) -> String {
         .collect()
 }
 
-pub fn command_line(command: &[String]) -> String {
+pub(crate) fn command_line(command: &[String]) -> String {
     command
         .iter()
         .map(|arg| quote(arg))
@@ -326,7 +330,7 @@ pub fn command_line(command: &[String]) -> String {
         .join(" ")
 }
 
-pub fn logon_command_line(command: &[String]) -> Result<String, String> {
+pub(crate) fn logon_command_line(command: &[String]) -> Result<String, String> {
     let line = command_line(command);
     if line.encode_utf16().count() > 1024 {
         return Err(format!(
@@ -363,7 +367,7 @@ fn quote(arg: &str) -> String {
     out
 }
 
-pub const ESSENTIAL: [&str; 11] = [
+pub(crate) const ESSENTIAL: [&str; 11] = [
     "SystemRoot",
     "windir",
     "SystemDrive",
@@ -377,7 +381,7 @@ pub const ESSENTIAL: [&str; 11] = [
     "TMP",
 ];
 
-pub fn environment(
+pub(crate) fn environment(
     parent: &[(String, String)],
     defaults: &[(String, String)],
 ) -> (Vec<u16>, Vec<String>) {
@@ -444,7 +448,7 @@ mod tests {
         assert_eq!(config.denies, ["C:\\x"]);
         let default = parse(&strings(&["--name", "n", "--", "y"])).unwrap();
         assert_eq!(default.backend, Backend::AppContainer);
-        assert!(parse(&strings(&["--name", "n", "--backend", "x", "--", "y"])).is_err());
+        parse(&strings(&["--name", "n", "--backend", "x", "--", "y"])).unwrap_err();
     }
 
     #[test]
@@ -462,20 +466,18 @@ mod tests {
         .unwrap();
         assert_eq!(config.mode, Mode::Run);
         assert_eq!(config.group.as_deref(), Some("dxh-7"));
-        assert!(parse(&strings(&["--name", "n", "--group", "dxh-7", "--", "y"])).is_err());
-        assert!(
-            parse(&strings(&[
-                "--name",
-                "n",
-                "--backend",
-                "user",
-                "--group",
-                "a b",
-                "--",
-                "y"
-            ]))
-            .is_err()
-        );
+        parse(&strings(&["--name", "n", "--group", "dxh-7", "--", "y"])).unwrap_err();
+        parse(&strings(&[
+            "--name",
+            "n",
+            "--backend",
+            "user",
+            "--group",
+            "a b",
+            "--",
+            "y",
+        ]))
+        .unwrap_err();
     }
 
     #[test]
@@ -741,9 +743,9 @@ mod tests {
 
     #[test]
     fn ancestors_reject_unc_paths() {
-        assert!(ancestors(&strings(&["\\\\server\\share\\x"])).is_err());
-        assert!(ancestors(&strings(&["relative\\x"])).is_err());
-        assert!(ancestors(&strings(&["D:x"])).is_err());
+        ancestors(&strings(&["\\\\server\\share\\x"])).unwrap_err();
+        ancestors(&strings(&["relative\\x"])).unwrap_err();
+        ancestors(&strings(&["D:x"])).unwrap_err();
     }
 
     #[test]

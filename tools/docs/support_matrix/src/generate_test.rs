@@ -65,9 +65,15 @@ mod tests {
                     return Ok(text);
                 }
                 let mut labels: serde_json::Map<String, serde_json::Value> =
-                    serde_json::from_str(&text).expect("row labels parse");
+                    serde_json::from_str(&text).map_err(|source| SupportMatrixError::Json {
+                        path: path.to_owned(),
+                        source,
+                    })?;
                 let _unused1 = labels.insert("no_such_row".to_owned(), serde_json::json!([]));
-                Ok(serde_json::to_string(&labels).expect("row labels serialize"))
+                serde_json::to_string(&labels).map_err(|source| SupportMatrixError::Json {
+                    path: path.to_owned(),
+                    source,
+                })
             }
         }
         let source = RunfilesSource::create().expect("runfiles");

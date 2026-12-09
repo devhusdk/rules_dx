@@ -1091,7 +1091,7 @@ fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
         if fs::metadata(entry.path())?.is_dir() {
             copy_layout(&entry.path(), &target)?;
         } else {
-            fs::copy(entry.path(), &target)?;
+            let _unused = fs::copy(entry.path(), &target)?;
         }
     }
     Ok(())
@@ -1127,7 +1127,7 @@ fn scan_bicep(
             ));
         }
         let name = format!("{index}.json");
-        std::fs::write(arm_dir.join(&name), &out.stdout)
+        fs::write(arm_dir.join(&name), &out.stdout)
             .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
         built.push((name, absolute.as_path()));
     }

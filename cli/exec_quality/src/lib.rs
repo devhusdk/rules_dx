@@ -171,21 +171,7 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.quality_request() {
         Ok(request) => request,
         Err(message) => {
-            let Env {
-                out,
-                err,
-                workspace: _,
-                runner: _,
-                query_runner: _,
-                temp_dir: _,
-                pid: _,
-                nonce: _,
-                ci: _,
-                audit_today: _,
-                actions: _,
-                proc_root: _,
-                edit_commit_json: _,
-            } = env;
+            let Env { out, err, .. } = env;
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
@@ -544,7 +530,7 @@ fn run_quality_request(
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
     let apply = request.applies();
-    let settled = settle_changes(request, &mut env, fs, &mut collected, effects);
+    let settled = settle_changes(request, &env, fs, &mut collected, effects);
     let (emit_counts, reports_ok) = match emit_results(
         request,
         &mut env,
@@ -555,18 +541,9 @@ fn run_quality_request(
         Ok(emitted) => emitted,
         Err(exit) => return exit,
     };
-    let Settled {
-        status,
-        failed,
-        applied: _,
-        not_applied: _,
-        sources: _,
-    } = &settled;
+    let Settled { status, failed, .. } = &settled;
     let (diagnostics, finding_counts) = tally_findings(status, emit_counts.findings_omitted);
-    if matches!(request.common.output, OutputMode::Text { quiet: _ })
-        && collected.complete
-        && !failed
-    {
+    if matches!(request.common.output, OutputMode::Text { .. }) && collected.complete && !failed {
         dx_output::write_stderr(
             env.err,
             format_args!("{}\n", findings_summary(status, collected.targets.len())),
@@ -967,7 +944,7 @@ fn collect_run(
     let collected = stream.and_then(|stream| {
         collect_results(&stream, foreign, workspace, &repo_mapping).map(|done| (stream, done))
     });
-    let (stream, mut collected) = match collected {
+    let (output_events, mut collected) = match collected {
         Ok(collected) => collected,
         Err(error) => {
             events.discard();
@@ -981,7 +958,7 @@ fn collect_run(
             ));
         }
     };
-    for note in read_skip_notes(&stream, foreign, workspace) {
+    for note in read_skip_notes(&output_events, foreign, workspace) {
         if request.common.output == OutputMode::Json {
             let notice = skip_notice(request.command.name(), &note);
             if let Err(exit) = emit_built(out, notice_event(&notice)) {
@@ -993,7 +970,7 @@ fn collect_run(
         }
     }
     let link_requests = if request.online {
-        link_check::read_requests(&stream, foreign, workspace)
+        link_check::read_requests(&output_events, foreign, workspace)
     } else {
         Vec::new()
     };
@@ -1007,16 +984,11 @@ fn collect_run(
         match link_check::Roots::query(&bazel) {
             Ok(roots) => {
                 let tag = format!("dx-link-{pid}-{nonce}");
-                let outcome = link_check::run(
-                    &link_requests,
-                    &roots,
-                    temp_dir,
-                    &tag,
-                    &|request, output| {
-                        split::run_request(request, output, Some("link-check"))
+                let outcome =
+                    link_check::run(&link_requests, &roots, temp_dir, &tag, &|job, output| {
+                        split::run_request(job, output, Some("link-check"))
                             .map_err(|error| error.to_string())
-                    },
-                );
+                    });
                 for result in &outcome.results {
                     collected.absorb_host_result(result, "dx lint --online", workspace);
                 }
@@ -1102,7 +1074,7 @@ fn report_host_failure(
 
 fn settle_changes(
     request: &QualityRequest,
-    env: &mut Env<'_>,
+    env: &Env<'_>,
     fs: &dyn FileSystem,
     collected: &mut Collected,
     effects: &mut PhaseEffects,
@@ -1168,16 +1140,13 @@ fn settle_changes(
             &preset_rewritten(),
         ));
     }
-    let mut failed = status
-        .iter()
-        .any(|diagnostic| meets_threshold(diagnostic.severity, request.fail_on));
-    if (!apply && !collected.changes.is_empty())
+    let failed = (!apply && !collected.changes.is_empty())
         || !not_applied.is_empty()
         || !collected.conflicts.is_empty()
         || !collected.unstable.is_empty()
-    {
-        failed = true;
-    }
+        || status
+            .iter()
+            .any(|diagnostic| meets_threshold(diagnostic.severity, request.fail_on));
     Settled {
         applied,
         failed,
@@ -1200,7 +1169,7 @@ fn emit_results(
         applied,
         not_applied,
         status,
-        failed: _,
+        ..
     } = settled;
     let workspace = env.workspace;
     let apply = request.applies();
@@ -1232,7 +1201,7 @@ fn emit_results(
 
     let snapshots: Snapshots = if matches!(
         request.common.output,
-        OutputMode::Json | OutputMode::Text { quiet: _ }
+        OutputMode::Json | OutputMode::Text { .. }
     ) {
         verified_snapshots(workspace, collected, sources, status)
     } else {
@@ -1257,7 +1226,7 @@ fn emit_results(
     )?;
 
     if !apply && !collected.changes.is_empty() {
-        if matches!(request.common.output, OutputMode::Text { quiet: _ }) {
+        if matches!(request.common.output, OutputMode::Text { .. }) {
             dx_output::write_stderr(
                 err,
                 format_args!("{}\n", apply_hint(request, collected.changes.len())),
@@ -1298,7 +1267,7 @@ fn emit_results(
 }
 
 fn tally_findings(status: &[DiagnosticEvent], omitted: u64) -> ([u64; 3], FindingCounts) {
-    let mut counts = (0u64, 0u64, 0u64);
+    let mut counts = [0u64; 3];
     let mut finding_counts = FindingCounts {
         omitted,
         ..FindingCounts::default()
@@ -1312,12 +1281,12 @@ fn tally_findings(status: &[DiagnosticEvent], omitted: u64) -> ([u64; 3], Findin
             *finding_counts.by_rule.entry(rule.clone()).or_insert(0) += 1;
         }
         match diagnostic.severity {
-            Severity::Info => counts.0 += 1,
-            Severity::Warning => counts.1 += 1,
-            Severity::Error => counts.2 += 1,
+            Severity::Info => counts[0] += 1,
+            Severity::Warning => counts[1] += 1,
+            Severity::Error => counts[2] += 1,
         }
     }
-    ([counts.0, counts.1, counts.2], finding_counts)
+    (counts, finding_counts)
 }
 
 fn report_incomplete(

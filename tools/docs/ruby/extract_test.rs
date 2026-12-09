@@ -5,11 +5,9 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use core::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use documentation_ir::proto::Param;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use documentation_ir::{decode_shard, validate_shard};
 use shard_test_support::{extension, find, line_of, shard};
@@ -27,31 +25,30 @@ struct Driver {
 }
 
 impl Driver {
-    fn manifest(&self, name: &str, files: &[&str]) -> PathBuf {
+    fn manifest(&self, name: &str, files: &[&str]) -> Result<PathBuf, String> {
         let path = self.dir.join(name);
-        let mut text = String::new();
-        for rel in files {
-            writeln!(text, "{}\t{rel}\t0", self.root.join(rel).display())
-                .expect("write to a string");
-        }
-        fs::write(&path, text).expect("write the manifest");
-        path
+        let text: String = files
+            .iter()
+            .map(|rel| format!("{}\t{rel}\t0\n", self.root.join(rel).display()))
+            .collect();
+        fs::write(&path, text).map_err(|error| format!("write the manifest: {error}"))?;
+        Ok(path)
     }
 
-    fn new(name: &str) -> Self {
-        let dir_tmp = dx_test_scratch::scratch(name).unwrap();
+    fn new(name: &str) -> Result<Self, String> {
+        let dir_tmp = dx_test_scratch::scratch(name)?;
         let dir = dir_tmp.path().to_path_buf();
         let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
         let root = broken
             .ancestors()
             .nth(6)
-            .expect("the runfiles root")
+            .ok_or("the runfiles root")?
             .to_path_buf();
-        Self {
+        Ok(Self {
             _scratch: dir_tmp,
             dir,
             root,
-        }
+        })
     }
 
     fn out(&self) -> PathBuf {
@@ -65,10 +62,10 @@ impl Driver {
         cwd: &Path,
         home: &Path,
         plugin_lib: Option<&Path>,
-    ) -> (i32, String) {
-        let srcs = self.manifest("context.tsv", &[]);
+    ) -> Result<(i32, String), String> {
+        let srcs = self.manifest("context.tsv", &[])?;
         let deps = self.dir.join("deps.tsv");
-        fs::write(&deps, "").expect("write the deps manifest");
+        fs::write(&deps, "").map_err(|error| format!("write the deps manifest: {error}"))?;
         self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
     }
 
@@ -85,11 +82,11 @@ impl Driver {
         cwd: &Path,
         home: &Path,
         plugin_lib: Option<&Path>,
-    ) -> (i32, String) {
+    ) -> Result<(i32, String), String> {
         let mut command = Command::new(dx_testing::env_file("DX_RUBY"));
-        command.arg("--disable-gems").arg("-I").arg(yard_lib);
+        let _unused = command.arg("--disable-gems").arg("-I").arg(yard_lib);
         if let Some(lib) = plugin_lib {
-            command.arg("-I").arg(lib);
+            let _unused2 = command.arg("-I").arg(lib);
         }
         let output = command
             .arg(dx_testing::env_file("DX_YARD_DUMP"))
@@ -108,16 +105,16 @@ impl Driver {
             .env("HOME", home)
             .env("PATH", self.dir.join("bin"))
             .output()
-            .expect("run ruby");
-        (
+            .map_err(|error| format!("run ruby: {error}"))?;
+        Ok((
             output.status.code().unwrap_or(-1),
             String::from_utf8_lossy(&output.stderr).into_owned(),
-        )
+        ))
     }
 }
 
-fn symbol<'a>(shard: &'a DocIr, name: &str) -> &'a Symbol {
-    shard_test_support::symbol(shard, &format!("{PREFIX}{name}")).unwrap()
+fn symbol<'a>(shard: &'a DocIr, name: &str) -> Result<&'a Symbol, String> {
+    shard_test_support::symbol(shard, &format!("{PREFIX}{name}"))
 }
 
 #[test]
@@ -192,7 +189,7 @@ fn the_fixture_shard_maps_every_shape() {
             "Geometry::Circle#shift",
         ),
     ] {
-        let found = symbol(&shard, qualified);
+        let found = symbol(&shard, qualified).expect("symbol");
         assert_eq!(found.kind(), kind, "{qualified}");
         assert_eq!(found.display_name, display, "{qualified}");
     }
@@ -208,10 +205,10 @@ fn the_fixture_shard_maps_every_shape() {
 #[test]
 fn signatures_docs_types_and_sources_come_from_yard() {
     let shard = shard("DX_FIXTURE_SHARD").unwrap();
-    let shape = symbol(&shard, "Geometry.Shape");
+    let shape = symbol(&shard, "Geometry.Shape").expect("symbol");
     assert_eq!(shape.signature_text, "class Geometry::Shape");
     assert_eq!(shape.doc_markdown, "A closed plane figure.");
-    let scale = symbol(&shard, "Geometry.Shape.scale");
+    let scale = symbol(&shard, "Geometry.Shape.scale").expect("symbol");
     assert_eq!(scale.signature_text, "def scale(factor)");
     assert_eq!(scale.doc_markdown, "Scales the shape by a factor.");
     assert_eq!(scale.params.len(), 1);
@@ -233,10 +230,10 @@ fn signatures_docs_types_and_sources_come_from_yard() {
         ("Shape", "a new, scaled shape.")
     );
 
-    let area = symbol(&shard, "Geometry.Circle.area");
+    let area = symbol(&shard, "Geometry.Circle.area").expect("symbol");
     assert_eq!(area.signature_text, "def area");
     assert_eq!(area.doc_markdown, "Computes the area of the circle.");
-    assert_eq!(area.params, [] as [Param; 0]);
+    assert_eq!(area.params, []);
     assert_eq!(area.returns.as_ref().expect("returns").r#type, "Float");
     let source = area.source.as_ref().expect("a source");
     assert_eq!(
@@ -249,7 +246,7 @@ fn signatures_docs_types_and_sources_come_from_yard() {
         vec![format!("{PREFIX}Geometry.Circle")]
     );
 
-    let circle = symbol(&shard, "Geometry.Circle");
+    let circle = symbol(&shard, "Geometry.Circle").expect("symbol");
     assert_eq!(
         circle.signature_text,
         "class Geometry::Circle < Geometry::Shape"
@@ -259,25 +256,33 @@ fn signatures_docs_types_and_sources_come_from_yard() {
         vec![format!("{PREFIX}Geometry.Sized")]
     );
     assert_eq!(
-        symbol(&shard, "Geometry.Circle.self.unit").signature_text,
+        symbol(&shard, "Geometry.Circle.self.unit")
+            .expect("symbol")
+            .signature_text,
         "def self.unit"
     );
     assert_eq!(
-        symbol(&shard, "Geometry.Circle.radius").signature_text,
+        symbol(&shard, "Geometry.Circle.radius")
+            .expect("symbol")
+            .signature_text,
         "attr_reader :radius"
     );
     assert_eq!(
-        symbol(&shard, "Geometry.Circle.label").signature_text,
+        symbol(&shard, "Geometry.Circle.label")
+            .expect("symbol")
+            .signature_text,
         "attr_accessor :label"
     );
     assert_eq!(
-        symbol(&shard, "Geometry.DIMENSIONS").signature_text,
+        symbol(&shard, "Geometry.DIMENSIONS")
+            .expect("symbol")
+            .signature_text,
         "Geometry::DIMENSIONS = 2"
     );
-    let module = symbol(&shard, "Geometry");
-    let source = module.source.as_ref().expect("a source");
+    let module = symbol(&shard, "Geometry").expect("symbol");
+    let module_source = module.source.as_ref().expect("a source");
     assert_eq!(
-        (source.file.as_str(), source.line),
+        (module_source.file.as_str(), module_source.line),
         (
             GEOMETRY,
             line_of("DX_FIXTURE_GEOMETRY_RB", "module Geometry").unwrap()
@@ -298,18 +303,26 @@ fn undocumented_and_untyped_members_are_marked_incomplete() {
     let shard = shard("DX_FIXTURE_SHARD").unwrap();
     assert_eq!(
         extension(
-            symbol(&shard, "Geometry.Circle.diameter"),
+            symbol(&shard, "Geometry.Circle.diameter").expect("symbol"),
             "ruby.incomplete"
         )
         .unwrap(),
         Some("doc;return_type")
     );
     assert_eq!(
-        extension(symbol(&shard, "Geometry.Circle.shift"), "ruby.incomplete").unwrap(),
+        extension(
+            symbol(&shard, "Geometry.Circle.shift").expect("symbol"),
+            "ruby.incomplete"
+        )
+        .unwrap(),
         Some("param_types=offset")
     );
     assert_eq!(
-        extension(symbol(&shard, "Geometry.Circle.area"), "ruby.incomplete").unwrap(),
+        extension(
+            symbol(&shard, "Geometry.Circle.area").expect("symbol"),
+            "ruby.incomplete"
+        )
+        .unwrap(),
         None
     );
 }
@@ -394,53 +407,59 @@ fn crlf_sources_yield_the_same_shard() {
     }
 }
 
-fn yard_lib() -> PathBuf {
-    dx_testing::env_file("DX_YARD_RB")
+fn yard_lib() -> Result<PathBuf, String> {
+    let lib = dx_testing::env_file("DX_YARD_RB");
+    Ok(lib
         .parent()
-        .expect("lib")
-        .to_path_buf()
+        .ok_or("DX_YARD_RB has no parent")?
+        .to_path_buf())
 }
 
-fn testdata() -> PathBuf {
-    dx_testing::env_file("DX_TESTDATA_BROKEN")
+fn testdata() -> Result<PathBuf, String> {
+    let broken = dx_testing::env_file("DX_TESTDATA_BROKEN");
+    Ok(broken
         .parent()
-        .expect("testdata")
-        .to_path_buf()
+        .ok_or("DX_TESTDATA_BROKEN has no parent")?
+        .to_path_buf())
 }
 
-fn bytes_of(path: &Path) -> Vec<u8> {
-    fs::read(path).expect("read the source")
+fn bytes_of(path: &Path) -> Result<Vec<u8>, String> {
+    fs::read(path).map_err(|error| format!("read {}: {error}", path.display()))
 }
 
 #[test]
 fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
-    let driver = Driver::new("ruby-reopen");
+    let driver = Driver::new("ruby-reopen").expect("driver");
     let dep = "tools/docs/ruby/fixture/testdata/reopen/dep.rb";
-    let own = driver.manifest(
-        "own.tsv",
-        &["tools/docs/ruby/fixture/testdata/reopen/own.rb"],
-    );
-    let srcs = driver.manifest("context.tsv", &[dep]);
+    let own = driver
+        .manifest(
+            "own.tsv",
+            &["tools/docs/ruby/fixture/testdata/reopen/own.rb"],
+        )
+        .expect("manifest");
+    let srcs = driver.manifest("context.tsv", &[dep]).expect("manifest");
     let deps = driver.dir.join("deps.tsv");
     fs::write(
         &deps,
         format!("bare\t{}\n", driver.root.join(dep).display()),
     )
     .expect("write the deps manifest");
-    let (code, stderr) = driver.run_with(
-        &yard_lib(),
-        &own,
-        &srcs,
-        &deps,
-        &driver.dir,
-        &driver.dir,
-        None,
-    );
+    let (code, stderr) = driver
+        .run_with(
+            &yard_lib().expect("yard lib"),
+            &own,
+            &srcs,
+            &deps,
+            &driver.dir,
+            &driver.dir,
+            None,
+        )
+        .expect("run ruby");
     assert_eq!(code, 0i32, "{stderr}");
     let out = driver.dir.join("out.ir.pb");
-    let (code, stderr) = extract(&driver.out(), &out);
-    assert_eq!(code, 0i32, "{stderr}");
-    let shard = decode_shard(&bytes_of(&out)).expect("decode the shard");
+    let (extract_code, extract_stderr) = extract(&driver.out(), &out).expect("run ruby_extract");
+    assert_eq!(extract_code, 0i32, "{extract_stderr}");
+    let shard = decode_shard(&bytes_of(&out).expect("read the shard")).expect("decode the shard");
     let ids: Vec<&str> = shard.symbols.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["ruby:geometry:Bare.self.extra"]);
     assert_eq!(
@@ -455,10 +474,10 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
 
 #[test]
 fn a_context_manifest_may_repeat_own_and_dep_files() {
-    let driver = Driver::new("ruby-repeat");
+    let driver = Driver::new("ruby-repeat").expect("driver");
     let dep = "tools/docs/ruby/fixture/testdata/reopen/dep.rb";
     let own_rel = "tools/docs/ruby/fixture/testdata/reopen/own.rb";
-    let own = driver.manifest("own.tsv", &[own_rel]);
+    let own = driver.manifest("own.tsv", &[own_rel]).expect("manifest");
     let deps = driver.dir.join("deps.tsv");
     fs::write(
         &deps,
@@ -467,56 +486,89 @@ fn a_context_manifest_may_repeat_own_and_dep_files() {
     .expect("write the deps manifest");
     let mut outputs = Vec::new();
     for context in [&[dep][..], &[dep, own_rel, dep][..]] {
-        let srcs = driver.manifest("context.tsv", context);
-        let (code, stderr) = driver.run_with(
-            &yard_lib(),
-            &own,
-            &srcs,
-            &deps,
-            &driver.dir,
-            &driver.dir,
-            None,
-        );
+        let srcs = driver.manifest("context.tsv", context).expect("manifest");
+        let (code, stderr) = driver
+            .run_with(
+                &yard_lib().expect("yard lib"),
+                &own,
+                &srcs,
+                &deps,
+                &driver.dir,
+                &driver.dir,
+                None,
+            )
+            .expect("run ruby");
         assert_eq!(code, 0i32, "{stderr}");
-        outputs.push(bytes_of(&driver.out()));
+        outputs.push(bytes_of(&driver.out()).expect("read the output"));
     }
     assert_eq!(outputs[0], outputs[1]);
 }
 
 #[test]
 fn the_driver_fails_on_a_syntax_error_and_writes_nothing() {
-    let driver = Driver::new("ruby-broken");
+    let driver = Driver::new("ruby-broken").expect("driver");
     let rel = "tools/docs/ruby/fixture/testdata/broken.rb";
-    let before = bytes_of(&driver.root.join(rel));
-    let own = driver.manifest("own.tsv", &[rel]);
-    let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
+    let before = bytes_of(&driver.root.join(rel)).expect("read the source");
+    let own = driver.manifest("own.tsv", &[rel]).expect("manifest");
+    let (code, stderr) = driver
+        .run(
+            &yard_lib().expect("yard lib"),
+            &own,
+            &driver.dir,
+            &driver.dir,
+            None,
+        )
+        .expect("run ruby");
     assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("Syntax error"), "{stderr}");
     assert!(!driver.out().exists());
-    assert_eq!(bytes_of(&driver.root.join(rel)), before);
+    assert_eq!(
+        bytes_of(&driver.root.join(rel)).expect("read the source"),
+        before
+    );
 }
 
 #[test]
 fn the_driver_fails_on_a_missing_manifest_or_source() {
-    let driver = Driver::new("ruby-missing");
+    let driver = Driver::new("ruby-missing").expect("driver");
     let missing = driver.dir.join("no-such.tsv");
-    let (code, stderr) = driver.run(&yard_lib(), &missing, &driver.dir, &driver.dir, None);
+    let (code, stderr) = driver
+        .run(
+            &yard_lib().expect("yard lib"),
+            &missing,
+            &driver.dir,
+            &driver.dir,
+            None,
+        )
+        .expect("run ruby");
     assert_eq!(code, 1i32, "{stderr}");
     assert!(stderr.contains("cannot read manifest"), "{stderr}");
-    let own = driver.manifest("own.tsv", &["tools/docs/ruby/fixture/lib/nope.rb"]);
-    let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
-    assert_eq!(code, 1i32, "{stderr}");
-    assert!(stderr.contains("does not exist"), "{stderr}");
+    let own = driver
+        .manifest("own.tsv", &["tools/docs/ruby/fixture/lib/nope.rb"])
+        .expect("manifest");
+    let (own_code, own_stderr) = driver
+        .run(
+            &yard_lib().expect("yard lib"),
+            &own,
+            &driver.dir,
+            &driver.dir,
+            None,
+        )
+        .expect("run ruby");
+    assert_eq!(own_code, 1i32, "{own_stderr}");
+    assert!(own_stderr.contains("does not exist"), "{own_stderr}");
     assert!(!driver.out().exists());
 }
 
 #[test]
 fn the_driver_fails_without_yard() {
-    let driver = Driver::new("ruby-noyard");
+    let driver = Driver::new("ruby-noyard").expect("driver");
     let empty = driver.dir.join("empty-lib");
     fs::create_dir_all(&empty).expect("mkdir");
-    let own = driver.manifest("own.tsv", &[SHAPES]);
-    let (code, stderr) = driver.run(&empty, &own, &driver.dir, &driver.dir, None);
+    let own = driver.manifest("own.tsv", &[SHAPES]).expect("manifest");
+    let (code, stderr) = driver
+        .run(&empty, &own, &driver.dir, &driver.dir, None)
+        .expect("run ruby");
     assert_ne!(code, 0i32, "{stderr}");
     assert!(stderr.contains("yard"), "{stderr}");
     assert!(!driver.out().exists());
@@ -524,35 +576,53 @@ fn the_driver_fails_without_yard() {
 
 #[test]
 fn a_private_only_library_fails_in_the_converter() {
-    let driver = Driver::new("ruby-private");
-    let own = driver.manifest(
-        "own.tsv",
-        &["tools/docs/ruby/fixture/testdata/private_only.rb"],
-    );
-    let (code, stderr) = driver.run(&yard_lib(), &own, &driver.dir, &driver.dir, None);
+    let driver = Driver::new("ruby-private").expect("driver");
+    let own = driver
+        .manifest(
+            "own.tsv",
+            &["tools/docs/ruby/fixture/testdata/private_only.rb"],
+        )
+        .expect("manifest");
+    let (code, stderr) = driver
+        .run(
+            &yard_lib().expect("yard lib"),
+            &own,
+            &driver.dir,
+            &driver.dir,
+            None,
+        )
+        .expect("run ruby");
     assert_eq!(code, 0i32, "{stderr}");
     let shard = driver.dir.join("out.ir.pb");
-    let (code, stderr) = extract(&driver.out(), &shard);
-    assert_eq!(code, 1i32, "{stderr}");
-    assert!(stderr.contains("no public Ruby API"), "{stderr}");
+    let (extract_code, extract_stderr) = extract(&driver.out(), &shard).expect("run ruby_extract");
+    assert_eq!(extract_code, 1i32, "{extract_stderr}");
+    assert!(
+        extract_stderr.contains("no public Ruby API"),
+        "{extract_stderr}"
+    );
     assert!(!shard.exists());
 }
 
 #[test]
 fn plugins_yardopts_and_home_config_are_never_loaded() {
-    let driver = Driver::new("ruby-plugin");
-    let plugin = testdata().join("plugin");
+    let driver = Driver::new("ruby-plugin").expect("driver");
+    let plugin = testdata().expect("testdata").join("plugin");
     assert!(plugin.join(".yardopts").exists());
     assert!(plugin.join("home/.yard/config").exists());
-    let own = driver.manifest("own.tsv", &[GEOMETRY, SHAPES]);
-    let sources = [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel)));
-    let (code, stderr) = driver.run(
-        &yard_lib(),
-        &own,
-        &plugin,
-        &plugin.join("home"),
-        Some(&plugin.join("lib")),
-    );
+    let own = driver
+        .manifest("own.tsv", &[GEOMETRY, SHAPES])
+        .expect("manifest");
+    let sources =
+        [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel)).expect("read the source"));
+    let (code, stderr) = driver
+        .run(
+            &yard_lib().expect("yard lib"),
+            &own,
+            &plugin,
+            &plugin.join("home"),
+            Some(&plugin.join("lib")),
+        )
+        .expect("run ruby");
     assert_eq!(code, 0i32, "{stderr}");
     assert!(!stderr.contains("yard-evil"), "{stderr}");
     let mut written: Vec<String> = fs::read_dir(&driver.dir)
@@ -571,7 +641,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         ["context.tsv", "deps.tsv", "home", "out.json", "own.tsv"]
     );
     assert_eq!(
-        [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel))),
+        [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel)).expect("read the source")),
         sources
     );
     let json = fs::read_to_string(driver.out()).expect("json");
@@ -580,7 +650,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
     assert_eq!(json, fixture);
 }
 
-fn extract(json: &Path, out: &Path) -> (i32, String) {
+fn extract(json: &Path, out: &Path) -> Result<(i32, String), String> {
     let output = Command::new(dx_testing::env_file("DX_RUBY_EXTRACT"))
         .arg("ruby_extract")
         .arg("--json")
@@ -590,11 +660,11 @@ fn extract(json: &Path, out: &Path) -> (i32, String) {
         .arg("--out")
         .arg(out)
         .output()
-        .expect("run ruby_extract");
-    (
+        .map_err(|error| format!("run ruby_extract: {error}"))?;
+    Ok((
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    ))
 }
 
 #[test]
@@ -619,13 +689,13 @@ fn the_converter_rejects_a_new_format_and_truncated_json() {
         ),
     ] {
         fs::write(dir.join(name), text).expect("write");
-        let (code, stderr) = extract(&dir.join(name), &out);
+        let (code, stderr) = extract(&dir.join(name), &out).expect("run ruby_extract");
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains(needle), "{stderr}");
         assert!(!out.exists());
     }
     fs::write(dir.join("ok.json"), &json).expect("write");
-    let (code, stderr) = extract(&dir.join("ok.json"), &out);
+    let (code, stderr) = extract(&dir.join("ok.json"), &out).expect("run ruby_extract");
     assert_eq!(code, 0i32, "{stderr}");
     assert_eq!(
         fs::read(&out).expect("shard"),

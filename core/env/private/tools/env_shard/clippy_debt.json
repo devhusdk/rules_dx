@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "env_shard_test": {
-      "clippy::shadow_unrelated": 1,
-      "clippy::unneeded_field_pattern": 3
-    }
-  }
-}

@@ -103,6 +103,7 @@ pub struct Usage {
 }
 
 /// Workspace locks.
+#[derive(Debug)]
 pub struct WorkspaceLocks<'a> {
     /// Cargo lock.
     pub cargo_lock: &'a Path,

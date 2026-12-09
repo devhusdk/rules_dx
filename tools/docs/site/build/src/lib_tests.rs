@@ -396,7 +396,7 @@ fn an_api_tree_routes_every_page_under_api() {
         message(check_pages(&with_manifest)),
         "docs_site: route 'api/rust/demo/add.md' is declared twice"
     );
-    let _unused: String = write(&dir, "tree/rust/demo/bad name.md", "# bad\n");
+    let _unused = write(&dir, "tree/rust/demo/bad name.md", "# bad\n");
     let bad = api_pages(&dir.join("tree")).expect("pages");
     assert_eq!(
         message(check_pages(&bad)),
@@ -421,7 +421,7 @@ fn run_rejects_an_api_page_that_collides_with_a_manifest_route() {
         "pages.tsv",
         &format!("api/rust/demo/add.md\t{page_path}\n"),
     );
-    let _unused: String = write(&dir, "tree/rust/demo/add.md", "# add\n");
+    let _unused = write(&dir, "tree/rust/demo/add.md", "# add\n");
     let options = Options {
         mdbook: "mdbook".to_owned(),
         book: write(&dir, "book.toml", "[book]\n"),

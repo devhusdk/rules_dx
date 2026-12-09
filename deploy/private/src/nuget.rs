@@ -198,8 +198,8 @@ impl error::Error for NugetError {
             Self::NuspecText(ref source) => Some(source),
             Self::Open { ref source, .. }
             | Self::NotZip { ref source, .. }
-            | Self::ReadNuspec { ref source, .. } => Some(source),
-            Self::TempDir(ref source) => Some(source),
+            | Self::ReadNuspec { ref source, .. }
+            | Self::TempDir(ref source) => Some(source),
             Self::NuspecUtf8 { ref source, .. } => Some(source),
             Self::InNuspec { ref source, .. } => Some(source.as_ref()),
             Self::ApiCheckHome(ref source) => Some(source),
@@ -501,7 +501,7 @@ pub(crate) fn nuget_live_push(
             ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
         ],
     );
-    probe.arg("nuget").arg("--version");
+    let _unused = probe.arg("nuget").arg("--version");
     let reported = match run_publish(&mut probe) {
         Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
         Err(error) => {
@@ -524,7 +524,8 @@ pub(crate) fn nuget_live_push(
         &[PUBLISH_CHILD_ENV_KEEP, DOTNET_CHILD_ENV_EXTRA],
         &[("NUGET_API_KEY", token)],
     );
-    cmd.arg("nuget")
+    let _unused2 = cmd
+        .arg("nuget")
         .arg("push")
         .arg(nupkg)
         .arg("--source")
@@ -899,7 +900,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         assert_eq!(
             apicompat_changes("APICompat ran successfully without finding any breaking changes.\n"),
-            [] as [alloc::string::String; 0]
+            <[String; 0]>::default()
         );
     }
 

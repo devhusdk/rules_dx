@@ -1,123 +1,14 @@
 {
-  "linux_x86_64": {
-    "hermetic": {
-      "clippy::shadow_unrelated": 2,
-      "missing_debug_implementations": 5,
-      "unused_results": 1
-    },
-    "hermetic_unit_test": {
-      "clippy::shadow_unrelated": 5,
-      "missing_debug_implementations": 5,
-      "trivial_casts": 8,
-      "unused_results": 1
-    }
-  },
   "windows_arm64": {
-    "appcontainer_run": {
-      "clippy::as_ptr_cast_mut": 1,
-      "clippy::borrow_as_ptr": 44,
-      "clippy::cast_lossless": 1,
-      "clippy::cast_possible_truncation": 4,
-      "clippy::cast_possible_wrap": 2,
-      "clippy::cast_ptr_alignment": 1,
-      "clippy::let_underscore_must_use": 4,
-      "clippy::multiple_unsafe_ops_per_block": 1,
-      "clippy::return_and_then": 4,
-      "clippy::unnecessary_safety_comment": 1,
-      "clippy::unreadable_literal": 3,
-      "clippy::unused_trait_names": 8,
-      "let_underscore_drop": 4,
-      "trivial_casts": 1,
-      "unreachable_pub": 20,
-      "unused_qualifications": 4,
-      "unused_results": 8
-    },
     "appcontainer_run_bin_test": {
-      "clippy::as_ptr_cast_mut": 1,
       "clippy::assert_is_empty": 3,
-      "clippy::assertions_on_result_states": 6,
-      "clippy::borrow_as_ptr": 44,
-      "clippy::cast_lossless": 1,
-      "clippy::cast_possible_truncation": 4,
-      "clippy::cast_possible_wrap": 2,
-      "clippy::cast_ptr_alignment": 1,
-      "clippy::let_underscore_must_use": 4,
-      "clippy::multiple_unsafe_ops_per_block": 1,
-      "clippy::return_and_then": 4,
-      "clippy::unnecessary_safety_comment": 1,
-      "clippy::unreadable_literal": 3,
-      "clippy::unused_trait_names": 8,
-      "let_underscore_drop": 4,
-      "trivial_casts": 1,
-      "unreachable_pub": 20,
-      "unused_qualifications": 4,
-      "unused_results": 8
-    },
-    "hermetic": {
-      "clippy::unnecessary_wraps": 1
-    },
-    "hermetic_unit_test": {
-      "clippy::unnecessary_wraps": 1
-    },
-    "isolation_windows_probe": {
-      "unused_results": 2
-    },
-    "isolation_windows_probe_test": {
-      "unused_results": 10
+      "unused_results": 6
     }
   },
   "windows_x86_64": {
-    "appcontainer_run": {
-      "clippy::as_ptr_cast_mut": 1,
-      "clippy::borrow_as_ptr": 44,
-      "clippy::cast_lossless": 1,
-      "clippy::cast_possible_truncation": 4,
-      "clippy::cast_possible_wrap": 2,
-      "clippy::cast_ptr_alignment": 1,
-      "clippy::let_underscore_must_use": 4,
-      "clippy::multiple_unsafe_ops_per_block": 1,
-      "clippy::return_and_then": 4,
-      "clippy::unnecessary_safety_comment": 1,
-      "clippy::unreadable_literal": 3,
-      "clippy::unused_trait_names": 8,
-      "let_underscore_drop": 4,
-      "trivial_casts": 1,
-      "unreachable_pub": 20,
-      "unused_qualifications": 4,
-      "unused_results": 8
-    },
     "appcontainer_run_bin_test": {
-      "clippy::as_ptr_cast_mut": 1,
       "clippy::assert_is_empty": 3,
-      "clippy::assertions_on_result_states": 6,
-      "clippy::borrow_as_ptr": 44,
-      "clippy::cast_lossless": 1,
-      "clippy::cast_possible_truncation": 4,
-      "clippy::cast_possible_wrap": 2,
-      "clippy::cast_ptr_alignment": 1,
-      "clippy::let_underscore_must_use": 4,
-      "clippy::multiple_unsafe_ops_per_block": 1,
-      "clippy::return_and_then": 4,
-      "clippy::unnecessary_safety_comment": 1,
-      "clippy::unreadable_literal": 3,
-      "clippy::unused_trait_names": 8,
-      "let_underscore_drop": 4,
-      "trivial_casts": 1,
-      "unreachable_pub": 20,
-      "unused_qualifications": 4,
-      "unused_results": 8
-    },
-    "hermetic": {
-      "clippy::unnecessary_wraps": 1
-    },
-    "hermetic_unit_test": {
-      "clippy::unnecessary_wraps": 1
-    },
-    "isolation_windows_probe": {
-      "unused_results": 2
-    },
-    "isolation_windows_probe_test": {
-      "unused_results": 10
+      "unused_results": 6
     }
   }
 }

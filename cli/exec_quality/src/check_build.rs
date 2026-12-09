@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The `SharedChecks` struct.
+#[derive(Debug)]
 pub struct SharedChecks {
     build: Option<SharedBuild>,
     memo: ScopeMemo,
@@ -27,7 +28,7 @@ pub struct SharedChecks {
 
 type ScopeKey = (Vec<String>, Vec<String>);
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct ScopeMemo {
     marks: BTreeMap<ScopeKey, BTreeSet<String>>,
     resolved: BTreeMap<ScopeKey, ResolvedScope>,
@@ -67,6 +68,7 @@ impl ScopeMemo {
     }
 }
 
+#[derive(Debug)]
 struct SharedBuild {
     bazel_options: Vec<String>,
     bep: PathBuf,
@@ -77,6 +79,7 @@ struct SharedBuild {
     unread: usize,
 }
 
+#[derive(Debug)]
 struct Member {
     aspects: BTreeSet<String>,
     command: Command,

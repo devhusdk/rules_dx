@@ -50,7 +50,7 @@ pub(super) fn markdown_broken(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _unused: String = last_file(argv);
+    let _unused = last_file(argv);
     Ok(ChildOutput {
         code: Some(2),
         stdout: Vec::new(),
@@ -69,14 +69,12 @@ pub(super) fn rustfmt_hinted(
         .find(|pair| pair[0] == "--config-path")
         .map(|pair| pair[1].clone())
         .expect("rustfmt passes --config-path");
-    assert!(
-        config.to_string_lossy().ends_with("hint.toml"),
-        "hinted config reaches the tool"
-    );
-    assert!(
-        Path::new(&config).is_file(),
-        "hinted config is materialized"
-    );
+    if !config.to_string_lossy().ends_with("hint.toml") {
+        return Err(io::Error::other("hinted config reaches the tool"));
+    }
+    if !Path::new(&config).is_file() {
+        return Err(io::Error::other("hinted config is materialized"));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -95,7 +93,9 @@ pub(super) fn rustfmt_defaults(
         .find(|pair| pair[0] == "--config-path")
         .map(|pair| pair[1].clone())
         .expect("rustfmt passes --config-path");
-    assert!(Path::new(&config).is_file(), "bound config is materialized");
+    if !Path::new(&config).is_file() {
+        return Err(io::Error::other("bound config is materialized"));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -109,7 +109,7 @@ pub(super) fn failing_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let _unused: String = last_file(argv);
+    let _unused = last_file(argv);
     Ok(ChildOutput {
         code: Some(1),
         stdout: Vec::new(),
@@ -123,7 +123,7 @@ pub(super) fn deleting_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    fs::remove_file(last_file(argv)).expect("fix removes the file");
+    fs::remove_file(last_file(argv))?;
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -137,7 +137,7 @@ pub(super) fn binary_fix(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    fs::write(last_file(argv), b"\xff").expect("fix writes bytes");
+    fs::write(last_file(argv), b"\xff")?;
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -147,7 +147,7 @@ pub(super) fn binary_fix(
 
 #[test]
 pub(super) fn real_spawn_reports_missing_binaries() {
-    real_spawn(
+    let _unused = real_spawn(
         &[OsString::from("/nonexistent-dx-tool-binary")],
         Path::new("/tmp"),
         &[],
@@ -183,7 +183,7 @@ pub(super) fn rustfmt_pipeline_fixes_dirty_files_to_stable() {
     assert_eq!(result.replacements[0].edits[0].start_byte, 1);
     assert_eq!(result.replacements[0].edits[0].end_byte, 6);
     assert_eq!(result.replacements[0].edits[0].replacement, b"\ny");
-    encode_validated(&result).expect("result encodes");
+    let _unused = encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -462,7 +462,7 @@ pub(super) fn vale_pipeline_reports_without_rewriting() {
     assert!(!result.initial_diagnostics[0].fixable);
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).expect("result encodes");
+    let _unused = encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -496,7 +496,7 @@ pub(super) fn markdown_check_pipeline_is_stable_without_rewriting() {
     assert_eq!(result.initial_diagnostics[0].tool_id, "markdown_check");
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).expect("result encodes");
+    let _unused = encode_validated(&result).expect("result encodes");
 }
 
 pub(super) fn markdown_sibling_links(
@@ -576,7 +576,7 @@ pub(super) fn markdown_siblings_stay_out_of_snapshots_and_stages() {
     assert_eq!(result.original_snapshot[0].path, "doc/guide.md");
     assert_eq!(result.terminal_snapshot.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
-    encode_validated(&result).expect("result encodes");
+    let _unused = encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -858,7 +858,7 @@ pub(super) fn taplo_pipeline_formats_a_config_source_to_stable() {
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert!(result.initial_diagnostics.iter().all(|item| item.fixable));
     assert_eq!(result.replacements.len(), 1);
-    encode_validated(&result).expect("result encodes");
+    let _unused = encode_validated(&result).expect("result encodes");
 }
 
 #[test]
@@ -908,11 +908,9 @@ pub(super) fn rustfmt_edition_passthrough(
         .find(|pair| pair[0] == "--edition")
         .map(|pair| pair[1].clone())
         .expect("rustfmt passes --edition");
-    assert_eq!(
-        edition,
-        OsString::from("2018"),
-        "caller edition reaches the tool"
-    );
+    if edition != "2018" {
+        return Err(io::Error::other("caller edition reaches the tool"));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -962,11 +960,11 @@ pub(super) fn gofumpt_lang_passthrough(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    assert_eq!(
-        argv.get(1),
-        Some(&OsString::from("-lang=go1.26")),
-        "the aspect's Go language version reaches gofumpt"
-    );
+    if argv.get(1) != Some(&OsString::from("-lang=go1.26")) {
+        return Err(io::Error::other(
+            "the aspect's Go language version reaches gofumpt",
+        ));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),

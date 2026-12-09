@@ -346,7 +346,7 @@ pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
         }
         #[cfg(windows)]
         for suffix in dx_path::host::EXECUTABLE_SUFFIXES {
-            let exe = std::path::Path::new(dir).join(format!("{tool}{suffix}"));
+            let exe = Path::new(dir).join(format!("{tool}{suffix}"));
             if exe.is_file() {
                 return Some(exe);
             }
@@ -449,11 +449,7 @@ mod tests {
         for index in ["0", "1"] {
             let staged = stage.join(index);
             let meta = fs::symlink_metadata(&staged).expect("staged metadata");
-            assert!(
-                meta.file_type().is_file(),
-                "{} is not a regular file",
-                staged.display()
-            );
+            assert!(meta.is_file(), "{} is not a regular file", staged.display());
             assert_eq!(fs::read(&staged).expect("read staged"), b"key=value");
         }
         let missing = [scratch.path().join("missing").display().to_string()];

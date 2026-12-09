@@ -244,9 +244,10 @@ const PERLTIDY_FIX_ARGS: &[&str] = &[
     "--standard-error-output",
     "--output-line-ending=unix",
 ];
-/// The sentinel, then tab-separated fields; the message is last. `%g` and `%L` are the physical
-/// file and line, so a `#line` directive cannot redirect a finding; `%c` is the visual column.
-/// `Perl::Critic` expands the `\t` and `\n` escapes itself.
+/// The sentinel, then tab-separated fields; the message is last.
+///
+/// `%g` and `%L` are the physical file and line, so a `#line` directive cannot redirect a finding;
+/// `%c` is the visual column. `Perl::Critic` expands the `\t` and `\n` escapes itself.
 pub const PERLCRITIC_FORMAT: &str = r"dx\t%g\t%L\t%c\t%s\t%p\t%m\n";
 const PERLCRITIC_OUTPUT_ARGS: &[&str] = &["--nocolor", "--quiet", "--verbose", PERLCRITIC_FORMAT];
 /// Colon-separated fields: file, line, column, length, kind, number, message (last). `%c` is a
@@ -446,6 +447,7 @@ pub struct Invocation {
 }
 
 /// Scalafix inputs besides the binary and the files.
+#[derive(Debug)]
 pub struct ScalafixContext<'a> {
     /// Compiled classes the semantic rules read.
     pub classpath: &'a [&'a Path],
@@ -456,6 +458,7 @@ pub struct ScalafixContext<'a> {
 }
 
 /// F# compile inputs that fsharplint needs besides the binary and the files.
+#[derive(Debug)]
 pub struct FsharplintContext<'a> {
     /// Source files the project compiles.
     pub compile: &'a [&'a Path],
@@ -468,6 +471,7 @@ pub struct FsharplintContext<'a> {
 }
 
 /// Everything an ansible-lint invocation needs besides the binary and the files.
+#[derive(Debug)]
 pub struct AnsibleLintContext<'a> {
     /// Collection roots staged for ansible-lint.
     pub collections: &'a [&'a Path],
@@ -1513,9 +1517,11 @@ pub fn luals_check(
     }
 }
 
-/// The generated `LuaLS` config. The bound settings (a flat `.luarc.json` object) come
-/// first; the keys below always win: the Lua version, the library directory, no diagnostics
-/// in libraries and the ignored staging directories.
+/// The generated `LuaLS` config.
+///
+/// The bound settings (a flat `.luarc.json` object) come first; the keys below always win: the
+/// Lua version, the library directory, no diagnostics in libraries and the ignored staging
+/// directories.
 #[must_use]
 pub fn luals_luarc(
     consumer: &serde_json::Value,
@@ -1530,16 +1536,16 @@ pub fn luals_luarc(
         | serde_json::Value::String(_)
         | serde_json::Value::Array(_) => serde_json::Map::new(),
     };
-    object.remove("$schema");
-    object.insert("runtime.version".to_owned(), "Lua 5.4".into());
+    let _unused = object.remove("$schema");
+    let _unused1 = object.insert("runtime.version".to_owned(), "Lua 5.4".into());
     let libraries: Vec<serde_json::Value> = library
         .map(|dir| vec![dir.to_string_lossy().into_owned().into()])
         .unwrap_or_default();
-    object.insert("workspace.library".to_owned(), libraries.into());
-    object.insert("workspace.checkThirdParty".to_owned(), false.into());
-    object.insert("diagnostics.libraryFiles".to_owned(), "Disable".into());
-    object.insert("workspace.ignoreDir".to_owned(), ignore_dirs.into());
-    object.insert(
+    let _unused2 = object.insert("workspace.library".to_owned(), libraries.into());
+    let _unused3 = object.insert("workspace.checkThirdParty".to_owned(), false.into());
+    let _unused4 = object.insert("diagnostics.libraryFiles".to_owned(), "Disable".into());
+    let _unused5 = object.insert("workspace.ignoreDir".to_owned(), ignore_dirs.into());
+    let _unused6 = object.insert(
         "runtime.path".to_owned(),
         vec!["?.lua", "?/init.lua"].into(),
     );
@@ -1582,7 +1588,9 @@ pub fn phpstan_check(
 }
 
 /// The generated `PHPStan` config, with single-quoted paths so a Windows path needs no escaping.
-/// The consumer's, when there is one, is included first so the values below (the cache directory, the scan directories, one process) always win.
+///
+/// The consumer's, when there is one, is included first so the values below (the cache
+/// directory, the scan directories, one process) always win.
 /// Without a consumer config the analysis runs at `level`, with the unused-public extension from
 /// `extension` when it is staged.
 #[must_use]
@@ -1687,11 +1695,11 @@ fn buf(
     }
 }
 
-/// Validates one schema with `capnp compile -o-`, which parses it and its
-/// imports and writes a `CodeGeneratorRequest` to stdout only on success.
-/// `rel_file` is relative to `root` and the run starts there, so the standard
-/// import path is off and `root` is the only import root (`..` and absolute
-/// imports cannot leave it).
+/// Validates one schema with `capnp compile -o-`.
+///
+/// It parses the schema and its imports and writes a `CodeGeneratorRequest` to stdout only on
+/// success. `rel_file` is relative to `root` and the run starts there, so the standard import path
+/// is off and `root` is the only import root (`..` and absolute imports cannot leave it).
 #[must_use]
 pub fn capnp_check(binary: &Path, rel_file: &Path, root: &Path) -> Invocation {
     Invocation {
@@ -1731,11 +1739,12 @@ pub fn flatc_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invoc
     }
 }
 
-/// Validates one schema with `thrift --gen json`, which parses it and its
-/// includes and writes only under `out`. `-strict` is required: without it a
-/// missing include is only a warning and the run would pass. `-v` makes the
-/// compiler list every file it scans, which the runner checks against the
-/// declared inputs, and `root` is the only include search path.
+/// Validates one schema with `thrift --gen json`.
+///
+/// It parses the schema and its includes and writes only under `out`. `-strict` is required:
+/// without it a missing include is only a warning and the run would pass. `-v` makes the
+/// compiler list every file it scans, which the runner checks against the declared inputs, and
+/// `root` is the only include search path.
 #[must_use]
 pub fn thrift_check(binary: &Path, file: &Path, root: &Path, out: &Path) -> Invocation {
     Invocation {
@@ -1799,7 +1808,7 @@ pub fn buf_build_check(
     let mut args: Vec<OsString> = BUF_BUILD_ARGS.iter().map(OsString::from).collect();
     args.push(out.as_os_str().to_owned());
     let mut invocation = buf(binary, &[], config, root, files);
-    invocation.argv.splice(1..1, args);
+    drop(invocation.argv.splice(1..1, args));
     invocation
 }
 
@@ -2022,9 +2031,11 @@ pub fn chktex_check(binary: &Path, file: &Path) -> Invocation {
     fixed(binary, CHKTEX_CHECK_ARGS, &[file], "")
 }
 
-/// `latexindent -k` on one file. The log and the backups go to `cruft` (an absolute directory in
-/// the scratch tree) so nothing lands next to the source. The config is passed as `-l=<file>`
-/// only when bound: a bare `-l` would auto-load a `localSettings.yaml` from the source directory.
+/// `latexindent -k` on one file.
+///
+/// The log and the backups go to `cruft` (an absolute directory in the scratch tree) so nothing
+/// lands next to the source. The config is passed as `-l=<file>` only when bound: a bare `-l`
+/// would auto-load a `localSettings.yaml` from the source directory.
 #[must_use]
 pub fn latexindent_check(
     binary: &Path,
@@ -2567,9 +2578,11 @@ pub fn terraform_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TERRAFORM_CHECK_ARGS, files, "")
 }
 
-/// `terraform init` for one module directory, offline: every provider comes from a
-/// `-plugin-dir` mirror, so the registry is never queried. `-chdir` precedes the subcommand.
-/// The caller passes at least one directory (an empty one when the module has no providers).
+/// `terraform init` for one module directory, offline.
+///
+/// Every provider comes from a `-plugin-dir` mirror, so the registry is never queried. `-chdir`
+/// precedes the subcommand. The caller passes at least one directory (an empty one when the
+/// module has no providers).
 pub fn terraform_init(binary: &Path, dir: &Path, plugin_dirs: &[&Path]) -> Invocation {
     let mut argv = vec![binary.as_os_str().to_owned(), chdir_flag(dir)];
     argv.extend(TERRAFORM_INIT_ARGS.iter().map(OsString::from));
@@ -3415,7 +3428,7 @@ pub fn kubeconform_config(config: &Path, bytes: &[u8]) -> Result<KubeconformConf
             ));
         }
     }
-    let base = config.parent().unwrap_or(Path::new(""));
+    let base = config.parent().unwrap_or_else(|| Path::new(""));
     Ok(KubeconformConfig {
         core_dir: schema_dir(base, "core_dir", &raw.core_dir)?,
         crd_dir: schema_dir(base, "crd_dir", &raw.crd_dir)?,

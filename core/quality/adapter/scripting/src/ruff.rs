@@ -335,8 +335,8 @@ mod tests {
         );
         let actual = &findings[0].finding.suggestions;
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_ruff(b"[]", Some(0i32), &["/s/dirty.py"], &[]).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let clean = parse_ruff(b"[]", Some(0i32), &["/s/dirty.py"], &[]).expect("parsed");
+        assert!(clean.is_empty(), "{clean:?}");
         assert!(
             parse_ruff(b"[]", Some(1i32), &["/s/dirty.py"], &[])
                 .err()

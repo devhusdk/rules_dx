@@ -1,12 +1,10 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 //! Checks docs scope.
 
 #[cfg(test)]
 mod tests {
     use docs_scope::lint_argv;
+    #[cfg(unix)]
+    use dx_process_core::capture::run_captured;
     #[cfg(unix)]
     use std::env;
     #[cfg(unix)]
@@ -15,8 +13,12 @@ mod tests {
     use std::fs::Permissions;
     #[cfg(unix)]
     use std::process::Command;
+    #[cfg(unix)]
+    use std::time::Duration;
 
     const PROBE: &str = "DX_SCOPE_EXECUTED";
+    #[cfg(unix)]
+    const TIMEOUT: Duration = Duration::from_secs(60);
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -97,17 +99,20 @@ mod tests {
         let log = scratch.path().join("argv.log");
         let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
         let exe = dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap());
-        let done = Command::new(exe)
-            .current_dir(scratch.path())
-            .env("DX_DOCS_SCOPE", "//... //docs:all")
-            .env("DX_ARGV_LOG", &log)
-            .env("BAZEL_CONFIG", "--config=ci")
-            .env("BB_ARGS", "")
-            .env("PATH", path)
-            .output()
-            .unwrap();
-        assert!(
-            done.status.success(),
+        let done = run_captured(
+            Command::new(exe)
+                .current_dir(scratch.path())
+                .env("DX_DOCS_SCOPE", "//... //docs:all")
+                .env("DX_ARGV_LOG", &log)
+                .env("BAZEL_CONFIG", "--config=ci")
+                .env("BB_ARGS", "")
+                .env("PATH", path),
+            TIMEOUT,
+        )
+        .unwrap();
+        assert_eq!(
+            done.code,
+            Some(0i32),
             "{}",
             String::from_utf8_lossy(&done.stderr)
         );
@@ -119,13 +124,14 @@ mod tests {
             Some(&["//...", "//docs:all"][..])
         );
         assert_eq!(lines.last(), Some(&"--config=ci"));
-        let bad =
+        let bad = run_captured(
             Command::new(dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap()))
                 .current_dir(scratch.path())
-                .env("DX_DOCS_SCOPE", "//...;id")
-                .output()
-                .unwrap();
-        assert_eq!(bad.status.code(), Some(1i32));
+                .env("DX_DOCS_SCOPE", "//...;id"),
+            TIMEOUT,
+        )
+        .unwrap();
+        assert_eq!(bad.code, Some(1i32));
         assert!(String::from_utf8_lossy(&bad.stderr).starts_with("dx-ci: "));
     }
 }

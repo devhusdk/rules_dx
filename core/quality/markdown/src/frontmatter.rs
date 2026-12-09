@@ -72,12 +72,7 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
                 depth = depth.saturating_sub(1);
             }
-            Event::Start(Tag::Heading {
-                level,
-                id: _,
-                classes: _,
-                attrs: _,
-            }) => {
+            Event::Start(Tag::Heading { level, .. }) => {
                 open = Some((
                     level as usize,
                     line_of(starts, range.start),
@@ -144,8 +139,7 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                     CodeBlockKind::Indented => None,
                 };
                 let mut fence = None;
-                let mut open_end = range.end;
-                if info.is_some() {
+                let open_end = if info.is_some() {
                     let rest = text
                         .get(range.start..)
                         .unwrap_or_default()
@@ -158,12 +152,13 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
                             rest.chars().take_while(|x| *x == fence_start).count(),
                         ));
                     }
-                    open_end = text
-                        .get(range.start..range.end)
+                    text.get(range.clone())
                         .unwrap_or_default()
                         .find('\n')
-                        .map_or(range.end, |i| range.start + i + 1);
-                }
+                        .map_or(range.end, |i| range.start + i + 1)
+                } else {
+                    range.end
+                };
                 open = Some((
                     line_of(starts, range.start),
                     info,

@@ -186,10 +186,7 @@ pub(crate) fn project_status(
     let failing = status
         .iter()
         .any(|diagnostic| meets_threshold(diagnostic.severity, fail_on));
-    let mut failed = failing;
-    if !apply && has_changes {
-        failed = true;
-    }
+    let failed = if !apply && has_changes { true } else { failing };
     (status, failed)
 }
 

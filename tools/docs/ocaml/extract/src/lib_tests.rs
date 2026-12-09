@@ -158,7 +158,7 @@ fn parse_args_reads_every_flag_and_requires_html() {
 #[test]
 fn config_is_recorded_on_every_symbol() {
     let shard = convert(&pages(), "geo", "odoc=3.2.2").unwrap();
-    assert!(!shard.symbols.is_empty());
+    assert_ne!(shard.symbols.len(), 0);
     for symbol in &shard.symbols {
         let found = symbol
             .extensions

@@ -48,8 +48,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "rustc",
-        run: |backend, call| {
-            backend.check_rustc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_rustc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
@@ -354,10 +354,6 @@ type JvmInputs = Option<(&'static str, Vec<u8>, Vec<u8>)>;
 type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
 
 impl RealBackend {
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_clang_syntax_delegated(
         &self,
         tool_id: &str,
@@ -851,10 +847,6 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_nvcc_syntax_delegated(
         &self,
         tool_id: &str,
@@ -908,7 +900,6 @@ impl RealBackend {
     }
 
     pub(super) fn check_rustc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -982,9 +973,8 @@ impl RealBackend {
             .iter()
             .filter(|candidate| candidate.0.starts_with("dx-tsc/exit/"))
             .filter_map(|candidate| {
-                core::str::from_utf8(&candidate.1)
-                    .ok()
-                    .and_then(|text| text.trim().parse::<i32>().ok())
+                let text = core::str::from_utf8(&candidate.1).ok()?;
+                text.trim().parse::<i32>().ok()
             })
             .collect();
         let code = codes

@@ -368,13 +368,14 @@ mod tests {
                 .is_some()
         );
         let padded = "[warn] src/a.js\n\n";
-        let findings =
+        let padded_findings =
             parse_prettier_check(padded.as_bytes(), Some(1i32), &["src/a.js"]).expect("parsed");
-        assert_eq!(findings.len(), 1);
+        assert_eq!(padded_findings.len(), 1);
         let windows_noise = "The system cannot find the path specified.\n[warn] src/a.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
-        let findings = parse_prettier_check(windows_noise.as_bytes(), Some(1i32), &["src/a.js"])
-            .expect("parsed");
-        assert_eq!(findings.len(), 1);
+        let noise_findings =
+            parse_prettier_check(windows_noise.as_bytes(), Some(1i32), &["src/a.js"])
+                .expect("parsed");
+        assert_eq!(noise_findings.len(), 1);
         let clean_noise = parse_prettier_check(
             b"The system cannot find the path specified.\n",
             Some(0i32),
@@ -463,13 +464,13 @@ mod tests {
         assert_eq!(findings[1].file, "app/Dirty.astro");
         assert_eq!(findings[1].finding.message, "file is not formatted");
         let unlocated = "[error] app/Broken.astro: SyntaxError: Unexpected end of frontmatter\n";
-        let findings =
+        let unlocated_findings =
             parse_prettier_check(unlocated.as_bytes(), Some(2i32), &["app/Broken.astro"])
                 .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[0].finding.start.line, 1);
-        assert_eq!(findings[0].finding.start.column, 1);
+        assert_eq!(unlocated_findings.len(), 1);
+        assert_eq!(unlocated_findings[0].finding.severity, ToolSeverity::Error);
+        assert_eq!(unlocated_findings[0].finding.start.line, 1);
+        assert_eq!(unlocated_findings[0].finding.start.column, 1);
     }
 
     fn svelte_sources(file: &str, text: &str) -> impl Fn(&str) -> Option<String> {
@@ -503,24 +504,24 @@ mod tests {
         assert_eq!(findings[1].finding.message, "file is not formatted");
         let padded = "[error] app/Broken.svelte: element_unclosed: `<div>` was left open\n[error] https://svelte.dev/e/element_unclosed\n[error]  9: <p>\n[error] 10: let x =\n[error]            ^\n";
         let text = format!("{}<p>\nlet x =\n", "<b></b>\n".repeat(8));
-        let findings = parse_prettier_check_with_sources(
+        let padded_findings = parse_prettier_check_with_sources(
             padded.as_bytes(),
             Some(2i32),
             &["app/Broken.svelte"],
             svelte_sources("app/Broken.svelte", &text),
         )
         .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.start.line, 10);
-        assert_eq!(findings[0].finding.start.column, 8);
+        assert_eq!(padded_findings.len(), 1);
+        assert_eq!(padded_findings[0].finding.start.line, 10);
+        assert_eq!(padded_findings[0].finding.start.column, 8);
         let unlocated = "[error] app/Broken.svelte: element_unclosed: `<script>` was left open\n";
-        let findings =
+        let unlocated_findings =
             parse_prettier_check(unlocated.as_bytes(), Some(2i32), &["app/Broken.svelte"])
                 .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[0].finding.start.line, 1);
-        assert_eq!(findings[0].finding.start.column, 1);
+        assert_eq!(unlocated_findings.len(), 1);
+        assert_eq!(unlocated_findings[0].finding.severity, ToolSeverity::Error);
+        assert_eq!(unlocated_findings[0].finding.start.line, 1);
+        assert_eq!(unlocated_findings[0].finding.start.column, 1);
         assert!(
             parse_prettier_check(
                 b"[error] https://svelte.dev/e/element_unclosed\n",
@@ -575,43 +576,43 @@ mod tests {
         assert_eq!(findings[0].finding.start.column, 1);
 
         let snipped = "[error] app/U.svelte: element_invalid_closing_tag: `</p>` attempted to close an element that was not open\n[error] https://svelte.dev/e/element_invalid_closing_tag\n[error] 1: <script \u{2702}prettier:content\u{2702}=\"CiAgbGV0IHggPSAxOwo=\">{}</script>\n[error] 2: <div>\n[error] 3: </p>\n[error]    ^\n[error] 4: <div>\n[error] 5: </p>\n";
-        let text = "<script>\n  let x = 1;\n</script>\n<div>\n</p>\n<div>\n</p>\n";
-        let findings = parse_prettier_check_with_sources(
+        let snipped_text = "<script>\n  let x = 1;\n</script>\n<div>\n</p>\n<div>\n</p>\n";
+        let snipped_findings = parse_prettier_check_with_sources(
             snipped.as_bytes(),
             Some(2i32),
             &["app/U.svelte"],
-            svelte_sources("app/U.svelte", text),
+            svelte_sources("app/U.svelte", snipped_text),
         )
         .expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 5);
-        assert_eq!(findings[0].finding.start.column, 1);
+        assert_eq!(snipped_findings[0].finding.start.line, 5);
+        assert_eq!(snipped_findings[0].finding.start.column, 1);
 
         let tabbed = "[error] app/T.svelte: element_invalid_closing_tag: `</p>` attempted to close an element that was not open\n[error] https://svelte.dev/e/element_invalid_closing_tag\n[error] 2: <div>\n[error] 3:   <span>\n[error] 4:     </p>\n[error]        ^\n[error] 5:   </span>\n[error] 6: </div>\n";
-        let text =
+        let tabbed_text =
             "<script>\n\tlet a = 1;\n</script>\n<div>\n\t<span>\n\t\t</p>\n\t</span>\n</div>\n";
-        let findings = parse_prettier_check_with_sources(
+        let tabbed_findings = parse_prettier_check_with_sources(
             tabbed.as_bytes(),
             Some(2i32),
             &["app/T.svelte"],
-            svelte_sources("app/T.svelte", text),
+            svelte_sources("app/T.svelte", tabbed_text),
         )
         .expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 6);
-        assert_eq!(findings[0].finding.start.column, 3);
+        assert_eq!(tabbed_findings[0].finding.start.line, 6);
+        assert_eq!(tabbed_findings[0].finding.start.column, 3);
 
         let ambiguous = "[error] app/V.svelte: element_invalid_closing_tag: `</p>` attempted to close an element that was not open\n[error] https://svelte.dev/e/element_invalid_closing_tag\n[error] 2: </p>\n[error]    ^\n";
-        let text = "<script>\n  let x = 1;\n</script>\n</p>\n</p>\n";
-        let findings = parse_prettier_check_with_sources(
+        let ambiguous_text = "<script>\n  let x = 1;\n</script>\n</p>\n</p>\n";
+        let ambiguous_findings = parse_prettier_check_with_sources(
             ambiguous.as_bytes(),
             Some(2i32),
             &["app/V.svelte"],
-            svelte_sources("app/V.svelte", text),
+            svelte_sources("app/V.svelte", ambiguous_text),
         )
         .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[0].finding.start.line, 1);
-        assert_eq!(findings[0].finding.start.column, 1);
+        assert_eq!(ambiguous_findings.len(), 1);
+        assert_eq!(ambiguous_findings[0].finding.severity, ToolSeverity::Error);
+        assert_eq!(ambiguous_findings[0].finding.start.line, 1);
+        assert_eq!(ambiguous_findings[0].finding.start.column, 1);
     }
 
     #[test]
@@ -664,19 +665,24 @@ mod tests {
         assert_eq!(findings[0].finding.start.line, 3);
         assert_eq!(findings[0].finding.start.column, 8);
         let gherkin = "[error] a.feature: Error: Parser errors:\n[error] (1:1): expected: #EOF, got 'Scenario: x'\n[error]     at Parser.parse (file:///x.js:1:1)\n";
-        let findings =
+        let gherkin_findings =
             parse_prettier_check(gherkin.as_bytes(), Some(2i32), &["a.feature"]).expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].finding.message.contains("got 'Scenario: x'"));
+        assert_eq!(gherkin_findings.len(), 1);
+        assert!(
+            gherkin_findings[0]
+                .finding
+                .message
+                .contains("got 'Scenario: x'")
+        );
         let nearley = "[error] q.sql: Error: Parse error at token: ) at line 1 column 8\n[error] Unexpected CLOSE_PAREN token: {}. Instead, I was expecting\n[error] \n[error]     all_columns_asterisk \u{2192}  \u{25cf} %ASTERISK\n";
-        let findings =
+        let nearley_findings =
             parse_prettier_check(nearley.as_bytes(), Some(2i32), &["q.sql"]).expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.start.column, 8);
-        let gherkin = "[error] a.feature: Error: Parser errors:\n[error] (4:3): expected: #EOF, got 'x'\n[error] (6:1): expected: #EOF, got 'y'\n";
-        let findings =
-            parse_prettier_check(gherkin.as_bytes(), Some(2i32), &["a.feature"]).expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 4);
-        assert_eq!(findings[0].finding.start.column, 3);
+        assert_eq!(nearley_findings.len(), 1);
+        assert_eq!(nearley_findings[0].finding.start.column, 8);
+        let located = "[error] a.feature: Error: Parser errors:\n[error] (4:3): expected: #EOF, got 'x'\n[error] (6:1): expected: #EOF, got 'y'\n";
+        let positioned_findings =
+            parse_prettier_check(located.as_bytes(), Some(2i32), &["a.feature"]).expect("parsed");
+        assert_eq!(positioned_findings[0].finding.start.line, 4);
+        assert_eq!(positioned_findings[0].finding.start.column, 3);
     }
 }

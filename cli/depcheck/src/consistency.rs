@@ -187,7 +187,7 @@ pub fn cmd_consistency(
 /// Returns an error when the operation fails.
 #[inline]
 pub fn cmd_locks(
-    locks: &WorkspaceLocks,
+    locks: &WorkspaceLocks<'_>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Result<(), DxError> {

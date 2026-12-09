@@ -99,7 +99,7 @@ impl fmt::Display for RubyExtractError {
             Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
             Self::Malformed(ref error) => write!(f, "YARD JSON is malformed: {error}"),
             Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::NotList { ref at, ref key } => write!(f, "{at} '{key}' is not a list"),
+            Self::NotList { ref at, key } => write!(f, "{at} '{key}' is not a list"),
             Self::BadAttribute { ref at } => {
                 write!(f, "{at} 'attribute' is neither null nor an object")
             }
@@ -356,7 +356,7 @@ fn object(value: &Value, at: &str) -> Result<Object, RubyExtractError> {
     let superclass = string(object, "superclass", at)?;
     let parameters = strings(object, "parameters", at)?;
     let attribute = attribute(object, at)?;
-    let value = string(object, "value", at)?;
+    let value_text = string(object, "value", at)?;
     Ok(Object {
         attribute,
         docstring,
@@ -374,7 +374,7 @@ fn object(value: &Value, at: &str) -> Result<Object, RubyExtractError> {
         singleton,
         superclass,
         tags,
-        value,
+        value: value_text,
         visibility,
     })
 }

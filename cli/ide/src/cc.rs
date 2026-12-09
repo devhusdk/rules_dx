@@ -61,7 +61,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let mut by_file: BTreeMap<String, Entry> = BTreeMap::new();
     for command in commands {
         let file = utf8(&execroot.join(&command.source))?;
-        by_file.entry(file.clone()).or_insert(Entry {
+        let _unused = by_file.entry(file.clone()).or_insert(Entry {
             directory: utf8(&execroot)?,
             file,
             arguments: command.arguments,

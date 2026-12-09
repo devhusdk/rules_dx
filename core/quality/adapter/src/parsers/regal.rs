@@ -179,8 +179,8 @@ mod tests {
         assert_eq!(found[0].finding.start.line, 4);
         assert_eq!(found[0].finding.start.column, 2);
         let warn = report("warning", "a.rego", 1, 2);
-        let found = parse_regal(warn.as_bytes(), b"", Some(2i32), &FILES).expect("ok");
-        assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
+        let warned = parse_regal(warn.as_bytes(), b"", Some(2i32), &FILES).expect("ok");
+        assert_eq!(warned[0].finding.severity, ToolSeverity::Warning);
     }
 
     #[test]

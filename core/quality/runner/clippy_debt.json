@@ -1,47 +1,7 @@
 {
   "linux_x86_64": {
-    "matrix_harness": {
-      "missing_debug_implementations": 3
-    },
-    "matrix_harness_test": {
-      "missing_debug_implementations": 3,
-      "trivial_casts": 1
-    },
-    "quality_runner_lib": {
-      "clippy::assigning_clones": 1,
-      "clippy::needless_borrowed_reference": 7,
-      "clippy::or_fun_call": 6,
-      "clippy::return_and_then": 1,
-      "clippy::shadow_unrelated": 5,
-      "clippy::single_option_map": 1,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::unused_self": 1,
-      "unfulfilled_lint_expectations": 2,
-      "unnameable_types": 1,
-      "unused_qualifications": 8,
-      "unused_results": 19
-    },
     "quality_runner_test": {
-      "clippy::assert_is_empty": 1,
-      "clippy::assertions_on_result_states": 19,
-      "clippy::assigning_clones": 1,
-      "clippy::missing_asserts_for_indexing": 8,
-      "clippy::needless_borrowed_reference": 7,
-      "clippy::op_ref": 2,
-      "clippy::or_fun_call": 7,
-      "clippy::redundant_pattern_matching": 16,
-      "clippy::redundant_type_annotations": 5,
-      "clippy::return_and_then": 1,
-      "clippy::shadow_unrelated": 58,
-      "clippy::single_option_map": 1,
-      "clippy::unnecessary_wraps": 1,
-      "clippy::unused_self": 1,
-      "clippy::useless_let_if_seq": 2,
-      "trivial_casts": 87,
-      "unfulfilled_lint_expectations": 3,
-      "unnameable_types": 1,
-      "unused_qualifications": 10,
-      "unused_results": 127
+      "clippy::op_ref": 1
     }
   }
 }

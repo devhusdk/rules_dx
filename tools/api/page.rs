@@ -32,7 +32,8 @@ struct Cli {
 
 #[derive(Deserialize)]
 struct Command {
-    command: String,
+    #[serde(rename = "command")]
+    name: String,
     exit_codes: Vec<String>,
     flags: Vec<Flag>,
     positionals: Vec<Positional>,
@@ -161,7 +162,7 @@ pub(crate) fn render(
 }
 
 fn command_section(page: &mut String, command: &Command) {
-    writeln!(page, "\n### `{}`\n", command.command).unwrap_or_default();
+    writeln!(page, "\n### `{}`\n", command.name).unwrap_or_default();
     if !command.exit_codes.is_empty() {
         let mut codes = command.exit_codes.clone();
         codes.sort_unstable();

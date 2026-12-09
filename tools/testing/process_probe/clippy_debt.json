@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "process_probe_test": {
-      "clippy::undocumented_unsafe_blocks": 1
-    }
-  }
-}

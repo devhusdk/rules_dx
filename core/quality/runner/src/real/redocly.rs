@@ -44,7 +44,7 @@ impl RealBackend {
             let absolute = &pair.1;
             let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-            docs.insert(
+            let _unused = docs.insert(
                 workspace.clone(),
                 String::from_utf8_lossy(&bytes).into_owned(),
             );

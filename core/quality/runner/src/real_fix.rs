@@ -9,7 +9,7 @@ use quality_exec::schema::FILES;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, hint_dir, missing_base, write_all,
+    Scratch, cleaned, execution, missing_base, write_all,
 };
 
 /// Stderr lines that mean rubocop crashed in a cop; an inspecting line names the crash before a summary line does.
@@ -392,7 +392,7 @@ impl SessionScratch {
         for path in targets {
             let text = current
                 .get(path)
-                .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+                .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
             mirrors.push(MirrorFile {
                 mirror_rel: PathBuf::from(path),
                 contents: MirrorContents::Bytes(text.as_bytes().to_vec()),
@@ -483,7 +483,7 @@ impl<'session> FixSession<'session> {
         }
         if !self.scratches.contains_key(&index) {
             let created = self.open(tool_id, tool, route, stage)?;
-            self.scratches.insert(index, created);
+            let _unused = self.scratches.insert(index, created);
         }
         let Some(session) = self.scratches.get_mut(&index) else {
             return Err(execution(tool_id, "fix scratch missing".to_owned()));
@@ -648,7 +648,7 @@ impl RealBackend {
         let mut session = FixSession::new(self, capability, known);
         let mut fixed = session.fix(0, &stage, &current, &stage.source_paths)?;
         session.close()?;
-        fixed.remove(path).ok_or(RunnerError::MissingFile {
+        fixed.remove(path).ok_or_else(|| RunnerError::MissingFile {
             path: path.to_owned(),
         })
     }
@@ -669,7 +669,7 @@ impl RealBackend {
                 Ok(commands::buildifier_fix(
                     &tool.binary,
                     refs,
-                    hint_dir(tool.config_rel.as_deref(), &cwd_rel),
+                    tool.config_rel.as_ref().map(|_| cwd_rel.as_str()),
                 ))
             }
             FixConfig::BiomeDir => {
@@ -1329,7 +1329,7 @@ fn run_batches(
                 for (path, file) in batch_targets.iter().zip(&batch) {
                     let reread = RealBackend::reread_fixed(tool_id, file)?;
                     let before = text_of(current, path)?;
-                    fixed.insert(
+                    let _unused = fixed.insert(
                         path.clone(),
                         RealBackend::settle(tool_id, path, &before, reread)?,
                     );
@@ -1337,7 +1337,7 @@ fn run_batches(
             }
             Outcome::Kept if batch.len() == 1 => {
                 for path in batch_targets {
-                    fixed.insert(path.clone(), text_of(current, path)?);
+                    let _unused = fixed.insert(path.clone(), text_of(current, path)?);
                 }
             }
             Outcome::Failed(err) if batch.len() == 1 => return Err(err),
@@ -1365,7 +1365,7 @@ fn run_batches(
                         Outcome::Kept => text_of(current, path)?,
                         Outcome::Failed(err) => return Err(err),
                     };
-                    fixed.insert(path.clone(), text);
+                    let _unused = fixed.insert(path.clone(), text);
                 }
             }
         }
@@ -1504,5 +1504,5 @@ fn text_of(current: &BTreeMap<String, String>, path: &String) -> Result<String, 
     current
         .get(path)
         .cloned()
-        .ok_or(RunnerError::MissingFile { path: path.clone() })
+        .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })
 }

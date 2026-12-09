@@ -62,15 +62,9 @@ impl Display for ArgsError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::MissingValue {
-                ref flag,
-                ref operand,
-            } => write!(f, "{flag} needs a {operand}"),
+            Self::MissingValue { ref flag, operand } => write!(f, "{flag} needs a {operand}"),
             Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required {
-                ref flag,
-                ref operand,
-            } => write!(f, "{flag} {operand} is required"),
+            Self::Required { flag, operand } => write!(f, "{flag} {operand} is required"),
         }
     }
 }
@@ -622,7 +616,9 @@ fn inline_targets(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        let (Some(&b']'), Some(&b'(')) = (bytes.get(index), bytes.get(index + 1)) else {
+        let current = bytes.get(index);
+        let next = bytes.get(index + 1);
+        let (Some(&b']'), Some(&b'(')) = (current, next) else {
             index += 1;
             continue;
         };

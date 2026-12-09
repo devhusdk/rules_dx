@@ -44,12 +44,12 @@ mod tests {
                 "{name} long"
             );
         }
-        parse(&argv_for("notice", 9)).unwrap();
-        parse(&argv_for("spdx", 4)).unwrap();
-        parse(&argv_for("spdx", 5)).unwrap();
-        parse(&argv_for("spdx", 3)).unwrap_err();
-        parse(&argv_for("spdx", 6)).unwrap();
-        parse(&argv_for("spdx", 7)).unwrap();
+        let _unused1 = parse(&argv_for("notice", 9)).unwrap();
+        let _unused2 = parse(&argv_for("spdx", 4)).unwrap();
+        let _unused3 = parse(&argv_for("spdx", 5)).unwrap();
+        let _unused4 = parse(&argv_for("spdx", 3)).unwrap_err();
+        let _unused5 = parse(&argv_for("spdx", 6)).unwrap();
+        let _unused6 = parse(&argv_for("spdx", 7)).unwrap();
     }
 
     #[test]
@@ -57,17 +57,17 @@ mod tests {
         let mut argv = argv_for("spdx", 4);
         argv.push("--lock=npm:package-lock.json".to_owned());
         argv.push("--runtimes=r.json".to_owned());
-        parse(&argv).unwrap();
+        let _unused = parse(&argv).unwrap();
         for bad in [
             "--lock=package-lock.json",
             "--lock=npm:",
             "--lock=:x",
             "--bogus",
         ] {
-            let mut argv = argv_for("spdx", 4);
-            argv.push(bad.to_owned());
+            let mut bad_argv = argv_for("spdx", 4);
+            bad_argv.push(bad.to_owned());
             assert_eq!(
-                parse(&argv),
+                parse(&bad_argv),
                 Err(ParseError::BadFlag(bad.to_owned())),
                 "{bad}"
             );
@@ -229,7 +229,7 @@ mod tests {
 
         let shipped = dir.path().join("shipped.json");
         std::fs::write(&shipped, "{}").expect("shipped");
-        let error = execute(&Invocation::Inventory {
+        let inventory_error = execute(&Invocation::Inventory {
             shipped: dir.path().join("absent.json"),
             lock: shipped.clone(),
             licenses: shipped,
@@ -239,10 +239,13 @@ mod tests {
         })
         .expect_err("missing shipped file");
         assert!(
-            matches!(error, ToolError::Inventory(InventoryError::Io(_))),
-            "{error:?}"
+            matches!(inventory_error, ToolError::Inventory(InventoryError::Io(_))),
+            "{inventory_error:?}"
         );
-        assert!(error.to_string().starts_with("cannot read "), "{error}");
+        assert!(
+            inventory_error.to_string().starts_with("cannot read "),
+            "{inventory_error}"
+        );
     }
 
     #[test]
@@ -616,8 +619,8 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
     if spec.kind == Kind::Spdx {
         for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
             let known = arg.starts_with("--runtimes=")
-                || arg.strip_prefix("--lock=").is_some_and(|spec| {
-                    spec.split_once(':')
+                || arg.strip_prefix("--lock=").is_some_and(|lock| {
+                    lock.split_once(':')
                         .is_some_and(|(kind, path)| !kind.is_empty() && !path.is_empty())
                 });
             if !known {
@@ -641,7 +644,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
             let locks = extra
                 .iter()
                 .filter_map(|arg| arg.strip_prefix("--lock="))
-                .filter_map(|spec| spec.split_once(':'))
+                .filter_map(|lock| lock.split_once(':'))
                 .map(|(kind, path)| (kind.to_owned(), PathBuf::from(path)))
                 .collect();
             Invocation::Spdx {

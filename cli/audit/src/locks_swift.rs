@@ -63,7 +63,7 @@ fn swift_url_name(location: &str) -> String {
     );
     url_path
         .split_once('@')
-        .map_or(url_path.clone(), |(_, rest)| rest.to_owned())
+        .map_or_else(|| url_path.clone(), |(_, rest)| rest.to_owned())
 }
 
 #[cfg(test)]

@@ -412,6 +412,7 @@ fn archive_extract_capped(
             hash,
         } = out;
         drop(file_next);
+        #[cfg(unix)]
         set_member_mode(&target, mode)?;
         Ok(Some((name, mode, hash.finish_hex())))
     })
@@ -421,11 +422,6 @@ fn archive_extract_capped(
 fn set_member_mode(path: &Path, mode: u32) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     fs::set_permissions(path, Permissions::from_mode(mode & 0o7777))
-}
-
-#[cfg(not(unix))]
-fn set_member_mode(_path: &Path, _mode: u32) -> io::Result<()> {
-    Ok(())
 }
 
 pub(crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
@@ -711,6 +707,7 @@ mod tests {
         }
         #[cfg(unix)]
         {
+            use std::io::Read as _;
             use std::os::unix::fs::symlink;
             let link = scratch.path().join("link.sh");
             symlink(&executable, &link).expect("symlink");
@@ -719,7 +716,6 @@ mod tests {
             let gz = fs::read(&link_out).expect("read link gz");
             let mut decoder = GzDecoder::new(&*gz);
             let mut tar = Vec::new();
-            use std::io::Read as _;
             let _unused3 = decoder.read_to_end(&mut tar).expect("decode link");
             assert_eq!(&tar[0..7], b"link.sh");
             assert_eq!(&tar[512..530], b"#!/bin/sh\necho hi\n");

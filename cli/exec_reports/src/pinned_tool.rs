@@ -2,6 +2,7 @@ use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
 use dx_process::PinnedVar;
 use dx_tool_resolve::ResolveError;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// The query bazel type.
@@ -12,6 +13,15 @@ pub struct QueryBazel<'input> {
     pub startup: &'input [String],
     /// The workspace field.
     pub workspace: &'input Path,
+}
+
+impl fmt::Debug for QueryBazel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("QueryBazel")
+            .field("startup", &self.startup)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
 }
 
 impl dx_tool_resolve::Bazel for QueryBazel<'_> {
@@ -85,6 +95,7 @@ impl QueryBazel<'_> {
 }
 
 /// The pinned tool type.
+#[derive(Debug)]
 pub struct PinnedTool<'input> {
     /// The label field.
     pub label: &'input str,
@@ -276,7 +287,8 @@ mod tests {
             base,
             ..FakeBazel::default()
         };
-        resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, true).expect("resolved");
+        let _unused =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, true).expect("resolved");
         let calls = bazel.calls.borrow();
         assert_eq!(calls[0].1, vec!["--repository_disable_download".to_owned()]);
         assert!(!calls[0].1.iter().any(|arg| arg == "--nofetch"));

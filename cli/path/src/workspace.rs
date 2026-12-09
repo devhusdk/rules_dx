@@ -144,7 +144,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
+    fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         let target = target.as_ref();
         if target.is_dir() {
             std::os::windows::fs::symlink_dir(target, link)

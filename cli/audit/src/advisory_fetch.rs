@@ -183,10 +183,11 @@ pub(crate) fn fetch_many_with(
         let (url, destination) = (&entry.0, &entry.1);
         match advisory::file_url_path(url) {
             Some(source) => {
-                fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
-                    detail: error.to_string(),
-                    url: url.clone(),
-                })?;
+                let _unused =
+                    fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
+                        detail: error.to_string(),
+                        url: url.clone(),
+                    })?;
             }
             None => remote.push((url.as_str(), destination.as_path())),
         }
@@ -242,7 +243,7 @@ pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, Fetch
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
             if kind == dx_archive::EntryKind::File && is_json {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
+                let _unused = body.read_to_end(&mut bytes)?;
                 entries.push((name.to_owned(), bytes));
             }
             Ok(())

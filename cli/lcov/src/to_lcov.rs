@@ -27,7 +27,7 @@ fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
             Some("--from") => {
                 from_flag = iter
                     .next()
-                    .map(|value| value.to_string_lossy().into_owned())
+                    .map(|value| value.to_string_lossy().into_owned());
             }
             Some("--sources") => sources = iter.next().map(PathBuf::from),
             _ => paths.push(PathBuf::from(arg)),

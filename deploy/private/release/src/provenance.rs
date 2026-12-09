@@ -52,10 +52,24 @@ pub(crate) struct Statement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// A failure reading or checking a provenance statement.
 pub enum ProvenanceError {
-    Builder { id: String, detail: String },
+    /// The builder id is not the expected one.
+    Builder {
+        /// The builder id found.
+        id: String,
+        /// Why the builder is rejected.
+        detail: String,
+    },
+    /// The predicate type is wrong.
     PredicateType,
+    /// The statement type is wrong.
     StatementType,
-    Subject { digest: String, base: String },
+    /// The subject does not match the artifact.
+    Subject {
+        /// The subject digest.
+        digest: String,
+        /// The artifact base name.
+        base: String,
+    },
 }
 
 impl fmt::Display for ProvenanceError {
@@ -158,13 +172,11 @@ mod tests {
 
     #[test]
     fn accepts_matching_statement() {
-        assert!(
-            check(
-                &good(PROVENANCE_BUILDER_RELEASE),
-                PROVENANCE_BUILDER_RELEASE
-            )
-            .is_ok()
-        );
+        check(
+            &good(PROVENANCE_BUILDER_RELEASE),
+            PROVENANCE_BUILDER_RELEASE,
+        )
+        .unwrap();
     }
 
     #[test]

@@ -479,7 +479,7 @@ const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
 }
 
 fn launch(
-    gate: &mut SlotGate<'_>,
+    gate: &SlotGate<'_>,
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     argv: &[String],

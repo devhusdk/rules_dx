@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn notice_texts_splits_colon_lists_and_keeps_empty_empty() {
-        assert_eq!(notice_texts_of(""), [] as [PathBuf; 0]);
+        assert_eq!(notice_texts_of(""), Vec::<PathBuf>::new());
         assert_eq!(notice_texts_of("a"), vec![PathBuf::from("a")]);
         assert_eq!(
             notice_texts_of("a:b"),

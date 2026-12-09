@@ -1,27 +1,10 @@
 {
   "linux_x86_64": {
     "dx_module_bazel": {
-      "clippy::double_must_use": 1,
-      "clippy::needless_for_each": 3,
-      "clippy::needless_pass_by_value": 1,
-      "clippy::or_fun_call": 1,
-      "clippy::self_only_used_in_recursion": 1,
-      "clippy::shadow_unrelated": 9,
-      "clippy::tuple_array_conversions": 1,
-      "missing_copy_implementations": 1,
-      "unused_results": 2
+      "clippy::double_must_use": 1
     },
     "dx_module_bazel_test": {
-      "clippy::assertions_on_result_states": 1,
-      "clippy::double_must_use": 1,
-      "clippy::needless_for_each": 3,
-      "clippy::needless_pass_by_value": 1,
-      "clippy::or_fun_call": 1,
-      "clippy::self_only_used_in_recursion": 1,
-      "clippy::shadow_unrelated": 9,
-      "clippy::tuple_array_conversions": 1,
-      "missing_copy_implementations": 1,
-      "unused_results": 4
+      "clippy::double_must_use": 1
     }
   }
 }

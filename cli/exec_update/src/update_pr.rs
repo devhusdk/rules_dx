@@ -414,8 +414,9 @@ fn build_items(
             continue;
         };
         let mut candidate_owned = candidate.clone();
-        let mut untagged = false;
-        if let (Some(repo), None) = (candidate_owned.repo.as_ref(), candidate_owned.tags.as_ref()) {
+        let untagged = if let (Some(repo), None) =
+            (candidate_owned.repo.as_ref(), candidate_owned.tags.as_ref())
+        {
             let listing = listings.entry(repo.clone()).or_insert_with(|| {
                 let url = format!("https://github.com/{repo}");
                 program(
@@ -431,8 +432,10 @@ fn build_items(
                 &candidate_owned.current,
                 &candidate_owned.latest,
             );
-            untagged = candidate_owned.tags.is_none();
-        }
+            candidate_owned.tags.is_none()
+        } else {
+            false
+        };
         items.push(Item {
             candidate: candidate_owned,
             registry,
@@ -504,13 +507,12 @@ pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
         RunOptions::default().with_foreground(),
     )
     .map(|output| output.stdout_text())
-    .map_err(|error| match error {
-        RunError::Failed {
-            stderr,
-            code: _code,
-            command: _command,
-        } => DxError::failure(format!("{label} failed: {}", tail(&stderr))),
-        other => DxError::infra(format!("{label}: {other}")),
+    .map_err(|error| {
+        if let RunError::Failed { stderr, .. } = &error {
+            DxError::failure(format!("{label} failed: {}", tail(stderr)))
+        } else {
+            DxError::infra(format!("{label}: {error}"))
+        }
     })
 }
 
@@ -586,7 +588,7 @@ fn publish(
         })
         .collect();
     let plans_next = leave_out(plans, &heads);
-    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|head_row| {
+    let (stale, kept): (Vec<_>, Vec<_>) = open.into_iter().partition(|head_row| {
         let (_, ref head) = *head_row;
         scope.covers(head)
             && !plans_next
@@ -841,13 +843,14 @@ mod tests {
     }
 
     impl Recorder {
-        fn record(&self, sub: &str, line: String) -> Result<(), DxError> {
+        fn record(&self, sub: &str, line: &str) -> Result<(), DxError> {
             let mut log = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&self.log)
-                .expect("log");
-            writeln!(log, "{line}").expect("log line");
+                .map_err(|error| DxError::from_io("cannot open pr log", &error))?;
+            writeln!(log, "{line}")
+                .map_err(|error| DxError::from_io("cannot write pr log", &error))?;
             match self.fail {
                 Some((ref failing, ref message)) if failing == sub => {
                     Err(DxError::failure(message))
@@ -861,7 +864,7 @@ mod tests {
         fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
             self.record(
                 "close",
-                format!("pr close {number} --delete-branch {head} --comment {comment}"),
+                &format!("pr close {number} --delete-branch {head} --comment {comment}"),
             )
         }
 
@@ -874,7 +877,7 @@ mod tests {
         ) -> Result<Created, DxError> {
             self.record(
                 "create",
-                format!("pr create --base {base} --head {head} --title {title} --body {body}"),
+                &format!("pr create --base {base} --head {head} --title {title} --body {body}"),
             )?;
             Ok(Created {
                 number: 9,
@@ -885,12 +888,12 @@ mod tests {
         fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError> {
             self.record(
                 "edit",
-                format!("pr edit {number} --title {title} --body {body}"),
+                &format!("pr edit {number} --title {title} --body {body}"),
             )
         }
 
         fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
-            self.record("list", format!("pr list --state open --base {base}"))?;
+            self.record("list", &format!("pr list --state open --base {base}"))?;
             Ok(self
                 .listing
                 .as_array()
@@ -915,7 +918,7 @@ mod tests {
             } else {
                 "--disable-auto"
             };
-            self.record("merge", format!("pr merge {number} {flags}"))
+            self.record("merge", &format!("pr merge {number} {flags}"))
         }
     }
 
@@ -1602,7 +1605,7 @@ mod tests {
             words.push("--output=json".to_owned());
         }
         let inv = args::parse(&words).expect("parse");
-        let runner = harness.runner();
+        let runner = TestEnv::runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &inv,
@@ -1695,7 +1698,7 @@ mod tests {
             dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
         let words = ["update".to_owned(), "--pr".to_owned()];
         let inv = args::parse(&words).expect("parse");
-        let runner = harness.runner();
+        let runner = TestEnv::runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &inv,
@@ -2074,10 +2077,7 @@ mod tests {
         assert!(!advisories.fixed(&candidate("cargo", "1.0.100", "1.0.150")));
         assert!(!advisories.fixed(&candidate("docker", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("other", "1.0.100", "1.0.200")));
-        assert_eq!(
-            advisories.errors,
-            [] as [dx_update::discover::LookupError; 0]
-        );
+        assert_eq!(advisories.errors.len(), 0);
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert!(!advisories.fixed(&candidate("npm", "1.0.100", "1.0.200")));
         assert_eq!(advisories.errors.len(), 1, "{:?}", advisories.errors);

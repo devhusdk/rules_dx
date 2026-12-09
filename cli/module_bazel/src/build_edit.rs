@@ -53,7 +53,7 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
     for entry in changed {
         match entry.kind {
             Kind::Target(ref name) => {
-                targets.insert(name.clone());
+                let _unused = targets.insert(name.clone());
             }
             Kind::Bind(_) => {}
             Kind::Other => return None,
@@ -74,7 +74,7 @@ pub fn edited_targets(old: &str, new: &str) -> Option<BTreeSet<String>> {
         {
             match entry.kind {
                 Kind::Target(ref name) => {
-                    targets.insert(name.clone());
+                    let _unused = targets.insert(name.clone());
                 }
                 Kind::Bind(ref defined) => {
                     next.extend(defined.iter().map(|pair| pair.0.clone()));

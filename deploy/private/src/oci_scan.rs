@@ -391,10 +391,7 @@ mod tests {
             "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nset = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
             exception("CVE-2022-3602", "libssl1.1", "2999-01-01")
         );
-        assert_eq!(
-            scan_recorded(Some(&toml)),
-            [] as [dx_audit::image_scan::ImageFinding; 0]
-        );
+        assert_eq!(scan_recorded(Some(&toml)), []);
     }
 
     #[cfg(unix)]

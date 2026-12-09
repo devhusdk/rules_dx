@@ -528,22 +528,22 @@ pub enum CellError {
 
 impl fmt::Display for CellError {
     #[inline]
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Clear {
                 ref path,
                 ref source,
             } => {
-                write!(out, "cannot clear {}: {source}", path.display())
+                write!(f, "cannot clear {}: {source}", path.display())
             }
             Self::Command {
                 ref command,
                 ref stderr,
                 ref stdout,
             } => {
-                write!(out, "{command} failed: {stderr}")?;
+                write!(f, "{command} failed: {stderr}")?;
                 if !stdout.is_empty() {
-                    write!(out, "\nstdout: {stdout}")?;
+                    write!(f, "\nstdout: {stdout}")?;
                 }
                 Ok(())
             }
@@ -551,75 +551,75 @@ impl fmt::Display for CellError {
                 ref from,
                 ref source,
             } => {
-                write!(out, "cannot copy {}: {source}", from.display())
+                write!(f, "cannot copy {}: {source}", from.display())
             }
             Self::EmptyLicenseId { ref list } => {
-                write!(out, "--accept-licenses {} has an empty id", quoted(list))
+                write!(f, "--accept-licenses {} has an empty id", quoted(list))
             }
-            Self::FlagRequires { flag, requires } => write!(out, "--{flag} needs --{requires}"),
-            Self::GivenTwice { ref flag } => write!(out, "{flag} given twice"),
+            Self::FlagRequires { flag, requires } => write!(f, "--{flag} needs --{requires}"),
+            Self::GivenTwice { ref flag } => write!(f, "{flag} given twice"),
             Self::InitWroteNoModule(ref source) => {
-                write!(out, "dx init wrote no MODULE.bazel: {source}")
+                write!(f, "dx init wrote no MODULE.bazel: {source}")
             }
             Self::InsideCheckout {
                 ref checkout,
                 ref dir,
             } => write!(
-                out,
+                f,
                 "{} is inside the checkout {}",
                 dir.display(),
                 checkout.display()
             ),
-            Self::Io(ref source) => write!(out, "{source}"),
+            Self::Io(ref source) => write!(f, "{source}"),
             Self::MatrixCell {
                 ref cell,
                 ref reason,
             } => {
-                write!(out, "release matrix: cell {}: {reason}", quoted(cell))
+                write!(f, "release matrix: cell {}: {reason}", quoted(cell))
             }
             Self::MatrixDuplicate { ref cell } => {
-                write!(out, "release matrix: duplicate cell {}", quoted(cell))
+                write!(f, "release matrix: duplicate cell {}", quoted(cell))
             }
-            Self::MatrixEmpty => out.write_str("release matrix: no cells"),
-            Self::MatrixJson(ref source) => write!(out, "release matrix: {source}"),
+            Self::MatrixEmpty => f.write_str("release matrix: no cells"),
+            Self::MatrixJson(ref source) => write!(f, "release matrix: {source}"),
             Self::MatrixSchema { ref schema } => write!(
-                out,
+                f,
                 "release matrix: schema {}, want {}",
                 quoted(schema),
                 quoted(MATRIX_SCHEMA)
             ),
-            Self::MissingFlag { ref name } => write!(out, "missing --{name}"),
-            Self::NeedsValue { ref flag } => write!(out, "{flag} needs a value"),
+            Self::MissingFlag { ref name } => write!(f, "missing --{name}"),
+            Self::NeedsValue { ref flag } => write!(f, "{flag} needs a value"),
             Self::NoVersionLine { ref stdout } => {
-                write!(out, "no `dx <version>` line in {}", quoted(stdout))
+                write!(f, "no `dx <version>` line in {}", quoted(stdout))
             }
             Self::RecordJson {
                 ref path,
                 ref source,
-            } => write!(out, "record {}: {source}", path.display()),
+            } => write!(f, "record {}: {source}", path.display()),
             Self::RecordSchema {
                 ref path,
                 ref schema,
             } => write!(
-                out,
+                f,
                 "record {}: schema {}, want {}",
                 path.display(),
                 quoted(schema),
                 quoted(RECORD_SCHEMA)
             ),
-            Self::Render(ref source) => write!(out, "cannot render JSON: {source}"),
+            Self::Render(ref source) => write!(f, "cannot render JSON: {source}"),
             Self::SnippetOverride => {
-                out.write_str("dx init snippet already carries a local_path_override")
+                f.write_str("dx init snippet already carries a local_path_override")
             }
             Self::SnippetRulesDx { ref snippet } => write!(
-                out,
+                f,
                 "dx init snippet must declare rules_dx exactly once: {snippet}"
             ),
-            Self::Stage(ref source) => write!(out, "stage: {source}"),
+            Self::Stage(ref source) => write!(f, "stage: {source}"),
             Self::UnknownArgument { ref flag } => {
-                write!(out, "unknown argument {}", quoted(flag))
+                write!(f, "unknown argument {}", quoted(flag))
             }
-            Self::UnknownCell { ref name } => write!(out, "unknown cell {}", quoted(name)),
+            Self::UnknownCell { ref name } => write!(f, "unknown cell {}", quoted(name)),
         }
     }
 }
@@ -989,16 +989,17 @@ fn parse_identity(text: &str) -> BTreeMap<String, String> {
 }
 
 #[cfg(unix)]
-fn installed_mode(path: &Path) -> Option<u32> {
+fn installed_mode_is_755(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
     fs::metadata(path)
         .ok()
         .map(|meta| meta.permissions().mode() & 0o7777)
+        == Some(0o755)
 }
 
 #[cfg(not(unix))]
-fn installed_mode(_path: &Path) -> Option<u32> {
-    Some(0o755)
+fn installed_mode_is_755(_path: &Path) -> bool {
+    true
 }
 
 fn note_layout(
@@ -1035,7 +1036,7 @@ fn note_layout(
         .filter(|&&(ref name, mode, _)| mode != if *name == cell.exe { 0o755 } else { 0o644 })
         .map(|&(ref name, mode, _)| format!("{name} has mode {mode:o}"))
         .collect();
-    if have.contains(cell.exe.as_str()) && installed_mode(exe) != Some(0o755) {
+    if have.contains(cell.exe.as_str()) && !installed_mode_is_755(exe) {
         wrong.push(format!("extracted {} is not mode 755", cell.exe));
     }
     verdicts.note(
@@ -1798,7 +1799,7 @@ pub fn render_verification(verification: &Verification) -> String {
                 record.version,
                 record.job,
                 record.run_id
-            ))
+            ));
         } else {
             lines.push(format!("{} rejected\n", outcome.cell));
             for reason in &outcome.reasons {

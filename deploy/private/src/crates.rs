@@ -203,14 +203,15 @@ impl Error for CratesError {
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
-            Self::Paths(ref source) | Self::TempDir(ref source) => Some(source),
+            Self::Paths(ref source)
+            | Self::TempDir(ref source)
+            | Self::InvalidCrate { ref source, .. } => Some(source),
             Self::Stage(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
             Self::BaselineExport(ref source)
             | Self::ApiCheck(ref source)
             | Self::Fetch(ref source) => Some(source),
-            Self::InvalidCrate { ref source, .. } => Some(source),
             Self::NoManifest
             | Self::StagedNoManifest
             | Self::NameMismatch { .. }
@@ -1391,7 +1392,8 @@ mod tests {
             .find(|file| {
                 file.file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("libstd-") && name.ends_with(".rlib"))
+                    .is_some_and(|name| name.starts_with("libstd-"))
+                    && file.extension().is_some_and(|ext| ext == "rlib")
             })
             .and_then(|file| file.parent().map(Path::to_path_buf))
             .expect("the hermetic standard library");

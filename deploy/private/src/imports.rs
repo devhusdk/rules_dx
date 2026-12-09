@@ -105,13 +105,9 @@ fn matches_pattern(os: &str, needed: &str, pattern: &str) -> bool {
     }
 }
 
-fn missing_imports(
-    image_bytes: &[u8],
-    members: &[String],
-    provides: &[String],
-) -> Result<Vec<String>, String> {
+fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) -> Vec<String> {
     let Ok(images) = dx_binfmt::inspect(image_bytes) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let mut missing: Vec<String> = Vec::new();
     for image in images {
@@ -128,7 +124,7 @@ fn missing_imports(
             }
         }
     }
-    Ok(missing)
+    missing
 }
 
 pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
@@ -172,7 +168,7 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
             problems.push(format!("{name}: not a readable binary image: {error}"));
             continue;
         }
-        let missing = missing_imports(&bytes, &shipped, &provides)?;
+        let missing = missing_imports(&bytes, &shipped, &provides);
         if !missing.is_empty() {
             problems.push(format!(
                 "{name}: not shipped and not a system import: {missing:?}"
@@ -333,11 +329,11 @@ mod tests {
     fn missing_imports_reports_unshipped_and_honours_provides() {
         let image = elf(62, &["libc.so.6", "libstdc++.so.6", "libqt.so.6"]);
         assert_eq!(
-            missing_imports(&image, &[], &[]).unwrap(),
+            missing_imports(&image, &[], &[]),
             strings(&["libqt.so.6", "libstdc++.so.6"])
         );
         assert_eq!(
-            missing_imports(&image, &strings(&["libstdc++.so.6"]), &strings(&["libqt*"])).unwrap(),
+            missing_imports(&image, &strings(&["libstdc++.so.6"]), &strings(&["libqt*"])),
             Vec::<String>::new()
         );
     }
@@ -376,19 +372,13 @@ mod tests {
     fn windows_app_needs_vcruntime_shipped_but_not_the_ucrt() {
         let app = pe_importing("VCRUNTIME140.dll");
         assert_eq!(
-            missing_imports(&app, &strings(&["app.exe"]), &[]).unwrap(),
+            missing_imports(&app, &strings(&["app.exe"]), &[]),
             strings(&["VCRUNTIME140.dll"])
         );
         let shipped = strings(&["app.exe", "vcruntime140.dll", "msvcp140.dll"]);
-        assert_eq!(
-            missing_imports(&app, &shipped, &[]).unwrap(),
-            Vec::<String>::new()
-        );
+        assert_eq!(missing_imports(&app, &shipped, &[]), Vec::<String>::new());
         let ucrt = pe_importing("api-ms-win-crt-runtime-l1-1-0.dll");
-        assert_eq!(
-            missing_imports(&ucrt, &[], &[]).unwrap(),
-            Vec::<String>::new()
-        );
+        assert_eq!(missing_imports(&ucrt, &[], &[]), Vec::<String>::new());
     }
 
     #[test]
@@ -417,7 +407,7 @@ mod tests {
     #[test]
     fn missing_imports_skips_non_images() {
         assert_eq!(
-            missing_imports(b"not a library", &[], &[]).unwrap(),
+            missing_imports(b"not a library", &[], &[]),
             Vec::<String>::new()
         );
     }

@@ -111,9 +111,9 @@ mod tests {
         assert_eq!(groups[0].path, "templates/a.yaml");
         assert_eq!(groups[0].text, "a: 1\n");
         assert_eq!(groups[1].path, "charts/sub/templates/b.yaml");
-        assert!(split_rendered(b"stray: 1\n").is_err());
-        assert!(split_rendered(b"# Source: demo\n").is_err());
-        assert!(split_rendered(&[0xff, 0xfe]).is_err());
+        let _unused1 = split_rendered(b"stray: 1\n").unwrap_err();
+        let _unused2 = split_rendered(b"# Source: demo\n").unwrap_err();
+        let _unused3 = split_rendered(&[0xff, 0xfe]).unwrap_err();
         let actual = split_rendered(b"").expect("empty");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -136,6 +136,9 @@ mod tests {
         );
         let none = document_batches(&rendered, "charts/app", &|_| false);
         assert_eq!(none.len(), 4);
-        assert!(document_batches(&[], "", &|_| true).is_empty());
+        assert_eq!(
+            document_batches(&[], "", &|_| true),
+            Vec::<Vec<String>>::new()
+        );
     }
 }

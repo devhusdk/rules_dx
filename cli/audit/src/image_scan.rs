@@ -327,13 +327,15 @@ mod tests {
     }
 
     fn fake_download(stage: &Path) -> Result<(), DxError> {
-        fs::create_dir_all(stage.join("db")).expect("db");
-        fs::write(stage.join("db/metadata.json"), "{}").expect("metadata");
+        fs::create_dir_all(stage.join("db"))
+            .map_err(|error| DxError::infra(format!("db: {error}")))?;
+        fs::write(stage.join("db/metadata.json"), "{}")
+            .map_err(|error| DxError::infra(format!("metadata: {error}")))?;
         Ok(())
     }
 
     fn never_download(_: &Path) -> Result<(), DxError> {
-        panic!("must not download")
+        Err(DxError::failure("must not download"))
     }
 
     #[test]
@@ -367,7 +369,8 @@ mod tests {
         let error = trivy_cache(Some(root), "2026-11-06", true, &never_download)
             .expect_err("nothing on disk");
         assert!(error.to_string().contains("--offline"), "{error}");
-        trivy_cache(Some(root), "2026-11-01", false, &fake_download).expect("downloads");
+        let _unused =
+            trivy_cache(Some(root), "2026-11-01", false, &fake_download).expect("downloads");
         let cache = trivy_cache(Some(root), "2026-11-06", true, &never_download)
             .expect("offline")
             .expect("cache");

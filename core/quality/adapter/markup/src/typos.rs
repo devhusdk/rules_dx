@@ -59,11 +59,11 @@ pub fn parse_typos(
         let (position, name_typo) = match record.line_num {
             None => (TextPosition { line: 1, column: 1 }, true),
             Some(0) => return Err(missing("line")),
-            Some(line) => {
+            Some(line_num) => {
                 let offset = record.byte_offset.ok_or_else(|| missing("offset"))?;
                 (
                     TextPosition {
-                        line,
+                        line: line_num,
                         column: offset + 1,
                     },
                     false,

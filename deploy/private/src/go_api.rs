@@ -132,8 +132,6 @@ pub(crate) fn incompatible_changes(output: &str) -> Vec<String> {
             inside = false;
         } else if let Some(change) = line.strip_prefix("- ").filter(|_| inside) {
             changes.push(change.to_owned());
-        } else {
-            continue;
         }
     }
     changes
@@ -388,7 +386,7 @@ mod tests {
         );
         assert_eq!(
             incompatible_changes("Compatible changes:\n- New: added\n"),
-            [] as [alloc::string::String; 0]
+            Vec::<String>::new()
         );
     }
 

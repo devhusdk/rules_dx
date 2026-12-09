@@ -21,8 +21,7 @@ pub(crate) fn text<'input>(node: &'input Value, key: &str) -> &'input str {
 pub(crate) fn list<'input>(node: &'input Value, key: &str) -> &'input [Value] {
     node.get(key)
         .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
+        .map_or(&[], Vec::as_slice)
 }
 
 pub(crate) fn flag(node: &Value, flag: &str) -> bool {

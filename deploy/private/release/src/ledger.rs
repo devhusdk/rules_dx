@@ -39,7 +39,7 @@ mod tests {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             let sha = if name == "a.bin" { FIRST } else { SECOND };
             self.uploads.borrow_mut().push(name.clone());
-            self.assets.borrow_mut().insert(name, Some(sha.to_owned()));
+            let _unused = self.assets.borrow_mut().insert(name, Some(sha.to_owned()));
             Ok(String::new())
         }
 
@@ -311,7 +311,7 @@ impl core::error::Error for LedgerError {
         match *self {
             Self::ReleaseJson(ref source) => Some(source),
             Self::GhRun(ref source) => Some(source),
-            Self::GhFailed { stderr: _ } => None,
+            Self::GhFailed { .. } => None,
         }
     }
 }
@@ -503,8 +503,8 @@ pub fn sync_assets(
     let after = backend
         .view(tag)
         .and_then(|json| parse_release_assets(&json));
-    let remote = match after {
-        Ok(remote) => remote,
+    let refreshed = match after {
+        Ok(refreshed) => refreshed,
         Err(err) => {
             return vec![OpRecord::new(
                 "release-view",
@@ -514,7 +514,7 @@ pub fn sync_assets(
             )];
         }
     };
-    let (mut records, missing) = reconcile_assets(staged, &remote, approved);
+    let (mut merged, missing) = reconcile_assets(staged, &refreshed, approved);
     for name in &missing {
         if failures.iter().any(|(failed, _)| failed == name) {
             continue;
@@ -524,23 +524,25 @@ pub fn sync_assets(
         } else {
             "not uploaded: an earlier upload failed"
         };
-        records.push(OpRecord::new("asset-upload", name, OpState::Failed, detail));
+        merged.push(OpRecord::new("asset-upload", name, OpState::Failed, detail));
     }
-    let uploaded_any = pending.iter().any(|name| remote.assets.contains_key(name));
+    let uploaded_any = pending
+        .iter()
+        .any(|name| refreshed.assets.contains_key(name));
     for (name, err) in failures {
         let state = if uploaded_any {
             OpState::Partial
         } else {
             OpState::Failed
         };
-        records.retain(|record| record.subject != name);
-        records.push(OpRecord::new(
+        merged.retain(|record| record.subject != name);
+        merged.push(OpRecord::new(
             "asset-upload",
             &name,
             state,
             &format!("upload failed: {err}"),
         ));
     }
-    records.sort_by(|item, right| item.subject.cmp(&right.subject));
-    records
+    merged.sort_by(|item, right| item.subject.cmp(&right.subject));
+    merged
 }

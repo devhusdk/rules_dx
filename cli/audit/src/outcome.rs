@@ -17,7 +17,7 @@ pub enum FamilyStatus {
     Incomplete,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The family outcome type.
 pub struct FamilyOutcome {
     /// The family.

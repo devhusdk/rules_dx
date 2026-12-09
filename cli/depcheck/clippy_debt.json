@@ -1,19 +1,7 @@
 {
   "linux_x86_64": {
-    "depcheck_lib": {
-      "clippy::or_fun_call": 1,
-      "clippy::shadow_unrelated": 2,
-      "elided_lifetimes_in_paths": 1,
-      "missing_debug_implementations": 1
-    },
     "depcheck_test": {
-      "clippy::assert_is_empty": 1,
-      "clippy::or_fun_call": 1,
-      "clippy::redundant_pattern_matching": 4,
-      "clippy::redundant_test_prefix": 2,
-      "clippy::shadow_unrelated": 4,
-      "elided_lifetimes_in_paths": 1,
-      "missing_debug_implementations": 1
+      "clippy::redundant_pattern_matching": 4
     }
   }
 }

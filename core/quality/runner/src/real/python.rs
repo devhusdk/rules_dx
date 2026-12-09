@@ -59,7 +59,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let pairs = &call.staged.pairs;
             {
-                RealBackend::read_notebooks_any(tool_id, pairs)?;
+                let _unused = RealBackend::read_notebooks_any(tool_id, pairs)?;
                 backend.check_files(
                     tool_id,
                     tool,
@@ -174,7 +174,8 @@ impl RealBackend {
                     format!("{workspace}: notebook is not UTF-8: {err}"),
                 )
             })?;
-            validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
+            let _unused =
+                validate(&text).map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
             notebooks.push((absolute.to_string_lossy().into_owned(), text));
         }
         Ok(notebooks)

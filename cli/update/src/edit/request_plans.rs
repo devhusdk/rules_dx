@@ -246,7 +246,7 @@ pub(super) fn plan_oci_pull(
                 package: package.to_owned(),
             });
         }
-        [ref call] => call,
+        [call] => call,
         ref many => {
             return Err(EditError::Ambiguous {
                 manifest: "MODULE.bazel".to_owned(),
@@ -257,7 +257,7 @@ pub(super) fn plan_oci_pull(
     };
     let Some(literal) = call.arg("digest").and_then(|arg| match *arg {
         Value::Str(ref literal) => Some(literal),
-        _ => None,
+        Value::Computed { .. } | Value::Dict(_) | Value::Ident(_) | Value::List(_) => None,
     }) else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
@@ -746,7 +746,7 @@ pub(super) fn plan_cabal(
     let parts: Vec<&str> = bound.split("&&").map(str::trim).collect();
     let replaced = match *parts.as_slice() {
         [single] => single_bound(single, new),
-        [ref lower, upper]
+        [lower, upper]
             if lower.starts_with(">=") && upper.starts_with('<') && !upper.starts_with("<=") =>
         {
             let major = next_major(new)

@@ -349,7 +349,7 @@ mod tests {
                     .expect("staged file must have a name")
                     .to_string_lossy()
                     .into_owned();
-                found.insert(base, path);
+                let _unused = found.insert(base, path);
             }
             found
         };
@@ -981,12 +981,12 @@ mod tests {
             String::from_utf8_lossy(&output.stderr)
         );
         let cwd_dir = dx_test_scratch::scratch("pypi-native-nocore-cwd").unwrap();
-        let output = import_from(target, cwd_dir.path());
-        assert!(!output.status.success(), "import must fail");
+        let nocore_output = import_from(target, cwd_dir.path());
+        assert!(!nocore_output.status.success(), "import must fail");
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("ext_core"),
+            String::from_utf8_lossy(&nocore_output.stderr).contains("ext_core"),
             "{}",
-            String::from_utf8_lossy(&output.stderr)
+            String::from_utf8_lossy(&nocore_output.stderr)
         );
     }
 
@@ -998,15 +998,15 @@ mod tests {
         let out_dir = dx_test_scratch::scratch("pypi-imports").unwrap();
         let out = out_dir.path().join("ok");
         let mut command = process::Command::new(env_file("DX_ARCHIVER"));
-        command
+        let _unused = command
             .args(["archiver", "--imports"])
             .arg(out)
             .args(["--check", check]);
         for name in provides {
-            command.args(["--provides", name]);
+            let _provided = command.args(["--provides", name]);
         }
         for (name, path) in members {
-            command.arg(format!("{name}={}", path.display()));
+            let _member = command.arg(format!("{name}={}", path.display()));
         }
         command.output().expect("archiver must execute")
     }
@@ -1019,7 +1019,8 @@ mod tests {
             .filter_map(|path| {
                 let name = path.file_name()?.to_str()?.to_owned();
                 let lower = name.to_ascii_lowercase();
-                (lower.ends_with(".dll") || lower.ends_with(".pyd")).then_some((name, path))
+                let ext = lower.rsplit_once('.').map(|(_, suffix)| suffix);
+                matches!(ext, Some("dll" | "pyd")).then_some((name, path))
             })
             .collect()
     }
@@ -1028,7 +1029,10 @@ mod tests {
         let core = |members: &[(String, PathBuf)]| {
             members
                 .iter()
-                .find(|(name, _)| name.ends_with(".pyd"))
+                .find(|(name, _)| {
+                    name.rsplit_once('.')
+                        .is_some_and(|(_, found)| found == "pyd")
+                })
                 .map(|(name, _)| name.clone())
                 .expect("wheel must contain the extension")
         };
@@ -1166,7 +1170,12 @@ mod tests {
             .filter(|path| {
                 path.file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("ext_linked") && name.ends_with(".so"))
+                    .is_some_and(|name| {
+                        name.starts_with("ext_linked")
+                            && name
+                                .rsplit_once('.')
+                                .is_some_and(|(_, suffix)| suffix == "so")
+                    })
             })
             .collect();
         assert_eq!(libs.len(), 1, "{found:?}");

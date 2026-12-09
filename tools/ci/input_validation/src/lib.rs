@@ -63,6 +63,7 @@ const COVERAGE_TIMEOUT: u32 = 120;
 const MAX_TIMEOUT: u32 = 360;
 
 /// The `MatrixCheck` struct.
+#[derive(Clone, Copy, Debug)]
 pub struct MatrixCheck {
     /// The `args` field.
     pub args: &'static [&'static str],
@@ -76,6 +77,7 @@ pub struct MatrixCheck {
     pub timeout: u32,
 }
 /// The `Validated` struct.
+#[derive(Debug)]
 pub struct Validated {
     /// The `outputs` field.
     pub outputs: BTreeMap<String, String>,

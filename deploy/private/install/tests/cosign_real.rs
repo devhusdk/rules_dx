@@ -148,13 +148,13 @@ mod tests {
             fixture("artifact.bin").to_str().expect("utf8"),
             bundle.to_str().expect("utf8"),
         );
-        argv.splice(
+        drop(argv.splice(
             2..2,
             [
                 format!("--identity-token={}", token.display()),
                 format!("--signing-config={}", signing_config.display()),
             ],
-        );
+        ));
         let output = run(&argv);
         assert!(!output.status.success());
         assert!(
@@ -197,11 +197,11 @@ mod tests {
             .position(|arg| arg == "--certificate-oidc-issuer")
             .expect("issuer flag");
         verify_argv[position] = "--certificate-issuer".to_owned();
-        let output = run(&verify_argv);
+        let verify_output = run(&verify_argv);
         assert!(
-            stderr(&output).contains("unknown flag: --certificate-issuer"),
+            stderr(&verify_output).contains("unknown flag: --certificate-issuer"),
             "{}",
-            stderr(&output)
+            stderr(&verify_output)
         );
     }
 }

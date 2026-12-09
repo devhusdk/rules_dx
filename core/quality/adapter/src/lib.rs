@@ -420,8 +420,8 @@ mod tests {
             }),
             ..point
         };
-        let placed = place_finding(&covering, "src/main.rs", CAFE).expect("mappable");
-        assert_eq!((placed.start_byte, placed.end_byte), (Some(12), Some(23)));
+        let covered = place_finding(&covering, "src/main.rs", CAFE).expect("mappable");
+        assert_eq!((covered.start_byte, covered.end_byte), (Some(12), Some(23)));
     }
 
     #[test]
@@ -450,7 +450,7 @@ mod tests {
         };
         let placed = place_finding(&finding, "a", "ab\r\ncd\n").expect("placed");
         assert_eq!((placed.start_byte, placed.end_byte), (Some(0), Some(6)));
-        assert!(place_finding(&finding, "a", "ab\n").is_err());
+        let _unused = place_finding(&finding, "a", "ab\n").unwrap_err();
     }
 
     #[test]

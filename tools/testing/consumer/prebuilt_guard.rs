@@ -59,6 +59,7 @@ pub enum Recorded {
 }
 
 /// Target root.
+#[derive(Debug)]
 pub struct TargetRoot {
     /// Keys.
     pub keys: Vec<String>,
@@ -706,9 +707,9 @@ mod tests {
             list.labels_for(&["go", "lua"]),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//l:c".to_owned()])
         );
-        allowlist("label @@rules_dx+//a:b\n").unwrap_err();
-        allowlist("tool x # why\n").unwrap_err();
-        allowlist("untagged python_tools # why\n").unwrap_err();
+        drop(allowlist("label @@rules_dx+//a:b\n").unwrap_err());
+        drop(allowlist("tool x # why\n").unwrap_err());
+        drop(allowlist("untagged python_tools # why\n").unwrap_err());
         let repos =
             allowlist("repo rules_dx++dx_pins+rules_scala scala  # upstream\n").expect("parses");
         assert_eq!(
@@ -717,10 +718,10 @@ mod tests {
         );
         assert!(repos.repos_for(&["java"]).is_empty());
         assert!(repos.labels_for(&["scala"]).is_empty());
-        allowlist("repo rules_dx++dx_pins+rules_scala  # no language\n").unwrap_err();
-        allowlist("repo rules_dx++dx_pins+dx_selene_src lua  # tool\n").unwrap_err();
-        allowlist("repo rules_dx+ scala  # main repo\n").unwrap_err();
-        allowlist("repo rules_dx++dx_pins+rules_ scala  # no name\n").unwrap_err();
+        drop(allowlist("repo rules_dx++dx_pins+rules_scala  # no language\n").unwrap_err());
+        drop(allowlist("repo rules_dx++dx_pins+dx_selene_src lua  # tool\n").unwrap_err());
+        drop(allowlist("repo rules_dx+ scala  # main repo\n").unwrap_err());
+        drop(allowlist("repo rules_dx++dx_pins+rules_ scala  # no name\n").unwrap_err());
     }
 
     #[test]
@@ -757,8 +758,8 @@ mod tests {
             tools[1].hub_target(),
             "@@rules_dx++dx_prebuilt+dx_prebuilt//:python_tool_yamllint"
         );
-        bundle_tools("yamllint\n").unwrap_err();
-        bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").unwrap_err();
+        drop(bundle_tools("yamllint\n").unwrap_err());
+        drop(bundle_tools("ansible_lint_tool ansible_lint windows_arm64\n").unwrap_err());
     }
 
     #[test]
@@ -832,7 +833,7 @@ mod tests {
                 "@@rules_dx++dx_prebuilt+dx_prebuilt//:dokka_extract",
             ]
         );
-        assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), [] as [&str; 0]);
+        assert_eq!(foreign_docs_labels(cquery, &["kotlin"]), Vec::<&str>::new());
     }
 
     #[test]
@@ -881,30 +882,31 @@ mod tests {
         );
         assert!(!check.iter().chain(&docs).any(|label| label.contains("jvm")));
         let java = BTreeSet::from([".java".to_owned()]);
-        let (check, docs) = aspects(&java);
+        let (java_check, java_docs) = aspects(&java);
         assert!(
-            check
+            java_check
                 .iter()
                 .any(|label| label.ends_with("%real_jvm_typecheck_aspect"))
         );
         assert!(
-            docs.iter()
+            java_docs
+                .iter()
                 .any(|label| label.ends_with("%real_jvm_docs_aspect"))
         );
         assert!(
-            !docs
+            !java_docs
                 .iter()
                 .any(|label| label.contains("scala") || label.contains("kotlin"))
         );
         assert!(
-            !check
+            !java_check
                 .iter()
                 .any(|label| label.starts_with("kotlin/private/quality"))
         );
         let kotlin = BTreeSet::from([".kt".to_owned()]);
-        let (check, _) = aspects(&kotlin);
+        let (kotlin_check, _) = aspects(&kotlin);
         assert!(
-            check
+            kotlin_check
                 .iter()
                 .any(|label| label.ends_with("%real_kotlin_typecheck_aspect"))
         );
@@ -1022,10 +1024,7 @@ mod tests {
                 "@rules_dx//zig/private/tools/lock",
             ]
         );
-        assert_eq!(
-            resolver_roots(&["go", "kotlin"]),
-            [] as [std::string::String; 0]
-        );
+        assert_eq!(resolver_roots(&["go", "kotlin"]), Vec::<String>::new());
     }
 
     #[test]

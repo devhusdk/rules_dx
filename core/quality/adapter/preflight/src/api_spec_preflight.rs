@@ -89,7 +89,7 @@ fn wants_key(stack: &[Frame]) -> bool {
         stack.last(),
         Some(Frame::Map {
             expecting_key: true,
-            pending: _
+            ..
         })
     )
 }
@@ -160,7 +160,7 @@ fn scan(text: &str) -> Result<Scanned, Problem> {
                 });
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                let _unused = stack.pop();
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
         }
@@ -261,7 +261,7 @@ pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String>
         ));
     }
     let mut parts: Vec<&str> = from.split('/').collect();
-    parts.pop();
+    let _unused = parts.pop();
     for part in path.split('/') {
         match part {
             "" | "." => {}
@@ -282,7 +282,7 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut queue: VecDeque<String> = VecDeque::from([root.to_owned()]);
-    seen.insert(root.to_owned());
+    let _unused = seen.insert(root.to_owned());
     while let Some(file) = queue.pop_front() {
         let is_root = file == root;
         let place = |problem: Problem| -> Problem {
@@ -406,7 +406,7 @@ pub fn check_config(text: &str) -> Result<(), String> {
                 }
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                let _unused = stack.pop();
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
         }
@@ -499,12 +499,12 @@ mod tests {
     fn api_spec_syntax_errors_and_streams_fail() {
         let problems = check_root("r.yaml", &docs(&[("r.yaml", "openapi: [3.1\n")]));
         assert_eq!(rules(&problems), [RULE_SYNTAX]);
-        let problems = check_root(
+        let stream_problems = check_root(
             "r.yaml",
             &docs(&[("r.yaml", "openapi: 3.1.0\n---\nx: 1\n")]),
         );
-        assert_eq!(rules(&problems), [RULE_SYNTAX]);
-        assert_eq!(problems[0].line, 2);
+        assert_eq!(rules(&stream_problems), [RULE_SYNTAX]);
+        assert_eq!(stream_problems[0].line, 2);
     }
 
     #[test]

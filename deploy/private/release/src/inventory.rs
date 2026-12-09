@@ -136,12 +136,12 @@ pub(crate) enum InventoryError {
 
 impl fmt::Display for InventoryError {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Json(source) => write!(formatter, "inventory: {source}"),
+            Self::Json(source) => write!(f, "inventory: {source}"),
             Self::Schema { found } => {
                 write!(
-                    formatter,
+                    f,
                     "inventory: schema {}, want {}",
                     quoted(found),
                     quoted(SCHEMA)
@@ -152,13 +152,13 @@ impl fmt::Display for InventoryError {
                 name,
                 second,
                 version,
-            } => write_duplicate(formatter, first, name, second, version),
+            } => write_duplicate(f, first, name, second, version),
             Self::TextName {
                 name,
                 path,
                 version,
             } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} text {} has no UTF-8 file name",
                 path.display()
             ),
@@ -166,46 +166,40 @@ impl fmt::Display for InventoryError {
                 name,
                 source,
                 version,
-            } => write!(formatter, "inventory: {name}@{version} {source}"),
+            } => write!(f, "inventory: {name}@{version} {source}"),
             Self::EmptyText {
                 name,
                 text,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} text {text} is empty"
-            ),
+            } => write!(f, "inventory: {name}@{version} text {text} is empty"),
             Self::TextTwice {
                 name,
                 text,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} lists text {text} twice"
-            ),
+            } => write!(f, "inventory: {name}@{version} lists text {text} twice"),
             Self::NoManifestLicense {
                 label,
                 name,
                 version,
-            } => write_no_manifest_license(formatter, label, name, version),
+            } => write_no_manifest_license(f, label, name, version),
             Self::LockJson(source) => {
-                write!(formatter, "inventory: cargo-bazel-lock.json: {source}")
+                write!(f, "inventory: cargo-bazel-lock.json: {source}")
             }
             Self::NoCratesTable => {
-                formatter.write_str("inventory: cargo-bazel-lock.json has no crates table")
+                f.write_str("inventory: cargo-bazel-lock.json has no crates table")
             }
-            Self::Policy(source) => write!(formatter, "inventory: {source}"),
+            Self::Policy(source) => write!(f, "inventory: {source}"),
             Self::NoLicense { name, version } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} has no license in cargo-bazel-lock.json"
             ),
             Self::MissingNotice {
                 license,
                 name,
                 version,
-            } => write_missing_notice(formatter, license, name, version),
+            } => write_missing_notice(f, license, name, version),
             Self::InventoryTextMissing { name, url, version } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
             ),
             Self::InventoryTextDigest {
@@ -214,16 +208,16 @@ impl fmt::Display for InventoryError {
                 url,
                 version,
                 want,
-            } => write_text_digest(formatter, got, name, url, version, want),
+            } => write_text_digest(f, got, name, url, version, want),
             Self::InventoryLicense {
                 inventory,
                 license,
                 name,
                 version,
-            } => write_inventory_license(formatter, inventory, license, name, version),
-            Self::Manifest(source) => write!(formatter, "inventory: {source}"),
-            Self::Runtimes(source) => write!(formatter, "{source}"),
-            Self::Io(source) => write!(formatter, "{source}"),
+            } => write_inventory_license(f, inventory, license, name, version),
+            Self::Manifest(source) => write!(f, "inventory: {source}"),
+            Self::Runtimes(source) => write!(f, "{source}"),
+            Self::Io(source) => write!(f, "{source}"),
         }
     }
 }
@@ -737,7 +731,7 @@ mod tests {
             {"crate":"alpha","version":"1.0.0","label":"@a//:alpha"}]}"#;
         let crates = parse_shipped(doc).expect("parses");
         assert_eq!(crates[0].name, "alpha");
-        assert_eq!(crates[0].texts, [] as [std::path::PathBuf; 0]);
+        assert_eq!(crates[0].texts, Vec::<PathBuf>::new());
         assert_eq!(crates[1].texts, vec![PathBuf::from("b/LICENSE")]);
 
         let wrong = r#"{"schema":"shipped-inventory/v0","crates":[]}"#;

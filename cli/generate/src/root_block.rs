@@ -132,17 +132,17 @@ fn tokens(text: &str) -> Vec<Token> {
             let mut value = String::new();
             loop {
                 match rest {
-                    ['\\', escaped, tail @ ..] => {
+                    ['\\', escaped, remaining @ ..] => {
                         value.push(*escaped);
-                        rest = tail;
+                        rest = remaining;
                     }
                     _ if rest.starts_with(delim) => {
                         rest = rest.get(delim.len()..).unwrap_or_default();
                         break;
                     }
-                    [ch, tail @ ..] => {
+                    [ch, remaining @ ..] => {
                         value.push(*ch);
-                        rest = tail;
+                        rest = remaining;
                     }
                     [] => break,
                 }
@@ -153,9 +153,9 @@ fn tokens(text: &str) -> Vec<Token> {
                 .iter()
                 .position(|ch| !(ch.is_alphanumeric() || *ch == '_'))
                 .unwrap_or(rest.len());
-            let (word, tail) = rest.split_at_checked(len).unwrap_or((rest, &[]));
+            let (word, remaining) = rest.split_at_checked(len).unwrap_or((rest, &[]));
             out.push(Token::Word(word.iter().collect()));
-            rest = tail;
+            rest = remaining;
         } else {
             if !character.is_whitespace() {
                 out.push(Token::Punct(character));
@@ -179,7 +179,7 @@ fn exports(text: &str) -> (Vec<Export>, Option<String>) {
         match call(tokens.get(at + 2..).unwrap_or_default()) {
             Ok(export) => out.push(export),
             Err(error) => {
-                let _unused1 = non_literal.get_or_insert(error.message().to_owned());
+                let _unused1 = non_literal.get_or_insert_with(|| error.message().to_owned());
             }
         }
     }

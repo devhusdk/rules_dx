@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(notices[1]["detail"], "second");
         assert_eq!(
             events_of_kind(&events, "warning"),
-            [] as [&serde_json::Value; 0]
+            Vec::<&serde_json::Value>::new()
         );
     }
 

@@ -267,7 +267,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
             None if parent.is_some() => continue,
             None => segment,
         };
-        ids.insert(entry.href.as_str(), qualified.clone());
+        let _unused = ids.insert(entry.href.as_str(), qualified.clone());
         let member_of = parent
             .and_then(|item| ids.get(item.href.as_str()))
             .map(|id| format!("{prefix}{id}"))

@@ -106,7 +106,7 @@ impl PolicyTables {
     /// Validate.
     #[inline]
     pub fn validate(&self) -> Result<(), PolicyProblem> {
-        let mut seen: BTreeMap<&str, ()> = BTreeMap::new();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
         for identity in self
             .blocked
             .iter()
@@ -114,7 +114,7 @@ impl PolicyTables {
             .chain(self.review.iter())
             .chain(self.deny.iter())
         {
-            if seen.insert(identity.as_str(), ()).is_some() {
+            if !seen.insert(identity.as_str()) {
                 return Err(PolicyProblem::MultiListed {
                     identity: identity.clone(),
                 });

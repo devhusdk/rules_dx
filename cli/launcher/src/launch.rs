@@ -78,7 +78,7 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
             return Err(bad("descriptor needs exactly one program line"));
         }
         descriptor.real_program = line.starts_with("real_program=");
-        descriptor.program = value.to_owned();
+        value.clone_into(&mut descriptor.program);
     } else if let Some(value) = line.strip_prefix("arg=") {
         descriptor.items.push(Item::Arg(value.to_owned()));
     } else if let Some(value) = line.strip_prefix("path=") {

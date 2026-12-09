@@ -31,60 +31,60 @@ struct Diagnostics {
 struct Described<'input>(&'input BuildFailureEvent);
 
 impl fmt::Display for Described<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let event = self.0;
         let unknown = "unknown";
         let mut listed = vec![event.target.as_deref().unwrap_or(unknown)];
         listed.extend(event.targets.iter().map(String::as_str));
         write!(
-            formatter,
+            f,
             "dx: build failure: {} ({}/{}",
             listed.join(", "),
             event.stage,
             event.category
         )?;
         if let Some(mnemonic) = event.mnemonic.as_ref() {
-            write!(formatter, ", {mnemonic}")?;
+            write!(f, ", {mnemonic}")?;
         }
-        formatter.write_str(")")?;
+        f.write_str(")")?;
         if event.count > 1 {
-            write!(formatter, " x{}", event.count)?;
+            write!(f, " x{}", event.count)?;
         }
         if let Some(message) = event.message.as_ref() {
-            write!(formatter, ": {message}")?;
+            write!(f, ": {message}")?;
         }
         for diagnostic in &event.diagnostics {
-            write!(formatter, "\n  {}", diagnostic.severity)?;
+            write!(f, "\n  {}", diagnostic.severity)?;
             if let Some(code) = diagnostic.code.as_ref() {
-                write!(formatter, "[{code}]")?;
+                write!(f, "[{code}]")?;
             }
-            write!(formatter, ": {}", diagnostic.message)?;
+            write!(f, ": {}", diagnostic.message)?;
             if let Some(path) = diagnostic.path.as_ref() {
-                write!(formatter, " ({path}")?;
+                write!(f, " ({path}")?;
                 if let Some(line) = diagnostic.line {
-                    write!(formatter, ":{line}")?;
+                    write!(f, ":{line}")?;
                     if let Some(column) = diagnostic.column {
-                        write!(formatter, ":{column}")?;
+                        write!(f, ":{column}")?;
                     }
                 }
-                formatter.write_str(")")?;
+                f.write_str(")")?;
             }
             for related in &diagnostic.related {
-                write!(formatter, "\n    {}: {}", related.role, related.message)?;
+                write!(f, "\n    {}: {}", related.role, related.message)?;
                 if let Some(path) = related.path.as_ref() {
-                    write!(formatter, " ({path}")?;
+                    write!(f, " ({path}")?;
                     if let Some(line) = related.line {
-                        write!(formatter, ":{line}")?;
+                        write!(f, ":{line}")?;
                         if let Some(column) = related.column {
-                            write!(formatter, ":{column}")?;
+                            write!(f, ":{column}")?;
                         }
                     }
-                    formatter.write_str(")")?;
+                    f.write_str(")")?;
                 }
                 if let Some(replacement) = related.replacement.as_ref() {
-                    write!(formatter, " suggests `{replacement}`")?;
+                    write!(f, " suggests `{replacement}`")?;
                     if let Some(applicability) = related.applicability.as_ref() {
-                        write!(formatter, " [{applicability}]")?;
+                        write!(f, " [{applicability}]")?;
                     }
                 }
             }
@@ -107,7 +107,7 @@ pub struct ReportedFailures {
 fn read_stderr(path: &Path) -> Option<Vec<u8>> {
     let file = File::open(path).ok()?;
     let mut bytes = Vec::new();
-    file.take(STDERR_LIMIT + 1).read_to_end(&mut bytes).ok()?;
+    let _unused = file.take(STDERR_LIMIT + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > STDERR_LIMIT {
         return None;
     }
@@ -286,7 +286,7 @@ fn dedupe(events: Vec<BuildFailureEvent>) -> Vec<BuildFailureEvent> {
     for event in events {
         let key = identity(&event);
         let Some(first) = seen.get(&key).and_then(|&at| merged.get_mut(at)) else {
-            seen.insert(key, merged.len());
+            let _unused = seen.insert(key, merged.len());
             merged.push(event);
             continue;
         };

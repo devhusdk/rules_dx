@@ -85,7 +85,8 @@ struct RawResource {
 pub struct Schema {
     /// Globs of the files the schema applies to.
     pub globs: Vec<String>,
-    matcher: GlobSet,
+    /// Compiled form of `globs`.
+    pub matcher: GlobSet,
     /// Path of the schema file.
     pub path: PathBuf,
     /// URL that documents use to name the schema.
@@ -164,13 +165,14 @@ impl Walk {
             Value::Array(ref items) => items.iter().for_each(|item| self.visit(item, base)),
             Value::Object(ref map) => {
                 let id_key = if self.draft4 { "id" } else { "$id" };
-                let mut here = base.cloned();
-                if let Some(id) = map.get(id_key).and_then(Value::as_str)
+                let here = if let Some(id) = map.get(id_key).and_then(Value::as_str)
                     && let Some(next) = join(base, id)
                 {
                     self.ids.push(next.clone());
-                    here = Some(next);
-                }
+                    Some(next)
+                } else {
+                    base.cloned()
+                };
                 for (key, member) in map {
                     if REF_KEYWORDS.contains(&key.as_str()) {
                         if let Some(reference) = member.as_str()
@@ -785,8 +787,8 @@ mod tests {
                 assert!(draft_gate("s.json", &schema).is_ok(), "{draft}{suffix}");
             }
         }
-        assert!(draft_gate("s.json", &serde_json::json!({})).is_ok());
-        assert!(draft_gate("s.json", &serde_json::json!(true)).is_ok());
+        draft_gate("s.json", &serde_json::json!({})).unwrap();
+        draft_gate("s.json", &serde_json::json!(true)).unwrap();
         for bad in [
             "http://json-schema.org/draft-03/schema#",
             "https://json-schema.org/draft-07/schema",
@@ -850,13 +852,11 @@ mod tests {
         let schema_a = r##"{"$id":"https://e.test/s/a.json","$defs":{"inner":{"$id":"https://e.test/s/inner.json","type":"string"}},
           "properties":{"n":{"$ref":"https://e.test/s/inner.json"},"m":{"$ref":"#/$defs/inner"}},
           "default":{"$ref":"https://nowhere.test/x"},"enum":[{"$ref":"https://nowhere.test/y"}]}"##;
-        assert!(
-            prep(
-                ID_CONFIG,
-                &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")]
-            )
-            .is_ok()
-        );
+        let _unused = prep(
+            ID_CONFIG,
+            &[("cfg/a.json", schema_a), ("cfg/dep.json", "{}")],
+        )
+        .unwrap();
     }
 
     #[test]
@@ -869,7 +869,7 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("https://nowhere.test/z"), "{err}");
         let ok = r##"{"properties":{"n":{"$ref":"dep.json"},"m":{"$ref":"#/properties/n"}}}"##;
-        assert!(prep(ID_CONFIG, &[("cfg/a.json", ok), ("cfg/dep.json", "{}")]).is_ok());
+        let _unused = prep(ID_CONFIG, &[("cfg/a.json", ok), ("cfg/dep.json", "{}")]).unwrap();
     }
 
     #[test]
@@ -934,13 +934,13 @@ mod tests {
     fn syntax_problems_have_positions() {
         let (line, _, _) = syntax_problem(b"{\n  \"a\": ,\n}", Filetype::Json).expect("json");
         assert_eq!(line, 2);
-        let (line, _, _) = syntax_problem(b"a: 1\nb: [\n", Filetype::Yaml).expect("yaml");
-        assert!(line >= 2);
-        let (line, _, _) = syntax_problem(b"a = 1\nb = \n", Filetype::Toml).expect("toml");
-        assert!(line >= 2);
-        let (line, _, message) =
+        let (yaml_line, _, _) = syntax_problem(b"a: 1\nb: [\n", Filetype::Yaml).expect("yaml");
+        assert!(yaml_line >= 2);
+        let (toml_line, _, _) = syntax_problem(b"a = 1\nb = \n", Filetype::Toml).expect("toml");
+        assert!(toml_line >= 2);
+        let (multi_line, _, message) =
             syntax_problem(b"a: 1\n---\na: 2\n", Filetype::Yaml).expect("multi");
-        assert_eq!(line, 3);
+        assert_eq!(multi_line, 3);
         assert!(message.contains("multi-document"));
         assert!(syntax_problem(b"a: 1\n", Filetype::Yaml).is_none());
         assert!(syntax_problem(&[0xff], Filetype::Json).is_some());

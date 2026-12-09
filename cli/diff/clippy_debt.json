@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_diff_test": {
-      "clippy::unneeded_field_pattern": 2
-    }
-  }
-}

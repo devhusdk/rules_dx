@@ -87,9 +87,13 @@ impl RealTool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Helper binary exposed on the tool's search path.
 pub struct PathTool {
+    /// Arguments passed to the helper.
     pub args: Vec<String>,
+    /// Resolved helper binary.
     pub binary: PathBuf,
+    /// Name the tool invokes the helper by.
     pub name: String,
 }
 
@@ -163,12 +167,18 @@ impl RealBackend {
             text = format!("{text} ({})", place.join(", "));
         }
         let mapped = match err {
-            RunnerError::ToolExecution { tool_id, .. } => RunnerError::ToolExecution {
-                tool_id,
+            RunnerError::ToolExecution {
+                tool_id: failed_tool,
+                ..
+            } => RunnerError::ToolExecution {
+                tool_id: failed_tool,
                 detail: text,
             },
-            RunnerError::ToolOutput { tool_id, .. } => RunnerError::ToolOutput {
-                tool_id,
+            RunnerError::ToolOutput {
+                tool_id: failed_tool,
+                ..
+            } => RunnerError::ToolOutput {
+                tool_id: failed_tool,
                 detail: text,
             },
             other @ (RunnerError::EmptyProducer
@@ -389,12 +399,12 @@ fn dependency_failure(
 ) -> RunnerError {
     let mut names: Vec<String> = resolve_pairs
         .iter()
-        .filter(|&&(_, ref absolute)| {
+        .filter(|(_, absolute)| {
             reported
                 .iter()
                 .any(|reported_name| reported_name.as_str() == absolute.to_string_lossy())
         })
-        .map(|&(ref workspace, _)| workspace.clone())
+        .map(|(workspace, _)| workspace.clone())
         .collect();
     names.sort();
     names.dedup();
@@ -466,8 +476,8 @@ fn reanchor(
 ) -> Result<PathBuf, RunnerError> {
     pairs
         .iter()
-        .find(|&&(ref known, _)| known == workspace)
-        .map(|&(_, ref absolute)| absolute.clone())
+        .find(|(known, _)| known == workspace)
+        .map(|(_, absolute)| absolute.clone())
         .ok_or_else(|| RunnerError::UnplaceableFinding {
             tool_id: tool_id.to_owned(),
             detail: format!("finding names unstaged file: {workspace}"),
@@ -485,10 +495,6 @@ fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerErro
         .close()
         .map_err(|err| execution(tool_id, format!("scratch cleanup: {err}")))?;
     Ok(value)
-}
-
-fn hint_dir<'text>(config_rel: Option<&'text str>, cwd_rel: &'text str) -> Option<&'text str> {
-    config_rel.map(|_| cwd_rel)
 }
 
 fn fortran_free_form(path: &Path) -> bool {
@@ -513,7 +519,7 @@ fn base_env(
     let extra: Vec<(OsString, OsString)> = tool
         .extra_env
         .iter()
-        .map(|&(ref key, ref value)| (OsString::from(key), OsString::from(value)))
+        .map(|(key, value)| (OsString::from(key), OsString::from(value)))
         .collect();
     let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let mut env = exec::hermetic_env(scratch.root(), &extra, &ambient);
@@ -526,7 +532,7 @@ fn base_env(
             let wrapper_env = launcher_env(&helper.name, &helper.binary);
             let vars: Vec<(String, String)> = wrapper_env
                 .iter()
-                .map(|&(ref key, ref value)| {
+                .map(|(key, value)| {
                     (
                         key.to_string_lossy().into_owned(),
                         value.to_string_lossy().into_owned(),
@@ -542,7 +548,7 @@ fn base_env(
             )
             .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
-        env.retain(|&(ref key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
+        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
         env.push((OsString::from("PATH"), dir.into_os_string()));
     }
     Ok(env)
@@ -719,7 +725,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("real-out").unwrap();
         let already = [out(&scratch).join("bin").join("tool").into_os_string()];
         assert_eq!(absolute_argv(&already)[0], already[0]);
-        assert_eq!(absolute_argv(&[]), [] as [OsString; 0]);
+        assert_eq!(absolute_argv(&[]), Vec::<OsString>::new());
     }
 
     #[test]

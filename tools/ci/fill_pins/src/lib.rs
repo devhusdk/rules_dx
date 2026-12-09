@@ -86,6 +86,7 @@ pub struct Archive {
 pub type Index = BTreeMap<String, Archive>;
 
 /// One input file of the fingerprint.
+#[derive(Debug)]
 pub struct Input {
     /// Bytes of the file.
     pub bytes: Vec<u8>,
@@ -161,7 +162,8 @@ pub fn fill_from_manifests(
     };
     let mut pins: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
     for entry in &tools {
-        pins.entry(entry.tool.as_str())
+        let _unused = pins
+            .entry(entry.tool.as_str())
             .or_default()
             .insert(entry.key.as_str(), hash_of(entry)?);
     }
@@ -273,19 +275,18 @@ pub fn fresh_index(
 ) -> Result<Index, String> {
     let entries: BTreeMap<String, serde_json::Value> =
         serde_json::from_str(text).map_err(|err| format!("runtimes_prebuilt.json: {err}"))?;
-    let listed: Vec<String> = entries.keys().cloned().collect();
     let fresh: Index = entries
-        .into_iter()
+        .iter()
         .filter(|entry| platforms.contains(&entry.0.as_str()))
         .filter_map(|(platform, value)| {
-            serde_json::from_value::<Archive>(value)
+            serde_json::from_value::<Archive>(value.clone())
                 .ok()
                 .filter(|archive| archive.inputs == fingerprint)
-                .map(|archive| (platform, archive))
+                .map(|archive| (platform.clone(), archive))
         })
         .collect();
-    let stale: Vec<String> = listed
-        .into_iter()
+    let stale: Vec<String> = entries
+        .into_keys()
         .filter(|platform| !fresh.contains_key(platform))
         .collect();
     if !drop && !stale.is_empty() {
@@ -467,7 +468,7 @@ pub fn fingerprint(
         patches.join(" "),
         platforms.join(" ")
     );
-    stream.insert(String::new(), declared.into_bytes());
+    let _unused = stream.insert(String::new(), declared.into_bytes());
     for file in files {
         if stream
             .insert(file.path.clone(), file.bytes.clone())

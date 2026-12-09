@@ -112,7 +112,7 @@ fn unquote(raw: &str) -> String {
                         break;
                     };
                     value = value * 8 + u32::from(next - b'0');
-                    chars.next();
+                    let _unused = chars.next();
                 }
                 bytes.push(u8::try_from(value & 0xff).unwrap_or_default());
             }
@@ -155,7 +155,7 @@ pub fn parse_added_lines(diff: &str) -> AddedLines {
             match line.as_bytes().first().copied() {
                 Some(b'+') => {
                     if let Some(path) = current.as_ref() {
-                        added.entry(path.clone()).or_default().insert(next_line);
+                        let _unused = added.entry(path.clone()).or_default().insert(next_line);
                     }
                     next_line = next_line.saturating_add(1);
                     new_left = new_left.saturating_sub(1);
@@ -267,7 +267,7 @@ pub fn changed_account(
         let mut touched = FileHits::default();
         for line in *lines {
             if let Some(count) = hits.lines.get(line) {
-                touched.lines.insert(*line, *count);
+                let _unused = touched.lines.insert(*line, *count);
             }
         }
         let count = count_lines(&touched, &ignores);

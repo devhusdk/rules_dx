@@ -249,7 +249,7 @@ impl StagedRun {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The backend error type.
 pub enum BackendError {
-    #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail))]
+    #[error("backend_unavailable: cannot run {tool} for {set}: set {var} to the absolute path of {what}; PATH is never searched{}", resolution_suffix(.detail.as_ref()))]
     /// The backend unavailable case.
     BackendUnavailable {
         /// The set field.
@@ -403,9 +403,8 @@ impl From<dx_adopt::AdoptError> for BackendError {
     }
 }
 
-fn resolution_suffix(detail: &Option<String>) -> String {
+fn resolution_suffix(detail: Option<&String>) -> String {
     detail
-        .as_ref()
         .map(|reason| format!("; Bazel resolution failed: {reason}"))
         .unwrap_or_default()
 }
@@ -419,13 +418,13 @@ pub fn uv_python_label() -> Option<&'static str> {
 
 fn node_tool(
     set: &ResolvedSet,
-    path: &Option<String>,
+    path: Option<&String>,
     tool: &'static str,
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match *path {
-        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
+    match path {
+        Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: set.name.clone(),
             tool,
@@ -474,7 +473,7 @@ fn configured_node_argv(
         Some(NpmBackend::Yarn) => {
             let yarn = node_tool(
                 set,
-                &closure.yarn,
+                closure.yarn.as_ref(),
                 "yarn",
                 YARN_BIN_VAR,
                 "a yarn 2+ (berry) executable",
@@ -486,7 +485,13 @@ fn configured_node_argv(
             Ok(Some(argv))
         }
         Some(NpmBackend::Npm) => {
-            let npm = node_tool(set, &closure.npm, "npm", NPM_BIN_VAR, "an npm executable")?;
+            let npm = node_tool(
+                set,
+                closure.npm.as_ref(),
+                "npm",
+                NPM_BIN_VAR,
+                "an npm executable",
+            )?;
             let mut argv = vec![npm, "--prefix".to_owned(), dir];
             argv.extend(command.iter().cloned());
             Ok(Some(argv))
@@ -1131,19 +1136,19 @@ fn rebar_staged(
 
 fn closure_path(
     name: &str,
-    path: &Option<String>,
-    detail: &Option<String>,
+    path: Option<&String>,
+    detail: Option<&String>,
     var: &'static str,
     what: &'static str,
 ) -> Result<String, BackendError> {
-    match *path {
-        Some(ref absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
+    match path {
+        Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
             tool: "uv",
             var,
             what,
-            detail: detail.clone(),
+            detail: detail.cloned(),
         }),
     }
 }
@@ -1172,15 +1177,15 @@ pub fn uv_lock_argv(
 ) -> Result<Vec<String>, BackendError> {
     let uv = closure_path(
         name,
-        &closure.uv,
-        &closure.uv_detail,
+        closure.uv.as_ref(),
+        closure.uv_detail.as_ref(),
         UV_BIN_VAR,
         UV_BIN_WHAT,
     )?;
     let python = closure_path(
         name,
-        &closure.python,
-        &closure.python_detail,
+        closure.python.as_ref(),
+        closure.python_detail.as_ref(),
         UV_PYTHON_VAR,
         UV_PYTHON_WHAT,
     )?;

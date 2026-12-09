@@ -593,7 +593,7 @@ mod tests {
     fn a_bump_leaves_no_pin_mismatch() {
         let dir = tempfile::tempdir().unwrap();
         fixture(dir.path());
-        bump(dir.path(), "1.2.3", NEW).unwrap();
+        let _unused = bump(dir.path(), "1.2.3", NEW).unwrap();
         let dx_version = quoted_after(
             &read(dir.path(), "cli/adopt/src/version.rs"),
             "DX_VERSION: &str = \"",
@@ -607,7 +607,7 @@ mod tests {
     fn running_twice_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         fixture(dir.path());
-        bump(dir.path(), "1.2.3", NEW).unwrap();
+        let _unused = bump(dir.path(), "1.2.3", NEW).unwrap();
         assert_eq!(bump(dir.path(), "1.2.3", NEW).unwrap(), 0);
     }
 
@@ -668,7 +668,7 @@ mod tests {
     fn keeps_the_pins_of_an_unchanged_version() {
         let dir = tempfile::tempdir().unwrap();
         fixture(dir.path());
-        bump(dir.path(), "0.0.0", NEW).unwrap();
+        let _unused = bump(dir.path(), "0.0.0", NEW).unwrap();
         assert!(read(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\""));
     }
 
@@ -709,23 +709,26 @@ mod tests {
         let error = run(&args(&["1.2.3", "--workflow-ref"]), root.clone()).unwrap_err();
         assert!(matches!(error, BumpError::WorkflowRefValue));
         assert_eq!(error.to_string(), "--workflow-ref needs a commit");
-        let error = run(&args(&["--bogus"]), root.clone()).unwrap_err();
-        assert!(matches!(error, BumpError::Unexpected { .. }));
+        let unexpected_error = run(&args(&["--bogus"]), root.clone()).unwrap_err();
+        assert!(matches!(unexpected_error, BumpError::Unexpected { .. }));
         assert_eq!(
-            error.to_string(),
+            unexpected_error.to_string(),
             format!("unexpected argument `--bogus`\n{USAGE}")
         );
-        let error = run(&args(&[]), root.clone()).unwrap_err();
-        assert!(matches!(error, BumpError::Usage));
-        assert_eq!(error.to_string(), USAGE);
-        let error = run(&args(&["1.2.3"]), Some(PathBuf::from("relative"))).unwrap_err();
-        assert!(matches!(error, BumpError::Workspace));
+        let usage_error = run(&args(&[]), root.clone()).unwrap_err();
+        assert!(matches!(usage_error, BumpError::Usage));
+        assert_eq!(usage_error.to_string(), USAGE);
+        let workspace_error = run(&args(&["1.2.3"]), Some(PathBuf::from("relative"))).unwrap_err();
+        assert!(matches!(workspace_error, BumpError::Workspace));
         assert_eq!(
-            error.to_string(),
+            workspace_error.to_string(),
             "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
         );
-        let error = run(&args(&["1.2"]), root).unwrap_err();
-        assert!(matches!(error, BumpError::Version { .. }));
-        assert_eq!(error.to_string(), "`1.2` is not a version like 1.2.3");
+        let version_error = run(&args(&["1.2"]), root).unwrap_err();
+        assert!(matches!(version_error, BumpError::Version { .. }));
+        assert_eq!(
+            version_error.to_string(),
+            "`1.2` is not a version like 1.2.3"
+        );
     }
 }

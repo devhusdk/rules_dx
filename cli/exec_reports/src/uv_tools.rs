@@ -1,5 +1,6 @@
 use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_update::backend::UvClosure;
+use std::fmt;
 use std::path::Path;
 
 type Resolved = (Option<String>, Option<String>);
@@ -11,6 +12,16 @@ pub struct UvTools<'input> {
     python: Option<Resolved>,
     runner: &'input dyn dx_process::Runner,
     uv: Option<Resolved>,
+}
+
+impl fmt::Debug for UvTools<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UvTools")
+            .field("offline", &self.offline)
+            .field("python", &self.python)
+            .field("uv", &self.uv)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'input> UvTools<'input> {
@@ -119,20 +130,20 @@ mod tests {
     impl QueryRunner for Calls {
         fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.infos.borrow_mut().push(argv.to_vec());
-            ok(format!(
+            Ok(ok(format!(
                 "output_base: {root}\nexecution_root: {root}\n",
                 root = self.root
-            ))
+            )))
         }
 
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.queries.borrow_mut().push(argv.to_vec());
             let python = argv.last().map(String::as_str) == be::uv_python_label();
-            ok(if python {
+            Ok(ok(if python {
                 "external/py/bin/python\n".to_owned()
             } else {
                 "external/uv/uv\n".to_owned()
-            })
+            }))
         }
     }
 
@@ -153,12 +164,12 @@ mod tests {
         }
     }
 
-    fn ok(stdout: String) -> io::Result<QueryResult> {
-        Ok(QueryResult {
+    fn ok(stdout: String) -> QueryResult {
+        QueryResult {
             code: Some(0),
             stdout: stdout.into_bytes(),
             stderr: Vec::new(),
-        })
+        }
     }
 
     #[test]

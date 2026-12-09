@@ -678,7 +678,7 @@ impl Engine<'_> {
             return Err(failed(tool, format!("fixer crashed: {line}")));
         }
         let accepted = out.code.is_some_and(|code| fix.accept.contains(&code))
-            && !(fix.quiet_stderr && !out.stderr.is_empty());
+            && (!fix.quiet_stderr || out.stderr.is_empty());
         if fix.outputs_only && !accepted {
             return Err(failed(
                 tool,

@@ -41,7 +41,7 @@ const BANNED_KEYS: &[&str] = &[
 
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
-/// Maps a sql_library name to the sqlfluff dialect it uses.
+/// Maps a `sql_library` name to the sqlfluff dialect it uses.
 ///
 /// # Errors
 ///
@@ -79,7 +79,7 @@ pub fn suffix_dialect(basename: &str) -> Option<&str> {
         return None;
     }
     let suffix = parts.next()?;
-    parts.next()?;
+    let _unused = parts.next()?;
     dialect_from_sql_library(suffix).is_ok().then_some(suffix)
 }
 
@@ -196,13 +196,13 @@ mod tests {
 
     #[test]
     fn a_config_without_a_dialect_passes() {
-        assert!(check_config("").is_ok());
-        assert!(check_config("\u{feff}[sqlfluff]\r\ntemplater = raw\r\n").is_ok());
-        assert!(check_config(
+        check_config("").unwrap();
+        check_config("\u{feff}[sqlfluff]\r\ntemplater = raw\r\n").unwrap();
+        check_config(
             "# c\n[sqlfluff]\ntemplater = jinja\nexclude_rules =\n    LT01,\n    LT02\n[sqlfluff:rules:capitalisation.keywords]\ncapitalisation_policy = lower\n"
         )
-        .is_ok());
-        assert!(check_config("[sqlfluff:core]\n").is_ok());
+        .unwrap();
+        check_config("[sqlfluff:core]\n").unwrap();
     }
 
     #[test]
@@ -279,10 +279,11 @@ mod tests {
         let err = check_config("[sqlfluff]\n[sqlfluff:templater:jinja]\n  library_path = /x\n")
             .expect_err("library_path");
         assert!(err.contains("library_path"), "{err}");
-        let err = check_config("[sqlfluff]\n  templater = python\n").expect_err("templater");
-        assert!(err.contains("python"), "{err}");
+        let templater_err =
+            check_config("[sqlfluff]\n  templater = python\n").expect_err("templater");
+        assert!(templater_err.contains("python"), "{templater_err}");
         assert!(check_config("[sqlfluff]\n  exclude_rules = x\n  templater = python\n").is_err());
-        assert!(check_config("[sqlfluff]\nexclude_rules =\n  library_path = x\n").is_ok());
+        check_config("[sqlfluff]\nexclude_rules =\n  library_path = x\n").unwrap();
     }
 
     #[test]
@@ -296,10 +297,8 @@ mod tests {
             let sql = format!("select 1\n{line}\n");
             assert!(check_inline_config(&sql).is_err(), "{line}");
         }
-        assert!(
-            check_inline_config("-- sqlfluff:disable:LT01\nselect 1 -- library_path\n").is_ok()
-        );
-        assert!(check_inline_config("-- library_path is a name\n").is_ok());
+        check_inline_config("-- sqlfluff:disable:LT01\nselect 1 -- library_path\n").unwrap();
+        check_inline_config("-- library_path is a name\n").unwrap();
     }
 
     #[test]

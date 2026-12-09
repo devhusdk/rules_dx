@@ -162,9 +162,7 @@ pub(crate) fn parse(source: &str) -> Vec<Node> {
         rest = tail;
         if let Some(name) = inner.strip_prefix('/') {
             close(&mut stack, &name.trim().to_ascii_lowercase());
-        } else if inner.starts_with('!') || inner.starts_with('?') {
-            continue;
-        } else {
+        } else if !(inner.starts_with('!') || inner.starts_with('?')) {
             let (head, attribute_source) =
                 split_while(inner, |ch| !ch.is_ascii_whitespace() && ch != '/');
             let name = head.to_ascii_lowercase();
@@ -243,12 +241,12 @@ fn render(node: &Node, out: &mut String) {
     if node.has_class("comment-delim") || node.has_class("anchor") {
         return;
     }
-    let inline = |out: &mut String, mark: &str| {
-        out.push_str(mark);
+    let inline = |buf: &mut String, mark: &str| {
+        buf.push_str(mark);
         for child in &node.children {
-            render(child, out);
+            render(child, buf);
         }
-        out.push_str(mark);
+        buf.push_str(mark);
     };
     match node.name.as_str() {
         "p" | "div" => {

@@ -24,7 +24,7 @@ pub struct SetOutcome {
     pub status: SetStatus,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The reported status type.
 pub enum ReportedStatus {
     /// The blocked case.
@@ -143,7 +143,7 @@ pub fn aggregate(
         }) {
             continue;
         }
-        drop(reported.insert(result.set.clone(), status));
+        let _unused = reported.insert(result.set.clone(), status);
     }
     let failed: BTreeSet<String> = reported
         .iter()
@@ -160,7 +160,7 @@ pub fn aggregate(
             continue;
         }
         if depends_on_failed(set, depends_on, &failed) {
-            drop(reported.insert(set.clone(), ReportedStatus::Blocked));
+            let _unused = reported.insert(set.clone(), ReportedStatus::Blocked);
         } else {
             debug_assert!(results_missing(set, results));
             return Err(AggregateError::MissingResult { set: set.clone() });

@@ -135,7 +135,7 @@ pub fn find_missing_go(
                     .any(|item| covers(&item.module, &import))
                 || excepted.iter().any(|name| covers(name, &import));
             if !declared {
-                let _unused = found.entry(import.clone()).or_insert(MissingDep {
+                let _unused = found.entry(import.clone()).or_insert_with(|| MissingDep {
                     name: import,
                     file: rel.clone(),
                     line,
@@ -326,9 +326,9 @@ mod tests {
             .map(|item| (item.name.as_str(), item.line))
             .collect();
         assert_eq!(got, vec![("github.com/c/d", 7), ("github.com/e/f", 10)]);
-        let found = find_missing_go(&manifest, dir.path(), &["github.com/e/f".into()])
+        let with_exception = find_missing_go(&manifest, dir.path(), &["github.com/e/f".into()])
             .expect("find missing");
-        assert_eq!(found.len(), 1);
+        assert_eq!(with_exception.len(), 1);
     }
 
     fn manifest(eco: Ecosystem) -> &'static str {

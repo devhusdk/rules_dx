@@ -1627,7 +1627,7 @@ mod tests {
 
     fn sample() -> BTreeMap<String, Value> {
         let mut found = BTreeMap::new();
-        found.insert(
+        let _unused = found.insert(
             "py".to_owned(),
             serde_json::json!({
                 "$schema": "../core/modules/lang.schema.json",
@@ -1651,7 +1651,7 @@ mod tests {
                 ]},
             }),
         );
-        found.insert("bare".to_owned(), serde_json::json!({"name": "bare"}));
+        let _unused1 = found.insert("bare".to_owned(), serde_json::json!({"name": "bare"}));
         found
     }
 
@@ -1785,7 +1785,7 @@ mod tests {
     #[test]
     fn quality_members_list_a_family_override_beside_the_language_name() {
         let mut manifests = BTreeMap::new();
-        manifests.insert(
+        let _unused = manifests.insert(
             "qt".to_owned(),
             serde_json::json!({"name": "qt", "quality": {
                 "bzl": "cc/private/quality:cc.bzl", "family": "qml",
@@ -1799,7 +1799,7 @@ mod tests {
     #[test]
     fn quality_members_count_only_shard_aspects_as_capabilities() {
         let mut manifests = BTreeMap::new();
-        manifests.insert(
+        let _unused = manifests.insert(
             "sdk".to_owned(),
             serde_json::json!({"name": "sdk", "quality": {
                 "bzl": "sdk/private/quality:sdk.bzl",
@@ -1902,7 +1902,7 @@ mod tests {
     #[test]
     fn helper_aspects_get_no_shard_and_no_conformance_subject() {
         let mut manifests = BTreeMap::new();
-        manifests.insert(
+        let _unused = manifests.insert(
             "sdk".to_owned(),
             serde_json::json!({
                 "name": "sdk",
@@ -1998,52 +1998,52 @@ mod tests {
         assert!(row_at(&text, "exec_web_wasm32") < row_at(&text, "exec_linux_arm64"));
         assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
         assert!(text.contains("\"@platforms//cpu:aarch64\""));
-        let manifest = serde_json::json!({"toolchains": {
+        let boot_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64", "web_wasm32"],
             "target": "@h//:{triple}",
             "extra": [{"name": "boot", "type": "@l//:b", "target": "@b//:{triple}"}]
         }});
-        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(text.contains("toolchain = \"@h//:aarch64-mac\""));
-        assert!(text.contains("toolchain = \"@h//:arm64-gnu\""));
-        assert!(row_at(&text, "exec_boot_linux_arm64").is_some());
-        assert!(text.contains("toolchain = \"@b//:aarch64-mac\""));
-        assert!(text.contains("toolchain_type = \"@l//:b\""));
-        let manifest = serde_json::json!({"toolchains": {
+        let boot_text = toolchains_build("x", &boot_manifest, &sample_platforms()).unwrap();
+        assert!(boot_text.contains("toolchain = \"@h//:aarch64-mac\""));
+        assert!(boot_text.contains("toolchain = \"@h//:arm64-gnu\""));
+        assert!(row_at(&boot_text, "exec_boot_linux_arm64").is_some());
+        assert!(boot_text.contains("toolchain = \"@b//:aarch64-mac\""));
+        assert!(boot_text.contains("toolchain_type = \"@l//:b\""));
+        let side_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
             "target": "@h_{platform}//:toolchain",
             "side": "both"
         }});
-        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
-        assert!(text.contains("    exec_compatible_with = ["));
-        assert!(text.contains("    target_compatible_with = ["));
-        let manifest = serde_json::json!({"toolchains": {
+        let side_text = toolchains_build("x", &side_manifest, &sample_platforms()).unwrap();
+        assert!(side_text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
+        assert!(side_text.contains("    exec_compatible_with = ["));
+        assert!(side_text.contains("    target_compatible_with = ["));
+        let run_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
             "target": "@h_{platform}//:toolchain",
             "side": "target",
             "extra": [{"name": "run", "type": "@l//:b", "target": "@h_{platform}//:toolchain", "side": "exec"}]
         }});
-        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(row_at(&text, "target_linux_arm64").is_some());
-        assert!(row_at(&text, "exec_run_linux_arm64").is_some());
-        assert!(!text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
-        let manifest = serde_json::json!({"toolchains": {
+        let run_text = toolchains_build("x", &run_manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&run_text, "target_linux_arm64").is_some());
+        assert!(row_at(&run_text, "exec_run_linux_arm64").is_some());
+        assert!(!run_text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
+        let settings_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "target": "@l//:one",
             "target_settings": ["@l//:on"]
         }});
-        let text = toolchains_build("x", &manifest, &sample_platforms()).unwrap();
-        assert!(row_at(&text, "x").is_some());
-        assert!(!text.contains("_compatible_with"));
-        assert!(text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
+        let settings_text = toolchains_build("x", &settings_manifest, &sample_platforms()).unwrap();
+        assert!(row_at(&settings_text, "x").is_some());
+        assert!(!settings_text.contains("_compatible_with"));
+        assert!(settings_text.contains("    target_settings = [\n        \"@l//:on\",\n    ],\n"));
         let mut libc_table = sample_platforms();
         libc_table["platforms"]["linux_arm64"]["libc"] =
             serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
-        let manifest = serde_json::json!({"toolchains": {
+        let libc_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
             "target": "@h_{platform}//:t",
@@ -2055,16 +2055,16 @@ mod tests {
                 {"name": "plain", "type": "@l//:p", "target": "@h_{platform}//:p"}
             ]
         }});
-        let text = toolchains_build("x", &manifest, &libc_table).unwrap();
-        assert!(row_at(&text, "linux_arm64_musl") < row_at(&text, "both_linux_arm64"));
-        assert!(text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
-        assert!(text.contains("        \"@l//:musl\",\n    ],\n    target_settings"));
-        assert!(text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
-        assert!(text.contains("        \"@l//:cc\",\n"));
-        assert_eq!(text.matches("        \"@l//:on\",\n").count(), 4);
+        let libc_text = toolchains_build("x", &libc_manifest, &libc_table).unwrap();
+        assert!(row_at(&libc_text, "linux_arm64_musl") < row_at(&libc_text, "both_linux_arm64"));
+        assert!(libc_text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
+        assert!(libc_text.contains("        \"@l//:musl\",\n    ],\n    target_settings"));
+        assert!(libc_text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
+        assert!(libc_text.contains("        \"@l//:cc\",\n"));
+        assert_eq!(libc_text.matches("        \"@l//:on\",\n").count(), 4);
         let missing =
             serde_json::json!({"toolchains": {"type": "t", "platforms": ["beos"], "target": "t"}});
-        toolchains_build("x", &missing, &table).unwrap_err();
+        let _unused = toolchains_build("x", &missing, &table).unwrap_err();
     }
 
     #[test]
@@ -2075,7 +2075,7 @@ mod tests {
 
     #[test]
     fn splice_fails_without_markers() {
-        splice("no markers", LOADS_BEGIN, LOADS_END, "").unwrap_err();
+        let _unused = splice("no markers", LOADS_BEGIN, LOADS_END, "").unwrap_err();
     }
 
     #[test]
@@ -2102,11 +2102,11 @@ mod tests {
     #[test]
     fn parse_rejects_unknown_kinds() {
         let args: Vec<OsString> = ["nope=x", "--", "a/lang.json"].map(OsString::from).to_vec();
-        parse(&args).unwrap_err();
-        let args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
+        let _unused = parse(&args).unwrap_err();
+        let langs_args: Vec<OsString> = ["langs.bzl=out", "--", "a/lang.json"]
             .map(OsString::from)
             .to_vec();
-        let (named, inputs) = parse(&args).unwrap();
+        let (named, inputs) = parse(&langs_args).unwrap();
         assert_eq!(named.get("langs.bzl"), Some(&PathBuf::from("out")));
         assert_eq!(inputs, vec![PathBuf::from("a/lang.json")]);
     }
@@ -2150,10 +2150,10 @@ mod tests {
         table["platforms"]["linux_arm64"]["cpu"] = serde_json::json!("riscv64");
         let error = platform_table(&table).err().unwrap();
         assert_eq!(error, "linux_arm64: cpu riscv64 is not in the cpu table");
-        let mut table = sample_platforms();
-        table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
-        let error = platform_table(&table).err().unwrap();
-        assert_eq!(error, "web_wasm32 is supported but not a host");
+        let mut guest_table = sample_platforms();
+        guest_table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
+        let guest_error = platform_table(&guest_table).err().unwrap();
+        assert_eq!(guest_error, "web_wasm32 is supported but not a host");
     }
 
     #[test]
@@ -2165,19 +2165,19 @@ mod tests {
             error,
             "linux_arm64 is emulated_by web_wasm32, which is not another host platform"
         );
-        let mut table = sample_platforms();
-        table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3i32);
-        let error = platform_table(&table).err().unwrap();
-        assert_eq!(error, "linux_arm64 names gnu is not a string");
+        let mut names_table = sample_platforms();
+        names_table["platforms"]["linux_arm64"]["names"]["gnu"] = serde_json::json!(3i32);
+        let names_error = platform_table(&names_table).err().unwrap();
+        assert_eq!(names_error, "linux_arm64 names gnu is not a string");
         let manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
             "target": "@h//:{missing}"
         }});
-        let error = toolchains_build("x", &manifest, &sample_platforms())
+        let missing_error = toolchains_build("x", &manifest, &sample_platforms())
             .err()
             .unwrap();
-        assert!(error.contains("{missing}"), "{error}");
+        assert!(missing_error.contains("{missing}"), "{missing_error}");
     }
 
     fn two_platforms() -> Value {
@@ -2368,7 +2368,7 @@ mod tests {
                 .contains("same or all")
         );
         let mut lone = with("libc", serde_json::json!(["musl"]));
-        lone.as_object_mut().unwrap().remove("platforms");
+        let _unused = lone.as_object_mut().unwrap().remove("platforms");
         assert!(build(lone).unwrap_err().contains("needs platforms"));
         let text = build(with(
             "constraints",

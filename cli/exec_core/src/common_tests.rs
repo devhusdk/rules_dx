@@ -575,9 +575,9 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     );
     assert!(runner.probed.borrow().contains(&PathBuf::from("/ob")));
 
-    let runner = disk_runner(36, Some(1 << 20i32));
-    let (code, out, _) = run_on_disk(&runner, OutputMode::Json);
-    assert_eq!(code, Err(36i32));
+    let json_runner = disk_runner(36, Some(1 << 20i32));
+    let (json_code, out, _) = run_on_disk(&json_runner, OutputMode::Json);
+    assert_eq!(json_code, Err(36i32));
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -878,27 +878,33 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     assert!(text.contains("\nnext: "), "{text}");
     assert!(out.is_empty(), "{out:?}");
 
-    let mut out = Vec::new();
-    let mut err = Vec::new();
+    let mut diff_out = Vec::new();
+    let mut diff_err = Vec::new();
     assert_eq!(
-        report_failed(&mut out, &mut err, OutputMode::Diff, "boom"),
+        report_failed(&mut diff_out, &mut diff_err, OutputMode::Diff, "boom"),
         Ok(())
     );
-    let text = String::from_utf8(err).unwrap();
-    assert!(text.starts_with("dx: report_failed: boom\n"), "{text}");
-    assert!(text.contains("\nnext: "), "{text}");
-    assert!(out.is_empty(), "{out:?}");
+    let diff_text = String::from_utf8(diff_err).unwrap();
+    assert!(
+        diff_text.starts_with("dx: report_failed: boom\n"),
+        "{diff_text}"
+    );
+    assert!(diff_text.contains("\nnext: "), "{diff_text}");
+    assert!(diff_out.is_empty(), "{diff_out:?}");
 
-    let mut out = Vec::new();
-    let mut err = Vec::new();
+    let mut json_out = Vec::new();
+    let mut json_err = Vec::new();
     assert_eq!(
-        report_failed(&mut out, &mut err, OutputMode::Json, "boom"),
+        report_failed(&mut json_out, &mut json_err, OutputMode::Json, "boom"),
         Ok(())
     );
-    let text = String::from_utf8(err).unwrap();
-    assert!(text.starts_with("dx: report_failed: boom\n"), "{text}");
-    assert!(text.contains("\nnext: "), "{text}");
-    let event: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let json_text = String::from_utf8(json_err).unwrap();
+    assert!(
+        json_text.starts_with("dx: report_failed: boom\n"),
+        "{json_text}"
+    );
+    assert!(json_text.contains("\nnext: "), "{json_text}");
+    let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
     assert_eq!(event["code"], CODE_REPORT_FAILED);
     assert_eq!(event["message"], "boom");
 }
@@ -1048,8 +1054,11 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
         fs::read_to_string(dir.path().join("nested/out.sarif")).expect("report"),
         "{}\n"
     );
-    let err = write_report_file(dir.path(), "nested", "{}\n").expect_err("is a directory");
-    assert!(err.reason.contains("destination is a directory"), "{err}");
+    let dir_err = write_report_file(dir.path(), "nested", "{}\n").expect_err("is a directory");
+    assert!(
+        dir_err.reason.contains("destination is a directory"),
+        "{dir_err}"
+    );
 }
 
 #[test]
@@ -1102,16 +1111,22 @@ fn collect_targets_names_the_failure_by_stage() {
     assert!(message.contains("failed to read build events"), "{message}");
 
     fs::write(&bep, "").expect("bep");
-    let error = collect_targets(&bep, "", dir.path()).expect_err("empty group");
-    let message = error.message();
-    assert_eq!(error.exit_code(), 1i32);
-    assert!(message.contains("invalid BEP config"), "{message}");
+    let empty_error = collect_targets(&bep, "", dir.path()).expect_err("empty group");
+    let empty_message = empty_error.message();
+    assert_eq!(empty_error.exit_code(), 1i32);
+    assert!(
+        empty_message.contains("invalid BEP config"),
+        "{empty_message}"
+    );
 
     fs::write(&bep, [0x02, 0xff, 0xfe]).expect("bep");
-    let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
-    let message = error.message();
-    assert_eq!(error.exit_code(), 1i32);
-    assert!(message.contains("invalid build events"), "{message}");
+    let bad_error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
+    let bad_message = bad_error.message();
+    assert_eq!(bad_error.exit_code(), 1i32);
+    assert!(
+        bad_message.contains("invalid build events"),
+        "{bad_message}"
+    );
 }
 
 #[test]

@@ -1,12 +1,5 @@
 //! Runs quality tools until the file set stops changing.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
 
 extern crate alloc;
 
@@ -215,7 +208,7 @@ where
     let mut current = initial.clone();
     let mut seen = HashSet::with_capacity(max_rounds.min(1024) as usize + 1);
     let mut prev_id = state_digest(initial);
-    seen.insert(prev_id);
+    let _unused = seen.insert(prev_id);
     let mut completed_rounds = 0;
     let mut dirty: BTreeSet<String> = BTreeSet::new();
     for round in 1..=max_rounds {
@@ -246,11 +239,11 @@ where
             for path in &targets {
                 let next = fixed
                     .remove(path)
-                    .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+                    .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
                 if current.get(path) != Some(&next) {
-                    touched.insert(path.clone());
+                    let _unused_touched = touched.insert(path.clone());
                 }
-                current.insert(path.clone(), next);
+                let _unused_current = current.insert(path.clone(), next);
             }
         }
         if touched.is_empty() {
@@ -379,7 +372,7 @@ where
             path: file.path.clone(),
             reason: error.to_string(),
         })?;
-        initial.insert(file.path.clone(), text.to_owned());
+        let _unused = initial.insert(file.path.clone(), text.to_owned());
     }
     for stage in stages {
         for path in &stage.source_paths {
@@ -409,7 +402,7 @@ fn assemble(
     for (path, original) in initial {
         let terminal_body = terminal
             .get(path)
-            .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+            .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
         if stable && terminal_body != original {
             replacements.push(FileEdits {
                 path: path.clone(),
@@ -468,8 +461,8 @@ fn stage_subset(
     for path in &stage.source_paths {
         let body = files
             .get(path)
-            .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-        out.insert(path.clone(), body.clone());
+            .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
+        let _unused = out.insert(path.clone(), body.clone());
     }
     Ok(out)
 }

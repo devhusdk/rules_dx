@@ -7,14 +7,39 @@ pub(crate) use dx_sbom::{
 use core::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A failure checking an SPDX document.
 pub enum SpdxError {
+    /// The document id is wrong.
     DocumentId,
-    FileDigest { digest: String, base: String },
+    /// A file digest does not match.
+    FileDigest {
+        /// The digest found.
+        digest: String,
+        /// The artifact base name.
+        base: String,
+    },
+    /// The license data is invalid.
     License(String),
-    NoFile { base: String },
-    NoPackage { digest: String },
-    PackageDigest { digest: String, package: String },
+    /// The artifact is not named by a file.
+    NoFile {
+        /// The artifact base name.
+        base: String,
+    },
+    /// No package carries the digest.
+    NoPackage {
+        /// The artifact digest.
+        digest: String,
+    },
+    /// A package digest does not match.
+    PackageDigest {
+        /// The digest found.
+        digest: String,
+        /// The package name.
+        package: String,
+    },
+    /// A package has no name.
     UnnamedPackage,
+    /// The SPDX version is wrong.
     Version,
 }
 
@@ -187,10 +212,13 @@ mod tests {
             err.to_string(),
             "sbom SPDX missing artifact digest 0 for file artifact.bin"
         );
-        let err = document_error(&doc, "other.bin", digest).expect_err("wrong file");
-        assert!(matches!(err, SpdxError::NoFile { .. }), "{err:?}");
+        let other_err = document_error(&doc, "other.bin", digest).expect_err("wrong file");
+        assert!(
+            matches!(other_err, SpdxError::NoFile { .. }),
+            "{other_err:?}"
+        );
         assert_eq!(
-            err.to_string(),
+            other_err.to_string(),
             "sbom SPDX does not name artifact other.bin"
         );
     }

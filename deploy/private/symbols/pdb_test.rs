@@ -1,25 +1,27 @@
 //! Tests the PDB symbol files.
 
-use dx_testing::env_file;
+use dx_testing::{env_file, must};
 use std::path::{Path, PathBuf};
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
     let argv: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
-    dx_testing::run(&env_file("DX"), &argv, &[]).unwrap()
+    must(dx_testing::run(&env_file("DX"), &argv, &[]), subcommand)
 }
 
 fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    must(std::fs::read(path), &path.display().to_string())
 }
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
-    let list = std::env::var(var).unwrap_or_else(|_| panic!("{var} must list the symbols"));
-    let rel = list
-        .split_whitespace()
-        .find(|item| item.ends_with(suffix))
-        .unwrap_or_else(|| panic!("{var} has no {suffix}"));
+    let list = must(std::env::var(var), &format!("{var} must list the symbols"));
+    let rel = must(
+        list.split_whitespace()
+            .find(|item| item.ends_with(suffix))
+            .ok_or(suffix),
+        &format!("{var} has no {suffix}"),
+    );
     dx_testing::resolve_runfiles(rel)
 }
 
@@ -36,7 +38,7 @@ fn other_pdb() -> PathBuf {
 }
 
 fn str_of(path: &Path) -> &str {
-    path.to_str().unwrap()
+    must(path.to_str().ok_or(path), "path is not UTF-8")
 }
 
 #[test]
@@ -45,8 +47,8 @@ fn symbolizes_known_function_from_the_pdb() {
     let tmp = scratch.path();
     let exe = tmp.join("known.exe");
     let pdb = tmp.join("known.pdb");
-    std::fs::copy(env_file("DX_KNOWN_BINARY"), &exe).unwrap();
-    std::fs::copy(known_pdb(), &pdb).unwrap();
+    let _unused_exe = std::fs::copy(env_file("DX_KNOWN_BINARY"), &exe).unwrap();
+    let _unused_pdb = std::fs::copy(known_pdb(), &pdb).unwrap();
     let run = dx_testing::run(&exe, &[], &[]).unwrap();
     let rva: i64 = run.stdout.lines().nth(1).unwrap().trim().parse().unwrap();
     let obj = format!("--obj={}", exe.display());
@@ -104,7 +106,7 @@ fn codeview_path_is_a_bare_file_name() {
 }
 
 fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
-    let scratch = dx_test_scratch::scratch(name).unwrap();
+    let scratch = must(dx_test_scratch::scratch(name), name);
     let tmp = scratch.path();
     let manifest = tmp.join("manifest.json");
     let binary = env_file("DX_KNOWN_BINARY");

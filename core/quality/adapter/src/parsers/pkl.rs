@@ -321,10 +321,10 @@ mod tests {
     #[test]
     fn pkl_cannot_report_a_file_outside_the_run() {
         let err = parse_pkl(b"/elsewhere.pkl\n", b"", Some(11i32), &FILES).expect_err("fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
+        assert!(matches!(err, ParseError::UnknownFile { .. }));
         let stderr = b"Could not format `/elsewhere.pkl`: x at (1:1 - 1:2)\nAn error occurred during formatting.\n";
-        let err = parse_pkl(b"", stderr, Some(1i32), &FILES).expect_err("fails");
-        assert!(matches!(err, ParseError::UnknownFile { tool: _, path: _ }));
+        let located = parse_pkl(b"", stderr, Some(1i32), &FILES).expect_err("fails");
+        assert!(matches!(located, ParseError::UnknownFile { .. }));
     }
 
     #[test]
@@ -337,14 +337,8 @@ mod tests {
             assert_eq!(listed.expect("ok").len(), 1);
             assert_eq!(located.expect("ok")[0].file, "m/a.pkl");
         } else {
-            assert!(matches!(
-                listed,
-                Err(ParseError::UnknownFile { tool: _, path: _ })
-            ));
-            assert!(matches!(
-                located,
-                Err(ParseError::UnknownFile { tool: _, path: _ })
-            ));
+            assert!(matches!(listed, Err(ParseError::UnknownFile { .. })));
+            assert!(matches!(located, Err(ParseError::UnknownFile { .. })));
         }
     }
 
@@ -456,6 +450,6 @@ mod tests {
     fn eval_cannot_report_a_file_outside_the_run() {
         let err = block("Oops.", "1 | x", "    ^", "/elsewhere.pkl");
         let got = parse_pkl_eval(b"", err.as_bytes(), Some(1i32), &KNOWN).expect_err("fails");
-        assert!(matches!(got, ParseError::UnknownFile { tool: _, path: _ }));
+        assert!(matches!(got, ParseError::UnknownFile { .. }));
     }
 }

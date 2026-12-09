@@ -118,9 +118,13 @@ mod tests {
             ),
             "{text}"
         );
-        let err = parse_rubocop(CLEAN.as_bytes(), stderr, Some(1i32), &["Sample.rb"], root)
-            .expect_err("crash without offenses");
-        assert!(err.to_string().contains("cop crashed"), "{err}");
+        let without_offenses =
+            parse_rubocop(CLEAN.as_bytes(), stderr, Some(1i32), &["Sample.rb"], root)
+                .expect_err("crash without offenses");
+        assert!(
+            without_offenses.to_string().contains("cop crashed"),
+            "{without_offenses}"
+        );
         assert!(
             parse_rubocop(b"not json", stderr, Some(0i32), &["Sample.rb"], root)
                 .expect_err("crash before json")
@@ -128,11 +132,14 @@ mod tests {
                 .contains("cop crashed")
         );
         let summary = b"\x1b[31m2 errors occurred:\x1b[0m\n";
-        let err = parse_rubocop(DIRTY.as_bytes(), summary, Some(1i32), &["Sample.rb"], root)
-            .expect_err("summary only");
+        let summary_err =
+            parse_rubocop(DIRTY.as_bytes(), summary, Some(1i32), &["Sample.rb"], root)
+                .expect_err("summary only");
         assert!(
-            err.to_string().contains("cop crashed: 2 errors occurred:"),
-            "{err}"
+            summary_err
+                .to_string()
+                .contains("cop crashed: 2 errors occurred:"),
+            "{summary_err}"
         );
         let bytes = b"1 error occurred:\n\xff\xfe backtrace\n";
         assert!(
@@ -153,8 +160,11 @@ mod tests {
             text.contains("Error: unrecognized cop or department Foo/Bar"),
             "{text}"
         );
-        let err = parse_rubocop(b"", b"", None, &["Sample.rb"], root).expect_err("signal");
-        assert!(err.to_string().contains("exit signal : no stderr"), "{err}");
+        let signal = parse_rubocop(b"", b"", None, &["Sample.rb"], root).expect_err("signal");
+        assert!(
+            signal.to_string().contains("exit signal : no stderr"),
+            "{signal}"
+        );
     }
     #[test]
     fn rubocop_warnings_on_stderr_do_not_fail() {

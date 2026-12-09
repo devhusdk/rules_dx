@@ -19,6 +19,7 @@ struct Release {
 }
 
 /// Index entry.
+#[derive(Debug)]
 pub struct IndexEntry {
     /// The published field.
     pub published: Option<String>,

@@ -33,7 +33,7 @@ struct Diagnostic {
 #[serde(tag = "type")]
 enum Line {
     Diagnostic(Box<Diagnostic>),
-    Summary {},
+    Summary,
 }
 
 fn severity(value: &str) -> Result<ToolSeverity, ParseError> {
@@ -142,8 +142,8 @@ mod tests {
         let actual = parse_selene(b"", Some(0i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let summary = br#"{"type":"Summary","errors":0,"warnings":0,"parse_errors":0}"#;
-        let actual = parse_selene(summary, Some(0i32), &FILES).expect("parsed");
-        assert!(actual.is_empty(), "{actual:?}");
+        let with_summary = parse_selene(summary, Some(0i32), &FILES).expect("parsed");
+        assert!(with_summary.is_empty(), "{with_summary:?}");
     }
 
     #[test]

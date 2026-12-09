@@ -156,8 +156,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::windows::ffi::OsStringExt;
-        let text = std::ffi::OsString::from_wide(&[0xD800]);
+        use std::os::windows::ffi::OsStringExt as _;
+        let text = OsString::from_wide(&[0xD800]);
         let path = Path::new(&text);
         assert_eq!(without_verbatim(path), path);
     }

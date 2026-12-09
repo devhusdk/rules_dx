@@ -138,7 +138,7 @@ fn resource_findings(
         "statusInvalid" => {
             let errors = resource
                 .get("validationErrors")
-                .filter(|reported| !reported.is_null())
+                .filter(|raw| !raw.is_null())
                 .map_or_else(
                     || Ok(Vec::new()),
                     |present| {

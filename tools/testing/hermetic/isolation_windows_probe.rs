@@ -54,7 +54,7 @@ fn parent() -> Result<(), String> {
         .map_err(|err| format!("cannot start the server child: {err}"))?;
     let mut line = String::new();
     let stdout = child.stdout.take().ok_or("no child stdout")?;
-    BufReader::new(stdout)
+    let _unused = BufReader::new(stdout)
         .read_line(&mut line)
         .map_err(|err| err.to_string())?;
     let port: u16 = line
@@ -64,7 +64,7 @@ fn parent() -> Result<(), String> {
     let mut stream =
         TcpStream::connect(("127.0.0.1", port)).map_err(|err| format!("parent connect: {err}"))?;
     let mut reply = String::new();
-    stream
+    let _body = stream
         .read_to_string(&mut reply)
         .map_err(|err| err.to_string())?;
     drop(child.wait());

@@ -30,7 +30,7 @@ def _chain_impl(ctx):
     asserts.equals(env, ["leaf.capnp"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     own = [f for f in info.staged.to_list() if "/_capnp_stage/" in f.path]
     asserts.equals(env, ["base.capnp", "leaf.capnp", "top.capnp"], sorted([f.basename for f in own]))
-    asserts.equals(env, 2, len(info.stage_roots.to_list()))
+    asserts.equals(env, [info.stage_root], [r for r in info.stage_roots.to_list() if not r.endswith("/_capnp_std")])
     return analysistest.end(env)
 
 _chain_test = analysistest.make(_chain_impl)

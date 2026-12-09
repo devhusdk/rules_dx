@@ -1,5 +1,3 @@
-#![expect(unsafe_code, reason = "Command::pre_exec is unsafe")]
-
 use crate::fd;
 use crate::signals;
 use alloc::ffi::CString;

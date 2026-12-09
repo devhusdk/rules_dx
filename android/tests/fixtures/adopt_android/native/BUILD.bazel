@@ -17,6 +17,7 @@ _VISIBILITY = [
 rust_static_library(
     name = "core",
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "adopt_core",
     crate_root = "src/lib.rs",
     tags = ["no-lint"],
@@ -25,6 +26,7 @@ rust_static_library(
 
 rust_test(
     name = "core_test",
+    allow_unsafe_code = True,
     crate = ":core",
 )
 

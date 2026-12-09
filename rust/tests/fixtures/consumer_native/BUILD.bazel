@@ -34,6 +34,7 @@ cargo_build_script(
 rust_library(
     name = "consumer_native",
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "consumer_native",
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -44,6 +45,7 @@ rust_library(
 
 rust_test(
     name = "consumer_native_test",
+    allow_unsafe_code = True,
     crate = ":consumer_native",
     link_deps = ["@consumer_native//:native"],
     tags = ["no-lint"],

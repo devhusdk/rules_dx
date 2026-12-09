@@ -21,7 +21,7 @@ fn missing_vcruntime_fails_the_import_check() {
     let guard = dx_test_scratch::scratch("msvc-imports").unwrap();
     let scratch = guard.path();
     let member = format!("hello_msvc.exe={}", app.display());
-    let out = archiver(&scratch, &["--check", "hello_msvc.exe", &member]);
+    let out = archiver(scratch, &["--check", "hello_msvc.exe", &member]);
     assert!(!out.status.success(), "unexpected success: {out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(

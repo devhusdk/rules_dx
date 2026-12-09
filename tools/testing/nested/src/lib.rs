@@ -164,10 +164,6 @@ mod tests {
         }
     }
 
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "matches the resolver signature of Config::from_parts"
-    )]
     fn resolve(_name: &str, key: &str) -> Result<PathBuf, String> {
         Ok(PathBuf::from(key))
     }

@@ -94,12 +94,14 @@ fn run() -> Result<String, String> {
             runtimes: fill_pins::read(&runtimes)?,
         };
         fill_pins::check(
-            &tag,
-            &work_dir,
-            &current,
-            &inputs_text,
-            &repo,
-            filled,
+            fill_pins::Check {
+                tag: &tag,
+                dir: &work_dir,
+                current: &current,
+                inputs: &inputs_text,
+                repo: &repo,
+                filled,
+            },
             || fetch(&work_dir),
             verify,
         )

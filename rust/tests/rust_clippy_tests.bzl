@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
-load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
+load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
 def _drops_exempt_lints_test_impl(ctx):
     env = unittest.begin(ctx)
@@ -42,6 +42,20 @@ clippy_out_dir_test = analysistest.make(
     config_settings = {
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,
     },
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _clippy_unsafe_code_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    if len(clippy) == 1:
+        asserts.equals(env, ctx.attr.allowed, ALLOW_UNSAFE_CODE in clippy[0].argv, "%s in %s" % (ALLOW_UNSAFE_CODE, clippy[0].argv))
+    return analysistest.end(env)
+
+clippy_unsafe_code_test = analysistest.make(
+    _clippy_unsafe_code_test_impl,
+    attrs = {"allowed": attr.bool(doc = "Whether the crate under test sets allow_unsafe_code.")},
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 

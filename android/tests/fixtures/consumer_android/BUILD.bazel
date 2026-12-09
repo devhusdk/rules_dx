@@ -11,6 +11,7 @@ package(
 rust_static_library(
     name = "consumer_android",
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "consumer_android",
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -19,6 +20,7 @@ rust_static_library(
 
 rust_test(
     name = "consumer_android_test",
+    allow_unsafe_code = True,
     crate = ":consumer_android",
 )
 

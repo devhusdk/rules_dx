@@ -1,8 +1,3 @@
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "the object crate's FileKind is non-exhaustive"
-)]
-
 use core::fmt;
 use object::elf;
 use object::macho;

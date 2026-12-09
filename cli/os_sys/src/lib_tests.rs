@@ -116,7 +116,6 @@ fn the_user_ids_own_a_new_file() {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[expect(unsafe_code, reason = "F_OFD_SETLK has no safe std API")]
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     use crate::fs::write_locked;
     use std::os::fd::AsRawFd as _;

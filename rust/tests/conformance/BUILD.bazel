@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
-load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
 
 package(
@@ -64,6 +64,29 @@ clippy_out_dir_test(
     name = "lint_dirty_clippy_out_dir_test",
     size = "small",
     target_under_test = ":lint_dirty_upstream",
+)
+
+rust_library(
+    name = "lint_unsafe_code_allowed",
+    srcs = ["greet.rs"],
+    allow_unsafe_code = True,
+    crate_root = "greet.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+clippy_unsafe_code_test(
+    name = "lint_unsafe_code_allowed_test",
+    size = "small",
+    allowed = True,
+    target_under_test = ":lint_unsafe_code_allowed_upstream",
+)
+
+clippy_unsafe_code_test(
+    name = "lint_unsafe_code_denied_test",
+    size = "small",
+    allowed = False,
+    target_under_test = ":conformance_upstream",
 )
 
 rust_proc_macro(

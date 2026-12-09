@@ -1,8 +1,3 @@
-#![expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
-)]
-
 pub mod build_edit;
 pub mod flow;
 pub mod identity;

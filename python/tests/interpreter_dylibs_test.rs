@@ -4,7 +4,7 @@
 )]
 
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -44,7 +44,7 @@ fn normalize(path: &Path) -> PathBuf {
         match part {
             Component::CurDir => {}
             Component::ParentDir if out.file_name().is_some() => {
-                out.pop();
+                let _popped = out.pop();
             }
             other => out.push(other),
         }
@@ -69,10 +69,10 @@ fn rpaths(image: &Path) -> Vec<String> {
     let mut want = false;
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        match words.as_slice() {
-            &["cmd", "LC_RPATH"] => want = true,
-            &["path", path, ..] if want => {
-                found.push((*path).to_owned());
+        match *words.as_slice() {
+            ["cmd", "LC_RPATH"] => want = true,
+            ["path", path, ..] if want => {
+                found.push(path.to_owned());
                 want = false;
             }
             _ => {}

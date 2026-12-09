@@ -1,6 +1,6 @@
 use dx_os_sys::nt;
 use dx_os_sys::win32::{self, Access};
-use std::os::windows::io::AsHandle;
+use std::os::windows::io::AsHandle as _;
 
 const ERROR_ACCESS_DENIED: i32 = 5;
 

@@ -1,5 +1,3 @@
-#![expect(unsafe_code, reason = "Job objects have no safe std API")]
-
 use crate::win32::{Access, open, owned_or_last_error, struct_size};
 use core::ptr::{null, null_mut};
 use std::io;

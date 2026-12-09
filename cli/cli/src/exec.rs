@@ -429,7 +429,11 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Deploy
         | Command::Fetch => workflow::execute_workflow(invocation, env),
         Command::Generate => generate::execute_generate(invocation, env),
-        Command::Clean => clean::execute_clean(invocation, env),
+        Command::Clean => clean::execute_clean(
+            invocation,
+            env,
+            dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
+        ),
         Command::Lock => lock::execute_lock(invocation, env),
         Command::Sync => managed::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {

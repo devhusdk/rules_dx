@@ -2376,10 +2376,6 @@ fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
         .expect("colon in target is kept");
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the signature must match the fallible callback it is passed as"
-)]
 fn infallible(invocation: Invocation) -> Result<Invocation, core::convert::Infallible> {
     Ok(invocation)
 }

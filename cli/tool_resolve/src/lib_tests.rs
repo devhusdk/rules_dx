@@ -387,6 +387,20 @@ fn env_lines_reject_paths_that_are_not_utf8() {
     let _unused = env_line("TOOL", path).unwrap_err();
 }
 
+#[cfg(unix)]
+#[test]
+fn env_lines_quote_the_exact_bytes_of_a_non_utf8_path() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let path = Path::new(OsStr::from_bytes(b"/base/\xff\n\x1b[31m/tool"));
+    let ResolveError::Usage { detail } = env_line("TOOL", path).unwrap_err() else {
+        panic!("non-UTF-8 paths are a usage error");
+    };
+    assert_eq!(
+        detail,
+        r#"resolved path "/base/\xff\n\x1b[31m/tool" is not valid UTF-8"#
+    );
+}
+
 #[test]
 fn failure_summaries_are_capped() {
     let long = "x".repeat(100_000);

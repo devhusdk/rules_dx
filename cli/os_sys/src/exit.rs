@@ -1,8 +1,3 @@
-#![cfg_attr(
-    target_os = "macos",
-    expect(unsafe_code, reason = "rustix exposes kevent only as an unsafe fn")
-)]
-
 use core::time::Duration;
 use std::io;
 use std::time::Instant;

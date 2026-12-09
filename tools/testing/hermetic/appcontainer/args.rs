@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(config.denies, ["C:\\x"]);
         let default = parse(&strings(&["--name", "n", "--", "y"])).unwrap();
         assert_eq!(default.backend, Backend::AppContainer);
-        parse(&strings(&["--name", "n", "--backend", "x", "--", "y"])).unwrap_err();
+        drop(parse(&strings(&["--name", "n", "--backend", "x", "--", "y"])).unwrap_err());
     }
 
     #[test]
@@ -466,8 +466,8 @@ mod tests {
         .unwrap();
         assert_eq!(config.mode, Mode::Run);
         assert_eq!(config.group.as_deref(), Some("dxh-7"));
-        parse(&strings(&["--name", "n", "--group", "dxh-7", "--", "y"])).unwrap_err();
-        parse(&strings(&[
+        drop(parse(&strings(&["--name", "n", "--group", "dxh-7", "--", "y"])).unwrap_err());
+        drop(parse(&strings(&[
             "--name",
             "n",
             "--backend",
@@ -477,7 +477,7 @@ mod tests {
             "--",
             "y",
         ]))
-        .unwrap_err();
+        .unwrap_err());
     }
 
     #[test]
@@ -497,7 +497,7 @@ mod tests {
         assert_eq!(setup.group.as_deref(), Some("dxh-7"));
         assert_eq!(setup.grants, ["C:\\q"]);
         assert_eq!(setup.denies, ["C:\\x"]);
-        assert!(setup.command.is_empty());
+        assert_eq!(setup.command, Vec::<String>::new());
         let teardown = parse(&strings(&[
             "--backend",
             "user",
@@ -702,7 +702,7 @@ mod tests {
             &pairs(&[("TEMP", "C:\\other")]),
         );
         assert_eq!(decode(&block), ["temp=C:\\mine"]);
-        assert!(added.is_empty());
+        assert_eq!(added, Vec::<String>::new());
     }
 
     #[test]
@@ -738,14 +738,14 @@ mod tests {
     fn ancestors_skip_granted_directories() {
         let dirs = ancestors(&strings(&["D:\\a", "D:\\a\\b\\c", "d:\\A\\B"])).unwrap();
         assert_eq!(dirs, ["D:\\"]);
-        assert!(ancestors(&strings(&["D:\\"])).unwrap().is_empty());
+        assert_eq!(ancestors(&strings(&["D:\\"])).unwrap(), Vec::<String>::new());
     }
 
     #[test]
     fn ancestors_reject_unc_paths() {
-        ancestors(&strings(&["\\\\server\\share\\x"])).unwrap_err();
-        ancestors(&strings(&["relative\\x"])).unwrap_err();
-        ancestors(&strings(&["D:x"])).unwrap_err();
+        drop(ancestors(&strings(&["\\\\server\\share\\x"])).unwrap_err());
+        drop(ancestors(&strings(&["relative\\x"])).unwrap_err());
+        drop(ancestors(&strings(&["D:x"])).unwrap_err());
     }
 
     #[test]

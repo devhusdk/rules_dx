@@ -252,7 +252,10 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
     let Some(rendered) = path.to_str() else {
         return Err(ResolveError::Usage {
-            detail: format!("resolved path {path:?} is not valid UTF-8"),
+            detail: format!(
+                "resolved path \"{}\" is not valid UTF-8",
+                path.as_os_str().as_encoded_bytes().escape_ascii()
+            ),
         });
     };
     if rendered.chars().any(char::is_control) {

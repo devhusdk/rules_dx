@@ -1,8 +1,3 @@
-#![cfg_attr(
-    windows,
-    expect(unsafe_code, reason = "GetDiskFreeSpaceExW has no safe std API")
-)]
-
 #[cfg(unix)]
 use core::error::Error;
 #[cfg(unix)]
@@ -67,10 +62,6 @@ pub fn space(dir: &Path) -> io::Result<Space> {
 }
 
 #[cfg(unix)]
-#[expect(
-    unsafe_code,
-    reason = "rustix fcntl_getlk debug-asserts a non-negative l_pid, and Linux reports -1 for OFD locks"
-)]
 #[inline]
 pub fn write_locked<Fd>(file: Fd) -> io::Result<bool>
 where

@@ -1,9 +1,10 @@
 use super::{Command, Descendants, ExitStatus};
+use core::convert::Infallible;
 use dx_os_sys::console::{self, CtrlEvent, CtrlHandler};
 use dx_os_sys::job_object::{JobObject, Limit};
 use dx_os_sys::win32::{self, CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, resume_threads};
 use std::io;
-use std::os::windows::io::AsHandle;
+use std::os::windows::io::AsHandle as _;
 use std::process::{Child, ChildStderr, ChildStdout};
 
 const ERROR_ACCESS_DENIED: i32 = 5;
@@ -33,12 +34,12 @@ struct Job {
 }
 
 impl Job {
-    fn create(descendants: Descendants) -> io::Result<Job> {
+    fn create(descendants: Descendants) -> io::Result<Self> {
         let limit = match descendants {
             Descendants::Owned | Descendants::Foreground => Limit::KillOnClose,
             Descendants::Detachable => Limit::BreakawayOk,
         };
-        Ok(Job {
+        Ok(Self {
             descendants,
             job: JobObject::new(limit)?,
         })
@@ -73,36 +74,36 @@ impl Job {
 impl Drop for Job {
     fn drop(&mut self) {
         if self.descendants == Descendants::Detachable {
-            self.stop_attached();
+            let _stopped = self.stop_attached();
         }
     }
 }
 
-pub struct OwnedChild {
-    child: std::process::Child,
+pub(crate) struct OwnedChild {
+    child: Child,
     job: Job,
 }
 
 impl OwnedChild {
-    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+    pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.child.try_wait()
     }
 
-    pub const fn take_stderr(&mut self) -> Option<ChildStderr> {
+    pub(crate) const fn take_stderr(&mut self) -> Option<ChildStderr> {
         self.child.stderr.take()
     }
 
-    pub const fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+    pub(crate) const fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
         self.child.stdin.take()
     }
 
-    pub const fn take_stdout(&mut self) -> Option<ChildStdout> {
+    pub(crate) const fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.child.stdout.take()
     }
 }
 
-pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
-    use std::os::windows::process::CommandExt;
+pub(crate) fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Result<OwnedChild> {
+    use std::os::windows::process::CommandExt as _;
     let job = Job::create(descendants)?;
     let mut child = match descendants {
         Descendants::Owned | Descendants::Foreground => {
@@ -129,16 +130,16 @@ pub fn spawn_owned(command: &mut Command, descendants: Descendants) -> io::Resul
     Ok(OwnedChild { child, job })
 }
 
-pub struct StreamTree {
+pub(crate) struct StreamTree {
     _job: Option<Job>,
 }
 
-pub fn spawn_streamed(
+pub(crate) fn spawn_streamed(
     command: &mut Command,
     group: super::Group,
     held: &[std::fs::File],
-) -> io::Result<(std::process::Child, StreamTree)> {
-    use std::os::windows::process::CommandExt;
+) -> io::Result<(Child, StreamTree)> {
+    use std::os::windows::process::CommandExt as _;
     if held.is_empty() && !matches!(group, super::Group::Owned) {
         return Ok((command.spawn()?, StreamTree { _job: None }));
     }
@@ -155,64 +156,66 @@ pub fn spawn_streamed(
     Ok((child, StreamTree { _job: Some(job) }))
 }
 
-pub fn terminate_graceful(owned: &OwnedChild) {
+pub(crate) fn terminate_graceful(owned: &OwnedChild) {
     terminate_forced(owned);
 }
 
-pub fn terminate_forced(owned: &OwnedChild) {
+pub(crate) fn terminate_forced(owned: &OwnedChild) {
     owned.job.stop();
     drop(win32::terminate(owned.child.id(), 1));
 }
 
-pub fn termination_signal(_status: ExitStatus) -> Option<i32> {
+pub(crate) fn termination_signal(_status: ExitStatus) -> Option<i32> {
     None
 }
 
-pub fn stream_target(_child: &Child, _group: super::Group) -> i32 {
+pub(crate) fn stream_target(_child: &Child, _group: super::Group) -> i32 {
     0
 }
 
-pub fn send(_target: i32, _signo: i32) {}
+pub(crate) fn send(_target: i32, _signo: i32) {}
 
-pub fn send_kill(_target: i32) {}
+pub(crate) fn send_kill(_target: i32) {}
 
-pub fn force_stream(child: &mut Child, _target: i32) {
+pub(crate) fn force_stream(child: &mut Child, _target: i32) {
     drop(child.kill());
 }
 
-pub fn tree_alive(_target: i32) -> bool {
+pub(crate) fn tree_alive(_target: i32) -> bool {
     false
 }
 
-pub fn terminal_foreground() -> bool {
+pub(crate) fn terminal_foreground() -> bool {
     true
 }
 
-pub fn allow_background_tty_writes() {}
+pub(crate) fn allow_background_tty_writes() {}
 
-pub struct TerminalJob;
+pub(crate) struct TerminalJob(Infallible);
 
 impl TerminalJob {
-    pub fn pgid(&self) -> i32 {
-        0
+    pub(crate) fn pgid(&self) -> i32 {
+        match self.0 {}
     }
 
-    pub fn settle(&self) -> Vec<i32> {
-        Vec::new()
+    pub(crate) fn settle(&self) -> Vec<i32> {
+        match self.0 {}
     }
 
-    pub fn start() -> Option<TerminalJob> {
+    pub(crate) fn start() -> Option<Self> {
         None
     }
 
-    pub fn take_reported(&self) -> Option<i32> {
-        None
+    pub(crate) fn take_reported(&self) -> Option<i32> {
+        match self.0 {}
     }
 
-    pub fn tend(&self, _child: i32) {}
+    pub(crate) fn tend(&self, _child: i32) {
+        match self.0 {}
+    }
 }
 
-pub fn end_owned_descendants(owned: &OwnedChild) {
+pub(crate) fn end_owned_descendants(owned: &OwnedChild) {
     if owned.job.descendants == Descendants::Owned {
         owned.job.terminate();
     }

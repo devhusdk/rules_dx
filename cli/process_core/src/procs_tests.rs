@@ -68,8 +68,8 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
     let _fork = dx_testing::forking();
     let mut child = Command::new("cmd")
         .args(["/K", "echo ready& rem dx-procs-marker"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
+        .stdin(process::Stdio::piped())
+        .stdout(process::Stdio::piped())
         .spawn()
         .expect("spawn");
     let pid = child.id();

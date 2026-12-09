@@ -16,11 +16,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-#[cfg(not(test))]
-const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
-#[cfg(test)]
-const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
-
 struct Removed {
     bytes: u64,
     path: String,
@@ -39,7 +34,7 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Duration) -> i32 {
     let Env {
         workspace,
         runner,
@@ -65,7 +60,7 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let removed = match remove_local_state(workspace) {
+    let removed = match remove_local_state(workspace, lock_timeout) {
         Ok(removed) => removed,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, CODE_CLEAN_FAILED, &error);
@@ -134,12 +129,12 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     0
 }
 
-fn remove_local_state(workspace: &Path) -> Result<Vec<Removed>, DxError> {
+fn remove_local_state(workspace: &Path, lock_timeout: Duration) -> Result<Vec<Removed>, DxError> {
     let local = local_dir(workspace);
     if !local.is_dir() {
         return Ok(Vec::new());
     }
-    let _lock = acquire_commit_lock(&ManagedRoot::new(local.clone()), CLEAN_LOCK_TIMEOUT)
+    let _lock = acquire_commit_lock(&ManagedRoot::new(local.clone()), lock_timeout)
         .map_err(|error| DxError::failure(error.to_string()))?;
     let mut removed = Vec::new();
     for entry in CLEAN_ENTRIES {
@@ -354,7 +349,19 @@ mod tests {
         )
         .expect("hold the lock");
         fs::write(local(&harness, ".commit.lock.holder"), "dx sync (pid 7)").expect("holder");
-        let (code, out, err) = harness.run(&["clean", "--output=json"]);
+        let invocation = harness
+            .parse_words(&["clean", "--output=json"], false)
+            .expect("invocation");
+        let runner = harness.runner();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = super::execute_clean(
+            &invocation,
+            harness.env(&runner, &mut out, &mut err),
+            Duration::from_millis(200),
+        );
+        let out = String::from_utf8(out).expect("stdout");
+        let err = String::from_utf8(err).expect("stderr");
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("clean_failed"), "{out}");
         assert!(out.contains("dx sync (pid 7)"), "{out}");

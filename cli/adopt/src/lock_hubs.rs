@@ -378,14 +378,6 @@ impl Planner<'_> {
         self.add(npm, &tags, &hub_names)
     }
 
-    fn pnpm(&mut self) -> Result<(), AdoptError> {
-        let pnpm = hub_of("pnpm")?;
-        if self.files.iter().any(|file| binds_name(file, pnpm)) {
-            return Ok(());
-        }
-        self.add(pnpm, &[], &[pnpm.hub.as_str()])
-    }
-
     fn pnpm_settings(&self) -> Vec<String> {
         let mut paths: Vec<String> = Vec::new();
         for file in self.files {
@@ -686,7 +678,15 @@ pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
 
 #[inline]
 pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
-    plan_with(root, |plan| plan.pnpm())
+    plan_with(root, add_pnpm)
+}
+
+fn add_pnpm(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
+    let pnpm = hub_of("pnpm")?;
+    if plan.files.iter().any(|file| binds_name(file, pnpm)) {
+        return Ok(());
+    }
+    plan.add(pnpm, &[], &[pnpm.hub.as_str()])
 }
 
 fn plan_with(

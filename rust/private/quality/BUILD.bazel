@@ -1,3 +1,4 @@
+load("@rules_rust//rust:defs.bzl", "rust_lint_config")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":target_lint.bzl", "clippy_all_hosts_settings", "cross_lint_setting")
 
@@ -11,6 +12,12 @@ package(default_visibility = [
 clippy_all_hosts_settings(name = "all_hosts")
 
 cross_lint_setting(name = "cross_lint")
+
+rust_lint_config(
+    name = "unsafe_code_allowed",
+    rustc = {"unsafe_code": "allow"},
+    visibility = ["//visibility:public"],
+)
 
 exports_files([
     "rust.bzl",

@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "fill_pins": {
-      "clippy::too_many_arguments": 1
-    }
-  }
-}

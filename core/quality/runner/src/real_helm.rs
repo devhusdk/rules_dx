@@ -1,8 +1,3 @@
-#![expect(
-    clippy::unnecessary_wraps,
-    reason = "fakes implement the spawn function-pointer signature"
-)]
-
 use core::cell::{Cell, RefCell};
 
 use super::real_fixtures::*;

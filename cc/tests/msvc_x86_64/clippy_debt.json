@@ -1,7 +1,0 @@
-{
-  "windows_x86_64": {
-    "imports_test": {
-      "clippy::needless_borrow": 1
-    }
-  }
-}

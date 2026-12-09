@@ -1,8 +1,3 @@
-#![expect(
-    unsafe_code,
-    reason = "these ntdll queries have no Win32 or std equivalent"
-)]
-
 use std::io;
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle};
 use windows_sys::Wdk::Foundation::{

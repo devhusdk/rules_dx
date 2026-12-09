@@ -875,6 +875,7 @@ filegroup(
         "//patches/gomod-parser:module_srcs",
         "//patches/gotreesitter:module_srcs",
         "//patches/grpc:module_srcs",
+        "//patches/java_tools:module_srcs",
         "//patches/julia:module_srcs",
         "//patches/kcov:module_srcs",
         "//patches/libfuzzer_dotnet:module_srcs",

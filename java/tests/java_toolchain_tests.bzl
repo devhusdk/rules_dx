@@ -15,7 +15,8 @@ java_multiplex_sandboxing_test = analysistest.make(_multiplex_sandboxing_impl)
 def _coverage_sandboxing_impl(ctx):
     env = analysistest.begin(ctx)
     toolchain = analysistest.target_under_test(env)[java_common.JavaToolchainInfo]
-    asserts.false(env, toolchain._javac_supports_worker_multiplex_sandboxing, "an instrumented Javac runs in a multiplex sandbox")
+    asserts.true(env, toolchain._javac_supports_worker_multiplex_sandboxing, "an instrumented Javac does not run in a multiplex sandbox")
+    asserts.equals(env, Label("//java/private/toolchain:JavaBuilder_deploy"), toolchain._javabuilder.tool.executable.owner, "JavaBuilder reads paths-for-coverage outside the sandbox")
     return analysistest.end(env)
 
 java_coverage_sandboxing_test = analysistest.make(

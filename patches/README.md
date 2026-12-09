@@ -194,6 +194,10 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_scala`: `dx_bzl_srcs.patch`, `manifest_only_wrapper.patch`, `protobuf_repo_name.patch`, `reproducible_jvm_import.patch`, `srcjar_sha256.patch`, `toolchain_type_alias.patch`, `windows_coverage_launcher.patch`
 - `rules_zig`: `bazel_lib.patch`, `toolchain_type_alias.patch`, `rules_cc_bzl_library.patch`, `contents_cache.patch`
 
+## java_tools
+
+`MODULE.bazel` pins two JavaBuilder sources from the java_tools release that rules_java uses and patches them, and `//java/private/toolchain:JavaBuilder_deploy` compiles them into a copy of the prebuilt `JavaBuilder_deploy.jar` that the registered Java toolchains run. `jacoco_processor_work_dir.patch` and `build_request_work_dir.patch` make JavaBuilder read the `*-paths-for-coverage.txt` file of an instrumented compile from the request's sandbox directory, so `bazel coverage` works with multiplex sandboxing (bazelbuild/bazel#31153). Drop both, the `dx_javabuilder_*` pins and the `javabuilder` override when rules_java ships a java_tools release with the fix.
+
 ## julia
 
 `MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image.

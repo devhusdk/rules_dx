@@ -34,8 +34,6 @@ const MAX_SHELL_DEPTH: usize = 4;
 
 const BYPASS_MODE: &str = "bypassPermissions";
 
-const DEPLOY_APPLY_ASK: &str = "dx deploy --apply publishes for real. Confirm with the user first.";
-
 const SLOT_SWITCHING: &[&str] = &[
     "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
 ];
@@ -188,7 +186,6 @@ impl Commands {
 #[non_exhaustive]
 pub enum Guard {
     Allow,
-    Ask(Value),
     Block(String),
     Rewrite(Value),
 }
@@ -197,14 +194,12 @@ pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Recor
 
 impl Guard {
     fn with_context(self, dialect: Dialect, context: &str) -> Self {
-        let (mut output, ask) = match self {
+        let mut output = match self {
             Self::Block(_) => return self,
-            Self::Allow => (
-                serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
-                false,
-            ),
-            Self::Rewrite(output) => (output, false),
-            Self::Ask(output) => (output, true),
+            Self::Allow => {
+                serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } })
+            }
+            Self::Rewrite(output) => output,
         };
         if let Some(specific) = output
             .get_mut("hookSpecificOutput")
@@ -215,11 +210,7 @@ impl Guard {
                 Value::String(context.to_owned()),
             );
         }
-        if ask {
-            Self::Ask(output)
-        } else {
-            Self::Rewrite(output)
-        }
+        Self::Rewrite(output)
     }
 }
 
@@ -831,34 +822,6 @@ fn runs_dx(command: &str) -> bool {
     })
 }
 
-fn deploys_with_apply(command: &str) -> bool {
-    segments(command).iter().any(|segment| {
-        let Some((first, rest)) = segment.split_first() else {
-            return false;
-        };
-        if !matches!(base(first), "dx" | "dx.cmd" | "dx.exe") {
-            return false;
-        }
-        let words: Vec<&str> = rest
-            .iter()
-            .map(String::as_str)
-            .take_while(|word| *word != "--")
-            .collect();
-        words.contains(&"--apply") && words.iter().find(|w| !w.starts_with('-')) == Some(&"deploy")
-    })
-}
-
-fn deploy_apply_deny(command: &str) -> String {
-    let dry_run = command
-        .split_whitespace()
-        .filter(|word| *word != "--apply")
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!(
-        "dx: `dx deploy --apply` publishes for real and needs a human or CI. Dry run with `{dry_run}` instead."
-    )
-}
-
 fn main_checkout_tip(input: &Value) -> Option<&'static str> {
     let command = input
         .get("tool_input")
@@ -909,10 +872,6 @@ fn decide(
         return Guard::Allow;
     };
     let dialect = Dialect::of(input);
-    let deploy = !bypass && deploys_with_apply(command);
-    if deploy && (dialect != Dialect::Claude || codex_thread(env_get).is_some()) {
-        return Guard::Block(deploy_apply_deny(command));
-    }
     let mut exports = Vec::new();
     if let Some(session) = dialect.session(input)
         && runs_dx(command)
@@ -931,7 +890,7 @@ fn decide(
     if bypass && runs_dx(command) {
         exports.push(format!("export {AGENT_BYPASS_ENV}=1"));
     }
-    if exports.is_empty() && !deploy {
+    if exports.is_empty() {
         return Guard::Allow;
     }
     let mut updated = tool.clone();
@@ -939,19 +898,6 @@ fn decide(
         "command".to_owned(),
         Value::String(format!("{}\n{command}", exports.join("\n"))),
     );
-    if deploy {
-        let mut specific = serde_json::json!({
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": DEPLOY_APPLY_ASK,
-        });
-        if !exports.is_empty()
-            && let Some(object) = specific.as_object_mut()
-        {
-            let _unused8 = object.insert("updatedInput".to_owned(), Value::Object(updated));
-        }
-        return Guard::Ask(serde_json::json!({ "hookSpecificOutput": specific }));
-    }
     Guard::Rewrite(dialect.rewrite(&Value::Object(updated)))
 }
 

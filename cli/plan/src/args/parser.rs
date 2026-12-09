@@ -890,7 +890,6 @@ where
         bench_compare: compare,
         path_only,
         agent,
-        agent_bypass: dx_process::is_agent_bypass(env_get),
         piped: false,
         bazel_startup_options,
     })
@@ -1103,21 +1102,6 @@ mod startup_tests {
         let none: [&str; 0] = [];
         assert!(json_output_intent(&none, &json_env, false));
         assert!(json_output_intent(&strings(&["--quiet"]), &json_env, false));
-    }
-
-    #[test]
-    fn agent_bypass_comes_from_the_environment() {
-        let args = strings(&["deploy", "--apply", "//x:y"]);
-        for (value, bypass) in [(None, false), (Some("0"), false), (Some("1"), true)] {
-            let env = |name: &str| {
-                (name == dx_process::AGENT_BYPASS_ENV)
-                    .then_some(value)
-                    .flatten()
-                    .map(str::to_owned)
-            };
-            let parsed = parse_with(&args, &env).expect("parse");
-            assert_eq!(parsed.agent_bypass, bypass, "{value:?}");
-        }
     }
 
     #[test]

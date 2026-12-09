@@ -935,10 +935,7 @@ mod tests {
             settings["permissions"]["allow"],
             serde_json::json!(setup::allow_rules())
         );
-        assert_eq!(
-            settings["permissions"]["ask"],
-            serde_json::json!(setup::ask_rules())
-        );
+        assert!(settings["permissions"].get("ask").is_none(), "{settings}");
     }
 
     #[test]
@@ -969,7 +966,7 @@ mod tests {
         assert_eq!(code, 0i32);
         assert!(out.contains("wrote .claude/settings.json"), "{out}");
         let text = fs::read_to_string(root.join(".claude/settings.json")).expect("read");
-        for rule in setup::allow_rules().into_iter().chain(setup::ask_rules()) {
+        for rule in setup::allow_rules() {
             assert!(text.contains(&rule), "{rule}: {text}");
         }
     }

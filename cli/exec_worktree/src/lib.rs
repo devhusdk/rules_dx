@@ -944,7 +944,7 @@ fn guard_hook(stdin: &str, who: &Who, out: &mut dyn Write, err: &mut dyn Write) 
     if let hook::Guard::Block(line) = verdict {
         dx_output::write_stderr(err, format_args!("{line}\n"));
         dx_process::pre_exec_code()
-    } else if let hook::Guard::Rewrite(output) | hook::Guard::Ask(output) = verdict {
+    } else if let hook::Guard::Rewrite(output) = verdict {
         write_line(out, &output.to_string()).map_or_else(|exit| exit, |()| 0i32)
     } else {
         0
@@ -2014,6 +2014,28 @@ mod tests {
             dir.path(),
         );
         assert_eq!((ls_code, ls_out.as_str(), ls_err.as_str()), (0i32, "", ""));
+    }
+
+    #[test]
+    fn guard_exits_0_for_git_worktree_commands_in_bypass_mode() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for command in [
+            "git worktree add ../x",
+            "git worktree remove ../x",
+            "git worktree prune",
+        ] {
+            let stdin = serde_json::json!({
+                "permission_mode": "bypassPermissions",
+                "tool_input": {"command": command},
+            })
+            .to_string();
+            let (code, out, err) = hook(Kind::Guard, &stdin, dir.path());
+            assert_eq!(
+                (code, out.as_str(), err.as_str()),
+                (0i32, "", ""),
+                "{command}"
+            );
+        }
     }
 
     #[test]

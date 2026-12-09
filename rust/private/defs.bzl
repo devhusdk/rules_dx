@@ -331,8 +331,6 @@ def rust_binary(
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     if srcs == None:
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
-    if wasm == "browser":
-        fail("rust_binary: wasm = \"browser\" moved to rust_wasm_bindgen_binary in @rules_dx//rust:wasm_bindgen.bzl")
     if wasm not in (None, "wasi"):
         fail("rust_binary: wasm must be \"wasi\", got " + repr(wasm))
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_binary", name, kwargs, allow_unsafe_code))
@@ -369,8 +367,6 @@ def rust_test(
         **kwargs):
     """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code)
-    if wasm == "browser":
-        fail("rust_test: wasm = \"browser\" moved to rust_wasm_bindgen_test in @rules_dx//rust:wasm_bindgen.bzl")
     if wasm not in (None, "wasi"):
         fail("rust_test: wasm must be \"wasi\", got " + repr(wasm))
     if wasm != "wasi" and (preopens != None or runtime != None):

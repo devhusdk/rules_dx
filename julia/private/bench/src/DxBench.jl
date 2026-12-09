@@ -2,7 +2,21 @@ module DxBench
 
 export run_benchmarks
 
-json_string(s) = string('"', replace(s, "\\" => "\\\\", "\"" => "\\\""), '"')
+function json_string(s::AbstractString)
+    io = IOBuffer()
+    write(io, '"')
+    for c in s
+        if c == '"' || c == '\\'
+            write(io, '\\', c)
+        elseif c < ' '
+            write(io, "\\u", string(UInt16(c), base = 16, pad = 4))
+        else
+            write(io, c)
+        end
+    end
+    write(io, '"')
+    return String(take!(io))
+end
 
 function run_benchmarks(cases; seconds = 0.5)
     results = String[]

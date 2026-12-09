@@ -101,7 +101,7 @@ Several targets that fix the same file apply identical fixes once. Fixes that di
 
 With `--platforms`, a finding's JSON `origins` list the Bazel configuration of each host that reported it.
 
-`dx lint` without `--apply` also fails with exit `1` when the checkout holds build output or a file over 1 MiB, as `dx check` does.
+`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `2` with `build_output_git_failed`.
 
 ### Severities and rule IDs
 
@@ -126,8 +126,8 @@ dx has no suppression of its own. Use the tool's native inline form:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write. |
-| `2` | Usage, scope or owner error. |
+| `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
+| `2` | Usage, scope or owner error, or `git` failed in the build output check. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 

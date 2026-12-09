@@ -557,6 +557,20 @@ fn lint_check_rejects_build_output_without_launching_bazel() {
 }
 
 #[test]
+fn lint_json_names_build_output_in_change() {
+    let harness = dirty_build_output("umbrella-lint-json-build-output");
+    let (code, out, err) = harness.run(&["lint", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        json_events(&out)
+            .iter()
+            .any(|event| event["code"] == "build_output_in_change"),
+        "{out}"
+    );
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
 fn lint_apply_is_not_refused_for_build_output() {
     let harness = dirty_build_output("umbrella-lint-apply-build-output");
     let (_, out, err) = harness.run(&["lint", "--apply", "--output=text"]);

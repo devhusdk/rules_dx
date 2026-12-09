@@ -112,7 +112,7 @@ To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everythi
 allow = ["assets/video.mp4", "testdata/big/"]
 ```
 
-Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `2` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
 
 ## Output
 
@@ -139,8 +139,8 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, or a report could not be written. |
-| `2` | Usage or scope error. |
+| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
+| `2` | Usage or scope error, or `git` failed in the build output check. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:

@@ -1,5 +1,3 @@
-//! scalafmt exits 2 naming the file on a parse error and 8 naming the option on a config error.
-
 use dx_testing::{env_file, path_text, run, scratch_dir, write};
 
 #[cfg(test)]

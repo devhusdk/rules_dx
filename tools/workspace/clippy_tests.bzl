@@ -22,11 +22,7 @@ _bound_dx_export_test = analysistest.make(
 )
 
 def clippy_config_tests(name):
-    """Checks the clippy setting reads the root clippy.toml, and can read a file exported only to //.dx.
-
-    Args:
-      name: name of the test suite.
-    """
+    """Checks the clippy setting reads the root clippy.toml, and can read a file exported only to //.dx."""
     native.filegroup(
         name = name + "_setting",
         testonly = True,

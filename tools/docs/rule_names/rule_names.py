@@ -8,9 +8,26 @@ import tempfile
 from pathlib import Path
 
 DOC = "docs/cli/commands/README.md"
+_MANIFEST_ESCAPE = re.compile(r"\\([snb])")
+_UNESCAPED = {"s": " ", "n": "\n", "b": "\\"}
 HEADER = (
     "| Upstream load | Upstream rule | dx load | dx rule |\n| --- | --- | --- | --- |\n"
 )
+
+
+def manifest_entry(line: str) -> tuple[str, str]:
+    """Return the key and target of one runfiles manifest line, unescaped."""
+    body = line.rstrip("\n")
+    if not body.startswith(" "):
+        key, _, value = body.partition(" ")
+        return key, value
+    key, _, value = body[1:].partition(" ")
+    return _unescape(key), _unescape(value)
+
+
+def _unescape(text: str) -> str:
+    """Undo the backslash escapes of an escaped manifest line."""
+    return _MANIFEST_ESCAPE.sub(lambda found: _UNESCAPED[found.group(1)], text)
 
 
 def runfile(key: str) -> Path:
@@ -19,7 +36,7 @@ def runfile(key: str) -> Path:
     if manifest is not None and Path(manifest).is_file():
         with Path(manifest).open(encoding="utf-8") as handle:
             for line in handle:
-                name, _, value = line.rstrip("\n").partition(" ")
+                name, value = manifest_entry(line)
                 if name == key:
                     return Path(value)
     return Path(os.environ["TEST_SRCDIR"]) / key

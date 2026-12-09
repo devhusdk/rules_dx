@@ -28,6 +28,8 @@ ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
+_MANIFEST_ESCAPE = re.compile(r"\\([snb])")
+_UNESCAPED = {"s": " ", "n": "\n", "b": "\\"}
 STRING_LITERAL = r"(\"\"\".*?\"\"\"|\"(?:[^\"\\\n]|\\.)*\")"
 
 Attr = tuple[str, str, bool, str]
@@ -36,13 +38,28 @@ Load = tuple[str, str]
 Row = Mapping[str, str | None]
 
 
+def manifest_entry(line: str) -> tuple[str, str]:
+    """Return the key and target of one runfiles manifest line, unescaped."""
+    body = line.rstrip("\n")
+    if not body.startswith(" "):
+        key, _, value = body.partition(" ")
+        return key, value
+    key, _, value = body[1:].partition(" ")
+    return _unescape(key), _unescape(value)
+
+
+def _unescape(text: str) -> str:
+    """Undo the backslash escapes of an escaped manifest line."""
+    return _MANIFEST_ESCAPE.sub(lambda found: _UNESCAPED[found.group(1)], text)
+
+
 def manifest_lookup(key: str) -> str | None:
     """Return the runfiles manifest entry for key, or None when there is none."""
     manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
     if manifest is not None and Path(manifest).is_file():
         with Path(manifest).open(encoding="utf-8") as handle:
             for line in handle:
-                name, _, value = line.rstrip("\n").partition(" ")
+                name, value = manifest_entry(line)
                 if name == key:
                     return value
     return None

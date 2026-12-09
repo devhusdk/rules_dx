@@ -23,6 +23,18 @@ python_test(
     runner = "plain",
 )
 
+python_test(
+    name = "rule_names_unit_test",
+    size = "small",
+    srcs = [
+        "rule_names.py",
+        "rule_names_unit_test.py",
+    ],
+    imports = ["."],
+    main = "rule_names_unit_test.py",
+    runner = "plain",
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

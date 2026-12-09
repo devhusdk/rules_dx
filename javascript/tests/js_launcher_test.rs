@@ -259,6 +259,7 @@ exit "${PROBE_EXIT:-0}"
 
 use std::path::{Path, PathBuf};
 
+use core::fmt::Write as _;
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
 use std::fs;
 
@@ -354,7 +355,7 @@ fn an_incomplete_descriptor_names_the_missing_key() {
         let mut body = String::new();
         for key in ["entry", "node", "require", "wrapper"] {
             if key != missing {
-                body.push_str(&format!("{key}=_main/a/{key}\n"));
+                writeln!(body, "{key}=_main/a/{key}").expect("write");
             }
         }
         let path = write(dir, "tool.launcher.txt", &body);

@@ -438,8 +438,8 @@ mod tests {
         fs::write(&app_src, b"\xff").expect("write");
         let latin_files = vec![write(&latin, "rebar.config", "{erl_opts, []}.\n"), app_src];
         let latin_staging = scratch.path().join("latin_staging");
-        let unreadable = hex_stage_checked(&latin_files, &latin_staging, "rebar3", "")
-            .expect_err("not utf-8");
+        let unreadable =
+            hex_stage_checked(&latin_files, &latin_staging, "rebar3", "").expect_err("not utf-8");
         assert!(matches!(unreadable, HexError::Io(_)), "{unreadable:?}");
     }
 

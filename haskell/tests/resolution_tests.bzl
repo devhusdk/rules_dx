@@ -1,7 +1,9 @@
-"""Analysis tests that a musl target resolves the musl GHC and a glibc target the glibc one."""
+"""Analysis tests that Haskell targets resolve the right GHC and the mingw C toolchain only on Windows."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 
 _TYPE = str(Label("//haskell:toolchain_type"))
 
@@ -40,3 +42,44 @@ def haskell_resolution_tests(name):
     _resolved(name = name + "_subject", tags = ["manual"])
     _musl_test(name = name + "_musl", target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64_musl/lib")
     _glibc_test(name = name + "_glibc", target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64/lib")
+
+_MingwInfo = provider(doc = "The ghc_mingw value a dep was configured with.", fields = ["value"])
+
+def _mingw_flag_impl(ctx):
+    return [_MingwInfo(value = ctx.attr._flag[BuildSettingInfo].value)]
+
+_mingw_flag = rule(
+    implementation = _mingw_flag_impl,
+    attrs = {"_flag": attr.label(default = Label("//haskell/private/toolchain:ghc_mingw"))},
+)
+
+def _mingw_probe_impl(ctx):
+    return [ctx.attr.dep[0][_MingwInfo]]
+
+_mingw_probe = rule(
+    implementation = _mingw_probe_impl,
+    attrs = GHC_MINGW_ATTRS | {"dep": attr.label(cfg = ghc_mingw_transition, providers = [_MingwInfo])},
+)
+
+def _mingw_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ctx.attr.want, analysistest.target_under_test(env)[_MingwInfo].value)
+    return analysistest.end(env)
+
+def _mingw_test(target):
+    return platform_analysistest(
+        _mingw_test_impl,
+        attrs = {"want": attr.bool()},
+        config_settings = {"//command_line_option:platforms": [str(Label(target))]},
+    )
+
+_mingw_linux_test = _mingw_test("//tools/platforms:linux_x86_64")
+
+_mingw_windows_test = _mingw_test("//tools/platforms:windows_x86_64")
+
+def haskell_mingw_tests(name):
+    """Declares tests that the mingw transition sets ghc_mingw on Windows targets only."""
+    _mingw_flag(name = name + "_flag", tags = ["manual"])
+    _mingw_probe(name = name + "_subject", dep = ":" + name + "_flag", ghc_mingw = ghc_mingw_on_windows(), tags = ["manual"])
+    _mingw_linux_test(name = name + "_linux", target_under_test = ":" + name + "_subject", want = False)
+    _mingw_windows_test(name = name + "_windows", target_under_test = ":" + name + "_subject", want = True)

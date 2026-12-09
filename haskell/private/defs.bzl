@@ -7,7 +7,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_test_coverage")
-load("//haskell/private/toolchain:transition.bzl", "ghc_mingw_transition")
+load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
@@ -35,6 +35,7 @@ _haskell_library_forward = dx_library_forward_rule(
         required_providers = [(_HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[_HaskellInfo, _HaskellLibraryInfo]],
         quiet_providers = [_HaskellCoverageInfo],
+        extra_attrs = GHC_MINGW_ATTRS,
         runtime = "besteffort",
         upstream_cfg = ghc_mingw_transition,
     ),
@@ -45,6 +46,7 @@ _haskell_forward_binary = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
+        extra_attrs = GHC_MINGW_ATTRS,
         quiet_providers = [_HaskellInfo],
         upstream_cfg = ghc_mingw_transition,
     ),
@@ -55,7 +57,7 @@ _haskell_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
-        extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs(),
+        extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | GHC_MINGW_ATTRS,
         quiet_providers = [_HaskellInfo],
         coverage_providers = dx_haskell_test_coverage,
         upstream_cfg = ghc_mingw_transition,
@@ -72,7 +74,9 @@ def with_gmp(deps, gmp = GMP):
     return deps
 
 def _forward_kwargs(kwargs, testonly):
-    out = {"testonly": True} if testonly else {}
+    out = {"ghc_mingw": ghc_mingw_on_windows()}
+    if testonly:
+        out["testonly"] = True
     for key in ("tags", "target_compatible_with"):
         if kwargs.get(key) != None:
             out[key] = kwargs[key]
@@ -93,7 +97,7 @@ def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = haskell_kwargs(kwargs)
     upstream = haskell_upstream_kwargs(kwargs)
     upstream["deps"] = with_gmp(upstream.get("deps"))
-    dx_wrap_binary(name, _haskell_binary, _haskell_forward_binary, srcs, visibility = visibility, upstream_kwargs = upstream, **kwargs)
+    dx_wrap_binary(name, _haskell_binary, _haskell_forward_binary, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def haskell_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps the rules_haskell haskell_test macro with strict ghcopts and GMP in deps."""
@@ -101,7 +105,7 @@ def haskell_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = haskell_kwargs(kwargs)
     upstream = haskell_upstream_kwargs(kwargs)
     upstream["deps"] = with_gmp(upstream.get("deps"))
-    dx_wrap_test(name, _haskell_test, _haskell_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, **kwargs)
+    dx_wrap_test(name, _haskell_test, _haskell_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def haskell_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A haskell_binary of tasty-bench benchmarks plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

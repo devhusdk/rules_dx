@@ -3,6 +3,7 @@
 load(":pins.bzl", "CELLS", "qualified_cells")
 
 _DEFS = str(Label("//haskell/private:defs.bzl"))
+_TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 
 _TOOLCHAINS = "@dx_haskell_toolchains//lib"
 
@@ -149,6 +150,7 @@ def _target(kind, name, attrs, deps, tools):
         'srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"])',
         "deps = " + render_deps(deps),
         "target_compatible_with = HASKELL_COMPATIBLE_WITH",
+        "ghc_mingw = ghc_mingw_on_windows()",
         "verbose = False",
     ]
     return "{}(\n    name = \"{}\",\n{}\n)\n".format(kind, name, "".join(["    {},\n".format(attr) for attr in attrs]).rstrip("\n"))
@@ -168,6 +170,7 @@ def package_build(name, version, components, deps, tools, libraries):
     lines = [
         'load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_args", "haskell_cabal_binary", "haskell_cabal_library")',
         'load("{}", "HASKELL_COMPATIBLE_WITH")'.format(_DEFS),
+        'load("{}", "ghc_mingw_on_windows")'.format(_TRANSITION),
         "",
         'package(default_visibility = ["//visibility:public"])',
         "",

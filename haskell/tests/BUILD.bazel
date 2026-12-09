@@ -8,7 +8,7 @@ load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load("//rust:defs.bzl", "rust_test")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
-load(":resolution_tests.bzl", "haskell_resolution_tests")
+load(":resolution_tests.bzl", "haskell_mingw_tests", "haskell_resolution_tests")
 load(":toolchain_tests.bzl", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
 haskell_metadata_tests(
@@ -152,6 +152,8 @@ platform(
 )
 
 haskell_resolution_tests(name = "toolchain_resolution_test")
+
+haskell_mingw_tests(name = "mingw_transition_test")
 
 test_suite(
     name = "fixture_tests",

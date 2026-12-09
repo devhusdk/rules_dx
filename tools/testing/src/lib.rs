@@ -1177,16 +1177,9 @@ pub fn write_text(path: &Path, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::time::Duration;
-    use std::env;
-    use std::env::consts::EXE_SUFFIX;
-    use std::fs;
     use std::fs::File;
-    use std::io::ErrorKind;
     use std::panic;
-    use std::process::Command;
     use std::sync::mpsc;
-    use std::thread;
     use std::time::Instant;
 
     #[test]
@@ -1462,7 +1455,7 @@ mod tests {
         let case = logs.join("javascript/cli/exit_codes_test");
         fs::create_dir_all(&case).unwrap();
         let body: String = (1i32..=50i32).fold(String::new(), |mut body, n| {
-            body.push_str(&format!("line {n}\n"));
+            writeln!(body, "line {n}").unwrap();
             body
         });
         fs::write(case.join("test.log"), body).unwrap();

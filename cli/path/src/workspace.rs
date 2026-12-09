@@ -116,7 +116,6 @@ pub fn resolve_target_in_workspace(workspace: &Path, rel: &str) -> io::Result<Pa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::io::ErrorKind;
 
     #[cfg(unix)]

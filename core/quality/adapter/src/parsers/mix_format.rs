@@ -123,7 +123,6 @@ fn summary(header: &str, reported: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
 
     const CWD: &str = "/s";
     const DIRTY: &str = "** (Mix) mix format failed due to --check-formatted.\nThe following files are not formatted:\n\n\u{1b}[1m\u{1b}[31m/s/b.ex\n\u{1b}[0m\n1 1  |defmodule A do\n2   -|  def f( x ),do: x\n  2 +|  def f(x), do: x\n3 3  |end\n\n\u{1b}[1m\u{1b}[31m/s/lib/c.ex\n\u{1b}[0m\n1   -|x=1\n  1 +|x = 1\n\n";

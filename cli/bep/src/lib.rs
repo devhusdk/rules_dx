@@ -793,8 +793,6 @@ mod tests {
     #[cfg(unix)]
     use std::ffi::OsString;
     use std::fs;
-    use std::io;
-    use std::io::ErrorKind;
 
     const IDENTITY: TestOutputIdentity = TestOutputIdentity {
         run: 1,

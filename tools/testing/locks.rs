@@ -77,8 +77,6 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
-    use std::fs;
 
     fn command(args: &[&str]) -> Result<Vec<String>, String> {
         let owned: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();

@@ -117,7 +117,6 @@ fn rustfmt_location(arrow: &str) -> Result<(&str, u64, u64), ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::TextPosition;
 
     #[test]
     fn rustfmt_reports_diff_headers_and_syntax_blocks() {

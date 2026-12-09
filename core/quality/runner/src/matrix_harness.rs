@@ -991,7 +991,6 @@ mod tests {
     use super::*;
     use prost::Message as _;
     use quality_runner::request;
-    use std::fs;
 
     #[test]
     fn ambient_files_parse_and_land_under_the_scratch_parent() {

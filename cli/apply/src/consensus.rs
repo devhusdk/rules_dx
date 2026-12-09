@@ -80,7 +80,7 @@ pub fn merge(left: &Envelope, right: &Envelope) -> Result<Envelope, ConsensusErr
 
 #[cfg(test)]
 mod tests {
-    use super::super::envelope::{ENVELOPE_VERSION, FileOperation};
+    use super::super::envelope::ENVELOPE_VERSION;
     use super::*;
 
     fn op(path: &str, content: &str) -> FileOperation {

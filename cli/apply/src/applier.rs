@@ -164,7 +164,6 @@ mod tests {
     use std::fs::{read_dir, remove_file};
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::path::PathBuf;
     use std::sync::{Mutex, MutexGuard};
 
     #[cfg(unix)]

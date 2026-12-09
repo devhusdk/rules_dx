@@ -363,7 +363,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 `dscanner` takes its config from `core/quality/configs/dscanner/`. It enables the bug checks (`exception_check`, `delete_check`, `trust_too_much`, `useless_assert_check`, `unused_variable_check`, `unused_parameter_check`, `auto_function_check`, `comma_expression_check`, `backwards_range_check`, `length_subtraction_check`, `if_else_same_check`, `logical_precedence_check`, `duplicate_attribute`, `asm_style_check` and `final_attribute_check`) next to the checks D-Scanner enables itself.
 
-`ruff` takes its config from `core/quality/configs/ruff/`. It selects every stable rule (`ALL`) except `COM812`, `COM819`, `CPY001`, `D203`, `D206`, `D213`, `D300`, `INP001`, `Q000` to `Q004`, `S603` and `W191`. `S603` stays off because whether an argv is trusted depends on where its values come from. Test files skip `S101`, and notebooks skip `T201`. `ARG` applies to test files.
+`ruff` takes its config from `core/quality/configs/ruff/`. It selects an explicit list of stable rules, never a whole prefix. It leaves out style-only rules that the formatter or taste covers, such as `COM812`, `E501`, `Q000`, `W291`, docstring layout and `TODO` tag rules, and the project-input rules `CPY001`, `INP001` and `S603`. Test files skip `S101`, and notebooks skip `T201`. `ARG` applies to test files.
 
 `ty` takes its config from `core/quality/configs/ty/`. `error-on-warning` fails the run on any warning. It sets every rule to `error` except `redundant-condition-strict`, so a blanket `# ty: ignore`, an unused suppression comment and `division-by-zero` fail.
 

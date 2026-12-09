@@ -5,10 +5,10 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## One shipped config
 
 - dx ships one config per tool, at `core/quality/configs/<tool>/config.<ext>`.
-- The config enables every stable rule except preview rules, deprecated rules, rules that conflict with the formatter, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
+- The config lists each stable rule that is generally recommended long term, even when it makes code harder to write. It never enables a whole group or category. It leaves out style-only rules that the formatter or taste covers, preview and deprecated rules, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
 - It also turns on guard rules: checks that catch code which silences or bypasses a check, such as a suppression without a reason.
 - A config lists its rules explicitly and is self-contained.
-- A config names each rule it leaves out and the class of reason: preview, deprecated, formatter conflict, contradicting pair or project input.
+- A config that disables a rule names the class of reason next to it: preview, deprecated, formatter conflict, contradicting pair or project input.
 - Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob. A knob without a reason is dropped.
 - Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
 - To change rules, the user points the tool at their own config: a native root file or a bound `<tool>_config`.

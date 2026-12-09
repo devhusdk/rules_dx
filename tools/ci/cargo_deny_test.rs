@@ -240,10 +240,19 @@ mod tests {
 
     fn unused_ignore(record: &Value) -> Option<String> {
         let fields = &record["fields"];
-        if record["type"] != "diagnostic" || fields["code"] != "advisory-not-detected" {
+        let code = fields["code"].as_str()?;
+        if record["type"] != "diagnostic"
+            || !matches!(
+                code,
+                "advisory-not-detected"
+                    | "license-not-encountered"
+                    | "license-exception-not-encountered"
+            )
+        {
             return None;
         }
-        fields["labels"][0]["span"].as_str().map(str::to_owned)
+        let span = fields["labels"][0]["span"].as_str()?;
+        Some(format!("{code} {span}"))
     }
 
     fn finding(record: &Value) -> Option<String> {
@@ -389,7 +398,7 @@ mod tests {
         let unused = unused.unwrap_or_default();
         assert!(
             unused.is_empty(),
-            "deny.toml ignores {unused:?} match no crate in any lock"
+            "deny.toml entries {unused:?} match no crate in any lock"
         );
     }
 

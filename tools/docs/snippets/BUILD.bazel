@@ -22,6 +22,18 @@ python_test(
     visibility = ["//examples:__pkg__"],
 )
 
+python_test(
+    name = "embed_snippets_unit_test",
+    size = "small",
+    srcs = [
+        "embed_snippets.py",
+        "embed_snippets_unit_test.py",
+    ],
+    imports = ["."],
+    main = "embed_snippets_unit_test.py",
+    runner = "plain",
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

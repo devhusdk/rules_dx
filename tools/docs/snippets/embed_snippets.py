@@ -21,6 +21,8 @@ def render(text: str, root: Path) -> str:
             indent + line if line.strip() else line
             for line in body.splitlines(keepends=True)
         )
+        if lines and not lines.endswith("\n"):
+            lines += "\n"
         return (
             f"{indent}<!-- snippet: {path} -->\n{indent}```{lang}\n{lines}{indent}```\n"
         )

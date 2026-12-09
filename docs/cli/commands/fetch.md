@@ -48,11 +48,17 @@ Args after `--` go to Bazel. Bazel startup options after `--` exit `2`.
 
 The offline flag of `dx build` and `dx test` passes `--repository_disable_download` to Bazel and to the queries that resolve the scope. A repository missing from the cache then fails the build instead of downloading.
 
+## Output
+
+Output is the same as `dx build`: Bazel's output, the process and action summary on stderr, and one `dx: build failure:` line per failure. JSON streams `command_started`, a `build_failure` event per failure and `command_finished`.
+
+`dx fetch` writes no reports.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure, or the dx binary could not be written to the cache. |
+| `1` | Operational failure. |
 | `2` | Usage, scope, or owner error. |
 | Bazel's code | Bazel failed. |

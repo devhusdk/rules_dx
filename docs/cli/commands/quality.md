@@ -315,7 +315,7 @@ The shipped `hadolint` config turns off inline ignores, so a `# hadolint ignore=
 
 `perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It also requires carping, a `$VERSION`, `/msx` on every regex, constants instead of magic numbers, block form instead of postfix controls, and `q{}` instead of empty quotes. It leaves out only `RequireTidyCode` and `RequireTrailingCommas` (perltidy owns layout), `RequirePodSections` and `ProhibitEvilVariables` (project input), and `ProhibitConstantPragma` (it contradicts `ProhibitMagicNumbers`).
 
-`shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It also turns on every optional check with `enable=all`.
+`shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It enables the optional checks `add-default-case`, `avoid-nullary-conditions`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase`, `deprecate-which`, `quote-safe-variables` and `useless-use-of-cat`.
 
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 

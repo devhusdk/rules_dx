@@ -90,7 +90,11 @@ send_once() {
     want="$1"
     shift
     device "$@"
-    if wait_log "${want}" 1; then
+    set +e
+    wait_log "${want}" 1
+    wait_rc=$?
+    set -e
+    if [ "${wait_rc}" -eq 0 ]; then
         return 0
     fi
     device shell dumpsys window windows > "${evidence}/window-$$.txt" 2>&1

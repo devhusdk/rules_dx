@@ -58,7 +58,10 @@ def _kubernetes_schemas_impl(ctx):
         links.append(link)
     seen_crd = {}
     for f, group in ctx.attr.crd_schemas.items():
-        file = f.files.to_list()[0]
+        files = f.files.to_list()
+        if len(files) != 1:
+            fail("kubernetes_schemas " + str(ctx.label) + ": CRD schema " + str(f.label) + " must be exactly one file, got " + str(len(files)))
+        file = files[0]
         error = _crd_name_error(file.basename)
         if error != "":
             fail("kubernetes_schemas " + str(ctx.label) + ": " + error)

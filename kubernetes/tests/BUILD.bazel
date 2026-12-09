@@ -69,6 +69,27 @@ failure_test(
     target = ":duplicate_schema",
 )
 
+filegroup(
+    name = "two_crd_schemas",
+    srcs = [
+        "fixtures/schemas/badname.json",
+        "fixtures/schemas/widget_v1.json",
+    ],
+)
+
+kubernetes_schemas(
+    name = "multi_file_crd",
+    crd_schemas = {":two_crd_schemas": "example.com"},
+    kubernetes_version = "1.32.0",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "multi_file_crd_fails",
+    expected_failure_substring = "two_crd_schemas must be exactly one file, got 2",
+    target = ":multi_file_crd",
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

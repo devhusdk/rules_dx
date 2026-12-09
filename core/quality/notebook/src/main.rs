@@ -7,6 +7,10 @@ use std::env;
 use std::process;
 
 fn main() {
-    process::exit(entry::run_process(&env::args().skip(1).collect::<Vec<_>>()));
+    let args: Vec<String> = env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    process::exit(entry::run_process(&args));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 2321

@@ -990,13 +990,8 @@ pub fn remark_fix(
 }
 
 #[must_use]
-pub fn markdown_check(
-    binary: &Path,
-    sources: &[(&str, &Path)],
-    siblings: &[(&str, &Path)],
-    kinds: &[&str],
-) -> Invocation {
-    let mut argv = Vec::with_capacity(1 + 2 * (sources.len() + siblings.len() + kinds.len()));
+pub fn markdown_check(binary: &Path, sources: &[(&str, &Path)], kinds: &[&str]) -> Invocation {
+    let mut argv = Vec::with_capacity(1 + 2 * (sources.len() + kinds.len()));
     argv.push(binary.as_os_str().to_owned());
     for kind in kinds {
         argv.push(OsString::from("--kind"));
@@ -1006,15 +1001,6 @@ pub fn markdown_check(
         let workspace = &pair.0;
         let absolute = &pair.1;
         argv.push(OsString::from("--source"));
-        let mut mapping = OsString::from(workspace);
-        mapping.push(OsString::from("="));
-        mapping.push(absolute.as_os_str());
-        argv.push(mapping);
-    }
-    for pair in siblings {
-        let workspace = &pair.0;
-        let absolute = &pair.1;
-        argv.push(OsString::from("--sibling"));
         let mut mapping = OsString::from(workspace);
         mapping.push(OsString::from("="));
         mapping.push(absolute.as_os_str());

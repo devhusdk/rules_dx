@@ -62,12 +62,10 @@ fn the_converter_gets_the_lcov_file_the_tix_file_and_the_hpc_directories() {
 #[test]
 fn a_run_needs_the_test_the_converter_and_the_separator() {
     let none = |_: &str| -> Option<OsString> { None };
-    assert_eq!(run(&[], &none), Err(USAGE.to_owned()));
-    assert_eq!(run(&["test".into()], &none), Err(USAGE.to_owned()));
-    assert_eq!(
-        run(&["test".into(), "lcov".into()], &none),
-        Err(USAGE.to_owned())
-    );
+    let usage = Err((2i32, USAGE.to_owned()));
+    assert_eq!(run(&[], &none), usage);
+    assert_eq!(run(&["test".into()], &none), usage);
+    assert_eq!(run(&["test".into(), "lcov".into()], &none), usage);
 }
 
 #[test]
@@ -75,7 +73,8 @@ fn a_missing_test_program_is_an_error_that_names_it() {
     let scratch = dx_test_scratch::scratch("hpc_coverage_missing_").unwrap();
     let dir = scratch.path().to_path_buf();
     let test = dir.join("no_such_test").into_os_string();
-    let error = run(&[test, "lcov".into(), "--".into()], &|_| None).unwrap_err();
+    let (code, error) = run(&[test, "lcov".into(), "--".into()], &|_| None).unwrap_err();
+    assert_eq!(code, 1i32);
     assert!(error.contains("no_such_test"), "{error}");
 }
 

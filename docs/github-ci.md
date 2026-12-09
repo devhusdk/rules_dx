@@ -79,11 +79,11 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 
 | Check | Command | Reports |
 |---|---|---|
-| `check` | `dx check` | `check.sarif` |
+| `check` | `dx check --coverage` | `check.sarif`, and `coverage.lcov` in the coverage artifact |
 | `license-audit` | `dx license //...` | none |
-| `test` | `dx test --timings` | `junit.xml`, `failures.json`, `results.json` |
 | `build` | `dx build --timings` | `failures.json` |
-| `coverage` | `dx coverage` | `failures.json`, `results.json`; on scoped pull requests, `coverage.lcov` from `check` |
+
+`check --coverage` runs the tests and applies the `[coverage]` minimums from `dx.toml`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -102,7 +102,7 @@ Every check runs on every call. A skipped required job fails `dx-ci`. To turn a 
 
 On pull requests, `check` and `build` run with `--affected`, which picks only the targets your change reaches. Other events use `//...`.
 
-- `check` runs the tests in its `test` phase and collects their coverage with `--coverage`, over the affected targets with `--affected` and over `//...` otherwise, so the `test` and `coverage` checks are skipped. The run uploads no `dx-reports-test-<platform>`, and `dx-reports-coverage-<platform>` holds the `coverage.lcov` from `check`. `build` still runs: `check` builds only what its phases and the tests need, not every affected target.
+- `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
 - Set `affected_on_pr: false` to use `//...` on pull requests.
 - When the checkout is not a merge commit, scoped checks warn and run `//...`.
 - When nothing is affected, the check passes and uploads no reports.
@@ -194,7 +194,7 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | Input | Meaning |
 |---|---|
 | `platforms` | JSON array. Default `["linux_x86_64"]`. Values: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `macos_x86_64`, `windows_x86_64`, `windows_arm64`, from `tools/ci/input_validation/hosts.txt`. `[]` fails validation. |
-| `affected_on_pr` | Default `true`. Use `--affected` on pull requests, where `check --coverage` also runs the affected tests and collects their coverage in place of the `test` and `coverage` checks. |
+| `affected_on_pr` | Default `true`. Use `--affected` for `check` and `build` on pull requests. |
 | `buf_breaking_on_pr` | Default `false`. On pull requests, also run `dx lint --breaking-against` after the other checks so `buf breaking` compares the proto files with the pull request base. Its reports upload as `dx-reports-lint-<platform>`. |
 | `link_check_online` | Default `false`. Also run `dx lint --online` after the other checks so lychee checks external links. Its reports upload as `dx-reports-lint-<platform>`. Ignored on pull requests; call the workflow from a `schedule` trigger to use it. |
 | `fuzz` | Default `false`. Run [`dx fuzz`](cli/commands/fuzz.md) on `dx-fuzz` targets on Linux x86_64. Passing runs on the default branch upload the corpus under `.dx/local/fuzz` as a `dx-fuzz-corpus` artifact for 30 days, named by a hash of the `BUILD` files and `MODULE.bazel.lock`. The next run starts from the newest artifact with the same name, without `crash-*` files. The job needs `actions: read`. A crash fails the job and uploads the `dx-fuzz-crashes` artifact for 30 days; the log shows the reproduce line. |

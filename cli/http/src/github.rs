@@ -108,6 +108,12 @@ impl GitHub {
             .current_dir(&self.root)
             .output()
             .map_err(|error| Error::Config(format!("cannot read the origin remote: {error}")))?;
+        if !output.status.success() {
+            return Err(Error::Config(format!(
+                "cannot read the origin remote: {}; set GITHUB_REPOSITORY to owner/name",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
         let url = String::from_utf8_lossy(&output.stdout);
         let slug = repo_slug(url.trim()).ok_or_else(|| {
             Error::Config(

@@ -143,7 +143,7 @@ It submits nothing. A failure names the field that is missing or does not match 
 
 ## Release order with the rule-set modules
 
-PHP, Lua and Qt rules ship as their own modules: `rules_php`, `rules_lua` and `rules_qt`. Each one depends on `rules_dx`, and `rules_dx` depends on each one. Release them in this order:
+PHP, Lua and Qt rules ship in-tree under `php/`, `lua/` and `qt/` and release with `rules_dx`; they need no steps of their own. A rule set that ships as its own module, such as `rules_php`, depends on `rules_dx`, and `rules_dx` depends on it. Release such a module in this order:
 
 1. Release `rules_dx` with the steps above and wait until its BCR pull request is merged. A `v0.0.x` release has no BCR pull request, so the rule sets wait for the first release the BCR lists.
 2. In the rule-set repository, set its `bazel_dep` on `rules_dx` to that release, then release the rule set to the BCR from its own `.bcr/` metadata. Its BCR presubmit builds the plain-Bazel fixture, with no `dx` CLI.

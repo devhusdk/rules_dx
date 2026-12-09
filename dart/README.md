@@ -77,9 +77,7 @@ Generation stops with an error, and never guesses a label, when:
 - a directive cannot be parsed.
 
 Loose `.dart` files outside a pubspec folder get no rule. Generation never
-touches `data`, `defines`, `tags` or `aspect_hints`. It also does not turn
-`analysis_options.yaml` into a rule: bind a `dart_config` by hand, as shown
-below.
+touches `data`, `defines`, `tags` or `aspect_hints`.
 
 ## Quality
 
@@ -101,8 +99,13 @@ reports `COMPILE_TIME_ERROR` and `SYNTACTIC_ERROR` diagnostics. Lint reports
 `LINT`, `HINT`, `STATIC_WARNING` and `TODO`. Any other type fails the run.
 `dx lint --apply` does not rewrite Dart sources.
 
-To configure the analyzer and formatter, wrap your `analysis_options.yaml` in
-a `dart_config`. An `include: package:...` needs that package in `deps`:
+To configure the analyzer and formatter, edit `analysis_options.yaml` at the
+workspace root; `dx generate` binds it to every Dart target. Start it with
+`include: .dx/config/dart/base.yaml` to keep the shipped config. Without the
+file, the shipped config applies.
+
+An `include: package:...` needs that package in Bazel. Wrap that config in a
+`dart_config` with the package in `deps`:
 
 ```starlark
 load("@rules_dx//dart:defs.bzl", "dart_config")
@@ -116,13 +119,11 @@ dart_config(
 
 Then set `aspect_hints = [":analysis_options"]` on your targets. Format
 ignores `deps`. The analyzer checks `analysis_options.yaml` too, so an
-include it cannot load or an unknown lint is an error. Without a
-`dart_config`, you get only the analyzer's default warnings and no lint
-rules.
+include it cannot load or an unknown lint is an error.
 
 ### Shipped config
 
-`dart_config` extends the shipped config in `core/quality/configs/dart/`. It
+`dx generate` writes the shipped config to `.dx/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
 | Language modes | Lints |

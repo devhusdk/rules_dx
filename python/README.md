@@ -64,8 +64,9 @@ benchmark becomes one row of `dx-bench.json`, in seconds.
 | Lint | `ruff`, `typos` |
 | Typecheck | `ty` |
 
-Configure `ruff` in `ruff.toml` and bind it with `ruff_config`. To also check
-docstrings with `pydoclint`, add it in `dx.toml`:
+To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
+See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md#tool-config-files).
+To also check docstrings with `pydoclint`, add it in `dx.toml`:
 
 ```toml
 [families.python]

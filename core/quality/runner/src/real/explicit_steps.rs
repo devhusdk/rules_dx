@@ -352,7 +352,7 @@ pub(super) fn plan(
         "tflint" => tflint_steps(input, files)?,
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
-        "markdown_check" => vec![markdown_step(input, files, around.siblings)?],
+        "markdown_check" => vec![markdown_step(input, files)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -891,11 +891,7 @@ fn pkl_steps(
     Ok(spawns)
 }
 
-fn markdown_step(
-    input: &CheckInput<'_>,
-    files: &[String],
-    siblings: &[String],
-) -> Result<Invocation, RunnerError> {
+fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation, RunnerError> {
     let kind_text = match input.tool.bound_config() {
         Some(bytes) => text("markdown_check", "config", bytes)?,
         None => super::web::MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
@@ -904,25 +900,17 @@ fn markdown_step(
         .lines()
         .filter(|line| !line.trim().is_empty())
         .collect();
-    let located = |names: &[String]| -> Vec<(String, PathBuf)> {
-        names
-            .iter()
-            .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-            .collect()
-    };
-    let (owned_documents, owned_siblings) = (located(files), located(siblings));
-    let documents: Vec<(&str, &Path)> = owned_documents
+    let owned_documents: Vec<(String, PathBuf)> = files
         .iter()
-        .map(|entry| (entry.0.as_str(), entry.1.as_path()))
+        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
         .collect();
-    let neighbours: Vec<(&str, &Path)> = owned_siblings
+    let documents: Vec<(&str, &Path)> = owned_documents
         .iter()
         .map(|entry| (entry.0.as_str(), entry.1.as_path()))
         .collect();
     Ok(commands::markdown_check(
         &input.tool.binary,
         &documents,
-        &neighbours,
         &kinds,
     ))
 }

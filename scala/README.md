@@ -36,7 +36,9 @@ through to `rules_scala`.
 | Lint | `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
-`scalafmt` needs a `.scalafmt.conf` bound with `scalafmt_config`. See the
+`scalafmt` runs the shipped config. To change it, run
+`dx config override scalafmt` and edit the `.scalafmt.conf` it writes at the
+workspace root. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ### Shipped config

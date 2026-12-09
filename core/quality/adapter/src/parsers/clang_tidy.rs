@@ -169,18 +169,17 @@ mod tests {
     #[test]
     fn a_driver_warning_escalated_to_an_error_is_not_a_finding() {
         let driver = b"error: no such include directory: 'x' [clang-diagnostic-missing-include-dirs]\nerror: argument unused during compilation: '/std:c++17' [clang-diagnostic-unused-command-line-argument,-warnings-as-errors]\n";
-        assert!(
-            parse_clang_tidy(driver, Some(0i32), &["a.cc"])
-                .expect("parsed")
-                .is_empty()
+        assert_eq!(
+            parse_clang_tidy(driver, Some(0i32), &["a.cc"]).expect("parsed"),
+            Vec::new()
         );
-        assert!(
+        drop(
             parse_clang_tidy(
                 b"error: too many errors emitted, stopping now [clang-diagnostic-error]\n",
                 Some(1i32),
-                &["a.cc"]
+                &["a.cc"],
             )
-            .is_err()
+            .expect_err("a fatal clang-tidy error"),
         );
     }
 

@@ -1280,33 +1280,10 @@ fn stack_lock_errors(set: &str, locks: &[String]) -> Vec<LookupError> {
 }
 
 fn outdated_hint(ecosystem: Ecosystem) -> String {
-    match ecosystem {
-        Ecosystem::LuaRocks => {
-            "edit the dependencies in the rockspec, then run dx update".to_owned()
-        }
-        Ecosystem::Uv
-        | Ecosystem::Npm
-        | Ecosystem::Bazel
-        | Ecosystem::Ruby
-        | Ecosystem::PowerShell
-        | Ecosystem::Cargo
-        | Ecosystem::Maven
-        | Ecosystem::Nuget
-        | Ecosystem::Go
-        | Ecosystem::Cpan
-        | Ecosystem::Pub
-        | Ecosystem::Julia
-        | Ecosystem::Hex
-        | Ecosystem::Composer
-        | Ecosystem::Dub
-        | Ecosystem::Fpm
-        | Ecosystem::Zig
-        | Ecosystem::Opam
-        | Ecosystem::SwiftPm
-        | Ecosystem::Cabal
-        | Ecosystem::Ansible
-        | Ecosystem::Bicep => "edit the dub manifest, then run dx update".to_owned(),
-    }
+    format!(
+        "edit the dependencies in {}, then run dx update",
+        ecosystem.manifest_name()
+    )
 }
 
 #[cfg(test)]
@@ -1719,5 +1696,24 @@ mod tests {
         let json = String::from_utf8_lossy(&out_next);
         assert!(json.contains(CODE_UPDATE_OUTDATED_OVERRIDDEN), "{json}");
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
+    }
+
+    #[test]
+    fn outdated_hint_names_each_ecosystems_own_manifest() {
+        for ecosystem in Ecosystem::ALL {
+            let manifest = ecosystem.manifest_name();
+            assert!(!manifest.is_empty(), "{ecosystem:?}");
+            let hint = outdated_hint(ecosystem);
+            assert!(hint.contains(manifest), "{ecosystem:?}: {hint}");
+        }
+        assert_eq!(
+            outdated_hint(Ecosystem::Dub),
+            "edit the dependencies in dub.json, then run dx update"
+        );
+        assert_eq!(
+            outdated_hint(Ecosystem::LuaRocks),
+            "edit the dependencies in *.rockspec, then run dx update"
+        );
+        assert!(!outdated_hint(Ecosystem::Cargo).contains("dub"));
     }
 }

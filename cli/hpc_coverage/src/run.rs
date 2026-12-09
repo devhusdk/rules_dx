@@ -6,6 +6,13 @@ use std::process::Command;
 
 pub(crate) const USAGE: &str =
     "usage: hpc_coverage <test> <hpc_lcov> [<mix file>...] -- [<test argument>...]";
+const EXIT_USAGE: i32 = 2;
+
+pub(crate) type Failure = (i32, String);
+
+fn usage() -> Failure {
+    (EXIT_USAGE, USAGE.to_owned())
+}
 
 pub(crate) fn hpc_dir(mix: &Path) -> PathBuf {
     let parent = mix.parent().unwrap_or(mix);
@@ -46,26 +53,30 @@ pub(crate) fn lcov_args(coverage: &Path, tix: &Path, dirs: &[PathBuf]) -> Vec<Os
     args
 }
 
-fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> Result<i32, String> {
+fn status(
+    program: &OsString,
+    args: &[OsString],
+    env: &[(&str, &OsString)],
+) -> Result<i32, Failure> {
     Command::new(program)
         .args(args)
         .envs(env.iter().copied())
         .status()
         .map(|status| status.code().unwrap_or(1i32))
-        .map_err(|error| format!("cannot run {}: {error}", Path::new(program).display()))
+        .map_err(|error| {
+            let program = Path::new(program).display();
+            (1i32, format!("cannot run {program}: {error}"))
+        })
 }
 
 pub(crate) fn run(
     args: &[OsString],
     env: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<i32, String> {
+) -> Result<i32, Failure> {
     let (Some(test), Some(lcov), Some(rest)) = (args.first(), args.get(1), args.get(2..)) else {
-        return Err(USAGE.to_owned());
+        return Err(usage());
     };
-    let split = rest
-        .iter()
-        .position(|arg| arg == "--")
-        .ok_or_else(|| USAGE.to_owned())?;
+    let split = rest.iter().position(|arg| arg == "--").ok_or_else(usage)?;
     let (mix, tail) = rest.split_at(split);
     let test_args = tail.get(1..).unwrap_or_default();
     let set = |name: &str| env(name).filter(|value| !value.is_empty());
@@ -73,7 +84,7 @@ pub(crate) fn run(
         return status(test, test_args, &[]);
     };
     let outputs = set("TEST_UNDECLARED_OUTPUTS_DIR")
-        .ok_or_else(|| "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned())?;
+        .ok_or_else(|| (1i32, "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned()))?;
     let tix = tix_path(Path::new(&outputs), Path::new(test)).into_os_string();
     let code = status(test, test_args, &[("HPCTIXFILE", &tix)])?;
     if code != 0i32 {

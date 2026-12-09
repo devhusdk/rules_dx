@@ -42,12 +42,6 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .iter()
                 .map(|pair| (pair.0.as_str(), pair.1.as_path()))
                 .collect();
-            let sibling_specs: Vec<(&str, &Path)> = call
-                .staged
-                .sibling_pairs
-                .iter()
-                .map(|pair| (pair.0.as_str(), pair.1.as_path()))
-                .collect();
             let kind_text = match call.config {
                 Some(path) => fs::read_to_string(path)
                     .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
@@ -57,7 +51,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .lines()
                 .filter(|line| !line.trim().is_empty())
                 .collect();
-            let invocation = commands::markdown_check(&tool.binary, &specs, &sibling_specs, &kinds);
+            let invocation = commands::markdown_check(&tool.binary, &specs, &kinds);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
             let reported = parsed(

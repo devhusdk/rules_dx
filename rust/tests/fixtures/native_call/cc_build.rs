@@ -23,7 +23,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let compiler = cc::Build::new().get_compiler();
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
-    // The sandbox that holds the execution root differs between runs; the path below it does not.
     let exec_root = out_dir
         .ancestors()
         .find(|ancestor| ancestor.file_name().is_some_and(|name| name == "bazel-out"))

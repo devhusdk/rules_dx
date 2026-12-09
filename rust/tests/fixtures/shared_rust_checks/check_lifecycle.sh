@@ -1,5 +1,4 @@
 #!/bin/sh
-# Checks a logcat capture of the shared-rust activity: lifecycle order, board, input.
 set -eu
 [ "$#" -ge 1 ] || {
 	echo "usage: check_lifecycle.sh <logcat_file> [--expect-fail]" >&2

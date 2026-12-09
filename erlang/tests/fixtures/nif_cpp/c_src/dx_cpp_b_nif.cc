@@ -11,16 +11,12 @@ namespace {
 constexpr int kWordCount = 64;
 constexpr std::size_t kWordWidth = 40;
 
-// Each NIF library owns its copy of the C++ runtime, so this counter is per
-// library.
 int next_call() {
   static int calls = 0;
   return ++calls;
 }
 
 ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM *argv) {
-  // The VM calls probe/0 with argc 0 only, so there is no badarg branch to
-  // cover.
   (void)argc;
   (void)argv;
   std::vector<std::string> words;
@@ -41,7 +37,6 @@ ERL_NIF_TERM probe(ErlNifEnv *env, int argc, const ERL_NIF_TERM *argv) {
 
 } // namespace
 
-// ERL_NIF_INIT needs a C array for its table, so the entry is spelled out.
 ERL_NIF_INIT_PROLOGUE
 ERL_NIF_INIT_GLOB
 ERL_NIF_INIT_DECL(dx_cpp_b) {

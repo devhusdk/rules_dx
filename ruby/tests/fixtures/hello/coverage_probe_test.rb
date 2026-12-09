@@ -1,6 +1,3 @@
-# Cross-host SF probe for Ruby coverage (#3954). Under `bazel coverage` a child
-# Ruby run with the inherited RUBYOPT and RUBYLIB must write LCOV that names
-# hello.rb with at least one hit; under `bazel test` SimpleCov stays unloaded.
 require "rbconfig"
 
 HELLO_SF = "ruby/tests/fixtures/hello/hello.rb".freeze

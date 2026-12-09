@@ -1,4 +1,3 @@
-# Adopted foreign stdlib-only Ruby test.
 require_relative "pure"
 
 got = Pure.hello("world")

@@ -1,4 +1,3 @@
-# RSpec helper; consumer of ruby_library.
 require_relative "greeter"
 
 RSpec.configure do |config|

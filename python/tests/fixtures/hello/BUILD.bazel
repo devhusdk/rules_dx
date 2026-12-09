@@ -60,7 +60,6 @@ python_bench(
     ],
 )
 
-# Never runs: the load-time check below reads `flaky` on the forwarder and the upstream test.
 python_test(
     name = "flaky_passthrough_fixture",
     srcs = ["flaky_passthrough_test.py"],

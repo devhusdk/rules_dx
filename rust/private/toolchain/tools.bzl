@@ -6,17 +6,20 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_EDITION", "RUST_VERSION")
 load(":hub.bzl", "COMPANIONS", "PLATFORM_TRIPLES", "RUST_ANALYZER", "TOOLS_HUB_NAME", "hub_toolchains", "is_msvc", "rustfmt_name", "target_constraints", "target_triples")
 
-def _exec_prefixes():
+def exec_prefixes():
+    """Returns the rules_rust repository prefix of each exec triple the hubs serve."""
     missing = [t for t in PLATFORM_TRIPLES.values() if t not in DEFAULT_TOOLCHAIN_TRIPLES]
     if missing:
         fail("rules_rust has no default toolchain for " + ", ".join(missing))
     return {triple: DEFAULT_TOOLCHAIN_TRIPLES[triple] for triple in PLATFORM_TRIPLES.values()}
 
 def tools_repo(toolchain, prefixes):
-    """Returns the rules_rust repository name of a hub toolchain; MSVC targets get a short name, as Windows paths are short."""
+    """Returns the rules_rust repository name of a hub toolchain, shortened as `compact_windows_names` and the MSVC aliases shorten it."""
     full_name = "{}__{}__{}".format(prefixes[toolchain.exec_triple], toolchain.target, toolchain.channel)
     if is_msvc(toolchain):
         return full_name, "rwm-{}".format(abs(hash(full_name)))
+    if "windows" in toolchain.exec_triple:
+        return full_name, "rw-{}".format(abs(hash(full_name)))
     return full_name, full_name
 
 def rustfmt_repo(version, cell):
@@ -55,16 +58,15 @@ def tools_build(toolchains, prefixes, rust_analyzer_repo, rustfmt_version):
 def _dx_rust_tools_impl(module_ctx):
     if sorted(COMPANION_TOOLCHAIN_TYPES.keys()) != sorted(COMPANIONS.keys()):
         fail("rules_rust companion toolchains changed: " + ", ".join(sorted(COMPANION_TOOLCHAIN_TYPES.keys())))
-    prefixes = _exec_prefixes()
+    prefixes = exec_prefixes()
     toolchains = hub_toolchains(RUST_VERSION)
-    names = [tools_repo(toolchain, prefixes) for toolchain in toolchains]
     rust_register_toolchains(
         edition = RUST_EDITION,
         extra_target_triples = target_constraints(target_triples()),
         rustfmt_version = RUSTFMT_VERSION,
         versions = [RUST_VERSION],
         compact_windows_names = True,
-        aliases = {full_name: short for full_name, short in names if full_name != short},
+        aliases = dict([tools_repo(toolchain, prefixes) for toolchain in toolchains if is_msvc(toolchain)]),
         toolchain_triples = prefixes,
         rustfmt_toolchain_triples = {},
     )

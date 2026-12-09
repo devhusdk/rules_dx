@@ -5,7 +5,8 @@ load("@rules_rust//rust/private:repository_utils.bzl", "BUILD_for_toolchain")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
-load("//rust/private/toolchain:hub.bzl", "crate_triples", "hub_toolchains", "main_build", "msvc_build", "musl_build", "rustfmt_build", "target_triples", "triple_constraints")
+load("//rust/private/toolchain:hub.bzl", "crate_triples", "hub_toolchains", "is_msvc", "main_build", "msvc_build", "musl_build", "rustfmt_build", "target_triples", "triple_constraints")
+load("//rust/private/toolchain:tools.bzl", "exec_prefixes", "tools_repo")
 
 _AT = "@"
 
@@ -33,6 +34,12 @@ _MUSL_FIXTURE = [struct(
 )]
 
 _LIBC_MUSL = str(Label("@llvm//constraints/libc:musl"))
+
+def _repo_naming(toolchain):
+    """Returns how the tools hub names a toolchain's repository, by where the toolchain runs and what it targets."""
+    name = tools_repo(toolchain, exec_prefixes())[1]
+    kind = "rwm-" if name.startswith("rwm-") else "rw-" if name.startswith("rw-") else "full"
+    return "{} exec, {} target: {}".format("windows" if "windows" in toolchain.exec_triple else "other", "msvc" if is_msvc(toolchain) else "other", kind)
 
 def _rules_rust_constraints(triple):
     """Returns the constraints rules_rust gives a triple, with the musl libc rules_dx adds and the labels rules_dx aliases resolved."""
@@ -91,6 +98,11 @@ def toolchain_identity_tests(name, size = "small"):
                 "rustfmt binds to the registered rustfmt toolchain type",
                 RUSTFMT_TOOLCHAIN_TYPE,
                 "@rules_rust//rust/rustfmt:toolchain_type",
+            ),
+            expect_equal(
+                "the tools hub names each repository as rules_rust does: the MSVC aliases first, then the compact names of Windows exec repositories",
+                sorted({_repo_naming(toolchain): True for toolchain in hub_toolchains(RUST_VERSION)}.keys()),
+                ["other exec, msvc target: rwm-", "other exec, other target: full", "windows exec, msvc target: rwm-", "windows exec, other target: rw-"],
             ),
             expect_equal(
                 "the hub declares each toolchain under its real type, which Bazel can filter, not an alias",

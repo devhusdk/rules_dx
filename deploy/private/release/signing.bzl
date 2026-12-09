@@ -43,7 +43,6 @@ def signing_bundle_names(name):
     """Returns the deterministic bundle output names."""
     return (name + ".bundle", name + ".attestation")
 
-
 def _signing_config_impl(ctx):
     """Writes the owner-gated signing deploy config."""
     asset_rlocs = []

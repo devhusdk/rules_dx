@@ -5,7 +5,7 @@ load("//apple/private/ios:validate.bzl", "ios_rust_triples")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "toolchain_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
-load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
+load("//core/modules:versions.bzl", "RUST_VERSION")
 
 HUB_NAME = "dx_rust_toolchains"
 
@@ -112,7 +112,7 @@ def _toolchain_with_companions(toolchain, target_settings):
         target_settings = [str(Label("//rust/toolchain/channel:" + toolchain.channel))] + target_settings,
     )
     parts = [toolchain_target(name = toolchain.name, toolchain = _tool(toolchain.name), toolchain_type = str(Label("//rust/toolchain:rust")), **constraints)]
-    for companion, kind in COMPANIONS.items():
+    for kind in COMPANIONS.values():
         name = "{}__{}".format(toolchain.name, kind)
         parts.append(toolchain_target(name = name, toolchain = _tool(name), toolchain_type = str(Label("//rust/toolchain:" + kind)), **constraints))
     return "\n".join(parts)

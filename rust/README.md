@@ -45,6 +45,8 @@ register_toolchains("@rust_toolchains//:all")
 
 See [Your own toolchain](#your-own-toolchain) to keep musl and Windows MSVC
 builds on the rules_dx toolchains.
+The channel flag only applies to `@rust_toolchains`: musl and Windows MSVC
+builds on the rules_dx toolchains stay on stable.
 
 The test runs the binary with `--bench --output-format bencher` and keeps
 criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each

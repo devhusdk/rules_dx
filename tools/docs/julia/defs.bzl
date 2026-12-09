@@ -9,10 +9,7 @@ def _dirname(file):
     return file.dirname
 
 def julia_shard_action(ctx, own, transitive_srcs, module, package, stem, driver, extract_tool):
-    """Runs the Documenter driver and the extractor for one Julia library.
-
-    own and transitive_srcs are depsets of Files.
-    """
+    """Runs the Documenter driver and the extractor for one Julia library."""
     if not own:
         fail("julia_doc_shard " + str(ctx.label) + ": lib lists no .jl srcs")
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")

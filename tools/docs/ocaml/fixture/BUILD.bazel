@@ -38,7 +38,6 @@ ocaml_doc_shard(
     package = "shapes",
 )
 
-# Building the shard runs odoc compile, link and html-generate and the DocIr extractor.
 build_test(
     name = "shards_build_test",
     targets = [

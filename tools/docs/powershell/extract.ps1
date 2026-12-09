@@ -344,7 +344,6 @@ foreach ($row in [System.IO.File]::ReadAllLines($Sources)) {
     $parsed = Read-Ast $path $rel
     $ast = $parsed[0]
     $functions = @()
-    # A file made only of named blocks (begin/process) has no end block.
     $endStatements = @()
     if ($null -ne $ast.EndBlock) { $endStatements = $ast.EndBlock.Statements }
     foreach ($statement in $endStatements) {

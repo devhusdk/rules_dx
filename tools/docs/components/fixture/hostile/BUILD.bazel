@@ -3,7 +3,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-# The launcher must refuse this project, so it is not a vue_doc_shard.
 filegroup(
     name = "project",
     testonly = True,

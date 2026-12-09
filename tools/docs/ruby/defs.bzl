@@ -29,10 +29,7 @@ def _rb_row(file):
     return srcs_manifest_row(file) if file.extension == "rb" else None
 
 def ruby_shard_action(ctx, own, transitive_srcs, dep_infos, package, stem, yard_files, yard_rb, driver, extract_tool):
-    """Runs YARD and the extractor for one Ruby library.
-
-    transitive_srcs and yard_files are depsets of Files; yard_rb is YARD's lib/yard.rb.
-    """
+    """Runs YARD and the extractor for one Ruby library."""
     own = sorted(own, key = lambda f: f.path)
     if not own:
         fail(_where(ctx) + ": lib lists no .rb srcs")

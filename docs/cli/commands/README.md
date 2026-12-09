@@ -355,8 +355,8 @@ dx lints `main` with the target's sources, unless you set it to a label.
 `@rules_dx//dx/launch:dx` runs every command. You load rules from the files below. Every
 other file is private: do not load it or depend on it.
 
-The Bazel version in `.bazelversion` is the tested baseline.
-Bazel 9.4.0 or later is required.
+rules_dx needs the patched Bazel that `.bazelversion` names. Any other Bazel
+stops at the `--rules_dx_requires_patched_bazel` flag in `.dx/bazelrc`.
 
 Language rules:
 

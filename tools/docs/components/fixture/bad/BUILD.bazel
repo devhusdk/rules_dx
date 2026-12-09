@@ -3,7 +3,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-# Inputs the launcher must reject; the isolation test runs it on them directly.
 filegroup(
     name = "project",
     testonly = True,

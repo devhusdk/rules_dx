@@ -247,7 +247,8 @@ fn reject(detail: impl Display, usage: impl Display) -> i32 {
 #[must_use]
 #[inline]
 pub fn usage() -> String {
-    let mut line = String::from("usage: site_check --book FILE --api FILE --shard FILE");
+    let mut line =
+        String::from("usage: site_check --book FILE --api FILE --shard FILE --prose FILE");
     line.push_str(" [--shard FILE] [--prose FILE] [--data FILE] [--records FILE]");
     line
 }

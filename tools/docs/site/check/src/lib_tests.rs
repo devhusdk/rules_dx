@@ -8,6 +8,7 @@ use documentation_ir::proto::{DocIr, Symbol};
 use super::{
     ArgsError, CheckError, Inputs, anchor_name, check, first_field, has_empty_link_target,
     inline_targets, link_targets, parse_args, resolve_route, source_path, split_reference, tidy,
+    usage,
 };
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -142,6 +143,9 @@ fn the_required_arguments_are_checked_in_order() {
     ] {
         let required = error(argv);
         assert_eq!(required.to_string(), format!("{flag} FILE is required"));
+        let line = usage();
+        let mandatory = line.split(" [").next().unwrap_or_default();
+        assert!(mandatory.contains(flag), "{flag}: {line}");
         assert!(
             matches!(required, ArgsError::Required { flag: named, .. } if named == flag),
             "{required:?}"

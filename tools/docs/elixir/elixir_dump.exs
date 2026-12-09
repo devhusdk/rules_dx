@@ -1,13 +1,7 @@
-# Compiles Elixir sources with docs on the pinned Elixir and writes their public API as versioned JSON.
-#
-# usage: elixir_dump.exs [--pa DIR]... --srcs FILE --scratch DIR --out FILE
-# --pa puts one directory of compiled dependencies on the code path.
-# --srcs lists one source per line as `exec path TAB repo-relative path TAB 0|1 (generated)`.
-# The documentation is read from each module's docs chunk with Code.fetch_docs/1, the data
-# ExDoc itself renders.
-
 defmodule DxElixirDump do
   @moduledoc false
+
+  @usage "usage: elixir_dump.exs [--pa DIR]... --srcs FILE --scratch DIR --out FILE"
 
   def main(argv) do
     opts = parse(argv, %{"--pa" => []})
@@ -117,7 +111,7 @@ defmodule DxElixirDump do
   end
 
   defp parse([], opts) do
-    for flag <- ["--srcs", "--scratch", "--out"], not Map.has_key?(opts, flag), do: fail("#{flag} is required")
+    for flag <- ["--srcs", "--scratch", "--out"], not Map.has_key?(opts, flag), do: fail("#{flag} is required; #{@usage}")
     opts
   end
 
@@ -128,7 +122,7 @@ defmodule DxElixirDump do
 
   defp parse(["--pa", dir | rest], opts), do: parse(rest, Map.update!(opts, "--pa", &(&1 ++ [dir])))
 
-  defp parse([flag | _], _), do: fail("unknown argument '#{flag}'")
+  defp parse([flag | _], _), do: fail("unknown argument '#{flag}'; #{@usage}")
 
   defp fail(message) do
     IO.puts(:stderr, "elixir_dump: " <> message)

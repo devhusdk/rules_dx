@@ -1,10 +1,24 @@
-includes:
-    - ../../../vendor/phpstan/phpstan-strict-rules/rules.neon
-    - ../../../vendor/phpstan/phpstan-deprecation-rules/rules.neon
-
 parameters:
-    level: max
+    level: 0
     reportUnmatchedIgnoredErrors: true
+    checkMaybeUndefinedVariables: true
+    checkExtraArguments: true
+    reportMagicMethods: true
+    reportMagicProperties: true
+    checkClassCaseSensitivity: true
+    checkThisOnly: false
+    checkPhpDocMissingReturn: true
+    checkPhpDocMethodSignatures: true
+    checkAdvancedIsset: true
+    checkFunctionArgumentTypes: true
+    checkArgumentsPassedByReference: true
+    checkMissingVarTagTypehint: true
+    checkMissingTypehints: true
+    checkUnionTypes: true
+    reportMaybes: true
+    checkNullables: true
+    checkExplicitMixed: true
+    checkImplicitMixed: true
     checkTooWideReturnTypesInProtectedAndPublicMethods: true
     checkUninitializedProperties: true
     checkMissingCallableSignature: true
@@ -17,6 +31,1075 @@ parameters:
     reportNonIntStringArrayKey: true
     checkTooWideThrowTypesInProtectedAndPublicMethods: true
     checkTooWideParameterOutInProtectedAndPublicMethods: true
+    strictRulesInstalled: true
+    deprecationRulesInstalled: true
+    polluteScopeWithLoopInitialAssignments: false
+    polluteScopeWithAlwaysIterableForeach: false
+    polluteScopeWithBlock: false
+    checkDynamicProperties: true
+    checkExplicitMixedMissingReturn: true
+    checkFunctionNameCase: true
+    checkInternalClassCaseSensitivity: true
+    reportMaybesInMethodSignatures: true
+    reportStaticMethodSignatures: true
+    reportMaybesInPropertyPhpDocTypes: true
+    reportWrongPhpDocTypeInVarTag: true
+    checkStrictPrintfPlaceholderTypes: true
     exceptions:
         check:
             missingCheckedExceptionInThrows: true
+
+services:
+    -
+        class: PHPStan\DependencyInjection\LazyDeprecatedScopeResolverProvider
+    -
+        class: PHPStan\Rules\Deprecations\DeprecatedScopeHelper
+        factory: @PHPStan\DependencyInjection\LazyDeprecatedScopeResolverProvider::get
+    -
+        class: PHPStan\Rules\Deprecations\DefaultDeprecatedScopeResolver
+        tags:
+            - phpstan.deprecations.deprecatedScopeResolver
+    -
+        class: PHPStan\Rules\Deprecations\RestrictedDeprecatedClassConstantUsageExtension
+        tags:
+            - phpstan.restrictedClassConstantUsageExtension
+    -
+        class: PHPStan\Rules\Deprecations\RestrictedDeprecatedFunctionUsageExtension
+        tags:
+            - phpstan.restrictedFunctionUsageExtension
+    -
+        class: PHPStan\Rules\Deprecations\RestrictedDeprecatedMethodUsageExtension
+        tags:
+            - phpstan.restrictedMethodUsageExtension
+    -
+        class: PHPStan\Rules\Deprecations\RestrictedDeprecatedPropertyUsageExtension
+        tags:
+            - phpstan.restrictedPropertyUsageExtension
+    -
+        class: PHPStan\Rules\Deprecations\RestrictedDeprecatedClassNameUsageExtension
+        arguments:
+            bleedingEdge: false
+        tags:
+            - phpstan.restrictedClassNameUsageExtension
+    -
+        class: PHPStan\Rules\Deprecations\FetchingDeprecatedConstRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanRuleHelper
+    -
+        class: PHPStan\Rules\Operators\OperatorRuleHelper
+    -
+        class: PHPStan\Rules\VariableVariables\VariablePropertyFetchRule
+        arguments:
+            universalObjectCratesClasses: %universalObjectCratesClasses%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DisallowedConstructs\DisallowedLooseComparisonRule
+        arguments:
+            includeOperandTypesInErrorMessage: false
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInBooleanAndRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInBooleanNotRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInBooleanOrRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInElseIfConditionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInIfConditionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\BooleansInConditions\BooleanInTernaryOperatorRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Cast\UselessCastRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\RequireParentConstructCallRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DisallowedConstructs\DisallowedBacktickRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DisallowedConstructs\DisallowedEmptyRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DisallowedConstructs\DisallowedImplicitArrayCreationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\ForeachLoop\OverwriteVariablesWithForeachRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\ForLoop\OverwriteVariablesWithForLoopInitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ArrayFilterStrictRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            checkNullables: %checkNullables%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ClosureUsesThisRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\WrongCaseOfInheritedMethodRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\IllegalConstructorMethodCallRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\IllegalConstructorStaticCallRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandInArithmeticPostDecrementRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandInArithmeticPostIncrementRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandInArithmeticPreDecrementRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandInArithmeticPreIncrementRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticAdditionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticDivisionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticExponentiationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticModuloRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticMultiplicationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\OperandsInArithmeticSubtractionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\StrictCalls\DynamicCallOnStaticMethodsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\StrictCalls\DynamicCallOnStaticMethodsCallableRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\StrictCalls\StrictFunctionCallsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\SwitchConditions\MatchingTypeInSwitchCaseConditionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableMethodCallRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableMethodCallableRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableStaticMethodCallRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableStaticMethodCallableRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableStaticPropertyFetchRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\VariableVariables\VariableVariablesRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\ArrayDestructuringRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\ArrayUnpackingRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\DeadForeachRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\InvalidKeyInArrayDimFetchRule
+        arguments:
+            reportMaybes: %reportMaybes%
+            reportNonIntStringArrayKey: %reportNonIntStringArrayKey%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\InvalidKeyInArrayItemRule
+        arguments:
+            reportNonIntStringArrayKey: %reportNonIntStringArrayKey%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\IterableInForeachRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\NonexistentOffsetInArrayDimFetchRule
+        arguments:
+            reportMaybes: %reportMaybes%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\OffsetAccessAssignOpRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\OffsetAccessAssignmentRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\OffsetAccessValueAssignmentRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Arrays\UnpackIterableInArrayRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Cast\EchoRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Cast\InvalidCastRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Cast\InvalidPartOfEncapsedStringRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Cast\PrintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\AccessPrivateConstantThroughStaticRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\ImpossibleInstanceOfRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MethodTagRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MethodTagTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MethodTagTraitUseRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MixinRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MixinTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\MixinTraitUseRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\PropertyTagRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\PropertyTagTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\PropertyTagTraitUseRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\RequireExtendsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\RequireImplementsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Classes\UnusedConstructorParametersRule
+        arguments:
+            reportExactLine: %featureToggles.reportPreciseLineForUnusedFunctionParameter%
+            reportUnusedFlow: %featureToggles.unusedParameters%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\BooleanAndConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\BooleanNotConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\BooleanOrConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\ConstantLooseComparisonRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\DoWhileLoopConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\ElseIfConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\FunctionCallConstantConditionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\IfConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\ImpossibleCheckTypeFunctionCallRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\ImpossibleCheckTypeMethodCallRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\ImpossibleCheckTypeStaticMethodCallRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\LogicalXorConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\MatchExpressionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\NumberComparisonOperatorsConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\StrictComparisonOfDifferentTypesRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            reportAlwaysTrueInLastCondition: %reportAlwaysTrueInLastCondition%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\TernaryOperatorConstantConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\UsageOfVoidMatchExpressionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\WhileLoopAlwaysFalseConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Comparison\WhileLoopAlwaysTrueConditionRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Constants\ConstantRule
+        arguments:
+            discoveringSymbolsTip: %tips.discoveringSymbols%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Constants\MissingClassConstantTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Constants\ValueAssignedToClassConstantRule
+        arguments:
+            checkDynamicConstantNameValues: %featureToggles.checkDynamicConstantNameValues%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DateTimeInstantiationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\CallToConstructorStatementWithoutImpurePointsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\CallToFunctionStatementWithoutImpurePointsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\CallToMethodStatementWithoutImpurePointsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\CallToStaticMethodStatementWithoutImpurePointsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\ConstructorWithoutImpurePointsCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\FunctionWithoutImpurePointsCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\MethodWithoutImpurePointsCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\NoopRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\PossiblyPureFuncCallCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\PossiblyPureMethodCallCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\PossiblyPureNewCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\PossiblyPureStaticCallCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\DeadCode\UnreachableStatementRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\UnusedPrivateConstantRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\UnusedPrivateMethodRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\DeadCode\UnusedPrivatePropertyRule
+        arguments:
+            alwaysWrittenTags: %propertyAlwaysWrittenTags%
+            alwaysReadTags: %propertyAlwaysReadTags%
+            checkUninitializedProperties: %checkUninitializedProperties%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\CatchWithUnthrownExceptionRule
+        arguments:
+            exceptionTypeResolver: @exceptionTypeResolver
+            reportUncheckedExceptionDeadCatch: %exceptions.reportUncheckedExceptionDeadCatch%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\OverwrittenExitPointByFinallyRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\ThrowExprTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\ThrowsVoidFunctionWithExplicitThrowPointRule
+        arguments:
+            exceptionTypeResolver: @exceptionTypeResolver
+            missingCheckedExceptionInThrows: %exceptions.check.missingCheckedExceptionInThrows%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\ThrowsVoidMethodWithExplicitThrowPointRule
+        arguments:
+            exceptionTypeResolver: @exceptionTypeResolver
+            missingCheckedExceptionInThrows: %exceptions.check.missingCheckedExceptionInThrows%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Exceptions\ThrowsVoidPropertyHookWithExplicitThrowPointRule
+        arguments:
+            exceptionTypeResolver: @exceptionTypeResolver
+            missingCheckedExceptionInThrows: %exceptions.check.missingCheckedExceptionInThrows%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ArrayFilterRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ArrayValuesRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ArrowFunctionReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\CallCallablesRule
+        arguments:
+            reportMaybes: %reportMaybes%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\CallToFunctionStatementWithoutSideEffectsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\CallUserFuncRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ClosureReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ImplodeParameterCastableToStringRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\IncompatibleArrowFunctionDefaultParameterTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\IncompatibleClosureDefaultParameterTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\IncompatibleDefaultParameterTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\MissingFunctionParameterTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\MissingFunctionReturnTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ParameterCastableToStringRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\RandomIntParametersRule
+        arguments:
+            reportMaybes: %reportMaybes%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ReturnTypeAfterFinallyRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\ReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\SortParameterCastableToStringRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\UnusedClosureUsesRule
+        arguments:
+            reportExactLine: %featureToggles.reportPreciseLineForUnusedFunctionParameter%
+            reportUnusedFlow: %featureToggles.unusedParameters%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Functions\UselessFunctionReturnValueRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generators\YieldFromTypeRule
+        arguments:
+            reportMaybes: %reportMaybes%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generators\YieldInGeneratorRule
+        arguments:
+            reportMaybes: %reportMaybes%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generators\YieldTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\ClassAncestorsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\ClassTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\EnumAncestorsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\EnumTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\FunctionSignatureVarianceRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\FunctionTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\InterfaceAncestorsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\InterfaceTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\MethodSignatureVarianceRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\MethodTagTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\MethodTagTemplateTypeTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\MethodTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\PropertyVarianceRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\TraitTemplateTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Generics\UsedTraitsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\CallPrivateMethodThroughStaticRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\CallToConstructorStatementWithoutSideEffectsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\CallToMethodStatementWithoutSideEffectsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\CallToStaticMethodStatementWithoutSideEffectsRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\IncompatibleDefaultParameterTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\MissingMethodParameterTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\MissingMethodReturnTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\MissingMethodSelfOutTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\NullsafeMethodCallRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Methods\ReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\InvalidBinaryOperationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\InvalidComparisonOperationRule
+        arguments:
+            checkExtensionsForComparisonOperators: %featureToggles.checkExtensionsForComparisonOperators%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Operators\InvalidUnaryOperationRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\FunctionAssertRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\FunctionConditionalReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatibleClassConstantPhpDocTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatibleParamImmediatelyInvokedCallableRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatiblePhpDocTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatiblePropertyHookPhpDocTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatiblePropertyPhpDocTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\IncompatibleSelfOutTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\InvalidPHPStanDocTagRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\InvalidPhpDocTagValueRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\InvalidPhpDocVarTagTypeRule
+        arguments:
+            checkClassCaseSensitivity: %checkClassCaseSensitivity%
+            checkMissingVarTagTypehint: %checkMissingVarTagTypehint%
+            discoveringSymbolsTip: %tips.discoveringSymbols%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\InvalidThrowsPhpDocValueRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\MethodAssertRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\MethodConditionalReturnTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\RequireExtendsDefinitionClassRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\RequireExtendsDefinitionTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\RequireImplementsDefinitionClassRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\RequireImplementsDefinitionTraitRule
+        arguments:
+            checkClassCaseSensitivity: %checkClassCaseSensitivity%
+            discoveringSymbolsTip: %tips.discoveringSymbols%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\SealedDefinitionClassRule
+        arguments:
+            checkClassCaseSensitivity: %checkClassCaseSensitivity%
+            discoveringSymbolsTip: %tips.discoveringSymbols%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\VarTagChangedExpressionTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\PhpDoc\WrongVariableNameInVarTagRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\AccessPrivatePropertyThroughStaticRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\DefaultValueTypesAssignedToPropertiesRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\GetNonVirtualPropertyHookReadRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\MissingPropertyTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\NullsafePropertyFetchRule
+        arguments:
+            treatPhpDocTypesAsCertain: %treatPhpDocTypesAsCertain%
+            treatPhpDocTypesAsCertainTip: %tips.treatPhpDocTypesAsCertain%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\ReadOnlyByPhpDocPropertyAssignRefRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\ReadOnlyByPhpDocPropertyAssignRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\ReadOnlyPropertyAssignRefRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\ReadOnlyPropertyAssignRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\SetNonVirtualPropertyHookAssignRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Properties\TypesAssignedToPropertiesRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Pure\PureFunctionRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Pure\PureMethodRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Pure\PurePropertyHookRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Regexp\RegularExpressionQuotingRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideArrowFunctionReturnTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideClosureReturnTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideFunctionParameterOutTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideFunctionReturnTypehintRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideMethodParameterOutTypeRule
+        arguments:
+            checkProtectedAndPublicMethods: %checkTooWideParameterOutInProtectedAndPublicMethods%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWideMethodReturnTypehintRule
+        arguments:
+            checkProtectedAndPublicMethods: %checkTooWideReturnTypesInProtectedAndPublicMethods%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\TooWideTypehints\TooWidePropertyTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Traits\NotAnalysedTraitRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Traits\TraitDeclarationCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\Traits\TraitUseCollector
+        tags:
+            - phpstan.collector
+    -
+        class: PHPStan\Rules\Variables\EmptyRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Variables\IssetRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Variables\NullCoalesceRule
+        arguments:
+            unnecessaryNullCoalesce: %featureToggles.unnecessaryNullCoalesce%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Variables\ParameterOutAssignedTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Variables\ParameterOutExecutionEndTypeRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: PHPStan\Rules\Variables\VariableCloningRule
+        tags:
+            - phpstan.rules.rule

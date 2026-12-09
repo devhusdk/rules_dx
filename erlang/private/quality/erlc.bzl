@@ -60,7 +60,7 @@ def _erlc_impl(target, ctx):
         erl_libs_path = path_join(output_dir.rstrip("/"), deps_dir)
 
     include_args = []
-    package_dir = path_join(ctx.label.workspace_root, ctx.label.package)
+    package_dir = path_join(ctx.label.repo_root, ctx.label.package)
     if package_dir != "":
         include_args.extend(["-I", package_dir])
     if erl_libs_path != "":

@@ -397,7 +397,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     )
 
 def _package_path(label):
-    root = label.workspace_root.replace("external/", "../", 1)
+    root = label.repo_root.replace("external/", "../", 1)
     return "/".join([part for part in [root, label.package] if part])
 
 def _erlang_release_impl(ctx):

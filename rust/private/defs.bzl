@@ -348,7 +348,7 @@ def rust_binary(
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
     label = native.package_relative_label(name)
-    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.workspace_root, label.package] if part])}
+    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part])}
 
 def rust_test(
         name,

@@ -2,42 +2,28 @@ use std::collections::BTreeSet;
 use std::io::{self, Write as _};
 use std::path::{Component, Path, PathBuf};
 
-/// Rule id for module sources dx cannot check.
 pub const RULE_MODULE_SOURCE: &str = "dx/terraform-module-source";
-/// Exit code of `terraform_preflight` when it found module sources dx cannot check.
 pub const EXIT_PROBLEMS: i32 = 1;
-/// Exit code of `terraform_preflight` when the scan itself failed.
 pub const EXIT_FAILED: i32 = 2;
-/// The subcommand name `dx` dispatches on.
 pub const SUBCOMMAND: &str = "terraform_preflight";
-/// Scan one directory: every Terraform file and test in it.
 pub const MODE_INIT: &str = "init";
-/// Scan the named Terraform files; other files are skipped.
 pub const MODE_FILE: &str = "file";
 
 const USAGE: &str = "usage: terraform_preflight (init|file) ROOT PATH...";
 
 const TEST_DIR: &str = "tests";
 
-/// A problem found in Terraform module sources, at a one-based position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    /// One-based column of the problem.
     pub column: u64,
-    /// One-based line of the problem.
     pub line: u64,
-    /// Human-readable description of the problem.
     pub message: String,
 }
 
-/// A `source` attribute of a module block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleSource {
-    /// One-based column of the attribute.
     pub column: u64,
-    /// One-based line of the attribute.
     pub line: u64,
-    /// The literal source string, or `None` when it is not a plain string.
     pub value: Option<String>,
 }
 
@@ -261,7 +247,6 @@ impl Lexer {
     }
 }
 
-/// Reports whether a path is a Terraform configuration file.
 #[must_use]
 pub fn is_terraform(path: &Path) -> bool {
     let name = path
@@ -271,7 +256,6 @@ pub fn is_terraform(path: &Path) -> bool {
     name.strip_suffix(".tf").is_some() || name.strip_suffix(".tf.json").is_some()
 }
 
-/// Reports whether a path is a Terraform test file.
 #[must_use]
 pub fn is_terraform_test(path: &Path) -> bool {
     let name = path
@@ -281,11 +265,6 @@ pub fn is_terraform_test(path: &Path) -> bool {
     name.ends_with(".tftest.hcl") || name.ends_with(".tftest.json")
 }
 
-/// Lists the module `source` attributes in a Terraform file, by its file name.
-///
-/// # Errors
-///
-/// Returns an error when the file is not valid UTF-8 or not parseable.
 pub fn module_sources(name: &str, bytes: &[u8]) -> Result<Vec<ModuleSource>, String> {
     let raw = core::str::from_utf8(bytes).map_err(|err| format!("not valid UTF-8: {err}"))?;
     let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
@@ -300,7 +279,6 @@ pub fn module_sources(name: &str, bytes: &[u8]) -> Result<Vec<ModuleSource>, Str
     }
 }
 
-/// Returns the source as a local `./` or `../` path, or `None` for anything else.
 #[must_use]
 pub fn local_path(source: &str) -> Option<&str> {
     let local = source.starts_with("./") || source.starts_with("../");
@@ -308,11 +286,6 @@ pub fn local_path(source: &str) -> Option<&str> {
     (local && plain).then_some(source)
 }
 
-/// Checks the module sources of one Terraform file under `root`.
-///
-/// # Errors
-///
-/// Returns an error when the file or a module it reaches cannot be read.
 pub fn check_file(root: &Path, file: &Path) -> Result<Option<Problem>, String> {
     let scan_root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
     let Some(normal) = normalize(file) else {
@@ -327,11 +300,6 @@ pub fn check_file(root: &Path, file: &Path) -> Result<Option<Problem>, String> {
     check_sources(&scan_root, &normal, dir)
 }
 
-/// Checks every Terraform file and test in a directory under `root`.
-///
-/// # Errors
-///
-/// Returns an error when the directory or a module it reaches cannot be read.
 pub fn check_init_dir(root: &Path, dir: &Path) -> Result<Vec<(PathBuf, Problem)>, String> {
     let scan_root = normalize(root).ok_or_else(|| format!("bad scan root {}", root.display()))?;
     let Some(target) = normalize(dir) else {
@@ -627,7 +595,6 @@ fn hcl_sources(text: &str, path: &[&str]) -> Result<Vec<ModuleSource>, String> {
     Ok(out)
 }
 
-/// One problem as the subcommand prints it and `parse_report` reads it back: a JSON object per line.
 #[inline]
 #[must_use]
 pub fn report_line(file: &Path, problem: &Problem) -> String {
@@ -640,11 +607,6 @@ pub fn report_line(file: &Path, problem: &Problem) -> String {
     .to_string()
 }
 
-/// Reads what `run_process` printed.
-///
-/// # Errors
-///
-/// Returns an error when a line is not a problem report.
 #[inline]
 pub fn parse_report(stdout: &str) -> Result<Vec<(PathBuf, Problem)>, String> {
     let mut found = Vec::new();
@@ -666,7 +628,6 @@ pub fn parse_report(stdout: &str) -> Result<Vec<(PathBuf, Problem)>, String> {
     Ok(found)
 }
 
-/// Runs the `terraform_preflight` subcommand: prints one report line per problem and returns the exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

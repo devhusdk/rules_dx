@@ -227,40 +227,27 @@ use alloc::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// Ledger schema.
 pub const LEDGER_SCHEMA: &str = "release-ledger/v1";
 
-/// Op state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OpState {
-    /// Executed.
     Executed,
-    /// Failed.
     Failed,
-    /// Not authorized.
     NotAuthorized,
-    /// Partial.
     Partial,
-    /// Validated.
     Validated,
 }
 
-/// Op record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpRecord {
-    /// The detail.
     pub detail: String,
-    /// The operation.
     pub operation: String,
-    /// The state.
     pub state: OpState,
-    /// The subject.
     pub subject: String,
 }
 
 impl OpRecord {
-    /// New.
     #[must_use]
     #[inline]
     pub fn new(operation: &str, subject: &str, state: OpState, detail: &str) -> Self {
@@ -273,17 +260,10 @@ impl OpRecord {
     }
 }
 
-/// Ledger error.
 #[derive(Debug)]
 pub enum LedgerError {
-    /// Gh failed.
-    GhFailed {
-        /// Standard error of the failed command.
-        stderr: String,
-    },
-    /// Gh run.
+    GhFailed { stderr: String },
     GhRun(dx_process_core::capture::RunError),
-    /// Release json.
     ReleaseJson(serde_json::Error),
 }
 
@@ -316,12 +296,9 @@ impl core::error::Error for LedgerError {
     }
 }
 
-/// Remote release.
 #[derive(Debug, PartialEq, Eq)]
 pub struct RemoteRelease {
-    /// The assets.
     pub assets: BTreeMap<String, Option<String>>,
-    /// The draft.
     pub draft: bool,
 }
 
@@ -339,23 +316,11 @@ struct AssetJson {
     name: String,
 }
 
-/// Release backend.
 pub trait ReleaseBackend {
-    /// Upload.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError>;
-    /// View.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn view(&self, tag: &str) -> Result<String, LedgerError>;
 }
 
-/// Render ledger.
 #[must_use]
 #[inline]
 pub fn render_ledger(records: &[OpRecord]) -> String {
@@ -369,7 +334,6 @@ pub fn render_ledger(records: &[OpRecord]) -> String {
     text
 }
 
-/// Ledger exit.
 #[must_use]
 #[inline]
 pub fn ledger_exit(records: &[OpRecord]) -> i32 {
@@ -379,11 +343,6 @@ pub fn ledger_exit(records: &[OpRecord]) -> i32 {
     i32::from(bad)
 }
 
-/// Parse release assets.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_release_assets(json: &str) -> Result<RemoteRelease, LedgerError> {
     let release: ReleaseJson = serde_json::from_str(json).map_err(LedgerError::ReleaseJson)?;
@@ -405,7 +364,6 @@ pub fn parse_release_assets(json: &str) -> Result<RemoteRelease, LedgerError> {
     })
 }
 
-/// Reconcile assets.
 #[must_use]
 #[inline]
 pub fn reconcile_assets(
@@ -463,7 +421,6 @@ pub fn reconcile_assets(
     (records, pending)
 }
 
-/// Sync assets.
 #[inline]
 pub fn sync_assets(
     backend: &dyn ReleaseBackend,

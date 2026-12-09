@@ -1,5 +1,3 @@
-//! Parser for psscriptanalyzer output.
-
 use quality_finding::common::{FileFinding, ParseError, code_name, known, point, unformatted_at};
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -20,11 +18,6 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
-/// Parses psscriptanalyzer.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_psscriptanalyzer(
     stdout: &[u8],
@@ -101,11 +94,6 @@ fn report_entries(stdout: &[u8], code: Option<i32>) -> Result<Vec<serde_json::Va
     }
 }
 
-/// Parses psscriptanalyzer format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_psscriptanalyzer_format(
     stdout: &[u8],

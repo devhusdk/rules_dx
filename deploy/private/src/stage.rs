@@ -61,7 +61,6 @@ impl Drop for PrivateConfigDir {
     }
 }
 
-/// Prints a usage line to stderr and returns the exit code.
 #[inline]
 #[must_use]
 pub fn bin_usage(prog: &str, usage: &str) -> i32 {
@@ -69,7 +68,6 @@ pub fn bin_usage(prog: &str, usage: &str) -> i32 {
     1
 }
 
-/// Prints a failure line to stderr and returns the exit code.
 #[inline]
 #[must_use]
 pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl Display) -> i32 {
@@ -112,11 +110,6 @@ pub(crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Resu
     Ok(())
 }
 
-/// Copies each source to a numbered file in `stage`.
-///
-/// # Errors
-///
-/// Returns an error when `stage` cannot be made or a file cannot be copied.
 #[inline]
 pub fn stage_regular_files(stage: &Path, srcs: &[String]) -> io::Result<()> {
     fs::create_dir_all(stage)?;
@@ -131,11 +124,6 @@ pub fn stage_regular_files(stage: &Path, srcs: &[String]) -> io::Result<()> {
     Ok(())
 }
 
-/// Resolves a runfile path.
-///
-/// # Errors
-///
-/// Returns an error when the rlocation is empty or the file is missing.
 #[inline]
 pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
     if rloc.is_empty() {
@@ -175,7 +163,6 @@ pub(crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<P
     }
 }
 
-/// Returns the output directory for a deploy command.
 #[inline]
 #[must_use]
 pub fn deploy_outdir(argv: &[String]) -> PathBuf {
@@ -306,11 +293,6 @@ pub(crate) fn package_relative_paths(
     Ok(mapped)
 }
 
-/// Makes a private temporary directory that is kept.
-///
-/// # Errors
-///
-/// Returns an error when the directory cannot be made.
 #[inline]
 pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
     let mut builder = tempfile::Builder::new();

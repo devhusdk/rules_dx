@@ -1,11 +1,9 @@
-//! Notebook.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
 mod cli;
 
-/// Entry.
 pub mod entry;
 
 mod outputs;
@@ -33,16 +31,11 @@ enum Node {
     Str(Span),
 }
 
-/// Notebook error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotebookError {
-    /// Format.
     Format(String),
-    /// Json.
     Json(String),
-    /// Language.
     Language(String),
-    /// Splice.
     Splice(String),
 }
 
@@ -60,27 +53,19 @@ pub(crate) struct Cell {
     source: Option<Source>,
 }
 
-/// Cell index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellIndex {
-    /// Execution count.
     pub execution_count: Option<(usize, usize)>,
-    /// Kind.
     pub kind: String,
-    /// Outputs.
     pub outputs: Option<(usize, usize)>,
-    /// Source.
     pub source: Option<(usize, usize)>,
 }
 
-/// Info.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Info {
-    /// Cells.
     pub cells: usize,
 }
 
-/// Notebook.
 #[derive(Debug)]
 pub struct Notebook<'a> {
     cells: Vec<Cell>,
@@ -88,12 +73,9 @@ pub struct Notebook<'a> {
     text: &'a str,
 }
 
-/// Python script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PythonScript {
-    /// Cells.
     pub cells: Vec<ScriptCell>,
-    /// Source.
     pub source: String,
 }
 
@@ -102,12 +84,9 @@ struct Scanner<'a> {
     bytes: &'a [u8],
 }
 
-/// Script cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptCell {
-    /// Cell.
     pub cell: u64,
-    /// First line.
     pub first_line: u64,
 }
 
@@ -331,7 +310,6 @@ impl<'a> Notebook<'a> {
         })
     }
 
-    /// Index.
     #[must_use]
     #[inline]
     pub fn index(&self) -> Vec<CellIndex> {
@@ -374,7 +352,6 @@ impl<'a> Notebook<'a> {
         self.text.get(start..end).unwrap_or_default()
     }
 
-    /// Locate.
     #[must_use]
     #[inline]
     pub fn locate(&self, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
@@ -423,11 +400,6 @@ impl<'a> Notebook<'a> {
         Some((line, col))
     }
 
-    /// Parse.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &'a str) -> Result<Self, NotebookError> {
         let _unused = serde_json::from_str::<serde_json::Value>(text)
@@ -444,7 +416,6 @@ impl<'a> Notebook<'a> {
         node.filter(|&n| !(matches!(*n, Node::Lit(_)) && self.lit(n) == "null"))
     }
 
-    /// Python script.
     #[must_use]
     #[inline]
     pub fn python_script(&self) -> Option<PythonScript> {
@@ -516,7 +487,6 @@ impl<'a> Notebook<'a> {
 }
 
 impl PythonScript {
-    /// Cell row.
     #[must_use]
     #[inline]
     pub fn cell_row(&self, line: u64) -> Option<(u64, u64)> {
@@ -613,7 +583,6 @@ fn line_indent(text: &str, at: usize) -> &str {
         .unwrap_or_default()
 }
 
-/// Locate.
 #[must_use]
 #[inline]
 pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
@@ -631,11 +600,6 @@ fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
         .map(|pair| &pair.1)
 }
 
-/// Preflight.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn preflight(text: &str) -> Result<Info, NotebookError> {
     let notebook = Notebook::parse(text)?;
@@ -683,11 +647,6 @@ const fn source_span(source: &Source) -> Span {
     }
 }
 
-/// Splice sources.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, NotebookError> {
     let before = Notebook::parse(original)?;
@@ -779,11 +738,6 @@ fn take_hex4(iter: &mut Peekable<CharIndices<'_>>) -> Option<u32> {
     Some(value)
 }
 
-/// Validate.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate(text: &str) -> Result<Info, NotebookError> {
     let notebook = Notebook::parse(text)?;

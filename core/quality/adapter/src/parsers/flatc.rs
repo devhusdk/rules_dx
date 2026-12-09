@@ -1,16 +1,11 @@
-//! Parser for flatc output.
-
 use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";
 
-/// Flatc report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlatcReport {
-    /// The dependencies.
     pub dependencies: Vec<String>,
-    /// The findings.
     pub findings: Vec<FileFinding>,
 }
 
@@ -103,11 +98,6 @@ fn dependencies(stdout: &str) -> Result<Vec<String>, ParseError> {
     Ok(deps)
 }
 
-/// Parses flatc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_flatc(
     stdout: &[u8],

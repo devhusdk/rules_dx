@@ -1,15 +1,8 @@
-//! Parser for topiary output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_at};
 use crate::ColumnEncoding;
 
 const TOOL: &str = "topiary";
 
-/// Parses topiary.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_topiary(
     stdout: &[u8],

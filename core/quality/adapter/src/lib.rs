@@ -1,20 +1,15 @@
-//! Adapters that turn quality tool output into findings placed in source files.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
-/// Guard that checks Dockerfiles for unsafe patterns.
 pub mod dockerfile_guard;
-/// Offline stand-in for check-jsonschema.
 pub mod json_schema;
 pub mod parsers;
-/// Line and column index of the nodes in YAML, JSON and TOML documents.
 pub mod pointer_index;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));
 }
-/// Guard that checks zig code for dropped errors, panics and unchecked casts.
 pub mod zig_guard;
 
 use line_index::LineIndex;
@@ -24,32 +19,18 @@ use quality_finding::{
 };
 use quality_result::proto::{self, Diagnostic};
 
-/// Largest text, in bytes, whose positions can be placed.
 pub const PLACEMENT_LIMIT: u64 = u32::MAX as u64 - 1;
 
-/// Why a finding cannot be placed in the file text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PlaceError {
-    /// The end precedes the start.
     #[error("end position precedes start position")]
     InvertedRange,
-    /// The text is longer than the placement limit.
     #[error("text of {bytes} bytes is too large to place: the limit is {PLACEMENT_LIMIT} bytes")]
-    TextTooLarge {
-        /// Size of the text in bytes.
-        bytes: u64,
-    },
-    /// The line and column are not inside the checked bytes.
+    TextTooLarge { bytes: u64 },
     #[error("position {line}:{column} is outside the checked bytes")]
-    UnmappablePosition {
-        /// One-based line that was requested.
-        line: u64,
-        /// One-based column that was requested.
-        column: u64,
-    },
+    UnmappablePosition { line: u64, column: u64 },
 }
 
-/// Text with its line index built once, for placing many positions.
 #[derive(Debug)]
 pub struct PlacementText<'a> {
     index: LineIndex,
@@ -57,7 +38,6 @@ pub struct PlacementText<'a> {
 }
 
 impl<'a> PlacementText<'a> {
-    /// Returns the byte offset of a one-based line and column, or `None` when it is outside the text.
     #[must_use]
     pub fn line_col_to_byte(
         &self,
@@ -74,7 +54,6 @@ impl<'a> PlacementText<'a> {
         Some((start + column_to_offset(body, column - 1, encoding)?) as u64)
     }
 
-    /// Returns the byte offset of the end of `line`, or `None` when the line does not exist.
     #[must_use]
     pub fn line_end_to_byte(&self, line: u64) -> Option<u64> {
         if line == 1 && self.text.is_empty() {
@@ -98,9 +77,6 @@ impl<'a> PlacementText<'a> {
         ))
     }
 
-    /// # Errors
-    ///
-    /// Returns [`PlaceError`] when the diagnostic cannot be placed.
     pub fn new(text: &'a str) -> Result<Self, PlaceError> {
         check_placeable(text.len() as u64)?;
         Ok(PlacementText {
@@ -117,7 +93,6 @@ fn check_placeable(bytes: u64) -> Result<(), PlaceError> {
     Ok(())
 }
 
-/// Returns the byte offset of a one-based line and column in `text`, or `None` when it is outside the text.
 #[must_use]
 pub fn line_col_to_byte(
     text: &str,
@@ -130,7 +105,6 @@ pub fn line_col_to_byte(
         .line_col_to_byte(line, column, encoding)
 }
 
-/// Column units occupied after `ch`, given `seen` units before it.
 fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
     match encoding {
         ColumnEncoding::Utf8 => seen + ch.len_utf8() as u64,
@@ -143,8 +117,6 @@ fn column_step(seen: u64, ch: char, encoding: ColumnEncoding) -> u64 {
     }
 }
 
-/// Width of `body` in `encoding` units, so `width + 1` is the column just
-/// past its last character.
 #[must_use]
 pub fn column_width(body: &str, encoding: ColumnEncoding) -> u64 {
     body.chars()
@@ -165,22 +137,15 @@ fn column_to_offset(body: &str, units: u64, encoding: ColumnEncoding) -> Option<
     (seen == units).then_some(body.len())
 }
 
-/// Returns the byte offset of the end of `line` in `text`, or `None` when the line does not exist.
 #[must_use]
 pub fn line_end_to_byte(text: &str, line: u64) -> Option<u64> {
     PlacementText::new(text).ok()?.line_end_to_byte(line)
 }
 
-/// # Errors
-///
-/// Returns [`PlaceError`] when the diagnostic cannot be placed.
 pub fn place_finding(finding: &Finding, path: &str, text: &str) -> Result<Diagnostic, PlaceError> {
     place_finding_with(finding, path, &PlacementText::new(text)?, |_| None)
 }
 
-/// # Errors
-///
-/// Returns [`PlaceError`] when the diagnostic cannot be placed.
 pub fn place_finding_with<'t>(
     finding: &Finding,
     path: &str,

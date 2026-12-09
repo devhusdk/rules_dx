@@ -1,5 +1,3 @@
-//! Parser for buf output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, as_text, code_name, known, rewrite_format};
@@ -87,11 +85,6 @@ fn record_positions(
     Ok((start_line, start_column, end))
 }
 
-/// Parses buf lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_buf_lint(
     stdout: &[u8],
@@ -178,11 +171,6 @@ pub fn parse_buf_lint(
     Ok(findings)
 }
 
-/// Parses buf format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_buf_format(
     stdout: &[u8],

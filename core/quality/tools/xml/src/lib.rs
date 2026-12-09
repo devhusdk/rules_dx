@@ -1,4 +1,3 @@
-//! XML well-formedness checker behind `quality_xml`.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::borrow::Cow;
@@ -10,39 +9,27 @@ use quick_xml::name::ResolveResult;
 use quick_xml::reader::NsReader;
 use serde::{Deserialize, Serialize};
 
-/// Rule ids this checker reports.
 pub const RULES: &[&str] = &["encoding", "namespace", "syntax"];
 
 const USAGE: &str = "usage: quality_xml FILE...";
 
 const PREDEFINED: &[&str] = &["amp", "apos", "gt", "lt", "quot"];
 
-/// One well-formedness error, as `quality_xml` prints it on one JSON line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct XmlFinding {
-    /// One-based column of the error.
     pub column: u64,
-    /// One-based line of the error.
     pub line: u64,
-    /// Human-readable description of the error.
     pub message: String,
-    /// The file the error was found in.
     pub path: String,
-    /// The rule that reported the error.
     pub rule: String,
 }
 
-/// A well-formedness error located in a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
-    /// One-based column of the error.
     pub column: u64,
-    /// One-based line of the error.
     pub line: u64,
-    /// Human-readable description of the error.
     pub message: String,
-    /// The rule that reported the error.
     pub rule: &'static str,
 }
 
@@ -52,7 +39,6 @@ struct Located {
     rule: &'static str,
 }
 
-/// The general entities a document may reference beyond the predefined five.
 #[derive(Default)]
 struct Entities {
     declared: BTreeSet<String>,
@@ -302,7 +288,6 @@ fn syntax(offset: usize, message: impl Into<String>) -> Located {
     }
 }
 
-/// Returns the first well-formedness error in an XML document, or `None` when it is well-formed.
 #[must_use]
 pub fn check(bytes: &[u8]) -> Option<Problem> {
     let text = match decode(bytes) {
@@ -326,7 +311,6 @@ pub fn check(bytes: &[u8]) -> Option<Problem> {
     })
 }
 
-/// Runs `quality_xml FILE...`: one JSON line per broken file on stdout, exit 0; 2 on a usage or read error.
 pub fn run_cli(
     args: &[String],
     read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
@@ -371,7 +355,6 @@ pub fn run_cli(
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 2321
-/// Runs the checker over the process arguments and returns its exit code.
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     use std::io::Write as _;

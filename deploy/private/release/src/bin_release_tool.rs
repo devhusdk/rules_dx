@@ -1,5 +1,4 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-//! Release tool entry point.
 
 use std::env;
 use std::process;

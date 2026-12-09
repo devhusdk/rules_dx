@@ -12,7 +12,6 @@ use super::{
     Scratch, cleaned, execution, missing_base, write_all,
 };
 
-/// Stderr lines that mean rubocop crashed in a cop; an inspecting line names the crash before a summary line does.
 const RUBOCOP_CRASH: &[&str] = &[
     "*An error occurred while * cop was inspecting *",
     "# error occurred:",
@@ -403,22 +402,17 @@ impl SessionScratch {
     }
 }
 
-/// One fixer spawn over only some of a batch, as when each file needs its own config or dialect.
 pub(super) struct SplitGroup {
-    /// The stage files the spawn takes, by workspace path.
     pub files: Vec<String>,
     pub invocation: Invocation,
-    /// The merged config the spawn reads, which exec writes first, with its text.
     pub merged: Option<(PathBuf, String)>,
 }
 
-/// The fixer a split plan runs: its invocation, the exit codes that mean it rewrote the files, its argv batch budget, the empty files it needs beside the fixed ones, whether it rewrites notebook cells only and whether it may only strip notebook outputs.
 pub(super) struct SplitFix {
     pub accept: Vec<i32>,
     pub batch_budget: usize,
     pub cell_sources: bool,
     pub crash: Vec<String>,
-    /// The spawns that each take some of the batch instead of `invocation`; empty when `invocation` takes it all.
     pub groups: Vec<SplitGroup>,
     pub invocation: Invocation,
     pub match_newlines: bool,
@@ -427,14 +421,11 @@ pub(super) struct SplitFix {
     pub quiet_stderr: bool,
 }
 
-/// The files one fixer spawn rewrites; `dirs` stands in for the source roots a fixer otherwise derives from `batch`.
 #[derive(Clone, Copy)]
 pub(super) struct FixFiles<'fix> {
     pub batch: &'fix [&'fix Path],
     pub dirs: Option<&'fix str>,
-    /// The workspace paths of the stage's files, for a fixer that groups them itself.
     pub names: &'fix [String],
-    /// The tool files a plan stages, for a fixer that reads them; `None` reads the tool's own.
     pub staged: Option<&'fix [&'fix str]>,
 }
 
@@ -1289,7 +1280,6 @@ fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, 
     }
 }
 
-/// Whether a tool's notebook rewrite is spliced back into the notebook as cell sources.
 pub(super) fn splices_cells(tool_id: &str) -> bool {
     tool_id == "ruff"
 }
@@ -1373,12 +1363,10 @@ fn run_batches(
     Ok(fixed)
 }
 
-/// Whether the tool writes CRLF on some hosts, so a source without carriage returns keeps none.
 pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
     tool_id == "latexindent"
 }
 
-/// The sqlfluff format spawns over the stage files `names`: one per config and dialect, each taking only its own files. Nothing is spawned when no file is staged. The inline-config preflight the full runner runs first is left to the parse, which replays it over the staged files.
 fn sqlfluff_split_fix(
     backend: &RealBackend,
     tool_id: &str,

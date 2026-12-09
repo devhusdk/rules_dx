@@ -1,5 +1,3 @@
-//! Parser for jvm unused deps output.
-
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
@@ -7,7 +5,6 @@ use serde::Deserialize;
 use super::common::ParseError;
 use super::rust_unused_deps::UnusedDependency;
 
-/// Rule id for a dependency the build declares but no code uses.
 pub const RULE_ID: &str = "unused_deps";
 
 const UPSTREAM_SUFFIX: &str = "_upstream";
@@ -51,19 +48,14 @@ struct Dep {
     label: String,
 }
 
-/// A dependency the code uses but the target does not declare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingDependency {
-    /// Label of the missing dependency.
     pub label: String,
-    /// Package of the target that needs it.
     pub package: String,
-    /// Name of the target that needs it.
     pub target: String,
 }
 
 impl MissingDependency {
-    /// Returns the message that tells the user what to add.
     #[must_use]
     pub fn message(&self) -> String {
         format!(
@@ -84,7 +76,6 @@ struct ScalacDiagnostic {
     message: String,
 }
 
-/// The dependency map names jars under `bazel-out/cfg/`; path-mapped compiler outputs do too, unmapped ones do not.
 fn config_free(path: &str) -> String {
     match path
         .strip_prefix("bazel-out/")
@@ -145,7 +136,6 @@ fn read_map(tool: &'static str, bytes: &[u8]) -> Result<DepsMap, ParseError> {
     })
 }
 
-/// Parses the jdeps report into the dependencies in the deps map that no jar is used from.
 pub fn parse_unused_dependencies(
     tool: &'static str,
     map: &[u8],
@@ -169,7 +159,6 @@ pub fn parse_unused_dependencies(
         .collect())
 }
 
-/// Parses the build output into the dependencies the code uses but the target does not declare.
 pub fn parse_missing_dependencies(
     tool: &'static str,
     map: &[u8],
@@ -195,7 +184,6 @@ pub fn parse_missing_dependencies(
         .collect())
 }
 
-/// Parses the Scala compiler log into the dependencies the build declares but no code uses.
 pub fn parse_scalac_unused_dependencies(
     map: &[u8],
     log: &[u8],
@@ -239,7 +227,6 @@ pub fn parse_scalac_unused_dependencies(
     Ok(found)
 }
 
-/// Parses the Scala compiler log into the dependencies the code uses but the target does not declare.
 pub fn parse_scalac_missing_dependencies(
     map: &[u8],
     log: &[u8],

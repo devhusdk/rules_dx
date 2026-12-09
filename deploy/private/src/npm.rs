@@ -374,7 +374,6 @@ pub(crate) fn npm_find_pack_inputs(
     Ok((feed_path, tgz_path))
 }
 
-/// Packs an npm package with the npm packer tool.
 #[inline]
 #[must_use]
 pub fn npm_pack_main(argv: &[String]) -> i32 {

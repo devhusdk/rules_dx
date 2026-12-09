@@ -1,11 +1,8 @@
-//! Command-line entry points of the deploy binaries.
-
 use core::iter;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-/// Runs the archiver tool and returns the process exit code.
 // LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 pub fn archiver(argv: &[String]) -> i32 {
@@ -141,7 +138,6 @@ fn archive_with_args(argv: &[String]) -> i32 {
     }
 }
 
-/// Runs the hasher tool and returns the process exit code.
 // LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 #[must_use]
@@ -158,7 +154,6 @@ pub fn hasher(argv: &[String]) -> i32 {
     }
 }
 
-/// Runs the size checker tool and returns the process exit code.
 // LCOV_EXCL_START - reason: argv parsing, issue: 1055
 #[inline]
 pub fn size_checker(argv: &[String]) -> i32 {

@@ -1,5 +1,3 @@
-//! Parser for helm output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_manifest::rendered::RenderedFile;
@@ -103,11 +101,6 @@ fn one(
     Ok(finding(file, rule, trimmed.to_owned(), severity, at))
 }
 
-/// Parses helm lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_helm_lint(
     stdout: &[u8],
@@ -197,11 +190,6 @@ pub fn parse_helm_lint(
     Ok(findings)
 }
 
-/// Parses helm template error.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_helm_template_error(
     stderr: &[u8],
@@ -246,11 +234,6 @@ pub fn parse_helm_template_error(
     )?])
 }
 
-/// Split rendered.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
     quality_manifest::rendered::split_rendered(stdout).map_err(|err| ParseError::shape(TOOL, err.0))

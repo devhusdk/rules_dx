@@ -1,5 +1,3 @@
-//! Parsers for tool output.
-
 pub mod actionlint;
 pub mod ansible_lint;
 pub mod avro;

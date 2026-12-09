@@ -1,12 +1,5 @@
-//! Parser for ktfmt output.
-
 use super::common::{FileFinding, ParseError, Spelling, listed_paths};
 
-/// Parses ktfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ktfmt(
     stdout: &[u8],

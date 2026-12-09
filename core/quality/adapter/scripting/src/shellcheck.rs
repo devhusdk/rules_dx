@@ -1,16 +1,9 @@
-//! Parser for shellcheck output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, columned, finding, lines, located, missing, require_findings,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
-/// Parses shellcheck.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_shellcheck(
     stdout: &[u8],

@@ -1,12 +1,9 @@
-//! Parser for rust unused deps output.
-
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
 use super::common::ParseError;
 
-/// Rule id of rustc's unused crate dependency lint.
 pub const RULE_ID: &str = "unused_crate_dependencies";
 
 const DEPS_MESSAGE_TYPE: &str = "dx_crate_deps";
@@ -31,21 +28,15 @@ struct Code {
     code: String,
 }
 
-/// A dependency that the build declares and no code uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedDependency {
-    /// The external crate that no source uses.
     pub crate_name: String,
-    /// The dependency entry recorded for the crate.
     pub dependency: String,
-    /// The package that declares the dependency.
     pub package: String,
-    /// The build target that declares the dependency.
     pub target: String,
 }
 
 impl UnusedDependency {
-    /// Human-readable description of this unused dependency.
     #[must_use]
     pub fn message(&self) -> String {
         format!(
@@ -55,7 +46,6 @@ impl UnusedDependency {
     }
 }
 
-/// Parses the unused-dependency diagnostics from rustc JSON output.
 pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>, ParseError> {
     let tool = "rustc";
     let text = core::str::from_utf8(stream).map_err(|err| ParseError::Shape {

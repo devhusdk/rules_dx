@@ -1,5 +1,3 @@
-//! Parser for zig ast check output.
-
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -7,11 +5,6 @@ use super::common::{FileFinding, ParseError, as_text, code_name, columned, findi
 
 const TOOL: &str = "zig_ast_check";
 
-/// Parses zig ast check.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_zig_ast_check(
     stdout: &[u8],

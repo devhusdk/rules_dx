@@ -182,7 +182,6 @@ impl RealBackend {
     }
 }
 
-/// The ruff check or format check for `files`; `dirs` stands in for the first-party roots ruff otherwise derives from `files`.
 pub(super) fn ruff_check_invocation(
     tool: &RealTool,
     format: bool,

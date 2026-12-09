@@ -1,5 +1,3 @@
-//! Parser for check jsonschema output.
-
 use std::collections::BTreeSet;
 
 use super::common::{FileFinding, ParseError, as_text, code_name, point};
@@ -7,21 +5,14 @@ use crate::json_schema::{self, Filetype};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "check_jsonschema";
-/// Rule id for a document that does not match its schema.
 pub const RULE_VALIDATION: &str = "json-schema";
-/// Rule id for a document that cannot be parsed.
 pub const RULE_PARSE: &str = "parse-error";
 
-/// Check jsonschema target.
 #[derive(Debug, Clone, Copy)]
 pub struct CheckJsonschemaTarget<'input> {
-    /// The bytes.
     pub bytes: &'input [u8],
-    /// The file.
     pub file: &'input str,
-    /// The filetype.
     pub filetype: Filetype,
-    /// The reported.
     pub reported: &'input str,
 }
 
@@ -183,11 +174,6 @@ fn parse_error_findings(
     Ok(())
 }
 
-/// Parses check jsonschema.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_check_jsonschema(
     stdout: &[u8],

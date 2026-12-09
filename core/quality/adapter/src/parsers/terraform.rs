@@ -1,5 +1,3 @@
-//! Parser for terraform output.
-
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
@@ -10,11 +8,6 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "terraform";
 
-/// Parses terraform.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_terraform(
     stdout: &[u8],

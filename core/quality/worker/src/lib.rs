@@ -1,7 +1,3 @@
-//! A JSON persistent multiplex worker loop for the quality plan and parse tools.
-//!
-//! Without `--persistent_worker` the tool runs once, with `@file` arguments read one per line.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -18,7 +14,6 @@ mod tests;
 
 const PERSISTENT: &str = "--persistent_worker";
 
-/// Runs one request's arguments and returns the error text when it fails.
 pub type Handler = fn(&[String]) -> Result<(), String>;
 
 fn expanded(args: &[String]) -> Result<Vec<String>, String> {
@@ -78,11 +73,6 @@ where
     sink.flush()
 }
 
-/// Serves work requests from `input` until it closes, one thread per request.
-///
-/// # Errors
-///
-/// Returns an error when a request is not JSON or a response cannot be written.
 #[inline]
 pub fn serve<R, W>(handler: Handler, input: R, output: W) -> io::Result<()>
 where
@@ -112,7 +102,6 @@ where
     Ok(())
 }
 
-/// Runs a tool's command line, as a persistent worker when Bazel asks for one, and returns the exit code.
 #[inline]
 #[must_use]
 pub fn main_with(name: &str, handler: Handler, args: &[String]) -> i32 {

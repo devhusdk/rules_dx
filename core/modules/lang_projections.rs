@@ -1,7 +1,3 @@
-//! Renders the checked-in projections of every lang.json.
-//!
-//! Usage: `lang_projections` <kind>=<path>... -- <lang.json>...
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -22,7 +18,6 @@ const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
 const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-/// The `<kind>=<path>` arguments; `all_languages_src` and `core_aspects` are the inputs.
 const KINDS: [&str; 13] = [
     "all_languages.bzl",
     "all_languages_src",
@@ -39,7 +34,6 @@ const KINDS: [&str; 13] = [
     "platforms_json",
 ];
 
-/// `toolchains/<lang>=<path>` renders the load-free toolchain package of one language.
 const TOOLCHAINS_PREFIX: &str = "toolchains/";
 
 const PLATFORMS_REFRESH: &str = "Generated from platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
@@ -53,12 +47,10 @@ const SHARDS_END: &str = "# END GENERATED LANG SHARD ASPECTS\n";
 const TABLES_BEGIN: &str = "# BEGIN GENERATED FAMILY TABLES\n";
 const TABLES_END: &str = "# END GENERATED FAMILY TABLES\n";
 
-/// The family tables every quality file exports, and the union each one becomes.
 const TOOLS: (&str, &str) = ("TOOLS", " | ");
 const SHARD_SPECS: (&str, &str) = ("SHARD_SPECS", " | ");
 const HOOKS: (&str, &str) = ("HOOKS", " | ");
 
-/// Load symbols, `(local, exported)`, keyed by label without the leading `//`.
 type Loads = BTreeMap<String, BTreeSet<(String, String)>>;
 
 #[derive(Debug, PartialEq)]
@@ -99,7 +91,6 @@ struct VariantAxis {
     values: Vec<VariantValue>,
 }
 
-/// One toolchain type of a language: the main block, or one `extra` companion type.
 struct ToolchainKind {
     all_pairs: bool,
     axes: Vec<VariantAxis>,
@@ -140,7 +131,6 @@ fn read_manifest(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// Language manifests keyed by their directory name, skipping non-language dirs.
 fn manifests(paths: &[PathBuf]) -> Result<BTreeMap<String, Value>, String> {
     let mut found = BTreeMap::new();
     for path in paths {
@@ -305,13 +295,11 @@ fn lock_registry_json(entries: &[Value]) -> Result<String, String> {
     pretty(&Value::Array(rows))
 }
 
-/// `rows` sorted by language name.
 fn by_name(mut rows: Vec<(String, Value)>) -> Vec<Value> {
     rows.sort_by(|left, right| left.0.cmp(&right.0));
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
-/// `{"languages": rows}` with rows sorted by language name.
 fn languages_table(rows: Vec<(String, Value)>) -> Result<String, String> {
     pretty(&serde_json::json!({ "languages": by_name(rows) }))
 }
@@ -335,8 +323,6 @@ fn ecosystems_languages_json(manifests: &BTreeMap<String, Value>) -> Result<Stri
     languages_table(rows)
 }
 
-/// The `quality` and `docs` rows of `core/quality/core_aspects.json`, each as a manifest with that
-/// one entry.
 fn core_manifests(core: &Value) -> Result<Vec<Value>, String> {
     let mut found = Vec::new();
     for key in ["quality", "docs"] {
@@ -394,13 +380,10 @@ fn aspect_names(value: &Value) -> Result<Vec<String>, String> {
         .collect()
 }
 
-/// Whether `name` is a shard aspect. Others, like `android_sdk_aspect`, only provide for the shards
-/// after them.
 fn is_shard(name: &str) -> bool {
     name.starts_with("real_")
 }
 
-/// Every (bzl label, aspect) pair a lang.json names under quality and docs.
 fn lang_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
     let mut found = Vec::new();
     for table_key in ["quality", "docs"] {
@@ -415,7 +398,6 @@ fn lang_aspects(manifest: &Value) -> Result<Vec<(String, String)>, String> {
     Ok(found)
 }
 
-/// `text` split around the block between the `begin` and `end` markers: head, block, tail.
 fn split_block<'text>(
     text: &'text str,
     begin: &str,
@@ -437,7 +419,6 @@ fn splice(text: &str, begin: &str, end: &str, body: &str) -> Result<String, Stri
     Ok(format!("{head}{body}{tail}"))
 }
 
-/// The quality files whose rows name shard aspects, so they export the family tables.
 fn table_files<'manifest>(
     manifests: impl IntoIterator<Item = &'manifest Value>,
 ) -> Result<BTreeSet<String>, String> {
@@ -456,7 +437,6 @@ fn table_files<'manifest>(
     Ok(found)
 }
 
-/// `_<FILE>_` for a quality file label, such as `_CC_` for `cc/private/quality:cc.bzl`.
 fn table_prefix(label: &str) -> Result<String, String> {
     let stem = label
         .rsplit(['/', ':'])
@@ -466,7 +446,6 @@ fn table_prefix(label: &str) -> Result<String, String> {
     Ok(format!("_{}_", stem.to_uppercase()))
 }
 
-/// Each table file's load symbols for `tables`.
 fn table_symbols(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<Loads, String> {
     let mut found = BTreeMap::new();
     let mut owners: BTreeMap<String, &str> = BTreeMap::new();
@@ -486,7 +465,6 @@ fn table_symbols(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<Lo
     Ok(found)
 }
 
-/// One `_FAMILY_<TABLE> = ...` line per table, joining every file's table in label order.
 fn table_unions(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<String, String> {
     let mut text = String::new();
     for entry in tables {
@@ -514,8 +492,6 @@ fn table_unions(files: &BTreeSet<String>, tables: &[(&str, &str)]) -> Result<Str
     Ok(text)
 }
 
-/// `load(...)` lines in buildifier's order: labels by package, then file; within a load, plain
-/// names first, then aliases by local name.
 fn load_lines(loads: &Loads) -> String {
     let mut rows: Vec<_> = loads.iter().collect();
     rows.sort_by(|left, right| left.0.split_once(':').cmp(&right.0.split_once(':')));
@@ -538,7 +514,6 @@ fn load_lines(loads: &Loads) -> String {
         .concat()
 }
 
-/// The symbols of the one-line `load("//...", ...)` statements that make up `block`.
 fn parse_loads(block: &str) -> Result<Loads, String> {
     let mut loads = Loads::new();
     for line in block.lines() {
@@ -564,8 +539,6 @@ fn parse_loads(block: &str) -> Result<Loads, String> {
     Ok(loads)
 }
 
-/// Whether `local = "exported"` of `label` is a symbol the generator writes: an aspect alias
-/// `_<aspect>` or a family table alias `_<FILE>_<TABLE>`.
 fn generated_symbol(
     label: &str,
     symbol: &(String, String),
@@ -649,7 +622,6 @@ fn all_languages_bzl(
 }
 
 fn conformance_quality_bzl(manifests: &BTreeMap<String, Value>) -> Result<String, String> {
-    // Keyed by (package, file) so the loads sort by package first, as buildifier keeps them.
     let mut loads: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
     let mut subjects = Vec::new();
     for (lang, manifest) in manifests {
@@ -730,13 +702,10 @@ fn conformance_quality_bzl(manifests: &BTreeMap<String, Value>) -> Result<String
     Ok(text)
 }
 
-/// The `@rules_dx` label of a `<package>:<file>` bzl a quality table names.
 fn rules_dx_label(bzl: &str) -> String {
     format!("@rules_dx//{bzl}")
 }
 
-/// Every (family id, bzl) a lang.json or `core_aspects` row puts under quality, with the
-/// capabilities of its shard aspects. Several rows of one bzl add up to that bzl's capabilities.
 fn quality_rows(
     manifests: &BTreeMap<String, Value>,
     core: &Value,
@@ -827,7 +796,6 @@ fn shard_capabilities(row: &Value) -> Result<BTreeSet<String>, String> {
     Ok(capabilities.into_values().flatten().collect())
 }
 
-/// Adds the capabilities of the row's shard aspects to its bzl's entry.
 fn add_capabilities(
     capabilities: &mut BTreeMap<String, BTreeSet<String>>,
     row: &Value,
@@ -1163,7 +1131,6 @@ fn push_unique(list: &mut Vec<String>, labels: &[String]) {
     }
 }
 
-/// The exec by target cells of a kind: the same-platform ones, their libc variants, then the cross pairs.
 fn kind_cells<'kind>(kind: &'kind ToolchainKind, table: &PlatformTable) -> Vec<Cell<'kind>> {
     let mut cells = Vec::new();
     let platforms = kind.platforms.as_deref().unwrap_or_default();
@@ -1386,7 +1353,6 @@ fn kind_rows(
     Ok(rows)
 }
 
-/// One load-free `toolchain()` per cell of each toolchain type's axes, most constrained first.
 fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<String, String> {
     let spec = manifest
         .get("toolchains")
@@ -1502,7 +1468,6 @@ fn platforms_rs(table: &Value) -> Result<String, String> {
     ))
 }
 
-/// Splits `<kind>=<path>... -- <lang.json>...` into named paths and inputs.
 fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
     let mut named = BTreeMap::new();
     let mut rest = args.iter();

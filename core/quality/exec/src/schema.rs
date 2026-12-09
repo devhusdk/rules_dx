@@ -1,29 +1,17 @@
-//! The plan exec runs and the capture it writes, as canonical JSON.
-
 use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-/// The plan and capture schema version.
 pub const SCHEMA_VERSION: u64 = 19;
-/// Stands for the scratch root in argv, cwd and env templates and in captured output.
 pub const SCRATCH: &str = "${scratch}";
-/// Stands for the exec root, the directory exec runs in, in argv and env templates and in captured output.
 pub const EXECROOT: &str = "${execroot}";
-/// Stands for the scratch root inside JSON text, in templates and captured output, where a Windows root has its backslashes doubled.
 pub const SCRATCH_JSON: &str = "${scratch_json}";
-/// Stands for the directory that holds the scratch root, in templates.
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
-/// An argv element that expands to the scratch paths of the files one spawn reads.
 pub const FILES: &str = "${files}";
-/// Starts a token that expands inside an argv element to the scratch paths of the files one spawn reads, joined by the text up to the closing brace.
 pub const FILES_JOINED: &str = "${files_joined:";
-/// The `FILES_JOINED` token for files joined by commas.
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
-/// Expands inside an argv element to the quoted parent directories of the files one spawn reads.
 pub const FILE_DIRS: &str = "${file_dirs}";
 
-/// A malformed plan or capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Malformed(pub String);
@@ -35,79 +23,47 @@ impl fmt::Display for Malformed {
     }
 }
 
-/// One tool a command finds on `PATH` under `name`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct PathTool {
-    /// Arguments placed before the caller's.
     pub args: Vec<String>,
-    /// The program, relative to the exec root.
     pub binary: String,
-    /// The name the wrapper answers to.
     pub name: String,
-    /// The runfiles the wrapper hands the program.
     pub runfiles: Runfiles,
 }
 
-/// One spawn template.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Command {
-    /// Program and arguments; the program is relative to the exec root.
     pub argv: Vec<String>,
-    /// The longest command line the host takes, in UTF-16 units, when it has a limit.
     pub argv_limit: Option<u64>,
-    /// Working directory relative to the scratch root.
     pub cwd: String,
-    /// Environment, in order.
     pub env: Vec<(String, String)>,
-    /// Ambient variables passed through when the env does not set them.
     pub inherit: Vec<String>,
-    /// OCI image layout directory and docker archive path templates; the archive is written, with its parents, before every spawn.
     pub make_archives: Vec<(String, String)>,
-    /// Source and destination path templates of the files or directory trees copied, with their parents, before every spawn; a source is usually under `${execroot}`.
     pub make_copies: Vec<(String, String)>,
-    /// Directory templates created, with their parents, before every spawn.
     pub make_dirs: Vec<String>,
-    /// Zip archive and directory path templates; before every spawn the directory is cleared and the archive's `META-INF/semanticdb/` members are extracted into it.
     pub make_extracts: Vec<(String, String)>,
-    /// Path and content templates of the files written, with their parent directories, before every spawn.
     pub make_files: Vec<(String, String)>,
-    /// Path templates of the files the spawn writes that the parser reads, captured after every spawn when they exist.
     pub outputs: Vec<String>,
-    /// Tools put on `PATH` by name as wrapper scripts in the scratch root; empty leaves `PATH` unset.
     pub path_tools: Vec<PathTool>,
-    /// Argument templates exec replaces with their canonical path before the spawn, for a launcher the program runs and locates its payload from.
     pub resolve_args: Vec<String>,
-    /// Whether exec spawns the program's canonical path, so a launcher symlink that finds its payload from its own location runs the real file.
     pub resolve_program: bool,
-    /// Which runfiles the spawn points the program at.
     pub runfiles: Runfiles,
-    /// The patterns [`crate::scrubbed`] fixes in the spawn's captured output.
     pub scrub: Vec<String>,
-    /// Whether exec points `TMPDIR`, `TEMP` and `TMP` at a fresh short private directory for the spawn, so a socket the tool binds there fits the host's path limit; Windows ignores it.
     pub short_tmp: bool,
 }
 
-/// Which runfiles a spawned program reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Runfiles {
-    /// The spawn sets no runfiles variable.
     #[default]
     None,
-    /// The runfiles beside the program: its tree when it has no manifest, else its manifest, so a manifest-only host works.
     Own,
-    /// The manifest beside the program, only when one exists.
     OwnIfPresent,
 }
 
 impl Runfiles {
-    /// Reads the name the plan and the request use.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for a name that is no runfiles mode.
     #[inline]
     pub fn from_name(name: &str) -> Result<Self, Malformed> {
         [Self::None, Self::Own, Self::OwnIfPresent]
@@ -116,7 +72,6 @@ impl Runfiles {
             .ok_or_else(|| bad(format!("unknown runfiles mode {name:?}")))
     }
 
-    /// The name the plan and the request use.
     #[inline]
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -128,67 +83,42 @@ impl Runfiles {
     }
 }
 
-/// How one stage rewrites files.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Fix {
-    /// Exit codes that mean the files were rewritten.
     pub accept: Vec<i32>,
-    /// Command-line budget of one fix spawn.
     pub batch_budget: u64,
-    /// Whether a rewritten notebook keeps its original JSON and takes only the rewritten cell sources.
     pub cell_sources: bool,
-    /// The fix spawn.
     pub command: Command,
-    /// Line patterns that mean the fixer crashed, so the stage fails; `*` matches any text and `#` a run of digits, and the first pattern some stderr line matches (ANSI escapes removed, trimmed) names the crash.
     pub crash: Vec<String>,
-    /// The fix spawns that each take only some of the files, run in order over a batch instead of `command`; empty when `command` takes the whole batch.
     pub groups: Vec<FixGroup>,
-    /// Whether a rewrite of a file without carriage returns has its `\r\n` line ends turned back into `\n`.
     pub match_newlines: bool,
-    /// Whether the fixer may only strip notebook outputs and execution counts, so any other rewrite or a rejected exit fails the stage.
     pub outputs_only: bool,
-    /// Whether any stderr output makes an accepted exit a refusal that keeps the files.
     pub quiet_stderr: bool,
 }
 
-/// A fix spawn that takes only the batch files named here, as when each file needs its own config or dialect.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct FixGroup {
-    /// The spawn; `${files}` stands for the batch files this group names.
     pub command: Command,
-    /// The stage files this group's spawn takes, by workspace path.
     pub files: Vec<String>,
 }
 
-/// One spawn of a stage's check, run once per batch after the steps before it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Step {
-    /// The spawn.
     pub command: Command,
-    /// Whether the step runs only when the step before it in the batch ran and exited 0.
     pub if_ok: bool,
-    /// Whether the parse may find no spawn of this step in the capture, as when the parse skips a spawn whose precondition it sees fail.
     pub optional: bool,
-    /// Makes the step run once per batch of the manifest documents in an earlier step's output instead of once, or none when it runs once.
     pub rendered: Option<Rendered>,
-    /// Path template the step's standard output is written to when it exits 0, for the steps after it to read.
     pub stdout_to: Option<String>,
 }
 
-/// Where a step finds rendered manifests and where it writes their documents, for a step that checks documents only the run itself produces.
-///
-/// The step reads the file an earlier step wrote with `stdout_to`, splits it at its `# Source:` comments, and spawns its command once for the documents of the files the stage checks and once for each other file's documents, with `${files}` standing for the document files. The step is skipped when the file is missing, when it does not split, or when a batch has no document.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Rendered {
-    /// The workspace directory the rendered paths are below, `""` for the root; a rendered file belongs to the stage when this joined with its path is a stage file.
     pub chart_root: String,
-    /// Path template of the directory the document files `0.yaml`, `1.yaml`, and so on are written to before each spawn.
     pub docs: String,
-    /// Path template of the file that holds the rendered manifests.
     pub from: String,
 }
 
@@ -211,84 +141,54 @@ impl Rendered {
     }
 }
 
-/// One tool stage.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Stage {
-    /// Command-line budget of one batch of the first check step, or none when one batch checks every file.
     pub check_budget: Option<u64>,
-    /// The check steps in run order, empty when the stage reads only outputs of earlier actions.
     pub checks: Vec<Step>,
-    /// Workspace paths the stage checks, in request order.
     pub files: Vec<String>,
-    /// The fix, when the stage rewrites files.
     pub fix: Option<Fix>,
-    /// Whether a failed check over several files is also run once per file.
     pub per_file_on_failure: bool,
-    /// Workspace paths a fix scratch holds as empty files whenever they are not being fixed.
     pub placeholders: Vec<String>,
-    /// The tool.
     pub tool: String,
-    /// Tool files as scratch path and exec path, staged in order.
     pub tool_files: Vec<(String, String)>,
 }
 
-/// What one exec action runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Plan {
-    /// Read-only files staged beside the checked sources, as workspace path to exec path.
     pub context: BTreeMap<String, String>,
-    /// Fix rounds before the run stops.
     pub max_rounds: u32,
-    /// Checked sources as workspace path to exec path.
     pub sources: BTreeMap<String, String>,
-    /// Stages in run order.
     pub stages: Vec<Stage>,
 }
 
-/// One captured spawn.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Run {
-    /// Arguments after the program, with the scratch root as `${scratch}`.
     pub args: Vec<String>,
-    /// Exit code, or none when a signal ended it.
     pub code: Option<i32>,
-    /// The files the command's outputs named that the spawn left behind, by tokenized path, with their contents tokenized and scrubbed like the output.
     pub files: BTreeMap<String, Vec<u8>>,
-    /// Whether a reader may skip this run.
     pub optional: bool,
-    /// Standard error with each root as its [`crate::Root`] token and the command's scrub patterns fixed.
     pub stderr: Vec<u8>,
-    /// Standard output with each root as its [`crate::Root`] token and the command's scrub patterns fixed.
     pub stdout: Vec<u8>,
 }
 
-/// How the fix rounds ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Convergence {
-    /// The round limit was reached.
     IterationLimit,
-    /// A round came back to an earlier state.
     Oscillation,
-    /// A round changed nothing.
     #[default]
     Stable,
 }
 
-/// What one exec action saw.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub struct Capture {
-    /// Rewritten files as workspace path to final text.
     pub changed: BTreeMap<String, String>,
-    /// How the rounds ended.
     pub convergence: Convergence,
-    /// Fix rounds run.
     pub rounds: u32,
-    /// Check spawns in run order, one per step that ran in each batch: the initial checks of every stage, then the final ones when a fix changed a file.
     pub runs: Vec<Run>,
 }
 
@@ -532,11 +432,6 @@ impl Stage {
 }
 
 impl Plan {
-    /// Decodes a plan.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the JSON does not hold a plan of this schema version.
     #[inline]
     pub fn from_json(bytes: &[u8]) -> Result<Self, Malformed> {
         let value: Value =
@@ -556,7 +451,6 @@ impl Plan {
         })
     }
 
-    /// Encodes the plan as canonical JSON.
     #[inline]
     #[must_use]
     pub fn to_json(&self) -> String {
@@ -582,7 +476,6 @@ impl Convergence {
             .ok_or_else(|| bad(format!("unknown convergence {name:?}")))
     }
 
-    /// The name the capture JSON uses.
     #[inline]
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -633,11 +526,6 @@ impl Run {
 }
 
 impl Capture {
-    /// Decodes a capture.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the JSON does not hold a capture of this schema version.
     #[inline]
     pub fn from_json(bytes: &[u8]) -> Result<Self, Malformed> {
         let value: Value =
@@ -657,7 +545,6 @@ impl Capture {
         })
     }
 
-    /// Encodes the capture as canonical JSON.
     #[inline]
     #[must_use]
     pub fn to_json(&self) -> String {

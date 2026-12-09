@@ -1,5 +1,3 @@
-//! Parser for clang tidy output.
-
 use super::clang_syntax::{diagnostic, include_entry, split_rule};
 use super::common::{FileFinding, ParseError, finding, lines, missing, require_findings};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
@@ -54,13 +52,9 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
     })
 }
 
-/// Whether a diagnostic path lies outside the sources a user writes: an external
-/// repository, or a generated output (moc, qrc, cxx bridge headers). A header under
-/// `_virtual_includes` is a copy of a user's own header, so it stays reported.
 fn outside_user_sources(path: &str) -> bool {
     let normalized = path.replace('\\', "/");
     let components: Vec<&str> = normalized.split('/').filter(|ch| !ch.is_empty()).collect();
-    // An absolute path is classified by its part below `execroot/<workspace>/`.
     let exec = if is_absolute(&normalized) {
         match components.iter().position(|ch| *ch == "execroot") {
             Some(at) => components.get(at + 2..).unwrap_or_default(),
@@ -76,11 +70,6 @@ fn outside_user_sources(path: &str) -> bool {
     }
 }
 
-/// Parses clang tidy.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_clang_tidy(
     stderr: &[u8],

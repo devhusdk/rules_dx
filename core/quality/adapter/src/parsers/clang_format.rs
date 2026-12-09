@@ -1,5 +1,3 @@
-//! Parser for clang format output.
-
 use super::common::{
     FileFinding, ParseError, as_text, known, missing, path_row_col, require_findings,
     unformatted_at,
@@ -23,11 +21,6 @@ fn is_caret(line: &str) -> bool {
     !trimmed.is_empty() && trimmed.bytes().all(|byte| byte == b'^')
 }
 
-/// Parses clang format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_clang_format(
     stderr: &[u8],

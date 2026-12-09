@@ -1,5 +1,3 @@
-//! Parser for roslyn output.
-
 use crate::ColumnEncoding;
 use serde_json::Value;
 
@@ -9,7 +7,6 @@ use super::sarif::{file_url_path, parse_sarif, percent_decoded, suppressed};
 
 const TOOL: &str = "roslyn";
 
-/// The unused reference rule.
 pub const UNUSED_REFERENCE_RULE: &str = "RT0001";
 
 const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
@@ -89,11 +86,9 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
             return true;
         }
         if !uri.starts_with("file:") {
-            // The worker writes execroot-relative, percent-encoded URIs.
             let decoded = percent_decoded(uri).replace('\\', "/");
             let spelled = |file: &&str| file.replace('\\', "/");
             let exact = files.iter().find(|file| spelled(file) == decoded);
-            // An absolute owned file may be named by its tail, but only when that is unambiguous.
             let tail = format!("/{decoded}");
             let mut tails = files
                 .iter()
@@ -190,11 +185,6 @@ fn is_compiler_rule(run: &Value, result: &Value) -> bool {
     })
 }
 
-/// Parses roslyn.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_roslyn(
     sarif: &[u8],
@@ -204,11 +194,6 @@ pub fn parse_roslyn(
     parse_scoped(TOOL, Scope::All, sarif, code, files)
 }
 
-/// Parses csc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_csc(
     sarif: &[u8],
@@ -343,11 +328,6 @@ fn parse_scoped(
     parse_sarif(tool, &bytes, exit_code, files, ColumnEncoding::Utf16)
 }
 
-/// Parses unused references.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_unused_references(
     sarif: &[u8],

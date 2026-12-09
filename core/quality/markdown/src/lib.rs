@@ -1,8 +1,6 @@
-//! Checks markdown files for the quality runner.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod check;
-/// Entry.
 pub mod entry;
 mod frontmatter;
 

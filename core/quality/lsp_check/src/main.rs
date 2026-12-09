@@ -1,5 +1,3 @@
-//! The `lsp_check` binary: runs a language server over files and prints its diagnostics.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use lsp_check::entry;

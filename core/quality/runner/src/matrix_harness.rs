@@ -1,4 +1,3 @@
-//! Matrix harness.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -18,7 +17,6 @@ use std::process::Command;
 
 const CHILD_TIMEOUT: Duration = Duration::from_secs(3600);
 
-/// Manifest env.
 pub const MANIFEST_ENV: &str = "MATRIX_HARNESS_MANIFEST";
 
 const MAX_DIFF_LINES: usize = 60;
@@ -39,229 +37,118 @@ const UNDECLARED_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 
 const UPDATE_ENV: &str = "UPDATE_EXPECT";
 
-/// Harness error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessError {
-    /// Bad manifest.
     #[error("invalid manifest {path}: {detail}")]
-    BadManifest {
-        /// Path of the manifest.
-        path: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// Bad print.
+    BadManifest { path: String, detail: String },
     #[error("printed result rejected: {detail}")]
-    BadPrint {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Bad result.
+    BadPrint { detail: String },
     #[error("result rejected: {detail}")]
-    BadResult {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Golden mismatch.
+    BadResult { detail: String },
     #[error("golden snapshot mismatch for {name}")]
-    GoldenMismatch {
-        /// Name of the golden snapshot.
-        name: String,
-    },
-    /// Invalid result.
+    GoldenMismatch { name: String },
     #[error("invalid result protobuf: {detail}")]
-    InvalidResult {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Missing env.
+    InvalidResult { detail: String },
     #[error("missing environment {name}: {detail}")]
-    MissingEnv {
-        /// Name of the environment variable.
-        name: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// Missing runfile.
+    MissingEnv { name: String, detail: String },
     #[error("missing runfile {key}: {detail}")]
-    MissingRunfile {
-        /// Key of the runfile.
-        key: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// No runfiles.
+    MissingRunfile { key: String, detail: String },
     #[error("no runfiles beside {binary}: {detail}")]
-    NoRunfiles {
-        /// Binary the runfiles were looked up beside.
-        binary: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// Printer failed.
+    NoRunfiles { binary: String, detail: String },
     #[error("printer failed: {detail}")]
-    PrinterFailed {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Runner failed.
+    PrinterFailed { detail: String },
     #[error("runner failed: {detail}")]
-    RunnerFailed {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Unreadable expected.
+    RunnerFailed { detail: String },
     #[error("cannot read expected file {path}: {detail}")]
-    UnreadableExpected {
-        /// Path of the expected file.
-        path: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// Unwritable update.
+    UnreadableExpected { path: String, detail: String },
     #[error("cannot stage snapshot update at {path}: {detail}")]
-    UnwritableUpdate {
-        /// Path of the snapshot update.
-        path: String,
-        /// What went wrong.
-        detail: String,
-    },
-    /// Unwritable workdir.
+    UnwritableUpdate { path: String, detail: String },
     #[error("cannot create {path}: {detail}")]
-    UnwritableWorkdir {
-        /// Directory that could not be created.
-        path: String,
-        /// What went wrong.
-        detail: String,
-    },
+    UnwritableWorkdir { path: String, detail: String },
 }
 
-/// Child output.
 #[derive(Debug)]
 pub struct ChildOutput {
-    /// Status.
     pub status: String,
-    /// Stderr.
     pub stderr: String,
-    /// Stdout.
     pub stdout: Vec<u8>,
 }
 
-/// Env entry.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvEntry {
-    /// Key.
     pub key: String,
-    /// Value.
     pub value: String,
 }
 
-/// Manifest.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
-    /// Ambient files.
     #[serde(default)]
     pub ambient_files: BTreeMap<String, String>,
-    /// Capability.
     pub capability: String,
-    /// Drop messages.
     #[serde(default)]
     pub drop_messages: bool,
-    /// Expected key.
     pub expected_key: String,
-    /// Name.
     pub name: String,
-    /// Printer key.
     pub printer_key: String,
-    /// Producer.
     pub producer: String,
-    /// Runner failure.
     #[serde(default)]
     pub runner_failure: bool,
-    /// Runner key.
     pub runner_key: String,
-    /// Siblings.
     pub siblings: Vec<Mapping>,
-    /// Sources.
     pub sources: Vec<Mapping>,
-    /// Stages.
     pub stages: Vec<ManifestStage>,
-    /// Tools.
     #[serde(default)]
     pub tools: BTreeMap<String, ManifestTool>,
-    /// Update file.
     pub update_file: String,
-    /// Update hint.
     pub update_hint: String,
 }
 
-/// Manifest path tool.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestPathTool {
-    /// Args.
     #[serde(default)]
     pub args: Vec<String>,
-    /// Binary key.
     pub binary_key: String,
-    /// Name.
     pub name: String,
 }
 
-/// Manifest stage.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestStage {
-    /// Classes.
     pub classes: Vec<String>,
-    /// Sources.
     pub sources: Vec<String>,
-    /// Tool.
     pub tool: String,
 }
 
-/// Manifest tool.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestTool {
-    /// Args.
     #[serde(default)]
     pub args: Vec<String>,
-    /// Binary key.
     #[serde(default)]
     pub binary_key: Option<String>,
-    /// Config.
     #[serde(default)]
     pub config: Option<String>,
-    /// Dialect.
     #[serde(default)]
     pub dialect: Option<String>,
-    /// Edition.
     #[serde(default)]
     pub edition: Option<String>,
-    /// Env.
     #[serde(default)]
     pub env: Vec<EnvEntry>,
-    /// Files.
     #[serde(default)]
     pub files: Vec<ToolFile>,
-    /// Path tools.
     #[serde(default)]
     pub path_tools: Vec<ManifestPathTool>,
-    /// Upstream keys.
     #[serde(default)]
     pub upstream_keys: Vec<String>,
 }
 
-/// Mapping.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
-    /// Key.
     pub key: String,
-    /// Workspace.
     pub workspace: String,
 }
 
@@ -337,45 +224,29 @@ struct RequestToolFile {
     mirror_rel: String,
 }
 
-/// Resolved.
 #[derive(Debug)]
 pub struct Resolved {
-    /// Expected.
     pub expected: PathBuf,
-    /// Manifest.
     pub manifest: Manifest,
-    /// Printer.
     pub printer: PathBuf,
-    /// Runner.
     pub runner: PathBuf,
-    /// Siblings.
     pub siblings: Vec<(String, PathBuf)>,
-    /// Sources.
     pub sources: Vec<(String, PathBuf)>,
-    /// Tools.
     pub tools: BTreeMap<String, ResolvedTool>,
 }
 
-/// Resolved tool.
 #[derive(Debug)]
 pub struct ResolvedTool {
-    /// Binary.
     pub binary: Option<PathBuf>,
-    /// Files.
     pub files: Vec<(String, PathBuf)>,
-    /// Path tools.
     pub path_tools: Vec<(String, PathBuf, Vec<String>)>,
-    /// Upstream.
     pub upstream: Vec<PathBuf>,
 }
 
-/// Tool file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolFile {
-    /// Key.
     pub key: String,
-    /// Mirror rel.
     pub mirror_rel: String,
 }
 
@@ -386,11 +257,6 @@ fn body_rows(lines: &[&str], prefix: &str) -> usize {
         .count()
 }
 
-/// Build request.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn build_request(
     resolved: &Resolved,
@@ -480,11 +346,6 @@ fn capability_value(capability: &str) -> Option<i32> {
     }
 }
 
-/// Check printed.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -607,7 +468,6 @@ fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Drop messages.
 #[must_use]
 #[inline]
 pub fn drop_messages(text: &str) -> String {
@@ -691,7 +551,6 @@ fn main() {
     }
 }
 
-/// Normalize scratch.
 #[must_use]
 #[inline]
 pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
@@ -724,11 +583,6 @@ pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
     out
 }
 
-/// Parse manifest.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_manifest(bytes: &[u8], path: &str) -> Result<Manifest, HarnessError> {
     let manifest: Manifest =
@@ -784,7 +638,6 @@ fn plant_ambient_files(
     Ok(())
 }
 
-/// Printable failure.
 #[inline]
 #[must_use]
 pub fn printable_failure(text: &str) -> String {
@@ -799,7 +652,6 @@ pub fn printable_failure(text: &str) -> String {
     out
 }
 
-/// Render diff.
 #[must_use]
 #[inline]
 pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
@@ -867,11 +719,6 @@ fn request_mappings(mappings: &[(String, PathBuf)]) -> Vec<RequestMapping> {
         .collect()
 }
 
-/// Resolve manifest.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resolved, HarnessError> {
     let runner = lookup(resolver, &manifest.runner_key)?;
@@ -1004,11 +851,6 @@ fn run() -> Result<(), HarnessError> {
     compare_golden(&plan, &name, &printer_out.stdout)
 }
 
-/// Run child.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOutput, HarnessError> {
     let mut command = Command::new(program);
@@ -1033,7 +875,6 @@ fn runfiles_root(resolver: &Resolver) -> PathBuf {
     source.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-/// Runner error text.
 #[must_use]
 #[inline]
 pub fn runner_error_text(stderr: &str) -> Option<String> {
@@ -1043,11 +884,6 @@ pub fn runner_error_text(stderr: &str) -> Option<String> {
     Some(format!("{}\n", message.trim_end()))
 }
 
-/// Stage update.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stage_update(actual: &[u8], update_file: &str) -> Result<PathBuf, HarnessError> {
     let dir = update_dir();
@@ -1070,7 +906,6 @@ fn status_text(code: Option<i32>) -> String {
     }
 }
 
-/// Substitute test srcdir.
 #[must_use]
 #[inline]
 pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
@@ -1095,11 +930,6 @@ fn update_dir() -> PathBuf {
     PathBuf::from("/tmp")
 }
 
-/// Validate result.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessError> {
     let result = decode_validated(bytes).map_err(|error| HarnessError::InvalidResult {

@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #[cfg(test)]
 #[path = "lib_tests.rs"]
@@ -16,51 +15,29 @@ use dx_path::state::ADVISORY;
 use std::env;
 use std::fs;
 
-/// Bootstrap error.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BootstrapError {
-    /// Advisory entry.
     AdvisoryEntry(PathBuf),
-    /// Advisory not aday.
     AdvisoryNotADay(String),
-    /// Advisory not found.
     AdvisoryNotFound(String),
-    /// Bundle missing dir.
     BundleMissingDir(&'static str, String),
-    /// Bundle not found.
     BundleNotFound(String),
-    /// Checksum mismatch.
     ChecksumMismatch(String, String, String),
-    /// Copy.
     Copy(PathBuf, PathBuf, io::Error),
-    /// Create.
     Create(PathBuf, io::Error),
-    /// Flag needs dir.
     FlagNeedsDir(String),
-    /// Installed mismatch.
     InstalledMismatch(PathBuf, String, String),
-    /// Io.
     Io(PathIoError),
-    /// Manifest empty.
     ManifestEmpty(PathBuf),
-    /// Manifest missing file.
     ManifestMissingFile(String, PathBuf),
-    /// Missing bundle.
     MissingBundle,
-    /// Missing manifest.
     MissingManifest(PathBuf),
-    /// Str.
     NoHostLauncher(&'static str),
-    /// No install dir.
     NoInstallDir,
-    /// Permissions.
     Permissions(PathBuf, io::Error),
-    /// Unknown argument.
     UnknownArgument(String),
-    /// Str.
     UnpinnedLauncher(&'static str),
-    /// Unsupported host.
     UnsupportedHost(String, String),
 }
 
@@ -175,31 +152,22 @@ impl From<PathIoError> for BootstrapError {
     }
 }
 
-/// Options.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Advisory.
     pub advisory: Option<String>,
-    /// Bundle.
     pub bundle: Option<String>,
-    /// Install dir.
     pub install_dir: String,
-    /// Workspace.
     pub workspace: String,
 }
 
-/// Command.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Command {
-    /// Bootstrap.
     Bootstrap(Options),
-    /// Help.
     Help,
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub fn usage() -> String {
@@ -207,12 +175,7 @@ pub fn usage() -> String {
         .to_owned()
 }
 
-/// Parse args.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
     let mut options = Options {
         bundle: None,
@@ -254,7 +217,6 @@ pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
     Ok(Command::Bootstrap(options))
 }
 
-/// Default install dir.
 #[must_use]
 #[inline]
 pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<String> {
@@ -270,7 +232,6 @@ pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<
     )
 }
 
-/// Host launcher.
 #[must_use]
 #[inline]
 pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
@@ -285,7 +246,6 @@ pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
     }
 }
 
-/// Is plain date.
 #[must_use]
 #[inline]
 pub fn is_plain_date(value: &str) -> bool {
@@ -318,7 +278,6 @@ pub fn is_plain_date(value: &str) -> bool {
     (1..=last).contains(&day)
 }
 
-/// Manifest entry.
 #[inline]
 pub fn manifest_entry(line: &str) -> Option<(String, String)> {
     let trimmed = line.trim();
@@ -331,7 +290,6 @@ pub fn manifest_entry(line: &str) -> Option<(String, String)> {
     Some((want, name))
 }
 
-/// Pinned.
 #[must_use]
 #[inline]
 pub fn pinned(manifest: &str, name: &str) -> Option<String> {
@@ -341,12 +299,7 @@ pub fn pinned(manifest: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError> {
     let Some(raw) = options.bundle.as_deref().filter(|dir| !dir.is_empty()) else {
         return Err(BootstrapError::MissingBundle);

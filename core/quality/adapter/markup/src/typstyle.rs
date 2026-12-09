@@ -1,5 +1,3 @@
-//! Parser for typstyle output.
-
 use std::path::Path;
 
 use quality_finding::common::{
@@ -13,11 +11,6 @@ const WOULD_REFORMAT: &str = "Would reformat: ";
 const FAILED_TO_PARSE: &str = "warn: Failed to parse ";
 const ERRONEOUS: &str = ". The source is erroneous.";
 
-/// Parses typstyle.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_typstyle(
     stdout: &[u8],

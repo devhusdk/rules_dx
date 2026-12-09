@@ -1,5 +1,3 @@
-//! Parser for perlcritic output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -10,11 +8,6 @@ const TOOL: &str = "perlcritic";
 const PERLCRITIC_SENTINEL: &str = "dx";
 const PERLCRITIC_FIELDS: usize = 7;
 
-/// Parses perlcritic.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_perlcritic(
     stdout: &[u8],

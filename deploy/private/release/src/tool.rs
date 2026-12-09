@@ -815,7 +815,6 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Release tool run.
 #[must_use]
 #[inline]
 pub fn release_tool_run(argv: &[String]) -> i32 {

@@ -15,9 +15,6 @@ use std::thread::{self, JoinHandle};
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Held for writing while a file that will be executed is open for writing, and for reading across every fork.
-///
-/// A fork in another thread would copy the writable descriptor into its child until that child execs, and an exec of the file in that window fails with ETXTBSY. `O_CLOEXEC` does not close that window.
 static FORK_GATE: RwLock<()> = RwLock::new(());
 
 #[derive(Debug)]
@@ -27,7 +24,6 @@ pub(crate) struct Output {
     pub stdout: Vec<u8>,
 }
 
-/// Writes `bytes` to `path` as an executable, with no other thread forking while the file is open for writing.
 pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let _gate = FORK_GATE
         .write()
@@ -49,7 +45,6 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies the executable `from` to `to`, with no other thread forking while `to` is open for writing.
 #[cfg(test)]
 pub(crate) fn copy_executable(from: &Path, to: &Path) -> io::Result<()> {
     write_executable(to, &std::fs::read(from)?)

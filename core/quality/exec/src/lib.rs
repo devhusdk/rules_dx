@@ -1,5 +1,3 @@
-//! Runs a quality plan: stages files in scratch directories, spawns each tool and captures what it printed.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -8,7 +6,6 @@ mod engine;
 pub mod launcher;
 pub mod oci;
 pub mod schema;
-/// The scratch directories a spawn runs in.
 pub mod scratch;
 mod spawn;
 #[cfg(test)]
@@ -25,7 +22,6 @@ use std::path::Path;
 
 const USAGE: &str = "usage: quality_exec --plan PLAN.json --capture CAPTURE.json";
 
-/// A directory captured output names by a token, or by that token's `_json` or `_json_slashes` form where a JSON string holds it escaped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Root<'path> {
     name: &'static str,
@@ -33,7 +29,6 @@ pub struct Root<'path> {
 }
 
 impl<'path> Root<'path> {
-    /// The exec root, the directory exec runs in, or a real directory it reaches through symlinks: `${execroot}`.
     #[inline]
     #[must_use]
     pub const fn execroot(path: &'path str) -> Self {
@@ -43,7 +38,6 @@ impl<'path> Root<'path> {
         }
     }
 
-    /// The scratch root of one spawn: `${scratch}`.
     #[inline]
     #[must_use]
     pub const fn scratch(path: &'path str) -> Self {
@@ -53,7 +47,6 @@ impl<'path> Root<'path> {
         }
     }
 
-    /// The short private temp dir of one spawn, gone once the spawn ends: `${short_tmp}`.
     #[inline]
     #[must_use]
     pub const fn short_tmp(path: &'path str) -> Self {
@@ -105,9 +98,6 @@ impl<'path> Root<'path> {
     }
 }
 
-/// The sorted, deduplicated parent directories of `files` as a comma-separated TOML string list, or `None` when no file has a parent.
-///
-/// Literal strings keep a Windows scratch root byte-identical inside the list, so captured argv still tokenizes to `${scratch}`.
 #[inline]
 #[must_use]
 pub fn quoted_parent_dirs<'path, I>(files: I) -> Option<String>
@@ -138,7 +128,6 @@ where
     Some(quoted.join(", "))
 }
 
-/// Returns `template` with `${scratch}`, `${scratch_json}`, `${scratch_parent}` and `${execroot}` replaced by the scratch root, the scratch root escaped for a JSON string, its parent directory and the exec root.
 #[inline]
 #[must_use]
 pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
@@ -167,7 +156,6 @@ fn drive_split(path: &str) -> Option<(char, &str)> {
     rest.starts_with(":\\").then_some((drive, rest))
 }
 
-/// Returns captured tool output with every spelling of each root replaced by its token, longer spellings first so a root nested in another keeps its own token.
 #[inline]
 #[must_use]
 pub fn tokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
@@ -207,7 +195,6 @@ const fn ends_root(next: u8) -> bool {
     matches!(next, b'/' | b'\\' | b'"' | b'\'' | b'`' | b':' | b';') || next.is_ascii_whitespace()
 }
 
-/// Returns captured tool output with the tokens of [`tokenized`] replaced by the roots of this run.
 #[inline]
 #[must_use]
 pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
@@ -219,7 +206,6 @@ pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     })
 }
 
-/// Returns captured tool output with each pattern match fixed: `#` matches a digit run and becomes `0`, `*` matches up to the next pattern character or line end and becomes empty, other characters match themselves.
 #[inline]
 #[must_use]
 pub fn scrubbed(bytes: &[u8], patterns: &[String]) -> Vec<u8> {
@@ -280,7 +266,6 @@ fn matched(text: &[u8], pattern: &[u8]) -> Option<(usize, Vec<u8>)> {
     Some((at, fixed))
 }
 
-/// Returns `bytes` with every occurrence of `from` replaced by `to`.
 #[inline]
 #[must_use]
 pub fn replaced(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
@@ -325,11 +310,6 @@ fn parse(args: &[String]) -> Result<(String, String), String> {
     }
 }
 
-/// Runs the plan in `plan_path` from `exec_root`, keeps its scratch directories under `scratch_parent`, and writes the capture to `capture_path`.
-///
-/// # Errors
-///
-/// Returns exec's own message when the plan or its files cannot be read, a spawn fails or times out, or the capture cannot be written.
 #[inline]
 pub fn run_files(
     plan_path: &Path,
@@ -357,7 +337,6 @@ fn run(args: &[String]) -> Result<(), String> {
     .map_err(|err| err.to_string())
 }
 
-/// Runs the command line and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_cli(args: &[String]) -> i32 {

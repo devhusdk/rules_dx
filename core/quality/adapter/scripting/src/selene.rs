@@ -1,5 +1,3 @@
-//! Parser for selene output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known_native};
@@ -56,11 +54,6 @@ fn position(line: u64, column: u64) -> Result<TextPosition, ParseError> {
     })
 }
 
-/// Parses selene.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_selene(
     stdout: &[u8],

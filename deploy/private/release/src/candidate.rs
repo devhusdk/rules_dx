@@ -1,5 +1,3 @@
-//! Release candidate archives, local registries and git state.
-
 extern crate alloc;
 
 use crate::{
@@ -33,15 +31,12 @@ const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
 const FILTER_ATTRS: [&str; 4] = ["eol", "filter", "ident", "working-tree-encoding"];
 
-/// Repository path of the prebuilt pins file.
 pub const PINS_PATH: &str = "cli/prebuilt/pins.bzl";
 
-/// Repository path of the prebuilt runtimes file.
 pub const RUNTIMES_PATH: &str = "cc/llvm/runtimes_prebuilt.json";
 
 const LOCAL_TAG_FORMAT: &str = "--format=%(refname) %(objectname) %(*objectname)";
 
-/// A release version pinned to one commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
     commit: String,
@@ -49,7 +44,6 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// The full commit SHA.
     #[must_use]
     #[inline]
     pub fn commit(&self) -> &str {
@@ -63,11 +57,6 @@ impl Candidate {
         [reference, peeled]
     }
 
-    /// Pins a version to a commit.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the version is unpublishable or the commit is not a full SHA.
     #[inline]
     pub fn new(version: &str, commit: &str) -> Result<Self, CandidateError> {
         bcr_candidate_version_error(version)?;
@@ -82,42 +71,36 @@ impl Candidate {
         })
     }
 
-    /// The full tag reference.
     #[must_use]
     #[inline]
     pub fn reference(&self) -> String {
         format!("refs/tags/{}", self.tag())
     }
 
-    /// The release repository remote.
     #[must_use]
     #[inline]
     pub const fn remote(&self) -> &'static str {
         RELEASE_REMOTE
     }
 
-    /// The archive strip prefix.
     #[must_use]
     #[inline]
     pub fn strip_prefix(&self) -> String {
         bcr_strip_prefix(BCR_WANT_MODULE, &self.version)
     }
 
-    /// The git tag name.
     #[must_use]
     #[inline]
     pub fn tag(&self) -> String {
         format!("v{}", self.version)
     }
 
-    /// The release asset URL.
     #[must_use]
     #[inline]
     pub fn url(&self) -> String {
         bcr_source_url(BCR_WANT_MODULE, &self.version)
     }
 
-    /// The release version.
     #[must_use]
     #[inline]
     pub fn version(&self) -> &str {
@@ -125,39 +108,26 @@ impl Candidate {
     }
 }
 
-/// A built source archive.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SourceArchive {
-    /// SHA-256 of the archive.
     pub digest: String,
-    /// Subresource integrity string of the archive.
     pub integrity: String,
 }
 
-/// A failed git command.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum GitError {
-    /// Exit.
     Exit {
-        /// The git command line.
         command: String,
-        /// The failure detail.
         detail: String,
     },
-    /// Not utf8.
     NotUtf8 {
-        /// The git command line.
         command: String,
-        /// The underlying error.
         source: FromUtf8Error,
     },
-    /// Run.
     Run {
-        /// The git command line.
         command: String,
-        /// The underlying error.
         source: RunError,
     },
 }
@@ -200,265 +170,155 @@ impl Error for GitError {
     }
 }
 
-/// A failure building, checking or reading a release candidate.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CandidateError {
-    /// Ambiguous for each ref.
     AmbiguousForEachRef {
-        /// The git reference.
         reference: String,
     },
-    /// Ambiguous ls remote.
     AmbiguousLsRemote {
-        /// The git reference.
         reference: String,
     },
-    /// Bad head.
     BadHead {
-        /// The HEAD value.
         head: String,
     },
-    /// Bad header.
     BadHeader {
-        /// The header line.
         header: String,
-        /// The path.
         path: String,
     },
-    /// Bad size.
     BadSize {
-        /// The header line.
         header: String,
-        /// The underlying error.
         source: ParseIntError,
     },
-    /// Batch read.
     BatchRead(io::Error),
-    /// Bcr.
     Bcr(BcrError),
-    /// Blob missing.
     BlobMissing {
-        /// The commit SHA.
         commit: String,
-        /// The path.
         path: String,
     },
-    /// Commit missing.
     CommitMissing {
-        /// The commit SHA.
         commit: String,
-        /// The repository path.
         repo: PathBuf,
-        /// The underlying error.
         source: Box<GitError>,
     },
-    /// Commit resolves.
     CommitResolves {
-        /// The commit SHA.
         commit: String,
-        /// The resolved value.
         resolved: String,
-        /// The repository path.
         repo: PathBuf,
     },
-    /// Committed generated.
     CommittedGenerated {
-        /// The path.
         path: String,
     },
-    /// Consumer not wired.
     ConsumerNotWired {
-        /// The failure detail.
         detail: String,
     },
-    /// Dropped member.
     DroppedMember {
-        /// The member name.
         name: String,
     },
-    /// Empty tree.
     EmptyTree {
-        /// The commit SHA.
         commit: String,
     },
-    /// Extra member.
     ExtraMember {
-        /// The member name.
         name: String,
     },
-    /// Git.
     Git(GitError),
-    /// Git state.
     GitState(GitError),
-    /// Hash.
     Hash {
-        /// The path.
         path: PathBuf,
-        /// The underlying error.
         source: io::Error,
     },
-    /// Immutable.
     Immutable {
-        /// The path.
         path: PathBuf,
     },
-    /// Integrity differs.
     IntegrityDiffers,
-    /// Invalid commit.
     InvalidCommit {
-        /// The commit SHA.
         commit: String,
     },
-    /// Io.
     Io(PathIoError),
-    /// Malformed for each ref.
     MalformedForEachRef {
-        /// The output line.
         line: String,
     },
-    /// Malformed ls remote.
     MalformedLsRemote {
-        /// The output line.
         line: String,
     },
-    /// Malformed tree record.
     MalformedTreeRecord {
-        /// The record.
         record: String,
     },
-    /// Member differs.
     MemberDiffers {
-        /// The member name.
         name: String,
-        /// The commit SHA.
         commit: String,
     },
-    /// Member missing.
     MemberMissing {
-        /// The member name.
         member: String,
     },
-    /// Member mode.
     MemberMode {
-        /// The member name.
         name: String,
-        /// The file mode.
         mode: u32,
-        /// The expected value.
         want: u32,
     },
-    /// Member not utf8.
     MemberNotUtf8 {
-        /// The member name.
         member: String,
-        /// The underlying error.
         source: FromUtf8Error,
     },
-    /// Member read.
     MemberRead {
-        /// The member name.
         member: String,
-        /// The underlying error.
         source: io::Error,
     },
-    /// Mirror digest.
     MirrorDigest {
-        /// The path.
         path: PathBuf,
-        /// The actual value.
         have: String,
-        /// The expected value.
         want: String,
     },
-    /// Module.
     Module(ModuleError),
-    /// Module calls.
     ModuleCalls {
-        /// The count.
         count: usize,
     },
-    /// Module name.
     ModuleName {
-        /// The names found.
         named: Vec<String>,
-        /// The expected value.
         want: String,
     },
-    /// Module not closed.
     ModuleNotClosed,
-    /// Newline in path.
     NewlineInPath {
-        /// The path.
         path: String,
     },
-    /// No override.
     NoOverride {
-        /// The path.
         path: String,
     },
-    /// No remote tag.
     NoRemoteTag {
-        /// The tag name.
         tag: String,
     },
-    /// Not https.
     NotHttps {
-        /// The URL.
         url: String,
     },
-    /// Not regular file.
     NotRegularFile {
-        /// The path.
         path: String,
-        /// The git object kind.
         kind: String,
-        /// The file mode.
         mode: String,
     },
-    /// Output dir relative.
     OutputDirRelative {
-        /// The path.
         path: PathBuf,
     },
-    /// Outside prefix.
     OutsidePrefix {
-        /// The member name.
         name: String,
-        /// The strip prefix.
         prefix: String,
     },
-    /// Registry dir relative.
     RegistryDirRelative {
-        /// The path.
         path: PathBuf,
     },
-    /// Render.
     Render(FingerprintError),
-    /// Scratch dir.
     ScratchDir(io::Error),
-    /// Short read.
     ShortRead {
-        /// The path.
         path: String,
-        /// The underlying error.
         source: io::Error,
     },
-    /// Size mismatch.
     SizeMismatch {
-        /// The path.
         path: String,
     },
-    /// Source json not utf8.
     SourceJsonNotUtf8(FromUtf8Error),
-    /// Source json write.
     SourceJsonWrite(BcrError),
-    /// Version fields.
     VersionFields {
-        /// The count.
         count: usize,
     },
-    /// Version out of range.
     VersionOutOfRange,
 }
 
@@ -976,7 +836,6 @@ impl Drop for CommitIndex {
     }
 }
 
-/// Replacement file contents keyed by repository path.
 pub type Overrides<'overrides> = &'overrides [(&'overrides str, &'overrides [u8])];
 
 type StagedOutputs = (SourceArchive, Vec<(String, Vec<u8>)>);
@@ -1018,11 +877,6 @@ fn git_in(dir: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
     )
 }
 
-/// The `git ls-remote` output for the candidate tag.
-///
-/// # Errors
-///
-/// Returns an error if git cannot reach the remote.
 #[inline]
 pub fn ls_remote_output(
     dir: Option<&Path>,
@@ -1341,11 +1195,6 @@ fn no_override(path: &str) -> CandidateError {
     }
 }
 
-/// Builds the candidate source archive at `dst`.
-///
-/// # Errors
-///
-/// Returns an error if the commit cannot be read or the archive cannot be written.
 #[inline]
 pub fn build_source_archive(
     repo: &Path,
@@ -1380,11 +1229,6 @@ pub fn build_source_archive(
     Ok(SourceArchive { digest, integrity })
 }
 
-/// Checks that `archive` matches the candidate commit.
-///
-/// # Errors
-///
-/// Returns an error if a member is missing, extra or differs from the commit.
 #[inline]
 pub fn source_archive_error(
     archive: &Path,
@@ -1444,7 +1288,6 @@ pub fn source_archive_error(
         .map_or(Ok(()), |name| Err(CandidateError::DroppedMember { name }))
 }
 
-/// The release archive file name.
 #[must_use]
 #[inline]
 pub fn release_source_name(candidate: &Candidate) -> String {
@@ -1466,11 +1309,6 @@ fn conflicting_output_error(path: &Path, bytes: &[u8]) -> Result<(), CandidateEr
     }
 }
 
-/// Writes the archive, checksum and `source.json` into `out_dir`.
-///
-/// # Errors
-///
-/// Returns an error if staging fails or an existing output differs.
 #[inline]
 pub fn write_release_source(
     repo: &Path,
@@ -1545,7 +1383,6 @@ fn commit_module_file(repo: &Path, candidate: &Candidate) -> Result<String, Cand
     .map_err(CandidateError::Git)
 }
 
-/// End offset of the call whose `(` sits at `open`.
 #[inline]
 #[must_use]
 pub fn call_end(text: &str, open: usize) -> Option<usize> {
@@ -1577,7 +1414,6 @@ pub fn call_end(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-/// The quoted `name = "value"` fields of a call body with their offsets.
 #[inline]
 #[must_use]
 pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usize)> {
@@ -1636,11 +1472,6 @@ pub fn string_fields(body: &str, base: usize) -> Vec<(String, String, usize, usi
     fields
 }
 
-/// Rewrites the `MODULE.bazel` version for the candidate.
-///
-/// # Errors
-///
-/// Returns an error if the module call or version field is malformed.
 #[inline]
 pub fn candidate_module_file(text: &str, version: &str) -> Result<String, CandidateError> {
     candidate_named_module_file(text, version, BCR_WANT_MODULE)
@@ -1718,11 +1549,6 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), CandidateError> {
     })
 }
 
-/// Stages a local registry serving the candidate archive.
-///
-/// # Errors
-///
-/// Returns an error if the archive is unreadable or a registry file cannot be written.
 #[inline]
 pub fn stage_local_registry(
     dir: &Path,
@@ -1808,11 +1634,6 @@ pub fn stage_local_registry(
     Ok(dir.to_path_buf())
 }
 
-/// The commit a remote tag points at.
-///
-/// # Errors
-///
-/// Returns an error if the output is malformed, ambiguous or has no such tag.
 #[inline]
 pub fn remote_tag_commit(output: &str, tag: &str) -> Result<String, CandidateError> {
     let want = format!("refs/tags/{tag}");
@@ -1899,11 +1720,6 @@ fn git_state_of(
     })
 }
 
-/// Reads the working tree, HEAD and tag state.
-///
-/// # Errors
-///
-/// Returns an error if a git command fails or HEAD is not a SHA.
 #[inline]
 pub fn read_git_state(repo: Option<&Path>, tag: &str) -> Result<GitState, CandidateError> {
     let read = |args: &[&str]| git_in(repo, args);

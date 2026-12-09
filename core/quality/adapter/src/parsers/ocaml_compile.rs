@@ -1,5 +1,3 @@
-//! Parser for ocaml compile output.
-
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -14,11 +12,6 @@ struct Pending {
     message: Vec<String>,
 }
 
-/// Parses ocaml compile.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ocaml_compile(
     output: &[u8],

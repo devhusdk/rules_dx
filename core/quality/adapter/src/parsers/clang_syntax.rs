@@ -1,5 +1,3 @@
-//! Parser for clang syntax output.
-
 use super::common::{FileFinding, ParseError, code_name, finding, lines};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -88,11 +86,6 @@ pub(super) fn split_rule(message: &str) -> (String, String) {
     }
 }
 
-/// Parses clang syntax.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_clang_syntax(
     stderr: &[u8],

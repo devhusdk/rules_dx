@@ -1,14 +1,3 @@
-//! Renders `core/private/pins_data.bzl`, the table of every `dx_pins` tag's pins.json.
-//!
-//! The quality tool tables are about 85% of the bytes, so they go to a second file that only the
-//! quality code loads.
-//!
-//! Each `dx_pins.data` entry also gets its own file under `core/private/pins`, which
-//! `pins_data.bzl` loads. A repository rule keys its cached contents on every `.bzl` file it
-//! loads, so a rule that loads only its own entry keeps its key when another tool's pin changes.
-//!
-//! Usage: `pins_data` <out.bzl> <`quality_out.bzl`> <MODULE.bazel> -- <pins.json>... -- <`data/name.bzl`>...
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;

@@ -3,7 +3,6 @@ use crate::FileInput;
 use quality_manifest::kubernetes_preflight;
 use quality_preflight::cloudformation_preflight;
 
-/// The tools whose plan reads the source files; the Starlark `reads_sources` table key adds those files to the plan action's inputs.
 const READERS: &[&str] = &[
     "buf",
     "cfn_lint",
@@ -14,10 +13,8 @@ const READERS: &[&str] = &[
     "ty",
 ];
 
-/// The tools whose plan also reads the resolve files, as qmllint reads the `qmldir` files that name its import roots.
 const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
 
-/// What the plan derives from the sources of one stage: the files its spawn reads, the documents it writes for the spawn, and whether it spawns at all.
 pub(super) struct Facts {
     pub documents: Vec<String>,
     pub files: Vec<String>,
@@ -28,7 +25,6 @@ pub(crate) fn reads_resolves(tool_id: &str) -> bool {
     RESOLVE_READERS.contains(&tool_id)
 }
 
-/// The tools whose search paths are install trees the plan and the parse look into, as ty finds the `site-packages` directory of a wheel install.
 pub(crate) fn reads_search_paths(tool_id: &str) -> bool {
     tool_id == "ty"
 }

@@ -115,7 +115,6 @@ fn check_config(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The default config exec writes when the rule binds none, as the scratch path and its text.
 pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
     input.config.is_none().then(|| {
         (

@@ -50,26 +50,11 @@ pub(crate) struct Statement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// A failure reading or checking a provenance statement.
 pub enum ProvenanceError {
-    /// The builder id is not the expected one.
-    Builder {
-        /// The builder id found.
-        id: String,
-        /// Why the builder is rejected.
-        detail: String,
-    },
-    /// The predicate type is wrong.
+    Builder { id: String, detail: String },
     PredicateType,
-    /// The statement type is wrong.
     StatementType,
-    /// The subject does not match the artifact.
-    Subject {
-        /// The subject digest.
-        digest: String,
-        /// The artifact base name.
-        base: String,
-    },
+    Subject { digest: String, base: String },
 }
 
 impl fmt::Display for ProvenanceError {

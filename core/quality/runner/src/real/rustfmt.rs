@@ -74,7 +74,6 @@ impl RealBackend {
         Self::rustfmt_invocation(tool, refs, config.as_deref(), false)
     }
 
-    /// The rustfmt spawn for `refs`: `check` reports instead of rewriting; the config and edition are required.
     pub(super) fn rustfmt_invocation(
         tool: &RealTool,
         refs: &[&Path],

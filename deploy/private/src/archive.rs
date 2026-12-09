@@ -138,7 +138,6 @@ pub(crate) fn basename(path: &Path) -> io::Result<String> {
         })
 }
 
-/// Returns why `name` is not a valid archive member name.
 #[inline]
 #[must_use]
 pub fn member_name_error(name: &str) -> Option<String> {
@@ -237,11 +236,6 @@ pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io
     archive_tree(&refs, dst)
 }
 
-/// Writes the members to `dst` as a tar.gz, or a zip when `dst` ends in `.zip`.
-///
-/// # Errors
-///
-/// Returns an error when the members are empty, duplicated or badly named, or `dst` cannot be written.
 #[inline]
 pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()> {
     if members.is_empty() {
@@ -329,11 +323,6 @@ fn archive_entries<T>(
     Ok(out)
 }
 
-/// Lists the members of an archive with their mode and SHA-256.
-///
-/// # Errors
-///
-/// Returns an error when the archive cannot be read or holds anything but regular files.
 #[inline]
 pub fn archive_listing(path: &Path) -> io::Result<Vec<(String, u32, String)>> {
     archive_entries(path, LISTING_LIMITS, |name, mode, body| {
@@ -341,11 +330,6 @@ pub fn archive_listing(path: &Path) -> io::Result<Vec<(String, u32, String)>> {
     })
 }
 
-/// Reads one member of an archive.
-///
-/// # Errors
-///
-/// Returns an error when the archive cannot be read or has no such member.
 #[inline]
 pub fn archive_read_member(path: &Path, member: &str) -> io::Result<Vec<u8>> {
     let mut found = archive_entries(path, LISTING_LIMITS, |name, _, body| {
@@ -364,11 +348,6 @@ pub fn archive_read_member(path: &Path, member: &str) -> io::Result<Vec<u8>> {
     })
 }
 
-/// Extracts an archive into a new directory and lists what it wrote.
-///
-/// # Errors
-///
-/// Returns an error when `dir` exists, a member is unsafe, or a file cannot be written.
 #[inline]
 pub fn archive_extract(path: &Path, dir: &Path) -> io::Result<Vec<(String, u32, String)>> {
     archive_extract_capped(path, dir, 512 << 20, 1 << 30)
@@ -531,11 +510,6 @@ pub(crate) fn archive_image(
     Ok(format!("sha256:{config_hex}"))
 }
 
-/// Writes the SHA-256 line of `src` to `dst`.
-///
-/// # Errors
-///
-/// Returns an error when either file cannot be read or written.
 #[inline]
 pub fn hash_file(src: &Path, dst: &Path) -> io::Result<()> {
     let base = basename(src)?;

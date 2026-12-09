@@ -1,16 +1,10 @@
-//! Severity by rule category, mapped once per tool in `core/quality/tools.bzl`.
-
 use crate::ToolSeverity;
 pub use crate::severity_gen::TOOL_SEVERITIES;
 
-/// Severity mapping for one tool, by rule-id prefix.
 #[derive(Debug, Clone, Copy)]
 pub struct ToolSeverityMap {
-    /// Severities by rule-id prefix; the longest matching prefix wins.
     pub categories: &'static [(&'static str, ToolSeverity)],
-    /// Severity for a rule that matches no category.
     pub default: Option<ToolSeverity>,
-    /// The lowest severity a rule with no category and no default may report.
     pub floor: Option<ToolSeverity>,
 }
 
@@ -22,7 +16,6 @@ fn rank(level: ToolSeverity) -> u8 {
     }
 }
 
-/// Returns the mapped severity for a rule; with no matching entry, `parsed` raised to the tool's floor.
 #[must_use]
 pub fn resolve(
     table: &[(&str, ToolSeverityMap)],
@@ -66,13 +59,11 @@ mod tests {
         floor: Some(ToolSeverity::Warning),
     };
 
-    /// Parsers that may report `Info` as a hint by design, and why.
     const HINT_PARSERS: &[(&str, &str)] = &[
         ("hlint", "hlint Suggestion findings are optional rewrites"),
         ("vale", "vale suggestion-level rules are style hints"),
     ];
 
-    /// Shared parsers whose callers pass the tool id, and why their `Info` is fine.
     const SHARED_PARSERS: &[(&str, &str)] = &[
         (
             "common.rs",

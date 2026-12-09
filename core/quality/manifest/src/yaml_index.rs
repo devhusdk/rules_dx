@@ -2,19 +2,14 @@ use std::collections::BTreeMap;
 
 use saphyr_parser::{Event, Parser, ScalarStyle};
 
-/// A YAML or TOML syntax error with its position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxAt {
-    /// One-based column of the syntax error.
     pub col: usize,
-    /// Human-readable description of the syntax error.
     pub detail: String,
-    /// One-based line of the syntax error.
     pub line: usize,
 }
 
 impl SyntaxAt {
-    /// Builds a syntax error at a one-based position.
     #[must_use]
     pub fn new(line: usize, col: usize, detail: &str) -> Self {
         Self {
@@ -25,58 +20,37 @@ impl SyntaxAt {
     }
 }
 
-/// An open YAML collection on the scanner stack.
 #[derive(Debug)]
 pub enum Frame {
-    /// An open mapping.
     Map {
-        /// Whether the next scalar is a key.
         expecting_key: bool,
-        /// Key whose value is being read.
         key: Option<String>,
-        /// JSON pointer of the mapping.
         pointer: String,
     },
-    /// An open sequence.
     Seq {
-        /// Position of the next item.
         index: usize,
-        /// JSON pointer of the sequence.
         pointer: String,
     },
 }
 
-/// The node kind handed to the pointer recorder.
 #[derive(Clone, Copy, Debug)]
 pub enum Node<'a> {
-    /// An alias to an earlier anchor.
     Alias,
-    /// The start of a mapping.
     Map,
-    /// A scalar with its style.
     Scalar(&'a str, ScalarStyle),
-    /// The start of a sequence.
     Seq,
 }
 
-/// Raw positions gathered for one YAML document.
 #[derive(Debug, Default)]
 pub struct Raw {
-    /// Captured scalar values keyed by pointer.
     pub captured: BTreeMap<String, String>,
-    /// Whether the root scalar is null.
     pub empty: bool,
-    /// Whether the document start marker was explicit.
     pub explicit: bool,
-    /// Start positions keyed by JSON Pointer.
     pub pointers: BTreeMap<String, (u64, u64)>,
-    /// Position of the root node.
     pub root: Option<(u64, u64)>,
-    /// Character index where the document starts.
     pub start_char: usize,
 }
 
-/// Maps character indices to byte offsets in a string.
 #[derive(Debug)]
 pub struct Offsets<'a> {
     table: Option<Vec<usize>>,
@@ -84,7 +58,6 @@ pub struct Offsets<'a> {
 }
 
 impl<'a> Offsets<'a> {
-    /// Returns the byte offset of a character index, clamped to the text length.
     #[must_use]
     pub fn byte(&self, char_index: usize) -> usize {
         match self.table {
@@ -93,7 +66,6 @@ impl<'a> Offsets<'a> {
         }
     }
 
-    /// Prepares offset lookup for `text`.
     #[must_use]
     pub fn new(text: &'a str) -> Self {
         let table = (!text.is_ascii()).then(|| text.char_indices().map(|(at, _)| at).collect());
@@ -101,14 +73,10 @@ impl<'a> Offsets<'a> {
     }
 }
 
-/// Pointer-to-position index for one document.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Index {
-    /// One-based column of the document root.
     pub column: u64,
-    /// One-based line of the document root.
     pub line: u64,
-    /// Start positions keyed by JSON Pointer.
     pub pointers: BTreeMap<String, (u64, u64)>,
 }
 
@@ -124,7 +92,6 @@ impl Index {
         }
     }
 
-    /// Returns the position of the nearest indexed ancestor of `pointer`.
     #[must_use]
     pub fn locate(&self, pointer: &str) -> (u64, u64) {
         let mut at = pointer;
@@ -139,7 +106,6 @@ impl Index {
         }
     }
 
-    /// An index that knows only the document root at line 1, column 1.
     #[must_use]
     pub fn root_only() -> Self {
         Self {
@@ -150,13 +116,11 @@ impl Index {
     }
 }
 
-/// Escapes a token for use as one JSON Pointer segment.
 #[must_use]
 pub fn escape(token: &str) -> String {
     token.replace('~', "~0").replace('/', "~1")
 }
 
-/// Marks the value at the top of the stack as complete.
 pub fn value_done(stack: &mut [Frame]) {
     if let Some(&mut Frame::Map {
         ref mut expecting_key,
@@ -167,17 +131,11 @@ pub fn value_done(stack: &mut [Frame]) {
     }
 }
 
-/// Whether a scalar is a plain YAML null.
 #[must_use]
 pub fn is_null(value: &str, style: ScalarStyle) -> bool {
     style == ScalarStyle::Plain && matches!(value, "" | "~" | "null" | "Null" | "NULL")
 }
 
-/// Records the position of one node and updates the scanner stack.
-///
-/// # Errors
-///
-/// Returns an error when a non-scalar node is used as a mapping key.
 pub fn on_node(
     raw: &mut Raw,
     stack: &mut Vec<Frame>,
@@ -242,11 +200,6 @@ pub fn on_node(
     Ok(())
 }
 
-/// Scans YAML text into one raw record per document.
-///
-/// # Errors
-///
-/// Returns an error at the first YAML syntax error.
 pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
     let mut done = Vec::new();
     let mut current: Option<Raw> = None;
@@ -289,11 +242,6 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
     Ok(done)
 }
 
-/// Indexes every YAML document in the text.
-///
-/// # Errors
-///
-/// Returns an error at the first YAML syntax error.
 pub fn yaml_documents(text: &str) -> Result<Vec<Index>, SyntaxAt> {
     Ok(scan_yaml(text, &[])?
         .into_iter()
@@ -301,7 +249,6 @@ pub fn yaml_documents(text: &str) -> Result<Vec<Index>, SyntaxAt> {
         .collect())
 }
 
-/// Indexes JSON text through the YAML scanner, with a root-only fallback.
 #[must_use]
 pub fn json_index(text: &str) -> Index {
     match scan_yaml(text, &[]) {

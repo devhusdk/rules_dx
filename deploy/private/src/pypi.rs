@@ -414,21 +414,14 @@ enum PypiAuth {
     TrustedPublishing,
 }
 
-/// Inputs of the `PyPI` API check.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct PypiApiCheck<'prefix> {
-    /// Runfile path of the attestations tool.
     pub attestations_rloc: &'prefix str,
-    /// Baseline to compare against.
     pub baseline: &'prefix str,
-    /// Runfile path of griffe.
     pub griffe_rloc: &'prefix str,
-    /// API check mode.
     pub mode: &'prefix str,
-    /// Package file name.
     pub package: &'prefix str,
-    /// Source directory.
     pub src: &'prefix str,
 }
 

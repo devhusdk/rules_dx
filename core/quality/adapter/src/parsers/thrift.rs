@@ -1,17 +1,12 @@
-//! Parser for thrift output.
-
 use super::common::same_drive_path;
 use super::common::{FileFinding, ParseError, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
 
-/// Thrift report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThriftReport {
-    /// The dependencies.
     pub dependencies: Vec<String>,
-    /// The findings.
     pub findings: Vec<FileFinding>,
 }
 
@@ -198,11 +193,6 @@ fn scan_stderr(err: &str, files: &[&str], scan: &mut Scan) -> Result<(), ParseEr
     flush_pending(&mut pending, files, scan)
 }
 
-/// Parses thrift.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_thrift(
     stdout: &[u8],

@@ -6,7 +6,6 @@ use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH
 use quality_exec::{expanded, launcher, wrapper};
 use std::sync::{Mutex, PoisonError};
 
-/// The recorded spawns and clean runs are shared, so the tests that read them run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
@@ -1077,7 +1076,6 @@ const CASES: &[Case] = &[
 
 type Spawned = (Vec<OsString>, PathBuf, Vec<(OsString, OsString)>);
 
-/// What a tool prints to stdout and stderr for a clean run of the given argv, so the full runner's parse accepts it.
 type CleanRun = fn(&[OsString]) -> (String, String);
 
 struct Case {
@@ -1091,10 +1089,8 @@ struct Case {
     tool_id: &'static str,
 }
 
-/// The argv and working directory of one spawn.
 type Spawn2 = (Vec<String>, PathBuf);
 
-/// What a widened parity case puts around the one checked file.
 struct Around<'case> {
     resolves: &'case [(&'case str, &'case str)],
     siblings: &'case [(&'case str, &'case str)],
@@ -1143,7 +1139,6 @@ fn recorded(
         *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = dirs;
         *CONFIGS.lock().unwrap_or_else(PoisonError::into_inner) = configs;
     }
-    // zanuda, jet and luals report through a file they were told to write.
     if let Some(report) = argv
         .iter()
         .position(|arg| {
@@ -1184,7 +1179,6 @@ fn directories(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The source text a case checks: the tools whose plan reads their sources need text the preflight accepts.
 fn case_text(tool_id: &str) -> &'static str {
     match tool_id {
         "cfn_lint" => "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n",
@@ -1213,10 +1207,8 @@ fn case_sources(tool_id: &str, file: &str) -> Vec<FileInput> {
     }]
 }
 
-/// Every spawn of the tool's own binary in one full-runner check, in spawn order.
 fn full_runner_spawns(tool_id: &str, tool: RealTool, capability: &str, file: &str) -> Vec<Spawned> {
     let mut programs = vec![tool.binary.clone()];
-    // The preflight spawns dx and the bicep scan spawns bicep, which the plan lists as steps too.
     programs.extend(
         tool.path_tools
             .iter()
@@ -1245,7 +1237,6 @@ fn full_runner_spawn(tool_id: &str, tool: RealTool, capability: &str, file: &str
     only
 }
 
-/// The commands of the planned check steps, in run order.
 fn planned_steps(
     tool_id: &str,
     tool: RealTool,
@@ -1253,7 +1244,6 @@ fn planned_steps(
     file: &str,
     staged: Vec<(String, String)>,
 ) -> Vec<Command> {
-    // The plan sees the tool's own files as staged names, as the full runner finds them in the scratch tree.
     let with_tool_files: Vec<(String, String)> = staged
         .into_iter()
         .chain(
@@ -1401,7 +1391,6 @@ fn tflint_clean(_argv: &[OsString]) -> (String, String) {
     (r#"{"issues":[],"errors":[]}"#.to_owned(), String::new())
 }
 
-/// `sqlfluff lint` reports each `.sql` file it was given as clean.
 fn sqlfluff_clean(argv: &[OsString]) -> (String, String) {
     let entries: Vec<String> = argv
         .iter()
@@ -1412,7 +1401,6 @@ fn sqlfluff_clean(argv: &[OsString]) -> (String, String) {
     (format!("[{}]", entries.join(",")), String::new())
 }
 
-/// `terraform validate -json` reports a valid module; init and the preflight print nothing.
 fn terraform_clean(argv: &[OsString]) -> (String, String) {
     let validate = argv.iter().any(|arg| arg == "validate");
     let out = if validate {
@@ -1487,7 +1475,6 @@ fn cmakelint_clean(_argv: &[OsString]) -> (String, String) {
 }
 
 fn psscriptanalyzer_clean(argv: &[OsString]) -> (String, String) {
-    // One report that both the lint and the format grammar accept.
     (
         format!(
             r#"{{"files":[{{"path":{:?},"diagnostics":[],"formatted":true}}]}}"#,
@@ -1520,7 +1507,6 @@ fn detekt_clean(argv: &[OsString]) -> (String, String) {
     (String::new(), String::new())
 }
 
-/// thrift lists every file it scanned on a clean run, and the full runner rejects a run that lists none.
 fn thrift_clean(argv: &[OsString]) -> (String, String) {
     (
         format!("Scanning {} for includes\n", last_arg(argv)),
@@ -1569,7 +1555,6 @@ fn graphql_eslint_clean(argv: &[OsString]) -> (String, String) {
     )
 }
 
-/// A path tool with its own runfiles laid out beside it, for the mode the shared table gives it.
 fn helper_tool(root: &Path, name: &str) -> PathTool {
     let dir = root.join("path-tools").join(name);
     std::fs::create_dir_all(&dir).expect("path tool dir");
@@ -1586,8 +1571,6 @@ fn helper_tool(root: &Path, name: &str) -> PathTool {
     }
 }
 
-/// The tool a case runs: toolchain tools keep their relative paths, and every runfiles case gets an absolute binary with its own runfiles laid out beside it.
-/// Jars that hold a semanticdb member, as the full runner extracts them before a scalafix spawn.
 fn fsharplint_files() -> Vec<(String, Vec<u8>)> {
     vec![
         (
@@ -1668,7 +1651,6 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
             "zanuda" => vec![("dx-zanuda/impl/lib/a.ml.cmt".to_owned(), Vec::new())],
             "spotbugs" => vec![("dx-spotbugs/owned/a.jar".to_owned(), Vec::new())],
             "scalafix" => scalafix_jars(),
-            // A nested config makes the plan merge it and write the result beside the files.
             "sqlfluff" => with_nested_sqlfluff(configured.tool_files),
             _ => configured.tool_files,
         },
@@ -1716,7 +1698,6 @@ fn case_tool(case: &Case, root: &Path) -> (RealTool, Option<PathBuf>) {
     )
 }
 
-/// What the plan's argv expands to for the case's file, the program first.
 fn planned_argv(
     command: &Command,
     case: &Case,
@@ -1736,7 +1717,6 @@ fn planned_argv(
     planned
 }
 
-/// The wrapper scripts the plan's path tools write must be the ones the full runner wrote.
 fn assert_wrappers(
     label: &str,
     command: &Command,
@@ -1797,7 +1777,6 @@ fn assert_wrappers(
     assert_eq!(spawned_files, planned_files, "{label} path tool wrappers");
 }
 
-/// The dirs, copies and files the plan makes before the spawn must be the ones the full runner made.
 fn assert_made(label: &str, case: &Case, command: &Command, expand: &dyn Fn(&str) -> String) {
     let made_dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner).clone();
     for dir in &command.make_dirs {
@@ -1848,7 +1827,6 @@ fn assert_made(label: &str, case: &Case, command: &Command, expand: &dyn Fn(&str
     }
 }
 
-/// A command that asks exec for a short private temp dir is the one the full runner gives one; the dir's name differs per spawn, so only its shape is compared.
 fn drop_short_tmp(
     tool_id: &str,
     label: &str,
@@ -2181,7 +2159,6 @@ fn bicep_passes_a_non_utf8_config_through_as_the_bound_file() {
     assert_eq!(stage.tool_files, staged);
 }
 
-/// The argv and working directory of every spawn of the tool's binary in the full runner and in the plan, with the plan's scratch token expanded to the scratch the full runner used.
 fn widened_parity(
     case: &Case,
     make: &dyn Fn() -> RealTool,

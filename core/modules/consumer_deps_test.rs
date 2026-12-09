@@ -1,5 +1,3 @@
-//! Checks the consumer dependency table against MODULE.bazel and the consumer fragments.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -11,14 +9,10 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    /// Modules released together whose floors must move together.
     const SAME_FLOOR: &[&[&str]] = &[&["rules_rust", "rules_rust_wasm_bindgen"]];
 
-    /// Non-dev `bazel_dep`s that carry no floor or `single_version_override` yet; each is
-    /// only a transitive need of a root extension.
     const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
 
-    /// Overrides that take a module from outside the registry.
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
         ["archive_override", "git_override", "local_path_override"];
 
@@ -84,7 +78,6 @@ mod tests {
         problems
     }
 
-    /// Every way `source` disagrees with `table`; empty when they agree.
     fn violations(source: &str, table: &Table) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,
@@ -149,11 +142,6 @@ mod tests {
         problems
     }
 
-    /// Every `bazel_dep` in `source` on a table module that is not at its floor.
-    ///
-    /// Hermetic consumers build their `MODULE.bazel` from a fragment with `rules_dx` as a non-root
-    /// module, so the root `single_version_override`s do not apply to them. A fragment that pins a
-    /// consumer dep above its floor would hide a floor that no longer holds.
     fn fragment_violations(source: &str, label: &str, table: &Table) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,
@@ -238,8 +226,6 @@ mod tests {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
-    /// Root-only `go_deps` tags on a usage that consumers inherit, and a `go_repository`
-    /// whose version or sum disagrees with `go.sum`.
     fn go_deps_violations(source: &str, go_sum: &str) -> Vec<String> {
         const ROOT_ONLY: &[&str] = &[
             "module_override",
@@ -443,7 +429,6 @@ mod tests {
         }
     }
 
-    /// Every `bazel_dep` of `source` outside the non-registry overrides whose MODULE.bazel in the lock's `registryFileHashes` has a version above the declared one.
     fn lock_violations(source: &str, lock_json: &str) -> Vec<String> {
         let module = match ModuleFile::parse(source) {
             Ok(module) => module,

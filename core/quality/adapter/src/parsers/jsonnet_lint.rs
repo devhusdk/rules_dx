@@ -1,5 +1,3 @@
-//! Parser for jsonnet lint output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, finding, prefixed, row_col};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -8,11 +6,6 @@ const TOOL: &str = "jsonnet_lint";
 
 const TRAILER: &str = "Problems found!";
 
-/// Parses jsonnet lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_jsonnet_lint(
     stdout: &[u8],

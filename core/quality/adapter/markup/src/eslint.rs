@@ -1,5 +1,3 @@
-//! Parser for eslint output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known};
@@ -40,11 +38,6 @@ fn eslint_severity(tool: &'static str, severity: u64) -> Result<ToolSeverity, Pa
     }
 }
 
-/// Parses eslint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_eslint(
     stdout: &[u8],
@@ -54,11 +47,6 @@ pub fn parse_eslint(
     parse_eslint_json("eslint", false, stdout, code, files)
 }
 
-/// Parses graphql eslint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_graphql_eslint(
     stdout: &[u8],

@@ -1,5 +1,3 @@
-//! Parser for ormolu output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
 };
@@ -8,11 +6,6 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "ormolu";
 
-/// Parses ormolu.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ormolu(
     stdout: &[u8],

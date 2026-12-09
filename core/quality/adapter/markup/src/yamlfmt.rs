@@ -1,5 +1,3 @@
-//! Parser for yamlfmt output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths,
@@ -10,11 +8,6 @@ const TOOL: &str = "yamlfmt";
 const HEADER: &str = "The following files had formatting differences:";
 const ERRORS: &str = "encountered the following formatting errors:";
 
-/// Parses yamlfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_yamlfmt(
     stderr: &[u8],

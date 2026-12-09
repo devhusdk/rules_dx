@@ -1,4 +1,3 @@
-/// Dialect names sqlfluff accepts.
 pub const DIALECTS: &[&str] = &[
     "ansi",
     "athena",
@@ -30,7 +29,6 @@ pub const DIALECTS: &[&str] = &[
     "vertical",
 ];
 
-/// Templaters dx allows in sqlfluff config.
 pub const TEMPLATERS: &[&str] = &["raw", "jinja", "placeholder"];
 
 const BANNED_KEYS: &[&str] = &[
@@ -41,11 +39,6 @@ const BANNED_KEYS: &[&str] = &[
 
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
-/// Maps a `sql_library` name to the sqlfluff dialect it uses.
-///
-/// # Errors
-///
-/// Returns an error when sqlfluff has no matching dialect.
 pub fn dialect_from_sql_library(name: &str) -> Result<&'static str, String> {
     let dialect = match name {
         "bigquery" => "bigquery",
@@ -71,7 +64,6 @@ pub fn dialect_from_sql_library(name: &str) -> Result<&'static str, String> {
     Ok(dialect)
 }
 
-/// Reads the dialect from a `name.dialect.sql` file name.
 #[must_use]
 pub fn suffix_dialect(basename: &str) -> Option<&str> {
     let mut parts = basename.rsplit('.');
@@ -83,11 +75,6 @@ pub fn suffix_dialect(basename: &str) -> Option<&str> {
     dialect_from_sql_library(suffix).is_ok().then_some(suffix)
 }
 
-/// Checks a sqlfluff config file against dx's restrictions.
-///
-/// # Errors
-///
-/// Returns an error when the config uses a banned section, key, dialect or templater.
 pub fn check_config(text: &str) -> Result<(), String> {
     check(text)
 }
@@ -161,11 +148,6 @@ fn check(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks inline `sqlfluff` directives in SQL for banned keys.
-///
-/// # Errors
-///
-/// Returns an error when a directive names a banned key.
 pub fn check_inline_config(sql: &str) -> Result<(), String> {
     for (index, raw) in sql.lines().enumerate() {
         let mut line = raw.trim_start();

@@ -29,7 +29,6 @@ fn fake_server(
                     &json!({"jsonrpc": "2.0", "id": 99i32, "method": "client/registerCapability", "params": {}}),
                 ));
                 if crash_after_initialize {
-                    // Closing only the output keeps later client writes from failing with a broken pipe.
                     drop(out);
                     while let Ok(Some(_)) = read_message(&mut input) {}
                     return seen;

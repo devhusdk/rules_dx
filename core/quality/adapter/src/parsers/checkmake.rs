@@ -1,5 +1,3 @@
-//! Parser for checkmake output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
 };
@@ -51,11 +49,6 @@ fn finding(
     }
 }
 
-/// Parses checkmake.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_checkmake(
     stdout: &[u8],

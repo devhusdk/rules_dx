@@ -1,5 +1,3 @@
-//! Parser for taplo output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, code_name, finding, known, missing, unformatted_at,
@@ -85,11 +83,6 @@ fn taplo_location(location: &str) -> Result<(&str, u64, u64), ParseError> {
     }
 }
 
-/// Parses taplo lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_taplo_lint(
     stderr: &[u8],
@@ -126,7 +119,6 @@ pub fn parse_taplo_lint(
     Ok(findings)
 }
 
-/// Returns the finding for a schema URL that taplo cannot fetch offline.
 #[must_use]
 pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
     finding(
@@ -142,11 +134,6 @@ pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
     )
 }
 
-/// Parses taplo format check.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_taplo_format_check(
     stderr: &[u8],

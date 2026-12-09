@@ -18,89 +18,34 @@ use std::fs::DirEntry;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Runner error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
-    /// Args.
     #[error("{message}")]
-    Args {
-        /// Message to show the user.
-        message: String,
-    },
-    /// Bad request.
+    Args { message: String },
     #[error("invalid request: {detail}")]
-    BadRequest {
-        /// What went wrong.
-        detail: String,
-    },
-    /// The exec step of an in-process split run failed.
+    BadRequest { detail: String },
     #[error("exec failed: {0}")]
-    ExecFailed(
-        /// Exec's own message, such as `tool timed out after 120s`.
-        String,
-    ),
-    /// Invalid result.
+    ExecFailed(String),
     #[error("invalid result: {detail}")]
-    InvalidResult {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Pipeline failed.
+    InvalidResult { detail: String },
     #[error("pipeline failed: {detail}")]
-    PipelineFailed {
-        /// What went wrong.
-        detail: String,
-    },
-    /// Unreadable request.
+    PipelineFailed { detail: String },
     #[error("cannot read request {path:?}: {detail}")]
-    UnreadableRequest {
-        /// What went wrong.
-        detail: String,
-        /// Path of the request file.
-        path: String,
-    },
-    /// Unreadable resolve.
+    UnreadableRequest { detail: String, path: String },
     #[error("cannot read resolve {workspace:?}: {detail}")]
-    UnreadableResolve {
-        /// What went wrong.
-        detail: String,
-        /// Workspace path concerned.
-        workspace: String,
-    },
-    /// Unreadable sibling.
+    UnreadableResolve { detail: String, workspace: String },
     #[error("cannot read sibling {workspace:?}: {detail}")]
-    UnreadableSibling {
-        /// What went wrong.
-        detail: String,
-        /// Workspace path concerned.
-        workspace: String,
-    },
-    /// Unreadable source.
+    UnreadableSibling { detail: String, workspace: String },
     #[error("cannot read {workspace:?}: {detail}")]
-    UnreadableSource {
-        /// What went wrong.
-        detail: String,
-        /// Workspace path concerned.
-        workspace: String,
-    },
-    /// Unreadable tool file.
+    UnreadableSource { detail: String, workspace: String },
     #[error("cannot read tool file {rel:?} for {tool:?}: {detail}")]
     UnreadableToolFile {
-        /// Detail.
         detail: String,
-        /// Rel.
         rel: String,
-        /// Tool.
         tool: String,
     },
-    /// Unwritable output.
     #[error("cannot write {output:?}: {detail}")]
-    UnwritableOutput {
-        /// What went wrong.
-        detail: String,
-        /// Output path that could not be written.
-        output: String,
-    },
+    UnwritableOutput { detail: String, output: String },
 }
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
@@ -282,9 +227,6 @@ pub(crate) fn read_tool_list(
         .collect()
 }
 
-/// The dependency files a tool stages from its dep lists, as `rel`, `exec` pairs.
-///
-/// A dependency that is a source, was staged already (`staged` holds those rels) or shares an exec path with an earlier one is left out.
 pub(crate) fn dep_entries(
     tool_id: &str,
     entry: &RequestTool,
@@ -368,7 +310,6 @@ fn real_tool(
     })
 }
 
-/// Run cli.
 #[inline]
 #[must_use]
 pub fn run_cli(args: &[String]) -> i32 {
@@ -384,11 +325,6 @@ pub fn run_cli(args: &[String]) -> i32 {
     }
 }
 
-/// Run request.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_request(
     request_path: &str,

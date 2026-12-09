@@ -1,5 +1,3 @@
-//! Parser for credo output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -82,11 +80,6 @@ fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, "dx-credo summary without invalid list"))
 }
 
-/// Parses credo.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_credo(
     stdout: &[u8],

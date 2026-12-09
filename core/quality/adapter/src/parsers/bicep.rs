@@ -1,5 +1,3 @@
-//! Parser for bicep output.
-
 use super::common::{FileFinding, ParseError, code_name, unformatted_at};
 use super::sarif::parse_sarif;
 use crate::{ColumnEncoding, ToolSeverity};
@@ -17,11 +15,6 @@ const BICEP_SYNTAX_CODES: &[&str] = &[
     "BCP404", "BCP436",
 ];
 
-/// Parses bicep lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_bicep_lint(
     stdout: &[u8],
@@ -64,7 +57,6 @@ pub fn parse_bicep_lint(
     parse_sarif(TOOL, &rewritten, code, files, ColumnEncoding::Utf16)
 }
 
-/// Bicep syntax error.
 #[must_use]
 #[inline]
 pub fn bicep_syntax_error<'input>(
@@ -78,11 +70,6 @@ pub fn bicep_syntax_error<'input>(
     })
 }
 
-/// Parses bicep format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_bicep_format(
     stdout: &[u8],
@@ -129,7 +116,6 @@ pub fn parse_bicep_format(
     )])
 }
 
-/// Bicep build compile error.
 #[must_use]
 #[inline]
 pub fn bicep_build_compile_error(stderr: &[u8]) -> bool {

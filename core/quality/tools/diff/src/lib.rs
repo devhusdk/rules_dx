@@ -1,5 +1,3 @@
-//! A unified diff of two files, shaped like `diff -u`.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::str::from_utf8;
@@ -10,18 +8,13 @@ use std::path::Path;
 
 use similar::{Algorithm, TextDiff};
 
-/// The usage line printed for unsupported arguments.
 pub const USAGE: &str = "usage: diff -u OLD NEW";
-/// Exit code when the files are identical.
 pub const SAME: i32 = 0;
-/// Exit code when the files differ.
 pub const DIFFERENT: i32 = 1;
-/// Exit code when the comparison could not run.
 pub const TROUBLE: i32 = 2;
 
 const CONTEXT: usize = 3;
 
-/// Renders a unified diff of `old` and `new`, or a binary notice when either is not UTF-8.
 #[inline]
 #[must_use]
 pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
@@ -41,11 +34,6 @@ pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8
         .into_bytes()
 }
 
-/// Compares two files for `diff -u OLD NEW` and writes the diff to `out`.
-///
-/// # Errors
-///
-/// Returns the usage line for other argument shapes, or a message when a file cannot be read or written.
 #[inline]
 pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     let [flag, old, new] = args else {
@@ -71,7 +59,6 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     Ok(DIFFERENT)
 }
 
-/// Runs `diff` against the process stdout and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[OsString]) -> i32 {

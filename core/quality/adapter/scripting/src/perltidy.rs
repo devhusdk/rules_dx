@@ -1,5 +1,3 @@
-//! Parser for perltidy output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -9,11 +7,6 @@ use quality_finding::common::{
 
 const TOOL: &str = "perltidy";
 
-/// Parses perltidy.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_perltidy(
     stdout: &[u8],

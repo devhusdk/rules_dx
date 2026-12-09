@@ -1,15 +1,8 @@
-//! Parser for container structure test output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "container_structure_test";
 
-/// Parses container structure test.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_container_structure_test(
     stdout: &[u8],

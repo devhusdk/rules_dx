@@ -33,11 +33,6 @@ impl<'a> Lines<'a> {
     }
 }
 
-/// Indexes TOML text by JSON Pointer.
-///
-/// # Errors
-///
-/// Returns an error at the first TOML syntax error.
 pub fn toml_index(text: &str) -> Result<Index, SyntaxAt> {
     let lines = Lines::new(text);
     let doc = match toml_edit::Document::parse(text) {

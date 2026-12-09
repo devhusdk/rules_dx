@@ -1,5 +1,3 @@
-//! Parser for kubeconform output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{Document, escape};
@@ -8,14 +6,10 @@ const TOOL: &str = "kubeconform";
 const FILE_URL: &str = "file://";
 const ADDITIONAL: &str = "additional properties '";
 
-/// Kubeconform target.
 #[derive(Debug, Clone, Copy)]
 pub struct KubeconformTarget<'input> {
-    /// The documents.
     pub documents: &'input [Document],
-    /// The file.
     pub file: &'input str,
-    /// The reported.
     pub reported: &'input str,
 }
 
@@ -175,11 +169,6 @@ fn resource_findings(
     }
 }
 
-/// Parses kubeconform.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_kubeconform(
     stdout: &[u8],

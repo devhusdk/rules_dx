@@ -1,7 +1,6 @@
 use std::fs;
 
 // LCOV_EXCL_START - reason: thin shim, issue: 2321
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

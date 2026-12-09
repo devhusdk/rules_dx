@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -924,41 +923,26 @@ use std::env;
 use std::fs;
 use std::process::Command;
 
-/// Trust root.
 pub const TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
-/// Default issuer.
 pub const DEFAULT_ISSUER: &str = "https://token.actions.githubusercontent.com";
 
 const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Verify args.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VerifyArgs {
-    /// Attestation.
     pub attestation: String,
-    /// Binary.
     pub binary: String,
-    /// Bundle.
     pub bundle: String,
-    /// Identity.
     pub identity: String,
-    /// Issuer.
     pub issuer: String,
-    /// Notice.
     pub notice: String,
-    /// Notice bundle.
     pub notice_bundle: String,
-    /// Notice manifest.
     pub notice_manifest: String,
-    /// Owner.
     pub owner: String,
-    /// Sbom.
     pub sbom: String,
-    /// Sbom bundle.
     pub sbom_bundle: String,
 }
 
-/// Args error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgsError(pub String);
 
@@ -971,56 +955,33 @@ impl Display for ArgsError {
 
 impl Error for ArgsError {}
 
-/// Install error.
 #[derive(Debug)]
 pub enum InstallError {
-    /// Attestation failed.
     AttestationFailed,
-    /// Bundle empty.
     BundleEmpty(String),
-    /// Cosign failed.
     CosignFailed,
-    /// Cosign unavailable.
     CosignUnavailable {
-        /// Str.
         subject: &'static str,
-        /// Cosign.
         cosign: String,
     },
-    /// Input not found.
     InputNotFound {
-        /// Str.
         input: &'static str,
-        /// Path.
         path: String,
     },
-    /// No verifier.
     NoVerifier {
-        /// Cosign.
         cosign: String,
-        /// Gh.
         gh: String,
     },
-    /// Notice.
     Notice(dx_release_tools::NoticeTextError),
-    /// Notice empty.
     NoticeEmpty(String),
-    /// Notice manifest.
     NoticeManifest(dx_error::DxError),
-    /// Owner required.
     OwnerRequired,
-    /// Signature failed.
     SignatureFailed {
-        /// Str.
         subject: &'static str,
     },
-    /// Unreadable.
     Unreadable {
-        /// Str.
         input: &'static str,
-        /// Path.
         path: String,
-        /// Source.
         source: PathIoError,
     },
 }
@@ -1087,11 +1048,8 @@ impl Error for InstallError {
     }
 }
 
-/// Verifier.
 pub trait Verifier {
-    /// Cosign bin.
     fn cosign_bin(&self) -> String;
-    /// Cosign verify.
     fn cosign_verify(
         &self,
         cosign: &str,
@@ -1100,9 +1058,7 @@ pub trait Verifier {
         issuer: &str,
         subject: &Path,
     ) -> bool;
-    /// Gh bin.
     fn gh_bin(&self) -> String;
-    /// Gh verify.
     fn gh_verify(
         &self,
         gh: &str,
@@ -1112,27 +1068,13 @@ pub trait Verifier {
         issuer: &str,
         owner: &str,
     ) -> bool;
-    /// Have.
     fn have(&self, bin: &str) -> bool;
-    /// Is file.
     fn is_file(&self, path: &Path) -> bool;
-    /// Is nonempty file.
     fn is_nonempty_file(&self, path: &Path) -> bool;
-    /// Read text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn read_text(&self, path: &Path) -> Result<String, PathIoError>;
-    /// Sha256 file.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     fn sha256_file(&self, path: &Path) -> io::Result<String>;
 }
 
-/// System verifier.
 #[derive(Debug, Clone, Copy)]
 pub struct SystemVerifier;
 
@@ -1201,12 +1143,7 @@ fn help_text() -> String {
     "usage: dx_verify --binary PATH --bundle PATH --identity ID --issuer ISSUER [--attestation PATH] [--owner OWNER] [--sbom PATH --sbom-bundle PATH] [--notice PATH --notice-manifest PATH --notice-bundle PATH]".to_owned()
 }
 
-/// Parse args.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
     let mut parsed = VerifyArgs::default();
     let mut i = 1;
@@ -1303,7 +1240,6 @@ fn check_required(args: &VerifyArgs) -> Result<(), ArgsError> {
     Ok(())
 }
 
-/// Cosign argv.
 #[must_use]
 #[inline]
 pub fn cosign_argv(
@@ -1326,7 +1262,6 @@ pub fn cosign_argv(
     ]
 }
 
-/// Gh argv.
 #[must_use]
 #[inline]
 pub fn gh_argv(
@@ -1408,12 +1343,7 @@ fn check_inputs(
     Ok(())
 }
 
-/// Verify.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn verify(request: &VerifyArgs, verifier: &dyn Verifier) -> Result<String, InstallError> {
     let mut out = String::new();
     let binary = PathBuf::from(&request.binary);

@@ -1,5 +1,3 @@
-//! Parser for cue output.
-
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
@@ -11,11 +9,6 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
 
-/// Parses cue.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_cue(
     stdout: &[u8],
@@ -93,11 +86,6 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
     Ok(findings)
 }
 
-/// Parses cue vet.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_cue_vet(
     stdout: &[u8],

@@ -1,5 +1,3 @@
-//! The `quality_exec` binary: runs a quality plan and writes what each tool printed.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

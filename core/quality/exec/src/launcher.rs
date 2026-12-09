@@ -1,5 +1,3 @@
-//! Finds the runfiles a launched program reads beside itself.
-
 use crate::schema::Runfiles;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -18,7 +16,6 @@ fn names_beside(program: &Path) -> Vec<PathBuf> {
     names
 }
 
-/// The runfiles manifest beside `program`, when one exists.
 #[inline]
 #[must_use]
 pub fn manifest_beside(program: &Path) -> Option<PathBuf> {
@@ -42,9 +39,6 @@ fn manifest_env(manifest: PathBuf) -> (OsString, OsString) {
     )
 }
 
-/// The environment that points an absolute `program` at the runfiles `mode` names, the same on every host.
-///
-/// A manifest beside the program wins over a tree, so a manifest-only Windows layout reads its manifest in either mode.
 #[inline]
 #[must_use]
 pub fn runfiles_env(mode: Runfiles, program: &Path) -> Vec<(OsString, OsString)> {

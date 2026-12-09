@@ -1,5 +1,3 @@
-//! The generated `toolchains/<lang>` packages match the generator, cover the platform table and stay load-free, light and ordered.
-
 extern crate alloc;
 
 #[cfg(test)]

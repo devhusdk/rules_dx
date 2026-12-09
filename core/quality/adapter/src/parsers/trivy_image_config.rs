@@ -1,5 +1,3 @@
-//! Parser for trivy image config output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -38,11 +36,6 @@ fn entries<'input>(
     }
 }
 
-/// Parses trivy image config.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_trivy_image_config(
     stdout: &[u8],

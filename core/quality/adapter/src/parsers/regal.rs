@@ -1,5 +1,3 @@
-//! Parser for regal output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_native};
@@ -36,11 +34,6 @@ struct Location {
     row: u64,
 }
 
-/// Parses regal.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_regal(
     stdout: &[u8],

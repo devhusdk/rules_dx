@@ -59,7 +59,6 @@ fn find_list(
 }
 
 #[must_use]
-/// Implements locate.
 #[inline]
 pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usize)> {
     let (rule, rule_end) = find_rule(text, target)?;
@@ -70,7 +69,6 @@ pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usiz
 }
 
 #[must_use]
-/// Implements has keep tag.
 #[inline]
 pub fn has_keep_tag(text: &str, target: &str) -> bool {
     let Some((rule, rule_end)) = find_rule(text, target) else {
@@ -115,7 +113,6 @@ fn target_name(label: &str) -> &str {
 }
 
 #[must_use]
-/// Implements removal.
 #[inline]
 pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
     let mut cut_end = end;
@@ -139,7 +136,6 @@ pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
 }
 
 #[must_use]
-/// Implements locate deps list.
 #[inline]
 pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
     let (rule, rule_end) = find_rule(text, target)?;
@@ -154,7 +150,6 @@ pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
 }
 
 #[must_use]
-/// Implements insertion.
 #[inline]
 pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String)> {
     let (rule, rule_end) = find_rule(text, target)?;
@@ -194,7 +189,6 @@ pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String
 }
 
 #[must_use]
-/// Implements canonical repo.
 #[inline]
 pub fn canonical_repo(label: &str) -> Option<&str> {
     let rest = label.strip_prefix("@@")?;
@@ -203,7 +197,6 @@ pub fn canonical_repo(label: &str) -> Option<&str> {
 }
 
 #[must_use]
-/// Implements short label.
 #[inline]
 pub fn short_label(
     package: &str,

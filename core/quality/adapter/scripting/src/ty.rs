@@ -1,5 +1,3 @@
-//! Parser for ty output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, finding, lines, located, missing, require_findings,
@@ -59,11 +57,6 @@ fn ty_diagnostic<'input>(
     }
 }
 
-/// Parses ty.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ty(
     stdout: &[u8],

@@ -629,101 +629,59 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 use super::cell::{self, CellError, CellOutcome, Expected};
 use super::{NoticeError, OpRecord, OpState, SbomError, notice_verify_files, sbom_verify_files};
 
-/// Report schema.
 pub const REPORT_SCHEMA: &str = "publish-dry-run/v3";
 
 pub(crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
 
-/// Publish dry run inputs.
 #[derive(Debug)]
 pub struct PublishDryRunInputs {
-    /// The approve.
     pub approve: bool,
-    /// The archives.
     pub archives: PathBuf,
-    /// The bcr logs.
     pub bcr_logs: Vec<PathBuf>,
-    /// The draft log.
     pub draft_log: PathBuf,
-    /// The expected.
     pub expected: Expected,
-    /// The human run log.
     pub human_run_log: PathBuf,
-    /// The matrix.
     pub matrix: PathBuf,
-    /// The module bazel.
     pub module_bazel: PathBuf,
-    /// The notice.
     pub notice: PathBuf,
-    /// The notice manifest.
     pub notice_manifest: PathBuf,
-    /// The notice texts.
     pub notice_texts: Vec<PathBuf>,
-    /// The provenance.
     pub provenance: PathBuf,
-    /// The records.
     pub records: PathBuf,
-    /// The release artifacts list.
     pub release_artifacts_list: PathBuf,
-    /// The release tests log.
     pub release_tests_log: PathBuf,
-    /// The sbom artifact.
     pub sbom_artifact: PathBuf,
-    /// The signing log.
     pub signing_log: PathBuf,
-    /// The spdx.
     pub spdx: PathBuf,
-    /// The verify refusal log.
     pub verify_refusal_log: PathBuf,
 }
 
-/// Publish dry run outcome.
 #[derive(Debug)]
 pub struct PublishDryRunOutcome {
-    /// The qualified.
     pub qualified: bool,
-    /// The report.
     pub report: String,
-    /// The sbom digest.
     pub sbom_digest: String,
-    /// The verification.
     pub verification: String,
 }
 
-/// Publish error.
 #[derive(Debug)]
 pub enum PublishError {
-    /// Matrix.
     Matrix(CellError),
-    /// Missing.
     Missing {
-        /// The needle.
         needle: &'static str,
-        /// The what.
         what: &'static str,
     },
-    /// Module version.
     ModuleVersion(String),
-    /// No bcr log.
     NoBcrLog,
-    /// Notice.
     Notice(NoticeError),
-    /// Read.
     Read {
-        /// The source.
         source: PathIoError,
-        /// The what.
         what: &'static str,
     },
-    /// Render.
     Render(dx_fingerprint::FingerprintError),
-    /// Sbom.
     Sbom(SbomError),
-    /// Spdx empty digest.
     SpdxEmptyDigest,
-    /// Spdx json.
     SpdxJson(serde_json::Error),
-    /// Spdx no digest.
     SpdxNoDigest,
 }
 
@@ -892,11 +850,6 @@ fn cell_entry(outcome: &CellOutcome) -> serde_json::Value {
     }
 }
 
-/// Publish dry run check.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn publish_dry_run_check(
     inputs: &PublishDryRunInputs,
@@ -1125,7 +1078,6 @@ fn operations() -> Vec<OpRecord> {
     ]
 }
 
-/// Sha256sum line.
 #[must_use]
 #[inline]
 pub fn sha256sum_line(digest: &str, name: &str) -> String {

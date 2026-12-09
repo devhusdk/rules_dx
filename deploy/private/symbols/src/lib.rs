@@ -1,4 +1,3 @@
-//! Checks that stripped binaries match their debug files and writes symbol manifests.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -16,167 +15,101 @@ use std::path::{Path, PathBuf, StripPrefixError};
 
 const MSF_MAGIC: &[u8] = b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0";
 
-/// Why a symbol check failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum SymbolsError {
-    /// The PDB age differs from the binary.
     AgeMismatch {
-        /// Age in the binary.
         binary: u32,
-        /// Age in the PDB.
         pdb: u32,
     },
-    /// The architectures of the two files differ.
     ArchMismatch {
-        /// Architecture of the binary.
         binary: String,
-        /// Architecture of the other file.
         debug: String,
-        /// Name of the other file kind.
         other: &'static str,
     },
-    /// The ELF header is too short.
     BadHeader {
-        /// Which input.
         what: &'static str,
     },
-    /// The build-ids differ.
     BuildIdMismatch {
-        /// Build-id of the binary.
         binary: String,
-        /// Build-id of the debug file.
         debug: String,
     },
-    /// The file parses but is corrupt.
     Corrupt {
-        /// The parse error.
         source: object::Error,
-        /// Which input.
         what: &'static str,
     },
-    /// The dSYM bundle cannot be read.
     DsymUnreadable {
-        /// The bundle path.
         bundle: PathBuf,
-        /// The read error.
         source: PathIoError,
     },
-    /// The dSYM bundle does not hold exactly one DWARF file.
     DwarfCount {
-        /// The bundle path.
         bundle: PathBuf,
-        /// How many files it holds.
         found: usize,
     },
-    /// The DWARF file is not inside the bundle.
     DwarfOutsideBundle {
-        /// The bundle path.
         bundle: PathBuf,
-        /// The DWARF path.
         dwarf: PathBuf,
-        /// The prefix error.
         source: StripPrefixError,
     },
-    /// The PDB guid differs from the binary.
     GuidMismatch {
-        /// Guid in the binary.
         binary: String,
-        /// Guid in the PDB.
         pdb: String,
     },
-    /// A file could not be read or written.
     Io(PathIoError),
-    /// The machine type differs between binary and PDB.
     MachineMismatch {
-        /// Machine type in the binary.
         binary: u16,
-        /// Machine type in the PDB.
         pdb: u16,
     },
-    /// The ELF file has no build-id.
     NoBuildId {
-        /// Which input.
         what: &'static str,
     },
-    /// The binary has no `CodeView` record.
     NoCodeView,
-    /// The PDB has no DBI stream.
     NoDbiStream,
-    /// The PDB has no info stream.
     NoInfoStream,
-    /// The PDB path has no file name.
     NoPdbName,
-    /// The Mach-O file has no `LC_UUID`.
     NoUuid {
-        /// Which input.
         what: &'static str,
     },
-    /// The PDB is truncated or corrupt.
     PdbCorrupt,
-    /// The file is truncated.
     Truncated {
-        /// Which input.
         what: &'static str,
     },
-    /// The file cannot be parsed as the expected format.
     Unreadable {
-        /// The expected format.
         format: &'static str,
-        /// The parse error.
         source: object::Error,
-        /// Which input.
         what: &'static str,
     },
-    /// The dSYM uuid differs from the binary.
     UuidMismatch {
-        /// Uuid of the binary.
         binary: String,
-        /// Uuid of the dSYM.
         dsym: String,
     },
-    /// The file is not in the expected format.
     WrongFormat {
-        /// The expected format.
         format: &'static str,
-        /// Which input.
         what: &'static str,
     },
 }
 
-/// Build-id and architecture of a matching ELF pair.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pair {
-    /// Architecture name.
     pub arch: String,
-    /// Build-id in hex.
     pub build_id: String,
 }
 
-/// Uuid and architecture of a matching Mach-O pair.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DsymPair {
-    /// Architecture name.
     pub arch: String,
-    /// Uuid in hex.
     pub uuid: String,
 }
 
-/// `CodeView` identity of a PE binary.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PeId {
-    /// Age of the PDB.
     pub age: u32,
-    /// Guid of the PDB.
     pub guid: [u8; 16],
-    /// Linker version.
     pub linker_version: String,
-    /// Machine type.
     pub machine: u16,
-    /// PDB path recorded in the binary.
     pub path: String,
 }
 
@@ -351,11 +284,6 @@ fn read(bytes: &[u8], what: &'static str) -> Result<Elf, SymbolsError> {
     })
 }
 
-/// Checks that a stripped ELF binary and its debug file share a build-id and architecture.
-///
-/// # Errors
-///
-/// Returns an error if either file is not a valid ELF or the two differ.
 #[inline]
 pub fn check_pair(binary: &[u8], debug: &[u8]) -> Result<Pair, SymbolsError> {
     let bin = read(binary, "binary")?;
@@ -396,11 +324,6 @@ fn macho_uuid(bytes: &[u8], what: &'static str) -> Result<([u8; 16], String), Sy
     Ok((uuid, format!("{:?}", file.architecture()).to_lowercase()))
 }
 
-/// Checks that a Mach-O binary and its dSYM DWARF file share a uuid and architecture.
-///
-/// # Errors
-///
-/// Returns an error if either file is not a valid Mach-O or the two differ.
 #[inline]
 pub fn check_dsym(binary: &[u8], dwarf: &[u8]) -> Result<DsymPair, SymbolsError> {
     let (bin_uuid, bin_arch) = macho_uuid(binary, "binary")?;
@@ -424,11 +347,6 @@ pub fn check_dsym(binary: &[u8], dwarf: &[u8]) -> Result<DsymPair, SymbolsError>
     })
 }
 
-/// Returns the one DWARF file inside a dSYM bundle.
-///
-/// # Errors
-///
-/// Returns an error if the bundle cannot be read or holds other than one DWARF file.
 #[inline]
 pub fn dwarf_file(bundle: &Path) -> Result<PathBuf, SymbolsError> {
     let dir = bundle.join("Contents/Resources/DWARF");
@@ -484,11 +402,6 @@ fn to_usize(value: u32) -> Result<usize, SymbolsError> {
     usize::try_from(value).or(Err(SymbolsError::PdbCorrupt))
 }
 
-/// Reads the `CodeView` identity of a PE binary.
-///
-/// # Errors
-///
-/// Returns an error if the binary is not a PE file or has no `CodeView` record.
 #[inline]
 pub fn pe_codeview(bytes: &[u8]) -> Result<PeId, SymbolsError> {
     let (what, format) = ("binary", "PE");

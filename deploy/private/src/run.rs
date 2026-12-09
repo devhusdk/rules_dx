@@ -116,7 +116,6 @@ pub(crate) enum IdentityMismatch {
     Version { actual: String, expected: String },
 }
 
-/// State of one deploy command.
 #[derive(Debug)]
 pub struct DeployRun {
     outdir: PathBuf,
@@ -124,21 +123,18 @@ pub struct DeployRun {
 }
 
 impl DeployRun {
-    /// Creates a run for `tool` that writes to `outdir`.
     #[inline]
     #[must_use]
     pub const fn new(tool: &'static str, outdir: PathBuf) -> Self {
         Self { outdir, tool }
     }
 
-    /// Returns the output directory.
     #[inline]
     #[must_use]
     pub fn outdir(&self) -> &Path {
         &self.outdir
     }
 
-    /// Resolves a runfile and prints the error when it fails.
     #[inline]
     #[must_use]
     pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
@@ -151,7 +147,6 @@ impl DeployRun {
         }
     }
 
-    /// Resolves a runfile next to an anchor and prints the error when it fails.
     #[inline]
     #[must_use]
     pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
@@ -164,7 +159,6 @@ impl DeployRun {
         }
     }
 
-    /// Resolves a runfile, or returns an empty answer when `rloc` is empty.
     #[inline]
     #[must_use]
     pub fn resolve_optional(&self, rloc: &str) -> Option<Option<PathBuf>> {
@@ -174,7 +168,6 @@ impl DeployRun {
         self.resolve(rloc).map(Some)
     }
 
-    /// Starts a run from the command line, or prints why it cannot.
     #[inline]
     #[must_use]
     pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
@@ -197,7 +190,6 @@ impl DeployRun {
         Some(Self::new(tool, outdir))
     }
 
-    /// Returns the tool name.
     #[inline]
     #[must_use]
     pub const fn tool(&self) -> &'static str {
@@ -354,7 +346,6 @@ fn redacted_streams(out: &Captured, secret: &str) -> (String, String) {
     )
 }
 
-/// Returns the build mode of this deploy, or `<unset>`.
 #[inline]
 #[must_use]
 pub fn deploy_build_mode() -> String {
@@ -387,11 +378,6 @@ pub(crate) fn check_size_budget(
     ))
 }
 
-/// Returns the total size of the files when it fits the budget.
-///
-/// # Errors
-///
-/// Returns an error when a file cannot be sized or the total is over `budget`.
 #[inline]
 pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, String> {
     let mut bytes = 0;

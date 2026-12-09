@@ -1,5 +1,3 @@
-//! Parser for terraform validate output.
-
 use std::path::Path;
 
 use super::common::{FileFinding, ParseError, as_text, code_name, known_lexical};
@@ -105,11 +103,6 @@ fn tail(stderr: &[u8]) -> String {
     clip(&lines.join(" | "))
 }
 
-/// Parses terraform init.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_terraform_init(
     stdout: &[u8],
@@ -163,11 +156,6 @@ pub fn parse_terraform_init(
     }
 }
 
-/// Parses terraform validate.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_terraform_validate(
     stdout: &[u8],

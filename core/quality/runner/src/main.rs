@@ -1,4 +1,3 @@
-//! Runner.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use quality_runner::entry;

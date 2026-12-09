@@ -1,9 +1,7 @@
-//! Codec and validation for env shards.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
 
-/// Writer binary entry point for env shards.
 pub mod writer;
 use alloc::collections::BTreeSet;
 use dx_path::proto_validate;
@@ -13,72 +11,38 @@ use prost as _;
 pub use plan_proto::dx::env::plan::v1 as proto;
 use proto::{DxEnvEntry, DxEnvShard};
 
-/// The textual shape of one `--entry` value.
 pub const ENTRY_SHAPE: &str = "KEY|VALUE[|EXEC_PATH]";
 
-/// Why an env shard failed to decode or validate.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The exec path is not a clean relative path.
     #[error("invalid exec path for {producer} {path:?}: {reason}")]
     BadExecPath {
-        /// The offending exec path.
         path: String,
-        /// The producing label.
         producer: String,
-        /// Why the path was rejected.
         reason: &'static str,
     },
-    /// The key is not a single token.
     #[error("invalid key for {producer} {key:?}: {reason}")]
     BadKey {
-        /// The offending key.
         key: String,
-        /// The producing label.
         producer: String,
-        /// Why the key was rejected.
         reason: &'static str,
     },
-    /// The producer is not a label.
     #[error("invalid producer {value:?}: want a // or @ label")]
-    BadProducer {
-        /// The offending producer.
-        value: String,
-    },
-    /// The value is empty or contains a separator.
+    BadProducer { value: String },
     #[error("invalid value for {producer} {key:?}: {reason}")]
     BadValue {
-        /// The key the value belongs to.
         key: String,
-        /// The producing label.
         producer: String,
-        /// Why the value was rejected.
         reason: &'static str,
     },
-    /// The bytes are not a valid shard encoding.
     #[error("cannot decode env shard: {0}")]
     Decode(String),
-    /// Two entries share a key.
     #[error("duplicate key for {producer} {key:?}")]
-    DuplicateKey {
-        /// The repeated key.
-        key: String,
-        /// The producing label.
-        producer: String,
-    },
-    /// The shard has no entries.
+    DuplicateKey { key: String, producer: String },
     #[error("empty entries for {producer}: want at least one entry")]
-    EmptyEntries {
-        /// The producing label.
-        producer: String,
-    },
-    /// The shard names no integration.
+    EmptyEntries { producer: String },
     #[error("empty integration for {producer}: want a non-empty integration")]
-    EmptyIntegration {
-        /// The producing label.
-        producer: String,
-    },
-    /// The shard names no producer.
+    EmptyIntegration { producer: String },
     #[error("empty producer: want a non-empty label")]
     EmptyProducer,
 }
@@ -150,11 +114,6 @@ fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
     })
 }
 
-/// Checks a shard's producer, integration and entries.
-///
-/// # Errors
-///
-/// Returns the first [`Error`] naming the invalid field.
 #[inline]
 pub fn validate(shard: &DxEnvShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
@@ -190,27 +149,16 @@ pub fn validate(shard: &DxEnvShard) -> Result<(), Error> {
     Ok(())
 }
 
-/// Validates a shard and encodes it.
-///
-/// # Errors
-///
-/// Returns [`Error`] when validation fails.
 #[inline]
 pub fn encode_validated(shard: &DxEnvShard) -> Result<Vec<u8>, Error> {
     proto_validate::encode_with_validation(shard, validate)
 }
 
-/// Decodes a shard and validates it.
-///
-/// # Errors
-///
-/// Returns [`Error::Decode`] for bad bytes, or the validation [`Error`].
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<DxEnvShard, Error> {
     proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
-/// Splits a `KEY|VALUE[|EXEC_PATH]` entry.
 #[must_use]
 #[inline]
 pub fn parse_entry(raw: &str) -> Option<DxEnvEntry> {
@@ -230,7 +178,6 @@ pub fn parse_entry(raw: &str) -> Option<DxEnvEntry> {
     }
 }
 
-/// Builds a shard from its parts.
 #[must_use]
 #[inline]
 pub const fn shard(producer: String, integration: String, entries: Vec<DxEnvEntry>) -> DxEnvShard {

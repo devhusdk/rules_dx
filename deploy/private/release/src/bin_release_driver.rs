@@ -1,4 +1,3 @@
-//! Drives a release from the candidate to the publish check.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;

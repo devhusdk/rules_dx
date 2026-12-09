@@ -15,7 +15,6 @@ use super::split::{CheckInput, tokenized};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 use quality_exec::schema::{FILES, Rendered};
 
-/// Where exec keeps the rendered manifests between the template step and the schema check.
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
 const CONTEXT_REL: &str = "dx-helm/context.json";
 const STATE_REL: &str = "dx-helm";
@@ -418,9 +417,6 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
     })
 }
 
-/// The three spawns of a chart check: lint, template, and the schema check of the rendered documents.
-///
-/// What the check does with the template output depends on what the chart renders, which only the run knows, so the last step carries `rendered` and exec splits the output and spawns kubeconform over the documents as `check_helm` does.
 pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "helm";
     let tool = input.tool;
@@ -431,7 +427,6 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
             "helm needs a kubernetes_schemas config".to_owned(),
         ));
     };
-    // The plan reads the bound config bytes, as the staged file is not written until exec runs.
     let config_bytes = tool
         .bound_config()
         .ok_or_else(|| execution(TOOL, "helm has no bound config".to_owned()))?;

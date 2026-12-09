@@ -1,5 +1,3 @@
-//! Parser for phpstan output.
-
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use quality_finding::common::{
@@ -14,11 +12,6 @@ const UNUSED_PUBLIC: [&str; 3] = [
     "phpstan/public.classConstant.unused",
 ];
 
-/// Parses phpstan.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_phpstan(
     stdout: &[u8],
@@ -100,7 +93,6 @@ pub fn parse_phpstan(
     Ok(findings)
 }
 
-/// Keep unused public.
 #[must_use]
 #[inline]
 pub fn keep_unused_public(findings: Vec<FileFinding>) -> Vec<FileFinding> {

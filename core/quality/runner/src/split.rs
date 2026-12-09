@@ -1,7 +1,3 @@
-//! The plan and parse halves of a split quality shard.
-//!
-//! Plan turns a request into the exec plan without reading any source; parse turns the exec capture back into the result the whole runner would write.
-
 use crate::FileInput;
 use crate::entry::{self, RunnerError, SourcePaths};
 use crate::real::{self, RealBackend, RealTool};
@@ -21,7 +17,6 @@ fn bad(detail: impl Into<String>) -> RunnerError {
     }
 }
 
-/// A tool for planning or parsing; a parse reads only the names of the dependencies, which is all a replayed spawn's argv needs.
 fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
@@ -30,7 +25,6 @@ fn split_tool(
 ) -> Result<RealTool, RunnerError> {
     let mut tool_files = Vec::new();
     if real::reads_tool_files(tool_id) {
-        // These tools read the tool files themselves, so plan and parse load the ones the full runner does.
         for (rel, exec) in tool_paths(tool_id, entry, sources)? {
             entry::stage_tool_file(tool_id, &rel, &exec, &mut tool_files)?;
         }
@@ -50,7 +44,6 @@ fn split_tool(
                 tool_files.push((rel, Vec::new()));
             }
         }
-        // These tools check the staged names before they spawn, so the replay stages every name as an empty file.
         if real::checks_staged_names(tool_id) {
             let named: BTreeSet<String> = tool_files.iter().map(|pair| pair.0.clone()).collect();
             for (rel, _) in tool_paths(tool_id, entry, sources)? {
@@ -176,17 +169,11 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
     Ok(out)
 }
 
-/// Writes the exec plan for a request.
-///
-/// # Errors
-///
-/// Returns an error when the request cannot be read, names a tool without a split plan or the plan cannot be written.
 #[inline]
 pub fn plan(request_path: &str, output: &str) -> Result<(), RunnerError> {
     plan_request(&entry::read_request(request_path)?, None, output)
 }
 
-/// Plans a request already read; `preread` is its sources when the caller has them, so they are not read again.
 fn plan_request(
     request: &RealRequest,
     preread: Option<&[FileInput]>,
@@ -277,11 +264,6 @@ fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {
     }
 }
 
-/// Writes the result for a request from the exec capture.
-///
-/// # Errors
-///
-/// Returns an error when an input cannot be read, the capture does not match the request's checks or the result cannot be written.
 #[inline]
 pub fn parse(
     request_path: &str,
@@ -298,7 +280,6 @@ pub fn parse(
     )
 }
 
-/// Parses a request already read; `preread` is its sources when the caller has them, so they are not read again.
 fn parse_request(
     request: &RealRequest,
     capture_path: &str,
@@ -319,7 +300,6 @@ fn parse_request(
         &owned
     };
     let siblings = entry::read_siblings(&request.siblings)?;
-    // The full runner stages the resolves beside the sources, and cue picks its module roots from them.
     let resolves = entry::read_resolves(&entry::listed_resolves(request)?)?;
     let backend = split_backend(request, true)?
         .with_shard(shard.unwrap_or_default())
@@ -343,7 +323,6 @@ fn parse_request(
     entry::write_result(&result, output)
 }
 
-/// Removes the roots the parse's scratches had from the messages tools printed, so a rerun in another scratch writes the same bytes.
 fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {
     let mut names: Vec<String> = roots
         .iter()
@@ -362,7 +341,6 @@ fn strip_scratch_roots(result: &mut QualityResult, roots: &[PathBuf]) {
     }
 }
 
-/// Drops each recorded root and the separator after it; a bare root becomes `.`.
 fn without_scratch_roots(text: &str, roots: &[String]) -> String {
     let mut out = text.to_owned();
     for root in roots {
@@ -411,11 +389,6 @@ fn required<'flags>(
         .ok_or_else(|| format!("missing {name}"))
 }
 
-/// Runs `plan --request REQUEST --output PLAN`.
-///
-/// # Errors
-///
-/// Returns the error text when the arguments are wrong or planning fails.
 #[inline]
 pub fn plan_args(args: &[String]) -> Result<(), String> {
     let named = flags(args, &["--request", "--output"])?;
@@ -426,13 +399,6 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-/// Plans, executes and parses one request in this process, for a host that has no exec action of its own.
-///
-/// The exec step runs in the current directory, the way the standalone `quality_exec` does, and keeps its scratch directories under the request's `scratch_parent`.
-///
-/// # Errors
-///
-/// Returns an error when any of the three steps fails; an exec failure keeps exec's own message.
 #[inline]
 pub fn run_request(
     request_path: &str,
@@ -440,7 +406,6 @@ pub fn run_request(
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
     let request = entry::read_request(request_path)?;
-    // Read once and shared by the plan and the parse.
     let files = entry::read_sources(&request.sources)?;
     let scratch_parent = request
         .scratch_parent
@@ -466,11 +431,6 @@ pub fn run_request(
     ran
 }
 
-/// Runs `parse --request REQUEST --capture CAPTURE --output RESULT [--shard SHARD]`.
-///
-/// # Errors
-///
-/// Returns the error text when the arguments are wrong or parsing fails.
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
     let named = flags(args, &["--request", "--capture", "--output", "--shard"])?;

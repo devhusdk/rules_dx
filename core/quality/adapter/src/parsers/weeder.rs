@@ -1,5 +1,3 @@
-//! Parser for weeder output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -18,11 +16,6 @@ fn weed(line: &str) -> Option<(&str, u64, u64, &str)> {
     Some((parts.next()?, line_number, column, declaration.trim()))
 }
 
-/// Parses weeder.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_weeder(
     stdout: &[u8],

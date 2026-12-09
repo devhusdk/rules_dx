@@ -1,5 +1,3 @@
-//! Parser for ldc output.
-
 use super::common::{FileFinding, ParseError};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
 use crate::ColumnEncoding;
@@ -16,11 +14,6 @@ const DIALECT: Dialect = Dialect {
     tool: "ldc",
 };
 
-/// Parses ldc.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_ldc(
     output: &[u8],

@@ -1,5 +1,3 @@
-//! The `buf_diff` subcommand shim around `unified_diff`.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

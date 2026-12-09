@@ -1,5 +1,3 @@
-//! Parser for swift lint output.
-
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -7,11 +5,6 @@ use super::common::{FileFinding, ParseError, as_text, code_name, finding, locate
 
 const TOOL: &str = "swift_lint";
 
-/// Parses swift lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_swift_lint(
     stdout: &[u8],

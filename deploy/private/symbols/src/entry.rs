@@ -1,5 +1,3 @@
-//! Subcommand entry points.
-
 use core::time::Duration;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -13,7 +11,6 @@ use crate::cli::{CliError, parse_flags, run_tool, write_manifest};
 const SPLIT_TIMEOUT: Duration = Duration::from_secs(600);
 const DSYM_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Splits debug info out of a binary and writes the manifest; returns the exit code.
 #[inline]
 #[must_use]
 pub fn split(argv: &[String]) -> i32 {
@@ -37,7 +34,6 @@ pub fn split(argv: &[String]) -> i32 {
     }
 }
 
-/// Writes the dSYM manifest; returns the exit code.
 #[inline]
 #[must_use]
 pub fn dsym(argv: &[String]) -> i32 {
@@ -48,7 +44,6 @@ pub fn dsym(argv: &[String]) -> i32 {
     }
 }
 
-/// Writes the PDB manifest; returns the exit code.
 #[inline]
 #[must_use]
 pub fn pdb(argv: &[String]) -> i32 {

@@ -1,5 +1,3 @@
-//! Turns an OCI image layout directory into the docker archive container-structure-test loads.
-
 use serde_json::{Value, json};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read as _, Write as _};
@@ -7,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 const BLOCK: usize = 512;
 const BLOCK_BYTES: u64 = 512;
-/// A ustar name field holds 100 bytes; layout blob names are `blobs/sha256/` and 64 hex digits.
 const NAME_LIMIT: usize = 100;
 
 fn invalid(detail: String) -> io::Error {
@@ -72,11 +69,6 @@ fn write_member(
     Ok(())
 }
 
-/// Writes the docker archive of the image `layout` holds, following an index to its first manifest, to `archive`.
-///
-/// # Errors
-///
-/// Returns an error when the layout is unreadable or names no config, or the archive cannot be written.
 #[inline]
 pub fn docker_archive(layout: &Path, archive: &Path) -> io::Result<()> {
     let read_json = |path: &Path| -> io::Result<Value> {

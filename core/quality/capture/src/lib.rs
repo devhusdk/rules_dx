@@ -1,5 +1,3 @@
-//! Runs a program with its output captured to files, for the `capture` subcommand.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -16,7 +14,6 @@ use std::process::{Command, ExitStatus, Stdio};
 #[cfg(test)]
 mod tests;
 
-/// Usage text printed with every argument error.
 pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--ignore-exit] [--expand-bazel] [--relativize] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
 
 const EXECUTION_ROOT: &str = "__BAZEL_EXECUTION_ROOT__";
@@ -24,37 +21,24 @@ const XCODE_PREFIX: &str = "__BAZEL_XCODE_";
 const XCODE_DEVELOPER_DIR: &str = "__BAZEL_XCODE_DEVELOPER_DIR__";
 const XCODE_SDKROOT: &str = "__BAZEL_XCODE_SDKROOT__";
 
-/// A parsed `dx capture` command line.
 #[derive(Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Request {
-    /// Program and arguments to run.
     pub command: Vec<String>,
-    /// Expand Bazel execution-root and Xcode placeholders in the arguments.
     pub expand_bazel: bool,
-    /// Print this message and fail instead of running a program.
     pub fail: Option<String>,
-    /// Exit zero whatever the program exits with.
     pub ignore_exit: bool,
-    /// Strip the working-directory prefix from the captured output, so it does not depend on where the action ran.
     pub relativize: bool,
-    /// File that receives the exit code instead of the process exit.
     pub status: Option<PathBuf>,
-    /// File that receives the program's standard error.
     pub stderr: Option<PathBuf>,
-    /// File that receives the program's standard output.
     pub stdout: Option<PathBuf>,
 }
 
-/// Values substituted for Bazel placeholders.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Placeholders<'value> {
-    /// Replaces the Xcode developer directory placeholder.
     pub developer_dir: Option<&'value str>,
-    /// Replaces the execution-root placeholder.
     pub execution_root: &'value str,
-    /// Replaces the Xcode SDK root placeholder.
     pub sdkroot: Option<&'value str>,
 }
 
@@ -62,12 +46,6 @@ fn value(flag: &str, args: &mut impl Iterator<Item = String>) -> Result<String, 
     args.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
-/// Parses the arguments that follow the `capture` subcommand.
-///
-/// # Errors
-///
-/// Returns a message when an option is unknown or missing its value, or when
-/// the program is missing or unexpected.
 #[inline]
 pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
     let mut request = Request::default();
@@ -102,12 +80,6 @@ pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
     Ok(request)
 }
 
-/// Replaces the Bazel placeholders in `args`.
-///
-/// # Errors
-///
-/// Returns a message when an Xcode placeholder appears without both
-/// `DEVELOPER_DIR` and `SDKROOT`.
 #[inline]
 pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<String>, String> {
     let mut out = Vec::with_capacity(args.len());
@@ -129,7 +101,6 @@ pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<St
     Ok(out)
 }
 
-/// Spellings of `root` followed by a separator that a tool may print, on any host.
 fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
     let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
     let windows = bare.contains('\\')
@@ -155,11 +126,9 @@ fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
         .iter()
         .map(|prefix| [br"\\?\".as_slice(), prefix].concat())
         .collect::<Vec<_>>();
-    // A verbatim spelling goes first so it wins over the plain one it contains.
     [verbatim, prefixes].concat()
 }
 
-/// Removes every `root` plus separator from `text`; a drive-letter root matches in any letter case.
 #[must_use]
 #[inline]
 pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
@@ -183,7 +152,6 @@ pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
             rest = rest.get(prefix.len()..).unwrap_or_default();
             in_path = windows;
         } else {
-            // The remainder of a stripped Windows path is written with `/`, as the parsers expect.
             in_path = in_path && !b" \t\r\n:()[]<>\"',".contains(first);
             out.push(if in_path && *first == b'\\' {
                 b'/'
@@ -276,12 +244,6 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     }
 }
 
-/// Runs the request and returns the exit code the process should use.
-///
-/// # Errors
-///
-/// Returns a message when an output file cannot be written or a placeholder
-/// cannot be expanded.
 #[inline]
 pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> {
     if let Some(message) = request.fail.as_ref() {
@@ -344,7 +306,6 @@ where
     )
 }
 
-/// Runs the subcommand with the arguments after `capture` and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process<I>(args: I) -> i32

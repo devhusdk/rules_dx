@@ -1,4 +1,3 @@
-//! Proof that deliberately failing starlark harness targets report their diagnostics.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

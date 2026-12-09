@@ -1,5 +1,3 @@
-//! Parser for cfn lint output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -30,11 +28,6 @@ fn place(value: &serde_json::Value, key: &str) -> Result<(u64, u64), ParseError>
     Ok((number("LineNumber")?, number("ColumnNumber")?))
 }
 
-/// Parses cfn lint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_cfn_lint(
     stdout: &[u8],

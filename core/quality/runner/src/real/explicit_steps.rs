@@ -1,7 +1,3 @@
-//! The tools whose spawns name every staged file themselves.
-//!
-//! A batched split command takes its files from `${files}`. These tools instead build their argv from the stage's workspace names, or from what the sources say, so the plan writes one fixed command per spawn and exec runs each once.
-
 use super::check::{
     cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
     terraform_mirrors,
@@ -28,7 +24,6 @@ use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
-/// Rows for the tools that plan through `plan`; the row itself builds nothing.
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("avro_tools"),
     row("buf"),
@@ -62,7 +57,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("zanuda"),
 ];
 
-/// What the plan reads beside the check input: the other stage files, the resolves, the sibling files and the read sources.
 pub(crate) struct Surroundings<'plan> {
     pub known: &'plan BTreeSet<String>,
     pub resolves: &'plan [String],
@@ -70,26 +64,19 @@ pub(crate) struct Surroundings<'plan> {
     pub sources: &'plan [FileInput],
 }
 
-/// How exec runs one planned step after the one before it.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Gate {
-    /// The step runs only when the step before it ran and exited 0.
     pub if_ok: bool,
-    /// The parse may find no run of the step in the capture.
     pub optional: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Explicit {
-    /// Per invocation, in order; an invocation past the end runs unconditionally.
     pub gates: Vec<Gate>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
-    /// Per invocation, the documents the step checks that an earlier step rendered, in place of running once.
     pub rendered: Vec<Option<Rendered>>,
-    /// Per invocation, the scratch path template its standard output is written to when it exits 0.
     pub stdout_to: Vec<Option<String>>,
-    /// Per invocation, the tool id and tool the spawn runs as when it is not the stage's own, as a companion binary that has its own env rows.
     pub tools: Vec<Option<(&'static str, RealTool)>>,
 }
 
@@ -107,7 +94,6 @@ const fn row(id: &'static str) -> SplitCheck {
     }
 }
 
-/// The one scan of the image layout, which exec first copies beside the tool as the full runner does.
 fn trivy_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -153,7 +139,6 @@ fn trivy_steps(
     )])
 }
 
-/// The one run of every structure test config against the image, whose docker archive and config copies exec makes first as the full runner does.
 fn structure_test_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -195,7 +180,6 @@ fn structure_test_steps(
     )])
 }
 
-/// A staged file under `root`, joined one component at a time as `Scratch::resolve` places it, so the separators are the host's. `root` empty gives the relative form a tool that runs from the scratch root is handed.
 pub(super) fn staged_path(root: &Path, rel: &str) -> PathBuf {
     let mut path = root.to_path_buf();
     for component in Path::new(rel).components() {
@@ -206,7 +190,6 @@ pub(super) fn staged_path(root: &Path, rel: &str) -> PathBuf {
     path
 }
 
-/// Whether the tool plans through `plan` for this capability.
 pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     match capability {
         "typecheck" => matches!(
@@ -261,12 +244,10 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
     }
 }
 
-/// Whether the tool reads its tool files itself, so the plan and the parse must load the ones the full runner loads.
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     matches!(tool_id, "fsharplint" | "helm" | "taplo" | "trivy_config")
 }
 
-/// Whether the tool refuses to spawn unless the staged tool files name what its compile step wrote.
 pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
     matches!(
         tool_id,
@@ -278,7 +259,6 @@ pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
 }
 
-/// Whether the parse may skip a spawn the plan wrote. Redocly's parse checks each root's references first and spawns only the roots that pass, which needs documents the plan does not read, so the plan spawns every root and the parse takes the runs it needs.
 pub(crate) fn may_skip_spawns(tool_id: &str) -> bool {
     tool_id == "redocly"
 }
@@ -294,7 +274,6 @@ fn required<'path>(tool_id: &str, input: &CheckInput<'path>) -> Result<&'path Pa
         .ok_or_else(|| execution(tool_id, format!("{tool_id} needs a config path")))
 }
 
-/// The commands of an explicit tool over the stage's files, in the order the full runner spawns them, and what exec makes first.
 pub(super) fn plan(
     tool_id: &str,
     input: &CheckInput<'_>,
@@ -359,7 +338,6 @@ pub(super) fn plan(
                 .map(|name| staged_path(input.scratch_root, name))
                 .collect();
             let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
-            // `--dir` once per file, as the full runner passes it; `${files}` would expand to one flag.
             vec![commands::pmd_check(
                 binary,
                 &refs,
@@ -401,7 +379,6 @@ pub(super) fn plan(
     })
 }
 
-/// One sqlfluff spawn per config and dialect over the stage's staged files. A merged config of nested `.sqlfluff` files is written by exec, as the full runner writes it beside the files.
 fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "sqlfluff";
     let config = required(TOOL, input)?;
@@ -433,7 +410,6 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     Ok(explicit)
 }
 
-/// One taplo typecheck over the stage's files, read from the plan's sources.
 fn taplo_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -447,7 +423,6 @@ fn taplo_steps(
     super::web::taplo_typecheck_invocations(input, &read)
 }
 
-/// One `regal lint` over the stage's files, after the config check the full runner makes before it spawns anything.
 fn regal_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -477,8 +452,6 @@ fn regal_steps(
     )])
 }
 
-/// One `tflint` per directory of the stage's files.
-/// One check over the free-form files; fixed-form files are not checked, and a stage of only those spawns nothing.
 fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> {
     let free_form: Vec<PathBuf> = files
         .iter()
@@ -496,7 +469,6 @@ fn fortitude_steps(input: &CheckInput<'_>, files: &[String]) -> Vec<Invocation> 
     )]
 }
 
-/// One ty spawn over the staged files, each notebook as the cell script exec writes beside it, with the directories of the checked files and the resolves as extra search paths.
 fn ty_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -566,7 +538,6 @@ fn ty_steps(
     )])
 }
 
-/// One thrift compile per file into one output directory exec makes first.
 fn thrift_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -585,7 +556,6 @@ fn thrift_steps(
         .collect())
 }
 
-/// One fsharplint spawn over the staged files, with the compile context the F# aspect wrote among the tool files.
 fn fsharplint_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -622,7 +592,6 @@ fn fsharplint_steps(
     )])
 }
 
-/// The buf spawns of one stage, after the config check the full runner makes first: a format check per file, or one lint or build over the files with each import copy standing in for the file it matches, then the breaking check against the base image when one is named.
 fn buf_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -690,7 +659,6 @@ fn buf_steps(
     Ok(steps)
 }
 
-/// The text of the config the full runner would read: the bound one, or a `buf.yaml` the stage holds at its root.
 fn buf_config_text(
     input: &CheckInput<'_>,
     around: &Surroundings<'_>,
@@ -721,7 +689,6 @@ fn buf_config_text(
     bytes.map(|found| text(TOOL, "config", found)).transpose()
 }
 
-/// One pkl-lsp spawn over the staged files, with the home directory it writes its caches to made first.
 fn pkl_lsp_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -749,7 +716,6 @@ fn pkl_lsp_steps(
     )?])
 }
 
-/// One qmllint spawn over the staged files, with the import roots the `qmldir` resolves name and, when a config is bound, the settings file exec copies into each source directory as the full runner does.
 fn qmllint_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -817,7 +783,6 @@ fn tflint_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocati
         .collect())
 }
 
-/// One `redocly lint` per root, after the config check the full runner makes before it spawns anything.
 fn redocly_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocation>, RunnerError> {
     const TOOL: &str = "redocly";
     let config = required(TOOL, input)?;
@@ -839,7 +804,6 @@ fn redocly_steps(input: &CheckInput<'_>, files: &[String]) -> Result<Vec<Invocat
         .collect()
 }
 
-/// One avro-tools run per file. An `.avsc` compile names every other schema the stage has, its files first, then the sibling files, then the resolved ones, as the full runner lists them.
 fn avro_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -867,7 +831,6 @@ fn avro_steps(
         .collect()
 }
 
-/// One `opa check` over the stage's files and then the resolved dependencies, each once.
 fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String]) -> Invocation {
     let mut named: Vec<&str> = Vec::with_capacity(files.len().saturating_add(resolves.len()));
     for name in files.iter().chain(resolves).map(String::as_str) {
@@ -883,7 +846,6 @@ fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String])
     commands::opa_check(&input.tool.binary, &refs)
 }
 
-/// One `cue vet` per package group, over the module roots the stage and its siblings show.
 fn cue_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -910,7 +872,6 @@ fn cue_steps(
         .collect())
 }
 
-/// One `pkl eval` per module.
 fn pkl_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -930,7 +891,6 @@ fn pkl_steps(
     Ok(spawns)
 }
 
-/// One `markdown_check` over every staged document and every sibling.
 fn markdown_step(
     input: &CheckInput<'_>,
     files: &[String],
@@ -967,8 +927,6 @@ fn markdown_step(
     ))
 }
 
-/// The weeder run over the staged `.hie` files, with the config it writes first.
-/// One spotbugs run over the staged owned jars, with the auxiliary jars on its classpath.
 fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, RunnerError> {
     let jars = |prefix: &str| -> Vec<PathBuf> {
         input
@@ -992,7 +950,6 @@ fn spotbugs_step(tool_id: &str, input: &CheckInput<'_>) -> Result<Invocation, Ru
     .map_err(|err| execution(tool_id, err.to_string()))
 }
 
-/// One `dialyzer` over the staged beams, which it reads from the input list the plan writes first; an app with no owned beam spawns nothing.
 fn dialyzer_steps(
     input: &CheckInput<'_>,
     root: &str,
@@ -1011,7 +968,6 @@ fn dialyzer_steps(
     Ok(vec![setup.invocation])
 }
 
-/// The jars whose semanticdb exec extracts before a scalafix spawn, and where, as templates.
 pub(super) fn scalafix_extracts(
     staged: &[&str],
     scratch_root: &Path,
@@ -1029,7 +985,6 @@ pub(super) fn scalafix_extracts(
         .collect()
 }
 
-/// One scalafix check over the stage's files, with the semanticdb of every owned jar extracted for its classpath first.
 fn scalafix_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1170,7 +1125,6 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
     })
 }
 
-/// The directory a tool of this kind makes under the scratch root for its report, and the report path inside it.
 fn work_report(
     input: &CheckInput<'_>,
     tool_id: &str,
@@ -1187,7 +1141,6 @@ fn work_report(
     Ok((work, report, made))
 }
 
-/// One `jet` run over the staged project, reporting into a file it is told to write.
 fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "jet";
     if files.is_empty() {
@@ -1210,7 +1163,6 @@ fn jet(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit,
     })
 }
 
-/// One `lint.jl` run over the staged files, reporting into a file it is told to write; the shipped config is made when the consumer binds none.
 fn julialint(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1253,7 +1205,6 @@ fn julialint(
     })
 }
 
-/// One `lua-language-server --check` over the scratch root, with the `.luarc.json` it reads made first.
 fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "luals";
     let config = required(TOOL, input)?;
@@ -1277,7 +1228,6 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
         )
     })?;
     let (work, report, mut made) = work_report(input, TOOL, ".dx-luals", "check.json", root)?;
-    // The text is JSON, so the library path carries the escaped root token.
     let library = input
         .staged
         .iter()
@@ -1301,7 +1251,6 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
     })
 }
 
-/// Per module directory, the module-source preflight, then `terraform init`, then `terraform validate`. Init and validate run only after the step before them exited 0, and the parse takes them only when the preflight and init found nothing.
 fn terraform(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1356,8 +1305,6 @@ fn terraform(
     Ok(explicit)
 }
 
-/// Per staged file, the module-source preflight for a Terraform file, then `trivy config` over it when the preflight found nothing; one `trivy config` over the chart directory for a chart. Bicep files scan through their own flow, which has no split plan.
-/// One `bicep build` per file, each writing its ARM template into one directory, then one scan of that directory; a file that does not compile is left out of it, so the scan may find nothing to read.
 fn bicep_scan(
     input: &CheckInput<'_>,
     files: &[String],

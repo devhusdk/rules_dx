@@ -173,33 +173,22 @@ use serde::Deserialize;
 
 use crate::{BcrError, CosignPin, bcr_run, signing_run};
 
-/// Bcr deploy config.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BcrDeployConfig {
-    /// The input rlocs.
     pub input_rlocs: Vec<String>,
-    /// The module.
     pub module: String,
-    /// The version.
     pub version: String,
 }
 
-/// Signing deploy config.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SigningDeployConfig {
-    /// The asset rlocs.
     pub asset_rlocs: Vec<String>,
-    /// The cosign rloc.
     pub cosign_rloc: String,
-    /// The cosign sha256.
     pub cosign_sha256: String,
-    /// The cosign version.
     pub cosign_version: String,
-    /// The identity.
     pub identity: String,
-    /// The issuer.
     pub issuer: String,
 }
 
@@ -210,33 +199,21 @@ pub struct SigningDeployConfig {
     rename_all = "snake_case",
     deny_unknown_fields
 )]
-/// Release deploy config.
 pub enum ReleaseDeployConfig {
-    /// Bcr.
     Bcr(BcrDeployConfig),
-    /// Signing.
     Signing(SigningDeployConfig),
 }
 
-/// Deploy error.
 #[derive(Debug)]
 pub enum DeployError {
-    /// Bcr.
     Bcr(BcrError),
-    /// Bcr args.
     BcrArgs,
-    /// Runfile.
     Runfile {
-        /// The prefix.
         prefix: &'static str,
-        /// The rloc.
         rloc: String,
-        /// The source.
         source: io::Error,
     },
-    /// Signing.
     Signing(crate::SigningError),
-    /// Signing args.
     SigningArgs,
 }
 
@@ -302,11 +279,6 @@ fn resolve_all(
         .collect()
 }
 
-/// Bcr deploy.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bcr_deploy(
     config: &BcrDeployConfig,
@@ -321,11 +293,6 @@ pub fn bcr_deploy(
     bcr_run(&config.module, &config.version, &inputs, dry_run).map_err(DeployError::Bcr)
 }
 
-/// Signing deploy.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn signing_deploy(
     config: &SigningDeployConfig,
@@ -360,7 +327,6 @@ fn flag(name: &str) -> bool {
     std::env::var(name).unwrap_or_default() == "1"
 }
 
-/// Release deploy tool main.
 #[must_use]
 #[inline]
 pub fn release_deploy_tool_main(argv: &[String]) -> i32 {

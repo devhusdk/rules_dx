@@ -1,5 +1,3 @@
-//! Parser for cmakelint output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -44,11 +42,6 @@ fn split_line<'input>(
     best
 }
 
-/// Parses cmakelint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_cmakelint(
     stdout: &[u8],

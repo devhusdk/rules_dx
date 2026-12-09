@@ -8,7 +8,6 @@ use quality_parsers_markup::typstyle::parse_typstyle;
 use quality_parsers_markup::xml_check::parse_xml_check;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 
-/// Tools that check every file in one process and parse its output.
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "hlint",

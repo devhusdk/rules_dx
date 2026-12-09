@@ -18,10 +18,8 @@ use std::fs::{self, DirEntry};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The default spawn timeout.
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
-/// Why a plan could not run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ExecError(pub String);
@@ -57,7 +55,6 @@ struct Spawned {
 }
 
 impl Engine<'_> {
-    /// Splits `files` into batches that each fit `budget` beside the longest of `commands`, which are the spawns one batch runs.
     fn batches(
         &self,
         commands: &[&Command],
@@ -99,7 +96,6 @@ impl Engine<'_> {
         Ok(batches)
     }
 
-    /// Reads the files a command's outputs name that the spawn left behind, under their tokenized paths; a file it did not write is absent from the capture, so a parser sees the same missing file the full runner does.
     fn captured(
         tool: &str,
         command: &Command,
@@ -437,7 +433,6 @@ impl Engine<'_> {
         })
     }
 
-    /// Runs a step over the manifest documents of an earlier step's output, once for the files the stage owns and once for each other file; returns whether every spawn exited 0.
     fn rendered(
         &self,
         stage: &Stage,
@@ -454,7 +449,6 @@ impl Engine<'_> {
             return Ok(true);
         };
         let Ok(files) = split_rendered(&bytes) else {
-            // The parse reads the same output and reports why it does not split.
             return Ok(true);
         };
         let owns = |path: &str| stage.files.iter().any(|file| file == path);
@@ -590,7 +584,6 @@ impl Engine<'_> {
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
-        // Held until the spawn ends; dropping it removes the directory.
         let short_tmp = if command.short_tmp && cfg!(unix) {
             let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
             for pair in &mut env {
@@ -604,7 +597,6 @@ impl Engine<'_> {
         };
         let cwd = scratch.root().join(&command.cwd);
         let mut os_argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        // The runfiles env above names the launcher as planned; only the spawned path is resolved.
         if command.resolve_program
             && let Some(first) = os_argv.first_mut()
             && let Ok(real) = fs::canonicalize(&*first)
@@ -638,7 +630,6 @@ impl Engine<'_> {
         })
     }
 
-    /// Runs the fix over a batch, `names` being the workspace paths of `files`; each group runs on the batch files it names and the batch is accepted only when every spawn is.
     fn spawn_fix(
         &self,
         tool: &str,
@@ -722,7 +713,6 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Runs the stage's check steps in order over one batch and records each spawn; a step that wants a passing predecessor is skipped, and counts as failed, after a failure.
     fn steps(
         &self,
         stage: &Stage,
@@ -815,7 +805,6 @@ impl Spawned {
     }
 }
 
-/// Writes a file a template names, with its parent directories.
 fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
     let target = Path::new(path);
     if let Some(parent) = target.parent() {
@@ -825,7 +814,6 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
 }
 
-/// Copies the file or directory tree at `from` to `to`, following symlinks as the full runner's copy does, so a runfiles tree of links lands as plain files.
 fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
     let is_dir = fs::metadata(from)
         .map_err(|err| failed(tool, format!("stat {}: {err}", from.display())))?
@@ -855,7 +843,6 @@ fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
     Ok(())
 }
 
-/// The first pattern, in order, that a stderr line matches, as that trimmed line without ANSI escapes.
 #[inline]
 #[must_use]
 pub fn crash_line<P>(patterns: &[P], stderr: &[u8]) -> Option<String>
@@ -986,7 +973,6 @@ fn path_text(path: &Path) -> Result<String, ExecError> {
         .ok_or_else(|| ExecError(format!("path is not UTF-8: {}", path.display())))
 }
 
-/// The element with its `${files_joined:SEP}` token replaced by the files joined with SEP, or None when it holds no such token.
 fn join_files(item: &str, files: &[String]) -> Option<String> {
     let start = item.find(FILES_JOINED)?;
     let after = start.saturating_add(FILES_JOINED.len());
@@ -998,7 +984,6 @@ fn join_files(item: &str, files: &[String]) -> Option<String> {
     Some(format!("{head}{}{rest}", files.join(separator)))
 }
 
-/// The argv bytes and UTF-16 units one more file adds to a spawn, counting its directory in a `FILE_DIRS` list.
 pub(crate) fn file_units(file: &str, lists_dirs: bool) -> (usize, usize) {
     let (bytes, units) = argv_units(&[file.to_owned()]);
     if !lists_dirs {
@@ -1068,13 +1053,6 @@ fn read_texts(mappings: &BTreeMap<String, String>, role: &str) -> Result<Texts, 
     Ok(texts)
 }
 
-/// Runs a plan: checks every stage, applies fixes until the files settle and checks again when a fix changed a file.
-///
-/// Relative exec paths and programs resolve against `exec_root`; scratch directories go under `scratch_parent`.
-///
-/// # Errors
-///
-/// Returns an error when an input cannot be read, a scratch cannot be written or a spawn fails.
 #[inline]
 pub(crate) fn execute(
     plan: &Plan,
@@ -1113,7 +1091,6 @@ pub(crate) fn execute(
     })
 }
 
-/// Replaces `into` with the `META-INF/semanticdb/` members of the zip at `jar`.
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
     match fs::remove_dir_all(into) {
         Ok(()) => {}
@@ -1131,7 +1108,6 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
     .map_err(|err| err.to_string())
 }
 
-/// The path without the `\\?\` prefix Windows canonicalization adds, which tools such as java do not take as a classpath entry.
 pub(crate) fn without_verbatim(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
         Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),

@@ -1,4 +1,3 @@
-//! Crate root.
 use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};

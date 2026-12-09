@@ -1,5 +1,3 @@
-//! Parser for qmllint output.
-
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known};
@@ -51,12 +49,9 @@ struct QmlLintRecord {
     severity: String,
 }
 
-/// Qmllint view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QmllintView {
-    /// The Lint.
     Lint,
-    /// The Typecheck.
     Typecheck,
 }
 
@@ -179,11 +174,6 @@ fn convert(
     Ok(findings)
 }
 
-/// Parses qmllint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_qmllint(
     stdout: &[u8],
@@ -200,7 +190,6 @@ pub fn parse_qmllint(
     let report = read_report(stdout)?;
     let findings = convert(&report, files, true, view)?;
     let want = implied_code(&report);
-    // Windows reports the exit status 255 as -1.
     let reported = if code == Some(-1i32) {
         Some(FAILED)
     } else {
@@ -219,11 +208,6 @@ pub fn parse_qmllint(
     Ok(findings)
 }
 
-/// Parses qmllint report.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_qmllint_report(
     stdout: &[u8],

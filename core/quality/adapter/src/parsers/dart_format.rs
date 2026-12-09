@@ -1,5 +1,3 @@
-//! Parser for dart format output.
-
 use super::common::same_drive_path;
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -11,11 +9,6 @@ const TOOL: &str = "dart";
 const CHANGED: &str = "Changed ";
 const PARSE_FAILURE: &str = "Could not format because the source could not be parsed:";
 
-/// Parses dart format.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_dart_format(
     stdout: &[u8],

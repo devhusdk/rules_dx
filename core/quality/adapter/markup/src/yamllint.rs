@@ -1,16 +1,9 @@
-//! Parser for yamllint output.
-
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, columned, finding, lines, located, missing, require_findings,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
-/// Parses yamllint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_yamllint(
     stdout: &[u8],

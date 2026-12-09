@@ -1,4 +1,3 @@
-//! Process shim for the `cloudflare_verify` subcommand.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::iter;

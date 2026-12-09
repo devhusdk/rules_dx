@@ -1,5 +1,3 @@
-//! Parser for typos output.
-
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, finding, known};
@@ -18,11 +16,6 @@ struct Record {
     typo: Option<String>,
 }
 
-/// Parses typos.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_typos(
     stdout: &[u8],

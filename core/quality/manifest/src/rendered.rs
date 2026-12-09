@@ -1,20 +1,14 @@
-//! Splits the text `helm template` prints into the chart files it came from.
-
 use crate::kubernetes_preflight::check_file;
 use core::fmt;
 
 const SOURCE: &str = "# Source: ";
 
-/// One chart file's share of the rendered text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedFile {
-    /// The path relative to the chart root.
     pub path: String,
-    /// The text.
     pub text: String,
 }
 
-/// The rendered text does not follow the `# Source:` grammar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed(pub String);
 
@@ -25,7 +19,6 @@ impl fmt::Display for Malformed {
     }
 }
 
-/// Joins a chart root and a path below it; an empty root leaves the path alone.
 #[must_use]
 #[inline]
 pub fn join_rel(root: &str, rel: &str) -> String {
@@ -36,9 +29,6 @@ pub fn join_rel(root: &str, rel: &str) -> String {
     }
 }
 
-/// The manifest documents of the rendered files, in the batches the schema check runs over.
-///
-/// Every file the chart owns, as `owns` says of its workspace path under `chart_root`, shares the first batch; each file the chart does not own is a batch of its own. A batch with no document is left out.
 #[must_use]
 #[inline]
 pub fn document_batches(
@@ -65,11 +55,6 @@ pub fn document_batches(
         .collect()
 }
 
-/// Splits rendered text at its `# Source: <chart>/<path>` markers.
-///
-/// # Errors
-///
-/// Returns an error when the text is not UTF-8, has a bad marker, or has text before the first marker.
 #[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, Malformed> {
     let text = core::str::from_utf8(stdout).map_err(|err| Malformed(err.to_string()))?;

@@ -632,7 +632,6 @@ fn remote_schema_of(bytes: &[u8]) -> Option<String> {
         .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
 }
 
-/// The taplo typecheck spawns for the staged files, in the order the full runner runs them: one for every file without a remote schema, then one per file whose remote schema has a local stand-in.
 pub(super) fn taplo_typecheck_invocations(
     input: &CheckInput<'_>,
     files: &[(String, Vec<u8>)],
@@ -650,7 +649,6 @@ pub(super) fn taplo_typecheck_invocations(
             .as_ref()
             .and_then(|config| json_schema::stand_in_url(config, &url))
         {
-            // The plan swaps the scratch root for its token in the argv text, which only finds a root spelt as the URL spells it.
             if !local.contains(&*input.scratch_root.to_string_lossy()) {
                 return Err(execution(
                     "taplo",

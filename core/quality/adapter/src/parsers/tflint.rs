@@ -1,5 +1,3 @@
-//! Parser for tflint output.
-
 use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -72,11 +70,6 @@ fn finding(
     }
 }
 
-/// Parses tflint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_tflint(
     stdout: &[u8],

@@ -128,55 +128,36 @@ use std::path::{Path, PathBuf};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use serde::{Deserialize, Serialize};
 
-/// Schema.
 pub const SCHEMA: &str = "runtime-inventory/v1";
 
-/// Section marker.
 pub const SECTION_MARKER: &str = "=== native runtimes ===";
 
-/// Shipped runtime.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShippedRuntime {
-    /// The files.
     #[serde(default)]
     pub files: Vec<PathBuf>,
-    /// The name.
     pub name: String,
-    /// The notice.
     #[serde(default)]
     pub notice: Option<PathBuf>,
-    /// The redistribution.
     pub redistribution: String,
-    /// The source.
     pub source: String,
-    /// The version.
     pub version: String,
 }
 
-/// Runtime file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeFile {
-    /// The name.
     pub name: String,
-    /// The sha256.
     pub sha256: String,
 }
 
-/// Runtime record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeRecord {
-    /// The files.
     pub files: Vec<RuntimeFile>,
-    /// The name.
     pub name: String,
-    /// The notice.
     pub notice: Option<String>,
-    /// The redistribution.
     pub redistribution: String,
-    /// The source.
     pub source: String,
-    /// The version.
     pub version: String,
 }
 
@@ -186,47 +167,29 @@ struct Doc {
     schema: String,
 }
 
-/// Runtimes error.
 #[derive(Debug)]
 pub enum RuntimesError {
-    /// Build only.
     BuildOnly {
-        /// The name.
         name: String,
     },
-    /// File name.
     FileName {
-        /// The path.
         path: PathBuf,
     },
-    /// Hash.
     Hash {
-        /// The path.
         path: PathBuf,
-        /// The source.
         source: io::Error,
     },
-    /// Io.
     Io(PathIoError),
-    /// Json.
     Json(serde_json::Error),
-    /// No notice.
     NoNotice {
-        /// The name.
         name: String,
     },
-    /// Notice.
     Notice(PathIoError),
-    /// Redistribution.
     Redistribution {
-        /// The name.
         name: String,
-        /// The redistribution.
         redistribution: String,
     },
-    /// Schema.
     Schema {
-        /// The found.
         found: String,
     },
 }
@@ -286,11 +249,6 @@ impl core::error::Error for RuntimesError {
     }
 }
 
-/// Build.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, RuntimesError> {
     let mut records = Vec::with_capacity(runtimes.len());
@@ -345,7 +303,6 @@ pub fn build(runtimes: &[ShippedRuntime]) -> Result<Vec<RuntimeRecord>, Runtimes
     Ok(records)
 }
 
-/// Render records.
 #[must_use]
 #[inline]
 pub fn render_records(records: &[RuntimeRecord]) -> String {
@@ -358,11 +315,6 @@ pub fn render_records(records: &[RuntimeRecord]) -> String {
     text
 }
 
-/// Parse records.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_records(text: &str) -> Result<Vec<RuntimeRecord>, RuntimesError> {
     let doc: Doc = serde_json::from_str(text).map_err(RuntimesError::Json)?;
@@ -372,7 +324,6 @@ pub fn parse_records(text: &str) -> Result<Vec<RuntimeRecord>, RuntimesError> {
     Ok(doc.runtimes)
 }
 
-/// Render section.
 #[must_use]
 #[inline]
 pub fn render_section(records: &[RuntimeRecord]) -> String {
@@ -407,7 +358,6 @@ pub fn render_section(records: &[RuntimeRecord]) -> String {
     out
 }
 
-/// Strip section.
 #[must_use]
 #[inline]
 pub fn strip_section(notice: &str) -> &str {
@@ -421,11 +371,6 @@ pub fn strip_section(notice: &str) -> &str {
     notice
 }
 
-/// Read records.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_records(path: &Path) -> Result<Vec<RuntimeRecord>, RuntimesError> {
     parse_records(&path_io::read_to_string(path).map_err(RuntimesError::Io)?)

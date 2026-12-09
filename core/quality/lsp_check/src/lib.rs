@@ -1,5 +1,3 @@
-//! Drives a stdio language server over a set of files and collects the diagnostics it publishes.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 pub mod entry;
@@ -20,21 +18,14 @@ use std::time::Instant;
 #[cfg(test)]
 mod tests;
 
-/// One diagnostic a server published, with 1-based positions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Diagnostic {
-    /// The server's diagnostic code, empty when it gave none.
     pub code: String,
-    /// The 1-based column.
     pub col: u64,
-    /// The file the diagnostic belongs to.
     pub file: PathBuf,
-    /// The 1-based line.
     pub line: u64,
-    /// The diagnostic text.
     pub message: String,
-    /// The LSP severity, 1 for an error.
     pub severity: u64,
 }
 
@@ -44,20 +35,15 @@ struct Link {
     timeout: Duration,
 }
 
-/// How long to wait for a server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// The `languageId` sent with each opened document.
     pub language_id: String,
-    /// How long the server stays quiet after its last publish before the run ends.
     pub quiet: Duration,
-    /// The longest the whole run may take.
     pub timeout: Duration,
 }
 
 impl Diagnostic {
-    /// The diagnostic as one JSON object.
     #[inline]
     #[must_use]
     pub fn to_json(&self) -> Value {
@@ -102,11 +88,6 @@ where
     Ok(())
 }
 
-/// Opens `files` in the server, waits for its diagnostics to settle and shuts it down.
-///
-/// # Errors
-/// Fails when the server cannot be written to, closes its output, stays silent past the
-/// timeout, rejects `initialize`, or a file cannot be read.
 #[inline]
 pub fn check<R, W>(
     server_out: R,
@@ -213,7 +194,6 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
         .collect()
 }
 
-/// The header lines of the exceptions in a server's stderr, without stack frames or repeats.
 #[inline]
 #[must_use]
 pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
@@ -234,7 +214,6 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
     headers
 }
 
-/// The `file:` URI of a path, with the Windows drive and UNC forms the servers expect.
 #[inline]
 #[must_use]
 pub fn file_uri(path: &Path) -> String {
@@ -339,11 +318,6 @@ where
     Ok(by_uri)
 }
 
-/// Reads one `Content-Length` framed message, or `None` at the end of the input.
-///
-/// # Errors
-/// Fails on a read error, on a message without `Content-Length`, on non-LSP output from the
-/// server, and on a body that is not JSON.
 #[inline]
 pub fn read_message<R>(input: &mut R) -> io::Result<Option<Value>>
 where
@@ -432,10 +406,6 @@ where
     receiver
 }
 
-/// Writes one `Content-Length` framed message and flushes.
-///
-/// # Errors
-/// Fails when the write or the flush fails.
 #[inline]
 pub fn write_message<W>(out: &mut W, message: &Value) -> io::Result<()>
 where

@@ -76,7 +76,6 @@ pub(crate) struct RealTool {
 }
 
 impl RealTool {
-    /// The bytes of the bound config, when the request staged it as a tool file.
     fn bound_config(&self) -> Option<&[u8]> {
         let rel = self.config_rel.as_deref()?;
         self.tool_files
@@ -87,13 +86,9 @@ impl RealTool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// Helper binary exposed on the tool's search path.
 pub struct PathTool {
-    /// Arguments passed to the helper.
     pub args: Vec<String>,
-    /// Resolved helper binary.
     pub binary: PathBuf,
-    /// Name the tool invokes the helper by.
     pub name: String,
 }
 
@@ -267,7 +262,6 @@ impl RealBackend {
         Ok(out)
     }
 
-    /// Every scratch root this backend created, in both the canonical and the parent's spelling.
     pub(crate) fn scratch_roots(&self) -> Vec<PathBuf> {
         self.scratch_roots.borrow().clone()
     }
@@ -316,7 +310,6 @@ fn config_lines(
     Ok(lines_of(&text))
 }
 
-/// The trimmed, non-empty lines of a line-list config.
 fn lines_of(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
@@ -325,7 +318,6 @@ fn lines_of(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether deadnix reports unused lambda arguments and unused lambda pattern names, read from the bound config or the shipped one.
 fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     let text = match (tool.config_rel.as_deref(), tool.bound_config()) {
         (None, _) => DEADNIX_SHIPPED,
@@ -339,7 +331,6 @@ fn deadnix_reports(tool: &RealTool) -> Result<(bool, bool), RunnerError> {
     Ok((reports("lambda-arg"), reports("lambda-pattern-names")))
 }
 
-/// Whether lychee also checks `http` and `https` links, which the shard asks for with `DX_LINT_ONLINE=1`.
 fn lychee_online(tool: &RealTool) -> bool {
     tool.extra_env
         .iter()
@@ -565,7 +556,6 @@ fn spawn_argv(tool_id: &str, invocation: &Invocation) -> Vec<OsString> {
     argv
 }
 
-/// The only item of a slice, and nothing when it holds none or several.
 fn sole<T>(items: &[T]) -> Option<&T> {
     items.first().filter(|_| items.len() == 1)
 }

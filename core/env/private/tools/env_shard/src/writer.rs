@@ -1,4 +1,3 @@
-//! The env shard writer process.
 use crate::proto::{DxEnvEntry, DxEnvShard};
 use dx_shard_writer::ShardKind;
 
@@ -28,7 +27,6 @@ impl ShardKind for EnvKind {
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
-/// Runs the writer on `args` and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

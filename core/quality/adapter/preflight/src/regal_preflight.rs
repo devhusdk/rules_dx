@@ -11,12 +11,6 @@ use quality_manifest::yaml_index::scan_yaml;
 const URL: &str = "/capabilities/from/url";
 const FILE: &str = "/capabilities/from/file";
 
-/// Rejects regal configs that reach outside the offline, relative policy.
-///
-/// # Errors
-///
-/// Returns an error when the config is invalid YAML or uses aliases, tags,
-/// merge keys, a remote capability URL, or an unsafe capability file path.
 pub fn check_config(text: &str) -> Result<(), String> {
     let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     for item in Parser::new_from_str(body) {

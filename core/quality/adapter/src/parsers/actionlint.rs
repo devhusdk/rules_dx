@@ -1,5 +1,3 @@
-//! Parser for actionlint output.
-
 use super::common::{
     FileFinding, ParseError, as_text, code_name, known_relative, known_spelled, point,
     require_findings,
@@ -24,11 +22,6 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
-/// Parses actionlint.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_actionlint(
     stdout: &[u8],

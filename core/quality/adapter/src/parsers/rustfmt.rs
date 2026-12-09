@@ -1,16 +1,9 @@
-//! Parser for rustfmt output.
-
 use super::common::{
     FileFinding, ParseError, code_name, finding, known_lexical, missing, unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-/// Parses rustfmt.
-///
-/// # Errors
-///
-/// Returns an error when the input is malformed.
 #[inline]
 pub fn parse_rustfmt(
     stdout: &[u8],

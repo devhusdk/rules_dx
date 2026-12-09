@@ -33,14 +33,9 @@ Set `JULIA_LOAD_PATH=@:@stdlib` on `pkg_resolve.jl` if `:resolve` stops at
 
 The `julia_pkg` extension names the repository `julia_app_pkgs`, and
 `use_repo` maps it to `julia_app_deps`, so BUILD files say
-`@julia_app_deps//:OrderedCollections`. 
+`@julia_app_deps//:OrderedCollections`.
 
 ## Layout
 
 Each library is named after its module and keeps its source in
 `src/<Name>.jl` beside a `Project.toml` in `data`.
-
-## Known gaps
-
-Windows arm64 has no
-Julia build, so every target here is skipped there.

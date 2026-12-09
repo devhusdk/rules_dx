@@ -210,7 +210,12 @@ def _rust_module(path):
     stem = path.rpartition("/")[2]
     if not stem.endswith(".thrift") or len(stem) == len(".thrift"):
         fail("thrift_rust_library: " + path + " is not a .thrift schema")
-    return stem[:-len(".thrift")].replace("-", "_").lower()
+    name = stem[:-len(".thrift")]
+    module = name[0].lower() + "".join(["_" + c.lower() if c.isupper() else c for c in name[1:].elems()])
+    module = module.replace("__", "_")
+    if not (module[0].isalpha() or module[0] == "_") or not module.replace("_", "a").isalnum():
+        fail("thrift_rust_library: " + path + " generates module " + module + ", which is not a Rust identifier; rename the schema")
+    return module
 
 def _rust_srcs_impl(ctx):
     srcs = depset(transitive = [dep[ThriftInfo].transitive_srcs for dep in ctx.attr.deps]).to_list()

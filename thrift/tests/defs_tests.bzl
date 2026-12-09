@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:failure_test.bzl", "failure_test")
-load("//thrift/private:codegen.bzl", "thrift_cc_library")
+load("//thrift/private:codegen.bzl", "thrift_cc_library", "thrift_rust_library")
 load("//thrift/private:defs.bzl", "ThriftInfo", "thrift_library")
 
 def _closure_impl(ctx):
@@ -30,6 +30,14 @@ def _chain_impl(ctx):
 
 _chain_test = analysistest.make(_chain_impl)
 
+def _camel_module_impl(ctx):
+    env = analysistest.begin(ctx)
+    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+    asserts.equals(env, ["lib.rs", "shared_types.rs"], sorted([f.basename for f in files]))
+    return analysistest.end(env)
+
+_camel_module_test = analysistest.make(_camel_module_impl)
+
 def thrift_library_tests(name):
     """Instantiates the thrift_library analysis tests."""
     thrift_library(name = name + "_base", srcs = ["fixtures/closure/base.thrift"], tags = ["manual"])
@@ -41,4 +49,10 @@ def thrift_library_tests(name):
     build_test(name = name + "_leaf_cc_test", size = "small", targets = [":" + name + "_leaf_cc"])
     thrift_library(name = name + "_external", srcs = ["@dx_thrift//:sample_schema"], tags = ["manual"])
     failure_test(name = name + "_external_test", size = "small", target = ":" + name + "_external", expected_failure_substring = "cross-repo thrift schemas are unsupported")
-    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_leaf_cc_test", ":" + name + "_external_test"])
+    thrift_library(name = name + "_camel", srcs = ["fixtures/naming/SharedTypes.thrift"], tags = ["manual"])
+    thrift_rust_library(name = name + "_camel_rs", library = ":" + name + "_camel", tags = ["manual"])
+    _camel_module_test(name = name + "_camel_module_test", target_under_test = ":" + name + "_camel_rs_generated", size = "small")
+    thrift_library(name = name + "_dotted", srcs = ["fixtures/naming/v1.2.thrift"], tags = ["manual"])
+    thrift_rust_library(name = name + "_dotted_rs", library = ":" + name + "_dotted", tags = ["manual"])
+    failure_test(name = name + "_dotted_module_test", size = "small", target = ":" + name + "_dotted_rs_generated", expected_failure_substring = "generates module v1.2, which is not a Rust identifier")
+    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_leaf_cc_test", ":" + name + "_external_test", ":" + name + "_camel_module_test", ":" + name + "_dotted_module_test"])

@@ -7,12 +7,17 @@ import java.nio.file.Path;
 
 /** Checks that AvroUnion merges shared imports and rejects conflicting type names. */
 public final class AvroUnionTest {
+  /** An Avro schema of record Point. */
   private static final String POINT =
       "{\"type\": \"record\", \"name\": \"Point\", \"namespace\": \"dx.t\","
           + " \"fields\": [{\"name\": \"x\", \"type\": \"int\"}]}";
+
+  /** An IDL protocol that imports Point. */
   private static final String RING =
       "@namespace(\"dx.t\") protocol Rings { import schema \"point.avsc\";"
           + " record Ring { Point center; } }";
+
+  /** An IDL protocol that defines Point differently. */
   private static final String CLASH =
       "@namespace(\"dx.t\") protocol Clash { record Point { string label; } }";
 

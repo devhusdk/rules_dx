@@ -661,7 +661,7 @@ mod tests {
             ..super::real_fixtures::plain_tool()
         };
         let backend = super::RealBackend::new(
-            std::collections::BTreeMap::from([("ruff".to_owned(), tool)]),
+            BTreeMap::from([("ruff".to_owned(), tool)]),
             PathBuf::from("/scratch"),
         )
         .with_shard("py");
@@ -942,13 +942,16 @@ mod tests {
         for row in families.values().flatten() {
             let id = row["id"].as_str().expect("tool id");
             let supports = row["support"].as_array().into_iter().flatten();
-            not_on.entry(id).or_default().extend(supports.map(|support| {
-                let unsupported = support.get("unsupported").and_then(|u| u.as_object());
-                PLATFORMS
-                    .into_iter()
-                    .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
-                    .collect::<Vec<_>>()
-            }));
+            not_on
+                .entry(id)
+                .or_default()
+                .extend(supports.map(|support| {
+                    let unsupported = support.get("unsupported").and_then(|u| u.as_object());
+                    PLATFORMS
+                        .into_iter()
+                        .filter(|p| unsupported.is_some_and(|u| u.contains_key(*p)))
+                        .collect::<Vec<_>>()
+                }));
         }
         let mut in_table = false;
         let mut checked = 0;
@@ -972,11 +975,7 @@ mod tests {
                 if sets.len() > 1 {
                     continue;
                 }
-                let want: Vec<String> = sets
-                    .iter()
-                    .flatten()
-                    .map(|p| format!("`{p}`"))
-                    .collect();
+                let want: Vec<String> = sets.iter().flatten().map(|p| format!("`{p}`")).collect();
                 assert_eq!(cell, want.join(", "), "Not on cell of {name}");
                 checked += 1;
             }

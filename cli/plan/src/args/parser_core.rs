@@ -562,9 +562,9 @@ fn audit_update_parse_and_reject_unsupported_options() {
             option: "--".to_owned(),
         })
     );
-    let security =
+    let passthrough =
         parse(&strings(&["security", "--", "--config=ci"])).expect("security passthrough");
-    assert_eq!(security.raw_bazel_options(), ["--config=ci".to_owned()]);
+    assert_eq!(passthrough.raw_bazel_options(), ["--config=ci".to_owned()]);
     assert_eq!(
         parse(&strings(&["security", ":target"])),
         Err(ArgsError::RelativeLabel {

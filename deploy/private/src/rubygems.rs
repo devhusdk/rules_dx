@@ -441,7 +441,10 @@ mod tests {
             gem_stream_lines(b"Pushing gem\n", b"ERROR: denied", ""),
             ["Pushing gem", "ERROR: denied"]
         );
-        assert_eq!(gem_stream_lines(b"", b"ERROR: denied", ""), ["ERROR: denied"]);
+        assert_eq!(
+            gem_stream_lines(b"", b"ERROR: denied", ""),
+            ["ERROR: denied"]
+        );
     }
 
     #[test]

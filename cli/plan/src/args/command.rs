@@ -353,7 +353,10 @@ mod tests {
     #[test]
     fn deploy_and_status_usage_name_their_flags() {
         let deploy = Command::Deploy.meta().usage;
-        assert!(deploy.contains("--affected [--since <ref>|--base <ref>]"), "{deploy}");
+        assert!(
+            deploy.contains("--affected [--since <ref>|--base <ref>]"),
+            "{deploy}"
+        );
         let status = Command::Status.meta().usage;
         assert!(status.contains("[--capabilities] [--files]"), "{status}");
     }

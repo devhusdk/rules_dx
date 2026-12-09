@@ -111,6 +111,7 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:exclude avro/tests/fixtures/closure
 # gazelle:exclude capnproto/tests/fixtures/closure
 # gazelle:exclude thrift/tests/fixtures/closure
+# gazelle:exclude thrift/tests/fixtures/naming
 # gazelle:exclude ocaml/tests/fixtures/dune_lib/src
 # gazelle:exclude php/private/tools/digests/bin
 # gazelle:exclude gazelle/cc/testdata

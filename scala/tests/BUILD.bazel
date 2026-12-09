@@ -12,11 +12,26 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
-        expect_true("plain Scala version", scala_version_ok("2.13.18")),
-        expect_true("release candidate Scala version", scala_version_ok("3.6.0-RC1")),
-        expect_false("quoted Scala version", scala_version_ok("2.13.18'")),
-        expect_false("two-part Scala version", scala_version_ok("2.13")),
-        expect_false("non-numeric minor", scala_version_ok("3.x.1")),
+        expect_true(
+            "plain Scala version",
+            scala_version_ok("2.13.18"),
+        ),
+        expect_true(
+            "release candidate Scala version",
+            scala_version_ok("3.6.0-RC1"),
+        ),
+        expect_false(
+            "quoted Scala version",
+            scala_version_ok("2.13.18'"),
+        ),
+        expect_false(
+            "two-part Scala version",
+            scala_version_ok("2.13"),
+        ),
+        expect_false(
+            "non-numeric minor",
+            scala_version_ok("3.x.1"),
+        ),
         expect_equal(
             "empty gains fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],

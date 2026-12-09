@@ -5,7 +5,6 @@ load("//flatbuffers:defs.bzl", "flatbuffers_library")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
 
-# Its schema name is no Rust identifier, so a Rust crate over it must fail.
 flatbuffers_library(
     name = "hyphen",
     srcs = ["odd-name.fbs"],

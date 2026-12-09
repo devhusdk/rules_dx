@@ -34,9 +34,7 @@ mod tests {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             if url.ends_with("/leaf-1.2-0.rockspec") {
                 let text = fs::read_to_string(dx_testing::env_file("LEAF")).expect("fixture");
-                return Ok(text
-                    .replace("\"leaf.lua\"", &self.0)
-                    .into_bytes());
+                return Ok(text.replace("\"leaf.lua\"", &self.0).into_bytes());
             }
             Site::new().bytes(url)
         }

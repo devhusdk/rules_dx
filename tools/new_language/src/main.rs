@@ -70,7 +70,11 @@ fn scaffold(root: &Path, name: &str, title: &str) -> Result<Vec<String>, String>
     if !valid_name(name) {
         return Err(format!("{name}: use lowercase letters, digits and _"));
     }
-    if title.is_empty() || title.chars().any(|ch| ch == '"' || ch == '\\' || ch.is_control()) {
+    if title.is_empty()
+        || title
+            .chars()
+            .any(|ch| ch == '"' || ch == '\\' || ch.is_control())
+    {
         return Err(format!(
             "{title:?}: the title must be non-empty, without quotes, backslashes or control characters"
         ));

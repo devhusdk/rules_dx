@@ -263,16 +263,6 @@ mod tests {
 
     const NOT_REPRODUCIBLE: &[(&str, &str, &str)] = &[
         (
-            "android/private/toolchain/repos.bzl",
-            "android_ndk_toolchain_repo",
-            "reads the anchor labels of the per-host NDK repositories",
-        ),
-        (
-            "cli/sbom/schema/extensions.bzl",
-            "_sbom_schemas_repo",
-            "downloads the pinned schemas without repo_metadata",
-        ),
-        (
             "core/quality/artifacts/acquire_test/repos.bzl",
             "acquire_fixture_repo",
             "fails on the host PATH, an environment input",
@@ -288,11 +278,6 @@ mod tests {
             "hubs are read while other repositories fetch, so they stay uncached",
         ),
         (
-            "dart/pub_lock_package.bzl",
-            "pub_lock_package",
-            "pub member repositories symlink into the files repository",
-        ),
-        (
             "haskell/private/toolchain/repos.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",
@@ -301,11 +286,6 @@ mod tests {
             "platforms/private/hub.bzl",
             "platforms_hub",
             "writes the platform name of the host",
-        ),
-        (
-            "tools/ci/repos.bzl",
-            "test_tags_sources",
-            "snapshots the files of the root module",
         ),
     ];
 

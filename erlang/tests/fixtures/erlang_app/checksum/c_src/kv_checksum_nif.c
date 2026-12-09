@@ -10,7 +10,26 @@ static ERL_NIF_TERM fnv1a(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
   return enif_make_uint(env, fnv1a_32(data.data, data.size));
 }
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-static ErlNifFunc funcs[] = {{"fnv1a", 1, fnv1a, 0}};
-
-ERL_NIF_INIT(kv_checksum, funcs, NULL, NULL, NULL, NULL)
+ERL_NIF_INIT_PROLOGUE
+ERL_NIF_INIT_GLOB
+ERL_NIF_INIT_DECL(kv_checksum) {
+  static ErlNifFunc funcs[] = {{"fnv1a", 1, fnv1a, 0}};
+  static ErlNifEntry entry = {
+      ERL_NIF_MAJOR_VERSION,
+      ERL_NIF_MINOR_VERSION,
+      "kv_checksum",
+      (int)(sizeof(funcs) / sizeof(funcs[0])),
+      funcs,
+      NULL,
+      NULL,
+      NULL,
+      NULL,
+      ERL_NIF_VM_VARIANT,
+      1,
+      sizeof(ErlNifResourceTypeInit),
+      ERL_NIF_MIN_ERTS_VERSION,
+  };
+  ERL_NIF_INIT_BODY;
+  return &entry;
+}
+ERL_NIF_INIT_EPILOGUE

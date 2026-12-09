@@ -1,5 +1,3 @@
-# Loads one Julia library and writes the docstrings of its public API, read through Documenter's
-# DocSystem, as versioned JSON for julia_extract.
 using Documenter
 
 const FORMAT = 1
@@ -137,7 +135,6 @@ function add_object!(objects, mod::Module, name::Symbol, value, path::String, ow
         isempty(signature) || signature in signatures || push!(signatures, signature)
     end
     if file === nothing
-        # Undocumented: public API all the same, when the binding comes from this library.
         if !(value isa Module) && parentmodule_of(value, mod) !== mod
             return
         end
@@ -214,7 +211,6 @@ function main()
     mod isa Module || fail_with("$name is not a module")
     objects = NamedTuple[]
     seen = Set{Module}()
-    # The root module is documented as the first object; its members follow.
     add_object!(objects, mod, name, mod, "", owns)
     isempty(objects) && fail_with("module $name has no documentation from the library's own files")
     objects[1] = merge(objects[1], (path = string(name), parent = ""))

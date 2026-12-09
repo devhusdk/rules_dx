@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Parses Ruby sources with YARD and writes their public API as versioned JSON.
-
 FORMAT = 1
 USAGE = "usage: yard_dump.rb --own FILE --srcs FILE --deps FILE --scratch DIR --out FILE"
 
@@ -26,7 +24,6 @@ def parse_args(argv)
   options
 end
 
-# Reads one manifest of tab-separated lines; returns the rows as arrays.
 def read_rows(path, columns)
   fail_with("cannot read manifest #{path}") unless File.file?(path)
   File.binread(path).force_encoding("UTF-8").split("\n").map do |line|
@@ -49,7 +46,6 @@ root = Dir.pwd
 absolute = ->(path) { File.expand_path(path, root) }
 files = {}
 own_rows.each { |exec, rel, generated| files[absolute.call(exec)] = {rel: rel, generated: generated == "1", owner: ""} }
-# --srcs may list own files and the same row more than once.
 context_rows.each { |exec, rel, generated| files[absolute.call(exec)] ||= {rel: rel, generated: generated == "1", owner: nil} }
 dep_rows.each do |package, exec|
   entry = files[absolute.call(exec)]
@@ -114,7 +110,6 @@ def attribute_of(object)
   {"name" => name, "read" => !pair[:read].nil?, "write" => !pair[:write].nil?}
 end
 
-# A namespace that any other library also opens belongs to that library.
 def source_of(object, files, scratch)
   found = object.files.map { |file, line| [files[File.expand_path(file.to_s, scratch)], line] }
   found.reject! { |entry, _line| entry.nil? }

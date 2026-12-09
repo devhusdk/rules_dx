@@ -1,7 +1,8 @@
 """Draft-only GitHub Release publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load("//deploy/private/release:signing.bzl", "CosignInfo", "SIGNING_COSIGN_VERSION")
+load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
+load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config", "deployment_budget")
 load(":deployment.bzl", "deployment")
@@ -178,7 +179,7 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
         attach = attach,
         registry_deploys = registry_deploys,
         go_modules = go_modules,
-        cosign = Label("//deploy/private/release:cosign") if sign != "off" else None,
+        cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
         deploy_name = name,
         notes = notes,

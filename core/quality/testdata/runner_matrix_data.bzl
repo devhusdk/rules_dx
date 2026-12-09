@@ -76,7 +76,7 @@ DATA_CASES = [
         src = ":real_clean.toml",
         platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
-        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(
@@ -90,7 +90,7 @@ DATA_CASES = [
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
-        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(
@@ -104,7 +104,7 @@ DATA_CASES = [
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["taplo"],
-        toolfile_srcs = ["//core/quality:taplo_lint.schema.json"],
+        toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
     ),
     matrix_case(

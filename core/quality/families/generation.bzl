@@ -3,8 +3,8 @@
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
-load("//flatbuffers:defs.bzl", "FlatBuffersInfo")
-load("//thrift:defs.bzl", "ThriftInfo")
+load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
+load("//thrift/private:defs.bzl", "ThriftInfo")
 
 visibility("public")
 

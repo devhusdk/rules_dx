@@ -6,7 +6,6 @@ load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/docs/rust:site.bzl", "rust_docs_api", "rust_docs_site")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":render.bzl", "mdbook_book", "mdbook_check", "mdbook_page_list")
-load(":site.bzl", "docs_scope_tools")
 load(":site_tests.bzl", "site_file_tests", "site_unit_tests", "site_user_file_tests")
 load(":user/api.bzl", "PUBLIC_RUST_CRATES")
 load(":user/book.bzl", "USER_BOOK")
@@ -33,11 +32,6 @@ exports_files(
         "demo/guide_steps.txt",
     ],
     visibility = ["//visibility:private"],
-)
-
-docs_scope_tools(
-    name = "scope_tools",
-    visibility = ["//visibility:public"],
 )
 
 rust_docs_site(

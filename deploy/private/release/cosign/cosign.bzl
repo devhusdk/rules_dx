@@ -1,0 +1,38 @@
+"""The pinned cosign binary of the host, kept apart from the release rules so naming it loads no rule set."""
+
+load("//core/private/pins:dx_cosign.bzl", "DATA")
+
+COSIGN_PLATFORMS = {name[len("cosign_"):]: pin for name, pin in DATA["archives"].items()}
+
+CosignInfo = provider(
+    doc = "A pinned cosign binary and its sha256.",
+    fields = {
+        "file": "The cosign binary File.",
+        "sha256": "The pinned sha256 of the binary.",
+    },
+)
+
+def _cosign_binary_impl(ctx):
+    """Pairs a pinned cosign binary with its sha256."""
+    f = ctx.file.binary
+    return [
+        DefaultInfo(files = depset([f]), runfiles = ctx.runfiles(files = [f])),
+        CosignInfo(file = f, sha256 = ctx.attr.sha256),
+    ]
+
+cosign_binary = rule(
+    implementation = _cosign_binary_impl,
+    doc = "Pairs a pinned cosign binary with its sha256.",
+    attrs = {
+        "binary": attr.label(
+            doc = "Pinned cosign executable file provided by this target.",
+            mandatory = True,
+            allow_single_file = True,
+        ),
+        "sha256": attr.string(
+            doc = "Expected sha256 digest of the pinned cosign binary.",
+            mandatory = True,
+        ),
+    },
+    provides = [CosignInfo],
+)

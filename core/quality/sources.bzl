@@ -237,8 +237,6 @@ def single_target(value):
     """Returns the one target of an attribute that a transition may wrap in a list."""
     return value[0] if type(value) == "list" else value
 
-# Native rules that never own sources. Alias-like rules (alias, label_flag,
-# label_setting) stay admitted: an aspect reaches their actual target through them.
 _INERT_NATIVE_KINDS = {kind: True for kind in [
     "config_setting",
     "constraint_setting",
@@ -253,9 +251,6 @@ _INERT_NATIVE_KINDS = {kind: True for kind in [
     "toolchain_type",
 ]}
 
-# Files whose rules are test harness, build settings or file plumbing. Keyed by the
-# defining file so a rule elsewhere that happens to share a name is still checked.
-# Rules missing here are still visited; that only costs analysis time.
 _INERT_RULE_FILES = {Label(f): True for f in [
     "//cc/private/toolchain:select.bzl",
     "//core:failure_test.bzl",

@@ -1,6 +1,6 @@
 use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
-    commands, execution,
+    execution,
 };
 use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::{OsStr, OsString};
@@ -282,9 +282,9 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
-pub(super) fn error_codes(tool_id: &str) -> Vec<i32> {
+pub(super) fn result_codes(tool_id: &str) -> Vec<i32> {
     match tool_id {
-        "psscriptanalyzer" => vec![commands::PSSCRIPTANALYZER_TOOL_ERROR_EXIT],
+        "psscriptanalyzer" => vec![0],
         _ => Vec::new(),
     }
 }

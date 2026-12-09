@@ -88,7 +88,6 @@ const GOFUMPT_CHECK_ARGS: &[&str] = &["-d"];
 const GOFUMPT_FIX_ARGS: &[&str] = &["-w"];
 const STATICCHECK_ARGS: &[&str] = &["-f", "json"];
 const EMPTY_ARGS: &[&str] = &[];
-pub const PSSCRIPTANALYZER_TOOL_ERROR_EXIT: i32 = 70;
 const PSSCRIPTANALYZER_FORMAT_CHECK_ARGS: &[&str] = &["--format-check"];
 const PSSCRIPTANALYZER_FORMAT_WRITE_ARGS: &[&str] = &["--format-write"];
 const GOOGLE_JAVA_FORMAT_CHECK_ARGS: &[&str] = &["--dry-run", "--set-exit-if-changed"];

@@ -109,11 +109,7 @@ function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version)
     Assert-FormatterSettings $Settings
     $failed = $false
     $files = foreach ($path in $Paths) {
-        try {
-            $entry = Format-One -Path $path -Settings $Settings -Write $Write
-        } catch {
-            $entry = [ordered]@{ path = $path; parse_errors = @([ordered]@{ line = 1; column = 1; message = [string]$_.Exception.Message }) }
-        }
+        $entry = Format-One -Path $path -Settings $Settings -Write $Write
         if ($entry.Contains('parse_errors')) {
             $failed = $true
         }

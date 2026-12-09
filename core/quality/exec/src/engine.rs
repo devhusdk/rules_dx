@@ -462,7 +462,7 @@ impl Engine<'_> {
                 paths.push(path);
             }
             let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
-            tool_error(tool, &step.error_codes, &spawned.out)?;
+            tool_error(tool, &step.result_codes, &spawned.out)?;
             passed &= spawned.out.code == Some(0i32);
             runs.push(Self::record(
                 tool,
@@ -737,7 +737,7 @@ impl Engine<'_> {
                 continue;
             }
             let spawned = self.spawn(tool, &step.command, scratch, files)?;
-            tool_error(tool, &step.error_codes, &spawned.out)?;
+            tool_error(tool, &step.result_codes, &spawned.out)?;
             passed = spawned.out.code == Some(0i32);
             failing |= !passed;
             if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
@@ -898,11 +898,11 @@ fn glob(pattern: &[char], text: &[char]) -> bool {
     }
 }
 
-fn tool_error(tool: &str, error_codes: &[i32], out: &Output) -> Result<(), ExecError> {
+fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {
     let exit = match out.code {
         None => "was killed by a signal".to_owned(),
-        Some(code) if error_codes.contains(&code) => format!("exited {code}, its tool-error code"),
-        Some(_) => return Ok(()),
+        Some(code) if result_codes.is_empty() || result_codes.contains(&code) => return Ok(()),
+        Some(code) => format!("exited {code}, not a result code {result_codes:?}"),
     };
     let output: Vec<String> = [&out.stderr, &out.stdout]
         .into_iter()

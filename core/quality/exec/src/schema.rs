@@ -108,10 +108,10 @@ pub struct FixGroup {
 #[non_exhaustive]
 pub struct Step {
     pub command: Command,
-    pub error_codes: Vec<i32>,
     pub if_ok: bool,
     pub optional: bool,
     pub rendered: Option<Rendered>,
+    pub result_codes: Vec<i32>,
     pub stdout_to: Option<String>,
 }
 
@@ -340,7 +340,6 @@ impl Step {
         let rendered = field(doc, "rendered")?;
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
-            error_codes: codes(field(doc, "error_codes")?, "error_codes")?,
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
             optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
@@ -348,6 +347,7 @@ impl Step {
             } else {
                 Some(Rendered::from_value(rendered)?)
             },
+            result_codes: codes(field(doc, "result_codes")?, "result_codes")?,
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
@@ -359,7 +359,6 @@ impl Step {
     fn to_value(&self) -> Value {
         document(vec![
             ("command", self.command.to_value()),
-            ("error_codes", code_array(&self.error_codes)),
             ("if_ok", Value::Bool(self.if_ok)),
             ("optional", Value::Bool(self.optional)),
             (
@@ -368,6 +367,7 @@ impl Step {
                     .as_ref()
                     .map_or(Value::Null, Rendered::to_value),
             ),
+            ("result_codes", code_array(&self.result_codes)),
             (
                 "stdout_to",
                 self.stdout_to.clone().map_or(Value::Null, Value::String),

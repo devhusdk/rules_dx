@@ -336,9 +336,11 @@ mod tests {
             .iter()
             .map(|&(key, ref value)| (key, value.as_str()))
             .collect();
-        while !work.join("temp/dx-free-disk/xcode.moved").exists() {
-            thread::sleep(Duration::from_millis(50));
-        }
+        let moved = dx_test_wait::path_appears(
+            &work.join("temp/dx-free-disk/xcode.moved"),
+            Duration::from_secs(30),
+        );
+        assert!(moved.is_ok(), "{moved:?}");
         let mut waiter = command("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars)
             .stdout(Stdio::null())
             .spawn()

@@ -46,6 +46,7 @@ ROOT_ONLY_PATCHES = {
         "lock_extension.patch",
     ],
     "windows_support": [
+        "asan_packages.patch",
         "dx_cc_extension.patch",
         "license_ids.patch",
         "pins.patch",

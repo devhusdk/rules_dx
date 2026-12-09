@@ -433,6 +433,7 @@ def _erlang_release_impl(ctx):
         arguments = [args],
         env = {"PATH": "/dx_no_path"},
         mnemonic = "ErlangRelease",
+        toolchain = None,
         progress_message = "Assembling Erlang release %{label}",
     )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles([out]))]

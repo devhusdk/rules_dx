@@ -23,9 +23,15 @@ fn is_count_trailer(line: &str) -> bool {
 }
 
 fn is_driver_warning(line: &str) -> bool {
-    line.strip_prefix("warning: ")
-        .map(split_rule)
-        .is_some_and(|(message, rule)| !message.is_empty() && rule.starts_with("clang-diagnostic-"))
+    let (escalated, body) = match (line.strip_prefix("warning: "), line.strip_prefix("error: ")) {
+        (Some(body), _) => (false, body),
+        (None, Some(body)) => (true, body),
+        (None, None) => return false,
+    };
+    let (message, rule) = split_rule(body);
+    !message.is_empty()
+        && rule.starts_with("clang-diagnostic-")
+        && !(escalated && rule.split(',').next() == Some("clang-diagnostic-error"))
 }
 
 fn is_absolute(path: &str) -> bool {
@@ -159,6 +165,24 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = "cc/tests/fixtures/clang_tidy/Sample.c:4:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
+
+    #[test]
+    fn a_driver_warning_escalated_to_an_error_is_not_a_finding() {
+        let driver = b"error: no such include directory: 'x' [clang-diagnostic-missing-include-dirs]\nerror: argument unused during compilation: '/std:c++17' [clang-diagnostic-unused-command-line-argument,-warnings-as-errors]\n";
+        assert!(
+            parse_clang_tidy(driver, Some(0i32), &["a.cc"])
+                .expect("parsed")
+                .is_empty()
+        );
+        assert!(
+            parse_clang_tidy(
+                b"error: too many errors emitted, stopping now [clang-diagnostic-error]\n",
+                Some(1i32),
+                &["a.cc"]
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn a_relative_path_with_backslashes_matches_the_owned_file() {

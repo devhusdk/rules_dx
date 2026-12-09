@@ -1681,7 +1681,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 11] = [
+    let cases: [TokenCase<'_>; 12] = [
         (
             &windows,
             &windows_replay,
@@ -1737,6 +1737,13 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
             "socket /tmp/dxtmp-1/plugin1 /tmp/x/a /tmp/x",
             "socket ${short_tmp}/plugin1 /tmp/x/a /tmp/x",
             "socket /t/plugin1 /tmp/x/a /tmp/x",
+        ),
+        (
+            &unix,
+            &unix_replay,
+            "(/e/execroot/_main) [/tmp/dxtmp-1] </b/execroot/_main> /e/execroot/_main,/tmp/dxtmp-1|x",
+            "(${execroot}) [${short_tmp}] <${execroot}> ${execroot},${short_tmp}|x",
+            "(/x) [/t] </x> /x,/t|x",
         ),
         (
             &unix,

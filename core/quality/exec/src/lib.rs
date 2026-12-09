@@ -195,7 +195,10 @@ fn root_replaced(bytes: &[u8], root: &[u8], token: &[u8]) -> Vec<u8> {
 }
 
 const fn ends_root(next: u8) -> bool {
-    matches!(next, b'/' | b'\\' | b'"' | b'\'' | b'`' | b':' | b';') || next.is_ascii_whitespace()
+    matches!(
+        next,
+        b'/' | b'\\' | b'"' | b'\'' | b'`' | b':' | b';' | b',' | b')' | b']' | b'>' | b'|'
+    ) || next.is_ascii_whitespace()
 }
 
 #[inline]

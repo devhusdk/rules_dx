@@ -14,17 +14,17 @@ _BUILD_BAZEL = '''genrule(
     ],
     cmd = """
 set -eu
-public="$(location @rules_dx//dx/launch:dx)"
-crate="$(location @rules_dx//cli/cli:dx)"
-"$$public" --help > "$(location public_help.txt)"
-"$$crate" --help > "$(location crate_help.txt)"
-cmp "$(location public_help.txt)" "$(location crate_help.txt)"
-echo 'module(name = "consumer", version = "0.0.0")' > "$(location workspace/MODULE.bazel)"
-echo 'bazel_dep(name = "rules_dx", version = "@@DX_VERSION@@")' >> "$(location workspace/MODULE.bazel)"
-ws="$$(dirname "$(location workspace/MODULE.bazel)")"
-"$$public" status --workspace "$$ws" > "$(location public_status.txt)"
-"$$public" --version > "$(location public_version.txt)"
-"$$public" completion bash --workspace "$$ws" > "$(location public_completion.txt)"
+public="$(execpath @rules_dx//dx/launch:dx)"
+crate="$(execpath @rules_dx//cli/cli:dx)"
+"$$public" --help > "$(execpath public_help.txt)"
+"$$crate" --help > "$(execpath crate_help.txt)"
+cmp "$(execpath public_help.txt)" "$(execpath crate_help.txt)"
+echo 'module(name = "consumer", version = "0.0.0")' > "$(execpath workspace/MODULE.bazel)"
+echo 'bazel_dep(name = "rules_dx", version = "@@DX_VERSION@@")' >> "$(execpath workspace/MODULE.bazel)"
+ws="$$(dirname "$(execpath workspace/MODULE.bazel)")"
+"$$public" status --workspace "$$ws" > "$(execpath public_status.txt)"
+"$$public" --version > "$(execpath public_version.txt)"
+"$$public" completion bash --workspace "$$ws" > "$(execpath public_completion.txt)"
 """,
     tools = [
         "@rules_dx//dx/launch:dx",
@@ -46,8 +46,8 @@ genrule(
     cmd = """
 set -eu
 export MSYS=winsymlinks:nativestrict
-public="$(location @rules_dx//dx/launch:dx)"
-out="$$(dirname "$(location status_healthy.txt)")"
+public="$(execpath @rules_dx//dx/launch:dx)"
+out="$$(dirname "$(execpath status_healthy.txt)")"
 root="$$(mktemp -d)"
 trap 'rm -rf "$$root"' EXIT
 env=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

@@ -12,8 +12,8 @@ genrule(
     ],
     cmd = """
 set -eu
-public="$(location @rules_dx//dx/launch:dx)"
-root="$$(dirname "$(location init_apply.txt)")"
+public="$(execpath @rules_dx//dx/launch:dx)"
+root="$$(dirname "$(execpath init_apply.txt)")"
 foreign="$$root/foreign"
 fortree="$$root/fortree"
 checktree="$$root/checktree"
@@ -24,40 +24,40 @@ mkdir -p "$$fortree/src"
 echo "keep" > "$$fortree/src/keep.txt"
 echo 'module(name = "mine")' > "$$fortree/MODULE.bazel"
 echo "keep" > "$$checktree/README.md"
-"$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(location init_dir_apply.txt)" 2>&1
-echo "exit=0" >> "$(location init_dir_apply.txt)"
-grep -q "wrote myproj/MODULE.bazel" "$(location init_dir_apply.txt)"
+"$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_apply.txt)" 2>&1
+echo "exit=0" >> "$(execpath init_dir_apply.txt)"
+grep -q "wrote myproj/MODULE.bazel" "$(execpath init_dir_apply.txt)"
 test -f "$$foreign/myproj/MODULE.bazel"
 test -f "$$foreign/myproj/.bazelversion"
 grep -q 'name = "myproj"' "$$foreign/myproj/MODULE.bazel"
 cp "$$foreign/myproj/MODULE.bazel" "$$root/module.orig"
-"$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(location init_dir_reapply.txt)" 2>&1
-echo "exit=0" >> "$(location init_dir_reapply.txt)"
+"$$public" init --apply --no-generate myproj --workspace "$$foreign" > "$(execpath init_dir_reapply.txt)" 2>&1
+echo "exit=0" >> "$(execpath init_dir_reapply.txt)"
 cmp "$$root/module.orig" "$$foreign/myproj/MODULE.bazel"
-"$$public" init --apply --no-generate --workspace "$$fortree" > "$(location init_apply.txt)" 2>&1
-echo "exit=0" >> "$(location init_apply.txt)"
-grep -q "wrote .bazelignore" "$(location init_apply.txt)"
+"$$public" init --apply --no-generate --workspace "$$fortree" > "$(execpath init_apply.txt)" 2>&1
+echo "exit=0" >> "$(execpath init_apply.txt)"
+grep -q "wrote .bazelignore" "$(execpath init_apply.txt)"
 test ! -e "$$fortree/.dx/pins"
 test ! -e "$$fortree/tools/dx"
 grep -q 'name = "mine"' "$$fortree/MODULE.bazel"
-if "$$public" init --workspace "$$checktree" > "$(location init_check.txt)" 2>&1; then
+if "$$public" init --workspace "$$checktree" > "$(execpath init_check.txt)" 2>&1; then
   echo "check-mode applied a scaffold" >&2
   exit 1
 else
-  echo "exit=$$?" >> "$(location init_check.txt)"
+  echo "exit=$$?" >> "$(execpath init_check.txt)"
 fi
-grep -q "would create" "$(location init_check.txt)"
+grep -q "would create" "$(execpath init_check.txt)"
 test ! -e "$$checktree/.dx"
-"$$public" init --workspace "$$fortree" > "$(location init_clean.txt)" 2>&1
-echo "exit=0" >> "$(location init_clean.txt)"
-grep -q "init current: my_project" "$(location init_clean.txt)"
-if "$$public" init ../evil --workspace "$$fortree" > "$(location init_bad.txt)" 2>&1; then
+"$$public" init --workspace "$$fortree" > "$(execpath init_clean.txt)" 2>&1
+echo "exit=0" >> "$(execpath init_clean.txt)"
+grep -q "init current: my_project" "$(execpath init_clean.txt)"
+if "$$public" init ../evil --workspace "$$fortree" > "$(execpath init_bad.txt)" 2>&1; then
   echo "init accepted a directory outside the workspace" >&2
   exit 1
 else
-  echo "exit=$$?" >> "$(location init_bad.txt)"
+  echo "exit=$$?" >> "$(execpath init_bad.txt)"
 fi
-grep -q "invalid directory for dx init" "$(location init_bad.txt)"
+grep -q "invalid directory for dx init" "$(execpath init_bad.txt)"
 test ! -e "$$root/evil"
 """,
     tools = [

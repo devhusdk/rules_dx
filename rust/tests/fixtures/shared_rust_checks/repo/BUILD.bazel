@@ -45,7 +45,7 @@ genrule(
     srcs = [":assets/board.txt"],
     tools = [":consumer_report"],
     outs = ["probe.txt"],
-    cmd = "$(location :consumer_report) $(location :assets/board.txt) 'add Consumer native task' > $@",
+    cmd = "$(execpath :consumer_report) $(execpath :assets/board.txt) 'add Consumer native task' > $@",
 )
 
 rust_binary(

@@ -150,7 +150,7 @@ genrule(
     srcs = [":wasm_hello_nodejs"],
     outs = ["wasm_nodejs_types.d.ts"],
     cmd = """
-        for f in $(locations :wasm_hello_nodejs); do
+        for f in $(execpaths :wasm_hello_nodejs); do
           case "$$f" in
             *.d.ts) cp "$$f" $@ ;;
           esac

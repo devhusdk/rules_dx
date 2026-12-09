@@ -90,7 +90,7 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
         srcs = srcs,
         outs = [tarball, feed],
         tools = [_DX],
-        cmd = "$(location " + str(_DX) + ") npm_packer " + shell.quote(package) + " " + shell.quote(dist_tag) + " " + shell.quote(registry_url) + " " + shell.quote(access) + " " + shell.quote(provenance) + " $(OUTS) $(SRCS)",
+        cmd = "$(execpath " + str(_DX) + ") npm_packer " + shell.quote(package) + " " + shell.quote(dist_tag) + " " + shell.quote(registry_url) + " " + shell.quote(access) + " " + shell.quote(provenance) + " $(OUTS) $(SRCS)",
         **attrs
     )
 

@@ -165,7 +165,7 @@ def javascript_wrapper_contract_tests(name):
             ),
             expect_equal(
                 "args scan finds location-style labels",
-                dx_args_label_references(["--a=$(rootpath :x)", "$(locations //p:y) $(execpath @r//:z)", "$(PATH)", "plain"]),
+                dx_args_label_references(["--a=$(rootpath :x)", "$(rootpaths //p:y) $(execpath @r//:z)", "$(PATH)", "plain"]),
                 [":x", "//p:y", "@r//:z"],
             ),
             expect_equal(
@@ -175,7 +175,7 @@ def javascript_wrapper_contract_tests(name):
             ),
             expect_equal(
                 "label only in tools is an error naming tools",
-                dx_args_label_error("t", ["$(location //javascript/tests:d)"], [":a.js"], {"deps": [], "tools": [":d"]}),
+                dx_args_label_error("t", ["$(execpath //javascript/tests:d)"], [":a.js"], {"deps": [], "tools": [":d"]}),
                 "t: args names //javascript/tests:d, which is only in tools; add it to data",
             ),
             expect_equal(

@@ -251,7 +251,7 @@ rust_binary(
 genrule(
     name = "man_pages",
     outs = ["man/dx.1"],
-    cmd = "$(location :dx_man) $(OUTS)",
+    cmd = "$(execpath :dx_man) $(OUTS)",
     tools = [":dx_man"],
     visibility = ["//visibility:public"],
 )

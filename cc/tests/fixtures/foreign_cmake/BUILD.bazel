@@ -249,7 +249,7 @@ genrule(
     name = "zlib_log_gcc_copy",
     srcs = [":zlib_log_gcc"],
     outs = ["gcc_configure.log"],
-    cmd = "for f in $(locations :zlib_log_gcc); do case $$f in *CMake.log) cp $$f $@;; esac; done",
+    cmd = "for f in $(execpaths :zlib_log_gcc); do case $$f in *CMake.log) cp $$f $@;; esac; done",
     tags = _THIRD_PARTY,
     target_compatible_with = _LINUX_X86_64,
 )

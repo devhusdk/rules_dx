@@ -77,7 +77,7 @@ def offline_bundle(name, launchers):
             srcs = [":" + out],
             outs = [sidecar],
             tools = [Label("@dx_prebuilt//dx:hasher")],
-            cmd = "$(location " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(location :" + out + ") $(OUTS)",
+            cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + out + ") $(OUTS)",
         )
         tree.append(":" + out)
         sidecars.setdefault(dir, []).append(":" + sidecar)

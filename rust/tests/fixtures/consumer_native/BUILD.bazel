@@ -11,7 +11,7 @@ genrule(
     name = "consumer_bindings",
     srcs = ["@consumer_native//:native.h"],
     outs = ["bindings.rs"],
-    cmd = "$(location //rust/tests/fixtures/native_call:make_bindings) $(location @consumer_native//:native.h) $@ consumer_add consumer_offset",
+    cmd = "$(execpath //rust/tests/fixtures/native_call:make_bindings) $(execpath @consumer_native//:native.h) $@ consumer_add consumer_offset",
     tools = ["//rust/tests/fixtures/native_call:make_bindings"],
 )
 
@@ -19,7 +19,7 @@ cargo_build_script(
     name = "consumer_native_build_script",
     srcs = ["build.rs"],
     build_script_env = {
-        "DX_NATIVE_BINDINGS_SRC": "$(location :consumer_bindings)",
+        "DX_NATIVE_BINDINGS_SRC": "$(execpath :consumer_bindings)",
     },
     crate_name = "consumer_native_build_script",
     crate_root = "build.rs",

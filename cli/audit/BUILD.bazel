@@ -239,7 +239,7 @@ genrule(
         "schema/license.schema.json",
         "schema/security.schema.json",
     ],
-    cmd = "$(location :config_schemas) $(RULEDIR)/schema",
+    cmd = "$(execpath :config_schemas) $(RULEDIR)/schema",
     tools = [":config_schemas"],
     visibility = ["//visibility:public"],
 )

@@ -69,7 +69,7 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         srcs = [site],
         outs = [name + ".pages.json"],
         tools = [_DX],
-        cmd = "$(location " + str(_DX) + ") cloudflare_verify " + " ".join([
+        cmd = "$(execpath " + str(_DX) + ") cloudflare_verify " + " ".join([
             shell.quote(account_id),
             shell.quote(project),
             shell.quote(branch),

@@ -148,7 +148,7 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
                 name = cell_name + "_pdb_archive",
                 srcs = [pdb],
                 outs = [symbols],
-                cmd = "$(execpath @bazel_tools//tools/zip:zipper) c $@ $$(basename $(location " + pdb + "))=$(location " + pdb + ")",
+                cmd = "$(execpath @bazel_tools//tools/zip:zipper) c $@ $$(basename $(execpath " + pdb + "))=$(execpath " + pdb + ")",
                 target_compatible_with = constraints,
                 tools = ["@bazel_tools//tools/zip:zipper"],
             )
@@ -156,7 +156,7 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
                 name = cell_name + "_pdb_checksum",
                 srcs = [":" + cell_name + "_pdb_archive"],
                 outs = [symbols + ".sha256"],
-                cmd = "$(location " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(location :" + cell_name + "_pdb_archive) $(OUTS)",
+                cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + cell_name + "_pdb_archive) $(OUTS)",
                 target_compatible_with = constraints,
                 tools = [Label("@dx_prebuilt//dx:hasher")],
             )

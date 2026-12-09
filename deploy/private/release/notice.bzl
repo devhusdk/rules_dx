@@ -39,9 +39,9 @@ def notice_bundle(name, root, inventory, texts, runtimes = None, target_compatib
         target_compatible_with = target_compatible_with,
         tools = ["//deploy/private/release:release_tool"],
         cmd = "list=$(OUTS).texts && printf '%s\\n' " +
-              " ".join(["$(locations " + text + ")" for text in texts]) + " > $$list && " +
-              "$(location //deploy/private/release:release_tool) notice $(location " + inventory + ") $(OUTS) " + genrule_arg(root) + " " +
-              ("--runtimes=$(location " + runtimes + ") " if runtimes else "") + "@$$list && rm -f $$list",
+              " ".join(["$(execpaths " + text + ")" for text in texts]) + " > $$list && " +
+              "$(execpath //deploy/private/release:release_tool) notice $(execpath " + inventory + ") $(OUTS) " + genrule_arg(root) + " " +
+              ("--runtimes=$(execpath " + runtimes + ") " if runtimes else "") + "@$$list && rm -f $$list",
     )
 
     native.genrule(
@@ -50,7 +50,7 @@ def notice_bundle(name, root, inventory, texts, runtimes = None, target_compatib
         outs = [checksum],
         target_compatible_with = target_compatible_with,
         tools = [Label("@dx_prebuilt//dx:hasher")],
-        cmd = "$(location " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(location :" + name + "_notice) $(OUTS)",
+        cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + name + "_notice) $(OUTS)",
     )
 
     native.filegroup(

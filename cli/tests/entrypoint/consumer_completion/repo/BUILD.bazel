@@ -11,9 +11,9 @@ genrule(
 set -eu
 unset CI
 export MSYS=winsymlinks:nativestrict MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
-public="$$PWD/$(location @rules_dx//dx/launch:dx)"
-probe="$$PWD/$(location @rules_dx//tools/testing/process_probe)"
-out="$$PWD/$$(dirname "$(location completion_flag.txt)")"
+public="$$PWD/$(execpath @rules_dx//dx/launch:dx)"
+probe="$$PWD/$(execpath @rules_dx//tools/testing/process_probe)"
+out="$$PWD/$$(dirname "$(execpath completion_flag.txt)")"
 root="$$(cd "$$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$$root"' EXIT
 bin="$$root/bin"

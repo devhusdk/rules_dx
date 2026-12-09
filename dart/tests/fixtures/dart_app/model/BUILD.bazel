@@ -22,7 +22,7 @@ genrule(
     name = "schema_g_dart",
     srcs = ["schema.json"],
     outs = ["lib/schema.g.dart"],
-    cmd = "$(location //dart/tests/fixtures/dart_app/gen:gen_schema) $< $@",
+    cmd = "$(execpath //dart/tests/fixtures/dart_app/gen:gen_schema) $< $@",
     target_compatible_with = DART_COMPATIBLE_WITH,
     tools = ["//dart/tests/fixtures/dart_app/gen:gen_schema"],
 )

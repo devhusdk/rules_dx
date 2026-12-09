@@ -23,16 +23,16 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
     (spdx, provenance) = sbom_filenames(name)
     src_target = artifact
     inventory_srcs = [inventory] if inventory else []
-    inventory_arg = " $(location " + inventory + ")" if inventory else ""
+    inventory_arg = " $(execpath " + inventory + ")" if inventory else ""
     runtimes_srcs = [runtimes] if runtimes else []
-    runtimes_arg = " --runtimes=$(location " + runtimes + ")" if runtimes else ""
+    runtimes_arg = " --runtimes=$(execpath " + runtimes + ")" if runtimes else ""
 
     native.genrule(
         name = name + "_spdx",
         srcs = [src_target] + inventory_srcs + runtimes_srcs,
         outs = [spdx],
         tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(location //deploy/private/release:release_tool) spdx $(location " + src_target + ") $(OUTS) " + genrule_arg(package_name) + " " + genrule_arg(supplier) + inventory_arg + runtimes_arg,
+        cmd = "$(execpath //deploy/private/release:release_tool) spdx $(execpath " + src_target + ") $(OUTS) " + genrule_arg(package_name) + " " + genrule_arg(supplier) + inventory_arg + runtimes_arg,
         **kwargs
     )
 
@@ -41,7 +41,7 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
         srcs = [src_target],
         outs = [provenance],
         tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(location //deploy/private/release:release_tool) provenance $(location " + src_target + ") $(OUTS) " + genrule_arg(builder_id),
+        cmd = "$(execpath //deploy/private/release:release_tool) provenance $(execpath " + src_target + ") $(OUTS) " + genrule_arg(builder_id),
         **kwargs
     )
 

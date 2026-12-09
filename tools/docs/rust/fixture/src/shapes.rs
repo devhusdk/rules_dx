@@ -2,6 +2,7 @@
 use core::f64::consts;
 
 /// A circle with a radius in meters.
+#[derive(Clone, Copy, Debug)]
 pub struct Circle {
     /// Radius in meters.
     pub radius: f64,

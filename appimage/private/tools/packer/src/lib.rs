@@ -193,7 +193,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn copy(src: &Path, dest: &Path) -> Result<(), String> {
-    let parent = dest.parent().unwrap_or(Path::new(""));
+    let parent = dest.parent().unwrap_or_else(|| Path::new(""));
     fs::create_dir_all(parent).map_err(|error| format!("create {}: {error}", parent.display()))?;
     if fs::symlink_metadata(dest).is_ok() {
         return Err(format!(
@@ -234,7 +234,7 @@ fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<
                 .map_err(|error| error.to_string())?
                 .to_string_lossy()
                 .into_owned();
-            out.insert(rel, item.path());
+            let _previous = out.insert(rel, item.path());
         }
     }
     Ok(())
@@ -315,7 +315,7 @@ fn pack_in(request: &Request, work: &Path) -> Result<(), String> {
     walk(&app, &app, &mut files)?;
     let mut digests = serde_json::Map::new();
     for (rel, path) in &files {
-        digests.insert(rel.clone(), Value::String(hash_file(path)?));
+        let _previous = digests.insert(rel.clone(), Value::String(hash_file(path)?));
     }
     let identity = json!({
         "name": name,
@@ -523,9 +523,9 @@ mod tests {
             parse_entry("notice:/x/NOTICE"),
             Ok(Entry::Notice("/x/NOTICE".into()))
         );
-        parse_entry("other:x").unwrap_err();
-        parse_entry("data:nocolon").unwrap_err();
-        parse(&[]).unwrap_err();
+        let _unknown_kind = parse_entry("other:x").unwrap_err();
+        let _no_colon = parse_entry("data:nocolon").unwrap_err();
+        let _no_entries = parse(&[]).unwrap_err();
     }
 
     #[test]
@@ -743,8 +743,8 @@ mod tests {
     #[test]
     fn hash_file_reports_unreadable_paths() {
         let dir = tempfile::tempdir().unwrap();
-        hash_file(&dir.path().join("none")).unwrap_err();
-        hash_file(dir.path()).unwrap_err();
+        let _missing = hash_file(&dir.path().join("none")).unwrap_err();
+        let _directory = hash_file(dir.path()).unwrap_err();
         let file = dir.path().join("big");
         fs::write(&file, vec![7u8; (1 << 16) + 5]).unwrap();
         assert_eq!(

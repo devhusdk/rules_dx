@@ -46,6 +46,7 @@ pub trait Runner {
     fn inherit(&self, cmd: &Cmd) -> Option<i32>;
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct System;
 
 impl Runner for System {

@@ -286,21 +286,31 @@ mod tests {
             for (index, (name, _)) in files.iter().enumerate() {
                 all.push((name.to_string(), 1000 + index as u64));
             }
-            let mut nodes = root.reborrow().init_nodes(all.len() as u32);
+            let mut nodes = root
+                .reborrow()
+                .init_nodes(u32::try_from(all.len()).expect("node count fits u32"));
             for (index, (name, id)) in all.iter().enumerate() {
-                let mut n = nodes.reborrow().get(index as u32);
+                let mut n = nodes
+                    .reborrow()
+                    .get(u32::try_from(index).expect("index fits u32"));
                 n.set_id(*id);
                 n.set_display_name(name);
                 n.set_file(());
             }
-            let mut requested = root.init_requested_files(files.len() as u32);
+            let mut requested =
+                root.init_requested_files(u32::try_from(files.len()).expect("file count fits u32"));
             for (index, (name, imports)) in files.iter().enumerate() {
-                let mut field = requested.reborrow().get(index as u32);
+                let mut field = requested
+                    .reborrow()
+                    .get(u32::try_from(index).expect("index fits u32"));
                 field.set_id(1000 + index as u64);
                 field.set_filename(name);
-                let mut list = field.init_imports(imports.len() as u32);
+                let mut list = field
+                    .init_imports(u32::try_from(imports.len()).expect("import count fits u32"));
                 for (j, (iname, iid)) in imports.iter().enumerate() {
-                    let mut i = list.reborrow().get(j as u32);
+                    let mut i = list
+                        .reborrow()
+                        .get(u32::try_from(j).expect("index fits u32"));
                     i.set_id(*iid);
                     i.set_name(iname);
                 }
@@ -394,7 +404,7 @@ mod tests {
             .get_root_as_reader::<code_generator_request::Reader<'_>>()
             .unwrap();
         let own = BTreeSet::from(["a/mine.capnp".to_owned()]);
-        resolve_provides(reader, &own, &BTreeMap::new()).unwrap_err();
+        let _error = resolve_provides(reader, &own, &BTreeMap::new()).unwrap_err();
     }
 
     #[test]
@@ -410,7 +420,7 @@ mod tests {
             generated_path("p/my-shape.capnp").unwrap(),
             "p/my_shape_capnp.rs"
         );
-        module_name("x.txt").unwrap_err();
+        let _error = module_name("x.txt").unwrap_err();
     }
 
     #[test]
@@ -442,11 +452,11 @@ mod tests {
             parse_args(&roots).unwrap().import_paths,
             [PathBuf::from("i1"), PathBuf::from("i2")]
         );
-        parse_args(&["--bogus".to_owned()]).unwrap_err();
+        let _bogus = parse_args(&["--bogus".to_owned()]).unwrap_err();
         let mut bad = ok;
         bad.push("--provide".into());
         bad.push("nocrate".into());
-        parse_args(&bad).unwrap_err();
+        let _bad = parse_args(&bad).unwrap_err();
     }
 
     #[test]

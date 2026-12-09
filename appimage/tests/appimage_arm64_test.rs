@@ -22,8 +22,8 @@ mod tests {
     }
 
     fn machine(bytes: &[u8]) -> u16 {
-        assert_eq!(&bytes[..4], b"\x7fELF", "not an ELF file");
         assert!(bytes.len() > 19, "ELF header is truncated");
+        assert_eq!(&bytes[..4], b"\x7fELF", "not an ELF file");
         u16::from(bytes[19])
             .saturating_mul(256)
             .saturating_add(u16::from(bytes[18]))

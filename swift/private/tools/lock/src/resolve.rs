@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write as _};
 use std::path::PathBuf;
@@ -14,7 +15,18 @@ pub struct Swift<'a> {
     download: &'a dyn Download,
     manifest: String,
     state: String,
-    swift: PathBuf,
+    binary: PathBuf,
+}
+
+impl fmt::Debug for Swift<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Swift")
+            .field("manifest", &self.manifest)
+            .field("state", &self.state)
+            .field("binary", &self.binary)
+            .finish_non_exhaustive()
+    }
 }
 
 struct Pin {
@@ -60,7 +72,7 @@ impl<'a> Swift<'a> {
         let root = scratch.tmp().join(identity);
         std::fs::create_dir_all(&root).map_err(|error| failed(error.to_string()))?;
         let source = root.join("source");
-        dx_archive::extract_bytes(
+        let _extracted = dx_archive::extract_bytes(
             &bytes,
             dx_archive::Format::TarGz,
             &source,
@@ -95,7 +107,7 @@ impl<'a> Swift<'a> {
             download,
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
             state: spec.state.first().cloned().unwrap_or_default(),
-            swift,
+            binary: swift,
         }
     }
 
@@ -106,15 +118,17 @@ impl<'a> Swift<'a> {
         command: &str,
         args: &[&str],
     ) -> Result<Value, String> {
-        let mut swift = scratch.command(&self.swift);
-        swift
-            .arg("package")
-            .arg("--disable-sandbox")
-            .arg(command)
-            .args(args)
-            .current_dir(package);
-        let stdout =
-            Scratch::run(&mut swift, RESOLVER_TIMEOUT).map_err(|error| error.to_string())?;
+        let mut swift = scratch.command(&self.binary);
+        let stdout = Scratch::run(
+            swift
+                .arg("package")
+                .arg("--disable-sandbox")
+                .arg(command)
+                .args(args)
+                .current_dir(package),
+            RESOLVER_TIMEOUT,
+        )
+        .map_err(|error| error.to_string())?;
         serde_json::from_slice(&stdout).map_err(|error| error.to_string())
     }
 
@@ -236,10 +250,10 @@ impl<'a> Swift<'a> {
             }
             let revision =
                 field(&object, "sha").map_err(|error| at(url, format!("{reference}: {error}")))?;
-            pins.insert(
+            pins.extend([(
                 repo.to_lowercase(),
                 (url.to_owned(), version.to_owned(), revision.to_owned()),
-            );
+            )]);
         }
         let quoted = |raw: &str| Value::from(raw).to_string();
         let entries: Vec<String> = pins
@@ -321,7 +335,7 @@ fn github_repository(location: &str) -> Option<(&str, &str)> {
 
 fn set_field(value: &mut Value, key: &str, field: Value) {
     if let Some(map) = value.as_object_mut() {
-        map.insert(key.to_owned(), field);
+        map.extend([(key.to_owned(), field)]);
     }
 }
 
@@ -367,7 +381,7 @@ fn target_settings(
                 continue;
             }
             if !setting["condition"].is_null() {
-                conditional.insert(name.to_owned());
+                let _new = conditional.insert(name.to_owned());
                 continue;
             }
             if tool == "swift" {
@@ -385,7 +399,7 @@ fn target_settings(
         settings.defines.dedup();
         settings.c_defines.sort();
         settings.c_defines.dedup();
-        all.insert(name.to_owned(), settings);
+        all.extend([(name.to_owned(), settings)]);
     }
     Ok((all, conditional))
 }
@@ -426,9 +440,9 @@ pub fn library_targets(
                 continue 'products;
             }
             pending.extend(strings(&target["target_dependencies"]));
-            seen.insert(target_name, (*target).clone());
+            seen.extend([(target_name, (*target).clone())]);
         }
-        products.insert(name.to_owned(), roots);
+        products.extend([(name.to_owned(), roots)]);
         targets.extend(seen);
     }
     Ok((products, targets))
@@ -577,16 +591,17 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
     for (name, target) in &entry.targets {
         let (value, target_deps) = target_json(identity, target, entry.settings.get(name), owners)?;
         deps.extend(target_deps);
-        targets.insert(name.clone(), value);
+        targets.extend([(name.clone(), value)]);
     }
     let provides = entry
         .targets
         .values()
         .filter_map(|target| target["c99name"].as_str().map(str::to_owned))
         .collect();
-    let mut extra = BTreeMap::new();
-    extra.insert("swift_products".to_owned(), json!(entry.products));
-    extra.insert("swift_targets".to_owned(), Value::Object(targets));
+    let extra = BTreeMap::from([
+        ("swift_products".to_owned(), json!(entry.products)),
+        ("swift_targets".to_owned(), Value::Object(targets)),
+    ]);
     Ok(Package {
         archives: vec![Archive {
             kind: String::new(),

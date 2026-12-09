@@ -305,13 +305,13 @@ fn yarn_entry_package(entry: &yarn_lock_parser::Entry<'_>) -> Option<LockedPacka
     let is_git = entry
         .descriptors
         .iter()
-        .any(|descriptor| is_npm_git_reference(&descriptor.1))
+        .any(|descriptor| is_npm_git_reference(descriptor.1))
         || is_npm_git_reference(version)
         || is_npm_git_reference(yarn_resolution_spec(resolved));
     let alias = entry
         .descriptors
         .iter()
-        .find_map(|descriptor| yarn_alias_target(&descriptor.1))
+        .find_map(|descriptor| yarn_alias_target(descriptor.1))
         .filter(|real| real != name);
     let mut package = LockedPackage {
         is_git,

@@ -6,7 +6,7 @@ const BODY: &str = r#"{"id":7,"name":"Rex","tag":"dog"}"#;
 fn serve_once() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let address = listener.local_addr().expect("addr");
-    std::thread::spawn(move || {
+    let _server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
         let mut buffer = [0u8; 4096];
         let read = stream.read(&mut buffer).expect("read");

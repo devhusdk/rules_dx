@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "wasi_run": {
-      "unused_results": 2
-    }
-  }
-}

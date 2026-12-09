@@ -47,9 +47,8 @@ pub struct Opam<'src> {
 
 impl fmt::Debug for Opam<'_> {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Opam")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opam")
             .field("repository", &self.repository)
             .finish_non_exhaustive()
     }

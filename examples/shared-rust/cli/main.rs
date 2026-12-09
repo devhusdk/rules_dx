@@ -36,8 +36,8 @@ fn run(args: &[String]) -> Result<(), ExitCode> {
         complain("usage: tasks [--asset=PATH]... BOARD [COMMAND]...");
         return Err(ExitCode::from(2));
     };
-    let bytes = read(board_path)?;
-    let text = String::from_utf8(bytes).map_err(|error| {
+    let board_bytes = read(board_path)?;
+    let text = String::from_utf8(board_bytes).map_err(|error| {
         complain(&format!("err:not_utf8: {board_path}: {error}"));
         ExitCode::from(2)
     })?;

@@ -1,8 +1,7 @@
 {
   "linux_x86_64": {
     "jvm_config_test": {
-      "clippy::unnecessary_debug_formatting": 10,
-      "unused_results": 5
+      "clippy::unnecessary_debug_formatting": 10
     }
   }
 }

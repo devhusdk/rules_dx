@@ -6,6 +6,7 @@ use dx_lock::{
 use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs;
 use std::io;
 use std::io::Cursor;
@@ -32,6 +33,15 @@ pub struct Dependency {
 pub struct Zig<'a> {
     download: &'a dyn Download,
     manifest: String,
+}
+
+impl fmt::Debug for Zig<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Zig")
+            .field("manifest", &self.manifest)
+            .finish_non_exhaustive()
+    }
 }
 
 struct Described {

@@ -549,7 +549,6 @@ impl ModuleFile {
     }
 
     #[inline]
-    #[must_use]
     pub fn calls_named<'life_a>(
         &'life_a self,
         name: &'life_a str,

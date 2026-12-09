@@ -1,58 +1,7 @@
 {
   "linux_x86_64": {
-    "app_check_test": {
-      "clippy::partial_pub_fields": 1,
-      "elided_lifetimes_in_paths": 2
-    },
-    "codesign_test": {
-      "clippy::match_same_arms": 1,
-      "clippy::partial_pub_fields": 1,
-      "trivial_casts": 1
-    },
-    "export_test": {
-      "clippy::match_same_arms": 1,
-      "clippy::partial_pub_fields": 1
-    },
-    "library_check_test": {
-      "clippy::partial_pub_fields": 1
-    },
-    "notarize_test": {
-      "clippy::partial_pub_fields": 1
-    },
     "ops": {
-      "clippy::filetype_is_file": 1,
-      "clippy::partial_pub_fields": 1,
-      "clippy::redundant_type_annotations": 1,
-      "clippy::shadow_unrelated": 1,
-      "clippy::unnecessary_wraps": 1,
-      "missing_copy_implementations": 1,
-      "missing_debug_implementations": 5,
-      "unused_results": 1
-    },
-    "run_macos_test": {
-      "clippy::partial_pub_fields": 1
-    },
-    "simctl_test": {
-      "clippy::clone_on_ref_ptr": 1,
-      "clippy::partial_pub_fields": 1
-    },
-    "swift_test": {
-      "clippy::partial_pub_fields": 1
-    },
-    "test_sim_test": {
-      "clippy::clone_on_ref_ptr": 1,
-      "clippy::partial_pub_fields": 1,
-      "trivial_casts": 1,
-      "unused_results": 1
-    },
-    "xcframework_check_test": {
-      "clippy::partial_pub_fields": 1,
-      "trivial_casts": 1,
-      "unused_results": 1
-    },
-    "xcode_test": {
-      "clippy::partial_pub_fields": 1,
-      "unused_results": 2
+      "clippy::filetype_is_file": 1
     }
   }
 }

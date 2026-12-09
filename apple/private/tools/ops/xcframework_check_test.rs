@@ -85,7 +85,7 @@ impl Tree {
     }
 
     fn set(&mut self, path: &str, text: &str) {
-        self.0.insert(path.to_owned(), text.to_owned());
+        let _replaced = self.0.insert(path.to_owned(), text.to_owned());
     }
 
     fn write(&self, path: &Path) {
@@ -512,7 +512,7 @@ fn a_broken_archive_fails() {
     );
     let left: Vec<_> = fs::read_dir(&out_dir).unwrap().collect();
     assert!(left.is_empty(), "left {left:?}");
-    assert_eq!(fake.log(), [] as [String; 0]);
+    assert_eq!(fake.log(), Vec::<String>::new());
 }
 
 #[test]

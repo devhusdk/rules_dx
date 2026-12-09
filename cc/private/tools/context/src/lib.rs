@@ -660,7 +660,7 @@ fn expand_into(
         let tokens = tokenize_response(path, &response, quoting)?;
         chain.push(path.to_owned());
         expand_into(&tokens, execroot, quoting, chain, expanded)?;
-        chain.pop();
+        let _popped = chain.pop();
     }
     Ok(())
 }
@@ -842,7 +842,7 @@ fn resolve_inputs(
         };
         for artifact_id in &dep_set.direct_artifact_ids {
             if let Some(path) = artifacts.get(artifact_id) {
-                paths.insert(path);
+                let _inserted = paths.insert(path);
             }
         }
         for nested in &dep_set.transitive_dep_set_ids {
@@ -856,7 +856,7 @@ fn sorted_paths(ids: &[i64], artifacts: &BTreeMap<i64, &str>) -> Vec<String> {
     let mut paths: BTreeSet<&str> = BTreeSet::new();
     for id in ids {
         if let Some(path) = artifacts.get(id) {
-            paths.insert(path);
+            let _inserted = paths.insert(path);
         }
     }
     paths.into_iter().map(str::to_owned).collect()
@@ -982,7 +982,7 @@ pub fn read_input(path: &str) -> Result<String, Error> {
     use std::io::Read;
     if path == "-" {
         let mut text = String::new();
-        Read::read_to_string(&mut io::stdin(), &mut text).map_err(|err| {
+        let _read = Read::read_to_string(&mut io::stdin(), &mut text).map_err(|err| {
             Error::UnreadablePolicy {
                 path: "stdin".to_owned(),
                 reason: err.to_string(),
@@ -1001,7 +1001,7 @@ fn describe_mismatch(exported: &[String], expected: &[String]) -> String {
         .iter()
         .zip(expected)
         .position(|(left, right)| left != right)
-        .unwrap_or(exported.len().min(expected.len()));
+        .unwrap_or_else(|| exported.len().min(expected.len()));
     format!(
         "exported has {} arguments, action has {}; first difference at {at}: exported {:?}, action {:?}",
         exported.len(),

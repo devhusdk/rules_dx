@@ -100,8 +100,8 @@ pub struct Bicep<'registry> {
 
 impl fmt::Debug for Bicep<'_> {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Bicep").finish_non_exhaustive()
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Bicep").finish_non_exhaustive()
     }
 }
 

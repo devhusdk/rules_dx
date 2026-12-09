@@ -142,7 +142,7 @@ impl Check<'_> {
                     "{rel} loads host runtime {load}; embed it under Frameworks"
                 )));
             };
-            if embedded.is_some_and(|path| !path.exists()) {
+            if embedded.is_some_and(|framework| !framework.exists()) {
                 return Err(reject(format!(
                     "{rel} loads {load}, which is missing from the bundle"
                 )));

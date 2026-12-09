@@ -1,13 +1,9 @@
 {
   "linux_x86_64": {
     "core": {
-      "clippy::redundant_closure_for_method_calls": 1,
-      "clippy::undocumented_unsafe_blocks": 1,
       "unsafe_code": 3
     },
     "core_test": {
-      "clippy::redundant_closure_for_method_calls": 1,
-      "clippy::undocumented_unsafe_blocks": 1,
       "unsafe_code": 3
     }
   }

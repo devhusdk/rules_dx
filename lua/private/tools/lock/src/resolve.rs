@@ -6,6 +6,7 @@ mod rockspec;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
+use core::fmt;
 use std::fs;
 
 use dx_lock::{
@@ -66,14 +67,14 @@ impl Version {
         };
         let mut parts = Vec::new();
         let mut token = String::new();
-        let flush = |token: &mut String, parts: &mut Vec<(i64, u64)>| {
-            if token.is_empty() {
+        let flush = |word: &mut String, list: &mut Vec<(i64, u64)>| {
+            if word.is_empty() {
                 return;
             }
-            if let Ok(number) = token.parse::<u64>() {
-                parts.push((0, number));
+            if let Ok(number) = word.parse::<u64>() {
+                list.push((0, number));
             } else {
-                let rank = match token.to_ascii_lowercase().as_str() {
+                let rank = match word.to_ascii_lowercase().as_str() {
                     "alpha" => -1_000_000,
                     "beta" => -100_000,
                     "pre" => -10_000,
@@ -81,9 +82,9 @@ impl Version {
                     "dev" | "scm" | "cvs" | "git" | "svn" => -100,
                     _ => -50,
                 };
-                parts.push((rank, 0));
+                list.push((rank, 0));
             }
-            token.clear();
+            word.clear();
         };
         let mut digits = None;
         for ch in core.chars() {
@@ -168,6 +169,16 @@ pub struct Lua<'a> {
     manifest: String,
 }
 
+impl fmt::Debug for Lua<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Lua")
+            .field("base", &self.base)
+            .field("manifest", &self.manifest)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> Lua<'a> {
     #[must_use]
     #[inline]
@@ -179,7 +190,7 @@ impl<'a> Lua<'a> {
         }
     }
 
-    fn releases(&self, index: &Json, rock: &str) -> Result<Vec<(Version, String)>, Error> {
+    fn releases(index: &Json, rock: &str) -> Result<Vec<(Version, String)>, Error> {
         let versions = index
             .get("repository")
             .and_then(|repository| repository.get(rock))
@@ -188,7 +199,7 @@ impl<'a> Lua<'a> {
         Ok(versions
             .keys()
             .map(|text| (Version::parse(text), text.clone()))
-            .filter(|&(ref version, _)| version.release())
+            .filter(|(version, _)| version.release())
             .collect())
     }
 
@@ -247,9 +258,8 @@ impl Resolver for Lua<'_> {
                         .map_err(|error| Error::new(format!("{MANIFEST}: {error}")))?,
                 );
             }
-            let mut releases = self.releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
-            releases
-                .retain(|&(ref version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
+            let mut releases = Self::releases(index.as_ref().unwrap_or(&Json::Null), &need.name)?;
+            releases.retain(|(version, _)| need.bounds.iter().all(|bound| bound.allows(version)));
             releases.sort_by(|left, right| left.0.full_cmp(&right.0));
             let (_, version) = releases.pop().ok_or_else(|| {
                 Error::new(format!(

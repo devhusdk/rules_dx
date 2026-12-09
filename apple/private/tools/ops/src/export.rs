@@ -414,7 +414,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
 
     let entitlement_keys = app_keys.into_iter().collect::<Vec<_>>().join(",");
-    fs::copy(&signed_ipa, &out)
+    let _copied = fs::copy(&signed_ipa, &out)
         .map_err(|error| usage(format!("cannot write {}: {error}", out.display())))?;
     let notes = PathBuf::from(format!("{}.txt", out.display()));
     let report = format!(

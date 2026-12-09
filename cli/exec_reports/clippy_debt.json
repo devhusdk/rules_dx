@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_exec_reports_test": {
-      "clippy::redundant_field_names": 1
-    }
-  }
-}

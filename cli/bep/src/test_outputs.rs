@@ -920,7 +920,7 @@ mod tests {
                 Err(io::Error::new(ErrorKind::BrokenPipe, "boom"))
             }
         }
-        outputs(BufReader::new(FailRead), || None).unwrap_err();
+        let _error = outputs(BufReader::new(FailRead), || None).unwrap_err();
     }
 
     fn test_summary(label: &str, shard_count: Option<u32>) -> String {

@@ -78,7 +78,6 @@ fn tools_fake(extra: impl Fn(&Path) + 'static, sign_error: &'static str) -> Fake
                 ok("SHA1 Fingerprint=0A:1B:2C:3D:4E:5F:60:71:82:93:A4:B5:C6:D7:E8:F9:01:23:45:67\n")
             }
             SECURITY if arg(0) == "find-identity" => ok(IDENTITIES),
-            SECURITY => ok(""),
             CODESIGN if arg(0) == "-dvv" => Output {
                 code: Some(0i32),
                 stderr: DETAILS.to_owned(),
@@ -86,7 +85,7 @@ fn tools_fake(extra: impl Fn(&Path) + 'static, sign_error: &'static str) -> Fake
             },
             CODESIGN if arg(0) == "-d" => ok(""),
             CODESIGN if !sign_error.is_empty() && arg(0) == "--force" => fail(1, sign_error),
-            CODESIGN => ok(""),
+            SECURITY | CODESIGN => ok(""),
             _ => ok("arm64\n"),
         }
     })
@@ -236,7 +235,7 @@ fn code_outside_the_signed_places_is_refused() {
             .message
             .contains("Contents/Resources/stray outside the places this launcher signs")
     );
-    assert_eq!(signs(&fake), [] as [Vec<String>; 0]);
+    assert_eq!(signs(&fake), Vec::<Vec<String>>::new());
 }
 
 #[test]

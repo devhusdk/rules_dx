@@ -56,13 +56,13 @@ fn supported_list_matches_rows() {
 #[test]
 fn unknown_name_is_rejected() {
     let text = TABLE.replacen("\"uv\"", "\"nope\"", 1);
-    assert!(parse_rows(&text).is_err());
+    let _error = parse_rows(&text).unwrap_err();
 }
 
 #[test]
 fn missing_field_is_rejected() {
     let text = r#"{"ecosystems":[{"name":"uv","manifest":"pyproject.toml"}]}"#;
-    assert!(parse_rows(text).is_err());
+    let _error = parse_rows(text).unwrap_err();
 }
 
 #[test]

@@ -8,7 +8,7 @@ use dx_apple_ops::util::{Cmd, Output, Runner};
 type Handler = Box<dyn Fn(&Cmd) -> Output>;
 
 pub(crate) struct Fake {
-    pub calls: RefCell<Vec<Cmd>>,
+    pub(crate) calls: RefCell<Vec<Cmd>>,
     handler: Handler,
 }
 

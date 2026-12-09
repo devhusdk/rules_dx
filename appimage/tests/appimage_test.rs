@@ -46,7 +46,7 @@ mod tests {
         let moved = scratch.join(dir);
         fs::create_dir_all(&moved).expect("create directory");
         let target = moved.join("moved.AppImage");
-        fs::copy(source, &target).expect("copy image");
+        let _copied = fs::copy(source, &target).expect("copy image");
         fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod");
         (scratch_guard, target)
     }

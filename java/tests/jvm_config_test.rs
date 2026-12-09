@@ -56,7 +56,7 @@ fn jar_entry(jar: &std::path::Path, name: &str) -> String {
     let file = std::fs::File::open(jar).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
     let mut archive = zip::ZipArchive::new(file).unwrap_or_else(|error| panic!("{jar:?}: {error}"));
     let mut text = String::new();
-    archive
+    let _read = archive
         .by_name(name)
         .unwrap_or_else(|error| panic!("{jar:?} lacks {name}: {error}"))
         .read_to_string(&mut text)
@@ -165,7 +165,7 @@ fn pmd_all_rules() -> Set {
         let xml = jar_entry(&jar, &format!("category/java/{category}.xml"));
         for (name, deprecated) in ruleset_rules(&xml, "name") {
             if !deprecated {
-                all.insert(format!("{category}/{name}"));
+                let _inserted = all.insert(format!("{category}/{name}"));
             }
         }
     }
@@ -309,14 +309,14 @@ fn class_parents(class: &[u8]) -> Vec<String> {
         at += match tag {
             1 => {
                 let len = u16_at(at + 1);
-                utf8.insert(
+                let _previous = utf8.insert(
                     index,
                     String::from_utf8_lossy(&class[at + 3..at + 3 + len]).into_owned(),
                 );
                 3 + len
             }
             7 => {
-                classes.insert(index, u16_at(at + 1));
+                let _previous = classes.insert(index, u16_at(at + 1));
                 3
             }
             8 | 16 | 19 | 20 => 3,
@@ -346,7 +346,7 @@ fn wart_names(jar_env: &str) -> Set {
     let mut read = |entry: &str| -> Option<Vec<u8>> {
         let mut member = archive.by_name(entry).ok()?;
         let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).ok()?;
+        let _read = member.read_to_end(&mut bytes).ok()?;
         Some(bytes)
     };
     let mut is_wart = |class: &str| -> bool {

@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "depcheck_test": {
-      "clippy::redundant_pattern_matching": 4
-    }
-  }
-}

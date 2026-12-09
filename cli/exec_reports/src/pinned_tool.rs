@@ -250,7 +250,7 @@ mod tests {
     fn a_generated_output_resolves_under_the_execution_root() {
         let (_dir, base) = base();
         let bazel = FakeBazel {
-            base: base,
+            base,
             generated: true,
             ..FakeBazel::default()
         };

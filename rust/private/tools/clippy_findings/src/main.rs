@@ -4,7 +4,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Display;
 use std::env;
 use std::fs;
-use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{self, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -321,10 +321,7 @@ fn record_package(
         .open(path)
         .map_err(|error| failed(&error))?;
     file.lock().map_err(|error| failed(&error))?;
-    let mut text = String::new();
-    let _read: usize = file
-        .read_to_string(&mut text)
-        .map_err(|error| failed(&error))?;
+    let text = io::read_to_string(&mut file).map_err(|error| failed(&error))?;
     let mut table = table::parse(&text).map_err(|error| failed(&error))?;
     for &(target, name, ref counts) in measured {
         let entry = if target.host == lint.canonical_host {

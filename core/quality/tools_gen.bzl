@@ -36,6 +36,7 @@ pub const TOOL_CONFIGS: &[ToolConfig] = &[
 
 _CONFIG_STRUCT = """
 /// Config metadata of one tool.
+#[derive(Debug)]
 pub struct ToolConfig {
     /// Whether a repo config must extend the shipped one.
     pub binds_base: bool,

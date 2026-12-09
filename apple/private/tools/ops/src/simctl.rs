@@ -66,17 +66,15 @@ fn udid(tools: &Tools<'_>, env: Env<'_>) -> Result<String, Failure> {
     }
 }
 
-fn done(code: Option<i32>) -> Outcome {
-    Ok(exit_code(code))
-}
-
 fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     let app_path = Path::new(app);
     if !app_path.exists() {
         return Err(usage("the built .ipa or .app is missing"));
     }
     if has_extension(app, "app") {
-        return done(tools.xcrun_inherit(&["simctl", "install", udid, app]));
+        return Ok(exit_code(
+            tools.xcrun_inherit(&["simctl", "install", udid, app]),
+        ));
     }
     if !has_extension(app, "ipa") {
         return Err(usage(format!("{app} is neither an .ipa nor an .app")));
@@ -98,7 +96,12 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
         return Err(usage(format!("{app} holds no Payload/*.app bundle")));
     };
     let bundle_text = bundle.to_string_lossy();
-    done(tools.xcrun_inherit(&["simctl", "install", udid, &bundle_text]))
+    Ok(exit_code(tools.xcrun_inherit(&[
+        "simctl",
+        "install",
+        udid,
+        &bundle_text,
+    ])))
 }
 
 #[inline]
@@ -108,18 +111,23 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     };
     let udid = udid(tools, env)?;
     match (op.as_str(), rest) {
-        ("boot", &[]) => done(tools.xcrun_inherit(&["simctl", "bootstatus", &udid, "-b"])),
+        ("boot", &[]) => Ok(exit_code(tools.xcrun_inherit(&[
+            "simctl",
+            "bootstatus",
+            &udid,
+            "-b",
+        ]))),
         ("install", [app]) => install(tools, env, &udid, app),
         ("launch", &[]) => {
             let bundle_id = env("DX_SIMCTL_BUNDLE_ID")
                 .ok_or_else(|| usage("DX_SIMCTL_BUNDLE_ID names the installed app"))?;
-            done(tools.xcrun_inherit(&[
+            Ok(exit_code(tools.xcrun_inherit(&[
                 "simctl",
                 "launch",
                 "--terminate-running-process",
                 &udid,
                 &bundle_id,
-            ]))
+            ])))
         }
         ("boot" | "install" | "launch", _) => {
             Err(usage(format!("unexpected arguments for simctl {op}")))

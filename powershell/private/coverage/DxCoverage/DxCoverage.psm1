@@ -25,7 +25,7 @@ function Get-DxCoverageSource {
     if (-not $env:DX_POWERSHELL_COVERAGE_SOURCES) {
         return
     }
-    foreach ($line in Get-Content -LiteralPath (Join-Path $env:RUNFILES_DIR $env:DX_POWERSHELL_COVERAGE_SOURCES)) {
+    foreach ($line in Get-Content -LiteralPath (Get-DxRunfilesPath $env:DX_POWERSHELL_COVERAGE_SOURCES)) {
         $rlocation, $name = $line -split "`t", 2
         [pscustomobject]@{ Path = Get-DxRunfilesPath $rlocation; Name = $name }
     }

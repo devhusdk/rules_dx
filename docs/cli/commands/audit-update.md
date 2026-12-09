@@ -598,15 +598,15 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
 | `go_deps.from_file` with `go_mod` | `go` | `go_mod` | `go.sum` beside it |
 | `ruby.lock` of `@rules_dx//ruby:extensions.bzl` | `name` | `Gemfile` beside the lock | `lock` and `Gemfile.lock` beside it |
-| `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` |
-| `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` beside `lock` | `lock` |
+| `composer.lock` of `@rules_dx//php:extensions.bzl` | `name` | `composer.json` beside the lock | `lock` and `composer.lock` beside it |
+| `dub.lock` of `@rules_dx//d:extensions.bzl` | `name` | `dub.json` or `dub.sdl` beside the lock | `lock` and `dub.selections.json` beside it |
 | `fpm.lock` of `@rules_dx//fortran:extensions.bzl` | `name` | `fpm.toml` beside the lock | `lock` |
-| `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `lock` | |
-| `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside `lock` | `lock` |
-| `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `cpanfile.snapshot` and `cpan.lock.json` |
+| `luarocks.lock` of `@rules_dx//lua:extensions.bzl` | `name` | `*.rockspec` beside the lock | `lock` |
+| `zig.lock` of `@rules_dx//zig:extensions.bzl` | `name` | `build.zig.zon` beside the lock | `lock` |
+| `cpan.lock` of `@rules_dx//perl:extensions.bzl` | `name` | `cpanfile` beside the lock | `lock` and `cpanfile.snapshot` beside it |
 | `pub.from_lock` of `@rules_dart//dart/pub:extensions.bzl`, `@rules_flutter//flutter/pub:extensions.bzl` or `@rules_dx//flutter:extensions.bzl` | `name` | `pubspec.yaml` beside the lock | `pubspec.lock` |
 | `julia.from_manifest` of `@rules_dx//julia:extensions.bzl` or `pkg.from_manifest` of `@rules_julia//julia/pkg:extensions.bzl` | `name` | `Project.toml` beside the lockfile | `Manifest.toml` and `Manifest.bazel.json` beside the lockfile |
-| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `nuget` | `paket.dependencies` | `nuget.lock.json`, `paket.lock` |
+| `nuget.lock` of `@rules_dx//csharp:extensions.bzl` | `name` | `paket.dependencies` beside the lock | `lock` and `paket.lock` beside it |
 
 The sections below also cover `swiftpm`, `opam`, `hex`, `cabal`, `ansible` and `bicep` sets.
 

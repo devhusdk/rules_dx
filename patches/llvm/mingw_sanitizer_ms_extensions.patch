@@ -1,0 +1,16 @@
+Upstream: hermeticbuild/hermetic-llvm#1040
+diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+--- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+@@ -948,7 +948,10 @@
+ ###
+ 
+ SANITIZER_COMMON_CFLAGS = select({
+-    "@platforms//os:windows": [],
++    ":windows_msvc": [],
++    "@platforms//os:windows": [
++        "-fms-extensions",
++    ],
+     "//conditions:default": [
+         "-fPIC",
+     ],

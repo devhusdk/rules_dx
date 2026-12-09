@@ -460,6 +460,10 @@ pub(crate) fn npm_run_publish(
             if out.success() {
                 0i32
             } else {
+                stderr_line(format_args!(
+                    "npm_deploy: npm publish failed with {}",
+                    exit_text(&out)
+                ));
                 out.code.unwrap_or(1)
             }
         }
@@ -2013,6 +2017,12 @@ mod tests {
         assert_eq!(
             npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
             7i32
+        );
+        let killed = scratch.path().join("killed");
+        dx_testing::executable_script(&killed, "#!/bin/sh\nkill -9 $$\n");
+        assert_eq!(
+            npm_run_publish(&killed, Path::new("npm-cli.js"), "r", "tok", &args),
+            1i32
         );
         assert_eq!(
             npm_run_publish(

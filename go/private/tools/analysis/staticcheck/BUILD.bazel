@@ -31,6 +31,7 @@ go_test(
     env = {"CONFIG_CONF": "$(rootpath //core/quality/configs/staticcheck:config.conf)"},
     deps = [
         "@co_honnef_go_tools//config",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@org_golang_x_tools//go/analysis",
     ],
 )

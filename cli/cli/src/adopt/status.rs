@@ -33,7 +33,7 @@ pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
-    problem: Option<dx_adopt::StatusCheck>,
+    problems: Vec<dx_adopt::StatusCheck>,
     tools: Vec<FamilyToolsEvent>,
 }
 
@@ -260,16 +260,17 @@ fn bindings(workspace: &Path) -> Bindings {
             return Bindings {
                 configs: Vec::new(),
                 tools: Vec::new(),
-                problem: Some(problem_check("dx.toml", error.to_string())),
+                problems: vec![problem_check("dx.toml", error.to_string())],
             };
         }
     };
     let families = dx_adopt::detected_families(workspace);
-    let mut problem = None;
-    let tools = match dx_config::effective(config.as_ref()) {
-        Ok(selection) => family_tools(&selection, &families),
+    let mut problems = Vec::new();
+    let selection = dx_config::effective(config.as_ref());
+    let tools = match &selection {
+        Ok(selection) => family_tools(selection, &families),
         Err(error) => {
-            problem = Some(problem_check("dx.toml", error.to_string()));
+            problems.push(problem_check("dx.toml", error.to_string()));
             Vec::new()
         }
     };
@@ -283,32 +284,36 @@ fn bindings(workspace: &Path) -> Bindings {
             );
         }
         Err(error) => {
-            problem = Some(problem_check(
+            problems.push(problem_check(
                 "workspace",
                 format!("cannot list the workspace: {error}"),
             ));
         }
     }
-    let configs = match dx_generate::bound_configs(config.as_ref(), &families, &root_files) {
-        Ok(configs) => configs
-            .into_iter()
-            .map(|(tool, file)| ConfigFileEvent {
-                tool: tool.to_owned(),
-                file,
-                role: "root".to_owned(),
-                base: None,
-                edited: None,
-                patch: None,
-            })
-            .collect(),
-        Err(error) => {
-            problem = Some(problem_check("dx.toml", error.to_string()));
-            Vec::new()
+    let configs = if selection.is_err() {
+        Vec::new()
+    } else {
+        match dx_generate::bound_configs(config.as_ref(), &families, &root_files) {
+            Ok(configs) => configs
+                .into_iter()
+                .map(|(tool, file)| ConfigFileEvent {
+                    tool: tool.to_owned(),
+                    file,
+                    role: "root".to_owned(),
+                    base: None,
+                    edited: None,
+                    patch: None,
+                })
+                .collect(),
+            Err(error) => {
+                problems.push(problem_check("dx.toml", error.to_string()));
+                Vec::new()
+            }
         }
     };
     Bindings {
         configs,
-        problem,
+        problems,
         tools,
     }
 }
@@ -515,7 +520,7 @@ pub(crate) fn execute_status(
     let mut bound = bindings(workspace);
     let mut checks =
         dx_adopt::observed_status_checks(workspace, dx_adopt::read_version_pin(workspace), tools);
-    checks.extend(bound.problem.take());
+    checks.append(&mut bound.problems);
     checks.push(init_check(workspace));
     if let Some(check) = lease_check(workspace) {
         checks.push(check);
@@ -804,7 +809,7 @@ mod tests {
             "schema_version = 1\n[families.nosuchfamily]\nlint = []\n",
         )];
         let out = status_with(&files, &["status"]);
-        assert!(out.contains("dx.toml: warn"), "{out}");
+        assert_eq!(out.matches("dx.toml: warn").count(), 1, "{out}");
         assert!(out.contains("unknown family `nosuchfamily`"), "{out}");
     }
 

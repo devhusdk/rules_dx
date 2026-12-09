@@ -48,6 +48,7 @@ Read these in order:
 - [Quality](cli/commands/quality.md)
 - [Check](cli/commands/check.md)
 - [Clean](cli/commands/clean.md)
+- [Lock](cli/commands/lock.md)
 - [Fetch](cli/commands/fetch.md)
 - [Generate](cli/commands/generate.md)
 - [Docs](cli/commands/docs.md)

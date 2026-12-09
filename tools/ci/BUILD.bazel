@@ -70,6 +70,7 @@ rust_test(
     crate_name = "evidence_inputs_test",
     crate_root = "evidence_inputs_test.rs",
     data = [
+        "//.github:workflows/comment-command.yml",
         "//.github:workflows/evidence.yml",
     ],
     deps = [

@@ -74,7 +74,6 @@ env:
   DX_REMOTE_CACHE_ARG: ${{ inputs.remote_cache != '' && format('--remote_cache={0}', inputs.remote_cache) || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.REMOTE_CACHE_HEADER == '' && secrets.BUILDBUDDY_API_KEY || '' }}
   REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
-  # Git Bash must not convert Bazel labels.
   MSYS2_ARG_CONV_EXCL: "//"
   BAZELISK_VERSION: "1.29.0"
 
@@ -228,7 +227,6 @@ jobs:
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@bc34dc821bd34f237c54ec29b4ef85b0e5c2f800 # main
       - &preset-layers
         name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc.
         run: |
           # shellcheck disable=SC2086
           set -- --lockfile_mode=error $BB_ARGS

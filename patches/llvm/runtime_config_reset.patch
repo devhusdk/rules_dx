@@ -39,7 +39,7 @@ new file mode 100644
 index 0000000..890c708
 --- /dev/null
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,98 @@
 +"""Tests that settings the runtimes do not read leave them in one configuration."""
 +
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -73,6 +73,7 @@ index 0000000..890c708
 +
 +def _plain_impl(_settings, _attr):
 +    return {
++        "//command_line_option:allow_analysis_failures": False,
 +        "//command_line_option:collect_code_coverage": False,
 +        "//command_line_option:instrument_test_targets": False,
 +        "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
@@ -81,6 +82,7 @@ index 0000000..890c708
 +
 +def _instrumented_impl(_settings, _attr):
 +    return {
++        "//command_line_option:allow_analysis_failures": True,
 +        "//command_line_option:collect_code_coverage": True,
 +        "//command_line_option:instrument_test_targets": True,
 +        "//command_line_option:instrumentation_filter": "^//tests[/:]",
@@ -88,6 +90,7 @@ index 0000000..890c708
 +    }
 +
 +_OUTPUTS = [
++    "//command_line_option:allow_analysis_failures",
 +    "//command_line_option:collect_code_coverage",
 +    "//command_line_option:instrument_test_targets",
 +    "//command_line_option:instrumentation_filter",
@@ -184,14 +187,16 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
 index bad7bb1..4cc43c2 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -8,6 +8,22 @@ RUNTIME_RESET_FEATURES = [
+@@ -8,6 +8,24 @@ RUNTIME_RESET_FEATURES = [
      "-omit_frame_pointer",
  ]
  
 +# Settings that split the configuration of the targets reaching a runtime but
 +# must not change the runtime itself. Fixing them builds each runtime once
-+# instead of once per value. Runtimes are never instrumented for coverage.
++# instead of once per value. Runtimes are never instrumented for coverage, and
++# a runtime that fails to analyze is an error whoever reaches it.
 +RUNTIME_RESET_SETTINGS = {
++    "allow_analysis_failures": False,
 +    "collect_code_coverage": False,
 +    "instrument_test_targets": False,
 +    "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",

@@ -52,7 +52,7 @@ Upstream: hermeticbuild/hermetic-llvm#1000
  
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -54,9 +54,10 @@
+@@ -56,9 +56,10 @@
          runtime_stage,
      )
  

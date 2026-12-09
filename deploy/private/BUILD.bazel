@@ -537,6 +537,13 @@ deployment(
 )
 
 deployment(
+    name = "deploy_budget_without_artifacts",
+    deploy = ":deploy_program",
+    size_budget = "25MB",
+    tags = ["manual"],
+)
+
+deployment(
     name = "deploy_non_executable_tool",
     deploy = ":pypi_demo_wheel",
     tags = ["manual"],
@@ -607,6 +614,12 @@ failure_test(
     name = "deploy_empty_artifact_fails",
     expected_failure_substring = "provides no files",
     target = ":deploy_empty_artifact",
+)
+
+failure_test(
+    name = "deploy_budget_without_artifacts_fails",
+    expected_failure_substring = "size_budget '25MB' has nothing to measure",
+    target = ":deploy_budget_without_artifacts",
 )
 
 failure_test(

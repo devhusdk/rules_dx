@@ -10,8 +10,6 @@ genrule(
     name = "gtest_clang_tidy",
     srcs = ["//core/quality/configs/clang_tidy:config.clang-tidy"],
     outs = ["gtest.clang-tidy"],
-    # Extend the Checks list in place: the shipped config ends with CheckOptions,
-    # so appending to the file's tail would land inside it.
     cmd = "sed 's/^  -modernize-use-trailing-return-type$$/&, -cert-err58-cpp, -cppcoreguidelines-avoid-goto, -modernize-type-traits/' $< > $@",
 )
 

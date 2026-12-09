@@ -43,8 +43,7 @@ package at a time.
    dx build //pkg/...
    ```
 
-   `dx` is the launcher `dx init` wrote. `//pkg/...` means every target
-   under the `pkg` directory.
+   `//pkg/...` means every target under the `pkg` directory.
 
 6. Move one package. A package is a directory with a `BUILD.bazel` file.
    Change its `load()` lines, which say which `.bzl` file each rule comes from.

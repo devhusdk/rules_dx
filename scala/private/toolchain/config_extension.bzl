@@ -1,4 +1,4 @@
-"""The `scala_config` extension: writes `@rules_scala_config` and the Scala toolchain hub for the root module's Scala versions."""
+"""The `scala_config` extension: the Scala config repo and toolchain hub."""
 
 load("//core:hub.bzl", "render_select")
 load("//core:toolchain_hub.bzl", "toolchain_target")
@@ -87,7 +87,7 @@ _config_repository = repository_rule(
 )
 
 def hub_build(versions):
-    """Returns the load-free hub BUILD with one semanticdb, one upstream and one testing toolchain that select the Scala version."""
+    """Returns the hub BUILD whose toolchains select the Scala version."""
     toolchains_on = str(Label("//config:toolchains_on"))
     toolchain_type = str(Label("//scala/private/toolchain/hub:toolchain_type"))
     testing_toolchain_type = str(Label("//scala/private/toolchain/hub:testing_toolchain_type"))

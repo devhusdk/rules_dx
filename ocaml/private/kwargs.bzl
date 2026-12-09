@@ -21,7 +21,7 @@ def ocaml_with_defaults(kwargs):
     return dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH)
 
 def ocaml_link_kwargs(kwargs):
-    """Returns binary kwargs that link plain bytecode for the runfiles ocamlrun when the emitter is vm; native links take no extra opts."""
+    """Returns binary kwargs that link plain bytecode for the vm emitter."""
     vm_opts = select({
         Label("//ocaml/private/toolchain:emitter_vm"): OCAML_LINK_OPTS,
         "//conditions:default": [],

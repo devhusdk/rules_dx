@@ -8,7 +8,7 @@ load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub
 visibility(["//haskell/..."])
 
 def pin_problems(lock):
-    """Returns one message per lock package without one sdist archive or whose cabal revision digest is not a sha256."""
+    """Returns one message per malformed lock package."""
     problems = lock_problems(lock)
     for package in lock.get("packages", []):
         name = package.get("name", "")

@@ -68,7 +68,7 @@ _sys_coverage_test = analysistest.make(
 )
 
 def ocaml_sys_coverage_test(name, target_under_test, sources):
-    """Asserts a native (sys) test runs under the bisect collector and, off macOS, lists its executable for LLVM coverage of its C stubs."""
+    """Asserts a native test collects bisect and C stub coverage."""
     _sys_coverage_test(name = name, size = "small", target_under_test = target_under_test, sources = sources)
 
 def _native_launcher_impl(ctx):
@@ -83,7 +83,7 @@ _native_launcher_test = analysistest.make(
 )
 
 def ocaml_native_launcher_test(name, target_under_test, launcher):
-    """Asserts the target resolves the sys emitter: its launcher is a symlink to the native executable, not an ocamlrun script."""
+    """Asserts the launcher links to the native executable."""
     _native_launcher_test(name = name, size = "small", target_under_test = target_under_test, launcher = launcher)
 
 def _compile_runtime_libs_impl(ctx):
@@ -119,7 +119,7 @@ def _dune_runs_dx_impl(ctx):
 _dune_runs_dx_test = analysistest.make(_dune_runs_dx_impl)
 
 def ocaml_dune_runs_dx_test(name, target_under_test):
-    """Asserts the dune step runs the ocaml_dune hub binary with `ocaml_dune` and every conda-ocaml-* program links to it."""
+    """Asserts the dune step runs the ocaml_dune hub binary."""
     _dune_runs_dx_test(name = name, size = "small", target_under_test = target_under_test)
 
 def _dune_not_cc_impl(ctx):

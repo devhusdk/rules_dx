@@ -68,7 +68,7 @@ _FORWARDED = [
 ]
 
 def toolchain_choice(current, emitter):
-    """Returns the rules_ocaml toolchain to build with: the emitter flag picks the native or the bytecode cell, and an explicit toolchain is kept."""
+    """Returns the rules_ocaml toolchain the emitter flag picks."""
     if emitter == "sys":
         return NATIVE_TOOLCHAIN
     return OCAML_DEFAULT_TOOLCHAIN if current == UPSTREAM_DEFAULT_TOOLCHAIN else current
@@ -334,7 +334,7 @@ def _test_shape(name, forward_rule, visibility, kwargs):
     forward_rule(name = name, testonly = True, upstream = ":" + name + "_upstream", srcs = [], visibility = visibility, **dx_test_forward_kwargs(kwargs))
 
 def ocaml_fuzz_test(name, *, main = None, deps = None, visibility = None, tags = None, **kwargs):
-    """A Crowbar quickcheck test tagged `dx-fuzz`, plus a `<name>_run` runner for `dx fuzz`; `deps` must hold crowbar."""
+    """A Crowbar test plus a `<name>_run` runner for `dx fuzz`."""
     main = dx_infer_main("ocaml_fuzz_test", name, main, None, dx_main_candidates(name, ".ml"))
     build, run = split_test_kwargs(kwargs)
     ocaml_module(
@@ -362,7 +362,7 @@ _ocaml_benchmark_lib = dx_private_dep_rule(
 )
 
 def ocaml_bench(name, *, main = None, deps = None, visibility = None, tags = None, **kwargs):
-    """A benchmark `dx bench` runs: `main` calls `Dx_bench.run`, which writes `dx-bench.json`. It is tagged `dx-bench`."""
+    """A benchmark `dx bench` runs; `main` calls `Dx_bench.run`."""
     main = dx_infer_main("ocaml_bench", name, main, None, dx_main_candidates(name, ".ml"))
     build, run = split_test_kwargs(kwargs)
     _ocaml_benchmark_lib(

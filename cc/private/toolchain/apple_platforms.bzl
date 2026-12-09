@@ -1,4 +1,4 @@
-"""The Apple device and simulator platforms the C toolchain hub names, so the hub loads nothing from apple_support."""
+"""The Apple device and simulator platforms the C toolchain hub names."""
 
 APPLE_PLATFORMS = {
     "darwin_arm64": ("macos", "arm64", "device"),

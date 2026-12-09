@@ -172,7 +172,7 @@ _third_version_test = analysistest.make(
 )
 
 def scala_third_version_tests(name, size):
-    """Asserts the dx and testing toolchains resolve for a Scala version the root module adds with `scala_config.settings`."""
+    """Asserts the toolchains resolve for a root-module Scala version."""
     _scala_version(name = name + "_subject")
     _third_version_test(
         name = name,

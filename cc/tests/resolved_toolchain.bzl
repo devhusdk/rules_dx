@@ -32,5 +32,5 @@ _macos_arm64_analyzes_test = platform_analysistest(
 )
 
 def resolved_cc_toolchain_analyzes_test(name, target):
-    """Analyzes `target` for macos_arm64: it must pass or be skipped on a host that cannot resolve the Apple toolchain, never fail."""
+    """Analyzes `target` for macos_arm64, skipping hosts without the Apple toolchain."""
     _macos_arm64_analyzes_test(name = name, target_under_test = target)

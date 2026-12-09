@@ -17,7 +17,7 @@ RUNTIME_ARCHIVE = "https://archive.debian.org"
 RUNTIME_SNAPSHOT = "https://snapshot.debian.org/archive"
 
 def runtime_urls(package):
-    """Returns the archive.debian.org then snapshot.debian.org URLs of one pinned runtime .deb, a `<suite>/<timestamp>/<pool path>` snapshot path."""
+    """Returns the mirror URLs of one pinned runtime .deb."""
     suite, _, rest = package.deb.partition("/")
     return [
         RUNTIME_ARCHIVE + "/" + suite + "/" + rest.partition("/")[2],

@@ -74,17 +74,17 @@ def _fsharp_context(kwargs):
     }
 
 def fsharp_library(name, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over fsharp_library; srcs compile in list order, target_frameworks defaults to net10.0 and warnings are errors."""
+    """Minimal wrapper over fsharp_library; srcs compile in list order."""
     kwargs = fsharp_with_core(kwargs)
     dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, visibility = visibility, upstream_kwargs = fsharp_tfm_with_defaults(kwargs), extra_forward_kwargs = _fsharp_context(kwargs), **kwargs)
 
 def fsharp_binary(name, *, srcs = None, visibility = None, upstream_visibility = None, **kwargs):
-    """Binary with target_frameworks net10.0, warnings as errors following the repo config, srcs compiled in list order."""
+    """Minimal wrapper over fsharp_binary; srcs compile in list order."""
     kwargs = fsharp_with_core(kwargs)
     dx_wrap_binary(name, _fsharp_binary, _fsharp_binary_forward, srcs, visibility = visibility, upstream_visibility = upstream_visibility, upstream_kwargs = fsharp_tfm_with_defaults(kwargs), extra_forward_kwargs = _fsharp_context(kwargs), **kwargs)
 
 def fsharp_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Test with target_frameworks net10.0, warnings as errors following the repo config, size small; srcs compiled in list order."""
+    """Minimal wrapper over fsharp_test; srcs compile in list order."""
     kwargs = fsharp_with_core(kwargs)
     if srcs == None:
         fail("fsharp_test //" + native.package_name() + ":" + name + " needs srcs")
@@ -101,5 +101,5 @@ def fsharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):
     )
 
 def fsharp_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, **kwargs):
-    """A SharpFuzz harness and a `<name>_run` runner for `dx fuzz`; the first-party libraries in deps are instrumented. Linux and macOS only."""
+    """A SharpFuzz harness plus a `<name>_run` runner for `dx fuzz`."""
     sharpfuzz_fuzz(name, fsharp_binary, srcs, deps, visibility, tags, kwargs)

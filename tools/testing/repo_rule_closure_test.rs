@@ -57,6 +57,10 @@ mod tests {
         ),
         ("cc/private/toolchain/hub_repo.bzl", &[]),
         ("cc/private/toolchain/runtime_notice.bzl", &[]),
+        (
+            "cli/bep/proto/repo.bzl",
+            &["tools/bazelisk/release.bzl"],
+        ),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         (
             "core/cell_archive.bzl",

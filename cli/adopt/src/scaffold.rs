@@ -443,9 +443,9 @@ fn merge_when_present(
     entries: Value,
 ) {
     if own.iter().any(|ext| extensions.contains(*ext))
-        && let (Some(target), Some(table)) = (settings.as_object_mut(), entries.as_object())
+        && let (Some(target), Value::Object(table)) = (settings.as_object_mut(), entries)
     {
-        target.extend(table.clone());
+        target.extend(table);
     }
 }
 
@@ -1069,7 +1069,7 @@ mod tests {
             let root = scratch.path().join("root");
             fs::create_dir_all(&root).expect("root");
             symlink(scratch.path().join("missing"), root.join(".github")).expect("symlink");
-            scaffold_dest_within_root(&root, ".github/workflows/ci.yml").unwrap_err();
+            drop(scaffold_dest_within_root(&root, ".github/workflows/ci.yml").unwrap_err());
             scratch.close().expect("cleanup");
         }
 
@@ -2402,7 +2402,7 @@ mod tests {
                 "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
             );
         fs::write(&path, &old).expect("write");
-        refreshed(root);
+        drop(refreshed(root));
         let expected = DEVCONTAINER_JSON.replace(
             "  \"mounts\"",
             "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
@@ -2419,7 +2419,7 @@ mod tests {
         let path = root.join(".devcontainer/devcontainer.json");
         let mine = "{\n  \"image\": \"example.com/mine:1@sha256:abc\",\n  \"features\": {}\n}\n";
         fs::write(&path, mine).expect("write");
-        refreshed(root);
+        drop(refreshed(root));
         assert_eq!(fs::read_to_string(&path).expect("read"), mine);
         scratch.close().expect("cleanup");
     }
@@ -2481,7 +2481,7 @@ mod tests {
         fs::create_dir_all(root.join(".vscode")).expect("dir");
         let old = "{\"rust-analyzer.check.overrideCommand\": [\"bazel\", \"run\", \"@rules_rust//tools/rust_analyzer:flycheck\", \"--\", \"--saved-file\", \"$saved_file\"]}\n";
         fs::write(root.join(".vscode/settings.json"), old).expect("write");
-        refreshed(root);
+        drop(refreshed(root));
         let text = fs::read_to_string(root.join(".vscode/settings.json")).expect("read");
         let parsed: Value = from_str(&text).expect("json");
         assert_eq!(
@@ -2559,7 +2559,7 @@ mod tests {
             render_release_caller().replace(CONSUMER_WORKFLOW_PIN, stale)
         );
         fs::write(&release, &old).expect("write");
-        refreshed(root);
+        drop(refreshed(root));
         let new = fs::read_to_string(&release).expect("read");
         assert_eq!(new, old.replace(stale, CONSUMER_WORKFLOW_PIN));
         scratch.close().expect("cleanup");

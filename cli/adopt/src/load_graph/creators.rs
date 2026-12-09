@@ -142,7 +142,7 @@ impl<'g, 'a> Creators<'g, 'a> {
                 }
                 ParamKind::Args | ParamKind::KwArgs => (BTreeSet::new(), Known::Unknown),
             };
-            params.insert(param.name.clone(), bound);
+            let _previous = params.insert(param.name.clone(), bound);
         }
         for arg in positional {
             extra_files.extend(self.files(frame, &arg.reads)?);
@@ -167,7 +167,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         Ok(params)
     }
 
-    fn binding(&mut self, rel: &str, name: &str) -> Result<Option<Binding>, DxError> {
+    fn binding(&self, rel: &str, name: &str) -> Result<Option<Binding>, DxError> {
         Ok(self.graph.bindings_of(rel)?.get(name).cloned())
     }
 
@@ -251,12 +251,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         }
     }
 
-    fn closure(
-        &mut self,
-        rel: &str,
-        package: &str,
-        name: &str,
-    ) -> Result<BTreeSet<String>, DxError> {
+    fn closure(&self, rel: &str, package: &str, name: &str) -> Result<BTreeSet<String>, DxError> {
         self.graph.symbol_closure(rel, package, name)
     }
 
@@ -292,7 +287,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         if depth > MAX_DEPTH {
             return Ok(None);
         }
-        via.insert(rel.to_owned());
+        let _newly = via.insert(rel.to_owned());
         match self.binding(rel, name)? {
             Some(Binding::Load { module, symbol }) => {
                 match label_path(&module, package, &self.graph.names) {
@@ -361,7 +356,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         Ok(Some(self.out))
     }
 
-    fn files(&mut self, frame: &Frame, reads: &Reads) -> Result<BTreeSet<String>, DxError> {
+    fn files(&self, frame: &Frame, reads: &Reads) -> Result<BTreeSet<String>, DxError> {
         let mut files = BTreeSet::new();
         for name in &reads.globals {
             files.extend(self.closure(&frame.rel, &frame.package, name)?);
@@ -438,10 +433,9 @@ impl<'g, 'a> Creators<'g, 'a> {
         if depth > MAX_DEPTH {
             return Ok(Target::Other);
         }
-        via.insert(rel.to_owned());
+        let _newly = via.insert(rel.to_owned());
         Ok(match self.binding(rel, name)? {
             None if QUIET_BUILTINS.contains(&name) => Target::Quiet,
-            None => Target::Other,
             Some(Binding::Def) => Target::Def(rel.to_owned(), package.to_owned(), name.to_owned()),
             Some(Binding::Load { module, symbol }) => {
                 match label_path(&module, package, &self.graph.names) {
@@ -461,7 +455,7 @@ impl<'g, 'a> Creators<'g, 'a> {
                 callee,
                 implementation: _implementation,
             }) if callee == "repository_rule" => Target::Rule,
-            Some(_) => Target::Other,
+            None | Some(_) => Target::Other,
         })
     }
 
@@ -472,7 +466,7 @@ impl<'g, 'a> Creators<'g, 'a> {
         inherited: &BTreeSet<String>,
     ) -> Result<(), DxError> {
         let mut here = inherited.clone();
-        here.insert(frame.rel.clone());
+        let _newly = here.insert(frame.rel.clone());
         let key = (frame.rel.clone(), def.to_owned());
         let stacked = frame.stack.contains(&key) || frame.stack.len() > MAX_DEPTH;
         let function = self.graph.function_of(&frame.rel, def)?;

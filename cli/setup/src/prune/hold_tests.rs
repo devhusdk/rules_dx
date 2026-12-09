@@ -3,7 +3,6 @@ use crate::prune::apply::apply_plan;
 use crate::prune::fixtures::{digest, setup_pair, workspace_of};
 use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
-use alloc::sync::Arc;
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
 use dx_atomic_fs::commit::ManagedRoot;
@@ -12,6 +11,7 @@ use dx_path::state;
 use std::fs;
 #[cfg(not(windows))]
 use std::os::unix::fs as unix_fs;
+use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
@@ -40,7 +40,7 @@ fn materialize(workspace: &Path, pair: &SetupPair) {
 
 fn select(workspace: &Path, pair: &SetupPair) {
     materialize(workspace, pair);
-    crate::commit_pair(workspace, pair).expect("commit");
+    crate::prune::fixtures::commit(workspace, pair, "commit");
 }
 
 fn generation_dir(workspace: &Path, kind: GenerationUse, hex: &str) -> PathBuf {
@@ -163,7 +163,7 @@ fn hold_current_refuses_missing_or_foreign_generation_dir() {
     let _fork = dx_testing::holding();
     let (_scratch, workspace) = workspace("dx-prune-hold-foreign-");
     let pair = setup_pair('1', '2');
-    crate::commit_pair(&workspace, &pair).expect("commit");
+    crate::prune::fixtures::commit(&workspace, &pair, "commit");
     let env_dir = generation_dir(&workspace, GenerationUse::Environment, &digest('1'));
     let gen_dir = generation_dir(&workspace, GenerationUse::Generated, &digest('2'));
     let refused = |what: &str| match hold_current(&workspace, WAIT) {
@@ -267,7 +267,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     let done = Arc::new(AtomicBool::new(false));
     let reader = {
         let reader_workspace = workspace.clone();
-        let flag = done.clone();
+        let flag = Arc::clone(&done);
         thread::spawn(move || {
             let mut holds = 0usize;
             while !flag.load(Ordering::SeqCst) {
@@ -292,7 +292,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
-        let _unused: crate::prune::apply::PruneOutcome = prune(&workspace);
+        let _unused = prune(&workspace);
     }
     done.store(true, Ordering::SeqCst);
     assert!(reader.join().expect("reader") > 0);

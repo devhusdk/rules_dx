@@ -229,7 +229,8 @@ impl LoadGraph<'_> {
                     targets.push(target.0.clone());
                     pending.push(target);
                 } else if let Some(repo) = repo_of(&label) {
-                    self.external
+                    let _newly = self
+                        .external
                         .entry(rel.clone())
                         .or_default()
                         .insert(repo.to_owned());
@@ -242,17 +243,18 @@ impl LoadGraph<'_> {
 
     fn bindings_of(&self, rel: &str) -> Result<Rc<BTreeMap<String, Binding>>, DxError> {
         if let Some(cached) = self.parsed.bindings.borrow().get(rel) {
-            return Ok(cached.clone());
+            return Ok(Rc::clone(cached));
         }
         let parsed = Rc::new(match read(self.workspace, rel)? {
             Some(source) => flow::bindings(&source)
                 .map_err(|error| DxError::failure(format!("{rel}: {error}")))?,
             None => BTreeMap::new(),
         });
-        self.parsed
+        let _previous = self
+            .parsed
             .bindings
             .borrow_mut()
-            .insert(rel.to_owned(), parsed.clone());
+            .insert(rel.to_owned(), Rc::clone(&parsed));
         Ok(parsed)
     }
 
@@ -280,7 +282,8 @@ impl LoadGraph<'_> {
         let parsed = flow::function(&source, name)
             .map_err(|error| DxError::failure(format!("{rel}: {error}")))?
             .map(Rc::new);
-        self.parsed
+        let _previous = self
+            .parsed
             .functions
             .borrow_mut()
             .insert(key, parsed.clone());
@@ -298,7 +301,8 @@ impl LoadGraph<'_> {
             )),
             None => None,
         };
-        self.parsed
+        let _previous = self
+            .parsed
             .globals
             .borrow_mut()
             .insert(rel.to_owned(), parsed.clone());
@@ -394,7 +398,7 @@ impl LoadGraph<'_> {
                 }
             }
         }
-        self.parsed.closures.borrow_mut().insert(key, files.clone());
+        let _previous = self.parsed.closures.borrow_mut().insert(key, files.clone());
         Ok(files)
     }
 }
@@ -775,7 +779,7 @@ fn build_setting(flag: &str, names: &[String]) -> Option<String> {
     if !flag.starts_with("//") && !flag.starts_with('@') {
         return None;
     }
-    Label::parse(flag)?;
+    let _label = Label::parse(flag)?;
     Some(main_repo_label(flag, names).unwrap_or_else(|| flag.to_owned()))
 }
 
@@ -938,7 +942,7 @@ fn global_inputs(
             creator.names.as_ref().is_none_or(|names| {
                 names
                     .iter()
-                    .any(|name| global_names.contains(name.as_str()))
+                    .any(|candidate| global_names.contains(candidate.as_str()))
             })
         })
         .collect();
@@ -2331,7 +2335,7 @@ fn value_labels<'a>(value: &'a Value, labels: &mut Vec<&'a str>, complete: &mut 
             }
         }
         Value::Ident(name) if matches!(name.as_str(), "True" | "False" | "None") => {}
-        Value::Ident(_) | Value::Computed { line: _ } => *complete = false,
+        Value::Ident(_) | Value::Computed { .. } => *complete = false,
     }
 }
 
@@ -2844,8 +2848,11 @@ mod tests {
         let error = bzl_impact(root, &changed, &[]).expect_err("parse error");
         assert!(error.message().starts_with("tools/ext.bzl: "), "{error}");
         write(root, "MODULE.bazel", "module(name = \n").unwrap();
-        let error = bzl_impact(root, &changed, &[]).expect_err("module parse error");
-        assert!(error.message().starts_with("MODULE.bazel: "), "{error}");
+        let module_error = bzl_impact(root, &changed, &[]).expect_err("module parse error");
+        assert!(
+            module_error.message().starts_with("MODULE.bazel: "),
+            "{module_error}"
+        );
     }
 
     #[test]
@@ -3065,7 +3072,7 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
     fn label_path_reads_every_label_form() {
         let names = vec!["self".to_owned()];
         let path = |label| label_path(label, "pkg", &names);
-        let at = |path: &str, package: &str| Some((path.to_owned(), package.to_owned()));
+        let at = |file: &str, package: &str| Some((file.to_owned(), package.to_owned()));
         assert_eq!(path("//p:n.bzl"), at("p/n.bzl", "p"));
         assert_eq!(path("//p"), at("p/p", "p"));
         assert_eq!(path("//:n.bzl"), at("n.bzl", ""));
@@ -3256,12 +3263,12 @@ dep = use_extension(\"//e:dep.bzl\", \"dep\")\nuse_repo(dep, \"dep_repo\")\n",
             "include(\"//deps:gone.MODULE.bazel\")\n",
         )
         .unwrap();
-        let error = module_inputs(root).expect_err("missing include");
+        let missing = module_inputs(root).expect_err("missing include");
         assert_eq!(
-            error.message(),
+            missing.message(),
             "deps/gone.MODULE.bazel is included but missing"
         );
-        assert_eq!(error.kind(), ErrorKind::Failure);
+        assert_eq!(missing.kind(), ErrorKind::Failure);
     }
 
     fn packages(path: &str, packages: &[&str]) -> (String, BzlImpact) {

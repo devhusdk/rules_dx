@@ -29,20 +29,20 @@ def _opt_in_families():
 
 def curated_rust():
     """Returns the full text of the generated selection table."""
-    out = _HEADER + "pub const FAMILIES: &[CuratedFamily] = &[\n"
+    out = _HEADER + "pub(crate) const FAMILIES: &[CuratedFamily] = &[\n"
     for family in sorted(CURATED_DEFAULTS.keys()):
         entry = CURATED_DEFAULTS[family]
         out += "    CuratedFamily {\n        id: \"%s\",\n" % family
         for capability in ["lint", "format", "typecheck", "audit"]:
             out += "        %s: %s,\n" % (capability, _slice(entry[capability]))
         out += "    },\n"
-    out += "];\n\npub const OPT_IN_FAMILIES: &[&str] = &[\n"
+    out += "];\n\npub(crate) const OPT_IN_FAMILIES: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in _opt_in_families()])
     out += "];\n\n/// Ids of the tools that serve more than one family.\npub const CROSS_FAMILY_TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted(CROSS_FAMILY_TOOLS)])
-    out += "];\n\npub const TOOLS: &[&str] = &[\n"
+    out += "];\n\npub(crate) const TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted([tool.id for tool in TOOLS])])
-    out += "];\n\npub const OVERLAPS: &[Overlap] = &[\n"
+    out += "];\n\npub(crate) const OVERLAPS: &[Overlap] = &[\n"
     for family, class_id, concern, first, second in overlap_rows():
         out += '    Overlap {\n        family: "%s",\n        class: "%s",\n        concern: "%s",\n        tools: [("%s", "%s"), ("%s", "%s")],\n    },\n' % (family, class_id, concern, first[0], first[1], second[0], second[1])
     return out + "];\n"

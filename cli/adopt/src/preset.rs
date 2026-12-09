@@ -441,10 +441,10 @@ mod tests {
         let scratch = temp_scratch("dx-preset-tracked-").unwrap();
         let root = scratch.path().join("repo");
         fs::create_dir_all(&root).expect("dir");
-        git(&root, scratch.path(), &["init", "-q"]).unwrap();
+        drop(git(&root, scratch.path(), &["init", "-q"]).unwrap());
         drop(apply(&root));
         drop(write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset"));
-        git(&root, scratch.path(), &["add", "-f", PRESET_FILE]).unwrap();
+        drop(git(&root, scratch.path(), &["add", "-f", PRESET_FILE]).unwrap());
         assert!(preset_drift(&root).other.contains(&tracked_note()));
         assert!(apply(&root).1.contains(&tracked_note()));
     }

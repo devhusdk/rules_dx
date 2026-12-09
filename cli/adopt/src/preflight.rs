@@ -117,7 +117,6 @@ pub struct Preflight {
 
 impl Preflight {
     #[inline]
-    #[must_use]
     pub fn hard(&self) -> impl Iterator<Item = &Finding> {
         self.findings.iter().filter(|finding| finding.hard)
     }
@@ -268,7 +267,7 @@ fn override_conflicts(sources: &[Source<'_>]) -> Vec<Finding> {
                 continue;
             }
             let before = match call.arg("version") {
-                Some(&Value::Str(ref version)) => format!("{} {}", call.name, version.value),
+                Some(Value::Str(version)) => format!("{} {}", call.name, version.value),
                 _ => call.name.clone(),
             };
             let after = format!("rules_dx floor {min}");
@@ -536,8 +535,7 @@ mod tests {
         let module = ModuleFile::parse(&text).expect("MODULE.bazel parses");
         let mut expected: Vec<(String, String)> = Vec::new();
         for call in module.calls_named("bazel_dep") {
-            if matches!(call.arg("dev_dependency"), Some(&Value::Ident(ref ident)) if ident == "True")
-            {
+            if matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True") {
                 continue;
             }
             expected.push((

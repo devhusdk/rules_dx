@@ -45,11 +45,11 @@ impl BuildSlots {
 
 impl fmt::Display for BuildSlots {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Auto => formatter.write_str("auto"),
-            Self::Count(count) => write!(formatter, "{count}"),
-            Self::Off => formatter.write_str("off"),
+            Self::Auto => f.write_str("auto"),
+            Self::Count(count) => write!(f, "{count}"),
+            Self::Off => f.write_str("off"),
         }
     }
 }

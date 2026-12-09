@@ -360,13 +360,21 @@ mod tests {
         }
 
         fn fail(&mut self, path: PathBuf, kind: io::ErrorKind) {
-            self.errors.insert(path, kind);
+            let _previous = self.errors.insert(path, kind);
+        }
+
+        fn link(&mut self, path: PathBuf, target: PathBuf) {
+            let _previous = self.links.insert(path, target);
+        }
+
+        fn file(&mut self, path: PathBuf, contents: Vec<u8>) {
+            let _previous = self.files.insert(path, contents);
         }
 
         fn fd(&mut self, pid_dir: &Path, fd: &str, target: &Path) {
             let fd_dir = pid_dir.join("fd");
             self.dirs.entry(fd_dir.clone()).or_default().push(fd.into());
-            self.links.insert(fd_dir.join(fd), target.to_path_buf());
+            self.link(fd_dir.join(fd), target.to_path_buf());
         }
 
         fn process(&mut self, pid: &str) -> PathBuf {
@@ -559,7 +567,7 @@ mod tests {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
-        assert_eq!(live.setup, [] as [String; 0]);
+        assert_eq!(live.setup, Vec::<String>::new());
         assert_eq!(
             live.generations,
             vec![GenerationView {
@@ -602,7 +610,7 @@ mod tests {
                 panic!("a listed proc root is known: {other:?}")
             }
         };
-        assert_eq!(live.setup, [] as [String; 0]);
+        assert_eq!(live.setup, Vec::<String>::new());
         assert_eq!(
             live.generations,
             vec![
@@ -653,8 +661,8 @@ mod tests {
         assert!(scanned.observation_unknown);
         let plan = scanned.plan();
         assert!(plan.observation_unknown);
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
         assert_eq!(plan.preserved_unobserved_setup_records, vec![stale_hex]);
         assert_eq!(plan.preserved_unobserved_generations.len(), 2);
         dx_atomic_fs::discard_dir(&root);
@@ -738,8 +746,8 @@ mod tests {
             collect_inventory_with_scan_from(&workspace, &proc_root, None).expect("scan");
         assert!(preserved.observation_unknown);
         let plan = preserved.plan();
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
     }
     #[cfg(target_os = "linux")]
     #[test]
@@ -792,8 +800,8 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (workspace, older_hex, _) = two_record_workspace(&root);
         let previous = setup_pair('5', '6');
-        crate::commit_pair(&workspace, &previous).expect("commit previous");
-        crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit current");
+        crate::prune::fixtures::commit(&workspace, &previous, "commit previous");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit current");
         let previous_hex = crate::setup_hex(&previous);
         let blocker = root.join("proc");
         fs::write(&blocker, "not a directory").expect("blocker file");
@@ -865,8 +873,7 @@ mod tests {
         let environment = digest('1');
         let mut proc = FakeProc::default();
         let pid = proc.process("7");
-        proc.links
-            .insert(pid.join("cwd"), dx_dir.join("setups").join(&setup));
+        proc.link(pid.join("cwd"), dx_dir.join("setups").join(&setup));
         let mut maps = b"7f00-7f01 r-xp 00000000 08:01 42   ".to_vec();
         maps.extend(
             dx_dir
@@ -877,7 +884,7 @@ mod tests {
                 .into_vec(),
         );
         maps.extend(b" (deleted)\n");
-        proc.files.insert(pid.join("maps"), maps);
+        proc.file(pid.join("maps"), maps);
         match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Known(live) => {
                 assert_eq!(live.setup, vec![setup]);
@@ -902,8 +909,7 @@ mod tests {
         let dx_dir = state::local_dir(&workspace);
         let mut proc = FakeProc::default();
         let pid = proc.process("1");
-        proc.links
-            .insert(pid.join("exe"), dx_dir.join("setups").join(&stale_hex));
+        proc.link(pid.join("exe"), dx_dir.join("setups").join(&stale_hex));
         proc.fail(pid.join("cwd"), io::ErrorKind::PermissionDenied);
         let scanned =
             collect_inventory_with(&proc, &workspace, &FakeProc::root(), None).expect("scan");
@@ -916,8 +922,8 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-prune-test-scan-einval-").unwrap();
         let (workspace, older_hex, _) = two_record_workspace(&staged_root(&scratch));
         let previous = setup_pair('5', '6');
-        crate::commit_pair(&workspace, &previous).expect("commit previous");
-        crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit current");
+        crate::prune::fixtures::commit(&workspace, &previous, "commit previous");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit current");
         let previous_hex = crate::setup_hex(&previous);
         let mut proc = FakeProc::default();
         let pid = proc.process("30");
@@ -927,8 +933,8 @@ mod tests {
                 .expect("scan");
         assert!(scanned.observation_unknown);
         let plan = scanned.plan();
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
         let mut kept = vec![older_hex, previous_hex];
         kept.sort();
         assert_eq!(plan.preserved_unobserved_setup_records, kept);
@@ -942,14 +948,13 @@ mod tests {
         let dx_dir = state::local_dir(&workspace);
         let mut proc = FakeProc::default();
         let pid = proc.process("31");
-        proc.links
-            .insert(pid.join("cwd"), dx_dir.join("setups").join(&stale_hex));
+        proc.link(pid.join("cwd"), dx_dir.join("setups").join(&stale_hex));
         proc.fail(pid.join("fd"), io::ErrorKind::PermissionDenied);
         let scanned =
             collect_inventory_with(&proc, &workspace, &FakeProc::root(), None).expect("scan");
         assert!(!scanned.observation_unknown);
         assert_eq!(scanned.active_setup_hexes, vec![stale_hex]);
-        assert_eq!(scanned.plan().prune_setup_records, [] as [String; 0]);
+        assert_eq!(scanned.plan().prune_setup_records, Vec::<String>::new());
     }
 
     #[test]
@@ -961,8 +966,8 @@ mod tests {
         let old_gen = digest('4');
         let mut proc = FakeProc::default();
         let pid = proc.process("32");
-        proc.links.insert(pid.join("cwd"), PathBuf::from("/home"));
-        proc.links.insert(
+        proc.link(pid.join("cwd"), PathBuf::from("/home"));
+        proc.link(
             pid.join("exe"),
             dx_dir.join("environments").join(&old_env).join("bin/tool"),
         );
@@ -974,7 +979,7 @@ mod tests {
              7f00-7f01 r-xp 00000000 08:01 9 {} (deleted)\n",
             library.display()
         );
-        proc.files.insert(pid.join("maps"), maps.into_bytes());
+        proc.file(pid.join("maps"), maps.into_bytes());
         let live = match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Known(live) => live,
             other @ (LiveObservation::Unknown { .. } | LiveObservation::Unavailable { .. }) => {
@@ -1013,8 +1018,7 @@ mod tests {
         let hex = digest('7');
         let mut proc = FakeProc::default();
         let pid = proc.process("33");
-        proc.links
-            .insert(pid.join("cwd"), dx_dir.join("setups").join(&hex));
+        proc.link(pid.join("cwd"), dx_dir.join("setups").join(&hex));
         proc.fail(pid.join("maps"), io::ErrorKind::Other);
         match scan_with(&proc, &FakeProc::root(), &dx_dir) {
             LiveObservation::Unknown { partial, reason } => {

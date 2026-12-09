@@ -1,19 +1,10 @@
 {
   "linux_x86_64": {
     "dx_setup": {
-      "clippy::unnecessary_debug_formatting": 1,
-      "missing_debug_implementations": 1,
-      "unused_extern_crates": 1,
-      "unused_results": 1
+      "clippy::unnecessary_debug_formatting": 1
     },
     "dx_setup_test": {
-      "clippy::assert_is_empty": 8,
-      "clippy::clone_on_ref_ptr": 1,
-      "clippy::redundant_type_annotations": 1,
-      "clippy::unnecessary_debug_formatting": 1,
-      "missing_debug_implementations": 1,
-      "trivial_casts": 18,
-      "unused_results": 24
+      "clippy::unnecessary_debug_formatting": 1
     }
   }
 }

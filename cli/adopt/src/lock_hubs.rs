@@ -677,10 +677,10 @@ pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
 #[inline]
 pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
     let mut paths = Vec::new();
-    plan_with(root, |plan| {
+    drop(plan_with(root, |plan| {
         paths = plan.pnpm_settings();
         Ok(())
-    })?;
+    })?);
     Ok(paths)
 }
 
@@ -691,7 +691,7 @@ pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
 
 fn plan_with(
     root: &Path,
-    run: impl FnOnce(&mut Planner) -> Result<(), AdoptError>,
+    run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
 ) -> Result<LockHubs, AdoptError> {
     let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
         return Ok(LockHubs::default());
@@ -910,8 +910,11 @@ mod tests {
             .iter()
             .find(|hub| hub.state.is_none())
             .expect("a hub without state");
-        let error = state_of(&no_state.ecosystem).expect_err("no state");
-        assert!(error.to_string().contains("has no state"), "{error}");
+        let state_error = state_of(&no_state.ecosystem).expect_err("no state");
+        assert!(
+            state_error.to_string().contains("has no state"),
+            "{state_error}"
+        );
     }
 
     #[test]
@@ -1706,11 +1709,11 @@ mod tests {
         )
         .unwrap();
         let sets = resolver_sets(dir.path()).expect("sets");
-        let set = |name: &str, dir: &str, ecosystem: &str| {
+        let set = |name: &str, directory: &str, ecosystem: &str| {
             let hub = dx_families::hub(ecosystem).expect("hub");
             ResolverSet {
                 name: name.to_owned(),
-                dir: dir.to_owned(),
+                dir: directory.to_owned(),
                 manifest: &hub.manifest,
                 resolver: hub.resolver.as_deref().expect("resolver"),
             }

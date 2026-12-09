@@ -195,7 +195,7 @@ fn lib_rs(modules: &[(String, String)]) -> Result<String, String> {
     for entry in modules {
         let (path, module) = (&entry.0, &entry.1);
         let generated = generated_path(path)?;
-        text.push_str(&format!("#[path = \"{generated}\"]\npub mod {module};\n"));
+        text.push_str(&format!("#[path = {generated:?}]\npub mod {module};\n"));
     }
     Ok(text)
 }
@@ -465,6 +465,16 @@ mod tests {
         let text = lib_rs(&modules).unwrap();
         assert!(
             text.contains("#[path = \"p/a_capnp.rs\"]\npub mod a_capnp;"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn lib_rs_escapes_quotes_in_paths() {
+        let modules = owned_modules(&["q\"d/a.capnp".to_owned()]).unwrap();
+        let text = lib_rs(&modules).unwrap();
+        assert!(
+            text.contains("#[path = \"q\\\"d/a_capnp.rs\"]\npub mod a_capnp;"),
             "{text}"
         );
     }

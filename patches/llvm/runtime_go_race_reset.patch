@@ -4,7 +4,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
 index 890c708..87d2a4f 100644
 --- a/tests/runtime_reset/runtime_reset_test.bzl
 +++ b/tests/runtime_reset/runtime_reset_test.bzl
-@@ -35,6 +35,8 @@ def _plain_impl(_settings, _attr):
+@@ -36,6 +36,8 @@ def _plain_impl(_settings, _attr):
          "//command_line_option:instrument_test_targets": False,
          "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
          "//runtimes:linkmode": "static",
@@ -13,7 +13,7 @@ index 890c708..87d2a4f 100644
      }
  
  def _instrumented_impl(_settings, _attr):
-@@ -43,6 +45,8 @@ def _instrumented_impl(_settings, _attr):
+@@ -45,6 +47,8 @@ def _instrumented_impl(_settings, _attr):
          "//command_line_option:instrument_test_targets": True,
          "//command_line_option:instrumentation_filter": "^//tests[/:]",
          "//runtimes:linkmode": "dynamic",
@@ -22,7 +22,7 @@ index 890c708..87d2a4f 100644
      }
  
  _OUTPUTS = [
-@@ -50,6 +54,8 @@ _OUTPUTS = [
+@@ -53,6 +57,8 @@ _OUTPUTS = [
      "//command_line_option:instrument_test_targets",
      "//command_line_option:instrumentation_filter",
      "//runtimes:linkmode",
@@ -35,7 +35,7 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
 index 4cc43c2..bd0e9ba 100644
 --- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
 +++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
-@@ -15,6 +15,9 @@ RUNTIME_RESET_SETTINGS = {
+@@ -17,6 +17,9 @@ RUNTIME_RESET_SETTINGS = {
      "collect_code_coverage": False,
      "instrument_test_targets": False,
      "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",

@@ -1100,6 +1100,25 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
 }
 
 #[test]
+fn only_a_workspace_without_rust_turns_the_rules_rust_settings_off() {
+    let rc = |families: &[&str]| {
+        text(
+            &rendered(&inputs(None, families, &[])),
+            dx_preset::PRESET_FILE,
+        )
+    };
+    let off = dx_preset::render_rust_off();
+    for families in [&["cc"][..], &["go", "yaml"]] {
+        let found = rc(families);
+        assert!(found.contains(&off), "{found}");
+    }
+    for families in [&["rust"][..], &["cc", "rust"], &[]] {
+        let found = rc(families);
+        assert!(!found.contains(&off), "{found}");
+    }
+}
+
+#[test]
 fn rust_settings_are_written_only_for_a_rust_workspace() {
     let rc = |families: &[&str]| -> String {
         text(

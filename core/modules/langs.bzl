@@ -2382,6 +2382,10 @@ LANGS = json.decode("""{
       "windows_x86_64"
     ],
     "quality": {
+      "aspect_yaml_keys": [
+        "apiVersion",
+        "kind"
+      ],
       "aspects": {
         "lint": [
           "real_kubernetes_lint_aspect"

@@ -24,6 +24,10 @@
     "kubernetes_schemas"
   ],
   "quality": {
+    "aspect_yaml_keys": [
+      "apiVersion",
+      "kind"
+    ],
     "bzl": "kubernetes/private/quality:kubernetes.bzl",
     "classes": [
       "kubernetes"

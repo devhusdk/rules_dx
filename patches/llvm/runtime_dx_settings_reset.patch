@@ -10,25 +10,27 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
  load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
  load("@with_cfg.bzl", "with_cfg")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "bootstrap_transition")
-@@ -30,7 +31,7 @@
+@@ -30,8 +31,8 @@
  )
  
  def _plain_impl(_settings, _attr):
 -    return {
 +    return {str(setting): value for setting, value in RUNTIME_RESET_SETTINGS.items()} | {
+         "//command_line_option:allow_analysis_failures": False,
          "//command_line_option:collect_code_coverage": False,
          "//command_line_option:instrument_test_targets": False,
          "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
-@@ -40,7 +41,7 @@
+@@ -41,8 +42,8 @@
      }
  
  def _instrumented_impl(_settings, _attr):
 -    return {
 +    return {str(setting): value for setting, value in RUNTIME_RESET_CARRIED.items()} | {
+         "//command_line_option:allow_analysis_failures": True,
          "//command_line_option:collect_code_coverage": True,
          "//command_line_option:instrument_test_targets": True,
          "//command_line_option:instrumentation_filter": "^//tests[/:]",
-@@ -56,7 +57,7 @@
+@@ -59,7 +60,7 @@
      "//runtimes:linkmode",
      "@@rules_go+//go/config:race",
      "@@rules_go+//go/private/rules:original_race",
@@ -46,7 +48,7 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
  # Release policy is expressed through compiler-personality features rather
  # than user compile options. Reset it at the same runtime boundary as the
  # user options: each runtime owns its exception, RTTI, and frame-pointer
-@@ -18,7 +20,7 @@
+@@ -20,7 +22,7 @@
      # Go race mode only changes the Go compiles of the targets that set it.
      Label("@@rules_go+//go/config:race"): False,
      Label("@@rules_go+//go/private/rules:original_race"): "",

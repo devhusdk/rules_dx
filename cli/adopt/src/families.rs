@@ -250,7 +250,54 @@ pub fn consumer_quality_marks(
     let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
         detail: error.to_string(),
     })?;
-    project_quality_marks(&files, &module, config.as_ref())
+    let mut marks = project_quality_marks(&files, &module, config.as_ref())?;
+    marks.extend(content_marks_of(root, &files));
+    Ok(marks)
+}
+
+#[must_use]
+#[inline]
+pub fn content_marks(root: &Path) -> BTreeSet<String> {
+    content_marks_of(root, &source_files(root))
+}
+
+fn content_marks_of(root: &Path, paths: &[String]) -> BTreeSet<String> {
+    let mut pending: Vec<&[String]> = dx_families::quality_languages()
+        .iter()
+        .map(|language| language.aspect_yaml_keys.as_slice())
+        .filter(|keys| !keys.is_empty())
+        .collect();
+    let mut marks = BTreeSet::new();
+    let yaml = paths.iter().filter(|path| {
+        let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
+        ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml")
+    });
+    for path in yaml {
+        if pending.is_empty() {
+            break;
+        }
+        let Ok(text) = fs::read_to_string(root.join(path)) else {
+            continue;
+        };
+        let (found, rest): (Vec<&[String]>, Vec<&[String]>) = pending
+            .into_iter()
+            .partition(|keys| has_top_level_keys(&text, keys));
+        marks.extend(found.into_iter().map(dx_families::yaml_keys_mark));
+        pending = rest;
+    }
+    marks
+}
+
+fn has_top_level_keys(text: &str, keys: &[String]) -> bool {
+    text.split("\n---").any(|document| {
+        let top: BTreeSet<&str> = document
+            .lines()
+            .filter(|line| !line.starts_with([' ', '\t', '#', '-']))
+            .filter_map(|line| line.split_once(':'))
+            .map(|(key, _)| key.trim().trim_matches(['"', '\'']))
+            .collect();
+        keys.iter().all(|key| top.contains(key.as_str()))
+    })
 }
 
 fn package_scope(target: &str) -> PackageScope<'_> {
@@ -723,6 +770,42 @@ mod tests {
             assert!(marks.contains(".py"), "{module:?}: {marks:?}");
             assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
         }
+    }
+
+    #[test]
+    fn only_yaml_with_top_level_api_version_and_kind_marks_a_kubernetes_manifest() {
+        let manifest = dx_families::yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
+        let whole = ["//...".to_owned()];
+        let dir = scratch("dx-yaml-keys-").unwrap();
+        write(dir.path(), MODULE_FILE, "").unwrap();
+        write(dir.path(), "ci.yml", "name: ci\non:\n  push: {}\n").unwrap();
+        write(
+            dir.path(),
+            "nested.yaml",
+            "spec:\n  apiVersion: v1\n  kind: Pod\n",
+        )
+        .unwrap();
+        write(
+            dir.path(),
+            "data.json",
+            "{\"apiVersion\": \"v1\", \"kind\": \"Pod\"}",
+        )
+        .unwrap();
+        let plain = consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
+        assert!(
+            plain.contains(".yml") && plain.contains(".json"),
+            "{plain:?}"
+        );
+        assert!(!plain.contains(&manifest), "{plain:?}");
+        write(
+            dir.path(),
+            "deploy/app.yaml",
+            "# app\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: app\n",
+        )
+        .unwrap();
+        let found = consumer_quality_marks(dir.path(), &whole).expect("dx.toml");
+        assert!(found.contains(&manifest), "{found:?}");
+        assert!(content_marks(dir.path()).contains(&manifest));
     }
 
     #[test]

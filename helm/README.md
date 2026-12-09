@@ -15,6 +15,8 @@ dx test //helm/...
 
 ## Quality
 
+`dx lint` runs `helm` only when the scope holds a `Chart.yaml`.
+
 prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
 JSON files in a chart. `dx format` leaves Go templates, the files under
 `templates/` next to a `Chart.yaml` and `*.tpl` files, as written.

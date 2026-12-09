@@ -136,6 +136,7 @@ pub struct LanguageLicenses {
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LanguageMarks {
+    pub content: Vec<String>,
     pub family: String,
     pub language: String,
     pub marks: Vec<String>,
@@ -189,6 +190,7 @@ struct ManifestQuality {
 #[serde(default)]
 #[non_exhaustive]
 pub struct QualityFiles {
+    pub aspect_yaml_keys: Vec<String>,
     pub aspects: BTreeMap<String, Vec<String>>,
     pub bzl: String,
     pub file_extensions: Vec<String>,
@@ -214,11 +216,17 @@ impl QualityFiles {
     #[inline]
     #[must_use]
     pub fn requirements(&self) -> Vec<Vec<String>> {
-        let present = self
-            .file_extensions
+        let content = self.yaml_keys_mark();
+        let files = if content.is_some() {
+            &[][..]
+        } else {
+            self.file_extensions.as_slice()
+        };
+        let present = files
             .iter()
             .chain(&self.file_names)
             .cloned()
+            .chain(content)
             .chain(self.licenses.iter().map(|id| license_mark(id)))
             .collect();
         let mut all = vec![present];
@@ -226,6 +234,12 @@ impl QualityFiles {
             all.push(self.tools.iter().map(|id| tool_mark(id)).collect());
         }
         all
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn yaml_keys_mark(&self) -> Option<String> {
+        (!self.aspect_yaml_keys.is_empty()).then(|| yaml_keys_mark(&self.aspect_yaml_keys))
     }
 
     #[inline]
@@ -270,6 +284,20 @@ where
                 .as_ref()
                 .is_some_and(|setup| setup.cc_toolchains)
         })
+}
+
+#[inline]
+#[must_use]
+pub fn rust_settings_off<'names, I>(names: I) -> bool
+where
+    I: IntoIterator<Item = &'names str>,
+{
+    let wanted: BTreeSet<&str> = names.into_iter().collect();
+    let mut languages = shipped()
+        .into_iter()
+        .filter(|manifest| wanted.contains(manifest.name.as_str()))
+        .peekable();
+    languages.peek().is_some() && !languages.any(|manifest| manifest.name == "rust")
 }
 
 #[inline]
@@ -496,6 +524,7 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
             entry.bzl = quality.bzl;
             entry.file_extensions.extend(quality.file_extensions);
             entry.file_names.extend(quality.file_names);
+            entry.aspect_yaml_keys.extend(quality.aspect_yaml_keys);
             entry.licenses.extend(quality.licenses);
             entry.platforms.extend(manifest.platforms);
             for (command, names) in quality.aspects {
@@ -508,6 +537,7 @@ fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
         .map(|mut files| {
             dedupe(&mut files.file_extensions);
             dedupe(&mut files.file_names);
+            dedupe(&mut files.aspect_yaml_keys);
             dedupe(&mut files.licenses);
             dedupe(&mut files.platforms);
             files
@@ -574,6 +604,7 @@ pub fn quality_marks() -> &'static [LanguageMarks] {
             .filter_map(|manifest| {
                 let quality = manifest.quality?;
                 Some(LanguageMarks {
+                    content: quality.files.yaml_keys_mark().into_iter().collect(),
                     family: quality.family.unwrap_or_else(|| manifest.name.clone()),
                     language: manifest.name,
                     marks: [quality.files.file_extensions, quality.files.file_names].concat(),
@@ -644,6 +675,12 @@ fn shipped_table() -> Option<Languages> {
 #[must_use]
 pub fn tool_mark(id: &str) -> String {
     format!("tool:{id}")
+}
+
+#[inline]
+#[must_use]
+pub fn yaml_keys_mark(keys: &[String]) -> String {
+    format!("yaml_keys:{}", keys.join(","))
 }
 
 #[cfg(test)]

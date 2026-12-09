@@ -11,6 +11,7 @@ fn quality_entries_merge_by_aspect_file() {
     assert_eq!(
         merged,
         vec![QualityFiles {
+            aspect_yaml_keys: Vec::new(),
             bzl: "core/quality:families/a.bzl".to_owned(),
             file_extensions: vec![".x".to_owned(), ".y".to_owned()],
             file_names: Vec::new(),
@@ -48,6 +49,23 @@ fn tool_entry_is_wanted_only_with_its_files_and_its_selected_tool() {
     assert!(!entry.wanted(&marks(&[&tool_mark("xlint")])));
     assert!(entry.wanted(&marks(&[".x", &tool_mark("xlint")])));
     assert!(merged[0].wanted(&marks(&[".x"])));
+}
+
+#[test]
+fn yaml_keys_entry_is_wanted_by_its_content_mark_not_its_extensions() {
+    let merged = parse_quality(&[
+        r#"{"quality": {"bzl": "a:a.bzl", "file_extensions": [".yaml"], "aspect_yaml_keys": ["kind", "apiVersion"]}}"#,
+        r#"{"quality": {"bzl": "a:a.bzl", "file_names": ["Chart.yaml"]}}"#,
+    ])
+    .expect("parse");
+    let marks = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    let content = yaml_keys_mark(&["apiVersion".to_owned(), "kind".to_owned()]);
+    assert_eq!(merged[0].yaml_keys_mark(), Some(content.clone()));
+    assert!(!merged[0].wanted(&marks(&[".yaml"])));
+    assert!(merged[0].wanted(&marks(&[".yaml", &content])));
+    assert!(merged[0].wanted(&marks(&["Chart.yaml"])));
 }
 
 #[test]
@@ -320,6 +338,14 @@ fn cc_toolchains_follow_the_named_languages() {
     assert!(cc_toolchains_off(["go", "java", "python", "core"]));
     assert!(!cc_toolchains_off(["core", "json", "markdown"]));
     assert!(!cc_toolchains_off([]));
+}
+
+#[test]
+fn rust_settings_follow_the_named_languages() {
+    assert!(!rust_settings_off(["python", "rust"]));
+    assert!(rust_settings_off(["cc", "core", "yaml"]));
+    assert!(!rust_settings_off(["not_a_language"]));
+    assert!(!rust_settings_off([]));
 }
 
 #[test]

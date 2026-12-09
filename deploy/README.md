@@ -1628,7 +1628,7 @@ helm_chart_deploy(
   `Chart.yaml`. When you set it, it must equal that version.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
-It always uses the pinned helm from `//config:tool_helm`, with a cleared
+It always uses the pinned helm from `@rules_dx//config:tool_helm`, with a cleared
 environment.
 
 Check it first. This needs no credentials and pushes nothing:

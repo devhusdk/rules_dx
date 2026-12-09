@@ -131,7 +131,7 @@ ship next to GHC, with their license texts in `dx_closure/licenses`:
 `haskell_binary` and `haskell_test` link GMP dynamically and carry
 `libgmp.so.10` in their runfiles, the files Bazel places beside a program
 when it runs. Ship `libgmp.so.10` with any binary you distribute.
-`//haskell:licenses` has the license texts.
+`@rules_dx//haskell:licenses` has the license texts.
 
 The host needs glibc 2.28 or newer.
 

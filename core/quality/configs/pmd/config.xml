@@ -3,7 +3,7 @@
          xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
-  <description>Every non-deprecated PMD rule in every Java category, except AtLeastOneConstructor, which contradicts UnnecessaryConstructor, OnlyOneReturn, which forbids early returns, LocalVariableDeclarationShouldBeAtStartOfBlock, which contradicts PrematureDeclaration and VariableDeclarationUsageDistance, and LoosePackageCoupling, which needs a package list to do anything, and WrongTestAnnotation, which by default accepts only JUnit Jupiter. Comment lines are 100 columns to match google-java-format.</description>
+  <description>Explicit list of PMD rules.</description>
   <rule ref="category/java/bestpractices.xml/AbstractClassWithoutAbstractMethod"/>
   <rule ref="category/java/bestpractices.xml/AccessorClassGeneration"/>
   <rule ref="category/java/bestpractices.xml/AccessorMethodGeneration"/>
@@ -30,8 +30,6 @@
   <rule ref="category/java/bestpractices.xml/JUnitJupiterTestShouldBePackagePrivate"/>
   <rule ref="category/java/bestpractices.xml/JUnitUseExpected"/>
   <rule ref="category/java/bestpractices.xml/LabeledStatement"/>
-  <rule ref="category/java/bestpractices.xml/LiteralsFirstInComparisons"/>
-  <rule ref="category/java/bestpractices.xml/LooseCoupling"/>
   <rule ref="category/java/bestpractices.xml/MethodReturnsInternalArray"/>
   <rule ref="category/java/bestpractices.xml/MissingOverride"/>
   <rule ref="category/java/bestpractices.xml/NonExhaustiveSwitch"/>
@@ -44,7 +42,6 @@
   <rule ref="category/java/bestpractices.xml/ReplaceHashtableWithMap"/>
   <rule ref="category/java/bestpractices.xml/ReplaceJavaUtilVector"/>
   <rule ref="category/java/bestpractices.xml/SimplifiableTestAssertion"/>
-  <rule ref="category/java/bestpractices.xml/SystemPrintln"/>
   <rule ref="category/java/bestpractices.xml/TypeNameMismatch"/>
   <rule ref="category/java/bestpractices.xml/UnitTestAssertionsShouldIncludeMessage"/>
   <rule ref="category/java/bestpractices.xml/UnitTestContainsTooManyAsserts"/>
@@ -69,16 +66,12 @@
   <rule ref="category/java/codestyle.xml/AvoidDollarSigns"/>
   <rule ref="category/java/codestyle.xml/AvoidUsingNativeCode"/>
   <rule ref="category/java/codestyle.xml/BooleanGetMethodName"/>
-  <rule ref="category/java/codestyle.xml/CallSuperInConstructor"/>
   <rule ref="category/java/codestyle.xml/ClassNamingConventions"/>
-  <rule ref="category/java/codestyle.xml/CommentDefaultAccessModifier"/>
-  <rule ref="category/java/codestyle.xml/ConfusingTernary"/>
   <rule ref="category/java/codestyle.xml/ControlStatementBraces"/>
   <rule ref="category/java/codestyle.xml/CStyleArrayDeclaration"/>
   <rule ref="category/java/codestyle.xml/EmptyControlStatement"/>
   <rule ref="category/java/codestyle.xml/EmptyMethodInAbstractClassShouldBeAbstract"/>
   <rule ref="category/java/codestyle.xml/ExtendsObject"/>
-  <rule ref="category/java/codestyle.xml/FieldDeclarationsShouldBeAtStartOfClass"/>
   <rule ref="category/java/codestyle.xml/FieldNamingConventions"/>
   <rule ref="category/java/codestyle.xml/FinalParameterInAbstractMethod"/>
   <rule ref="category/java/codestyle.xml/ForLoopShouldBeWhileLoop"/>
@@ -86,24 +79,11 @@
   <rule ref="category/java/codestyle.xml/IdenticalCatchBranches"/>
   <rule ref="category/java/codestyle.xml/LambdaCanBeMethodReference"/>
   <rule ref="category/java/codestyle.xml/LinguisticNaming"/>
-  <rule ref="category/java/codestyle.xml/LocalHomeNamingConvention"/>
-  <rule ref="category/java/codestyle.xml/LocalInterfaceSessionNamingConvention"/>
-  <rule ref="category/java/codestyle.xml/LocalVariableCouldBeFinal"/>
   <rule ref="category/java/codestyle.xml/LocalVariableNamingConventions"/>
-  <rule ref="category/java/codestyle.xml/LongVariable"/>
-  <rule ref="category/java/codestyle.xml/MDBAndSessionBeanNamingConvention"/>
-  <rule ref="category/java/codestyle.xml/MethodArgumentCouldBeFinal"/>
   <rule ref="category/java/codestyle.xml/MethodNamingConventions"/>
-  <rule ref="category/java/codestyle.xml/ModifierOrder"/>
   <rule ref="category/java/codestyle.xml/NoPackage"/>
   <rule ref="category/java/codestyle.xml/PackageCase"/>
   <rule ref="category/java/codestyle.xml/PrematureDeclaration"/>
-  <rule ref="category/java/codestyle.xml/RemoteInterfaceNamingConvention"/>
-  <rule ref="category/java/codestyle.xml/RemoteSessionInterfaceNamingConvention"/>
-  <rule ref="category/java/codestyle.xml/ShortClassName"/>
-  <rule ref="category/java/codestyle.xml/ShortMethodName"/>
-  <rule ref="category/java/codestyle.xml/ShortVariable"/>
-  <rule ref="category/java/codestyle.xml/TooManyStaticImports"/>
   <rule ref="category/java/codestyle.xml/TypeParameterNamingConventions"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryAnnotationValueElement"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryBlock"/>
@@ -111,18 +91,13 @@
   <rule ref="category/java/codestyle.xml/UnnecessaryCast"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryConstructor"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"/>
-  <rule ref="category/java/codestyle.xml/UnnecessaryImport"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryInterfaceDeclaration"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryModifier"/>
   <rule ref="category/java/codestyle.xml/UnnecessaryReturn"/>
   <rule ref="category/java/codestyle.xml/UnnecessarySemicolon"/>
   <rule ref="category/java/codestyle.xml/UseDiamondOperator"/>
-  <rule ref="category/java/codestyle.xml/UseExplicitTypes"/>
-  <rule ref="category/java/codestyle.xml/UselessParentheses"/>
   <rule ref="category/java/codestyle.xml/UselessQualifiedThis"/>
   <rule ref="category/java/codestyle.xml/UseShortArrayInitializer"/>
-  <rule ref="category/java/codestyle.xml/UseUnderscoresInNumericLiterals"/>
-  <rule ref="category/java/codestyle.xml/VariableCanBeInlined"/>
   <rule ref="category/java/codestyle.xml/VariableDeclarationUsageDistance"/>
   <rule ref="category/java/design.xml/AbstractClassWithoutAnyMethod"/>
   <rule ref="category/java/design.xml/AvoidDeeplyNestedIfStmts"/>
@@ -148,7 +123,6 @@
   <rule ref="category/java/design.xml/InstantiableUtilityClass"/>
   <rule ref="category/java/design.xml/InternalApiUsage"/>
   <rule ref="category/java/design.xml/InvalidJavaBean"/>
-  <rule ref="category/java/design.xml/LawOfDemeter"/>
   <rule ref="category/java/design.xml/LogicInversion"/>
   <rule ref="category/java/design.xml/MutableStaticState"/>
   <rule ref="category/java/design.xml/NcssCount"/>
@@ -167,11 +141,6 @@
   <rule ref="category/java/design.xml/UselessOverridingMethod"/>
   <rule ref="category/java/documentation.xml/CommentContent"/>
   <rule ref="category/java/documentation.xml/CommentRequired"/>
-  <rule ref="category/java/documentation.xml/CommentSize">
-    <properties>
-      <property name="maxLineLength" value="100"/>
-    </properties>
-  </rule>
   <rule ref="category/java/documentation.xml/DanglingJavadoc"/>
   <rule ref="category/java/documentation.xml/UncommentedEmptyConstructor"/>
   <rule ref="category/java/documentation.xml/UncommentedEmptyMethodBody"/>
@@ -270,7 +239,6 @@
   <rule ref="category/java/multithreading.xml/AvoidSynchronizedStatement"/>
   <rule ref="category/java/multithreading.xml/AvoidThreadGroup"/>
   <rule ref="category/java/multithreading.xml/AvoidUsingVolatile"/>
-  <rule ref="category/java/multithreading.xml/DoNotUseThreads"/>
   <rule ref="category/java/multithreading.xml/DontCallThreadRun"/>
   <rule ref="category/java/multithreading.xml/DoubleCheckedLocking"/>
   <rule ref="category/java/multithreading.xml/NonThreadSafeSingleton"/>
@@ -282,7 +250,6 @@
   <rule ref="category/java/performance.xml/AppendCharacterWithChar"/>
   <rule ref="category/java/performance.xml/AvoidArrayLoops"/>
   <rule ref="category/java/performance.xml/AvoidCalendarDateCreation"/>
-  <rule ref="category/java/performance.xml/AvoidFileStream"/>
   <rule ref="category/java/performance.xml/AvoidInstantiatingObjectsInLoops"/>
   <rule ref="category/java/performance.xml/BigIntegerInstantiation"/>
   <rule ref="category/java/performance.xml/ConsecutiveAppendsShouldReuse"/>

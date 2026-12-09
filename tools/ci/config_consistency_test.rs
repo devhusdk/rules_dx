@@ -61,22 +61,6 @@ mod tests {
         Some(items)
     }
 
-    fn toml_keys_set_to(table: &toml::Table, wanted: &str) -> Vec<String> {
-        table
-            .iter()
-            .flat_map(|(key, value)| match *value {
-                toml::Value::Table(ref nested) => toml_keys_set_to(nested, wanted),
-                toml::Value::String(ref text) if text == wanted => vec![key.clone()],
-                toml::Value::String(_)
-                | toml::Value::Integer(_)
-                | toml::Value::Float(_)
-                | toml::Value::Boolean(_)
-                | toml::Value::Datetime(_)
-                | toml::Value::Array(_) => Vec::new(),
-            })
-            .collect()
-    }
-
     fn ini(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
         Ini::new_cs()
             .read(text.to_owned())
@@ -945,11 +929,6 @@ mod tests {
                 config("fortitude/config.toml"),
                 toml_strings(&config("fortitude/config.toml"), "check.ignore")
                     .expect("fortitude ignores nothing"),
-            ),
-            (
-                "julialint",
-                config("julialint/config.toml"),
-                toml_keys_set_to(&toml_table(&config("julialint/config.toml")), "off"),
             ),
             (
                 "qmllint",

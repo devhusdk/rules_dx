@@ -33,7 +33,7 @@ def _render_direct_sources(info):
 _DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
 
 def _pinned(file):
-    """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx rust_toolchains extension created."""
+    """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx dx_rust_tools extension created."""
     parts = file.owner.repo_name.split("+")
     if len(parts) == 4 and parts[1] == "":
         module, extension = parts[0], parts[2]
@@ -41,7 +41,7 @@ def _pinned(file):
         module, extension = parts[0], parts[1]
     else:
         return False
-    return module == "rules_rust" or (module == _DX_MODULE and extension == "rust_toolchains")
+    return module == "rules_rust" or (module == _DX_MODULE and extension == "dx_rust_tools")
 
 def _tool(ctx, name):
     return getattr(ctx.toolchains[_TOOLS[name]], name, None)

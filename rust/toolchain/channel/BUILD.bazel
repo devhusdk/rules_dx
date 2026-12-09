@@ -1,0 +1,39 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+string_flag(
+    name = "channel",
+    build_setting_default = "stable",
+    scope = "universal",
+    values = [
+        "beta",
+        "nightly",
+        "stable",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+[
+    config_setting(
+        name = channel,
+        flag_values = {":channel": channel},
+        visibility = ["//visibility:public"],
+    )
+    for channel in [
+        "beta",
+        "nightly",
+        "stable",
+    ]
+]
+
+filegroup(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

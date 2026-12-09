@@ -114,7 +114,6 @@ rules_python++config+rules_python_internal
 rules_python++config+rules_python_tools
 rules_python++python+pythons_hub
 rules_python++uv+uv
-rules_rust+
 rules_shell+
 rules_shell++sh_configure+local_config_shell
 rules_swift+

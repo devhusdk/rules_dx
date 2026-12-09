@@ -157,7 +157,7 @@ def rust_owner(host_tools, triple):
     repo = "rust_" + host_tools + "__" + triple + "__stable"
     if host_tools.startswith("windows"):
         repo = "rw-" + str(abs(hash(repo)))
-    return "+rust_toolchains+" + repo + "_tools//:rust_toolchain"
+    return "+dx_rust_tools+" + repo + "_tools//:rust_toolchain"
 
 def host_select(name, render):
     """Declares one config_setting per host and selects render(host_tools, host_triple) on it."""

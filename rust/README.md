@@ -65,7 +65,7 @@ rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(versions = ["1.99.1"])
 use_repo(rust, "rust_toolchains")
 
-dx_rust = use_extension("@rules_dx//rust:extensions.bzl", "rust_toolchains")
+dx_rust = use_extension("@rules_dx//rust:toolchains.bzl", "rust_toolchains")
 use_repo(dx_rust, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains")
 
 register_toolchains("@dx_rust_musl_toolchains//:all")

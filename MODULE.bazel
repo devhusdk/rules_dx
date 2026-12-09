@@ -27,6 +27,7 @@ single_version_override(
         "//patches/rules_rust:llvm_tools_on_demand.patch",
         "//patches/rules_rust:std_repository.patch",
         "//patches/rules_rust:registered_toolchains_lazy.patch",
+        "//patches/rules_rust:toolchain_hub_settings.patch",
         "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
         "//patches/rules_rust:build_script_tools_inputs.patch",
         "//patches/rules_rust:build_script_out_dir_filelist.patch",
@@ -3022,8 +3023,11 @@ sdist_cargo_vendor.crates(
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
 
-dx_rust_toolchains = use_extension("//rust:extensions.bzl", "rust_toolchains")
+dx_rust_toolchains = use_extension("//rust:toolchains.bzl", "rust_toolchains")
 use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains", "dx_rust_toolchains", "dx_rustfmt_toolchains")
+
+dx_rust_tools = use_extension("//rust/private/toolchain:tools.bzl", "dx_rust_tools")
+use_repo(dx_rust_tools, "dx_rust_tools")
 
 register_toolchains("@dx_rust_musl_toolchains//:all")
 

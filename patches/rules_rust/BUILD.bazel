@@ -24,6 +24,7 @@ exports_files([
     "static_archive_link_arg.patch",
     "std_repository.patch",
     "toolchain_components.patch",
+    "toolchain_hub_settings.patch",
     "toolchain_linker_wrapper.patch",
     "windows_exec_foreign_target_cc_linker.patch",
 ])

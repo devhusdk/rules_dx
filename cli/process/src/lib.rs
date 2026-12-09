@@ -79,6 +79,7 @@ macro_rules! runner_tail {
 
 pub mod bazel_sh;
 pub mod rc;
+pub mod remote_cache;
 pub mod root_lock;
 pub mod runner;
 pub mod slot_pool;

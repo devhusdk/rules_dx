@@ -52,6 +52,7 @@ None. A scope is a usage error.
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `share` | While build slots are held: held slots and the CPUs and memory a new run gets. |
 | `slots` | `warn` naming each `slot-N.lock` file dx cannot open. |
+| `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 

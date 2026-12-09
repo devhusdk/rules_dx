@@ -25,6 +25,7 @@ pub const CODE_AUDIT_SECURITY_CLEAN: &str = "audit_security_clean";
 pub const CODE_AUDIT_LICENSE_CLEAN: &str = "audit_license_clean";
 pub const CODE_AUDIT_ACCEPTED: &str = "audit_accepted";
 pub const CODE_SECURITY_VERIFIED: &str = "security_verified";
+pub const CODE_REMOTE_CACHE_OFF: &str = "remote_cache_off";
 
 #[inline]
 #[must_use]

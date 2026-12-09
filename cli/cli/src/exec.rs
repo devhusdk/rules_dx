@@ -59,6 +59,7 @@ mod quality_platforms_tests;
 mod quality_reporting_tests;
 #[cfg(test)]
 mod quality_shared_tests;
+pub mod remote_cache;
 mod run;
 mod security_verify;
 #[cfg(test)]

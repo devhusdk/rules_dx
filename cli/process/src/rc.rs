@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
+use crate::remote_cache::{RemoteCache, RemoteState};
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use core::mem;
@@ -75,6 +76,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     rc_color: BazelRcColor::NONE,
     rc_lines: Vec::new(),
     read_user_rc: false,
+    remote: None,
     remote_cache_read_only: false,
     sandbox_base: None,
     slot_heap_args: Vec::new(),
@@ -240,6 +242,7 @@ pub struct BazelRcPolicy {
     pub rc_color: BazelRcColor,
     pub rc_lines: Vec<sections::Line>,
     pub read_user_rc: bool,
+    pub remote: Option<RemoteState>,
     pub remote_cache_read_only: bool,
     pub sandbox_base: Option<String>,
     pub slot_heap_args: Vec<String>,
@@ -313,6 +316,60 @@ impl BazelRcPolicy {
             ));
             self.nested_shared = None;
         }
+    }
+
+    /// Points builds at the dx.toml remote cache when this machine holds its key.
+    #[inline]
+    pub fn use_remote_cache(
+        &mut self,
+        cache: Option<RemoteCache>,
+        env_get: &dyn Fn(&str) -> Option<String>,
+        read_file: &dyn Fn(&Path) -> Option<String>,
+    ) {
+        if !self.read_user_rc {
+            return;
+        }
+        self.remote = cache.and_then(|wanted| RemoteState::resolve(wanted, env_get, read_file));
+    }
+
+    #[inline]
+    pub fn ensure_remote_cache_helper(&mut self, cache_dir: Option<&Path>) {
+        let Some(state) = self.remote.as_mut() else {
+            return;
+        };
+        let written = cache_dir.map_or_else(
+            || Err(Error::new(ErrorKind::NotFound, "no user cache directory")),
+            |dir| state.ensure_helper(dir),
+        );
+        if let Err(error) = written {
+            stdio::eprint_line(format_args!(
+                "dx: warning: cannot write the remote cache credential helper, building without the remote cache: {error}"
+            ));
+            self.remote = None;
+        }
+    }
+
+    /// Whether the rc files or the command line point this command at another remote cache.
+    #[must_use]
+    #[inline]
+    pub fn rc_names_other_remote_cache(
+        &self,
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> bool {
+        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
+        other_remote_cache(&effective, self.remote.as_ref())
+    }
+
+    /// What keeps the dx.toml remote cache off for this command, if anything does.
+    #[must_use]
+    #[inline]
+    pub fn remote_cache_gap(&self, bazel_command: &str, user_options: &[String]) -> Option<String> {
+        let state = self.remote.as_ref()?;
+        if self.rc_names_other_remote_cache(bazel_command, user_options) {
+            return None;
+        }
+        state.gap()
     }
 
     #[must_use]
@@ -401,6 +458,7 @@ impl BazelRcPolicy {
                 .map(|dir| expand_path(&dir, env_get, workspace)),
             rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
+            remote: None,
             remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
             sandbox_base: choose_sandbox_base(
                 &lines,
@@ -487,6 +545,14 @@ impl BazelRcPolicy {
         });
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
+        }
+        if let Some(remote) = self.remote.as_ref().filter(|state| state.active()) {
+            let effective =
+                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let sets = |name: &str| options_set(&effective, name);
+            if !other_remote_cache(&effective, Some(remote)) {
+                options.extend(remote.options(bazel_command, &sets));
+            }
         }
         if let Some(limit) = self.slot_worker_mb
             && !user_sets_flag(WORKER_LIMIT_FLAG)
@@ -641,6 +707,31 @@ fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> 
     }
 }
 
+/// Whether `options` end on a `--remote_cache` other than the dx.toml one, including an empty one.
+fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
+    let unquote = |token: &str| token.trim_matches(['"', '\'']).to_owned();
+    let tokens: Vec<String> = options.iter().map(|token| unquote(token)).collect();
+    let last = tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, token)| {
+            flag_value(
+                token,
+                tokens.get(index.saturating_add(1)).map(String::as_str),
+                "--remote_cache",
+            )
+        })
+        .next_back();
+    let ours = remote.map(|state| state.cache.url.trim_end_matches('/'));
+    last.is_some_and(|url| Some(url.trim_end_matches('/')) != ours)
+}
+
+fn options_set(options: &[String], name: &str) -> bool {
+    options
+        .iter()
+        .any(|token| sets_flag(token.trim_start_matches(['"', '\'']), name))
+}
+
 fn sets_flag(flag: &str, name: &str) -> bool {
     flag.strip_prefix(name)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
@@ -677,14 +768,20 @@ pub fn configure(policy: BazelRcPolicy) {
 
 #[inline]
 pub fn configure_real(workspace: &Path) {
-    configure_real_in(workspace, None);
+    configure_real_in(workspace, None, None);
 }
 
 #[inline]
-pub fn configure_real_in(workspace: &Path, lane: Option<slot_pool::Lane>) {
-    let mut policy =
-        BazelRcPolicy::from_env_in(&|name| env::var(name).ok(), workspace, &read_file, lane);
+pub fn configure_real_in(
+    workspace: &Path,
+    lane: Option<slot_pool::Lane>,
+    remote: Option<RemoteCache>,
+) {
+    let env_get = |name: &str| env::var(name).ok();
+    let mut policy = BazelRcPolicy::from_env_in(&env_get, workspace, &read_file, lane);
     policy.ensure_nested_shared_dir();
+    policy.use_remote_cache(remote, &env_get, &|path| fs::read_to_string(path).ok());
+    policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
     configure(policy);
 }
 

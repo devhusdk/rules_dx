@@ -106,8 +106,22 @@ pub fn first_run_notice(
     workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<&'static str> {
-    let bazel_backed = matches!(
-        invocation.command,
+    if !bazel_backed(invocation.command)
+        || !invocation.chatty()
+        || !workspace.join("MODULE.bazel").is_file()
+    {
+        return None;
+    }
+    let first = first_run(workspace, &invocation.bazel_startup_options, env_get);
+    (first == Some(true)).then_some(FIRST_RUN_NOTICE)
+}
+
+/// Whether the command runs Bazel builds.
+#[must_use]
+#[inline]
+pub const fn bazel_backed(command: Command) -> bool {
+    matches!(
+        command,
         Command::Build
             | Command::Test
             | Command::Coverage
@@ -121,12 +135,7 @@ pub fn first_run_notice(
             | Command::Typecheck
             | Command::Generate
             | Command::Fetch
-    );
-    if !bazel_backed || !invocation.chatty() || !workspace.join("MODULE.bazel").is_file() {
-        return None;
-    }
-    let first = first_run(workspace, &invocation.bazel_startup_options, env_get);
-    (first == Some(true)).then_some(FIRST_RUN_NOTICE)
+    )
 }
 
 #[cfg(test)]

@@ -635,9 +635,12 @@ pub fn print_phase(
 fn actions_line(counts: &ActionCounts) -> String {
     let cached = counts.cached();
     format!(
-        "dx: {} actions, {} executed, {cached} cached",
+        "dx: {} actions, {} executed, {cached} cached ({} local, {} disk, {} remote)",
         counts.executed.saturating_add(cached),
-        counts.executed
+        counts.executed,
+        counts.local,
+        counts.disk,
+        counts.remote
     )
 }
 

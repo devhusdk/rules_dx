@@ -99,12 +99,12 @@ With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` pr
 
 ### Errors
 
-All exit `2`.
+All exit `2` unless noted.
 
 - Not in a git checkout: `<dir> is not inside a git work tree`.
 - No default branch: `cannot find the default branch: expected origin/HEAD, main, or master`.
 - Shallow checkout: run `git fetch --unshallow` or pass explicit scopes.
-- A failed `bazel query`: `query_failed`, or `query_launch_failed` when it cannot start.
+- A failed `bazel query`: `query_failed`. A query that cannot start emits `query_launch_failed` and exits `1`.
 - `--affected` with `--here`, or with scopes on `generate`, `security`, `license`, or `deploy`.
 - `--base` with `--since`, or without `--affected`.
 - `--plan-only` without `--affected`.

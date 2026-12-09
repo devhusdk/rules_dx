@@ -272,7 +272,11 @@ struct Fixture {
 
 fn manifest_line(key: &str, target: &Path) -> String {
     if key.contains(' ') {
-        format!(" {} {}\n", key.replace(' ', "\\s"), target.display())
+        let escaped = target
+            .to_string_lossy()
+            .replace('\\', "\\b")
+            .replace('\n', "\\n");
+        format!(" {} {escaped}\n", key.replace(' ', "\\s"))
     } else {
         format!("{} {}\n", key, target.display())
     }

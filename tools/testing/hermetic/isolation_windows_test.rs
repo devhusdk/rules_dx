@@ -5,6 +5,7 @@
 )]
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 use hermetic::{AclGroup, Isolation, Net, Outcome, WINDOWS_DENIED_MARKER, capture};
@@ -279,25 +280,37 @@ impl Trail {
 }
 
 fn sddl(path: &Path) -> Result<String, String> {
-    let literal = text(path).replace('\'', "''");
-    let out = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            &format!("(Get-Acl -LiteralPath '{literal}').Sddl"),
-        ])
+    static SAVED: AtomicUsize = AtomicUsize::new(0);
+    let tmp = std::env::var("TEST_TMPDIR")
+        .map_err(|err| format!("TEST_TMPDIR is set under Bazel: {err}"))?;
+    let file = PathBuf::from(tmp).join(format!(
+        "acl-{}.sddl",
+        SAVED.fetch_add(1, Ordering::Relaxed)
+    ));
+    let out = std::process::Command::new("icacls")
+        .arg(path)
+        .arg("/save")
+        .arg(&file)
         .output()
-        .map_err(|err| format!("powershell runs: {err}"))?;
-    let sddl = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    if !sddl.contains("D:") {
-        return Err(format!(
-            "no SDDL for {}: {}",
+        .map_err(|err| format!("icacls runs: {err}"))?;
+    let bytes = std::fs::read(&file).map_err(|err| {
+        format!(
+            "no SDDL for {}: {err}: {}",
             path.display(),
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(sddl)
+            String::from_utf8_lossy(&out.stdout)
+        )
+    })?;
+    drop(std::fs::remove_file(&file));
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .filter_map(|pair| <[u8; 2]>::try_from(pair).ok().map(u16::from_le_bytes))
+        .collect();
+    String::from_utf16_lossy(&units)
+        .lines()
+        .map(|line| line.trim_start_matches('\u{feff}').trim())
+        .find(|line| line.starts_with("D:"))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("no SDDL for {}", path.display()))
 }
 
 fn icacls(path: &Path) -> Result<String, String> {

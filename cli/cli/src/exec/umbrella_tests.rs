@@ -702,9 +702,11 @@ fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
         .iter()
         .find(|line| line.contains("phase format"))
         .expect("format");
-    for kind in ["9", "disk cache hit", "remote cache hit", "linux-sandbox"] {
-        assert!(format.contains(kind), "{kind}: {format}");
-    }
+    assert_eq!(
+        format.split_once(", ").map(|(_, processes)| processes),
+        Some("9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox"),
+        "{err}"
+    );
     let url = err.find("dx: BES results:").expect("url");
     assert!(url < err.find("dx: phase format").expect("format"), "{err}");
 }

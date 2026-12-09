@@ -64,6 +64,10 @@ fn rc_flags(rc: &str) -> String {
 fn assert_rc(out: &BTreeMap<String, Vec<u8>>, families: &[&str], cc_off: bool, clippy: bool) {
     let rc = text(out, dx_preset::PRESET_FILE);
     assert!(
+        rc.starts_with(&dx_preset::render_with("rules_dx", Some(true))),
+        "{rc}"
+    );
+    assert!(
         rc.contains("\ncommon --@rules_dx//config:workspace=//.dx:policy\n"),
         "{rc}"
     );
@@ -83,6 +87,10 @@ fn assert_rc(out: &BTreeMap<String, Vec<u8>>, families: &[&str], cc_off: bool, c
         "{rc}"
     );
     assert_eq!(rc.contains("\n# The clippy config.\n"), clippy, "{rc}");
+    assert!(
+        !rc.contains("\n# The workspace clippy config.\n"),
+        "no case has a root clippy.toml: {rc}"
+    );
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {

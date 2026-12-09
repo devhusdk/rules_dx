@@ -14,7 +14,7 @@ DeployInfo = provider(
         "sbom": "String: exec path of the SPDX document, empty without an sbom.",
         "size_budget": "String: the size_budget attribute, empty when unset.",
         "size_stamp": "String: exec path of the file holding the checked size, empty without a budget.",
-        "build_mode": "String or None: default build mode ('debug', 'dev', 'release'); None means the command default applies.",
+        "build_mode": "String: default build mode, one of 'debug', 'dev' or 'release'.",
     },
 )
 

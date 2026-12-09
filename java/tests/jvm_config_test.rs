@@ -23,6 +23,110 @@ const PMD_EXCLUDED: &[(&str, &str)] = &[
         "errorprone/WrongTestAnnotation",
         "by default it accepts only JUnit Jupiter",
     ),
+    (
+        "bestpractices/LiteralsFirstInComparisons",
+        "contradicts Error Prone YodaCondition",
+    ),
+    (
+        "bestpractices/LooseCoupling",
+        "contradicts Error Prone PreferredInterfaceType and ImmutableMemberCollection",
+    ),
+    (
+        "bestpractices/SystemPrintln",
+        "duplicates Error Prone SystemOut",
+    ),
+    (
+        "performance/AvoidFileStream",
+        "the finalizer cost it guards against is gone since JDK 10",
+    ),
+    ("multithreading/DoNotUseThreads", "targets J2EE containers"),
+    ("codestyle/LocalHomeNamingConvention", "targets EJB"),
+    (
+        "codestyle/LocalInterfaceSessionNamingConvention",
+        "targets EJB",
+    ),
+    ("codestyle/MDBAndSessionBeanNamingConvention", "targets EJB"),
+    ("codestyle/RemoteInterfaceNamingConvention", "targets EJB"),
+    (
+        "codestyle/RemoteSessionInterfaceNamingConvention",
+        "targets EJB",
+    ),
+    (
+        "codestyle/ModifierOrder",
+        "style that google-java-format covers",
+    ),
+    (
+        "codestyle/UnnecessaryImport",
+        "style that google-java-format covers",
+    ),
+    (
+        "documentation/CommentSize",
+        "style that google-java-format covers",
+    ),
+    (
+        "codestyle/CallSuperInConstructor",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/CommentDefaultAccessModifier",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/ConfusingTernary",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/FieldDeclarationsShouldBeAtStartOfClass",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/LocalVariableCouldBeFinal",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/MethodArgumentCouldBeFinal",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/LongVariable",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/ShortClassName",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/ShortMethodName",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/ShortVariable",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/TooManyStaticImports",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/UseExplicitTypes",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/UselessParentheses",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/UseUnderscoresInNumericLiterals",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "codestyle/VariableCanBeInlined",
+        "style that google-java-format or taste covers",
+    ),
+    (
+        "design/LawOfDemeter",
+        "style that google-java-format or taste covers",
+    ),
 ];
 
 const DETEKT_EXCLUDED: &[(&str, &str)] = &[(

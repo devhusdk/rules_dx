@@ -664,7 +664,7 @@ _sign_launcher = rule(
     } | NATIVE_LAUNCHER_ATTRS,
 )
 
-def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
+def android_sign(name, package, schemes = None, min_sdk = 0, testonly = None, visibility = None):
     """Declares an explicit release signing launcher for an APK or App Bundle; builds never sign or read keys."""
     _sign_selection(
         name = name + "_selection",
@@ -672,6 +672,7 @@ def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
         min_sdk = min_sdk,
         schemes = schemes or [],
         tags = ["manual"],
+        testonly = testonly,
         visibility = ["//visibility:private"],
     )
     _sign_launcher(
@@ -681,6 +682,7 @@ def android_sign(name, package, schemes = None, min_sdk = 0, visibility = None):
         min_sdk = min_sdk,
         schemes = schemes or DEFAULT_SCHEMES,
         tags = ["manual"],
+        testonly = testonly,
         visibility = visibility,
     )
 

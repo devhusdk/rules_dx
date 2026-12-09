@@ -5,7 +5,6 @@ import grades.GradeException
 import grades.GradeReader
 import grades.Stats
 import grades.Student
-import grades.averageTenths
 import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
@@ -125,7 +124,7 @@ object Cli {
         }
 
     private fun describe(student: Student): String {
-        val average = student.averageTenths()
+        val average = student.averageTenths
         return "${student.name} ${Stats.tenths(average)} ${Stats.letter(average)}"
     }
 
@@ -141,7 +140,7 @@ object Cli {
             return NOT_FOUND
         }
         out.println("${student.name} ${student.scores.joinToString(" ")}")
-        out.println("average ${Stats.tenths(student.averageTenths())}")
+        out.println("average ${Stats.tenths(student.averageTenths)}")
         return OK
     }
 

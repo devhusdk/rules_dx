@@ -341,6 +341,7 @@ failure_test(
 
 android_sign(
     name = "aab_scheme_sign",
+    testonly = True,
     package = "//android/tests/fixtures/rust_apk:test_bundle.aab",
     schemes = ["v2"],
 )

@@ -971,12 +971,12 @@ pub(crate) fn crates_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_testing::CommandExt as _;
     use crate::archive::basename;
     use crate::stage::resolve_runfile;
     use crate::test_support::*;
     use alloc::collections::BTreeMap;
     use core::slice;
+    use dx_testing::CommandExt as _;
     use std::process::Command;
 
     #[cfg(unix)]

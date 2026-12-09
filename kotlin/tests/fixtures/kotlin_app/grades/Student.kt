@@ -11,14 +11,12 @@ data class Student(
     /** Scores. */
     val scores: List<Int>,
 ) {
+    /** The average in tenths of a point, rounded half up. */
+    val averageTenths: Int
+        get() = (scores.sum() * ROUNDING_SCALE + scores.size) / (2 * scores.size)
+
     init {
         checkArgument(name.isNotBlank(), "name is blank")
         checkArgument(scores.isNotEmpty(), "scores must not be empty")
     }
-}
-
-/** Returns the average in tenths of a point, rounded half up. */
-fun Student.averageTenths(): Int {
-    val n = scores.size
-    return (scores.sum() * ROUNDING_SCALE + n) / (2 * n)
 }

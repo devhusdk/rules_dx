@@ -26,9 +26,9 @@ object Stats {
 
     /** Returns students from best to worst average, ties by name. */
     fun ranked(students: List<Student>): List<Student> =
-        students.sortedWith(compareByDescending<Student> { it.averageTenths() }.thenBy { it.name })
+        students.sortedWith(compareByDescending<Student> { it.averageTenths }.thenBy { it.name })
 
     /** Groups students by letter grade, best first. */
     fun byLetter(students: List<Student>): ImmutableListMultimap<Char, Student> =
-        Multimaps.index(ranked(students)) { letter(it.averageTenths()) }
+        Multimaps.index(ranked(students)) { letter(it.averageTenths) }
 }

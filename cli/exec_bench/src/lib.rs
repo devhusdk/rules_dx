@@ -611,7 +611,7 @@ fn passed_targets(results: &[TestResultRecord]) -> (Vec<TargetResults>, Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
     use std::net::TcpListener;
     use std::thread;
 

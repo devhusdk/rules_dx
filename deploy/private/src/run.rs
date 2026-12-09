@@ -393,8 +393,8 @@ pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, St
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_testing::CommandExt as _;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+    use dx_testing::CommandExt as _;
 
     const TEST_GATE: OwnerGate = OwnerGate {
         tool: "test_deploy",

@@ -44,7 +44,6 @@ go_library(
     name = "initialisms_shipped",
     srcs = ["initialisms.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
-    tags = ["manual"],
 )
 
 staticcheck_config(

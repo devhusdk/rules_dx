@@ -39,14 +39,7 @@ string resolve(string rpath)
     immutable saved = environment.get("RUNFILES_DIR");
     scope (exit)
     {
-        if (saved is null)
-        {
-            environment.remove("RUNFILES_DIR");
-        }
-        else
-        {
-            environment["RUNFILES_DIR"] = saved;
-        }
+        saved is null ? environment.remove("RUNFILES_DIR") : cast(void)(environment["RUNFILES_DIR"] = saved);
     }
     environment["RUNFILES_DIR"] = "/runfiles";
     assert(resolve("repo/data.txt") == "/runfiles/repo/data.txt", "the directory prefixes the path");

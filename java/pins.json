@@ -16,6 +16,24 @@
         "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/3.41.0-eisop1/dataflow-errorprone-3.41.0-eisop1.jar"
       ]
     },
+    "dx_javabuilder_build_request": {
+      "version": "v21.0",
+      "type": "file",
+      "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
+      "sha256": "b370abb9d0d55f0dbb39f701de79b7139f680d5c31f7067abf70196d982b2c8e",
+      "urls": [
+        "https://raw.githubusercontent.com/bazelbuild/bazel/1ec21d9228a9b0aad0acfbf812f62e13f6addb88/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java"
+      ]
+    },
+    "dx_javabuilder_jacoco_processor": {
+      "version": "v21.0",
+      "type": "file",
+      "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
+      "sha256": "965c043753d2c9410fdf475ad8237dcfe47f282d6f3ceb544fb29cc21ba3730b",
+      "urls": [
+        "https://raw.githubusercontent.com/bazelbuild/bazel/1ec21d9228a9b0aad0acfbf812f62e13f6addb88/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java"
+      ]
+    },
     "dx_jazzer": {
       "version": "0.30.0",
       "type": "jar",

@@ -44,6 +44,8 @@ rules_dx++cc+dx_cc_toolchains
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_error_prone
 rules_dx++dx_pins+dx_error_prone_dataflow
+rules_dx++dx_pins+dx_javabuilder_build_request
+rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_prebuilt+dx_prebuilt_javac_check
 rules_dx++dx_prebuilt+dx_prebuilt_linux_x86_64

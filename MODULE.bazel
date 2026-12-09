@@ -1028,6 +1028,16 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_javabuilder_build_request",
+    patches = ["//patches/java_tools:build_request_work_dir.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_javabuilder_jacoco_processor",
+    patches = ["//patches/java_tools:jacoco_processor_work_dir.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_jazzer",
     pins = "//java:pins.json",
 )
@@ -1887,6 +1897,8 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_javabuilder_build_request",
+    "dx_javabuilder_jacoco_processor",
     "dx_jazzer",
     "dx_jazzer_api",
     "dx_jmh_asm",

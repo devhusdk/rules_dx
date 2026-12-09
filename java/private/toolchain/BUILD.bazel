@@ -1,3 +1,5 @@
+# gazelle:exclude PatchJar.java
+
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
@@ -5,6 +7,7 @@ load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_packag
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
 load("//java/tests:java_toolchain_tests.bzl", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":patched_jar.bzl", "patched_jar")
 
 package_group(
     name = "own",
@@ -27,13 +30,8 @@ _VERSIONS = [
     default_java_toolchain(
         name = "toolchain_jdk_%s" % version,
         java_runtime = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR,
-        # In a multiplex sandbox, JavaBuilder cannot find the *-paths-for-coverage.txt input
-        # of an instrumented compile (FileNotFoundException), so coverage builds use the
-        # plain sandbox.
-        javac_supports_worker_multiplex_sandboxing = select({
-            ":coverage": False,
-            "//conditions:default": True,
-        }),
+        javabuilder = ":JavaBuilder_deploy",
+        javac_supports_worker_multiplex_sandboxing = True,
         package_configuration = [":warnings_as_errors"],
         source_version = version,
         target_version = version,
@@ -60,9 +58,15 @@ _VERSIONS = [
     for version in _VERSIONS
 ]
 
-config_setting(
-    name = "coverage",
-    values = {"collect_code_coverage": "true"},
+# Upstream: bazelbuild/bazel#31151
+patched_jar(
+    name = "JavaBuilder_deploy",
+    srcs = [
+        "@dx_javabuilder_build_request//file",
+        "@dx_javabuilder_jacoco_processor//file",
+    ],
+    jar = "@remote_java_tools//:JavaBuilder",
+    release = "21",
 )
 
 [
@@ -105,6 +109,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "patched_jar.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

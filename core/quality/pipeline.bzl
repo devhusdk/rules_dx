@@ -162,10 +162,7 @@ def filter_pipeline_by_tools(resolved, allowed_tools):
     return [stage for stage in resolved if stage["tool"] in allow]
 
 def restrict_pipeline_classes(resolved, tool_classes, direct_paths):
-    """Keeps, per stage, only the classes its tool owns in this shard, and re-derives the sources.
-
-    A tool several shards register (trivy_config) would otherwise run in every one of them over every class it is selected for.
-    """
+    """Keeps, per stage, only the classes its tool owns in this shard, and re-derives the sources."""
     kept = []
     for stage in resolved:
         owned = tool_classes.get(stage["tool"])

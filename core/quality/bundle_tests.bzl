@@ -67,10 +67,7 @@ def _flag(argv, name):
     return argv[argv.index(name) + 1] if name in argv else None
 
 def _summary(env):
-    """Lists each quality action as its mnemonic, shard and result basenames.
-
-    A split shard runs quality_exec to a capture and a DxQualityParse action turns the capture into the result, so the shard and result come from the parse action that reads that capture.
-    """
+    """Lists each quality action as its mnemonic, shard and result basenames."""
     actions = analysistest.target_under_test(env).actions
     parsed = {}
     for action in actions:

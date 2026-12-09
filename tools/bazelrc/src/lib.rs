@@ -33,7 +33,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 2] = [
+const TOOLCHAIN_FLAGS: [Flag; 4] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -41,6 +41,14 @@ const TOOLCHAIN_FLAGS: [Flag; 2] = [
     (
         "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
         "Resolve those toolchains for tools built in the exec configuration.",
+    ),
+    (
+        "build --features=external_include_paths",
+        "Include headers from external repositories as system headers, so their warnings do not fail your targets.",
+    ),
+    (
+        "build --host_features=external_include_paths",
+        "Do the same for tools built in the exec configuration.",
     ),
 ];
 
@@ -807,7 +815,15 @@ mod tests {
             let clash = lines.iter().find(|other| {
                 let (other_command, other_option) = (&other.0, &other.1);
                 let (other_name, other_value) = option_value(other_option);
-                !other_command.contains(':') && other_name == name && other_value != value
+                let same_setting = if ["features", "host_features"].contains(&name) {
+                    other_value.trim_start_matches('-') == value.trim_start_matches('-')
+                } else {
+                    true
+                };
+                !other_command.contains(':')
+                    && other_name == name
+                    && same_setting
+                    && other_value != value
             });
             assert_eq!(clash, None, "{command} {option}");
         }

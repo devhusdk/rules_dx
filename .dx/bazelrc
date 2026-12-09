@@ -27,6 +27,12 @@ common --@rules_dx//config:toolchains=true
 # Resolve those toolchains for tools built in the exec configuration.
 common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
 
+# Include headers from external repositories as system headers, so their warnings do not fail your targets.
+build --features=external_include_paths
+
+# Do the same for tools built in the exec configuration.
+build --host_features=external_include_paths
+
 # Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
 common --@rules_dx//config:python_version=3.12
 

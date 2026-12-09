@@ -15,7 +15,6 @@ kotlin_library(
     srcs = ["Lib.kt"],
 )
 
-# Uses an internal member of :lib; kotlinc needs the friend path to accept it.
 # keep
 kotlin_library(
     name = "user",

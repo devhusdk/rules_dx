@@ -19,7 +19,6 @@ kotlin_library(
     srcs = ["Hello.kt"],
 )
 
-# Mixed Java needs jvm_target 21 under -Werror.
 kt_kotlinc_options(
     name = "jvm21_opts",
     api_version = "2.2",

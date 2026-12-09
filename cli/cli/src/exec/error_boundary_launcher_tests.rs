@@ -283,7 +283,7 @@ impl Consumer {
             path: "src/a.py".to_owned(),
             digest: dx_digest::blake3(source).to_vec(),
         }];
-        let result = Harness::new("launcher-findings").result_full(
+        let result = Harness::result_full(
             vec![Harness::diagnostic("unused", false)],
             vec![],
             vec![],

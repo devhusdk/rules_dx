@@ -444,7 +444,6 @@ fn own_group(command: &mut Command) -> &mut Command {
 }
 
 #[cfg(unix)]
-#[expect(unsafe_code, reason = "a signal handler calls libc write")]
 extern "C" fn count_sigint(_signo: i32) {
     use core::mem::ManuallyDrop;
     use std::os::fd::FromRawFd as _;
@@ -455,7 +454,6 @@ extern "C" fn count_sigint(_signo: i32) {
 }
 
 #[cfg(unix)]
-#[expect(unsafe_code, reason = "installing a handler needs libc signal")]
 fn start_counting_sigint(path: &str) -> io::Result<()> {
     use std::os::fd::IntoRawFd as _;
     unsafe extern "C" {
@@ -478,10 +476,6 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-#[expect(
-    unsafe_code,
-    reason = "terminal process group queries have no safe std API"
-)]
 fn holds_terminal() -> bool {
     use std::os::fd::AsRawFd as _;
     unsafe extern "C" {
@@ -498,7 +492,6 @@ fn holds_terminal() -> bool {
 }
 
 #[cfg(unix)]
-#[expect(unsafe_code, reason = "raise has no safe std API")]
 fn raise_signal(signo: i32) -> io::Result<()> {
     unsafe extern "C" {
         fn raise(sig: i32) -> i32;

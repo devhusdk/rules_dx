@@ -311,9 +311,14 @@ pub(crate) fn build(
     Ok(report)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display only")]
 fn seconds(micros: u64) -> String {
-    format!("{:.1}s", micros as f64 / 1_000_000.0f64)
+    format!("{}s", tenths(micros, 1_000_000))
+}
+
+fn tenths(value: u64, unit: u64) -> String {
+    let step = unit / 10;
+    let rounded = value.saturating_add(step / 2) / step;
+    format!("{}.{}", rounded / 10, rounded % 10)
 }
 
 const fn percent(part: u64, total: u64) -> u64 {
@@ -323,9 +328,8 @@ const fn percent(part: u64, total: u64) -> u64 {
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display only")]
 fn megabytes(bytes: u64) -> String {
-    format!("{:.1} MB", bytes as f64 / 1_000_000.0f64)
+    format!("{} MB", tenths(bytes, 1_000_000))
 }
 
 #[cfg(test)]

@@ -572,7 +572,7 @@ fn terminal_diagnostics_map_with_terminal_snapshot() {
     let digest = digest(b"x = 1\n").to_vec();
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
-        harness.result_full(
+        Harness::result_full(
             vec![],
             vec![Harness::diagnostic("terminal unused", false)],
             vec![],
@@ -660,7 +660,7 @@ fn mixed_applied_and_not_applied_fail_together() {
     harness.write_source("src/b.py", "a = 1\n");
     let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
     let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
-    let change_a = harness.replacement_at(
+    let change_a = Harness::replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
         vec![proto::Edit {
@@ -669,7 +669,7 @@ fn mixed_applied_and_not_applied_fail_together() {
             replacement: b"y".to_vec(),
         }],
     );
-    let change_b = harness.replacement_at(
+    let change_b = Harness::replacement_at(
         "src/b.py",
         digest(&original_b).to_vec(),
         vec![proto::Edit {
@@ -678,7 +678,7 @@ fn mixed_applied_and_not_applied_fail_together() {
             replacement: b"b".to_vec(),
         }],
     );
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
@@ -782,7 +782,7 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
     ];
     let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
     let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![],
         vec![],
         changes,

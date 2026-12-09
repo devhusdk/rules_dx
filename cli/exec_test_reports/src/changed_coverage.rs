@@ -1,3 +1,4 @@
+use crate::report::percent_text;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
@@ -86,11 +87,10 @@ pub fn changed_lines(
     Ok(added)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display only")]
 fn percent(covered: u64, eligible: u64) -> String {
     format!(
-        "{:.2}% ({covered}/{eligible} lines)",
-        100.0 * covered as f64 / eligible as f64
+        "{}% ({covered}/{eligible} lines)",
+        percent_text(covered, eligible, 2)
     )
 }
 

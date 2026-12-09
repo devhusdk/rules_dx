@@ -101,12 +101,7 @@ impl RealBackend {
         Ok(dir)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn config_abs(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         scratch: &Scratch,

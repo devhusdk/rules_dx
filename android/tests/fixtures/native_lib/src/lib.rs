@@ -1,8 +1,4 @@
 //! The native lib crate.
-#![expect(
-    unsafe_code,
-    reason = "the fixture calls the native C dependency and exports unmangled symbols"
-)]
 
 include!(concat!(env!("OUT_DIR"), "/build_probe.rs"));
 

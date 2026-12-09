@@ -1,9 +1,5 @@
 //! Exports the ledger C ABI for the native linker fixture.
 
-#![expect(
-    unsafe_code,
-    reason = "exports an unmangled C symbol for the native linker fixture"
-)]
 
 use core::ffi::{CStr, c_char};
 

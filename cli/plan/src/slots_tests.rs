@@ -62,10 +62,11 @@ impl Pressure for Switch {
     }
 }
 
+type Recorded = (&'static str, Vec<(String, String)>);
+
 #[derive(Default)]
 struct EnvRecorder {
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen: RefCell<Vec<(&'static str, Vec<(String, String)>)>>,
+    seen: RefCell<Vec<Recorded>>,
 }
 
 impl EnvRecorder {
@@ -484,7 +485,6 @@ fn share_splits_memory_over_held_slots_and_gives_each_every_cpu() {
     assert_eq!(share(12, 19 << 30i32, 0, 0), (12, 19 << 10i32));
 }
 
-#[expect(unsafe_code, reason = "pre_exec has no safe form")]
 #[cfg(unix)]
 #[test]
 fn a_child_forked_while_a_slot_is_held_keeps_it_until_exec() {

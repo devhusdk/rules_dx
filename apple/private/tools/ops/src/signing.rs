@@ -174,7 +174,6 @@ impl Drop for Keychain<'_> {
     }
 }
 
-#[expect(unsafe_code, reason = "umask has no safe std API")]
 #[inline]
 pub fn private_files() {
     // SAFETY: umask has no failure mode and only changes the creation mask of this process.

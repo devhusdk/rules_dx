@@ -464,7 +464,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let capability = call.capability;
             if capability != "format" && !tool.upstream_diagnostics.is_empty() {
-                return backend.check_file_family_delegated(tool_id, tool, pairs);
+                return RealBackend::check_file_family_delegated(tool_id, tool, pairs);
             }
             let mut findings = Vec::new();
             for name in &strs {

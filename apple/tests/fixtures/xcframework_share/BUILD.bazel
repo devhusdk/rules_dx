@@ -11,6 +11,7 @@ _MACOS_ARM64 = [
 
 rust_static_library(
     name = "share_rust",
+    allow_unsafe_code = True,
     srcs = ["share.rs"],
     edition = "2021",
     target_compatible_with = APPLE_HOSTS,

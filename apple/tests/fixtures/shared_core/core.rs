@@ -1,9 +1,5 @@
 //! Exports the shared task core to Swift through a C ABI.
 
-#![expect(
-    unsafe_code,
-    reason = "exports an unmangled C symbol for the native linker fixture"
-)]
 
 use core::ffi::{CStr, c_char};
 

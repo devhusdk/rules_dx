@@ -267,7 +267,7 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
     let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
     let original_c = fs::read(harness.workspace.join("src/c.py")).expect("source");
-    let change_a = harness.replacement_at(
+    let change_a = Harness::replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
         vec![proto::Edit {
@@ -276,7 +276,7 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
             replacement: b"y".to_vec(),
         }],
     );
-    let change_b = harness.replacement_at(
+    let change_b = Harness::replacement_at(
         "src/b.py",
         digest(&original_b).to_vec(),
         vec![proto::Edit {
@@ -285,7 +285,7 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
             replacement: b"b".to_vec(),
         }],
     );
-    let change_c = harness.replacement_at(
+    let change_c = Harness::replacement_at(
         "src/c.py",
         digest(&original_c).to_vec(),
         vec![proto::Edit {
@@ -294,7 +294,7 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
             replacement: b"z".to_vec(),
         }],
     );
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
@@ -431,7 +431,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
     harness.write_source("src/b.py", "a = 1\n");
     let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
     let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
-    let change_a = harness.replacement_at(
+    let change_a = Harness::replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
         vec![proto::Edit {
@@ -440,7 +440,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
             replacement: b"y".to_vec(),
         }],
     );
-    let change_b = harness.replacement_at(
+    let change_b = Harness::replacement_at(
         "src/b.py",
         digest(&original_b).to_vec(),
         vec![proto::Edit {
@@ -449,7 +449,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
             replacement: b"x".to_vec(),
         }],
     );
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(

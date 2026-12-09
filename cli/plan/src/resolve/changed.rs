@@ -3114,11 +3114,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         hash
     }
 
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "callers build the update in the call"
-    )]
-    fn edit_workspace(prefix: &str, update: Update) -> EditWorkspace {
+    fn edit_workspace(prefix: &str, update: &Update) -> EditWorkspace {
         let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let workspace = scratch.path();
         let leaf = update.leaf;
@@ -3241,7 +3237,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     #[test]
     fn version_only_bazel_dep_update_selects_its_users() {
-        let fixture = edit_workspace("dx-changed-update-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-", &UPDATE);
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&fixture.base_module),
             FakeQuery::ok(&fixture.base_lock),
@@ -3297,7 +3293,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                 "user",
             ),
         ] {
-            let fixture = edit_workspace("dx-changed-update-tc-", update);
+            let fixture = edit_workspace("dx-changed-update-tc-", &update);
             let query = base_reads(&fixture);
             assert_eq!(
                 widened_reason(&fixture, &query),
@@ -3311,7 +3307,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn dev_deps_and_dev_registrations_of_registry_modules_do_not_widen() {
         let fixture = edit_workspace(
             "dx-changed-update-dev-",
-            Update {
+            &Update {
                 user_extra: "register_toolchains(\"//:t\", dev_dependency = True)\n",
                 other_extra: "bazel_dep(name = \"leaf\", version = \"1.0\", dev_dependency = True)\nregister_toolchains(\"//:t\")\n",
                 ..UPDATE
@@ -3336,7 +3332,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn update_of_bazel_tools_dep_widens() {
         let fixture = edit_workspace(
             "dx-changed-update-cc-",
-            Update {
+            &Update {
                 leaf: "rules_cc",
                 ..UPDATE
             },
@@ -3350,7 +3346,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     #[test]
     fn module_call_edit_widens() {
-        let fixture = edit_workspace("dx-changed-update-edit-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-edit-", &UPDATE);
         let edited = fixture.base_module.replace("\"root\"", "\"renamed\"");
         let query = FakeQuery::new(vec![FakeQuery::ok(&edited)]);
         assert_eq!(
@@ -3364,7 +3360,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn bump_next_to_an_unchanged_patched_override_narrows() {
         let fixture = edit_workspace(
             "dx-changed-update-patched-",
-            Update {
+            &Update {
                 root_extra: "single_version_override(module_name = \"other\", patches = [\"//p:o.patch\"])\n",
                 ..UPDATE
             },
@@ -3389,7 +3385,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     #[test]
     fn module_update_without_lock_update_widens() {
-        let fixture = edit_workspace("dx-changed-update-stale-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-stale-", &UPDATE);
         write(
             fixture.scratch.path(),
             "MODULE.bazel.lock",
@@ -3418,7 +3414,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     #[test]
     fn missing_cached_module_file_widens() {
         use std::fs;
-        let fixture = edit_workspace("dx-changed-update-miss-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-miss-", &UPDATE);
         fs::remove_dir_all(fixture.scratch.path().join("cache")).expect("drop cache");
         let query = base_reads(&fixture);
         assert!(widened_reason(&fixture, &query).starts_with("no cached MODULE.bazel for "));
@@ -3439,7 +3435,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     #[test]
     fn base_module_file_missing_from_the_cache_is_fetched_from_its_registry() {
-        let fixture = edit_workspace("dx-changed-update-fetch-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-fetch-", &UPDATE);
         let text = without_cached_leaf_1_0(&fixture);
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&fixture.base_module),
@@ -3456,7 +3452,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     #[test]
     fn fetched_module_file_with_wrong_hash_widens() {
-        let fixture = edit_workspace("dx-changed-update-fetch-hash-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-fetch-hash-", &UPDATE);
         let _: &str = without_cached_leaf_1_0(&fixture);
         let query = base_reads(&fixture).serving(LEAF_1_0, "module(name = \"leaf\")\n");
         assert_eq!(
@@ -3468,7 +3464,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     #[test]
     fn cache_file_with_wrong_hash_is_ignored() {
         use std::fs;
-        let fixture = edit_workspace("dx-changed-update-hash-", UPDATE);
+        let fixture = edit_workspace("dx-changed-update-hash-", &UPDATE);
         let user = "module(name = \"user\")\nbazel_dep(name = \"leaf\", version = \"1.0\")\n";
         let hash = dx_digest::sha256_hex(user.as_bytes());
         let file = fixture
@@ -3490,7 +3486,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1i32}}});
         let fixture = edit_workspace(
             "dx-changed-update-ext-",
-            Update {
+            &Update {
                 lock_extra: extra,
                 ..UPDATE
             },
@@ -3520,7 +3516,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         let extra = serde_json::json!({"moduleExtensions": {"@@other+//:e.bzl%e": {"x": 1i32}}});
         let fixture = edit_workspace(
             "dx-changed-update-ext-tc-",
-            Update {
+            &Update {
                 other_extra: "e = use_extension(\"//:e.bzl\", \"e\")\nuse_repo(e, \"hub\")\nregister_toolchains(\"@hub//:all\")\n",
                 lock_extra: extra,
                 ..UPDATE
@@ -3537,7 +3533,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     fn local_path_override_widens() {
         let fixture = edit_workspace(
             "dx-changed-update-local-",
-            Update {
+            &Update {
                 root_extra: "local_path_override(module_name = \"other\", path = \"o\")\n",
                 ..UPDATE
             },

@@ -93,6 +93,7 @@ rust_proc_macro(
 rust_shared_library(
     name = "hello_cdylib",
     srcs = ["src/cdylib.rs"],
+    allow_unsafe_code = True,
     crate_name = "hello_cdylib",
     crate_root = "src/cdylib.rs",
 )
@@ -101,6 +102,7 @@ rust_shared_library(
 rust_shared_library(
     name = "incompatible_cdylib",
     srcs = ["src/cdylib.rs"],
+    allow_unsafe_code = True,
     crate_name = "incompatible_cdylib",
     crate_root = "src/cdylib.rs",
     target_compatible_with = ["@platforms//:incompatible"],
@@ -110,12 +112,14 @@ rust_shared_library(
 rust_static_library(
     name = "hello_staticlib",
     srcs = ["src/staticlib.rs"],
+    allow_unsafe_code = True,
     crate_name = "hello_staticlib",
     crate_root = "src/staticlib.rs",
 )
 
 rust_test(
     name = "hello_staticlib_test",
+    allow_unsafe_code = True,
     crate = ":hello_staticlib",
 )
 
@@ -335,6 +339,7 @@ rust_proc_macro(
 rust_shared_library(
     name = "default-cdylib",
     srcs = ["src/cdylib.rs"],
+    allow_unsafe_code = True,
     crate_root = "src/cdylib.rs",
 )
 
@@ -342,6 +347,7 @@ rust_shared_library(
 rust_static_library(
     name = "default-staticlib",
     srcs = ["src/staticlib.rs"],
+    allow_unsafe_code = True,
     crate_root = "src/staticlib.rs",
 )
 

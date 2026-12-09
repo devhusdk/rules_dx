@@ -8,6 +8,7 @@ load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_fl
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
 load("//core:platform.bzl", "platforms_transition")
 load("//core/quality:sources.bzl", "single_target")
+load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load(":cell.bzl", "APPLE_HOSTS", "CELL_ATTRS", "MACH_O_PLATFORMS", "ios_platform", "target_cell")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
 
@@ -346,6 +347,7 @@ ios_lib = rule(
 def apple_ios_lib(
         name,
         srcs = [],
+        allow_unsafe_code = False,
         deps = [],
         proc_macro_deps = [],
         crate_root = None,
@@ -384,6 +386,7 @@ def apple_ios_lib(
         name = name + "_rust",
         srcs = srcs,
         deps = deps,
+        lint_config = UNSAFE_CODE_ALLOWED if allow_unsafe_code else None,
         proc_macro_deps = proc_macro_deps,
         crate_root = crate_root,
         crate_name = crate_name if crate_name != None else name.replace("-", "_"),

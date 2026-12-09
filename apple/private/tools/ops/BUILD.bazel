@@ -24,6 +24,7 @@ rust_library(
         "src/xcframework_check.rs",
         "src/xcode.rs",
     ],
+    allow_unsafe_code = True,
     crate_name = "dx_apple_ops",
     crate_root = "src/lib.rs",
     target_compatible_with = select({

@@ -23,6 +23,7 @@ rust_library(
         package_name = "tools/testing/dx_nested",
         normal = True,
     ),
+    allow_unsafe_code = True,
     crate_name = "dx_nested",
     crate_root = "src/lib.rs",
     rustc_env_files = [":sh_rustc_env"],
@@ -66,6 +67,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
+    allow_unsafe_code = True,
     crate = ":dx_nested",
     data = [
         ":nested_probe",

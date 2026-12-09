@@ -584,10 +584,6 @@ mod tests {
         assert!(out.contains("1 passed"), "child ran the test: {out}");
     }
 
-    #[expect(
-        unsafe_code,
-        reason = "set_var and remove_var have no safe form in edition 2024"
-    )]
     #[test]
     fn no_color_env_lookup_sees_empty_values() {
         if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {

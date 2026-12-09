@@ -138,13 +138,11 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-#[expect(unsafe_code, reason = "getpgrp has no safe std API")]
 fn own_group() -> i32 {
     // SAFETY: getpgrp has no arguments and cannot fail.
     unsafe { libc::getpgrp() }
 }
 
-#[expect(unsafe_code, reason = "kill has no safe std API")]
 fn group_alive(group: i32) -> bool {
     // SAFETY: kill with signal 0 only checks that the group exists.
     let rc = unsafe { libc::kill(-group, 0) };

@@ -196,10 +196,6 @@ pub(crate) fn scratch_dir() -> TempDir {
     TempDir::new().expect("scratch")
 }
 
-#[expect(
-    unsafe_code,
-    reason = "set_var and remove_var are unsafe in edition 2024"
-)]
 pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
     assert!(
         env::var_os(ENV_CHILD).is_some(),

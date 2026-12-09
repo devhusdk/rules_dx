@@ -1,8 +1,4 @@
 //! Crate root.
-#![expect(
-    unsafe_code,
-    reason = "the C interface exports unmangled symbols that read and write caller buffers"
-)]
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

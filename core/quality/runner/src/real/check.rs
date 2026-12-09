@@ -425,7 +425,7 @@ impl RealBackend {
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let scratch = &staged.scratch;
-        let config = self.config_abs(tool_id, tool, scratch)?;
+        let config = Self::config_abs(tool_id, tool, scratch)?;
         if let Some(def) = all_tool_defs().find(|def| def.id == tool_id) {
             let call = CheckCall {
                 capability,

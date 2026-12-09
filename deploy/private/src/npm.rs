@@ -81,8 +81,8 @@ struct NpmFeed {
     registry: String,
     sha256: String,
     tag: String,
-    #[expect(dead_code, reason = "the feed field is parsed but not read")]
-    tarball: String,
+    #[serde(rename = "tarball")]
+    _tarball: String,
 }
 
 pub(crate) struct NpmApiCheck<'input> {

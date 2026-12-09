@@ -138,7 +138,6 @@ extern "C" fn forward_to_child(signo: i32) {
 }
 
 #[cfg(unix)]
-#[expect(unsafe_code, reason = "installing a signal handler is unsafe")]
 fn install_forwarding() {
     // SAFETY: forward_to_child only saves errno and calls the async-signal-safe forward_stop.
     if let Err(error) = unsafe { signals::handle_stops(forward_to_child) } {

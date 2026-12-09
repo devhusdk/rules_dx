@@ -1,8 +1,4 @@
 //! Calls C and C++ functions built by `cc_build.rs`.
-#![expect(
-    unsafe_code,
-    reason = "the fixture exists to call across the C FFI boundary"
-)]
 
 include!(concat!(env!("OUT_DIR"), "/cc_probe.rs"));
 

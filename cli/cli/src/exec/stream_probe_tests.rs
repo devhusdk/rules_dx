@@ -303,9 +303,10 @@ fn run_dirs_in(base: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-#[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
 fn zeros(bytes: &[u8]) -> usize {
-    bytes.iter().filter(|byte| **byte == 0).count()
+    bytes
+        .iter()
+        .fold(0, |count, &byte| count + usize::from(byte == 0))
 }
 
 #[test]

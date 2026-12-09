@@ -594,7 +594,7 @@ impl RealBackend {
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
-        let config = self.config_abs(tool_id, tool, scratch)?;
+        let config = Self::config_abs(tool_id, tool, scratch)?;
         let collections = Self::ansible_collection_dirs(tool_id, tool, scratch)?;
         let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
         let context = commands::AnsibleLintContext {
@@ -674,7 +674,7 @@ impl RealBackend {
                 Ok(invocation)
             }
             FixConfig::Required => {
-                let config = self.config_abs(tool_id, tool, scratch)?;
+                let config = Self::config_abs(tool_id, tool, scratch)?;
                 let Some(cfg) = config.as_deref() else {
                     return Err(missing_base(tool_id));
                 };
@@ -691,7 +691,7 @@ impl RealBackend {
                 }
             }
             FixConfig::Optional => {
-                let config = self.config_abs(tool_id, tool, scratch)?;
+                let config = Self::config_abs(tool_id, tool, scratch)?;
                 self.optional_fix_invocation(
                     tool_id,
                     tool,
@@ -725,9 +725,9 @@ impl RealBackend {
                 };
                 self.build_fix_invocation(spec, tool_id, tool, files, scratch, format)
             }
-            Route::Rustfmt => self.rustfmt_fix_invocation(tool, refs, scratch),
+            Route::Rustfmt => Self::rustfmt_fix_invocation(tool, refs, scratch),
             Route::Scalafix => {
-                let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
+                let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
                 let staged = files
@@ -746,7 +746,7 @@ impl RealBackend {
             }
             Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, refs, scratch),
             Route::Sqlfluff => {
-                let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
+                let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
                     return Err(missing_base(tool_id));
                 };
                 Ok(commands::sqlfluff_format_fix(
@@ -757,7 +757,7 @@ impl RealBackend {
                 ))
             }
             Route::SwiftFormat => {
-                let config = self.config_abs(tool_id, tool, scratch)?;
+                let config = Self::config_abs(tool_id, tool, scratch)?;
                 Ok(commands::swift_format_fix(
                     &tool.binary,
                     refs,
@@ -765,7 +765,7 @@ impl RealBackend {
                 ))
             }
             Route::MixFormat => {
-                let config = self.config_abs(tool_id, tool, scratch)?;
+                let config = Self::config_abs(tool_id, tool, scratch)?;
                 Ok(commands::mix_format_fix(
                     &tool.binary,
                     refs,
@@ -773,7 +773,7 @@ impl RealBackend {
                 ))
             }
             Route::Perltidy => {
-                let config = self.config_abs(tool_id, tool, scratch)?;
+                let config = Self::config_abs(tool_id, tool, scratch)?;
                 Ok(commands::perltidy_fix(
                     &tool.binary,
                     refs,
@@ -1075,7 +1075,7 @@ impl RealBackend {
     ) -> Result<Outcome, RunnerError> {
         use quality_preflight::sqlfluff_preflight;
         use std::fs;
-        let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
+        let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
             return Err(missing_base(tool_id));
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
@@ -1368,13 +1368,12 @@ pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
 }
 
 fn sqlfluff_split_fix(
-    backend: &RealBackend,
     tool_id: &str,
     tool: &RealTool,
     names: &[String],
     scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
-    let Some(config) = backend.config_abs(tool_id, tool, scratch)? else {
+    let Some(config) = RealBackend::config_abs(tool_id, tool, scratch)? else {
         return Err(missing_base(tool_id));
     };
     let staged: Vec<PathBuf> = names
@@ -1461,7 +1460,7 @@ pub(super) fn split_fix(
         Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
         Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
         Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
-        Route::Sqlfluff => return sqlfluff_split_fix(backend, tool_id, tool, files.names, scratch),
+        Route::Sqlfluff => return sqlfluff_split_fix(tool_id, tool, files.names, scratch),
     };
     let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
     let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {

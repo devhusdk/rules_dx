@@ -495,9 +495,10 @@ impl fmt::Debug for Clock {
     }
 }
 
+type ReapFn = dyn Fn(&[PathBuf], u64) -> usize + Send + Sync;
+
 #[derive(Clone)]
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-struct Reaper(Arc<dyn Fn(&[PathBuf], u64) -> usize + Send + Sync>);
+struct Reaper(Arc<ReapFn>);
 
 impl fmt::Debug for Reaper {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

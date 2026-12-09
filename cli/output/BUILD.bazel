@@ -66,6 +66,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
+    allow_unsafe_code = True,
     compile_data = ["schema/events.schema.json"],
     coverage_lib = ":dx_output",
     crate_name = "dx_output",

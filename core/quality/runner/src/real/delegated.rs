@@ -42,8 +42,8 @@ use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, rean
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "clippy",
-        run: |backend, call| {
-            backend.check_clippy_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_clippy_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
@@ -54,122 +54,122 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "roslyn",
-        run: |backend, call| {
-            backend.check_roslyn_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_roslyn_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "csc",
-        run: |backend, call| {
-            backend.check_csc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_csc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "fsc",
-        run: |backend, call| {
-            backend.check_fsc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_fsc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "erlc",
-        run: |backend, call| {
-            backend.check_erlc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_erlc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "elixirc",
-        run: |backend, call| {
-            backend.check_elixirc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_elixirc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "clang_syntax",
-        run: |backend, call| {
-            backend.check_clang_syntax_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_clang_syntax_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "flang",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "ghc",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "ldc",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "ocaml",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "swiftc",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "zig",
-        run: |backend, call| {
-            backend.check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_compile_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "javac",
-        run: |backend, call| {
-            backend.check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "kotlinc",
-        run: |backend, call| {
-            backend.check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "scalac",
-        run: |backend, call| {
-            backend.check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_jvm_log_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "nvcc_syntax",
-        run: |backend, call| {
-            backend.check_nvcc_syntax_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_nvcc_syntax_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "errcheck",
-        run: |backend, call| {
-            backend.check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "gotype",
-        run: |backend, call| {
-            backend.check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "govet",
-        run: |backend, call| {
-            backend.check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_go_analysis_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "tsc",
-        run: |backend, call| {
-            backend.check_tsc_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |_backend, call| {
+            RealBackend::check_tsc_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
@@ -355,12 +355,11 @@ type ScalacInputs = Option<(Vec<u8>, Vec<u8>)>;
 
 impl RealBackend {
     pub(super) fn check_clang_syntax_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_compile_replay_delegated(
+        Self::check_compile_replay_delegated(
             tool_id,
             tool,
             pairs,
@@ -372,12 +371,7 @@ impl RealBackend {
         )
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_clang_tidy_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -400,12 +394,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_clippy_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -428,7 +417,6 @@ impl RealBackend {
     }
 
     pub(super) fn check_compile_log_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -447,7 +435,7 @@ impl RealBackend {
                 ));
             }
         };
-        self.check_compile_replay_delegated(
+        Self::check_compile_replay_delegated(
             tool_id,
             tool,
             pairs,
@@ -456,12 +444,7 @@ impl RealBackend {
         )
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     fn check_compile_replay_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -547,20 +530,14 @@ impl RealBackend {
     }
 
     pub(super) fn check_csc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_csc))
+        Self::check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_csc))
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     fn check_dotnet_log(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -625,7 +602,6 @@ impl RealBackend {
     }
 
     pub(super) fn check_elixirc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -637,11 +613,10 @@ impl RealBackend {
             parse: parse_elixirc,
             what: "elixirc output",
         };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
+        Self::check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
     pub(super) fn check_erlc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -653,15 +628,10 @@ impl RealBackend {
             parse: parse_erlc,
             what: "erlc output",
         };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
+        Self::check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_file_family_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -717,7 +687,6 @@ impl RealBackend {
     }
 
     pub(super) fn check_fsc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -729,15 +698,10 @@ impl RealBackend {
             parse: parse_fsc,
             what: "fsc output",
         };
-        self.check_dotnet_log(tool_id, tool, pairs, &source)
+        Self::check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_fsharplint_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -759,12 +723,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_go_analysis_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -795,12 +754,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_jvm_log_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -848,12 +802,11 @@ impl RealBackend {
     }
 
     pub(super) fn check_nvcc_syntax_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_compile_replay_delegated(
+        Self::check_compile_replay_delegated(
             tool_id,
             tool,
             pairs,
@@ -862,12 +815,7 @@ impl RealBackend {
         )
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_qmllint_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -891,12 +839,11 @@ impl RealBackend {
     }
 
     pub(super) fn check_roslyn_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        self.check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_roslyn))
+        Self::check_dotnet_log(tool_id, tool, pairs, &DotnetLog::csc_sarif(parse_roslyn))
     }
 
     pub(super) fn check_rustc_delegated(
@@ -921,12 +868,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_staticcheck_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
@@ -950,12 +892,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     pub(super) fn check_tsc_delegated(
-        &self,
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],

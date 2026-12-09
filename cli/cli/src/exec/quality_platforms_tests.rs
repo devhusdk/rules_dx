@@ -99,7 +99,7 @@ fn lint_for_hosts(name: &str, tool: &str, path: &str, message: &str) -> (Harness
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
     harness.write_source(path, "x\n");
-    let result = harness.result_full(
+    let result = Harness::result_full(
         vec![Harness::diagnostic_with(
             i32::from(proto::Severity::Warning),
             tool,
@@ -193,7 +193,7 @@ fn lint_with_hosts(
     let mut runners = Vec::new();
     for entry in per_host {
         let (host, label, diagnostics) = (entry.0, entry.1, &entry.2);
-        let result = harness.result_full(
+        let result = Harness::result_full(
             diagnostics.clone(),
             vec![],
             vec![],

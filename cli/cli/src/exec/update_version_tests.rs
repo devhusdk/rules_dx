@@ -63,13 +63,11 @@ const CARGO_TREE: [(&str, &str); 3] = [
     ),
 ];
 
+type Launch = (Vec<String>, PathBuf, Vec<(String, String)>);
+
 struct GoRunner {
     code: Option<i32>,
-    #[expect(
-        clippy::type_complexity,
-        reason = "the tuple is local to this function"
-    )]
-    launches: RefCell<Vec<(Vec<String>, PathBuf, Vec<(String, String)>)>>,
+    launches: RefCell<Vec<Launch>>,
     scratch: RefCell<Option<PathBuf>>,
     writes: Vec<(&'static str, String)>,
 }

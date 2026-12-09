@@ -204,6 +204,7 @@ rust_binary(
         package_name = "tools/testing/hermetic",
         normal = True,
     ),
+    allow_unsafe_code = True,
     crate_name = "appcontainer_run",
     crate_root = "appcontainer/main.rs",
     target_compatible_with = WINDOWS,
@@ -1192,6 +1193,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
+    allow_unsafe_code = True,
     crate = ":appcontainer_run",
     deps = all_crate_deps(
         package_name = "tools/testing/hermetic",

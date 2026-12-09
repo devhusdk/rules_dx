@@ -25,7 +25,7 @@ PLATFORM_TARGETS = {
 
 def hub_build(providers):
     """Returns the hub BUILD file aliasing each provider to its platform repository."""
-    lines = ['load("@rules_dx//terraform:defs.bzl", "terraform_provider")', "", 'package(default_visibility = ["//visibility:public"])', ""]
+    lines = ['package(default_visibility = ["//visibility:public"])', ""]
     lines += [render_config_settings({target: list(constraints) for target, constraints in sorted(TARGETS.items())}), ""]
     for name, entry in sorted(providers.items()):
         targets = sorted(entry["repos"].items())

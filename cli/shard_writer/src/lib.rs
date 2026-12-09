@@ -30,6 +30,17 @@ pub enum WriterError {
     Usage(String),
 }
 
+impl WriterError {
+    #[must_use]
+    #[inline]
+    pub const fn exit_code(&self) -> i32 {
+        match *self {
+            Self::Usage(_) => 2,
+            Self::Codec(_) | Self::Io(_) => 1,
+        }
+    }
+}
+
 fn usage<K>() -> WriterError
 where
     K: ShardKind,
@@ -136,7 +147,7 @@ where
         Ok(()) => 0,
         Err(error) => {
             tracing::error!("{}: {error}", K::PROGRAM);
-            1
+            error.exit_code()
         }
     }
 }
@@ -212,6 +223,13 @@ mod tests {
 
     fn usage_text() -> WriterError {
         WriterError::Usage(FakeKind::USAGE.to_owned())
+    }
+
+    #[test]
+    fn usage_errors_exit_2_and_other_failures_exit_1() {
+        assert_eq!(usage_text().exit_code(), 2i32);
+        assert_eq!(WriterError::Io("disk".to_owned()).exit_code(), 1i32);
+        assert_eq!(WriterError::Codec("bad".to_owned()).exit_code(), 1i32);
     }
 
     #[test]

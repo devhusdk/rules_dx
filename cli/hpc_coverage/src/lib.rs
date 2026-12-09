@@ -19,9 +19,9 @@ pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run::run(&args, &|name| env::var_os(name)) {
         Ok(code) => process::exit(code),
-        Err(error) => {
+        Err((code, error)) => {
             stdio::eprint_line(format_args!("hpc_coverage: {error}"));
-            process::exit(1);
+            process::exit(code);
         }
     }
 }

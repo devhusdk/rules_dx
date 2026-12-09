@@ -60,7 +60,7 @@ pub fn run_os_process(args: &[OsString]) -> i32 {
                 &mut io::stderr(),
                 format_args!("{}: {error}\n", CodegenKind::PROGRAM),
             );
-            1
+            error.exit_code()
         }
     }
 }
@@ -199,6 +199,7 @@ mod tests {
             matches!(&error, WriterError::Usage(text) if text.contains("is not valid UTF-8")),
             "got {error:?}"
         );
+        assert_eq!(error.exit_code(), 2i32);
     }
 
     #[test]

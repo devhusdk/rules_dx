@@ -4,7 +4,6 @@ import tseslint from "typescript-eslint";
 export default [
 	...astro.configs.base,
 	{
-		files: ["**/*.astro"],
 		rules: {
 			"astro/missing-client-only-directive-value": "error",
 			"astro/no-conflict-set-directives": "error",

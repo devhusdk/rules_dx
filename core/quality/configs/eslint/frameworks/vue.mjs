@@ -4,7 +4,6 @@ import tseslint from "typescript-eslint";
 export default [
 	...vue.configs["flat/base"],
 	{
-		files: ["**/*.vue"],
 		rules: {
 			"vue/multi-word-component-names": "error",
 			"vue/no-arrow-functions-in-watch": "error",

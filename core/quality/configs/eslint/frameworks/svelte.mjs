@@ -4,7 +4,6 @@ import tseslint from "typescript-eslint";
 export default [
 	...svelte.configs.base,
 	{
-		files: ["**/*.svelte"],
 		rules: {
 			"svelte/infinite-reactive-loop": "error",
 			"svelte/no-at-debug-tags": "error",

@@ -6,13 +6,14 @@ fake_adb="$3"
 serial="emulator-5554"
 app="com.example.dxrustapk"
 fake_adb="${PWD}/${fake_adb}"
-ADB_CAPTURE="$(mktemp)"
+ADB_CAPTURE="${TEST_TMPDIR:?}/adb_capture"
+: >"${ADB_CAPTURE}"
 export ADB_CAPTURE
 if [ "${op}" = "start" ]; then
 	app="${4:-com.example.dxrustapk}"
 fi
 if [ "${op}" = "missing" ]; then
-	out="$(mktemp)"
+	out="${TEST_TMPDIR}/missing_adb.err"
 	set +e
 	"${launcher}" --adb=/nonexistent/adb 2>"${out}"
 	code="$?"

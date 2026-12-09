@@ -67,6 +67,10 @@ def main(argv: Sequence[str]) -> int:
             sys.stdout.write(f"{name}: fetch failed: {url}: {error}\n")
             changed = True
             continue
+        except ValueError as error:
+            sys.stdout.write(f"{name}: {error}\n")
+            changed = True
+            continue
         if actual == pinned:
             sys.stdout.write(f"{name}: unchanged\n")
         else:

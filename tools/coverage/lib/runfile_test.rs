@@ -8,6 +8,7 @@ mod tests {
     const CONSUMER: &str = "rules_dx+";
     const SELF: &str = "_main";
     const UPSTREAM: &str = "_main/pkg/upstream";
+    const SPACED: &str = "_main/pkg/up stream";
 
     struct Launch {
         stderr: String,
@@ -41,11 +42,13 @@ mod tests {
         dx_testing::write_text(
             &manifest,
             &format!(
-                "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n",
+                "_repo_mapping {}\nbazel_tools/tools/bash/runfiles/runfiles.bash {}\n{repo}/tools/coverage/lib/runfile.sh {}\n{UPSTREAM} {}\n {} {}\n",
                 mapping.display(),
                 runfiles_bash().display(),
                 absolute("DX_RUNFILE_LIB").display(),
                 upstream.display(),
+                escaped(SPACED),
+                escaped(&upstream.display().to_string()),
             ),
         );
         let mut command = Command::new(absolute("DX_KCOV_LAUNCHER"));
@@ -69,6 +72,10 @@ mod tests {
         }
     }
 
+    fn escaped(text: &str) -> String {
+        text.replace('\\', "\\b").replace(' ', "\\s")
+    }
+
     fn ran_upstream(launch: &Launch) -> bool {
         launch.stdout.contains("runfile_reads_the_manifest_entry")
     }
@@ -79,6 +86,17 @@ mod tests {
         assert!(
             launch.success && ran_upstream(&launch),
             "the upstream did not run through the manifest entry:\n{}{}",
+            launch.stdout,
+            launch.stderr
+        );
+    }
+
+    #[test]
+    fn runfile_unescapes_a_spaced_manifest_entry() {
+        let launch = launch("runfile_unescapes_a_spaced_manifest_entry", SPACED, None);
+        assert!(
+            launch.success && ran_upstream(&launch),
+            "the upstream did not run through the escaped manifest entry:\n{}{}",
             launch.stdout,
             launch.stderr
         );

@@ -226,7 +226,7 @@ run may hold back from a free slot for up to 30 seconds.
 dx reads memory pressure like this:
 
 - Linux: `/proc/pressure/memory` `some avg10` is 10 or more. Without that file,
-  free memory is under one slot's memory.
+  `MemAvailable` in `/proc/meminfo` is under 3 GiB.
 - macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 2 or 4.
 - Other hosts: no signal, so a waiting run never holds back.
 

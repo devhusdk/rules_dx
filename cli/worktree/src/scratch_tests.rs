@@ -2,6 +2,7 @@ use super::host::{Host as _, Server};
 use super::ops::{self, Reclaim};
 use super::pool::Pool;
 use crate::tests::*;
+use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use std::path::{Path, PathBuf};
 
@@ -17,8 +18,8 @@ fn scratch_base(host: &FakeHost, slot: &Path, name: &str, idle: u64) -> PathBuf 
     base
 }
 
-fn serve_base(host: &FakeHost, pid: u32, base: &Path) {
-    host.servers.lock().expect("servers").push(Server {
+fn server_for(pid: u32, base: &Path) -> Server {
+    Server {
         pid,
         rss_bytes: 0,
         workspace: None,
@@ -26,106 +27,164 @@ fn serve_base(host: &FakeHost, pid: u32, base: &Path) {
         output_user_root: None,
         heap_ceiling: None,
         install_base: None,
-    });
+    }
 }
 
-fn free_slot(pool: &Pool, host: &FakeHost, branch: &str) -> PathBuf {
-    let me = who("s1", 10);
-    let added = ops::add(pool, host, &me, &create(branch)).expect("add");
-    let _unused = ops::release(pool, host, &me, &added.path, true).expect("release");
-    added.path
+fn new_host() -> FakeHost {
+    let host = FakeHost::new();
+    host.advance(2 * MONTH);
+    host.live(10);
+    host
 }
 
-fn reclaim_low(pool: &Pool, host: &FakeHost) -> Reclaim {
+fn add_slot(pool: &Pool, host: &FakeHost) -> (u32, PathBuf) {
+    let added = ops::add(pool, host, &who("s1", 10), &create("feature/a")).expect("add");
+    (added.slot, added.path)
+}
+
+fn free_slot(pool: &Pool, host: &FakeHost) -> (u32, PathBuf) {
+    let (slot, path) = add_slot(pool, host);
+    let _unused = ops::release(pool, host, &who("s1", 10), &path, true).expect("release");
+    (slot, path)
+}
+
+fn root_base(fixture: &Fixture, host: &FakeHost, path: &Path) -> PathBuf {
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    output_base(&roots, "own", path)
+}
+
+fn reclaim_low(pool: &Pool, host: &FakeHost, keep: Option<u32>) -> Reclaim {
     host.script_space(&[LOW]);
-    ops::reclaim_if_low(pool, host, None)
+    ops::reclaim_if_low(pool, host, keep)
         .expect("reclaim")
         .expect("low disk")
 }
 
 #[test]
-fn low_disk_drops_a_free_slots_scratch_base_and_keeps_one_a_server_runs() {
+fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_served_ones() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let path = free_slot(&pool, &host, "feature/a");
+    let host = new_host();
+    let (slot, path) = free_slot(&pool, &host);
+    let own = root_base(&fixture, &host, &path);
     let idle = scratch_base(&host, &path, "ob_idle", 0);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
-    serve_base(&host, 70, &served);
-    let reclaimed = reclaim_low(&pool, &host);
+    host.servers
+        .lock()
+        .expect("servers")
+        .push(server_for(70, &served));
+    let reclaimed = reclaim_low(&pool, &host, None);
     let message = &reclaimed.warning.message;
+    assert!(!own.exists(), "{message}");
     assert!(!idle.exists(), "{message}");
     assert!(served.exists(), "{message}");
-    let slot = pool.slot_of(&path).expect("slot");
     assert!(
-        message.contains(&format!("removed the output bases of free slot(s) {slot};")),
+        message.contains(&format!(
+            "; removed the output bases of free slot(s) {slot};"
+        )),
         "{message}"
     );
+    assert!(!reclaimed.skipped, "{message}");
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Claim {
     Held,
     Busy,
+    Leasing,
 }
 
 #[test]
-fn low_disk_drops_only_stale_scratch_bases_of_a_held_or_busy_slot() {
-    for claim in [Claim::Held, Claim::Busy] {
+fn low_disk_drops_only_stale_idle_scratch_bases_of_a_held_busy_or_leasing_slot() {
+    for claim in [Claim::Held, Claim::Busy, Claim::Leasing] {
         let fixture = Fixture::new();
         let pool = fixture.pool();
-        let host = FakeHost::new();
-        host.advance(2 * MONTH);
-        host.live(10);
-        let me = who("s1", 10);
-        let path = ops::add(&pool, &host, &me, &create("feature/a"))
-            .expect("add")
-            .path;
-        let busy = match claim {
-            Claim::Held => None,
-            Claim::Busy => {
-                let _unused = ops::release(&pool, &host, &me, &path, true).expect("release");
-                Some(run_dx_in(&pool, pool.slot_of(&path).expect("slot")))
-            }
+        let host = new_host();
+        let (slot, path) = match claim {
+            Claim::Held => add_slot(&pool, &host),
+            Claim::Busy | Claim::Leasing => free_slot(&pool, &host),
         };
-        let roots = fixture.cache.join("bazel-root");
-        host.roots.lock().expect("roots").push(roots.clone());
-        let own = output_base(&roots, "own", &path);
+        let busy = matches!(claim, Claim::Busy).then(|| run_dx_in(&pool, slot));
+        let keep = matches!(claim, Claim::Leasing).then_some(slot);
+        let own = root_base(&fixture, &host, &path);
         let fresh = scratch_base(&host, &path, "ob_fresh", MONTH - DAY);
         let unknown = output_base(&path.join(".tmp"), "ob_unknown", &path);
+        let served = scratch_base(&host, &path, "ob_served", MONTH);
+        host.servers
+            .lock()
+            .expect("servers")
+            .push(server_for(70, &served));
         let stale = scratch_base(&host, &path, "ob_stale", MONTH);
-        let reclaimed = reclaim_low(&pool, &host);
+        let reclaimed = reclaim_low(&pool, &host, keep);
         drop(busy);
         let message = &reclaimed.warning.message;
         assert!(!stale.exists(), "{claim:?}: {message}");
-        assert!(fresh.exists(), "{claim:?}: {message}");
+        for kept in [&own, &fresh, &unknown, &served] {
+            assert!(kept.exists(), "{claim:?}: {} {message}", kept.display());
+        }
         assert!(
-            unknown.exists(),
-            "{claim:?}: a base with no last use is not stale"
-        );
-        assert!(
-            own.exists(),
-            "{claim:?}: the slot keeps its own output base"
-        );
-        assert!(
-            message.contains("removed 1 orphaned output base(s);"),
+            message.contains("; removed 1 stale output base(s) under a slot's .tmp;"),
             "{claim:?}: {message}"
         );
+        assert!(!message.contains("free slot(s)"), "{claim:?}: {message}");
     }
 }
 
 #[test]
-fn low_disk_keeps_scratch_bases_when_the_server_list_is_unknown() {
+fn a_server_that_starts_during_reclaim_keeps_its_scratch_base() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.advance(2 * MONTH);
-    host.live(10);
-    let path = free_slot(&pool, &host, "feature/a");
-    let stale = scratch_base(&host, &path, "ob_stale", MONTH);
-    host.ps_missing.store(true, Ordering::SeqCst);
-    let reclaimed = reclaim_low(&pool, &host);
-    assert!(stale.exists(), "{}", reclaimed.warning.message);
-    assert!(!reclaimed.removed);
+    let host = new_host();
+    let (_slot, path) = free_slot(&pool, &host);
+    let first = scratch_base(&host, &path, "ob_a", 0);
+    let second = scratch_base(&host, &path, "ob_b", 0);
+    let servers = Arc::clone(&host.servers);
+    let started = server_for(71, &second);
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        servers.lock().expect("servers").push(started);
+    }));
+    let reclaimed = reclaim_low(&pool, &host, None);
+    let message = &reclaimed.warning.message;
+    assert!(!first.exists(), "{message}");
+    assert!(second.exists(), "{message}");
+    assert!(!message.contains("free slot(s)"), "{message}");
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Blind {
+    UnknownServers,
+    #[cfg(unix)]
+    LinkedTmp,
+}
+
+#[test]
+fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
+    let blinds = [
+        Blind::UnknownServers,
+        #[cfg(unix)]
+        Blind::LinkedTmp,
+    ];
+    for blind in blinds {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = new_host();
+        let (_slot, path) = free_slot(&pool, &host);
+        let stale = match blind {
+            Blind::UnknownServers => {
+                host.ps_missing.store(true, Ordering::SeqCst);
+                scratch_base(&host, &path, "ob_stale", MONTH)
+            }
+            #[cfg(unix)]
+            Blind::LinkedTmp => {
+                let elsewhere = fixture.cache.join("elsewhere");
+                std::fs::create_dir_all(&elsewhere).expect("elsewhere");
+                std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
+                scratch_base(&host, &path, "ob_stale", MONTH)
+            }
+        };
+        let reclaimed = reclaim_low(&pool, &host, None);
+        assert!(stale.exists(), "{blind:?}: {}", reclaimed.warning.message);
+        assert!(!reclaimed.removed, "{blind:?}");
+    }
 }

@@ -205,10 +205,10 @@ bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
 bazel test //core/quality/testdata:aspects
 bazel test //core/quality/testdata:structure
-bazel test //core/quality/tests:consumer_policy
+bazel test //core/quality/tests/all_languages:consumer_policy
 bazel test //core/quality:rust_policy
 bazel test //core/quality:scripts
-bazel test //core/quality/tests:starlark_units
+bazel test //core/quality/tests:starlark_units //core/quality/tests/all_languages:starlark_units
 ```
 
 ## File an issue

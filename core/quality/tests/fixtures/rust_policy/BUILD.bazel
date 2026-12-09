@@ -1,7 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 
-package(default_visibility = ["//core/quality/tests:__pkg__"])
+package(default_visibility = ["//core/quality/tests/all_languages:__pkg__"])
 
 rust_binary(
     name = "app",

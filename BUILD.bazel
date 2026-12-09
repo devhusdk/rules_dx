@@ -667,6 +667,8 @@ filegroup(
         "//core/quality/schema:module_srcs",
         "//core/quality/testdata:module_srcs",
         "//core/quality/tests:module_srcs",
+        "//core/quality/tests/adapters:module_srcs",
+        "//core/quality/tests/all_languages:module_srcs",
         "//core/quality/tests/testdata:module_srcs",
         "//core/quality/tests/testdata/scalafix_aux:module_srcs",
         "//core/quality/tests/testdata/spotbugs_owned:module_srcs",

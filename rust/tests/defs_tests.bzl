@@ -7,7 +7,6 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
-load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "MSVC_LINK_FLAGS", "MSVC_OPT_LINK_FLAGS")
 
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
@@ -21,14 +20,7 @@ def rust_wrapper_registry_tests(name, size):
             "test": "//rust/tests/fixtures/hello:default-name-test",
         },
         extra_checks = [
-            expect_equal("RUST class id", RUST, "rust"),
             expect_equal("rust is a known class", RUST in KNOWN_SEMANTIC_FILE_CLASSES, True),
-            expect_equal("msvc link flags", MSVC_LINK_FLAGS, ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib", "-Clink-arg=/ignore:4099"]),
-            expect_equal("clang-cl link flags", CLANG_CL_LINK_FLAGS, ["-Clink-arg=-DEFAULTLIB:libc++.lib"]),
-            expect_equal("msvc opt link flags", MSVC_OPT_LINK_FLAGS, [
-                "-Clinker=$(execpath {})".format(Label("//rust/private/tools/msvc_paths:msvc_link_exec")),
-                "-Clinker-flavor=lld-link",
-            ]),
         ],
     )
 

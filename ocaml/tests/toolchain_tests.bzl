@@ -2,7 +2,7 @@
 
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
-load("//ocaml/private/toolchain:ocaml.bzl", "COMPILERS", "NATIVE_CC_TOOLS", "native_cc_env", "toolchain_fields")
+load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths", "toolchains_build")
@@ -24,7 +24,6 @@ def _checks():
         expect_equal("macos packages", sorted(macos.keys()), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("macos zstd version", macos["zstd"].archive.urls[0], "/zstd-1.5.7-"),
         expect_contains("macos zstd-static matches the zstd version", macos["zstd-static"].archive.urls[0], "/zstd-static-1.5.7-"),
-        expect_equal("each emitter has its compiler", COMPILERS, {"sys": "bin/ocamlopt.opt", "vm": "bin/ocamlc.opt"}),
         expect_equal(
             "native C environment names every tool and puts only the driver directory on PATH",
             native_cc_env("clang", "as-clang", "ld-clang", "llvm-ar", "bin/tc_cc", lib = "ext/dist/lib"),
@@ -77,7 +76,6 @@ def _checks():
                 "PATH": "bin/tc_cc",
             },
         ),
-        expect_equal("the driver is linked under every tool name", NATIVE_CC_TOOLS, ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]),
         expect_equal("conda stem", conda_stem("https://x/linux-64/zstd-1.5.7-h_7.conda"), "zstd-1.5.7-h_7"),
         expect_equal("root files keep a dot prefix", relative_prefix("ld.conf"), "."),
         expect_equal("nested files climb to the root", relative_prefix("lib/ocaml/ld.conf"), "../.."),

@@ -167,6 +167,20 @@ fn deploy_apply_in_an_agent_session_needs_a_human() {
 }
 
 #[test]
+fn deploy_apply_in_an_agent_bypass_session_runs() {
+    let harness = harness_with_deploy("deploy-agent-bypass", "True|release|None|True");
+    let mut inv = invocation(&["deploy", "--apply", "//deploy:prod"]);
+    inv.agent = true;
+    inv.agent_bypass = true;
+    let runner = harness.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = dx_exec_deploy::execute_deploy(&inv, harness.env(&runner, &mut out, &mut err));
+    let text = String::from_utf8(err).expect("stderr");
+    assert_eq!(code, 0i32, "{text}");
+    assert!(!text.contains("deploy_needs_human"), "{text}");
+}
+
+#[test]
 fn deploy_check_reports_build_failures() {
     let harness = harness_with_deploy("deploy-check-fail", "True|release|None|True");
     let inv = invocation(&["deploy", "//deploy:prod"]);

@@ -66,6 +66,7 @@ const SKIPPED: &[&str] = &[
 #[non_exhaustive]
 pub struct Who {
     pub agent: Option<String>,
+    pub bypass: bool,
     pub pid: u32,
     pub session: Option<String>,
 }
@@ -75,6 +76,7 @@ impl Who {
     pub fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Self {
         Self {
             agent: env_get(HOLDER_ENV).filter(|value| !value.is_empty()),
+            bypass: dx_process::is_agent_bypass(env_get),
             pid: parent_pid(claude_pid(env_get)),
             session: session_from_env(env_get),
         }
@@ -85,6 +87,7 @@ impl Who {
     pub const fn new(agent: Option<String>, pid: u32, session: Option<String>) -> Self {
         Self {
             agent,
+            bypass: false,
             pid,
             session,
         }
@@ -972,6 +975,7 @@ mod tests {
     fn who(session: Option<&str>, agent: Option<&str>, pid: u32) -> Who {
         Who {
             agent: agent.map(str::to_owned),
+            bypass: false,
             pid,
             session: session.map(str::to_owned),
         }

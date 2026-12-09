@@ -266,7 +266,7 @@ jobs:
 | `environment` | Pages environment. Default `github-pages`. |
 | `forbid` | Text the site must not contain, one per line. |
 | `landing` | Require a landing page. Default `false`. |
-| `smoke_test` | Test label run with `DX_PAGES_URL` set, after the deploy. |
+| `smoke_test` | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy. |
 
 ## Dependency updates
 

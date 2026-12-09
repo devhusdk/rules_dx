@@ -14,6 +14,7 @@ def _dx_rust_settings_impl(rctx):
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", "")
     rctx.file("defs.bzl", bzl)
+    return rctx.repo_metadata(reproducible = True)
 
 dx_rust_settings = repository_rule(
     implementation = _dx_rust_settings_impl,

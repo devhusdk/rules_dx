@@ -1,10 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
     use documentation_ir::proto::Relations;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::PathBuf;
     use std::process::Command;
@@ -62,7 +59,7 @@ mod tests {
                 .arg("site_check")
                 .args(args)
                 .current_dir(&self.root)
-                .output()
+                .run_output()
                 .unwrap_or_else(|error| panic!("run site_check: {error}"));
             Run {
                 code: output.status.code().unwrap_or(-1),

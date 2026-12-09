@@ -1,13 +1,9 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 extern crate alloc;
 
 #[cfg(test)]
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     #[cfg(unix)]
@@ -287,7 +283,7 @@ mod tests {
         }
         let done = command
             .env("GITHUB_OUTPUT", &output)
-            .output()
+            .run_output()
             .expect("run input_validation_bin");
         let text = format!(
             "{}{}",
@@ -654,7 +650,7 @@ mod tests {
             Command::new(&bin)
                 .arg("deployables")
                 .env("DX_DEPLOYABLES", text)
-                .output()
+                .run_output()
                 .expect("run input_validation_bin")
         };
         let good = run(r#"["//pkg:npm", "//pkg:gh"]"#);
@@ -703,7 +699,7 @@ mod tests {
             .env("BAZEL_CONFIG", bazel_config)
             .env("BB_ARGS", "--bazelrc=cache.rc")
             .env("DX_FAKE_LOG", &log)
-            .output()
+            .run_output()
             .expect("run bash");
         assert!(done.status.success(), "{job}: {done:?}");
         fs::read_to_string(&log).unwrap_or_else(|_| panic!("{job} never ran Bazel"))
@@ -800,7 +796,7 @@ mod tests {
                 .env("DX_AFFECTED", affected)
                 .env("DX_CHECK_LINES", &lines)
                 .env("DX_FAKE_LOG", &log)
-                .output()
+                .run_output()
                 .expect("run bash");
             assert!(done.status.success(), "{affected}: {done:?}");
             let calls = fs::read_to_string(&log).unwrap();

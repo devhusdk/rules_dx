@@ -1,7 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
+use dx_testing::CommandExt as _;
 use dx_testing::env_file;
 use std::process::Command;
 
@@ -11,7 +8,7 @@ fn archiver(scratch: &std::path::Path, args: &[&str]) -> std::process::Output {
         .args(["archiver", "--imports"])
         .arg(scratch.join("ok"))
         .args(args)
-        .output()
+        .run_output()
         .expect("run archiver")
 }
 

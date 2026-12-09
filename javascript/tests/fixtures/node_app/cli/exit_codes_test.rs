@@ -1,11 +1,7 @@
 //! Node app registry CLI exit code tests.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::exit_codes::{Cli, stderr, stdout};
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -27,7 +23,7 @@ mod tests {
                 let _command = command.env_remove(var);
             }
         }
-        command.output().expect("registry runs")
+        command.run_output().expect("registry runs")
     }
 
     fn registry_cli() -> Cli {
@@ -154,7 +150,7 @@ mod tests {
         let run = Command::new(registry_bin())
             .arg("list")
             .env("REGISTRY_FILE", &file)
-            .output()
+            .run_output()
             .expect("registry runs");
         assert_eq!(stdout(&run), "solo 4.5.6\n");
     }

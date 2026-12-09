@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -34,7 +30,7 @@ mod tests {
             Command::new(dx_testing::env_file("DX_BIN"))
                 .current_dir(dir)
                 .args(args)
-                .output()
+                .run_output()
                 .unwrap_or_else(|error| panic!("run dx: {error}"))
         };
         let checked = invoke(&["init"]);

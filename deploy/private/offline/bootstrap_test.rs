@@ -1,10 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -135,7 +132,7 @@ mod tests {
         let output = Command::new(env_file("DX_BOOTSTRAP"))
             .args(args)
             .current_dir(cwd)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("run bootstrap-offline: {error}"));
         Run {
             code: output.status.code().unwrap_or(-1),

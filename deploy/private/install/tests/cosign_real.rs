@@ -1,9 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::env;
     use std::fs;
@@ -34,7 +31,7 @@ mod tests {
     fn run(argv: &[String]) -> Output {
         Command::new(&argv[0])
             .args(&argv[1..])
-            .output()
+            .run_output()
             .expect("spawn cosign")
     }
 
@@ -65,7 +62,7 @@ mod tests {
             .arg("--bundle")
             .arg(fixture("artifact.bundle"))
             .args(["--identity", identity, "--issuer", issuer])
-            .output()
+            .run_output()
             .expect("spawn dx_verify")
     }
 

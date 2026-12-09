@@ -1,11 +1,8 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 //! Exit-code behaviour of the pantry binary.
 
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::exit_codes::{stderr, text};
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -43,7 +40,7 @@ mod tests {
         if let Some(dir) = working_dir {
             configured = configured.env("BUILD_WORKING_DIRECTORY", dir);
         }
-        configured.output().expect("pantry runs")
+        configured.run_output().expect("pantry runs")
     }
 
     #[test]

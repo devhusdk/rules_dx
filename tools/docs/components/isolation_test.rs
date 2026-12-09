@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -35,7 +31,7 @@ mod tests {
             .env("BAZEL_BINDIR", ".")
             .current_dir(cwd)
             .args(args)
-            .output()
+            .run_output()
             .expect("run the launcher")
     }
 
@@ -187,7 +183,7 @@ mod tests {
                     "--entry",
                     entry,
                 ])
-                .output()
+                .run_output()
                 .expect("run the launcher");
             assert_eq!(
                 output.status.code(),
@@ -232,7 +228,7 @@ mod tests {
                     "--entry",
                     entry,
                 ])
-                .output()
+                .run_output()
                 .expect("run the launcher");
             assert_eq!(
                 output.status.code(),
@@ -278,7 +274,7 @@ mod tests {
                     "--entry",
                     entry,
                 ])
-                .output()
+                .run_output()
                 .expect("run the launcher");
             if name == "side effect import" {
                 assert_eq!(output.status.code(), Some(0i32), "{}", text(&output));

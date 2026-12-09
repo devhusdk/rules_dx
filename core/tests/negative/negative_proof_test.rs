@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::process::Command;
 
@@ -12,7 +8,7 @@ mod tests {
         let manifest = env::var(manifest_var).expect("red runner manifest must be set");
         let out = Command::new(dx_testing::env_file(runner_var))
             .env("STARLARK_HARNESS_MANIFEST", manifest)
-            .output()
+            .run_output()
             .expect("red runner must execute");
         assert!(
             !out.status.success(),

@@ -1,11 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{self, PathBuf};
     use std::process::Command;
@@ -68,7 +64,7 @@ mod tests {
             .env_remove("RUNFILES_DIR")
             .env_remove("TEST_SRCDIR")
             .env_remove("RUNFILES_MANIFEST_ONLY")
-            .output()
+            .run_output()
             .expect("kcov_launcher runs");
         let lcov = fs::read_to_string(coverage.join("kcov.dat")).unwrap_or_default();
         assert!(

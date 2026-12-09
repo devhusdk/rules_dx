@@ -1,8 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
+use dx_testing::CommandExt as _;
 use dx_testing::env_file;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_finding::common::FileFinding;
@@ -35,7 +31,7 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
         let _unused_removed = command.env_remove("RUNFILES_MANIFEST_FILE");
         let _unused_set = command.env("RUNFILES_DIR", &own);
     }
-    let output = dx_testing::must(command.output(), "run tool");
+    let output = dx_testing::must(command.run_output(), "run tool");
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     Run {

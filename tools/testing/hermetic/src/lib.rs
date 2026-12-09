@@ -1,8 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 use core::mem;
 // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 
@@ -12,6 +7,7 @@ use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering;
 use dx_nested::compose;
 use dx_nested::record;
+use dx_testing::CommandExt as _;
 use std::collections::BTreeMap;
 use std::env;
 use std::env::consts::ARCH;
@@ -1616,7 +1612,7 @@ fn real_ids() -> Result<(u32, u32), String> {
     let id = |flag: &str| -> Result<u32, String> {
         let out = Command::new("/usr/bin/id")
             .arg(flag)
-            .output()
+            .run_output()
             .map_err(|err| format!("cannot run id {flag}: {err}"))?;
         String::from_utf8_lossy(&out.stdout)
             .trim()
@@ -1629,7 +1625,7 @@ fn real_ids() -> Result<(u32, u32), String> {
 #[inline]
 pub fn capture(mut command: Command) -> Result<Outcome, String> {
     let output = command
-        .output()
+        .run_output()
         .map_err(|err| format!("cannot start {command:?}: {err}"))?;
     Ok(Outcome {
         exit: output.status.code().unwrap_or(-1),
@@ -2365,7 +2361,7 @@ fn windows_build() -> Option<String> {
     }
     let root = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
     let cmd = Path::new(&root).join("System32").join("cmd.exe");
-    let out = Command::new(cmd).args(["/c", "ver"]).output().ok()?;
+    let out = Command::new(cmd).args(["/c", "ver"]).run_output().ok()?;
     let text = String::from_utf8(out.stdout).ok()?;
     let start = text.find("[Version ")? + "[Version ".len();
     let rest = text.get(start..)?;
@@ -2377,7 +2373,7 @@ fn host() -> Value {
         .ok()
         .filter(|release| !release.trim().is_empty())
         .or_else(|| {
-            let out = Command::new("uname").arg("-r").output().ok()?;
+            let out = Command::new("uname").arg("-r").run_output().ok()?;
             String::from_utf8(out.stdout).ok()
         })
         .or_else(windows_build)

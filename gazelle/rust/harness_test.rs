@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -28,7 +24,7 @@ mod tests {
             .args([repo.as_str()])
             .envs(extra_env.iter().copied())
             .current_dir(root)
-            .output()
+            .run_output()
             .map(|output| dx_testing::Run {
                 status: output.status,
                 stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

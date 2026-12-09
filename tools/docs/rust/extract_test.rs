@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -39,7 +35,7 @@ mod tests {
             .arg("rust_extract")
             .args(args)
             .current_dir(dir)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("run rust_extract: {error}"));
         Run {
             code: output.status.code().unwrap_or(-1),

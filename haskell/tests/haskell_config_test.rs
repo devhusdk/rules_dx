@@ -1,12 +1,9 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 extern crate alloc;
 
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeSet;
+    use dx_testing::CommandExt as _;
     use serde_json::Value;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -299,7 +296,7 @@ mod tests {
             .env("PATH", "/usr/bin:/bin")
             .current_dir(dir)
             .args(args)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("{}: {error}", program.display()))
     }
 

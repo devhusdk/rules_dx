@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::process::Command;
 
@@ -194,7 +190,7 @@ mod tests {
                 .arg("--out")
                 .arg(&out)
                 .args(["--language", "vue", "--package", "ui"])
-                .output()
+                .run_output()
                 .expect("run");
             assert_eq!(
                 status.status.code(),

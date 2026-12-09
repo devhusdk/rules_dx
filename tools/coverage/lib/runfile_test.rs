@@ -1,9 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::path::{self, Path, PathBuf};
     use std::process::Command;
@@ -64,7 +61,7 @@ mod tests {
             Some(coverage_dir) => configured.env("COVERAGE_DIR", coverage_dir),
             None => configured,
         };
-        let output = with_coverage.output().expect("kcov_launcher runs");
+        let output = with_coverage.run_output().expect("kcov_launcher runs");
         Launch {
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

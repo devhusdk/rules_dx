@@ -1,11 +1,7 @@
 //! Repo archive checks.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -84,7 +80,7 @@ mod tests {
         fs::create_dir_all(&rundir).expect("run dir");
         let output = Command::new(scratch.join("external_app"))
             .current_dir(&rundir)
-            .output()
+            .run_output()
             .expect("extracted app must execute");
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(

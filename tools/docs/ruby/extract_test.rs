@@ -1,8 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
+use dx_testing::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -102,7 +98,7 @@ impl Driver {
             .env_clear()
             .env("HOME", home)
             .env("PATH", self.dir.join("bin"))
-            .output()
+            .run_output()
             .map_err(|error| format!("run ruby: {error}"))?;
         Ok((
             output.status.code().unwrap_or(-1),
@@ -657,7 +653,7 @@ fn extract(json: &Path, out: &Path) -> Result<(i32, String), String> {
         .arg("geometry")
         .arg("--out")
         .arg(out)
-        .output()
+        .run_output()
         .map_err(|error| format!("run ruby_extract: {error}"))?;
     Ok((
         output.status.code().unwrap_or(-1),

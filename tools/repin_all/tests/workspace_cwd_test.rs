@@ -1,11 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
     use dx_test_scratch::scratch;
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::fs;
     #[cfg(unix)]
@@ -103,7 +99,7 @@ mod tests {
         let execroot = output_base.join("execroot").join("_main");
         let output = wrapper(&setup, &["--extra"])
             .env("BUILD_EXECROOT", &execroot)
-            .output()
+            .run_output()
             .expect("repin_all runs");
         assert_code(&output, FAKE_EXIT);
         let lines = recorded(&setup);
@@ -133,7 +129,7 @@ mod tests {
     fn no_execroot_adds_no_startup_option() {
         let scratch_tmp = scratch("repin-noexec").unwrap();
         let setup = setup(scratch_tmp.path());
-        let output = wrapper(&setup, &["--extra"]).output().expect("runs");
+        let output = wrapper(&setup, &["--extra"]).run_output().expect("runs");
         assert_code(&output, FAKE_EXIT);
         assert_eq!(recorded_args(&setup), "update --extra");
     }
@@ -146,7 +142,7 @@ mod tests {
         let execroot = scratch.join("ob").join("execroot").join("_main");
         let output = wrapper(&setup, &["--bazel-startup-option=--output_base=/u"])
             .env("BUILD_EXECROOT", &execroot)
-            .output()
+            .run_output()
             .expect("runs");
         assert_code(&output, FAKE_EXIT);
         assert_eq!(
@@ -161,7 +157,7 @@ mod tests {
         let setup = setup(scratch_tmp.path());
         let output = wrapper(&setup, &[])
             .env_remove("BUILD_WORKSPACE_DIRECTORY")
-            .output()
+            .run_output()
             .expect("runs");
         assert_code(&output, 2);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -182,7 +178,7 @@ mod tests {
                 Some(key) => command.env("DX_REPIN_DX", key),
                 None => command.env_remove("DX_REPIN_DX"),
             };
-            let output = command.output().expect("runs");
+            let output = command.run_output().expect("runs");
             assert_code(&output, 2);
             assert!(!setup.log.exists(), "dx must not run");
         }

@@ -1,11 +1,3 @@
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
-
 pub mod commit;
 pub mod lease;
 pub mod managed;
@@ -17,6 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+#[cfg(test)]
+use dx_testing::CommandExt as _;
 pub use managed::{
     EntryKind, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, materialize_file,
     materialize_file_with, remove_managed, replace_pointer,
@@ -582,7 +576,7 @@ mod tests {
                 .args(["tests::bare_name_stages_in_current_directory", "--exact"])
                 .current_dir(scratch.path())
                 .env("DX_ATOMIC_FS_BARE_CHILD", "run")
-                .output()
+                .run_output()
                 .expect("spawn bare-path child")
         };
         let ok = spawn();

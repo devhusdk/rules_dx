@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -25,7 +21,7 @@ mod tests {
         Command::new(bin)
             .arg(mode)
             .args(files)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("spawn: {error}"))
     }
 

@@ -1,7 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
+use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -19,7 +16,7 @@ fn run(fixture: &str) -> Output {
         .arg(env_file("PKL_LSP_JAR"))
         .arg("--")
         .arg(file)
-        .output()
+        .run_output()
         .unwrap_or_else(|error| panic!("spawn: {error}"))
 }
 

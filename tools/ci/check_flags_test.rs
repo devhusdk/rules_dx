@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::fs::Permissions;
@@ -38,7 +34,7 @@ mod tests {
         }
         let script = recorder.to_str().expect("utf-8 path").to_owned();
         let _with_bin = command.env("DX_CHECK_BIN", script);
-        let done = command.output().expect("run check.sh");
+        let done = command.run_output().expect("run check.sh");
         assert!(
             done.status.success(),
             "{}",
@@ -140,7 +136,7 @@ mod tests {
                 .current_dir(root)
                 .env("PATH", env::var_os("PATH").unwrap_or_default())
                 .env("HOME", root)
-                .output()
+                .run_output()
                 .expect("run git");
             assert!(
                 done.status.success(),
@@ -157,7 +153,7 @@ mod tests {
             .env("CHECK_SHARDS", shards.to_string())
             .env("CHECK_SHARD", shard.to_string())
             .env("DX_CHECK_BIN", "echo")
-            .output()
+            .run_output()
             .expect("run check.sh");
         assert!(
             done.status.success(),
@@ -214,7 +210,7 @@ mod tests {
                 .env("CHECK_SHARDS", shards)
                 .env("CHECK_SHARD", shard)
                 .env("DX_CHECK_BIN", "echo")
-                .output()
+                .run_output()
                 .expect("run check.sh");
             assert_eq!(done.status.code(), Some(2i32), "{scope} {shards} {shard}");
         }

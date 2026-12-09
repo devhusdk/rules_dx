@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::ffi::OsString;
     use std::path::Path;
@@ -39,7 +35,7 @@ mod tests {
             path.push(env::var_os("PATH").unwrap_or_default());
             let _with_path = command.env("PATH", path);
         }
-        let done = command.output().expect("run node");
+        let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&done.stderr));
         (done.status.code().unwrap_or(-1), output)

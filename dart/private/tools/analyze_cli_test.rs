@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::env;
     use std::fs;
@@ -32,7 +28,7 @@ mod tests {
                 .arg("--format=json")
                 .arg(format!("--cache={}", self.root.join(".cache").display()))
                 .args(paths)
-                .output()
+                .run_output()
                 .expect("spawn")
         }
         fn new(name: &str, options: &str) -> Self {

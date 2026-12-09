@@ -1,14 +1,10 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 extern crate alloc;
 
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeSet;
     use dx_site_check::rendered::asset;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -74,7 +70,7 @@ mod tests {
         let output = Command::new(dx_testing::env_file(SITE_CHECK))
             .arg("site_check")
             .args(args)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("run site_check: {error}"));
         Run {
             code: output.status.code().unwrap_or(-1),

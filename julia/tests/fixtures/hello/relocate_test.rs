@@ -1,10 +1,7 @@
 //! The crate.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -67,7 +64,7 @@ mod tests {
             .env_remove("RUNFILES_MANIFEST_FILE")
             .env_remove("JULIA_DEPOT_PATH")
             .env_remove("JULIA_LOAD_PATH");
-        let output = command.output().expect("binary runs");
+        let output = command.run_output().expect("binary runs");
         let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
         assert!(
             output.status.success(),

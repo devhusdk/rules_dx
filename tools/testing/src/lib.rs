@@ -1,8 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 extern crate alloc;
 
 pub mod cli;
@@ -36,6 +31,7 @@ use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::process::ExitStatus;
+use std::process::Output;
 use std::sync::Condvar;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -228,6 +224,13 @@ pub fn assert_valid_json(path: &Path) -> Result<(), String> {
         .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
 }
 
+fn captured_bytes(buffer: &Captured) -> Vec<u8> {
+    buffer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 fn captured_text(buffer: &Captured) -> String {
     let bytes = buffer.lock().unwrap_or_else(PoisonError::into_inner);
     String::from_utf8_lossy(&bytes).into_owned()
@@ -304,7 +307,7 @@ pub fn copy_executable(from: &Path, to: &Path) {
         let status = Command::new("/bin/cp")
             .arg(from)
             .arg(to)
-            .status()
+            .run_status()
             .expect("spawn cp");
         assert!(status.success(), "cp {}: {status}", from.display());
     }
@@ -764,6 +767,38 @@ pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
 
 #[inline]
 pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
+    let (status, stdout, stderr) = run_bytes(command, limit)?;
+    Ok(Run {
+        status,
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+    })
+}
+
+pub trait CommandExt {
+    fn run_output(&mut self) -> IoResult<Output>;
+
+    fn run_status(&mut self) -> IoResult<ExitStatus>;
+}
+
+impl CommandExt for Command {
+    #[inline]
+    fn run_output(&mut self) -> IoResult<Output> {
+        let (status, stdout, stderr) = run_bytes(self, child_timeout())?;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
+    }
+
+    #[inline]
+    fn run_status(&mut self) -> IoResult<ExitStatus> {
+        run_bytes(self, child_timeout()).map(|(status, _, _)| status)
+    }
+}
+
+fn run_bytes(command: &mut Command, limit: Duration) -> IoResult<(ExitStatus, Vec<u8>, Vec<u8>)> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
     let mut tree = ProcessTree::spawn(
@@ -788,22 +823,18 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     for reader in readers.into_iter().flatten() {
         wait_for(reader, grace);
     }
-    let stdout = captured_text(&out);
-    let stderr = captured_text(&err);
     let Some(status) = waited else {
         return Err(Error::new(
             ErrorKind::TimedOut,
             format!(
-                "{} outlived {limit:?} and was killed\nstdout:\n{stdout}\nstderr:\n{stderr}",
+                "{} outlived {limit:?} and was killed\nstdout:\n{}\nstderr:\n{}",
                 program.display(),
+                captured_text(&out),
+                captured_text(&err),
             ),
         ));
     };
-    Ok(Run {
-        status,
-        stderr,
-        stdout,
-    })
+    Ok((status, captured_bytes(&out), captured_bytes(&err)))
 }
 
 #[inline]
@@ -1096,7 +1127,7 @@ fn workspace_root() -> Option<PathBuf> {
     }
     let output = Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
-        .output()
+        .run_output()
         .ok()?;
     if output.status.success() {
         let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
@@ -1528,7 +1559,7 @@ mod tests {
         for (key, value) in envs {
             let _unused3 = command.env(key, value);
         }
-        let output = command.output().expect("spawn child");
+        let output = command.run_output().expect("spawn child");
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             output.status.success(),
@@ -1645,7 +1676,7 @@ mod tests {
         let dir = scratch("dx-exec-script");
         let path = dir.path().join("tool");
         shell_script(&path, "echo hi\n");
-        let out = Command::new(&path).output().expect("run");
+        let out = Command::new(&path).run_output().expect("run");
         assert_eq!(String::from_utf8_lossy(&out.stdout), "hi\n");
     }
 

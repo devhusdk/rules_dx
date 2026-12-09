@@ -9,7 +9,7 @@ use std::path::{self, Path, PathBuf};
 use std::process::{self, Command, ExitStatus};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- [--time <seconds>] [--out <dir>] [--jobs <n>] [--corpus <dir>] [--repro <file>]";
+pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- --out <dir> [--time <seconds>] [--jobs <n>] [--corpus <dir>]\n       bazel run <name>_run -- --repro <file>";
 const CRASH_EXIT: i32 = 77;
 const CROWBAR_RUNS: &str = "500";
 

@@ -118,3 +118,14 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
     ]));
     assert_eq!(code, 2i32);
 }
+
+#[test]
+fn fuzzing_without_out_is_a_usage_error_that_requires_out() {
+    let scratch = dx_test_scratch::scratch("dx-fuzz-no-out-").unwrap();
+    let bin = scratch.path().join("absent");
+    let code = main_code(&strings(&["libfuzzer", &bin.display().to_string()]));
+    assert_eq!(code, 2i32);
+    assert!(USAGE.contains("_run -- --out <dir> "), "{USAGE}");
+    assert!(!USAGE.contains("[--out"), "{USAGE}");
+    assert!(USAGE.contains("_run -- --repro <file>"), "{USAGE}");
+}

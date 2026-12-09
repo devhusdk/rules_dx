@@ -37,7 +37,10 @@ cc_import(
         target_compatible_with = ["@platforms//os:windows"],
         alwayslink = True,
     )
-    for crt in ["dynamic", "static"]
+    for crt in [
+        "dynamic",
+        "static",
+    ]
 ]
 
 alias(

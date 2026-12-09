@@ -89,6 +89,7 @@ mod tests {
         BazelHead::default().with_options(vec![
             "--notrack_incremental_state".to_owned(),
             "--nokeep_state_after_build".to_owned(),
+            "--discard_analysis_cache".to_owned(),
         ])
     }
 
@@ -264,6 +265,7 @@ mod tests {
         let last = |flag: &str| argv.iter().rposition(|arg| arg == flag);
         assert!(last("--track_incremental_state") > last("--notrack_incremental_state"));
         assert!(last("--keep_state_after_build") > last("--nokeep_state_after_build"));
+        assert!(last("--nodiscard_analysis_cache") > last("--discard_analysis_cache"));
     }
 
     #[test]
@@ -283,7 +285,11 @@ use dx_update::backend;
 use std::collections::HashMap;
 use std::path::Path;
 
-const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
+const KEEP_ANALYSIS_STATE: [&str; 3] = [
+    "--track_incremental_state",
+    "--keep_state_after_build",
+    "--nodiscard_analysis_cache",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Resolver {

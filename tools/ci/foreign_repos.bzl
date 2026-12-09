@@ -7,7 +7,7 @@ load("//cc/private/toolchain/msvc:repos.bzl", MSVC_HUB = "HUB_NAME", MSVC_RUNTIM
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_CROSS_CELLS")
 load("//d/private/toolchain:repos.bzl", "ldc_repository_name")
-load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_PLATFORMS")
+load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_TAG")
 
 def _repo_name(apparent):
@@ -23,7 +23,7 @@ def foreign_repos(host_os):
     """Returns the canonical names of the toolchain repos that serve only other hosts than `host_os`."""
     return sorted(
         [platform_resource_dir(os, cpu).repo_name for os, cpu in SUPPORTED_EXECS if host_os != os] +
-        [_repo_name("cosign_" + key) for key, pin in SIGNING_COSIGN_PLATFORMS.items() if host_os != pin["os"]] +
+        [_repo_name("cosign_" + key) for key, pin in COSIGN_PLATFORMS.items() if host_os != pin["os"]] +
         [_repo_name(ldc_repository_name(cell)) for cell in LDC_CELLS if host_os != PLATFORMS[cell]["os"]] +
         [_repo_name(ldc_repository_name(name)) for name, cross in LDC_CROSS_CELLS.items() if host_os != PLATFORMS[cross.host]["os"]] +
         [_repo_name("perl_" + p.name) for p in PERL_PLATFORMS if host_os != _perl_os(p)] +

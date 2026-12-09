@@ -16,8 +16,8 @@ pub const COMMAND_TARGETS: &[&str] = &[
     CODEGEN,
     DOCS_SCOPE_TOOLS,
 ];
-pub const COSIGN: &str = "@rules_dx//deploy/private/release:cosign";
-pub const DOCS_SCOPE_TOOLS: &str = "@rules_dx//tools/docs/site:scope_tools";
+pub const COSIGN: &str = "@rules_dx//deploy/private/release/cosign:cosign";
+pub const DOCS_SCOPE_TOOLS: &str = "@rules_dx//tools/docs/site/mdbook:scope_tools";
 pub const DX: &str = "@rules_dx//dx/launch:dx";
 pub const ENV: &str = "@rules_dx//dx:env";
 pub const GENERATE: &str = "@rules_dx//dx:generate";

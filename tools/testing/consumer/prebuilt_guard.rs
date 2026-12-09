@@ -782,13 +782,13 @@ mod tests {
             [
                 "@rules_dx//dx:generate",
                 "@rules_dx//dx:generate_check",
-                "@rules_dx//deploy/private/release:cosign",
+                "@rules_dx//deploy/private/release/cosign:cosign",
                 "@rules_dx//core/quality/artifacts:gitleaks",
                 "@rules_dx//core/quality/artifacts:trivy",
                 "@rules_dx//dx/launch:dx",
                 "@rules_dx//dx:env",
                 "@rules_dx//dx:codegen",
-                "@rules_dx//tools/docs/site:scope_tools",
+                "@rules_dx//tools/docs/site/mdbook:scope_tools",
                 "@rules_dx//go/private/tools:go",
                 "@rules_dx//go/private/ide:gopackagesdriver",
                 "@rules_dx//rust/private/ide:discover",
@@ -1077,7 +1077,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     #[test]
     fn rules_rust_toolchain_repos_are_reported() {
         let cquery = "rustfmt_toolchain rule @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
-                      rustfmt_toolchain rule @@rules_dx++rust_toolchains+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
+                      rustfmt_toolchain rule @@rules_dx++dx_rust_tools+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
                       rust_toolchain rule @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain (abc)\n";
         assert_eq!(
             upstream_rust_repos(cquery),

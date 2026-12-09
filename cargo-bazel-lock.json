@@ -1,5 +1,5 @@
 {
-  "checksum": "ee593a60df7e927a7fc123e446fe9025239c63e2c67321dab5dba54f19c30391",
+  "checksum": "34d0c4c7459129db79ce5d188b123f7399dfda0320cd812d7920c523cdcf3b39",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -17473,7 +17473,7 @@
         {
           "Library": {
             "crate_name": "maven_lock",
-            "crate_root": "src/resolve.rs"
+            "crate_root": "resolve.rs"
           }
         }
       ],
@@ -34662,7 +34662,7 @@
     "jvm_docs_tests 0.0.0": "tools/docs/jvm_docs_tests",
     "lua_extract 0.0.0": "tools/docs/lua/lua_extract",
     "lua_lock 0.0.0": "lua/private/tools/lua_lock",
-    "maven_lock 0.0.0": "java/private/tools/maven_lock",
+    "maven_lock 0.0.0": "java/private/tools/lock/maven_lock",
     "modules_tests 0.0.0": "core/modules_tests",
     "nuget_lock 0.0.0": "csharp/private/tools/nuget_lock",
     "ocaml_extract 0.0.0": "tools/docs/ocaml/ocaml_extract",

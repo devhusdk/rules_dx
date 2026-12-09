@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/docs/site:site.bzl", "docs_scope_tools")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -6,6 +7,11 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 alias(
     name = "mdbook",
     actual = "@dx_tools//:mdbook",
+)
+
+docs_scope_tools(
+    name = "scope_tools",
+    visibility = ["//visibility:public"],
 )
 
 real_source_target(

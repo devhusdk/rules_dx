@@ -13,7 +13,7 @@ package(default_visibility = VIS_CLI + [
     "//elixir/private/tools/lock:__pkg__",
     "//fortran/private/tools/lock:__pkg__",
     "//haskell/private/tools/lock:__pkg__",
-    "//java/private/tools/lock:__pkg__",
+    "//java/private/tools/lock/src:__pkg__",
     "//lua/private/tools/lock:__pkg__",
     "//ocaml/private/tools/lock:__pkg__",
     "//perl/private/tools/lock:__pkg__",

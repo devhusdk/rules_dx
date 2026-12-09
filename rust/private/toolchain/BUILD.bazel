@@ -33,6 +33,7 @@ real_source_target(
         "bindings.bzl",
         "hub.bzl",
         "rust_lld.bzl",
+        "tools.bzl",
     ],
     tags = ["corpus"],
 )

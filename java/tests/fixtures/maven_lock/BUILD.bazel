@@ -3,7 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 filegroup(
     name = "repo",
     srcs = glob(["repo/**"]),
-    visibility = ["//java/private/tools/lock:__pkg__"],
+    visibility = ["//java/private/tools/lock/src:__pkg__"],
 )
 
 exports_files(
@@ -11,7 +11,7 @@ exports_files(
         "golden.json",
         "repo/com/example/lib/2.0/lib-2.0.pom",
     ],
-    visibility = ["//java/private/tools/lock:__pkg__"],
+    visibility = ["//java/private/tools/lock/src:__pkg__"],
 )
 
 real_source_target(

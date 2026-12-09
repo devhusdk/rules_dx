@@ -493,7 +493,12 @@ impl Invocation {
     #[inline]
     pub fn discard_analysis_state(&mut self) {
         self.bazel_options.extend(
-            ["--notrack_incremental_state", "--nokeep_state_after_build"].map(str::to_owned),
+            [
+                "--notrack_incremental_state",
+                "--nokeep_state_after_build",
+                "--discard_analysis_cache",
+            ]
+            .map(str::to_owned),
         );
     }
     #[must_use]

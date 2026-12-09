@@ -164,7 +164,7 @@ rust_binary(
         "//fortran/private/tools/lock:fpm_lock_lib",
         "//haskell/private/tools/ghc_musl",
         "//haskell/private/tools/lock:cabal_lock_lib",
-        "//java/private/tools/lock:maven_lock_lib",
+        "//java/private/tools/lock/src:maven_lock_lib",
         "//lua/private/tools/lock:lua_lock_lib",
         "//ocaml/private/tools/lock:opam_lock_lib",
         "//perl/private/tools/lock:perl_lock_lib",

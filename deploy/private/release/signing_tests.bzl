@@ -2,7 +2,8 @@
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/artifacts:hub.bzl", "TOOL_PLATFORMS")
-load(":signing.bzl", "SIGNING_BUNDLE_MEDIA_TYPE", "SIGNING_COSIGN_PLATFORMS", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_bundle_media_error", "signing_bundle_names", "signing_cosign_error", "signing_identity_error")
+load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
+load(":signing.bzl", "SIGNING_BUNDLE_MEDIA_TYPE", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_bundle_media_error", "signing_bundle_names", "signing_cosign_error", "signing_identity_error")
 
 def signing_unit_tests(name):
     starlark_test(
@@ -11,22 +12,22 @@ def signing_unit_tests(name):
         checks = [
             expect_equal(
                 "signing cosign pins cover exactly the tool platforms",
-                sorted(SIGNING_COSIGN_PLATFORMS.keys()),
+                sorted(COSIGN_PLATFORMS.keys()),
                 sorted(TOOL_PLATFORMS),
             ),
             expect_equal(
                 "signing cosign shas are 64 characters",
-                [key for key, pin in SIGNING_COSIGN_PLATFORMS.items() if len(pin["sha256"]) != 64],
+                [key for key, pin in COSIGN_PLATFORMS.items() if len(pin["sha256"]) != 64],
                 [],
             ),
             expect_equal(
                 "signing cosign shas are pairwise distinct",
-                len({pin["sha256"]: True for pin in SIGNING_COSIGN_PLATFORMS.values()}),
-                len(SIGNING_COSIGN_PLATFORMS),
+                len({pin["sha256"]: True for pin in COSIGN_PLATFORMS.values()}),
+                len(COSIGN_PLATFORMS),
             ),
             expect_equal(
                 "signing cosign windows binary is cosign.exe",
-                SIGNING_COSIGN_PLATFORMS["windows_x86_64"]["exe"],
+                COSIGN_PLATFORMS["windows_x86_64"]["exe"],
                 "cosign.exe",
             ),
             expect_equal(

@@ -6,7 +6,7 @@ edition = "2024"
 
 [lib]
 name = "maven_lock"
-path = "src/resolve.rs"
+path = "resolve.rs"
 
 [[test]]
 name = "resolve_test"

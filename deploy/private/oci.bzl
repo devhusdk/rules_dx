@@ -2,7 +2,8 @@
 
 load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//deploy/private/release:signing.bzl", "CosignInfo", "SIGNING_COSIGN_VERSION")
+load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
+load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
 load(":deployment.bzl", "deployment")
 load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
@@ -125,7 +126,7 @@ def oci_deploy(name, image_tar, platform, image_tag = "latest", registry = OCI_D
         image_tag = image_tag,
         platform = platform,
         sbom = sbom,
-        cosign = Label("//deploy/private/release:cosign") if sign != "off" else None,
+        cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
         **attrs
     )

@@ -615,7 +615,7 @@ jobs:
         run: |
           set -euo pipefail
           src="rules_dx-${RELEASE_TAG#v}.tar.gz"
-          bazel build //deploy/private/release:cosign --noshow_progress
+          bazel build //deploy/private/release/cosign --noshow_progress
           check() {
             file=$1 bundle=$2
             verify/dx security --verify "verify/$file" --repo "$GITHUB_REPOSITORY" --bundle "verify/$bundle"

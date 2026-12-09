@@ -341,7 +341,7 @@ fn crates_publish_staged(
     if !manifest.is_file() {
         return Err(CratesError::StagedNoManifest);
     }
-    let text = fs::read_to_string(&manifest).unwrap_or_default();
+    let text = path_io::read_to_string(&manifest).map_err(CratesError::Io)?;
     let _unused15 = manifest_version(&text, crate_name, version)?;
     cargo_publish(program, env, &manifest, token)
 }

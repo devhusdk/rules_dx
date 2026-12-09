@@ -12,7 +12,6 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::RunError;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -148,14 +147,14 @@ fn hex_version_refusal(
 ) -> Result<String, HexError> {
     let (file, found) = if tool == "mix" {
         let file = Ecosystem::Hex.manifest_name();
-        let text = fs::read_to_string(staging.join(file)).unwrap_or_default();
+        let text = path_io::read_to_string(&staging.join(file)).map_err(HexError::Io)?;
         (file.to_owned(), mix_version(&text))
     } else {
         let Some(entry) = mapped.iter().find(|pair| pair.1.ends_with(".app.src")) else {
             return Err(HexError::NoAppSrc);
         };
         let rel = &entry.1;
-        let text = fs::read_to_string(staging.join(rel)).unwrap_or_default();
+        let text = path_io::read_to_string(&staging.join(rel)).map_err(HexError::Io)?;
         (rel.clone(), app_src_version(&text))
     };
     resolve_version("hex_deploy", &file, found.as_deref(), version).map_err(HexError::Refused)
@@ -345,6 +344,7 @@ fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str)
 mod tests {
     use super::*;
     use crate::test_support::*;
+    use std::fs;
 
     fn write(root: &Path, rel: &str, text: &str) -> PathBuf {
         let path = root.join(rel);
@@ -432,6 +432,15 @@ mod tests {
             .expect_err("unknown tool");
         assert!(matches!(unknown, HexError::Paths(_)), "{unknown:?}");
         assert!(unknown.to_string().contains("unknown tool"), "{unknown}");
+
+        let latin = scratch.path().join("latin");
+        let app_src = write(&latin, "src/demo.app.src", "");
+        fs::write(&app_src, b"\xff").expect("write");
+        let latin_files = vec![write(&latin, "rebar.config", "{erl_opts, []}.\n"), app_src];
+        let latin_staging = scratch.path().join("latin_staging");
+        let unreadable = hex_stage_checked(&latin_files, &latin_staging, "rebar3", "")
+            .expect_err("not utf-8");
+        assert!(matches!(unreadable, HexError::Io(_)), "{unreadable:?}");
     }
 
     #[test]

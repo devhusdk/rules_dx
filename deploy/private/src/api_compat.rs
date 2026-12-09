@@ -395,7 +395,8 @@ mod tests {
     use super::*;
     use dx_ecosystems::Ecosystem;
     use std::fs;
-    use std::process;
+
+    use crate::test_support::scratch_dir;
 
     #[test]
     fn bump_follows_semver() {
@@ -565,8 +566,8 @@ mod tests {
 
     #[test]
     fn export_git_dir_writes_only_the_directory() {
-        let root = env::temp_dir().join(format!("export-git-dir-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = scratch_dir();
+        let root = scratch.path();
         let repo = root.join("repo");
         fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
         fs::create_dir_all(repo.join("other")).expect("dirs");
@@ -640,13 +641,12 @@ mod tests {
         )
         .expect("status");
         assert!(status.stdout.is_empty(), "{:?}", status.stdout);
-        dx_atomic_fs::discard_dir(&root);
     }
 
     #[test]
     fn export_git_dir_reports_an_unwritable_dest() {
-        let root = env::temp_dir().join(format!("export-git-dir-file-{}", process::id()));
-        dx_atomic_fs::discard_dir(&root);
+        let scratch = scratch_dir();
+        let root = scratch.path();
         let repo = root.join("repo");
         fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
         fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
@@ -665,6 +665,5 @@ mod tests {
         .expect_err("dest under a file");
         assert!(matches!(error, ApiCheckError::Export { .. }), "{error:?}");
         assert!(error.to_string().starts_with("cannot create "), "{error}");
-        dx_atomic_fs::discard_dir(&root);
     }
 }

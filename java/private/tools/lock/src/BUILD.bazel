@@ -9,14 +9,14 @@ rust_library(
     name = "maven_lock_lib",
     srcs = ["resolve.rs"],
     aliases = aliases(
-        package_name = "java/private/tools/maven_lock",
+        package_name = "java/private/tools/lock/maven_lock",
         normal = True,
     ),
     crate_name = "maven_lock",
     crate_root = "resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = all_crate_deps(
-        package_name = "java/private/tools/maven_lock",
+        package_name = "java/private/tools/lock/maven_lock",
         normal = True,
     ) + [
         "//cli/digest:dx_digest",
@@ -30,7 +30,7 @@ rust_binary(
     name = "java_lock",
     srcs = ["main.rs"],
     aliases = aliases(
-        package_name = "java/private/tools/maven_lock",
+        package_name = "java/private/tools/lock/maven_lock",
         normal = True,
     ),
     crate_name = "maven_lock",
@@ -44,7 +44,7 @@ rust_test(
     size = "small",
     srcs = ["resolve_test.rs"],
     aliases = aliases(
-        package_name = "java/private/tools/maven_lock",
+        package_name = "java/private/tools/lock/maven_lock",
         normal = True,
         normal_dev = True,
     ),
@@ -67,7 +67,7 @@ rust_test(
     tags = ["block-network"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
-        package_name = "java/private/tools/maven_lock",
+        package_name = "java/private/tools/lock/maven_lock",
         normal = True,
         normal_dev = True,
     ) + [
@@ -82,6 +82,17 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
 )
 
 filegroup(

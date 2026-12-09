@@ -3366,7 +3366,7 @@ crate.from_cargo(
         "//d/private/tools/lock:Cargo.toml",
         "//dart/private/tools/lock:Cargo.toml",
         "//csharp/private/tools/lock:Cargo.toml",
-        "//java/private/tools/lock:Cargo.toml",
+        "//java/private/tools/lock/src:Cargo.toml",
         "//php/private/tools/lock:Cargo.toml",
         "//ansible/private/tools/lock:Cargo.toml",
         "//bicep/private/tools/lock:Cargo.toml",

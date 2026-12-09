@@ -225,7 +225,6 @@ cross_lint_fixture(
 
 cross_lint_fixture(
     name = "lint_cc_rs",
-    debt_file = "//cli/digest:clippy_debt.json",
     hosts = HOST_PLATFORMS,
     target = "//cli/digest:dx_digest",
 )

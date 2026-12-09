@@ -3,7 +3,7 @@ use crate::engine::{ExecError, file_units, without_verbatim};
 use crate::schema::PathTool;
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
-    Rendered, Run, Runfiles, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
+    Rendered, Run, Runfiles, SCHEMA_VERSION, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
 };
 use crate::scratch::Scratch;
 #[cfg(unix)]
@@ -87,6 +87,7 @@ fn running(argv: Vec<String>) -> Command {
 fn step(command: Command) -> Step {
     Step {
         command,
+        error_codes: Vec::new(),
         if_ok: false,
         optional: false,
         rendered: None,
@@ -180,6 +181,44 @@ fn check_only_records_the_run_with_scratch_tokens() {
         String::from_utf8_lossy(&run.stderr).trim_end(),
         format!("cwd={SCRATCH}")
     );
+}
+
+#[test]
+fn a_check_fails_on_a_tool_error_and_records_findings_and_other_codes() {
+    let mut cases = vec![
+        ("check", "low", Ok(Some(1i32))),
+        ("check", "UP", Ok(Some(0i32))),
+        ("unknown", "UP", Ok(Some(64i32))),
+        (
+            "error",
+            "UP",
+            Err(r#"fake: check exited 70, its tool-error code: {"error": "boom"}"#),
+        ),
+    ];
+    if cfg!(unix) {
+        cases.push(("abort", "UP", Err("fake: check was killed by a signal")));
+    }
+    for (mode, text, want) in cases {
+        let root = temp(&format!("tool_error_{mode}_{text}"));
+        let mut only = stage(&["a.toml"], None);
+        only.checks = vec![Step {
+            error_codes: vec![70],
+            ..step(command(mode))
+        }];
+        let planned = plan(&root, &[("a.toml", text)], vec![only]);
+        let scratch = root.join("scratch");
+        fs::create_dir_all(&scratch).expect("scratch parent");
+        let got = execute(&planned, &root, &scratch, Duration::from_secs(60))
+            .map(|capture| capture.runs.iter().map(|run| run.code).collect::<Vec<_>>())
+            .map_err(|err| err.0);
+        let wanted = want.map(|code| vec![code]).map_err(str::to_owned);
+        assert_eq!(got, wanted, "{mode} on {text}");
+        assert_eq!(
+            fs::read_dir(&scratch).expect("scratch parent").count(),
+            0,
+            "{mode} removes its scratch"
+        );
+    }
 }
 
 #[test]
@@ -868,6 +907,7 @@ fn plan_and_capture_round_trip() {
     budgeted.stages[0].check_budget = Some(24_000);
     budgeted.stages[0].checks.push(Step {
         command: command("stat"),
+        error_codes: vec![70],
         if_ok: true,
         optional: false,
         rendered: None,
@@ -911,7 +951,7 @@ fn plan_and_capture_round_trip() {
     .expect_err("unknown runfiles mode");
     assert_eq!(unknown.0, "unknown runfiles mode \"shared\"");
     let older = Plan::from_json(br#"{"schema_version":6}"#).expect_err("older schema");
-    assert_eq!(older.0, "schema_version 6 is not 19");
+    assert_eq!(older.0, format!("schema_version 6 is not {SCHEMA_VERSION}"));
 }
 
 #[test]
@@ -1180,6 +1220,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     only.check_budget = Some(0);
     let needing = |mode: &str| Step {
         command: command(mode),
+        error_codes: Vec::new(),
         if_ok: true,
         optional: false,
         rendered: None,
@@ -1227,6 +1268,7 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
                 mode.to_owned(),
                 format!("{SCRATCH}{sep}a.toml"),
             ]),
+            error_codes: Vec::new(),
             if_ok: false,
             optional: false,
             rendered: None,
@@ -1284,6 +1326,7 @@ fn rendered_step(manifests: &str) -> Capture {
                 "stat".to_owned(),
                 format!("{SCRATCH}{sep}manifests.yaml"),
             ]),
+            error_codes: Vec::new(),
             if_ok: false,
             optional: false,
             rendered: None,
@@ -1291,6 +1334,7 @@ fn rendered_step(manifests: &str) -> Capture {
         },
         Step {
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+            error_codes: Vec::new(),
             if_ok: true,
             optional: false,
             rendered: Some(Rendered {
@@ -1357,6 +1401,7 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![Step {
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
+        error_codes: Vec::new(),
         if_ok: false,
         optional: false,
         rendered: Some(Rendered {

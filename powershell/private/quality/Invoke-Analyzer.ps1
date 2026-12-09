@@ -201,14 +201,16 @@ function Main {
         $failure = [ordered]@{ error = [string]$_.Exception.Message }
         [Console]::Out.Write((ConvertTo-Json -InputObject $failure -Compress))
         [Console]::Out.Flush()
-        if ($mode -eq 'write') {
-            $script:WriteFailed = $true
-        }
+        $script:AnalyzerFailed = $true
     }
 }
 
+$script:AnalyzerFailed = $false
 $script:WriteFailed = $false
 Main @args
+if ($script:AnalyzerFailed) {
+    exit 70
+}
 if ($script:WriteFailed) {
     throw 'psscriptanalyzer format left a file unwritten; see the report'
 }

@@ -577,6 +577,7 @@ fn split_stage_in(
             .and_then(Option::as_ref)
             .map_or((tool_id, tool), |own| (own.0, &own.1));
         step.command = planned_command(step_tool_id, step_tool, found, root)?;
+        step.error_codes = tool_env::error_codes(step_tool_id);
         step.rendered = rendered.get(at).cloned().flatten();
         step.if_ok = gate.if_ok;
         step.optional = gate.optional || explicit_steps::may_skip_spawns(tool_id);

@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 19;
+pub const SCHEMA_VERSION: u64 = 20;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -108,6 +108,7 @@ pub struct FixGroup {
 #[non_exhaustive]
 pub struct Step {
     pub command: Command,
+    pub error_codes: Vec<i32>,
     pub if_ok: bool,
     pub optional: bool,
     pub rendered: Option<Rendered>,
@@ -280,12 +281,7 @@ impl Fix {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "fix")?;
         Ok(Self {
-            accept: field(doc, "accept")?
-                .as_array()
-                .ok_or_else(|| bad("accept is not an array"))?
-                .iter()
-                .map(|item| code(item, "accept"))
-                .collect::<Result<_, _>>()?,
+            accept: codes(field(doc, "accept")?, "accept")?,
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
             command: Command::from_value(field(doc, "command")?)?,
@@ -304,10 +300,7 @@ impl Fix {
 
     fn to_value(&self) -> Value {
         document(vec![
-            (
-                "accept",
-                Value::Array(self.accept.iter().map(|item| Value::from(*item)).collect()),
-            ),
+            ("accept", code_array(&self.accept)),
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
             ("command", self.command.to_value()),
@@ -347,6 +340,7 @@ impl Step {
         let rendered = field(doc, "rendered")?;
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
+            error_codes: codes(field(doc, "error_codes")?, "error_codes")?,
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
             optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
@@ -365,6 +359,7 @@ impl Step {
     fn to_value(&self) -> Value {
         document(vec![
             ("command", self.command.to_value()),
+            ("error_codes", code_array(&self.error_codes)),
             ("if_ok", Value::Bool(self.if_ok)),
             ("optional", Value::Bool(self.optional)),
             (
@@ -649,6 +644,15 @@ fn code(value: &Value, what: &str) -> Result<i32, Malformed> {
         .ok_or_else(|| bad(format!("{what} is not an exit code")))
 }
 
+fn codes(value: &Value, what: &str) -> Result<Vec<i32>, Malformed> {
+    value
+        .as_array()
+        .ok_or_else(|| bad(format!("{what} is not an array")))?
+        .iter()
+        .map(|item| code(item, what))
+        .collect()
+}
+
 fn version(object: &Map<String, Value>) -> Result<(), Malformed> {
     let found = unsigned(field(object, "schema_version")?, "schema_version")?;
     if found == SCHEMA_VERSION {
@@ -662,6 +666,10 @@ fn version(object: &Map<String, Value>) -> Result<(), Malformed> {
 
 fn string_array(items: &[String]) -> Value {
     Value::Array(items.iter().cloned().map(Value::String).collect())
+}
+
+fn code_array(items: &[i32]) -> Value {
+    Value::Array(items.iter().map(|item| Value::from(*item)).collect())
 }
 
 fn pair_array(items: &[(String, String)]) -> Value {

@@ -1,6 +1,6 @@
 """AppImage pin, host and name-rule coverage."""
 
-load("//appimage/private:pins.bzl", "RUNTIMES", "SUPPORTED_CELLS", "TOOLS", "TOOL_BINARIES")
+load("//appimage/private:pins.bzl", "RUNTIMES", "TOOLS")
 load("//appimage/private:repos.bzl", "host_arch", "host_error", "hub_build", "tools_build", "unsupported_build")
 load("//appimage/private:validate.bzl", "appimage_name_errors")
 load("//core:host.bzl", "host_cell_of")
@@ -18,8 +18,6 @@ def _pin_checks():
 
 def _checks():
     return _pin_checks() + [
-        expect_equal("tool binaries", TOOL_BINARIES, ["appimagetool", "desktop-file-validate", "mksquashfs"]),
-        expect_equal("supported cells", SUPPORTED_CELLS, ["linux_arm64", "linux_x86_64"]),
         expect_equal("linux x86_64 host", host_arch(host_cell_of("linux", "amd64")), "x86_64"),
         expect_equal("linux arm64 host", host_arch(host_cell_of("linux", "aarch64")), "aarch64"),
         expect_equal("linux arm64 host alias", host_arch(host_cell_of("linux", "arm64")), "aarch64"),

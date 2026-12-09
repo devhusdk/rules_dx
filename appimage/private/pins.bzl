@@ -29,5 +29,3 @@ MKSQUASHFS_LICENSE = "GPL-2.0-or-later"
 TOOL_BINARIES = ["appimagetool", "desktop-file-validate", "mksquashfs"]
 
 ARCHES = ["aarch64", "x86_64"]
-
-SUPPORTED_CELLS = ["linux_arm64", "linux_x86_64"]

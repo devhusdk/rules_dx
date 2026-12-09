@@ -91,8 +91,8 @@ PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpa
 | `--debug` | Build in debug mode. |
 | `--release` | Build in release mode. |
 | `--affected` | Deploy every `deployment` tagged `release` that your change reaches. Takes no label. |
-| `--since <ref>` | With `--affected`, compare against `<ref>` instead of the merge base with the default branch. |
-| `--base <ref>` | With `--affected`, take the merge base with this branch instead of the default branch. Not with `--since`. |
+| `--since <ref>` | With `--affected`, compare against `<ref>` instead of the merge base with the default branch. Without `--affected`, exit `2`. |
+| `--base <ref>` | With `--affected`, take the merge base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exit `2`. |
 | `--workspace <dir>` | Run in this workspace. |
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |

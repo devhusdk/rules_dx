@@ -32,7 +32,7 @@ Args after `--` go to Bazel.
 | `--affected` | Use only the targets your git changes reach, and run only their tests in the last phase. |
 | `--coverage` | With `--affected` or the whole `//...` scope, run the tests that take coverage under coverage. With a narrower scope, `--here` or `--apply`, exits `2`. |
 | `--since <ref>` | With `--affected`: compare against this git ref instead of the merge-base with the default branch. Without `--affected`, exits `2`. |
-| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--base <ref>` | With `--affected`: take the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--plan-only` | With `--affected`: print the affected plan and exit `0` without building, linting or testing. Without `--affected`, exits `2`. |
 | `--lint-scope direct\|closure` | With `--affected`: the lint phase adds the direct dependents (`direct`, the default) or every dependent (`closure`). Without `--affected`, exits `2`. |
 | `--fail-on info\|warning\|error` | Fail on findings of this severity or worse. Applies to `format`, `lint` and `typecheck`. |

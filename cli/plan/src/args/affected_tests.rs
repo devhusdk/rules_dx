@@ -149,6 +149,25 @@ fn quality_base_needs_affected() {
 }
 
 #[test]
+fn base_needs_affected_on_every_affected_command() {
+    for command in ["build", "test", "coverage", "check", "fetch"] {
+        assert_eq!(
+            parse(&strings(&[command, "--base=origin/develop"])),
+            Err(ArgsError::BaseNeedsAffected),
+            "{command}"
+        );
+    }
+    assert_eq!(
+        parse(&strings(&["deploy", "//a:b", "--base=origin/develop"])),
+        Err(ArgsError::BaseNeedsAffected)
+    );
+    assert_eq!(
+        parse(&strings(&["deploy", "//a:b", "--since=main"])),
+        Err(ArgsError::SinceNeedsAffected)
+    );
+}
+
+#[test]
 fn audit_base_needs_affected() {
     for command in ["security", "license"] {
         assert_eq!(

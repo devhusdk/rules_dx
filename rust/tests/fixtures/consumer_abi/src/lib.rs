@@ -18,7 +18,6 @@ pub const ERROR_EMPTY: i32 = 3;
 #[non_exhaustive]
 pub enum AbiStore {}
 
-// The declarations match the C signatures of the abi library.
 unsafe extern "C" {
     fn abi_api_version() -> i32;
     fn abi_build_id() -> *const c_char;

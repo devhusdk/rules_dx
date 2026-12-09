@@ -13,7 +13,7 @@ done
   echo "/// Version of the generated bindings."
   echo "pub const BINDING_VERSION: u32 = 1;"
   echo ""
-  echo 'extern "C" {'
+  echo 'unsafe extern "C" {'
   grep '^int32_t [A-Za-z_]' "${header}" | sed \
     -e 's/^int32_t \([A-Za-z_][A-Za-z0-9_]*\)(int32_t \([A-Za-z_][A-Za-z0-9_]*\), int32_t \([A-Za-z_][A-Za-z0-9_]*\), int32_t *\* *\([A-Za-z_][A-Za-z0-9_]*\));$/    pub fn \1(\2: i32, \3: i32, \4: *mut i32) -> i32;/' \
     -e 's/^int32_t \([A-Za-z_][A-Za-z0-9_]*\)(int32_t \([A-Za-z_][A-Za-z0-9_]*\), int32_t \([A-Za-z_][A-Za-z0-9_]*\));$/    pub fn \1(\2: i32, \3: i32) -> i32;/' \

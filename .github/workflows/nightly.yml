@@ -16,6 +16,10 @@ jobs:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   docs:
     uses: ./.github/workflows/reusable-docs.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     with:
       docs_scope: "//docs/... //tools/docs/..."
       site: "//tools/docs/site:user_site"

@@ -1,4 +1,3 @@
-# Adopted foreign RSpec spec (bundle-backed).
 require_relative "greet"
 
 RSpec.describe Greet do

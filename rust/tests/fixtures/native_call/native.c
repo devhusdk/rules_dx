@@ -1,4 +1,3 @@
-// Native fixture compiled with select-valued copts.
 #include <stdint.h>
 
 #include "rust/tests/fixtures/native_call/native.h"

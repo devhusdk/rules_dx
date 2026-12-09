@@ -353,9 +353,10 @@ fn strict_every_command_help_pins_usage_scopes_exits_output() {
                 command.name()
             );
         }
+        let usage = format!("Usage: dx {} ", command.name());
         assert!(
-            text.contains(command.name()),
-            "{:?}: missing command name",
+            text.contains(&usage),
+            "{:?}: usage line must name the command itself",
             command.name()
         );
     }

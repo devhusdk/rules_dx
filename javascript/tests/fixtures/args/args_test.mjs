@@ -1,8 +1,3 @@
-// Fails unless the wrapped test receives exactly `--marker <path>` and the
-// file holds "dx args marker".
-//
-// rules_js js_binary may chdir away from the runfiles root, so the path is
-// resolved against cwd first, then against the runfiles root.
 import { existsSync, readFileSync } from "node:fs";
 import { join, isAbsolute } from "node:path";
 

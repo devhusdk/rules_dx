@@ -62,7 +62,7 @@ def cross_lint_branches(value):
     return {Label("//rust/private/quality:%s_%s" % (_CROSS_LINT, host)): value for host in CLIPPY_HOSTS}
 
 def cross_lint_compile_only(kwargs):
-    """Returns kwargs with data, env, args and link_deps emptied under the per-host lint transition, since clippy only compiles the crate and its runtime and link inputs may need toolchains that host lacks from this one; a select stays as given, and so does data while env or args is a select that may expand it."""
+    """Returns kwargs with data, env, args and link_deps emptied under the per-host lint transition; selects stay as given."""
     out = dict(kwargs)
     selected = [key for key in ("env", "args") if type(out.get(key)) == "select"]
     for key, empty in (("data", []), ("env", {}), ("args", []), ("link_deps", [])):

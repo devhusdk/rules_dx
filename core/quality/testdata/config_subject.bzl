@@ -51,16 +51,7 @@ config_results = rule(
 )
 
 def config_subject_rule(aspects = [], providers = [], cfg = None):
-    """Returns a rule that builds its target under one TEST_CONFIGS entry and forwards the listed providers.
-
-    Args:
-      aspects: Aspects applied to the target.
-      providers: Providers of the target the rule forwards.
-      cfg: Incoming transition of the rule, applied before the TEST_CONFIGS entry.
-
-    Returns:
-      The rule.
-    """
+    """Returns a rule that builds its target under one TEST_CONFIGS entry and forwards the listed providers."""
 
     def _impl(ctx):
         target = ctx.attr.target[0]

@@ -1,4 +1,3 @@
-// CXX identity bridge test.
 #include "rust/tests/fixtures/cxx_identity/bridge.h"
 
 #include <cassert>

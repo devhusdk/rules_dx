@@ -2,17 +2,10 @@ load("@dx_rust_fixture_crates//:crates.bzl", "aliases")
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
-load(":cxx_bridge.bzl", "CXX_VERSION")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
-)
-
-alias(
-    name = "cxx_identity_pin",
-    actual = ":cxx_identity",
-    tags = ["cxx-identity-" + CXX_VERSION],
 )
 
 rust_library(
@@ -54,10 +47,7 @@ cc_test(
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "cxx_bridge.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 

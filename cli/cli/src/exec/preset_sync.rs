@@ -9,7 +9,11 @@ use dx_plan::args::{Command, Invocation};
 pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
     if matches!(
         invocation.command,
-        Command::Init | Command::Status | Command::Upgrade | Command::Completion
+        Command::Init
+            | Command::Status
+            | Command::Upgrade
+            | Command::Completion
+            | Command::Worktree
     ) || !workspace.join("MODULE.bazel").is_file()
     {
         return;
@@ -81,6 +85,8 @@ mod tests {
             &["upgrade", "--to", "1.0.0"]
         } else if command == "completion" {
             &["completion", "bash"]
+        } else if command == "worktree" {
+            &["worktree", "release"]
         } else {
             &[command]
         };
@@ -100,8 +106,8 @@ mod tests {
     }
 
     #[test]
-    fn init_status_upgrade_and_completion_do_not_write() {
-        for command in ["init", "status", "upgrade", "completion"] {
+    fn init_status_upgrade_completion_and_worktree_do_not_write() {
+        for command in ["init", "status", "upgrade", "completion", "worktree"] {
             let scratch = workspace(true);
             drop(run(command, scratch.path()));
             assert!(!scratch.path().join(".dx").exists(), "{command}");

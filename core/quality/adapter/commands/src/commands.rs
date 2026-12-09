@@ -371,7 +371,6 @@ const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["outputs"];
 const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["outputs", "--fix"];
 const CLANG_FORMAT_CHECK_PREFIX: &[&str] = &["--dry-run", "--Werror"];
 const CLANG_FORMAT_FIX_PREFIX: &[&str] = &["-i"];
-const CLANG_TIDY_PREFIX: &[&str] = &["--quiet"];
 const FSHARPLINT_CONFIG_FLAG: &[&str] = &["--config"];
 const SCALAFIX_CHECK_FLAGS: &[&str] = &["--check", "--no-stale-semanticdb"];
 
@@ -1183,25 +1182,6 @@ fn gofumpt(binary: &Path, args: &[&str], files: &[&Path], lang: &str) -> Invocat
         OsString::from(format!("-lang={lang}")),
     ];
     head.extend(args.iter().map(OsString::from));
-    assemble(binary, head, files, "")
-}
-
-pub fn clang_tidy_check(
-    binary: &Path,
-    files: &[&Path],
-    config: Option<&Path>,
-    compile_commands_dir: Option<&Path>,
-) -> Invocation {
-    let mut head = vec![binary.as_os_str().to_owned()];
-    head.extend(CLANG_TIDY_PREFIX.iter().map(OsString::from));
-    if let Some(cfg) = config {
-        head.push(OsString::from("--config-file"));
-        head.push(cfg.as_os_str().to_owned());
-    }
-    if let Some(dir) = compile_commands_dir {
-        head.push(OsString::from("-p"));
-        head.push(dir.as_os_str().to_owned());
-    }
     assemble(binary, head, files, "")
 }
 
@@ -2776,32 +2756,6 @@ pub fn sqlfluff_format_fix(
     dialect: &str,
 ) -> Invocation {
     sqlfluff_invocation(binary, &["format"], files, config, dialect)
-}
-
-#[must_use]
-pub fn check_jsonschema_check(
-    binary: &Path,
-    ref_map: &Path,
-    schema: &Path,
-    filetype: &str,
-    files: &[&Path],
-) -> Invocation {
-    let head = vec![
-        binary.as_os_str().to_owned(),
-        OsString::from("--dx-ref-map"),
-        ref_map.as_os_str().to_owned(),
-        OsString::from("--schemafile"),
-        schema.as_os_str().to_owned(),
-        OsString::from("--no-cache"),
-        OsString::from("--output-format"),
-        OsString::from("json"),
-        OsString::from("--verbose"),
-        OsString::from("--verbose"),
-        OsString::from("--force-filetype"),
-        OsString::from(filetype),
-        OsString::from("--"),
-    ];
-    assemble(binary, head, files, "")
 }
 
 #[must_use]

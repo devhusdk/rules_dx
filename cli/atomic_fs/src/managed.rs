@@ -368,6 +368,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copied_executables_stay_executable() {
+        use dx_testing::CommandExt as _;
         use std::process;
 
         let scratch = scratch("dx-fs-materialize-exec-").unwrap();
@@ -396,7 +397,7 @@ mod tests {
             );
         }
         let output = process::Command::new(&destination)
-            .output()
+            .run_output()
             .expect("run the copied script");
         assert!(output.status.success(), "copied script runs");
         assert_eq!(output.stdout, b"dx\n");

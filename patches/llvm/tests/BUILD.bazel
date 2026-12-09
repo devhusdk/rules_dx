@@ -164,6 +164,18 @@ build_test(
     targets = [":mingw_coff_dll_windows_x86_64"],
 )
 
+platform_transition_filegroup(
+    name = "mingw_fuzzer_windows_x86_64",
+    srcs = ["@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "@llvm//platforms:windows_x86_64",
+)
+
+build_test(
+    name = "mingw_fuzzer_build_test",
+    targets = [":mingw_fuzzer_windows_x86_64"],
+)
+
 test_suite(
     name = "internal_symbolizer_linkmode_test",
     tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],

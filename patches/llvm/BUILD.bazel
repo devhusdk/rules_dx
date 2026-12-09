@@ -22,6 +22,7 @@ exports_files([
     "glibc_crt1_runtime_configuration.patch",
     "stage0_linkmode.patch",
     "runtime_consumer_reset.patch",
+    "mingw_sanitizer_ms_extensions.patch",
 ])
 
 real_source_target(

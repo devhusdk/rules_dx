@@ -238,6 +238,14 @@ mod tests {
             .to_owned()
     }
 
+    fn unused_ignore(record: &Value) -> Option<String> {
+        let fields = &record["fields"];
+        if record["type"] != "diagnostic" || fields["code"] != "advisory-not-detected" {
+            return None;
+        }
+        fields["labels"][0]["span"].as_str().map(str::to_owned)
+    }
+
     fn finding(record: &Value) -> Option<String> {
         let fields = &record["fields"];
         let severity = fields["severity"].as_str().unwrap_or_default();
@@ -258,22 +266,34 @@ mod tests {
         ))
     }
 
-    fn findings(stderr: &str) -> Vec<String> {
-        stderr
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .filter_map(|line| {
-                serde_json::from_str::<Value>(line)
-                    .map_or_else(|_| Some(line.to_owned()), |record| finding(&record))
-            })
-            .collect()
+    fn findings(stderr: &str) -> (Vec<String>, BTreeSet<String>) {
+        let mut found = Vec::new();
+        let mut unused = BTreeSet::new();
+        for line in stderr.lines().filter(|line| !line.trim().is_empty()) {
+            match serde_json::from_str::<Value>(line) {
+                Ok(record) => match unused_ignore(&record) {
+                    Some(id) => {
+                        let _inserted = unused.insert(id);
+                    }
+                    None => found.extend(finding(&record)),
+                },
+                Err(_) => found.push(line.to_owned()),
+            }
+        }
+        (found, unused)
+    }
+
+    struct Outcome {
+        passed: bool,
+        findings: Vec<String>,
+        unused: BTreeSet<String>,
     }
 
     fn advisories_requested() -> bool {
         env::var_os(ADVISORIES_SWITCH).is_some_and(|value| !value.is_empty())
     }
 
-    fn deny(lock: &Value, online: bool) -> (bool, Vec<String>) {
+    fn deny(lock: &Value, online: bool) -> Outcome {
         let scratch = dx_test_scratch::scratch("cargo-deny").expect("scratch");
         let root = scratch.path();
         let home = root.join("cargo-home");
@@ -334,37 +354,43 @@ mod tests {
             LIMIT,
         )
         .expect("cargo-deny runs");
-        (run.status.success(), findings(&run.stderr))
+        let (findings, unused) = findings(&run.stderr);
+        Outcome {
+            passed: run.status.success() || (findings.is_empty() && !unused.is_empty()),
+            findings,
+            unused,
+        }
     }
 
-    fn assert_clean(lock_path: &str) {
-        let lock = dx_testing::read_json(&dx_testing::resolve_runfiles(lock_path)).expect("lock");
-        let (passed, findings) = deny(&lock, advisories_requested());
-        assert!(
-            passed && findings.is_empty(),
-            "cargo-deny reports:\n{}",
-            findings.join("\n")
-        );
-    }
+    const LOCKS: [&str; 4] = [
+        "cargo-bazel-lock.json",
+        "rust/private/quality/tools/cargo-bazel-lock.json",
+        "thrift/private/crates/cargo-bazel-lock.json",
+        "rust/tests/cargo-bazel-lock.json",
+    ];
 
     #[test]
     fn dx_crates_pass_cargo_deny() {
-        assert_clean("cargo-bazel-lock.json");
-    }
-
-    #[test]
-    fn dx_quality_crates_pass_cargo_deny() {
-        assert_clean("rust/private/quality/tools/cargo-bazel-lock.json");
-    }
-
-    #[test]
-    fn dx_thrift_crates_pass_cargo_deny() {
-        assert_clean("thrift/private/crates/cargo-bazel-lock.json");
-    }
-
-    #[test]
-    fn dx_rust_fixture_crates_pass_cargo_deny() {
-        assert_clean("rust/tests/cargo-bazel-lock.json");
+        let mut unused: Option<BTreeSet<String>> = None;
+        for lock_path in LOCKS {
+            let lock =
+                dx_testing::read_json(&dx_testing::resolve_runfiles(lock_path)).expect("lock");
+            let outcome = deny(&lock, advisories_requested());
+            assert!(
+                outcome.passed && outcome.findings.is_empty(),
+                "cargo-deny reports for {lock_path}:\n{}",
+                outcome.findings.join("\n")
+            );
+            unused = Some(match unused {
+                Some(shared) => shared.intersection(&outcome.unused).cloned().collect(),
+                None => outcome.unused,
+            });
+        }
+        let unused = unused.unwrap_or_default();
+        assert!(
+            unused.is_empty(),
+            "deny.toml ignores {unused:?} match no crate in any lock"
+        );
     }
 
     #[test]
@@ -407,7 +433,9 @@ mod tests {
             },
             "workspace_members": {"app 0.0.0": "app"},
         });
-        let (passed, findings) = deny(&lock, false);
+        let Outcome {
+            passed, findings, ..
+        } = deny(&lock, false);
         let codes: Vec<&str> = findings
             .iter()
             .filter_map(|finding| {

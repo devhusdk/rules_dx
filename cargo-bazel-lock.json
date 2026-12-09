@@ -1,5 +1,5 @@
 {
-  "checksum": "bbf299209044edab220cfd6439c3d8b9a39cb5859dd3265057b17329fb119250",
+  "checksum": "1adc5ee8b588c066e45d86b7b7d661d90eb8704b1125f935240212ef2e6b04d2",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -19062,8 +19062,6 @@
         "crate_features": [
           "archive",
           "coff",
-          "compression",
-          "default",
           "elf",
           "macho",
           "pe",
@@ -19075,16 +19073,8 @@
         ],
         "deps": [
           {
-            "id": "flate2 1.1.10",
-            "target": "flate2"
-          },
-          {
             "id": "memchr 2.8.3",
             "target": "memchr"
-          },
-          {
-            "id": "ruzstd 0.7.3",
-            "target": "ruzstd"
           }
         ],
         "edition": "2018",
@@ -24910,45 +24900,6 @@
       ],
       "version": "0.3.1"
     },
-    "ruzstd 0.7.3": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "hash",
-          "std"
-        ],
-        "deps": [
-          {
-            "id": "twox-hash 1.6.3",
-            "target": "twox_hash"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "ruzstd",
-      "license": "MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "ruzstd",
-      "package_url": "https://github.com/KillingSpark/zstd-rs",
-      "repository": {
-        "Http": {
-          "sha256": "fad02996bfc73da3e301efe90b1837be9ed8f4a462b6ed410aa35d00381de89f",
-          "url": "https://static.crates.io/crates/ruzstd/0.7.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "ruzstd",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.7.3"
-    },
     "ruzstd 0.9.1": {
       "common_attrs": {
         "crate_features": [
@@ -30414,44 +30365,6 @@
         }
       ],
       "version": "0.7.1"
-    },
-    "twox-hash 1.6.3": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "cfg-if 1.0.4",
-            "target": "cfg_if"
-          },
-          {
-            "id": "static_assertions 1.1.0",
-            "target": "static_assertions"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "twox_hash",
-      "license": "MIT",
-      "license_file": "LICENSE.txt",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "twox-hash",
-      "package_url": "https://github.com/shepmaster/twox-hash",
-      "repository": {
-        "Http": {
-          "sha256": "97fee6b57c6a41524a810daee9286c02d7752c4253064d0b05472833a438f675",
-          "url": "https://static.crates.io/crates/twox-hash/1.6.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "twox_hash",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "1.6.3"
     },
     "twox-hash 2.1.5": {
       "common_attrs": {

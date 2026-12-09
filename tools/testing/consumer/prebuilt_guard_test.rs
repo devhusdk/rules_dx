@@ -4,14 +4,14 @@
     reason = "test helper: a failed case fails the test"
 )]
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested::Case;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
-    compiled_binaries, drop_jar_launchers, drop_rule_set_repos, foreign_docs_labels, guard_aspects,
-    jvm_sources_query, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, resolver_roots, stale_repos, stub_bundle, stub_url, target_guard_build,
-    target_guard_bzl, upstream_rust_repos, wrapper_build, wrapper_bzl,
+    compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos, foreign_docs_labels,
+    guard_aspects, jvm_sources_query, lazy_repos, missing_target_repos, problems, real_input,
+    recorded_rules_dx_inputs, release_platform, resolver_roots, stale_repos, stub_bundle, stub_url,
+    target_guard_build, target_guard_bzl, upstream_rust_repos, wrapper_build, wrapper_bzl,
 };
 use std::env::consts::ARCH;
 use std::env::consts::OS;
@@ -44,6 +44,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let list = allowlist(&runfile("DX_PREBUILT_GUARD_ALLOWLIST")).unwrap_or_else(|error| {
         panic!("prebuilt_guard_allowlist.txt: {error}");
     });
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
     let key = host().unwrap_or_else(|error| panic!("{error}"));
     let (os, cpu) = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
     let registry = runfile("DX_PREBUILT_REGISTRY");
@@ -120,7 +122,9 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));
-    problems.extend(placeholder_inputs(&case, &rules));
+    let external = external_dir(&case);
+    problems.extend(eager_repos(&fetched_repos(&external), &lazy, &langs));
+    problems.extend(placeholder_inputs(&case, &external, &rules));
     if let [lang] = langs.as_slice()
         && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
     {
@@ -226,6 +230,31 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
     }
 }
 
+fn external_dir(case: &Case) -> PathBuf {
+    let info = case.bazel(&["info", "output_base"]);
+    assert!(info.status.success(), "bazel info: {}", info.combined());
+    Path::new(info.stdout.trim()).join("external")
+}
+
+fn external_entries(external: &Path) -> Vec<PathBuf> {
+    fs::read_dir(external)
+        .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
+                .path()
+        })
+        .collect()
+}
+
+fn fetched_repos(external: &Path) -> BTreeSet<String> {
+    external_entries(external)
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .collect()
+}
+
 fn foreign_docs_problems(
     case: &Case,
     lang: &str,
@@ -299,21 +328,13 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
     }
 }
 
-fn placeholder_inputs(case: &Case, rules: &Path) -> Vec<String> {
+fn placeholder_inputs(case: &Case, external: &Path, rules: &Path) -> Vec<String> {
     let key = dx_testing::env_text("DX_ANALYSIS_PLACEHOLDER");
     let placeholder = dx_testing::rlocation(key.trim())
         .and_then(fs::canonicalize)
         .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
-    let info = case.bazel(&["info", "output_base"]);
-    assert!(info.status.success(), "bazel info: {}", info.combined());
-    let external = Path::new(info.stdout.trim()).join("external");
     let mut recorded = dx_testing::read_text(&case.root().join("MODULE.bazel.lock"));
-    let entries =
-        fs::read_dir(&external).unwrap_or_else(|error| panic!("{}: {error}", external.display()));
-    for entry in entries {
-        let path = entry
-            .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
-            .path();
+    for path in external_entries(external) {
         if path
             .extension()
             .is_some_and(|extension| extension == "marker")

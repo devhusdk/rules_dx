@@ -84,7 +84,10 @@ write_source_files(
 rust_test(
     name = "prebuilt_guard_lib_test",
     size = "small",
-    compile_data = ["prebuilt_guard_allowlist.txt"],
+    compile_data = [
+        "lazy_repos.txt",
+        "prebuilt_guard_allowlist.txt",
+    ],
     crate = ":prebuilt_guard",
     data = [":guard_inputs"],
     env = {"DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)"},
@@ -149,6 +152,7 @@ filegroup(
 )
 
 PREBUILT_GUARD_DATA = [
+    "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
     ":guard_inputs",
     ":guard_module_srcs",
@@ -165,6 +169,7 @@ PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
     "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
     "DX_GUARD_INPUTS": "$(rlocationpath :guard_inputs)",
+    "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",

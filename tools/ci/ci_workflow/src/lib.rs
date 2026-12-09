@@ -68,76 +68,6 @@ pub fn step_code(step: &Value) -> Vec<&str> {
     code
 }
 
-#[must_use]
-#[inline]
-pub fn effective_permissions<'a>(document: &'a Value, job: &'a Value) -> &'a Value {
-    job.get("permissions")
-        .or_else(|| document.get("permissions"))
-        .unwrap_or(&NULL)
-}
-
-#[must_use]
-#[inline]
-pub fn matrix_keys(job: &Value) -> Vec<String> {
-    let Some(matrix) = job.pointer("/strategy/matrix").and_then(Value::as_object) else {
-        return Vec::new();
-    };
-    let mut keys: Vec<String> = matrix
-        .keys()
-        .filter(|key| key.as_str() != "include" && key.as_str() != "exclude")
-        .cloned()
-        .collect();
-    for entry in matrix
-        .get("include")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        keys.extend(
-            entry
-                .as_object()
-                .into_iter()
-                .flat_map(|map| map.keys().cloned()),
-        );
-    }
-    keys
-}
-
-#[inline]
-pub fn matrix_refs(value: &Value, found: &mut Vec<String>) {
-    match *value {
-        Value::String(ref text) => {
-            for expression in text.split("${{").skip(1) {
-                let body = expression.split("}}").next().unwrap_or_default();
-                for (at, _) in body.match_indices("matrix.") {
-                    let Some((head, tail)) = body.split_at_checked(at) else {
-                        continue;
-                    };
-                    let before = head.chars().next_back();
-                    if before
-                        .is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-'))
-                    {
-                        continue;
-                    }
-                    let Some(rest) = tail.strip_prefix("matrix.") else {
-                        continue;
-                    };
-                    let name: String = rest
-                        .chars()
-                        .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-'))
-                        .collect();
-                    if !name.is_empty() {
-                        found.push(name);
-                    }
-                }
-            }
-        }
-        Value::Array(ref items) => items.iter().for_each(|item| matrix_refs(item, found)),
-        Value::Object(ref map) => map.values().for_each(|item| matrix_refs(item, found)),
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
-    }
-}
-
 #[inline]
 pub fn job(path: &str, name: &str) -> Result<Value, String> {
     let document = document(path)?;
@@ -203,27 +133,6 @@ pub fn workflow_call(path: &str) -> Result<Value, String> {
         .filter(|found| found.is_object())
         .cloned()
         .ok_or_else(|| format!("{path} declares no on.workflow_call"))
-}
-
-#[must_use]
-#[inline]
-pub fn called_workflow(uses: &str) -> Option<String> {
-    if !uses.contains("/.github/workflows/") {
-        return None;
-    }
-    let pinned = uses.split('@').next().unwrap_or(uses);
-    Some(pinned.rsplit('/').next().unwrap_or(pinned).to_owned())
-}
-
-#[inline]
-pub fn reusable_calls(path: &str) -> Result<Vec<(String, String, Value)>, String> {
-    Ok(jobs(path)?
-        .into_iter()
-        .filter_map(|(id, job)| {
-            let called = called_workflow(job.get("uses")?.as_str()?)?;
-            Some((id, called, job))
-        })
-        .collect())
 }
 
 #[inline]

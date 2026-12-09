@@ -7,7 +7,7 @@ impl ShardKind for EnvKind {
     const ENTRY_SHAPE: &'static str = crate::ENTRY_SHAPE;
     const GROUP_FLAG: &'static str = "integration";
     const PROGRAM: &'static str = "env_shard_writer";
-    const USAGE: &'static str = "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC] [--entry ...] --output OUT";
+    const USAGE: &'static str = "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC_PATH] [--entry ...] --output OUT";
 
     type Entry = DxEnvEntry;
     type Error = crate::Error;
@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(
             error,
             WriterError::Usage(
-                "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC] [--entry ...] --output OUT"
+                "usage: env_shard_writer --producer LABEL --integration LANG --entry KEY|VALUE[|EXEC_PATH] [--entry ...] --output OUT"
                     .to_owned()
             )
         );

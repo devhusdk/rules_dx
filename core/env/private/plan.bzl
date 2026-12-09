@@ -169,7 +169,7 @@ def env_plan_integration_error(integration):
     )
 
 def _parse_entry_spec(spec, label_text):
-    """Parses one KEY|VALUE[|EXEC] entry spec."""
+    """Parses one KEY|VALUE[|EXEC_PATH] entry spec."""
     parts = spec.split("|")
     if len(parts) == 2:
         return env_plan_entry(parts[0], parts[1])

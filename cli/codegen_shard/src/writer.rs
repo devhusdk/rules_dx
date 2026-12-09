@@ -9,7 +9,7 @@ impl ShardKind for CodegenKind {
     const ENTRY_SHAPE: &'static str = crate::ENTRY_SHAPE;
     const GROUP_FLAG: &'static str = "language";
     const PROGRAM: &'static str = "codegen_shard_writer";
-    const USAGE: &'static str = "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL|ROOT|NAMESPACE[|EXEC] [--entry ...] --output OUT";
+    const USAGE: &'static str = "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]] [--entry ...] --output OUT";
 
     type Entry = DxCodegenEntry;
     type Error = crate::Error;
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(
             error,
             WriterError::Usage(
-                "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL|ROOT|NAMESPACE[|EXEC] [--entry ...] --output OUT"
+                "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]] [--entry ...] --output OUT"
                     .to_owned()
             )
         );

@@ -5,8 +5,10 @@ use std::process;
 
 // LCOV_EXCL_START - reason: thin shim, issue: 15841
 fn main() {
-    process::exit(quality_exec::run_cli(
-        &env::args().skip(1).collect::<Vec<_>>(),
-    ));
+    let args: Vec<String> = env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    process::exit(quality_exec::run_cli(&args));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 15841

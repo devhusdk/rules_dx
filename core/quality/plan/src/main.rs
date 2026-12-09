@@ -6,7 +6,10 @@ use std::process;
 
 // LCOV_EXCL_START - reason: thin shim, issue: 15841
 fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args: Vec<String> = env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     process::exit(quality_worker::main_with(
         "quality_plan",
         split::plan_args,

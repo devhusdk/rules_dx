@@ -65,7 +65,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | `no_capability`, `managed_commit_failed`, or a Bazel launch failure. |
+| `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
 | `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
 | Bazel's code | Bazel failed. |
 

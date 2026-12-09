@@ -15,6 +15,8 @@ pub mod pool;
 pub mod reap;
 #[cfg(test)]
 mod reaping_tests;
+#[cfg(test)]
+mod scratch_tests;
 pub mod setup;
 #[cfg(test)]
 mod tests;

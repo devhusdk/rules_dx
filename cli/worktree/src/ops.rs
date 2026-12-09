@@ -27,6 +27,7 @@ pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
+const SLOT_SCRATCH: &str = ".tmp";
 
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
@@ -2389,6 +2390,7 @@ fn free_slot_bases<'life_a>(
     pool: &Pool,
     host: &dyn Host,
     bases: &'life_a [OutputBase],
+    scratch: &'life_a [(u32, OutputBase)],
     trigger: Trigger,
     skip: impl Fn(&Record) -> bool,
 ) -> Vec<(u32, Vec<&'life_a OutputBase>)> {
@@ -2402,6 +2404,12 @@ fn free_slot_bases<'life_a>(
         .filter_map(|record| {
             let owned: Vec<&OutputBase> = bases_of(bases, &pool.slot_path(record.slot))
                 .into_iter()
+                .chain(
+                    scratch
+                        .iter()
+                        .filter(|(slot, _)| *slot == record.slot)
+                        .map(|(_, base)| base),
+                )
                 .filter(|base| trigger == Trigger::OnDemand || disk_low(host, &base.dir))
                 .collect();
             (!owned.is_empty()).then_some((record.slot, owned))
@@ -2624,7 +2632,7 @@ fn plan_listed(
     slots: &[PruneSlot],
 ) -> Result<Vec<PruneBase>, WorktreeError> {
     let mut listed_bases = Vec::new();
-    for (slot, owned) in free_slot_bases(pool, host, bases, trigger, |record| {
+    for (slot, owned) in free_slot_bases(pool, host, bases, &[], trigger, |record| {
         slots.iter().any(|planned| planned.slot == record.slot)
     }) {
         for base in owned {
@@ -3104,7 +3112,10 @@ fn reclaim_host_wide(
     let servers = host.servers();
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
+    let scratch = slots_of.map_or_else(Vec::new, |(pool, _)| scratch_bases(pool, host, &bases));
+    let now = host.now();
     let mut orphans = 0usize;
+    let mut stale_scratch = 0usize;
     let mut slots: Vec<u32> = Vec::new();
     let mut kept: Vec<u32> = Vec::new();
     for base in bases
@@ -3118,7 +3129,14 @@ fn reclaim_host_wide(
             orphans = orphans.saturating_add(1);
         }
     }
-    let now = host.now();
+    for (_, base) in &scratch {
+        if !base_stale(host, base, now) || !disk_low(host, &base.dir) {
+            continue;
+        }
+        if drop_scratch(host, &[base], &scratch) {
+            stale_scratch = stale_scratch.saturating_add(1);
+        }
+    }
     let mut stale: Vec<Download> = scan_downloads(&roots, &|| host.interrupted())
         .into_iter()
         .filter(|entry| now.saturating_sub(entry.used) >= STALE_AFTER_SECS)
@@ -3134,7 +3152,12 @@ fn reclaim_host_wide(
         }
     }
     if let Some((pool, keep)) = slots_of {
-        let picked = free_slot_bases(pool, host, &bases, Trigger::LowDisk, |record| {
+        let left: Vec<(u32, OutputBase)> = scratch
+            .iter()
+            .filter(|(_, base)| base.dir.exists())
+            .cloned()
+            .collect();
+        let picked = free_slot_bases(pool, host, &bases, &left, Trigger::LowDisk, |record| {
             Some(record.slot) == keep
         });
         for (slot, owned) in picked {
@@ -3144,7 +3167,7 @@ fn reclaim_host_wide(
                 } else if stop_server(host, &pool.slot_path(slot)) {
                     Some(false)
                 } else {
-                    drop_bases(host, &owned).then_some(true)
+                    drop_scratch(host, &owned, &left).then_some(true)
                 }
             });
             match dropped.flatten() {
@@ -3159,6 +3182,11 @@ fn reclaim_host_wide(
     let mut removed = Vec::new();
     if orphans > 0 {
         removed.push(format!("{orphans} orphaned output base(s)"));
+    }
+    if stale_scratch > 0 {
+        removed.push(format!(
+            "{stale_scratch} stale output base(s) under a slot's .tmp"
+        ));
     }
     if downloads > 0 {
         removed.push(format!("{downloads} repository cache download(s)"));
@@ -3198,6 +3226,54 @@ fn reclaim_host_wide(
             message,
         },
     }
+}
+
+fn scratch_bases(pool: &Pool, host: &dyn Host, scanned: &[OutputBase]) -> Vec<(u32, OutputBase)> {
+    let Some(servers) = host.servers_checked() else {
+        return Vec::new();
+    };
+    let real_dir = |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+    pool.records()
+        .into_iter()
+        .flat_map(|record| {
+            let root = pool.slot_path(record.slot).join(SLOT_SCRATCH);
+            let found = if real_dir(&root) {
+                scan_output_bases(&[root])
+            } else {
+                Vec::new()
+            };
+            found
+                .into_iter()
+                .filter(|base| {
+                    real_dir(&base.dir)
+                        && !base_in_use(&servers, base)
+                        && !scanned.iter().any(|other| same_path(&other.dir, &base.dir))
+                })
+                .map(move |base| (record.slot, base))
+        })
+        .collect()
+}
+
+fn base_stale(host: &dyn Host, base: &OutputBase, now: u64) -> bool {
+    host.base_last_used(&base.dir)
+        .is_some_and(|used| now.saturating_sub(used) >= STALE_AFTER_SECS)
+}
+
+fn drop_scratch(host: &dyn Host, owned: &[&OutputBase], scratch: &[(u32, OutputBase)]) -> bool {
+    let mut gone = true;
+    for base in owned {
+        let in_scratch = scratch.iter().any(|(_, known)| known == *base);
+        if in_scratch
+            && host
+                .servers_checked()
+                .is_none_or(|servers| base_in_use(&servers, base))
+        {
+            gone = false;
+            continue;
+        }
+        gone &= host.remove_tree(&base.dir);
+    }
+    gone
 }
 
 #[must_use]

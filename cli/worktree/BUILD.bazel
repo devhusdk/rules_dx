@@ -74,6 +74,7 @@ rust_test(
         "src/pool.rs",
         "src/reap.rs",
         "src/reaping_tests.rs",
+        "src/scratch_tests.rs",
         "src/setup.rs",
         "src/tests.rs",
     ],

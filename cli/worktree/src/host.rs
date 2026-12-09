@@ -133,6 +133,10 @@ pub trait Host: Sync {
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;
     fn servers(&self) -> Vec<Server>;
+    #[inline]
+    fn servers_checked(&self) -> Option<Vec<Server>> {
+        self.servers_known().then(|| self.servers())
+    }
     fn servers_known(&self) -> bool;
     fn shutdown_server(&self, server: &Server) -> bool;
 }
@@ -509,6 +513,18 @@ impl Host for System {
                 .into_iter()
                 .filter_map(|info| server_from(info.pid, info.rss_bytes, &info.command_line))
                 .collect()
+        }
+    }
+
+    #[inline]
+    fn servers_checked(&self) -> Option<Vec<Server>> {
+        #[cfg(unix)]
+        {
+            list_servers().map(|text| parse_servers(&text))
+        }
+        #[cfg(windows)]
+        {
+            Some(self.servers())
         }
     }
 

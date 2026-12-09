@@ -14,6 +14,15 @@ constexpr double kWeight = 1.5;
 
 static_assert(__cplusplus >= kCxx17, "cpp-app builds as C++17 or newer");
 
+template <typename Call> bool throws_parse_error(Call call) {
+  try {
+    static_cast<void>(call());
+  } catch (const ParseError &) {
+    return true;
+  }
+  return false;
+}
+
 TEST(MenuTest, ParsesRows) {
   std::istringstream input("name,category,price_cents\nsoup,starter,650\n");
   const auto dishes = parse_menu(input);
@@ -24,27 +33,27 @@ TEST(MenuTest, ParsesRows) {
 
 TEST(MenuTest, RejectsBadPrice) {
   std::istringstream input("name,category,price_cents\nsoup,starter,6x\n");
-  EXPECT_THROW(parse_menu(input), ParseError);
+  EXPECT_TRUE(throws_parse_error([&input] { return parse_menu(input); }));
 }
 
 TEST(MenuTest, RejectsMissingHeader) {
   std::istringstream input("soup,starter,650\n");
-  EXPECT_THROW(parse_menu(input), ParseError);
+  EXPECT_TRUE(throws_parse_error([&input] { return parse_menu(input); }));
 }
 
 TEST(MenuTest, RejectsWrongColumnCount) {
   std::istringstream input("name,category,price_cents\nsoup,starter\n");
-  EXPECT_THROW(parse_menu(input), ParseError);
+  EXPECT_TRUE(throws_parse_error([&input] { return parse_menu(input); }));
 }
 
 TEST(MenuTest, RejectsNonNumericPrice) {
   std::istringstream input("name,category,price_cents\nsoup,starter,abc\n");
-  EXPECT_THROW(parse_menu(input), ParseError);
+  EXPECT_TRUE(throws_parse_error([&input] { return parse_menu(input); }));
 }
 
 TEST(MenuTest, RejectsMissingFile) {
-  EXPECT_THROW(load_menu("cc/tests/fixtures/cpp_app/core/absent.csv"),
-               ParseError);
+  EXPECT_TRUE(throws_parse_error(
+      [] { return load_menu("cc/tests/fixtures/cpp_app/core/absent.csv"); }));
 }
 
 TEST(MenuTest, GeneratedHeaderCarriesVersion) { EXPECT_EQ(menu_version(), 3); }

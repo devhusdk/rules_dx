@@ -13,6 +13,7 @@ private struct Document: Codable {
   var results: [Row] = []
 }
 
+/// Times body over iterations and records the result as dx-bench/v1 JSON.
 public func dxBench(_ name: String, iterations: Int = 1000, _ body: () -> Void) {
   var samples: [Double] = []
   for _ in 0..<10 {

@@ -41,15 +41,12 @@ fn unescape(raw: &str) -> String {
 
 fn manifest_target(text: &str, rlocation: &str) -> Option<PathBuf> {
     text.lines().find_map(|line| {
-        let (key, target) = match line.strip_prefix(' ') {
-            Some(escaped) => {
-                let (key, target) = escaped.split_once(' ')?;
-                (unescape(key), unescape(target))
-            }
-            None => {
-                let (key, target) = line.split_once(' ')?;
-                (key.to_owned(), target.to_owned())
-            }
+        let (key, target) = if let Some(escaped) = line.strip_prefix(' ') {
+            let (key, target) = escaped.split_once(' ')?;
+            (unescape(key), unescape(target))
+        } else {
+            let (key, target) = line.split_once(' ')?;
+            (key.to_owned(), target.to_owned())
         };
         (key == rlocation).then(|| PathBuf::from(target))
     })

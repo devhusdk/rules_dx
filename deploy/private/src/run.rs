@@ -393,6 +393,7 @@ pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, St
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
 
     const TEST_GATE: OwnerGate = OwnerGate {
@@ -409,7 +410,7 @@ mod tests {
     }
 
     fn child_env(cmd: &mut Command) -> Vec<String> {
-        let out = cmd.output().expect("run dumper");
+        let out = cmd.run_output().expect("run dumper");
         assert!(out.status.success());
         String::from_utf8_lossy(&out.stdout)
             .lines()

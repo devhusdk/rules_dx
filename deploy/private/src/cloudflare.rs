@@ -919,6 +919,7 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use std::ffi::OsStr;
     use std::fs::File;
     use std::io::ErrorKind;
@@ -1654,7 +1655,7 @@ exit 7
         let special = site(&[("index.html", "x")]);
         let made = Command::new("mkfifo")
             .arg(special.path().join("sock"))
-            .status()
+            .run_status()
             .expect("mkfifo");
         assert!(made.success());
         assert!(matches!(

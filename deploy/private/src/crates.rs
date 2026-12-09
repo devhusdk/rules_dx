@@ -971,6 +971,7 @@ pub(crate) fn crates_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use crate::archive::basename;
     use crate::stage::resolve_runfile;
     use crate::test_support::*;
@@ -1393,7 +1394,7 @@ mod tests {
             .env("RUSTFLAGS", format!("-L {}", std_dir.display()))
             .env("CARGO_TARGET_DIR", scratch.path().join("target"))
             .env("CARGO_HOME", scratch.path().join("cargo_home"))
-            .output()
+            .run_output()
             .expect("cargo run");
         assert!(
             output.status.success(),

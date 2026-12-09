@@ -906,6 +906,7 @@ pub(crate) fn npm_create_pack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     #[cfg(unix)]
     use crate::archive::archive_tree;
     use crate::test_support::*;
@@ -1274,7 +1275,7 @@ mod tests {
             .arg(&tgz)
             .env("npm_config_cache", scratch.path().join("npm-cache"))
             .current_dir(&consumer)
-            .output()
+            .run_output()
             .expect("npm install");
         assert!(
             install.status.success(),
@@ -1287,7 +1288,7 @@ mod tests {
                 "console.log(require('npm-nested').value + require('npm-nested/util').one)",
             ])
             .current_dir(&consumer)
-            .output()
+            .run_output()
             .expect("node");
         assert!(
             run.status.success(),
@@ -1337,7 +1338,7 @@ mod tests {
                 .env("npm_config_userconfig", scratch.path().join("npmrc"))
                 .env("npm_config_update_notifier", "false")
                 .current_dir(scratch.path())
-                .output()
+                .run_output()
                 .expect("npm")
         };
         let packed = run(vec![

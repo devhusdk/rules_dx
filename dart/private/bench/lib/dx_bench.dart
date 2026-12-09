@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:benchmark_harness/benchmark_harness.dart';
 
+/// Runs each benchmark and writes the results as dx-bench/v1 JSON.
 void runBenchmarks(List<BenchmarkBase> benchmarks) {
   final results = <Map<String, Object>>[];
   for (final benchmark in benchmarks) {

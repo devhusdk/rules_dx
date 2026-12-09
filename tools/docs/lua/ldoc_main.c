@@ -6,7 +6,7 @@
 
 int luaopen_lfs(lua_State *state);
 
-static const int kAllLibs = (LUA_UTF8LIBK * 2) - 1;
+static const int kAllLibs = 0x3FF;
 
 static void report(const char *message) {
   (void)fputs("ldoc_main: ", stderr);

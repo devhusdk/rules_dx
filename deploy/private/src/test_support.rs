@@ -3,6 +3,7 @@ use crate::tar_archive;
 use alloc::sync::Arc;
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
+use dx_testing::CommandExt as _;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -235,7 +236,7 @@ pub(crate) fn env_test_in_child(test: &str) -> bool {
     let run = process::Command::new(env::current_exe().expect("test binary"))
         .args([test, "--exact"])
         .env(ENV_CHILD, "1")
-        .output()
+        .run_output()
         .expect("spawn env child");
     let stdout = String::from_utf8_lossy(&run.stdout);
     let stderr = String::from_utf8_lossy(&run.stderr);
@@ -632,7 +633,7 @@ mod tests {
                 "--exact",
             ])
             .env(ENV_CHILD, "1")
-            .output()
+            .run_output()
             .expect("spawn panicking child");
         let stdout = String::from_utf8_lossy(&run.stdout);
         let stderr = String::from_utf8_lossy(&run.stderr);

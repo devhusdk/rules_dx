@@ -40,9 +40,13 @@ string resolve(string rpath)
     scope (exit)
     {
         if (saved is null)
+        {
             environment.remove("RUNFILES_DIR");
+        }
         else
+        {
             environment["RUNFILES_DIR"] = saved;
+        }
     }
     environment["RUNFILES_DIR"] = "/runfiles";
     assert(resolve("repo/data.txt") == "/runfiles/repo/data.txt", "the directory prefixes the path");

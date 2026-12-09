@@ -9,6 +9,7 @@ use core::slice;
 use dx_archive::Limits;
 use dx_archive::TarWriter;
 use dx_archive_testing::RawTar;
+use dx_testing::CommandExt as _;
 use flate2::read::MultiGzDecoder;
 use ruzstd::encoding;
 use ruzstd::encoding::CompressionLevel;
@@ -2019,7 +2020,7 @@ fn oci_live_push_output_has_no_credentials() {
             "--nocapture",
         ])
         .env(CHILD, "1")
-        .output()
+        .run_output()
         .expect("spawn child");
     let text = format!(
         "{}{}",
@@ -2407,7 +2408,7 @@ fn run_cosign(cosign: &Path, args: &[&str], home: &Path) -> Result<String, Strin
         .env("COSIGN_PASSWORD", "")
         .env("DOCKER_CONFIG", home)
         .env("HOME", home)
-        .output()
+        .run_output()
         .map_err(|error| format!("spawn cosign: {error}"))?;
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));

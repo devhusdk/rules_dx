@@ -108,8 +108,8 @@ mod tests {
             assert_eq!(strings(&task["build_targets"]), ["//qt_hello"]);
             assert_eq!(strings(&task["build_flags"]), [qt_platform]);
         }
-        assert!(tasks_on(&presubmit, "macos_arm64").is_empty());
-        assert!(tasks_on(&presubmit, "windows").is_empty());
+        assert_eq!(tasks_on(&presubmit, "macos_arm64"), Vec::<String>::new());
+        assert_eq!(tasks_on(&presubmit, "windows"), Vec::<String>::new());
     }
 
     #[test]

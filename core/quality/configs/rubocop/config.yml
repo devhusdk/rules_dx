@@ -82,8 +82,8 @@ Layout/EmptyLinesAroundModuleBody:
 Layout/EndAlignment:
   Enabled: true
 Layout/EndOfLine:
-  EnforcedStyle: lf
   Enabled: true
+  EnforcedStyle: lf
 Layout/ExtraSpacing:
   Enabled: true
 Layout/FirstArgumentIndentation:

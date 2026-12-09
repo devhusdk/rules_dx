@@ -5,6 +5,7 @@ import grades.GradeException
 import grades.GradeReader
 import grades.Stats
 import grades.Student
+import grades.averageTenths
 import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files

@@ -65,7 +65,7 @@ class NativeExtTest(unittest.TestCase):
 
     def test_join_rejects_bad_arguments(self) -> None:
         """The join extension raises TypeError for a wrong arity or a non-list."""
-        join: Callable[..., object] = dxnative.join
+        join = cast("Callable[..., object]", dxnative.join)
         assert raised(lambda: join(["a"])) is TypeError
         assert raised(lambda: join(["a"], "-", "+")) is TypeError
         assert raised(lambda: join("ab", "-")) is TypeError
@@ -120,7 +120,7 @@ class NativeExtTest(unittest.TestCase):
 
     def test_linked_extension_rejects_bad_arguments(self) -> None:
         """The linked extension raises for a wrong arity, a non-int or an int beyond C int."""
-        add: Callable[..., object] = dxlinked.add
+        add = cast("Callable[..., object]", dxlinked.add)
         assert raised(lambda: add(2)) is TypeError
         assert raised(lambda: add(2, 3, 4)) is TypeError
         assert raised(lambda: add("2", 3)) is TypeError

@@ -33,7 +33,7 @@ PyObject *Join(PyObject * /*self*/, PyObject *args) {
   }
   PyObject *list = PyTuple_GetItem(args, 0);
   PyObject *sep_object = PyTuple_GetItem(args, 1);
-  if (PyList_Check(list) == 0) {
+  if (PyObject_TypeCheck(list, &PyList_Type) == 0) {
     PyErr_SetString(PyExc_TypeError, "join() argument 1 must be list");
     return nullptr;
   }

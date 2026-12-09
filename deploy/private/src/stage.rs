@@ -313,22 +313,18 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
 }
 
 pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
-    let path = env::var("PATH").unwrap_or_default();
-    #[cfg(windows)]
-    let sep = ';';
-    #[cfg(not(windows))]
-    let sep = ':';
-    for dir in path.split(sep) {
-        if dir.is_empty() {
+    let path = env::var_os("PATH").unwrap_or_default();
+    for dir in env::split_paths(&path) {
+        if dir.as_os_str().is_empty() {
             continue;
         }
-        let candidate = Path::new(dir).join(tool);
+        let candidate = dir.join(tool);
         if candidate.is_file() {
             return Some(candidate);
         }
         #[cfg(windows)]
         for suffix in dx_path::host::EXECUTABLE_SUFFIXES {
-            let exe = Path::new(dir).join(format!("{tool}{suffix}"));
+            let exe = dir.join(format!("{tool}{suffix}"));
             if exe.is_file() {
                 return Some(exe);
             }
@@ -483,10 +479,9 @@ mod tests {
         let dir = scratch_dir();
         let tool = dir.path().join("dx_fake_tool");
         fs::write(&tool, b"#!/bin/sh\n").expect("write tool");
-        let path = format!("{}{}", dir.path().to_string_lossy(), {
-            if cfg!(windows) { ";" } else { ":" }
-        });
-        with_env(&[("PATH", Some(&path))], || {
+        let path = env::join_paths([dir.path()]).expect("PATH");
+        let path = path.to_str().expect("UTF-8 PATH");
+        with_env(&[("PATH", Some(path))], || {
             assert_eq!(
                 which_on_path("dx_fake_tool").as_deref(),
                 Some(tool.as_path())

@@ -5,6 +5,7 @@
 )]
 
 use core::fmt;
+use core::iter;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ fn run() -> io::Result<ExitCode> {
             let _: &mut Command = command.env(name, value);
         }
     }
-    prepend_path(&mut command, &plan.path_prefix);
+    prepend_path(&mut command, &plan.path_prefix)?;
     let status = command.status()?;
     Ok(ExitCode::from(
         status
@@ -48,20 +49,16 @@ fn run() -> io::Result<ExitCode> {
     ))
 }
 
-fn prepend_path(command: &mut Command, prefix: &Path) {
+fn prepend_path(command: &mut Command, prefix: &Path) -> io::Result<()> {
     if prefix.as_os_str().is_empty() {
-        return;
+        return Ok(());
     }
-    let mut path = prefix.as_os_str().to_owned();
-    if let Some(current) = env::var_os("PATH") {
-        path.push(path_separator());
-        path.push(current);
-    }
+    let current: Vec<PathBuf> = env::var_os("PATH")
+        .map(|path| env::split_paths(&path).collect())
+        .unwrap_or_default();
+    let path = env::join_paths(iter::once(prefix.to_path_buf()).chain(current)).map_err(bad)?;
     let _: &mut Command = command.env("PATH", path);
-}
-
-const fn path_separator() -> &'static str {
-    if cfg!(windows) { ";" } else { ":" }
+    Ok(())
 }
 
 fn bad(message: impl fmt::Display) -> io::Error {

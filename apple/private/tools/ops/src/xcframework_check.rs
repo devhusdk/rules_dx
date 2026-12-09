@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -236,10 +237,12 @@ impl Check<'_> {
                 )));
             }
             let slice = self.slice(&cell, &arch, &lib.binary, lib.sdk, lib.code)?;
-            text.push_str(&format!(
-                "slice={cell} library={} platform={} minos={} install_name={}\n",
+            writeln!(
+                text,
+                "slice={cell} library={} platform={} minos={} install_name={}",
                 lib.identifier, lib.sdk, slice.minos, slice.install_name
-            ));
+            )
+            .unwrap_or_default();
             position += 1;
         }
         if listed.is_empty() {

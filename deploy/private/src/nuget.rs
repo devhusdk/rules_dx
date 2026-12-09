@@ -12,6 +12,7 @@ use crate::stage::{copy_verified, tempfile_stage_dir};
 use alloc::fmt;
 use alloc::string;
 use core::error;
+use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::RunError;
@@ -259,7 +260,7 @@ pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
     }
     let mut out = format!("{}.{}.{}", numbers[0], numbers[1], numbers[2]);
     if numbers[3] != 0 {
-        out.push_str(&format!(".{}", numbers[3]));
+        write!(out, ".{}", numbers[3]).unwrap_or_default();
     }
     if let Some(release_next) = release {
         let valid = !release_next.is_empty()

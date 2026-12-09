@@ -1,3 +1,5 @@
+use core::fmt::Write as _;
+
 pub mod finding;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -32,12 +34,12 @@ pub fn ensure_ascii(text: &str) -> String {
         if code < 0x80 {
             out.push(ch);
         } else if code <= 0xFFFF {
-            out.push_str(&format!("\\u{code:04x}"));
+            write!(out, "\\u{code:04x}").unwrap_or_default();
         } else {
             let offset = code - 0x10000;
             let high = 0xD800 + (offset >> 10i32);
             let low = 0xDC00 + (offset & 0x3FF);
-            out.push_str(&format!("\\u{high:04x}\\u{low:04x}"));
+            write!(out, "\\u{high:04x}\\u{low:04x}").unwrap_or_default();
         }
     }
     out

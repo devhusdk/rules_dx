@@ -4,6 +4,7 @@ use super::{
     ReportError, TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb,
     Write, emit_built, notice_event, parse_test_xml, test_result_record,
 };
+use core::fmt::Write as _;
 
 pub(super) const BAZEL_TESTS_FAILED: i32 = 3;
 
@@ -490,7 +491,7 @@ pub(super) fn filtered_notice(
         labels.join(", ")
     );
     if more > 0 {
-        message.push_str(&format!(" and {more} more"));
+        write!(message, " and {more} more").unwrap_or_default();
     }
     match output {
         OutputMode::Json => {

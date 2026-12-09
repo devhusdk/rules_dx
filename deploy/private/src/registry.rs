@@ -1,6 +1,7 @@
 use crate::http::{basic_auth, query_escape};
 use alloc::fmt;
 use core::error;
+use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use std::fs::File;
 use std::io;
@@ -476,7 +477,7 @@ impl<'src> Session<'src> {
             url.truncate(hash);
         }
         url.push(if url.contains('?') { '&' } else { '?' });
-        url.push_str(&format!("digest={}", query_escape(digest)));
+        write!(url, "digest={}", query_escape(digest)).unwrap_or_default();
         Ok(url)
     }
 
@@ -506,10 +507,10 @@ fn bearer_authorization(
     let mut url = realm.to_owned();
     url.push(if url.contains('?') { '&' } else { '?' });
     if let Some(service_next) = service {
-        url.push_str(&format!("service={}&", query_escape(service_next)));
+        write!(url, "service={}&", query_escape(service_next)).unwrap_or_default();
     }
     let scope = format!("repository:{}:pull,push", target.name);
-    url.push_str(&format!("scope={}", query_escape(&scope)));
+    write!(url, "scope={}", query_escape(&scope)).unwrap_or_default();
     let basic = basic_auth(creds.user, creds.secret);
     let reply = client
         .send(

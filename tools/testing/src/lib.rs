@@ -8,6 +8,7 @@ pub mod http;
 
 use alloc::sync::Arc;
 use core::fmt::Debug;
+use core::fmt::Write as _;
 use core::time::Duration;
 use dx_path::host::EXECUTABLE_SUFFIXES;
 pub use dx_path::without_verbatim;
@@ -342,11 +343,13 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
         dx_atomic_fs::write_hint(&target, &content);
         let lossy = String::from_utf8_lossy(&content);
         let head: Vec<&str> = lossy.lines().take(40).collect();
-        text.push_str(&format!(
+        write!(
+            text,
             "\nconsumer test log {}:\n{}",
             rel.display(),
             head.join("\n")
-        ));
+        )
+        .unwrap_or_default();
     }
     text
 }
@@ -939,7 +942,7 @@ pub fn snapshot_diff(
                 staged.display()
             );
             if let Some(rel) = workspace_rel {
-                hint.push_str(&format!("; copy it to {rel} in the checkout, then re-run"));
+                write!(hint, "; copy it to {rel} in the checkout, then re-run").unwrap_or_default();
             }
             return Err(hint);
         }

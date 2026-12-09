@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use core::mem;
 // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 
@@ -492,22 +493,28 @@ impl Isolation {
             profile.push_str("(deny network*)(allow network-outbound (remote ip \"localhost:*\"))(allow network-bind network-inbound (local ip \"localhost:*\"))(allow network* (remote unix-socket))(allow network* (local unix-socket))");
         }
         for dir in self.sdk_dirs.iter().chain(&self.home_dirs) {
-            profile.push_str(&format!(
+            write!(
+                profile,
                 "(deny file-read* (subpath \"{}\"))",
                 profile_path(dir)
-            ));
+            )
+            .unwrap_or_default();
         }
         for file in &self.home_files {
-            profile.push_str(&format!(
+            write!(
+                profile,
                 "(deny file-read* (literal \"{}\"))",
                 profile_path(file)
-            ));
+            )
+            .unwrap_or_default();
         }
         for tool in &self.tools {
-            profile.push_str(&format!(
+            write!(
+                profile,
                 "(deny process-exec (literal \"{}\"))",
                 profile_path(tool)
-            ));
+            )
+            .unwrap_or_default();
         }
         profile
     }

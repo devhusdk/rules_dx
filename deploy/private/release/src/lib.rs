@@ -15,6 +15,7 @@ mod spdx;
 mod tool;
 
 use core::fmt;
+use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -1317,29 +1318,31 @@ pub fn render_signing_dry_run(
 ) -> String {
     let mut out = String::new();
     out.push_str("signing: dry run (RELEASE_SIGN_DRY_RUN=1); would sign, publishing nothing:\n");
-    out.push_str(&format!("  trust root: {SIGNING_TRUST_ROOT}\n"));
-    out.push_str(&format!("  identity: {identity}\n"));
-    out.push_str(&format!("  issuer: {issuer}\n"));
-    out.push_str(&format!(
-        "  cosign: {cosign_version} (pinned and sha256-checked per deploy/private/release/pins.json)\n"
-    ));
-    out.push_str(&format!(
-        "  bundle media type: {SIGNING_BUNDLE_MEDIA_TYPE} (Sigstore bundle v0.3)\n"
-    ));
+    writeln!(out, "  trust root: {SIGNING_TRUST_ROOT}").unwrap_or_default();
+    writeln!(out, "  identity: {identity}").unwrap_or_default();
+    writeln!(out, "  issuer: {issuer}").unwrap_or_default();
+    writeln!(out, "  cosign: {cosign_version} (pinned and sha256-checked per deploy/private/release/pins.json)").unwrap_or_default();
+    writeln!(
+        out,
+        "  bundle media type: {SIGNING_BUNDLE_MEDIA_TYPE} (Sigstore bundle v0.3)"
+    )
+    .unwrap_or_default();
     for asset in assets {
         let base = basename_of(asset);
         let bundle = signing_bundle_for(asset, outdir);
-        out.push_str(&format!("  asset: {base} ({asset})\n"));
-        out.push_str(&format!(
-            "  command: cosign sign-blob --yes --bundle {bundle} {asset}\n"
-        ));
-        out.push_str(&format!(
-            "  command: gh attestation create {asset} --bundle {bundle}\n"
-        ));
+        writeln!(out, "  asset: {base} ({asset})").unwrap_or_default();
+        writeln!(
+            out,
+            "  command: cosign sign-blob --yes --bundle {bundle} {asset}"
+        )
+        .unwrap_or_default();
+        writeln!(
+            out,
+            "  command: gh attestation create {asset} --bundle {bundle}"
+        )
+        .unwrap_or_default();
     }
-    out.push_str(&format!(
-        "  verify: cosign verify-blob --bundle <bundle> --certificate-identity {identity} --certificate-oidc-issuer {issuer} <binary>\n"
-    ));
+    writeln!(out, "  verify: cosign verify-blob --bundle <bundle> --certificate-identity {identity} --certificate-oidc-issuer {issuer} <binary>").unwrap_or_default();
     out
 }
 
@@ -1394,12 +1397,14 @@ fn signing_live(
         return Err(SigningError::Sign(bad.detail.clone()));
     }
     let mut out = String::new();
-    out.push_str(&format!(
-        "signing: live sign with cosign {} on {SIGNING_TRUST_ROOT}:\n",
+    writeln!(
+        out,
+        "signing: live sign with cosign {} on {SIGNING_TRUST_ROOT}:",
         pin.version
-    ));
+    )
+    .unwrap_or_default();
     for record in &records {
-        out.push_str(&format!("  signed: {} (verified)\n", record.detail));
+        writeln!(out, "  signed: {} (verified)", record.detail).unwrap_or_default();
     }
     Ok(out)
 }
@@ -1475,10 +1480,12 @@ fn signing_sign_one(
 pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     let mut out = String::new();
     out.push_str("release: dry run (RELEASE_DRY_RUN=1); would release, publishing nothing:\n");
-    out.push_str(&format!("  tag: {tag}\n"));
-    out.push_str(&format!(
-        "  approve: {approve} (real release needs RELEASE_APPROVE=1 + owner approval)\n"
-    ));
+    writeln!(out, "  tag: {tag}").unwrap_or_default();
+    writeln!(
+        out,
+        "  approve: {approve} (real release needs RELEASE_APPROVE=1 + owner approval)"
+    )
+    .unwrap_or_default();
     out.push_str("  steps:\n");
     out.push_str(
         "    1. bazel build //deploy/private/release:dx_host_cell //cli/cli:man_pages (this host's release cell)\n",
@@ -1501,9 +1508,7 @@ pub fn render_release_dry_run(tag: &str, approve: &str) -> String {
     out.push_str(
         "    7. bazel run //deploy/private/install:dx_verify --binary <dx> --bundle <bundle> --identity <id> --issuer <issuer> --notice <NOTICE> --notice-manifest <manifest> --notice-bundle <NOTICE.bundle> (fail-before-install)\n",
     );
-    out.push_str(&format!(
-        "  tag creation: git tag {tag} must already exist in the remote (pushed beforehand with owner approval); this program never creates or pushes tags\n"
-    ));
+    writeln!(out, "  tag creation: git tag {tag} must already exist in the remote (pushed beforehand with owner approval); this program never creates or pushes tags").unwrap_or_default();
     out.push_str("  publishing: nothing (dry run never tags, releases, submits, or pushes)\n");
     out.push_str("  ceiling: this program never creates or pushes tags\n");
     out
@@ -1733,13 +1738,13 @@ pub fn render_notice(root: &str, entries: &[(NoticeEntry, String)]) -> String {
             ))
     });
     let mut out = String::new();
-    out.push_str(&format!("NOTICE for {root}\n"));
+    writeln!(out, "NOTICE for {root}").unwrap_or_default();
     out.push_str(
         "Generated by rules_dx notice_bundle from the audited license inventory; do not edit.\n",
     );
     out.push('\n');
     for (entry, words) in &sorted {
-        out.push_str(&format!("{}\n", notice_entry_header(entry)));
+        writeln!(out, "{}", notice_entry_header(entry)).unwrap_or_default();
         let trimmed = words.trim_end_matches('\n');
         out.push_str(trimmed);
         out.push('\n');

@@ -7,6 +7,7 @@ use core::cell::{Cell, RefCell};
 use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
+use core::fmt::Write as _;
 use core::str;
 use core::time::Duration;
 use dx_apply::{FileSystem as _, RealFileSystem};
@@ -799,11 +800,11 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
     let fixable = diagnostics.iter().filter(|item| item.fixable).count();
     let mut line = format!("{errors} error(s), {warnings} warning(s)");
     if infos > 0 {
-        line.push_str(&format!(", {infos} info"));
+        write!(line, ", {infos} info").unwrap_or_default();
     }
-    line.push_str(&format!(" in {} file(s)", files.len()));
+    write!(line, " in {} file(s)", files.len()).unwrap_or_default();
     if fixable > 0 {
-        line.push_str(&format!(", {fixable} fixable with --apply"));
+        write!(line, ", {fixable} fixable with --apply").unwrap_or_default();
     }
     line
 }
@@ -836,10 +837,10 @@ fn text_finding_colored(record: &FindingRecord, color: bool) -> String {
     if diagnostic.fixable {
         line.push_str(" (fixable)");
     } else if let Some(reason) = diagnostic.unfixable_reason.as_ref() {
-        line.push_str(&format!(" (not fixable: {reason})"));
+        write!(line, " (not fixable: {reason})").unwrap_or_default();
     }
     if record.count > 1 {
-        line.push_str(&format!(" (x{})", record.count));
+        write!(line, " (x{})", record.count).unwrap_or_default();
     }
     for (index, item) in diagnostic.related.iter().enumerate() {
         line.push_str("\n  ");

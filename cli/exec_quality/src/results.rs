@@ -2,6 +2,7 @@
 #[path = "results_tests.rs"]
 mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use std::fs;
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
@@ -51,17 +52,19 @@ impl Unstable {
     pub(crate) fn describe(&self) -> String {
         let mut text = self.label.clone();
         if self.producer.trim_start_matches("@@") != self.label {
-            text.push_str(&format!(" ({})", self.producer));
+            write!(text, " ({})", self.producer).unwrap_or_default();
         }
         if let Some(configuration) = &self.configuration {
-            text.push_str(&format!(" in configuration {configuration}"));
+            write!(text, " in configuration {configuration}").unwrap_or_default();
         }
-        text.push_str(&format!(
+        write!(
+            text,
             " did not converge: {} after {} round(s) of {}",
             self.convergence,
             self.rounds,
             self.tools.join(", ")
-        ));
+        )
+        .unwrap_or_default();
         text
     }
 }

@@ -484,14 +484,11 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
     let mut text = format!("single_version_override(\n    module_name = \"{name}\",\n");
     if !patches.is_empty() {
         let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
-        text.push_str(&format!("    patch_strip = {strip},\n"));
-        text.push_str(&format!(
-            "    patches = {},\n",
-            string_list(&patches_next, 4)
-        ));
+        writeln!(text, "    patch_strip = {strip},").unwrap_or_default();
+        writeln!(text, "    patches = {},", string_list(&patches_next, 4)).unwrap_or_default();
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
-        text.push_str(&format!("    {key} = {value},\n"));
+        writeln!(text, "    {key} = {value},").unwrap_or_default();
     }
     text.push(')');
     text
@@ -536,9 +533,11 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     let has_shadow = tagged(GO_SHADOW_TAG);
     let mut text = String::new();
     if dep.is_none() {
-        text.push_str(&format!(
-            "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
-        ));
+        writeln!(
+            text,
+            "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)"
+        )
+        .unwrap_or_default();
     }
     if has_sdk && has_shadow {
         return text;
@@ -546,9 +545,11 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     if dep.is_none() {
         text.push('\n');
     }
-    text.push_str(&format!(
-        "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)\n"
-    ));
+    writeln!(
+        text,
+        "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)"
+    )
+    .unwrap_or_default();
     if !has_sdk {
         let sdks = GO_SDKS.iter().fold(String::new(), |mut out, entry| {
             let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
@@ -559,12 +560,14 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
             .unwrap_or_default();
             out
         });
-        text.push_str(&format!(
-            "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)\n"
-        ));
+        writeln!(
+            text,
+            "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)"
+        )
+        .unwrap_or_default();
     }
     if !has_shadow {
-        text.push_str(&format!("{GO_BINDING}.{GO_SHADOW_TAG}()\n"));
+        writeln!(text, "{GO_BINDING}.{GO_SHADOW_TAG}()").unwrap_or_default();
     }
     text
 }

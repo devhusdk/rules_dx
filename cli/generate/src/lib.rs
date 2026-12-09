@@ -490,11 +490,13 @@ fn dx_build(
         .chain(iter::once("\"dx_generated_policy\"".to_owned()))
         .collect();
     symbols.sort();
-    text.push_str(&format!(
+    writeln!(
+        text,
         "load(\"@{repo}//core:defs.bzl\", {})\n\n\
-         package(default_visibility = [\"//visibility:public\"])\n",
+         package(default_visibility = [\"//visibility:public\"])",
         symbols.join(", ")
-    ));
+    )
+    .unwrap_or_default();
     for entry in bound {
         let (tool, file) = (&entry.0, &entry.1);
         let mut data: Vec<String> = tool.base().into_iter().collect();
@@ -505,19 +507,21 @@ fn dx_build(
                 .flatten()
                 .cloned(),
         );
-        text.push_str(&format!(
-            "\n{id}_config(\n    name = \"{id}\",\n    src = \"//:{file}\",\n",
+        writeln!(
+            text,
+            "\n{id}_config(\n    name = \"{id}\",\n    src = \"//:{file}\",",
             id = tool.config.id
-        ));
+        )
+        .unwrap_or_default();
         if !data.is_empty() {
-            text.push_str(&format!("    data = {},\n", list(&data, 4)));
+            writeln!(text, "    data = {},", list(&data, 4)).unwrap_or_default();
         }
         text.push_str(")\n");
     }
     text.push_str("\ndx_generated_policy(\n    name = \"policy\",\n");
     if !disabled.is_empty() {
         let disabled: Vec<String> = disabled.iter().cloned().collect();
-        text.push_str(&format!("    disabled = {},\n", list(&disabled, 4)));
+        writeln!(text, "    disabled = {},", list(&disabled, 4)).unwrap_or_default();
     }
     text.push_str("    families = {");
     if families.is_empty() {
@@ -525,7 +529,7 @@ fn dx_build(
     } else {
         text.push('\n');
         for (id, family) in families {
-            text.push_str(&format!("        \"{id}\": {{"));
+            write!(text, "        \"{id}\": {{").unwrap_or_default();
             let capabilities = [
                 ("audit", &family.audit),
                 ("format", &family.format),
@@ -555,7 +559,7 @@ fn dx_build(
             if fields.is_empty() {
                 text.push_str("},\n");
             } else {
-                text.push_str(&format!("\n{}        }},\n", fields.concat()));
+                writeln!(text, "\n{}        }},", fields.concat()).unwrap_or_default();
             }
         }
         text.push_str("    },\n");
@@ -613,14 +617,12 @@ fn bazelrc(
     clippy_toml: Option<&str>,
 ) -> String {
     let mut text = dx_preset::render_with(repo, Some(true));
-    text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
+    writeln!(text, "\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}").unwrap_or_default();
     if !bound.is_empty() {
         text.push_str("\n# The workspace tool configs.\n");
         for entry in bound {
             let id = entry.0.config.id;
-            text.push_str(&format!(
-                "common --@{repo}//config:config_{id}=//.dx:{id}\n"
-            ));
+            writeln!(text, "common --@{repo}//config:config_{id}=//.dx:{id}").unwrap_or_default();
         }
     }
     let off: Vec<&str> = FLAGGED_TOOLS
@@ -637,13 +639,15 @@ fn bazelrc(
     if !off.is_empty() {
         text.push_str("\n# The tools no family runs.\n");
         for tool in off {
-            text.push_str(&format!(
-                "common --@{repo}//config:tool_{tool}=@{repo}//config:off_tool\n"
-            ));
+            writeln!(
+                text,
+                "common --@{repo}//config:tool_{tool}=@{repo}//config:off_tool"
+            )
+            .unwrap_or_default();
         }
     }
     for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
-        text.push_str(&format!("\n# The {} config.\n", tool.config.id));
+        writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
         let lines = tool
             .config
             .shipped
@@ -651,16 +655,18 @@ fn bazelrc(
             .map(str::trim)
             .filter(|line| !line.is_empty() && *line != "-Dwarnings");
         for line in lines.chain(["-Dwarnings"]) {
-            text.push_str(&format!("common --@{repo}//config:clippy_flag={line}\n"));
+            writeln!(text, "common --@{repo}//config:clippy_flag={line}").unwrap_or_default();
         }
     }
     if let Some(file) = clippy_toml {
-        text.push_str(&format!(
-            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=//:{file}\n"
-        ));
+        writeln!(
+            text,
+            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=//:{file}"
+        )
+        .unwrap_or_default();
     }
     for (language, flags) in dx_families::setup_flags(detected.iter().map(String::as_str)) {
-        text.push_str(&format!("\n# The {language} setup flags.\n"));
+        writeln!(text, "\n# The {language} setup flags.").unwrap_or_default();
         for flag in flags {
             text.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
             text.push('\n');

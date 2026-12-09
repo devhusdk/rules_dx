@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
     use dx_adopt::dependency_sets::Ecosystem;
 
     use super::*;
@@ -36,10 +37,14 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
     fn lock(packages: &[(&str, &str, &[&str])]) -> String {
         let mut out = String::from("version = 3\n");
         for &(name, version, deps) in packages {
-            out.push_str(&format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\"\n"));
+            writeln!(
+                out,
+                "\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\""
+            )
+            .unwrap_or_default();
             if !deps.is_empty() {
                 let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
-                out.push_str(&format!("dependencies = [\n{}\n]\n", list.join("\n")));
+                writeln!(out, "dependencies = [\n{}\n]", list.join("\n")).unwrap_or_default();
             }
         }
         out
@@ -558,9 +563,11 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
     fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
         let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
         for &(name, version) in packages {
-            out.push_str(&format!(
-                "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}\n"
-            ));
+            writeln!(
+                out,
+                "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}"
+            )
+            .unwrap_or_default();
         }
         out
     }
@@ -642,6 +649,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_module_bazel::{Call, ModuleFile};
@@ -1463,11 +1471,10 @@ fn requirement_lines(text: &str) -> Requirements {
         }
         if line.starts_with('-') {
             match editable_target(&line).and_then(editable_name) {
-                Some(name) => out
-                    .named
-                    .entry(name)
-                    .or_default()
-                    .push_str(&format!("{line}\n")),
+                Some(name) => {
+                    let entry = out.named.entry(name).or_default();
+                    writeln!(entry, "{line}").unwrap_or_default();
+                }
                 None => {
                     let _inserted = out.options.insert(line);
                 }
@@ -1477,7 +1484,7 @@ fn requirement_lines(text: &str) -> Requirements {
         let (name, rest) = leading_name(&line);
         if !name.is_empty() {
             let entry = out.named.entry(name.clone()).or_default();
-            entry.push_str(&format!("{name}{rest}\n"));
+            writeln!(entry, "{name}{rest}").unwrap_or_default();
         }
     };
     for raw in text.lines() {

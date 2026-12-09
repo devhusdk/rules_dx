@@ -3,6 +3,7 @@ use crate::rustc_stderr::{self, ActionDiagnostic};
 use crate::skipped_targets::language_in_message;
 use alloc::collections::BTreeSet;
 use core::fmt;
+use core::fmt::Write as _;
 use dx_bep::Foreign;
 use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
@@ -303,10 +304,12 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
         return;
     };
     if let Some(message) = event.message.as_mut() {
-        message.push_str(&format!(
+        write!(
+            message,
             "\n{} is not supported on this platform: {} (docs/support-matrix.md)",
             language.title, language.reason
-        ));
+        )
+        .unwrap_or_default();
     }
 }
 

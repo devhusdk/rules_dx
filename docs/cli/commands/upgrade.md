@@ -54,20 +54,17 @@ Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. No step creates 
 
 ## Output
 
-The check prints `upgrade current: <to>` and exits `0` when the pin and `rules_dx` are at `--to`. Otherwise it changes nothing and exits `1`. If `MODULE.bazel` would change, it first prints:
+The check prints `upgrade current: <to>` and exits `0` when the pin and `rules_dx` are at `--to`. Otherwise it changes nothing and exits `1`. It prints what `--apply` would change, in this order:
 
 ```text
 MODULE.bazel: rules_dx <old> -> <to>
-then: bazel mod deps --lockfile_mode=update
-```
-
-After that come the files a refresh would rewrite:
-
-```text
 <path>: refresh
 <path>: refreshed by rules_dx <to>
+then: bazel mod deps --lockfile_mode=update
 note: <entry>: fix by hand
 ```
+
+The `MODULE.bazel` and `then:` lines appear only when `MODULE.bazel` would change.
 
 `<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.dx`) are files refresh never rewrites; they do not keep the check pending.
 
@@ -76,6 +73,8 @@ Then:
 ```text
 dx: upgrade_pending: pin <pin> can move to <to> (run `dx upgrade --to <to> --apply`)
 ```
+
+When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can move to <to>` if `MODULE.bazel` still differs, else `pin <to> has stale files`. In JSON, the listed lines join the `upgrade_pending` message, separated by `; `.
 
 `--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.dx/config/` changed:
 

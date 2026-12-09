@@ -1054,6 +1054,29 @@ mod tests {
     }
 
     #[test]
+    fn check_lists_the_module_change_then_stale_files_then_the_lock_refresh() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-order-", OLD);
+        fs::write(root.join("AGENTS.md"), STALE_AGENTS).expect("agents");
+        let (code, out, err) = run(&upgrade(&[]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        let lines: Vec<&str> = out.lines().collect();
+        let at = |line: &str| {
+            lines
+                .iter()
+                .position(|got| *got == line)
+                .unwrap_or_else(|| panic!("no {line:?} line: {out}"))
+        };
+        let module_at = at(&format!("MODULE.bazel: rules_dx {OLD} -> {}", module()));
+        let refresh_at = at("AGENTS.md: refresh");
+        let then_at = at("then: bazel mod deps --lockfile_mode=update");
+        assert!(module_at < refresh_at && refresh_at < then_at, "{out}");
+        assert!(
+            err.contains(&format!("pin {OLD} can move to {}", module())),
+            "{err}"
+        );
+    }
+
+    #[test]
     fn check_for_another_binary_lists_existing_refreshable_files() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-other-", module());
         let before = snapshot(&root);

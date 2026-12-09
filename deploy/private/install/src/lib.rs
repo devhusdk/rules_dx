@@ -519,6 +519,13 @@ mod tests {
         assert_eq!(parsed.sbom_bundle, "/sb");
         assert_eq!(parsed.notice_manifest, "/nm");
         assert_eq!(parsed.notice_bundle, "/nb");
+        let mut trailing = base_argv();
+        trailing.push("--owner".to_owned());
+        let missing = parse_args(&trailing).expect_err("flag without value");
+        assert!(
+            missing.to_string().contains("--owner needs a value"),
+            "got {missing}"
+        );
         let help = parse_args(&["dx_verify".to_owned(), "--help".to_owned()]).expect_err("help");
         assert!(help.to_string().contains("usage: dx_verify --binary PATH"));
         let unknown =
@@ -1144,7 +1151,6 @@ pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
     let mut parsed = VerifyArgs::default();
     let mut i = 1;
     while let Some(flag) = argv.get(i) {
-        let value = argv.get(i.saturating_add(1)).cloned().unwrap_or_default();
         let slot = match flag.as_str() {
             "--binary" => &mut parsed.binary,
             "--bundle" => &mut parsed.bundle,
@@ -1172,7 +1178,13 @@ pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
                 )));
             }
         };
-        *slot = value;
+        let Some(value) = argv.get(i.saturating_add(1)) else {
+            return Err(ArgsError(format!(
+                "dx_verify: {flag} needs a value\n{}",
+                help_text()
+            )));
+        };
+        value.clone_into(slot);
         i = i.saturating_add(2);
     }
     check_required(&parsed)?;

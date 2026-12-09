@@ -4,6 +4,7 @@ load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("@rules_erlang//:util.bzl", "path_join")
 load("@rules_erlang//private:util.bzl", "erl_libs_contents")
 load("//core:resources.bzl", "dx_medium_resources")
+load("//core/quality:sources.bzl", "helper_admits")
 
 visibility(["//erlang/..."])
 
@@ -117,6 +118,7 @@ erlc_aspect = aspect(
     implementation = _erlc_impl,
     doc = "Replays the erlc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam"],
+    propagation_predicate = helper_admits,
     attrs = {
         "_escript": attr.label(default = "//erlang/private/tools:escript_or_stub", cfg = "exec", executable = True),
         "_replay": attr.label(default = "//erlang/private/quality:erlc_replay.escript", allow_single_file = True),

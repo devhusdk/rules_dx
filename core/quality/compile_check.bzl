@@ -4,7 +4,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "single_target")
+load("//core/quality:sources.bzl", "helper_admits", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -383,11 +383,14 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["upstream"]
 
+def _admits(ctx):
+    return real_in_main_repo(ctx) and helper_admits(ctx)
+
 compile_check_aspect = aspect(
     implementation = _compile_check_impl,
     doc = "Replays the Fortran, D, Haskell, OCaml, Swift and Zig compile actions of a target without producing outputs.",
     attr_aspects = _compile_check_edges,
-    propagation_predicate = real_in_main_repo,
+    propagation_predicate = _admits,
     attrs = {
         "_dx": attr.label(
             default = "@dx_prebuilt//dx:compile_check",

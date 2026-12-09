@@ -4,7 +4,7 @@ load("@rules_java//java:java_utils.bzl", "utils")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "single_target")
+load("//core/quality:sources.bzl", "helper_admits", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
 
@@ -145,6 +145,7 @@ jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
     doc = "Runs javac (rules_java) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
+    propagation_predicate = helper_admits,
     required_aspect_providers = [[JvmAndroidSdkInfo]],
     attrs = dict(_javac_check = attr.label(
         default = "@dx_prebuilt//:javac_check",

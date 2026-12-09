@@ -6,7 +6,7 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "helper_admits", "single_target")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 
 visibility("public")
@@ -205,6 +205,7 @@ roslyn_aspect = aspect(
     implementation = _roslyn_impl,
     doc = "Compiles a C# target with the SDK analyzers and records the SARIF log.",
     attr_aspects = ["upstream", "dx_tfm_variants"],
+    propagation_predicate = helper_admits,
     attrs = {
         "_worker": attr.label(
             default = "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",

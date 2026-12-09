@@ -148,6 +148,30 @@ _cuda_unavailable = rule(
     doc = "A CUDA toolchain that fails analysis, like one whose EULA is not accepted.",
 )
 
+def _imported_impl(ctx):
+    """Checks a cc_import's workspace headers get a syntax replay under the cc typecheck bundle."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
+    return analysistest.end(env)
+
+_imported_test = platform_analysistest(
+    _imported_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_typecheck_aspect],
+)
+
+def _consumer_forwarded_impl(ctx):
+    """Checks a forwarder of a rule kind rules_dx does not know reports its upstream's compiles."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.equals(env, ["core/quality/testdata/clang_syntax/clean.c"], info.sources)
+    return analysistest.end(env)
+
+_consumer_forwarded_test = platform_analysistest(
+    _consumer_forwarded_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_typecheck_aspect],
+)
+
 _CUDA_UNAVAILABLE_TOOLCHAIN = "clang_syntax_analysis_cuda_unavailable_toolchain"
 
 def _without_cuda_impl(ctx):
@@ -262,6 +286,16 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:forwarded",
     )
+    _imported_test(
+        name = name + "_imported",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:imported",
+    )
+    _consumer_forwarded_test(
+        name = name + "_consumer_forwarded",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:consumer_forwarded",
+    )
     _cuda_unavailable(
         name = name + "_cuda_unavailable",
         tags = ["manual"],
@@ -286,4 +320,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_without_cuda"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])

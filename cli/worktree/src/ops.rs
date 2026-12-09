@@ -27,6 +27,7 @@ pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
+const SLOT_SCRATCH: &str = ".tmp";
 
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
@@ -3104,13 +3105,22 @@ fn reclaim_host_wide(
     let servers = host.servers();
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
+    let scratch = match slots_of {
+        Some((pool, _)) if host.servers_known() => scratch_bases(pool, &servers, &bases),
+        _ => Vec::new(),
+    };
+    let now = host.now();
     let mut orphans = 0usize;
     let mut slots: Vec<u32> = Vec::new();
     let mut kept: Vec<u32> = Vec::new();
-    for base in bases
+    let unused = bases
         .iter()
-        .filter(|base| !base.workspace.exists() && !base_in_use(&servers, base))
-    {
+        .filter(|base| !base.workspace.exists() && !base_in_use(&servers, base));
+    let stale_scratch = scratch
+        .iter()
+        .map(|(_, base)| base)
+        .filter(|base| base_stale(host, base, now));
+    for base in unused.chain(stale_scratch) {
         if !disk_low(host, &base.dir) {
             continue;
         }
@@ -3118,7 +3128,6 @@ fn reclaim_host_wide(
             orphans = orphans.saturating_add(1);
         }
     }
-    let now = host.now();
     let mut stale: Vec<Download> = scan_downloads(&roots, &|| host.interrupted())
         .into_iter()
         .filter(|entry| now.saturating_sub(entry.used) >= STALE_AFTER_SECS)
@@ -3134,6 +3143,7 @@ fn reclaim_host_wide(
         }
     }
     if let Some((pool, keep)) = slots_of {
+        slots.extend(drop_free_scratch(pool, host, &scratch, keep));
         let picked = free_slot_bases(pool, host, &bases, Trigger::LowDisk, |record| {
             Some(record.slot) == keep
         });
@@ -3148,9 +3158,9 @@ fn reclaim_host_wide(
                 }
             });
             match dropped.flatten() {
-                Some(true) => slots.push(slot),
+                Some(true) if !slots.contains(&slot) => slots.push(slot),
                 Some(false) => kept.push(slot),
-                None => {}
+                Some(true) | None => {}
             }
         }
     }
@@ -3198,6 +3208,61 @@ fn reclaim_host_wide(
             message,
         },
     }
+}
+
+fn scratch_bases(
+    pool: &Pool,
+    servers: &[Server],
+    scanned: &[OutputBase],
+) -> Vec<(u32, OutputBase)> {
+    pool.records()
+        .into_iter()
+        .flat_map(|record| {
+            scan_output_bases(&[pool.slot_path(record.slot).join(SLOT_SCRATCH)])
+                .into_iter()
+                .filter(|base| !base_in_use(servers, base) && !scanned.contains(base))
+                .map(move |base| (record.slot, base))
+        })
+        .collect()
+}
+
+fn base_stale(host: &dyn Host, base: &OutputBase, now: u64) -> bool {
+    host.base_last_used(&base.dir)
+        .is_some_and(|used| now.saturating_sub(used) >= STALE_AFTER_SECS)
+}
+
+fn drop_free_scratch(
+    pool: &Pool,
+    host: &dyn Host,
+    scratch: &[(u32, OutputBase)],
+    keep: Option<u32>,
+) -> Vec<u32> {
+    let mut free: Vec<Record> = pool
+        .records()
+        .into_iter()
+        .filter(|record| !record.held && Some(record.slot) != keep)
+        .collect();
+    free.sort_by_key(|record| (record.last_used, record.slot));
+    free.into_iter()
+        .filter_map(|record| {
+            let owned: Vec<&OutputBase> = scratch
+                .iter()
+                .filter(|(slot, base)| {
+                    *slot == record.slot && base.dir.exists() && disk_low(host, &base.dir)
+                })
+                .map(|(_, base)| base)
+                .collect();
+            if owned.is_empty() {
+                return None;
+            }
+            let dropped = pool.while_quiet(record.slot, || {
+                pool.record(record.slot)
+                    .is_some_and(|current| !current.held)
+                    && drop_bases(host, &owned)
+            });
+            (dropped == Some(true)).then_some(record.slot)
+        })
+        .collect()
 }
 
 #[must_use]

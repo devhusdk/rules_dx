@@ -23,6 +23,7 @@ exports_files([
     "stage0_linkmode.patch",
     "runtime_consumer_reset.patch",
     "mingw_sanitizer_ms_extensions.patch",
+    "runtime_lcov_reset.patch",
 ])
 
 real_source_target(

@@ -1,0 +1,54 @@
+Upstream: waits on bazelbuild/bazel#33253 (transitions on --experimental_generate_llvm_lcov), then hermeticbuild/hermetic-llvm#1000
+
+diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+index b6be716..a4d5467 100644
+--- a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
++++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+@@ -33,6 +33,7 @@ _roots_aspect = aspect(
+ def _settings(table, coverage, race):
+     return {str(setting): value for setting, value in table.items()} | {
+         "//command_line_option:collect_code_coverage": coverage,
++        "//command_line_option:experimental_generate_llvm_lcov": coverage,
+         "//command_line_option:instrument_test_targets": coverage,
+         "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
+         "@@rules_go+//go/config:race": race,
+diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
+index 1038822..b870a7e 100644
+--- a/tests/runtime_reset/runtime_reset_test.bzl
++++ b/tests/runtime_reset/runtime_reset_test.bzl
+@@ -45,6 +45,7 @@ def _plain_impl(_settings, _attr):
+     return {str(setting): value for setting, value in RUNTIME_RESET_SETTINGS.items()} | {
+         "//command_line_option:allow_analysis_failures": False,
+         "//command_line_option:collect_code_coverage": False,
++        "//command_line_option:experimental_generate_llvm_lcov": False,
+         "//command_line_option:instrument_test_targets": False,
+         "//command_line_option:instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+         "//runtimes:linkmode": "static",
+@@ -56,6 +57,7 @@ def _instrumented_impl(_settings, _attr):
+     return {str(setting): value for setting, value in RUNTIME_RESET_CARRIED.items()} | {
+         "//command_line_option:allow_analysis_failures": True,
+         "//command_line_option:collect_code_coverage": True,
++        "//command_line_option:experimental_generate_llvm_lcov": True,
+         "//command_line_option:instrument_test_targets": True,
+         "//command_line_option:instrumentation_filter": "^//tests[/:]",
+         "//runtimes:linkmode": "dynamic",
+@@ -66,6 +68,7 @@ def _instrumented_impl(_settings, _attr):
+ _OUTPUTS = [
+     "//command_line_option:allow_analysis_failures",
+     "//command_line_option:collect_code_coverage",
++    "//command_line_option:experimental_generate_llvm_lcov",
+     "//command_line_option:instrument_test_targets",
+     "//command_line_option:instrumentation_filter",
+     "//runtimes:linkmode",
+diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+index 31e658e..575973a 100644
+--- a/toolchain/runtimes/with_cfg_runtimes_common.bzl
++++ b/toolchain/runtimes/with_cfg_runtimes_common.bzl
+@@ -17,6 +17,7 @@ RUNTIME_RESET_FEATURES = [
+ RUNTIME_RESET_SETTINGS = {
+     "allow_analysis_failures": False,
+     "collect_code_coverage": False,
++    "experimental_generate_llvm_lcov": False,
+     "instrument_test_targets": False,
+     "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
+     # Go race mode only changes the Go compiles of the targets that set it.

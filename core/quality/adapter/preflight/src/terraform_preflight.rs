@@ -650,6 +650,9 @@ pub fn run_process(args: &[String]) -> i32 {
 fn scan(args: &[String]) -> Result<Vec<(PathBuf, Problem)>, String> {
     let (mode, rest) = args.split_first().ok_or(USAGE)?;
     let (root, paths) = rest.split_first().ok_or(USAGE)?;
+    if paths.is_empty() {
+        return Err(USAGE.to_owned());
+    }
     let base = Path::new(root);
     let mut found = Vec::new();
     match mode.as_str() {
@@ -1015,6 +1018,10 @@ run "b" {
             super::EXIT_FAILED
         );
         assert_eq!(super::run_process(&[]), super::EXIT_FAILED);
+        for mode in ["init", "file"] {
+            let root_only = [mode.to_owned(), root.to_string_lossy().into_owned()];
+            assert_eq!(super::run_process(&root_only), super::EXIT_FAILED, "{mode}");
+        }
         assert_eq!(super::run_process(&args("other", root)), super::EXIT_FAILED);
         let (file, problem) = check_init_dir(root, root)
             .expect("check")

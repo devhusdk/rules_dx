@@ -1175,7 +1175,7 @@ pub fn rc_output_roots(files: Vec<PathBuf>, workspace: &Path) -> Vec<PathBuf> {
             continue;
         }
         seen.push(file.clone());
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = rc::read_file(&file) else {
             continue;
         };
         for line in text.lines() {
@@ -2883,6 +2883,20 @@ mod tests {
                 dir.path().join("cache/other")
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rc_output_roots_skip_an_rc_that_links_to_a_device() {
+        let dir = tempfile::tempdir().expect("dir");
+        fs::write(
+            dir.path().join(".bazelrc"),
+            "import %workspace%/zero.rc\nstartup --output_user_root=cache/bazel\n",
+        )
+        .expect("rc");
+        symlink("/dev/zero", dir.path().join("zero.rc")).expect("zero");
+        let roots = rc_output_roots(vec![dir.path().join(".bazelrc")], dir.path());
+        assert_eq!(roots, vec![dir.path().join("cache/bazel")]);
     }
 
     #[test]

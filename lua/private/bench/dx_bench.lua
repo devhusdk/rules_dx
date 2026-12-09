@@ -46,8 +46,8 @@ function M.run(cases, opts)
   local dir = os.getenv("TEST_UNDECLARED_OUTPUTS_DIR")
   assert(dir, "TEST_UNDECLARED_OUTPUTS_DIR is not set")
   local file = assert(io.open(dir .. "/dx-bench.json", "w"))
-  file:write('{"schema":"dx-bench/v1","results":[' .. table.concat(rows, ",") .. "]}")
-  file:close()
+  assert(file:write('{"schema":"dx-bench/v1","results":[' .. table.concat(rows, ",") .. "]}"))
+  assert(file:close())
   return #rows
 end
 

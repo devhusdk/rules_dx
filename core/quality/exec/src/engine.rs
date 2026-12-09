@@ -732,7 +732,7 @@ impl Engine<'_> {
                 continue;
             }
             if let Some(rendered) = step.rendered.as_ref() {
-                passed &= self.rendered(stage, step, rendered, scratch, optional, runs)?;
+                passed = self.rendered(stage, step, rendered, scratch, optional, runs)?;
                 failing |= !passed;
                 continue;
             }

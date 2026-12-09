@@ -1960,7 +1960,7 @@ pub fn reset(root: &Path) -> Result<(), String> {
         let path = entry.path();
         let is_dir = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
         let removed = if is_dir {
-            dx_process_core::make_writable(&path);
+            dx_os_sys::fs::make_writable(&path);
             fs::remove_dir_all(&path)
         } else {
             fs::remove_file(&path).or_else(|error| {

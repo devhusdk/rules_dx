@@ -1,20 +1,4 @@
 use super::*;
-use std::io;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
-#[cfg(windows)]
-use std::os::windows::fs::{symlink_dir, symlink_file};
-
-fn link(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    return symlink(target, link);
-    #[cfg(windows)]
-    return if target.is_dir() {
-        symlink_dir(target, link)
-    } else {
-        symlink_file(target, link)
-    };
-}
 
 fn arena_defaults(vars: &[(&str, &str)], linux: bool) -> Vec<(&'static str, &'static str)> {
     let get = |name: &str| {
@@ -41,36 +25,6 @@ fn bazel_env_defaults_mark_the_child_and_set_arena_max_only_when_free() {
         default
     );
     assert_eq!(arena_defaults(&[], false), [child]);
-}
-
-#[test]
-fn make_writable_clears_read_only_entries_but_not_through_links() {
-    let scratch = dx_test_scratch::scratch("dx-writable-tree-").unwrap();
-    let tree = scratch.path().join("tree");
-    let outside = scratch.path().join("outside.txt");
-    fs::create_dir_all(&tree).expect("tree");
-    let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
-    let set_read_only = |path: &Path| {
-        fs::write(path, "x").expect("file");
-        let mut permissions = fs::metadata(path).expect("file").permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions).expect("read-only");
-    };
-    set_read_only(&tree.join("f"));
-    set_read_only(&outside);
-    link(&outside, &tree.join("link")).expect("link");
-    make_writable(&tree);
-    assert!(!read_only(&tree.join("f")));
-    assert!(read_only(&outside), "a link target keeps its mode");
-    make_writable(&outside);
-    fs::remove_dir_all(&tree).expect("remove");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn make_writable_ignores_a_missing_path() {
-    let scratch = dx_test_scratch::scratch("dx-writable-missing-").unwrap();
-    make_writable(&scratch.path().join("absent"));
 }
 
 #[test]

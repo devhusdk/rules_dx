@@ -1,6 +1,6 @@
 #[cfg(unix)]
 use super::*;
-use crate::fs::space;
+use crate::fs::{make_writable, space};
 #[cfg(target_os = "linux")]
 use core::mem;
 #[cfg(unix)]
@@ -9,7 +9,6 @@ use core::time::Duration;
 use rustix::io;
 #[cfg(unix)]
 use rustix::io::FdFlags;
-#[cfg(unix)]
 use std::fs;
 #[cfg(unix)]
 use std::fs::File;
@@ -17,7 +16,6 @@ use std::fs::File;
 use std::io::Error;
 #[cfg(unix)]
 use std::io::ErrorKind;
-#[cfg(unix)]
 use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -85,6 +83,47 @@ fn the_space_of_the_temp_dir_is_known() {
 fn the_space_of_a_missing_dir_is_an_error() {
     let dir = dx_test_scratch::scratch("dx-os-sys-missing-").expect("scratch");
     drop(space(&dir.path().join("no/such/dx/dir")).expect_err("missing dir"));
+}
+
+fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    };
+}
+
+#[test]
+fn make_writable_clears_read_only_entries_but_not_through_links() {
+    let scratch = dx_test_scratch::scratch("dx-writable-tree-").expect("scratch");
+    let tree = scratch.path().join("tree");
+    let outside = scratch.path().join("outside.txt");
+    fs::create_dir_all(&tree).expect("tree");
+    let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
+    let set_read_only = |path: &Path| {
+        fs::write(path, "x").expect("file");
+        let mut permissions = fs::metadata(path).expect("file").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions).expect("read-only");
+    };
+    set_read_only(&tree.join("f"));
+    set_read_only(&outside);
+    link(&outside, &tree.join("link")).expect("link");
+    make_writable(&tree);
+    assert!(!read_only(&tree.join("f")));
+    assert!(read_only(&outside), "a link target keeps its mode");
+    make_writable(&outside);
+    fs::remove_dir_all(&tree).expect("remove");
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn make_writable_ignores_a_missing_path() {
+    let scratch = dx_test_scratch::scratch("dx-writable-missing-").expect("scratch");
+    make_writable(&scratch.path().join("absent"));
 }
 
 #[cfg(unix)]

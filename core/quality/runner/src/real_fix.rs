@@ -1000,14 +1000,18 @@ impl RealBackend {
         scratch: &Scratch,
         names: &[String],
     ) -> Result<Outcome, RunnerError> {
-        if matches!(route, Route::Sqlfluff) {
-            return self.spawn_sqlfluff_fix(tool_id, tool, files.batch, scratch);
-        }
-        let invocation = self.fix_invocation(route, tool_id, tool, files, scratch)?;
-        let out = self.run(tool_id, tool, &invocation, scratch)?;
+        let run = || {
+            let invocation = self.fix_invocation(route, tool_id, tool, files, scratch)?;
+            self.run(tool_id, tool, &invocation, scratch)
+        };
         Ok(match route {
-            Route::Keep | Route::Sqlfluff => Outcome::Kept,
+            Route::Sqlfluff => self.spawn_sqlfluff_fix(tool_id, tool, files.batch, scratch)?,
+            Route::Keep => {
+                let _unused = run()?;
+                Outcome::Kept
+            }
             Route::Spec { format, .. } => {
+                let out = run()?;
                 let crash = fix_spec(tool_id, format)
                     .and_then(|spec| quality_exec::crash_line(spec.crash, &out.stderr));
                 let keep_exit_one =
@@ -1020,22 +1024,23 @@ impl RealBackend {
                     Outcome::Fixed
                 }
             }
-            Route::Rustfmt => super::rustfmt::fix_outcome(scratch.root(), names, &out),
+            Route::Rustfmt => super::rustfmt::fix_outcome(scratch.root(), names, &run()?),
             Route::Scalafix => {
-                if matches!(out.code, Some(0 | 64)) {
+                if matches!(run()?.code, Some(0 | 64)) {
                     Outcome::Fixed
                 } else {
                     Outcome::Kept
                 }
             }
             Route::AnsibleLint => {
-                if matches!(out.code, Some(0 | 2 | 8)) {
+                if matches!(run()?.code, Some(0 | 2 | 8)) {
                     Outcome::Fixed
                 } else {
                     Outcome::Kept
                 }
             }
             Route::Rewrite(_) if tool_id == "notebook_outputs" => {
+                let out = run()?;
                 if out.code == Some(0) {
                     Outcome::Fixed
                 } else {
@@ -1050,13 +1055,14 @@ impl RealBackend {
                 }
             }
             Route::SwiftFormat | Route::Perltidy => {
-                if out.code == Some(0) {
+                if run()?.code == Some(0) {
                     Outcome::Fixed
                 } else {
                     Outcome::Kept
                 }
             }
             Route::Rewrite(_) | Route::MixFormat => {
+                let out = run()?;
                 if out.code == Some(0) && out.stderr.is_empty() {
                     Outcome::Fixed
                 } else {

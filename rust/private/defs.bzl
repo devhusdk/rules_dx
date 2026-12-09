@@ -257,8 +257,9 @@ def _allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
         fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
-def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, **kwargs):
-    """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx."""
+def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, allow_unsafe_code = False, **kwargs):
+    """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx. allow_unsafe_code = True lets the build script use unsafe code."""
+    kwargs = _allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
     env = dict(build_script_env or {})
     toolchains = list(toolchains or [])
     if use_cc_toolchain not in [0, False]:
@@ -406,7 +407,7 @@ def rust_test(
             crate_root = kwargs.pop("crate_root", None)
             if crate_root == None and type(srcs) == "list" and len(srcs) == 1:
                 crate_root = srcs[0]
-            binary = {key: kwargs.pop(key) for key in ("deps", "proc_macro_deps", "crate_name", "compile_data", "rustc_env", "rustc_env_files", "aliases", "warnings_as_errors") if key in kwargs}
+            binary = {key: kwargs.pop(key) for key in ("deps", "proc_macro_deps", "crate_name", "compile_data", "rustc_env", "rustc_env_files", "aliases", "warnings_as_errors", "lint_config") if key in kwargs}
             binary |= {key: kwargs[key] for key in ("crate_features", "rustc_flags") if key in kwargs}
             if crate_root != None:
                 binary["crate_root"] = crate_root
@@ -422,6 +423,8 @@ def rust_test(
                 **binary
             )
             crate = ":" + name + "_crate"
+        elif "lint_config" in kwargs:
+            fail("rust_test //" + native.package_name() + ":" + name + ": with wasm = \"browser\" and crate, set allow_unsafe_code or lint_config on the crate")
         _rust_browser_test(name, crate, visibility = visibility, **dx_without_warnings_attr(kwargs))
         return
     if wasm == "wasi":
@@ -495,9 +498,10 @@ def rust_proc_macro(
         crate_name = None,
         edition = RUST_EDITION,
         visibility = None,
+        allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_proc_macro."""
-    kwargs = cross_lint_compile_only(kwargs)
+    """Minimal wrapper over rust_proc_macro. allow_unsafe_code = True lets the crate use unsafe code."""
+    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_proc_macro", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,

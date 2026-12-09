@@ -18298,6 +18298,11 @@
             "name": "use_cc_toolchain"
           },
           {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
             "default": "",
             "mandatory": false,
             "name": "kwargs"
@@ -18484,6 +18489,11 @@
             "default": "None",
             "mandatory": false,
             "name": "visibility"
+          },
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
           },
           {
             "default": "",

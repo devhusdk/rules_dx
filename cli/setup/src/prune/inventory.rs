@@ -128,7 +128,7 @@ pub fn collect_inventory(
                     reason: format!(
                         "{} points at \"{}\", want a setup digest beside it; refusing foreign or digest-spoofed state",
                         current_link.display(),
-                        target.display()
+                        target.as_os_str().as_encoded_bytes().escape_ascii()
                     ),
                 });
             }
@@ -291,6 +291,26 @@ mod tests {
             collect_inventory(&workspace, &[], &[]),
             Err(Failure::CurrentInvalid { reason: _reason })
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spoofed_current_pointer_escapes_its_target() {
+        let scratch = dx_test_scratch::scratch("dx-prune-test-pointer-escape-").unwrap();
+        let workspace = workspace_of(scratch.path());
+        fs::create_dir_all(&workspace).expect("workspace");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
+        let current = state::local_dir(&workspace).join("setups").join("current");
+        dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
+        std::os::unix::fs::symlink("evil\n\x1b[31m\"", &current).expect("spoof pointer");
+        let Err(Failure::CurrentInvalid { reason }) = collect_inventory(&workspace, &[], &[])
+        else {
+            panic!("a spoofed pointer must be refused");
+        };
+        assert!(
+            reason.contains(r#"points at "evil\n\x1b[31m\"", want"#),
+            "{reason}"
+        );
     }
 
     #[cfg(unix)]

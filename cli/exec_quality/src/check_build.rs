@@ -10,7 +10,8 @@ use dx_exec_core::common::{
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
-    Consumer, OUTPUT_GROUP, Selection, bundle_event_key, bundles, plan_shared_build,
+    Consumer, OUTPUT_GROUP, QUALITY_SET_ENV, Selection, bundle_event_key, bundles,
+    plan_shared_build,
 };
 use dx_plan::resolve::{QueryRunner, ResolveError, ResolvedScope, resolve};
 use std::path::{Path, PathBuf};
@@ -23,6 +24,7 @@ pub struct SharedChecks {
     memo: ScopeMemo,
     notified: bool,
     pending: Vec<QualityRequest>,
+    quality_set: Option<String>,
 }
 
 type ScopeKey = (Vec<String>, Vec<String>);
@@ -75,6 +77,7 @@ struct SharedBuild {
     events: Option<Rc<dx_bep::OutputEvents>>,
     failing: Option<BTreeSet<Failing>>,
     members: Vec<Member>,
+    quality_set: Option<String>,
     unread: usize,
 }
 
@@ -132,7 +135,14 @@ impl SharedChecks {
             memo: ScopeMemo::default(),
             notified: false,
             pending,
+            quality_set: None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn quality_set(&self) -> Option<&str> {
+        self.quality_set.as_deref()
     }
 
     pub(crate) const fn notified(&self) -> bool {
@@ -176,6 +186,7 @@ impl SharedChecks {
             );
             match SharedBuild::run(&members, request, env, kind, memo)? {
                 Some((build, counts)) => {
+                    self.quality_set.clone_from(&build.quality_set);
                     self.build = Some(build);
                     actions = counts;
                 }
@@ -294,6 +305,12 @@ impl SharedBuild {
         let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
+        let set_flag = format!("--repo_env={QUALITY_SET_ENV}=");
+        let quality_set = plan
+            .argv
+            .iter()
+            .rfind(|arg| arg.starts_with(&set_flag))
+            .cloned();
         let resolved_members = members
             .iter()
             .map(|(command, resolved)| Member {
@@ -313,6 +330,7 @@ impl SharedBuild {
             bazel_options: request.bazel_options.clone(),
             code,
             failing,
+            quality_set,
             unread: commands.len(),
         };
         Ok(Some((build, actions)))

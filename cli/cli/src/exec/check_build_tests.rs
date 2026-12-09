@@ -405,3 +405,34 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
         assert!(shared.iter().any(|family| family == id), "{id}: {shared:?}");
     }
 }
+
+#[test]
+fn affected_tests_reuse_the_quality_set_of_the_shared_build() {
+    let harness = umbrella_clean("shared-quality-set-tests");
+    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+    let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
+    inv.targets = cli::strings(&[FORMAT_TARGET, "//a:x_test"]);
+    inv.affected_handoff = Some(AffectedHandoff {
+        format: cli::strings(&[FORMAT_TARGET]),
+        lint: cli::strings(&[FORMAT_TARGET]),
+        typecheck: cli::strings(&[FORMAT_TARGET]),
+        tests: cli::strings(&["//a:x_test"]),
+        ..Default::default()
+    });
+    let (_code, out, _err) = harness.execute_with(&inv, &harness.runner());
+    assert!(out.contains("\"phase\":\"test\""), "{out}");
+    let argvs = harness.build_argv.borrow();
+    let set_of = |verb: &str| -> Vec<&String> {
+        argvs
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == verb))
+            .filter_map(|argv| {
+                argv.iter()
+                    .rfind(|arg| arg.starts_with("--repo_env=DX_QUALITY_SET="))
+            })
+            .collect()
+    };
+    let built = set_of("build");
+    assert_eq!(built.len(), 1, "{argvs:?}");
+    assert_eq!(set_of("test"), built, "{argvs:?}");
+}

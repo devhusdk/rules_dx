@@ -7,6 +7,7 @@ mod tests;
 use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
+use alloc::borrow::Cow;
 use core::mem;
 use dx_adopt::FileSnapshot;
 use dx_conventional as conventional;
@@ -749,6 +750,18 @@ fn test_phases(request: &UmbrellaRequest) -> Vec<(Command, &Invocation)> {
     .collect()
 }
 
+fn analysed_like_checks<'inv>(
+    test: &'inv Invocation,
+    shared: Option<&SharedChecks>,
+) -> Cow<'inv, Invocation> {
+    let Some(set) = shared.and_then(SharedChecks::quality_set) else {
+        return Cow::Borrowed(test);
+    };
+    let mut analysed = test.clone();
+    analysed.bazel_options.push(set.to_owned());
+    Cow::Owned(analysed)
+}
+
 fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
     let Env {
         workspace,
@@ -1160,7 +1173,8 @@ fn execute_phase(
         .into_iter()
         .find(|&(planned, _)| planned == phase)
     {
-        execute_test_phase(test, phase_env)
+        let analysed = analysed_like_checks(test, shared.as_deref());
+        execute_test_phase(&analysed, phase_env)
     } else {
         match request.phase_quality_request(phase, phase_reports) {
             Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, shared),

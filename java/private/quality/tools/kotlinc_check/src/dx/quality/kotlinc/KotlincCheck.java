@@ -21,13 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Runs kotlinc on a target's sources without keeping classes and renders a JSON log.
- *
- * <p>The driver is never built against kotlin-compiler. It loads the consumer toolchain's own
- * compiler jars in an isolated class loader and talks to {@code K2JVMCompiler} and {@code
- * MessageCollector} by reflection, so it follows whichever kotlinc version the consumer uses.
- */
+/** Runs kotlinc on a target's sources without keeping classes and renders a JSON log. */
 public final class KotlincCheck {
 
   /**

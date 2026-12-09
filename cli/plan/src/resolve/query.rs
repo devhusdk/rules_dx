@@ -120,7 +120,7 @@ pub(crate) fn run_query_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::{FakeQuery, QueryFailure, QueryResult, first_line, resolve};
+    use crate::resolve::{FakeQuery, QueryResult, first_line, resolve};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;

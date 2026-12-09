@@ -339,9 +339,7 @@ mod tests {
         digest, pair_env_gen, setup_pair, stage_symlink, two_record_workspace, workspace_of,
     };
     use core::time::Duration;
-    use dx_path::state;
     use std::collections::HashMap;
-    use std::fs;
 
     #[derive(Default)]
     struct FakeProc {

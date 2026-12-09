@@ -5,10 +5,6 @@ use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
-use dx_atomic_fs::commit::ManagedRoot;
-use dx_atomic_fs::lease::GenerationUse;
-use dx_path::state;
-use std::fs;
 #[cfg(not(windows))]
 use std::os::unix::fs as unix_fs;
 use std::sync::Arc;

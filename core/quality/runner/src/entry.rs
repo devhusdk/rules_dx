@@ -452,10 +452,7 @@ const fn unreadable_source(workspace: String, detail: String) -> RunnerError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::request::RealRequest;
     use crate::request::ResolveList;
-    use std::env;
-    use std::fs;
 
     #[test]
     fn a_missing_input_names_the_role_that_could_not_read_it() {

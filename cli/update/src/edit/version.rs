@@ -228,7 +228,6 @@ fn is_commit_sha(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cmp::Ordering;
 
     #[test]
     fn semver_sets_require_exact_stable_shapes() {

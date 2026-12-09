@@ -447,7 +447,6 @@ mod tests {
     use super::*;
     #[cfg(all(unix, not(target_os = "macos")))]
     use std::ffi::OsStr;
-    use std::fs;
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {

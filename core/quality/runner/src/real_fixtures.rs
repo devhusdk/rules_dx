@@ -1,8 +1,5 @@
-use std::ffi::OsStr;
-
 use super::*;
 use crate::{FileInput, StageSpec};
-use core::cell::RefCell;
 use core::fmt::Write as _;
 
 pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;

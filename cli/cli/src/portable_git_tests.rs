@@ -2,8 +2,6 @@ use super::*;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use core::cell::Cell;
-use std::env;
-use std::fs;
 
 const SFX: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABPr7f/sPAAAAAAAAAHMAAAAAAAAA5wd2wQEAA2Jhc2gAAQACZ2l0AAEEBgACCQgHCgG0Lue0TQR/6wAHCwIAASEhARYBISEBFgwEAwAICgHcggW+fGGOUQAABQIROwB1AHMAcgAvAGIAaQBuAC8AYgBhAHMAaAAuAGUAeABlAAAAYwBtAGQALwBnAGkAdAAuAGUAeABlAAAAAAA=";
 const SFX_SHA256: &str = "cfe305c37a03444ea40cabcffbd67c261e6390567923686695062b2de0b50b80";

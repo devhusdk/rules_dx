@@ -105,7 +105,6 @@ mod tests {
     use super::*;
     use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
-    use std::fs;
     use std::io;
 
     struct Fake {

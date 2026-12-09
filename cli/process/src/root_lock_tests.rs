@@ -1,7 +1,6 @@
 use super::*;
 use crate::ChildStatus;
 use core::cell::RefCell;
-use std::fs;
 
 const INCLUDE: &str = "include(\"//deps:x.MODULE.bazel\")\n";
 

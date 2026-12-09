@@ -95,7 +95,6 @@ pub const fn check_output_conflict(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::OutputError;
 
     #[test]
     fn modes_parse_and_name() {

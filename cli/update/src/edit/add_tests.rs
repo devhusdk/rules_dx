@@ -1,5 +1,5 @@
 use super::*;
-use crate::edit::request::{ConfiguredKind, EditPlanOutcome};
+use crate::edit::request::EditPlanOutcome;
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";

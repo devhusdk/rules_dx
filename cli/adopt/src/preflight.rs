@@ -505,7 +505,6 @@ pub fn render_plan_text(module: &str, apply: &str, plan: &Preflight) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::time::SystemTime;
 
     use dx_test_scratch::TempDir;

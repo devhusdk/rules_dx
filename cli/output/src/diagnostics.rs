@@ -234,12 +234,10 @@ pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
     use std::fmt::Write as _;
     use std::fs;
     use std::io::Error;
     use std::io::Result;
-    use std::io::Write;
     use std::process::Command;
 
     const INIT_TEST_PATH: &str =

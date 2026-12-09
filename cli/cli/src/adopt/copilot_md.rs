@@ -54,7 +54,6 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
     use dx_test_scratch::scratch;
-    use std::fs;
 
     #[test]
     fn an_absent_file_is_created_and_an_existing_one_gets_the_block_appended() {

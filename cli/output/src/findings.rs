@@ -549,7 +549,6 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
     fn finding() -> DiagnosticEvent {
         DiagnosticEvent {

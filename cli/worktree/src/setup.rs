@@ -367,7 +367,6 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
 mod tests {
     use super::*;
     use dx_test_scratch::scratch;
-    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 

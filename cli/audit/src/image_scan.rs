@@ -249,7 +249,6 @@ fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     const REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
         {"VulnerabilityID":"CVE-2024-0001","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"},

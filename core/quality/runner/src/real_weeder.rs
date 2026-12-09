@@ -1,5 +1,3 @@
-use core::cell::RefCell;
-
 use super::real_fixtures::*;
 use super::*;
 use quality_result::proto::Diagnostic;

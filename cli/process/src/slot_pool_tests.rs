@@ -1,5 +1,4 @@
 use super::*;
-use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
 

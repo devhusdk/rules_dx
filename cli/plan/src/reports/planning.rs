@@ -280,7 +280,6 @@ pub fn plan_reports(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn standard_formats_keep_their_declared_order() {

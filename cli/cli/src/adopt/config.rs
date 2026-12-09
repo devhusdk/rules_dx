@@ -313,12 +313,8 @@ mod tests {
     use super::*;
     use crate::adopt::execute_adoption;
     use crate::adopt::test_support::{env, events_of_kind, invocation, json_events};
-    use dx_adopt::ownership;
     use dx_error::ErrorKind;
-    use dx_process_core::capture;
-    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use serde_json::Value;
-    use std::fs;
 
     const FILES: &[(&str, &str)] = &[
         ("MODULE.bazel", ""),

@@ -6,8 +6,6 @@ mod tests {
     };
     use super::*;
     use core::cell::RefCell;
-    use dx_exec_core::failure::Failure;
-    use dx_output::validation;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;

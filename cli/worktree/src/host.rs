@@ -1645,15 +1645,12 @@ mod tests {
     use crate::tests::scan_own_namespace;
     use core::cell::Cell;
     use core::slice;
-    use std::fs;
     use std::fs::File;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::process;
     use std::process::Command;
     #[cfg(target_os = "linux")]
     use std::process::Stdio;
-    use std::time;
 
     #[cfg(target_os = "linux")]
     const OWN: ProcOwner = ProcOwner {

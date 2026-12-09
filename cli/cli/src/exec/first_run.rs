@@ -135,7 +135,6 @@ mod tests {
     use super::*;
     use alloc::collections::BTreeMap;
     use dx_output::OutputMode;
-    use std::fs;
 
     struct Host {
         _scratch: dx_test_scratch::TempDir,

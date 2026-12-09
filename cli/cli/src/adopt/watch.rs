@@ -534,10 +534,8 @@ mod tests {
     use core::cell::Cell;
     use core::sync::atomic::AtomicUsize;
     use core::sync::atomic::Ordering;
-    use dx_adopt::watch::WatchSession;
     use dx_output::Threshold;
     use dx_plan::args;
-    use dx_plan::slots;
     use dx_plan::slots::Gate;
     use dx_plan::slots::SLOT_ENV_VAR;
     use dx_process::ChildStatus;
@@ -551,12 +549,9 @@ mod tests {
     };
 
     use alloc::collections::VecDeque;
-    use core::cell::RefCell;
-    use core::time::Duration;
     use dx_plan::args::OperationMode;
     use dx_plan::resolve::QueryResult;
     use std::io;
-    use std::path::Path;
     const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,

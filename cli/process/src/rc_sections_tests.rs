@@ -1,7 +1,6 @@
 use super::*;
 
 use std::collections::HashMap;
-use std::env::consts::OS;
 
 const WS: &str = "/ws";
 

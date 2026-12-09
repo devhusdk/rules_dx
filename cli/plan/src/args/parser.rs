@@ -305,7 +305,7 @@ fn resolve_build_slots(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<BuildSlots>, ArgsError> {
-    use dx_adopt::defaults::{BuildSlots, DX_BUILD_SLOTS_ENV, env_string};
+    use dx_adopt::defaults::env_string;
     let (source, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_ENV)) {
         (Some(chosen), _) => ("--build-slots", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_ENV, env),
@@ -323,7 +323,7 @@ fn resolve_build_slots_wait(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<Duration>, ArgsError> {
-    use dx_adopt::defaults::{DX_BUILD_SLOTS_WAIT_ENV, env_string, parse_wait};
+    use dx_adopt::defaults::{env_string, parse_wait};
     let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
         (Some(chosen), _) => ("--build-slots-wait", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_WAIT_ENV, env),
@@ -918,7 +918,6 @@ mod tutorial_tests;
 mod startup_tests {
     use super::*;
     use crate::args::help;
-    use dx_adopt::defaults::DX_OUTPUT_ENV;
     use dx_testing::cli::strings;
     #[cfg(unix)]
     use std::ffi::OsString;

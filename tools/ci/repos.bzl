@@ -14,7 +14,7 @@ def ignored_paths(bazelignore):
     return paths
 
 def skipped(path, entry, ignored):
-    """True when the walk leaves out the entry at the root-relative path: an ignored path, a skipped name, a root bazel-* output link, or a directory symlink."""
+    """True when the walk leaves out the entry at the root-relative path."""
 
     if path in ignored or path == ".dx/local" or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
         return True
@@ -88,7 +88,7 @@ def _readdir(root):
     return readdir
 
 def _test_tags_sources_impl(rctx):
-    """Writes all_paths.json, every path, sources.json, a map from each BUILD and .bzl path to its text, and files.json, the same for the other files tests read."""
+    """Writes all_paths.json, sources.json for BUILD and .bzl texts, and files.json for the other texts tests read."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
     ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
     sources = {}
@@ -117,11 +117,11 @@ def _test_tags_sources_impl(rctx):
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,
-    doc = "Snapshots every BUILD and .bzl file of the root module, and its MODULE.bazel, lang.json, pins.json, .bazelrc, .bazelignore, workflow, language README, repository BUILD and language page files, and every path, watching each directory and file it reads. Skips the paths .bazelignore lists, .git, node_modules, target, bazel-* and directory symlinks.",
+    doc = "Snapshots the BUILD, .bzl and config files of the root module that tests read.",
 )
 
 def _consumer_fixtures_impl(rctx):
-    """Writes <lang>.json, a map from each text file under <lang>/tests/consumer to its text, for each language, and consumer.json, all of them."""
+    """Writes <lang>.json with the texts under <lang>/tests/consumer, and consumer.json with all of them."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
     readdir = _readdir(root)
     roots = []
@@ -151,7 +151,7 @@ def _consumer_fixtures_impl(rctx):
 
 consumer_fixtures = repository_rule(
     implementation = _consumer_fixtures_impl,
-    doc = "Snapshots the text files under the tests/consumer directory of each language with a lang.json, adding the default consumer.MODULE.bazel where it has none, one JSON file per language and one of all, walking only those directories and watching each directory and file it reads.",
+    doc = "Snapshots the text files under the tests/consumer directory of each language.",
 )
 
 _API_INTERNAL_MACROS = ["real_source_target"]
@@ -197,5 +197,5 @@ def _api_fixtures_impl(rctx):
 
 api_fixtures = repository_rule(
     implementation = _api_fixtures_impl,
-    doc = "Copies every file under each <lang>/tests/consumer directory but consumer.MODULE.bazel, appending to each BUILD.bazel a dx_api_forwards_scope filegroup of the targets a public macro created, watching each directory and file it reads.",
+    doc = "Copies each <lang>/tests/consumer directory with a dx_api_forwards_scope filegroup in each BUILD.bazel.",
 )

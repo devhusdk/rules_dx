@@ -3,7 +3,7 @@
 load("//rust:defs.bzl", "rust_test")
 
 def hub_order_test(name, build, names, toolchain_types, forbidden = [], size = "small"):
-    """Asserts the hub toolchain names in registration order, their toolchain types, no load, and no forbidden repo outside the lazy toolchain attr."""
+    """Asserts the hub toolchain names, order and types, and no load or forbidden repo."""
     if names != sorted(names):
         fail("hub_order_test: names must be sorted, which is the registration order of //:all")
     if toolchain_types != sorted(toolchain_types):

@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 const tool = path.join(process.env.JS_BINARY__RUNFILES, process.env.DX_TSC_GATE);
 
 function run(statuses) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-gate-"));
+  const dir = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "tsc-gate-"));
   const args = [tool, path.join(dir, "gate.ok")];
   statuses.forEach((status, i) => {
     fs.writeFileSync(path.join(dir, `${i}.exit`), `${status}\n`);

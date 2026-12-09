@@ -66,3 +66,23 @@ fn a_missing_token_is_reported_before_any_request() {
         .expect_err("no token");
     assert!(error.to_string().contains("GITHUB_TOKEN"), "{error}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_failing_git_remote_lookup_reports_what_git_said() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let git = dir.path().join("git");
+    fs::write(
+        &git,
+        "#!/bin/sh\necho https://github.com/owner/repo.git\necho \"error: No such remote 'origin'\" >&2\nexit 2\n",
+    )
+    .expect("write fake git");
+    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let github = GitHub::new(DEFAULT_API, None, dir.path(), &git);
+    let error = github.repo().expect_err("git failed");
+    let text = error.to_string();
+    assert!(text.contains("No such remote 'origin'"), "{text}");
+    assert!(text.contains("GITHUB_REPOSITORY"), "{text}");
+}

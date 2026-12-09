@@ -61,6 +61,11 @@ type StagedAssets = (Vec<(String, String)>, BTreeMap<String, String>);
 
 #[derive(Debug)]
 enum StageError {
+    DuplicateName {
+        name: String,
+        first: String,
+        second: String,
+    },
     Hash { asset: String, source: io::Error },
     InvalidPath { asset: String },
 }
@@ -68,7 +73,17 @@ enum StageError {
 impl fmt::Display for StageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidPath { asset } => write!(f, "release: invalid asset path {asset}"),
+            Self::DuplicateName {
+                name,
+                first,
+                second,
+            } => write!(
+                f,
+                "release: assets {first} and {second} both upload as {name}; give each release asset its own file name"
+            ),
+            Self::InvalidPath { asset } => {
+                write!(f, "release: asset path {asset} names no file to upload")
+            }
             Self::Hash { asset, source } => write!(f, "release: cannot hash {asset}: {source}"),
         }
     }
@@ -87,7 +102,7 @@ impl core::error::Error for StageError {
 
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidPath { asset: _asset } => None,
+            Self::DuplicateName { .. } | Self::InvalidPath { .. } => None,
             Self::Hash {
                 source,
                 asset: _asset,
@@ -113,7 +128,7 @@ fn scrub(text: &str, secret: Option<&str>) -> String {
 }
 
 fn stage_assets(assets: &[String]) -> Result<StagedAssets, StageError> {
-    let mut staged = Vec::new();
+    let mut named = Vec::new();
     let mut paths = BTreeMap::new();
     for asset in assets {
         let name = Path::new(asset)
@@ -123,13 +138,23 @@ fn stage_assets(assets: &[String]) -> Result<StagedAssets, StageError> {
                 asset: asset.clone(),
             })?
             .to_owned();
+        if let Some(first) = paths.insert(name.clone(), asset.clone()) {
+            return Err(StageError::DuplicateName {
+                name,
+                first,
+                second: asset.clone(),
+            });
+        }
+        named.push((name, asset));
+    }
+    let mut staged = Vec::new();
+    for (name, asset) in named {
         let sha =
             dx_digest::sha256_file_hex(Path::new(asset)).map_err(|source| StageError::Hash {
                 asset: asset.clone(),
                 source,
             })?;
-        staged.push((name.clone(), sha));
-        let _unused = paths.insert(name, asset.clone());
+        staged.push((name, sha));
     }
     Ok((staged, paths))
 }
@@ -654,7 +679,7 @@ mod tests {
     fn stage_errors_keep_their_text() {
         let error = stage_assets(&["..".to_owned()]).unwrap_err();
         assert!(matches!(error, StageError::InvalidPath { .. }));
-        assert_eq!(error.to_string(), "release: invalid asset path ..");
+        assert_eq!(error.to_string(), "release: asset path .. names no file to upload");
         let hash_error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
         assert!(matches!(hash_error, StageError::Hash { .. }));
         assert!(
@@ -662,6 +687,20 @@ mod tests {
                 .to_string()
                 .starts_with("release: cannot hash /nonexistent/a.bin: "),
             "{hash_error}"
+        );
+    }
+
+    #[test]
+    fn two_assets_with_one_file_name_are_refused_before_hashing() {
+        let error = stage_assets(&[
+            "/nonexistent/linux/dx.tar.gz".to_owned(),
+            "/nonexistent/macos/dx.tar.gz".to_owned(),
+        ])
+        .unwrap_err();
+        assert!(matches!(error, StageError::DuplicateName { .. }));
+        assert_eq!(
+            error.to_string(),
+            "release: assets /nonexistent/linux/dx.tar.gz and /nonexistent/macos/dx.tar.gz both upload as dx.tar.gz; give each release asset its own file name"
         );
     }
 }

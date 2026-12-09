@@ -703,7 +703,7 @@ static GENERATE: CommandMeta = CommandMeta {
     name: "generate",
     scope_policy: "default-repo",
     describe: "update BUILD declarations from source with Gazelle (check by default; --apply writes)",
-    usage: "Usage: dx generate [--apply] [--here] [--affected] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx generate [--apply] [--here] [--affected] [--diff] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target; main-repository labels only), or workspace-relative files/dirs resolved via Bazel query. Graph-scope commands select //... when no scope is supplied. Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes and never changes the no-flag default. A file maps to its own package directory and a directory to the tree under it, so a new file or a directory without a BUILD file works. --affected generates the directories of files changed since the default branch merge-base, without the packages below them; it cannot be combined with scopes or --here.",
     is_managed: false,
     is_adoption: false,

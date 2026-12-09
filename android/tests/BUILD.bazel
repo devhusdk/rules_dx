@@ -238,6 +238,20 @@ failure_test(
     target = ":no_serial_start_selection",
 )
 
+android_adb_start(
+    name = "multiline_activity_start",
+    activity = "android.app.NativeActivity\narg=--op=log",
+    app_id = "com.example.app",
+    serial = "emulator-5554",
+)
+
+failure_test(
+    name = "multiline_activity_start_test",
+    size = "small",
+    expected_failure_substring = "activity must be one line",
+    target = ":multiline_activity_start_selection",
+)
+
 android_adb_log(
     name = "no_serial_log",
     serial = "",

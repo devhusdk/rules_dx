@@ -1,3 +1,4 @@
+/* Package errcheck provides the errcheck analyzer. */
 package errcheck
 
 import (

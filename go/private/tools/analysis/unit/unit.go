@@ -1,3 +1,4 @@
+/* Package unit provides the shared analysis unit driver. */
 package unit
 
 import (

@@ -1,3 +1,4 @@
+/* Package govet is a govet fixture. */
 package govet
 
 // Sum adds up values.

@@ -132,13 +132,9 @@ macro_rules! command_args {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Agent {
-    #[value(help = "Claude")]
     Claude,
-    #[value(help = "Codex")]
     Codex,
-    #[value(help = "Copilot")]
     Copilot,
-    #[value(help = "Gemini")]
     Gemini,
 }
 
@@ -159,11 +155,8 @@ impl Agent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Ci {
-    #[value(help = "Github")]
     Github,
-    #[value(help = "Gitlab")]
     Gitlab,
-    #[value(help = "None")]
     None,
 }
 

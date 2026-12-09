@@ -43,11 +43,8 @@ impl Severity {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Threshold {
-    #[value(help = "The error case")]
     Error,
-    #[value(help = "The info case")]
     Info,
-    #[value(help = "The warning case")]
     Warning,
 }
 

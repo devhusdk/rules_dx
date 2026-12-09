@@ -22,7 +22,7 @@ A few Bazel words this page uses:
 Build targets.
 
 ```text
-dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--no-retry] [--report failures=<path>] [scope...] [-- bazel-options...]
+dx build [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--report failures=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -35,7 +35,7 @@ dx build --release //app -- --local_resources=cpu=4
 Build and run tests.
 
 ```text
-dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--no-retry] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
+dx test [--offline] [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--debug|--release] [--timings] [--report junit|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -49,7 +49,7 @@ dx test //pkg:test -- --test_filter=case_name
 Run tests and collect LCOV coverage. With a `dx.toml [coverage]` table, also fail below its minimums, see [Coverage minimums](#coverage-minimums).
 
 ```text
-dx coverage [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--timings] [--no-retry] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
+dx coverage [--here] [--affected [--since <ref>|--base <ref>] [--plan-only]] [--timings] [--fail-on info|warning|error] [--report lcov|sources|failures|results=<path>] [scope...] [-- bazel-options...]
 ```
 
 ```sh
@@ -118,8 +118,6 @@ With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `
 The trace goes to `.dx/local/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.dx/local/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
 
 To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including the ones inside `dx check`, set `DX_PROFILE_DIR=<dir>`. dx creates the directory if it is missing and stops if it cannot. Each call writes a trace to `<dir>/<time>-<pid>-<n>-<verb>.json.gz` and a compact execution log, which lists every action with its cache result, to `<dir>/<time>-<pid>-<n>-<verb>.execlog.zst`. dx keeps them all and prints no report. A `--profile` in your Bazel options turns off the dx trace. A `--execution_log_compact_file`, `--execution_log_json_file` or `--execution_log_binary_file` turns off the dx execution log.
-
-When a Bazel `build`, `test` or `coverage` call fails and Bazel's own output (not test output) has an `ERROR:` line about the remote cache, dx runs it once more with `--remote_cache= --noremote_accept_cached`. dx prints a notice when it runs a call again, and the summary on stderr says how many calls ran again. `--no-retry` turns this off.
 
 ## Scopes
 

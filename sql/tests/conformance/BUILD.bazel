@@ -52,7 +52,7 @@ dx_conformance_suite(
         "format_source": "format_dirty.sql",
         "lint_dirty": ":lint_dirty",
         "lint_line": 1,
-        "lint_rule": "LT01",
+        "lint_rule": "CV06",
         "lint_source": "lint_dirty.sql",
     },
 )

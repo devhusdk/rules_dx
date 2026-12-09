@@ -3,9 +3,8 @@ load("//core/quality/artifacts:corpus_tests.bzl", "corpus_coverage_test")
 load("//core/quality/artifacts:metadata_tests.bzl", "metadata_tests")
 load("//core/quality/artifacts:platforms_tests.bzl", "platforms_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
-package(default_visibility = VIS_QUALITY)
+package(default_visibility = ["//core/quality/artifacts:__pkg__"])
 
 metadata_tests(name = "metadata")
 
@@ -19,9 +18,13 @@ corpus_coverage_test(
 
 real_source_target(
     name = "corpus_starlark",
+    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
+    visibility = [
+        "//core/quality/artifacts:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 filegroup(

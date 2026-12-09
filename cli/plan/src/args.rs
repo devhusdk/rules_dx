@@ -112,10 +112,6 @@ pub enum ArgsError {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "callers hand over the error from a temporary"
-)]
 pub(crate) fn assert_usage<D>(words: D, error: ArgsError, needles: &[&str])
 where
     D: core::fmt::Debug,

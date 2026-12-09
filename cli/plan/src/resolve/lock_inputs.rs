@@ -63,7 +63,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
         let head = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"3"},"f:g":{"version":"1"}}}"#;
         let changed = changed_maven_artifacts(base, head).expect("diff");
         assert_eq!(changed.keys().cloned().collect::<Vec<_>>(), ["d_e", "f_g"]);
-        changed_maven_artifacts("{}", head).unwrap_err();
+        let _unused = changed_maven_artifacts("{}", head).unwrap_err();
         let hub = dx_families::hub("maven")
             .expect("setup.hubs entry maven")
             .hub
@@ -157,13 +157,13 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME, cargo_lockfile = \"//:{}\")\n",
             Ecosystem::Cargo.lockfile()
         );
-        crate_hubs(computed).unwrap_err();
+        let _unused = crate_hubs(computed).unwrap_err();
         let other_repo = &format!(
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"@other//:{}\")\n",
             Ecosystem::Cargo.lockfile()
         );
-        crate_hubs(other_repo).unwrap_err();
-        crate_hubs("crate.from_cargo(\n").unwrap_err();
+        drop(crate_hubs(other_repo).unwrap_err());
+        drop(crate_hubs("crate.from_cargo(\n").unwrap_err());
     }
 
     #[test]
@@ -224,7 +224,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             Some(every.clone())
         );
         let toolchain = base.replace("go 1.22", "go 1.23");
-        changed_go(manifest_of(Ecosystem::Go), base, &toolchain).unwrap_err();
+        let _unused = changed_go(manifest_of(Ecosystem::Go), base, &toolchain).unwrap_err();
         let sum = &format!(
             "github.com/a/b v1.0.0 h1:x\ngithub.com/a/b v1.0.0/{} h1:y\n",
             manifest_of(Ecosystem::Go)
@@ -286,7 +286,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             Ok(crates(&[("serde", &["1.0.1", "1.0.2"])]))
         );
         assert_eq!(changed_crates(&base, &base), Ok(ChangedCrates::new()));
-        changed_crates(&base, "not toml [[[").unwrap_err();
+        let _unused = changed_crates(&base, "not toml [[[").unwrap_err();
     }
 
     #[test]
@@ -414,9 +414,9 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
         );
         let mut head_third = base.clone();
         head_third["mystery"] = serde_json::json!(1i32);
-        change(&base, &head_third).unwrap_err();
-        changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).unwrap_err();
-        changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).unwrap_err();
+        let _unused = change(&base, &head_third).unwrap_err();
+        drop(changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).unwrap_err());
+        drop(changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).unwrap_err());
     }
 
     #[test]
@@ -600,11 +600,11 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
             classify(Ecosystem::Npm.lockfile(), &hubs),
             LockKind::Unknown
         );
-        assert!(
+        drop(
             crate_hubs(
-                &npm_module().replace(&format!("\"//web:{}\"", Ecosystem::Npm.lockfile()), "LOCK")
+                &npm_module().replace(&format!("\"//web:{}\"", Ecosystem::Npm.lockfile()), "LOCK"),
             )
-            .is_err()
+            .unwrap_err(),
         );
     }
 
@@ -616,7 +616,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
         assert!(change.npm);
         assert_eq!(change.crates, crates(&[("lodash", &["4.0.0", "4.1.0"])]));
         let settings = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 2");
-        changed_npm_packages(&base, &settings).unwrap_err();
+        let _unused = changed_npm_packages(&base, &settings).unwrap_err();
     }
 
     #[test]

@@ -144,10 +144,7 @@ fn an_owned_option_is_accepted_only_by_its_owner() {
                     command_second.name()
                 ),
                 Err(
-                    ArgsError::UnsupportedOption {
-                        command: _,
-                        option: named,
-                    }
+                    ArgsError::UnsupportedOption { option: named, .. }
                     | ArgsError::UnknownOption { option: named },
                 ) => {
                     assert!(
@@ -708,8 +705,8 @@ fn docs_check_serve_port_parse() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _detail
+                    option: _detail,
+                    ..
                 } | ArgsError::MissingValue { option: _detail }
                     | ArgsError::UnknownOption { option: _detail }
                     | ArgsError::Usage { text: _detail })
@@ -1349,8 +1346,8 @@ fn update_outdated_is_a_read_only_listing() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _detail
+                    option: _detail,
+                    ..
                 } | ArgsError::UnknownOption { option: _detail })
             ),
             "{words:?}"

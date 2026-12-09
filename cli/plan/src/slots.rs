@@ -17,7 +17,6 @@ use std::time::{Instant, SystemTime};
 
 use crate::args::Command;
 use crate::args::tokenizer;
-use core::cell;
 use core::cell::Cell;
 use core::error;
 use core::fmt;
@@ -34,7 +33,7 @@ pub use dx_process::slot_pool::{
     lock_slot, parse_cgroup_limit, parse_meminfo, slot_budget, slot_count, slot_heap_gib,
     slot_path, slots_dir, usable_memory,
 };
-use dx_worktree::host::{self, Host, SYSTEM, Server};
+use dx_worktree::host::{self, Host as _, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
 use dx_worktree::reap;
 use std::env;
@@ -78,10 +77,10 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 pub struct Slot {
     _file: File,
     holder: PathBuf,
-    pub index: usize,
+    index: usize,
     reserve: Vec<File>,
     sizing: Option<Arc<ShareSizing>>,
-    token: Option<dx_process::rc::ShareToken>,
+    token: Option<rc::ShareToken>,
 }
 
 #[derive(Debug)]
@@ -95,7 +94,7 @@ struct ShareSizing {
 }
 
 impl ShareSizing {
-    fn share(&self) -> dx_process::rc::LocalShare {
+    fn share(&self) -> rc::LocalShare {
         let others = held_lanes(&self.dir, self.indices.iter().copied(), self.own);
         let Resources {
             cpus,
@@ -123,7 +122,7 @@ pub(crate) struct Hold {
 impl Slot {
     #[must_use]
     #[inline]
-    pub fn share(&self) -> Option<dx_process::rc::LocalShare> {
+    pub fn share(&self) -> Option<rc::LocalShare> {
         self.sizing.as_ref().map(|sizing| sizing.share())
     }
 }
@@ -132,7 +131,7 @@ impl Drop for Slot {
     #[inline]
     fn drop(&mut self) {
         if let Some(token) = self.token.take() {
-            dx_process::rc::clear_share_source(token);
+            rc::clear_share_source(token);
         }
         dx_atomic_fs::discard_file(&self.holder);
     }
@@ -141,6 +140,14 @@ impl Drop for Slot {
 pub struct SlotEnv<'a> {
     inner: &'a dyn dx_process::Runner,
     sizing: Option<Arc<ShareSizing>>,
+}
+
+impl fmt::Debug for SlotEnv<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SlotEnv")
+            .field("sizing", &self.sizing)
+            .finish_non_exhaustive()
+    }
 }
 
 impl SlotEnv<'_> {
@@ -247,7 +254,7 @@ pub(crate) struct Sizing {
 pub struct ShareReport {
     pub count: usize,
     pub held: usize,
-    pub next: dx_process::rc::LocalShare,
+    pub next: rc::LocalShare,
 }
 
 struct Ticket {
@@ -417,7 +424,7 @@ struct Reading<'a> {
         clippy::option_option,
         reason = "the outer option is whether the probe ran, the inner whether it found pressure"
     )]
-    value: cell::Cell<Option<Option<bool>>>,
+    value: Cell<Option<Option<bool>>>,
 }
 
 impl<'a> Reading<'a> {
@@ -542,7 +549,7 @@ impl Gate {
         };
         let (workspace, limits) = (&admission.0, &admission.1);
         let layout = self.layout();
-        let wait = admit::Wait {
+        let mut wait = admit::Wait {
             limit: self
                 .wait
                 .map_or(admit::WAIT, |wait| wait.saturating_sub(waited)),
@@ -553,7 +560,7 @@ impl Gate {
             &self.dir,
             workspace,
             *limits,
-            wait,
+            &mut wait,
             err,
         )
     }
@@ -579,8 +586,7 @@ impl Gate {
         let per_slot = slot_bytes(env_get);
         let Sizing { count, pool } = sizing(setting, memory, reserved, per_slot)?;
         let read = rc::read_file;
-        let read_user_rc =
-            dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
+        let read_user_rc = rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
         let startup = own_startup_options(args);
         let paths = rc::sections::startup_output_paths(
             env_get,
@@ -802,13 +808,13 @@ impl Gate {
             &self.label,
             &mut |holder: &str, reason: WaitReason| {
                 let reaped = self.reap(&layout);
-                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
+                let &mut (ref mut held_err, ref mut held_events) = &mut *out.borrow_mut();
                 let message = format!(
                     "{}{}",
                     wait_message(holder),
                     reaped_suffix(reaped.unwrap_or(0))
                 );
-                dx_output::write_stderr(&mut **err, format_args!("dx: {message}\n"));
+                dx_output::write_stderr(&mut **held_err, format_args!("dx: {message}\n"));
                 if json {
                     let mut event = notice_event(
                         command,
@@ -816,11 +822,11 @@ impl Gate {
                     );
                     if let Some(map) = event.as_object_mut() {
                         if let Some(reaped) = reaped {
-                            map.insert("reaped_servers".to_owned(), reaped.into());
+                            let _unused = map.insert("reaped_servers".to_owned(), reaped.into());
                         }
-                        map.insert("reason".to_owned(), reason.as_str().into());
+                        let _unused = map.insert("reason".to_owned(), reason.as_str().into());
                     }
-                    write_notice(&mut **events, &event);
+                    write_notice(&mut **held_events, &event);
                 }
             },
             &mut || {
@@ -836,12 +842,12 @@ impl Gate {
                 if !first {
                     return;
                 }
-                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
+                let &mut (ref mut held_err, ref mut held_events) = &mut *out.borrow_mut();
                 let message = format!("skipped build slot {}: {error}", path.display());
-                dx_output::write_stderr(&mut **err, format_args!("dx: {message}\n"));
+                dx_output::write_stderr(&mut **held_err, format_args!("dx: {message}\n"));
                 if json {
                     notice(
-                        &mut **events,
+                        &mut **held_events,
                         command,
                         dx_output::NoticeEvent::warning(BUILD_SLOT_SKIPPED_CODE, message),
                     );
@@ -849,7 +855,7 @@ impl Gate {
             },
         );
         drop(keep);
-        let (err, events) = out.into_inner();
+        let (out_err, out_events) = out.into_inner();
         match result {
             Ok(mut slot) => {
                 if let Some(resources) = self.resources {
@@ -862,14 +868,14 @@ impl Gate {
                         workspace: PathBuf::from(&self.label),
                     });
                     let live = Arc::clone(&sizing);
-                    slot.token = Some(dx_process::rc::set_share_source(move || live.share()));
+                    slot.token = Some(rc::set_share_source(move || live.share()));
                     slot.sizing = Some(sizing);
                 }
                 let waited = (self.clock.0)().saturating_duration_since(started);
-                if let Err(signo) = self.admit(waited, err) {
+                if let Err(signo) = self.admit(waited, out_err) {
                     return Err(Stop::Signal(signo));
                 }
-                self.reclaim(command, err, events);
+                self.reclaim(command, out_err, out_events);
                 Ok(Some(slot))
             }
             Err(error) => {
@@ -884,15 +890,15 @@ impl Gate {
                     return Err(Stop::Busy(holder.clone()));
                 }
                 let message = format!("build slots disabled: {error}");
-                dx_output::write_stderr(err, format_args!("dx: {message}\n"));
+                dx_output::write_stderr(out_err, format_args!("dx: {message}\n"));
                 if json {
                     notice(
-                        &mut *events,
+                        &mut *out_events,
                         command,
                         dx_output::NoticeEvent::warning(BUILD_SLOTS_DISABLED_CODE, message),
                     );
                 }
-                self.reclaim(command, err, events);
+                self.reclaim(command, out_err, out_events);
                 Ok(None)
             }
         }
@@ -986,7 +992,7 @@ impl Warm for Warmth {
         let argv = self.ping_argv();
         let (program, rest) = argv.split_first()?;
         let mut command = std::process::Command::new(program);
-        command
+        let _unused = command
             .args(rest)
             .current_dir(&self.workspace)
             .stdin(Stdio::null())
@@ -1093,10 +1099,11 @@ struct Restore(Option<Gate>);
 impl Drop for Restore {
     fn drop(&mut self) {
         let previous = self.0.take();
-        GATE.with(|cell| cell.replace(previous));
+        let _unused = GATE.with(|cell| cell.replace(previous));
     }
 }
 
+#[derive(Debug)]
 pub struct Phase {
     asked: bool,
     command: Command,
@@ -1140,6 +1147,7 @@ impl Phase {
     }
 }
 
+#[derive(Debug)]
 pub struct AfterFirstLine<W: Write> {
     inner: W,
     pending: Vec<u8>,
@@ -1228,10 +1236,8 @@ pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
     if env_get(SLOT_ENV_VAR).is_none_or(|value| value.is_empty()) {
         return;
     }
-    if let Some(share) =
-        env_get(SHARE_ENV_VAR).and_then(|value| dx_process::rc::LocalShare::parse(&value))
-    {
-        dx_process::rc::set_share(Some(share));
+    if let Some(share) = env_get(SHARE_ENV_VAR).and_then(|value| rc::LocalShare::parse(&value)) {
+        rc::set_share(Some(share));
     }
 }
 
@@ -1270,8 +1276,7 @@ pub(crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<
         return 0;
     }
     let read = rc::read_file;
-    let read_user_rc =
-        dx_process::rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
+    let read_user_rc = rc::BazelRcPolicy::from_env(env_get, workspace, &read).read_user_rc;
     if !rc::sections::nested_bazel_selected(env_get, workspace, &read, read_user_rc, &[], &[]) {
         return 0;
     }
@@ -1364,14 +1369,9 @@ pub(crate) fn lane_holds(
 }
 
 #[must_use]
-pub(crate) fn local_share(
-    cpus: u64,
-    usable: u64,
-    holds: u64,
-    held: usize,
-) -> dx_process::rc::LocalShare {
+pub(crate) fn local_share(cpus: u64, usable: u64, holds: u64, held: usize) -> rc::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
-    dx_process::rc::LocalShare::new(
+    rc::LocalShare::new(
         cpus,
         (usable.saturating_sub(holds) / held / (1 << 20)).max(1 << 10),
     )

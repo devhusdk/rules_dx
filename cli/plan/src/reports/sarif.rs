@@ -428,8 +428,8 @@ mod tests {
                 }]
             }]}])
         );
-        let run = render_one(fix_finding("MaybeIncorrect"), &snapshots);
-        assert!(run["results"][0].get("fixes").is_none());
+        let incorrect_run = render_one(fix_finding("MaybeIncorrect"), &snapshots);
+        assert!(incorrect_run["results"][0].get("fixes").is_none());
     }
 
     #[test]
@@ -446,8 +446,8 @@ mod tests {
         assert!(run["results"][0].get("fixes").is_none());
         let mut unresolved = fix_finding("MachineApplicable");
         unresolved.related[0].range = Some((0, 99));
-        let run = render_one(unresolved, &snapshots);
-        assert!(run["results"][0].get("fixes").is_none());
+        let unresolved_run = render_one(unresolved, &snapshots);
+        assert!(unresolved_run["results"][0].get("fixes").is_none());
     }
 
     #[test]

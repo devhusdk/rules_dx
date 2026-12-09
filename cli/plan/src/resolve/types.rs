@@ -188,6 +188,7 @@ pub trait QueryRunner {
 
 // LCOV_EXCL_START - reason: test guard, issue: 1055
 #[cfg(test)]
+#[derive(Clone, Copy, Debug)]
 pub struct NeverQuery;
 
 #[cfg(test)]

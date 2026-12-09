@@ -853,14 +853,7 @@ mod tests {
         )
         .expect_err("symlink collision");
         assert!(
-            matches!(
-                err,
-                ReportError::ConflictingReports {
-                    first: _,
-                    second: _,
-                    destination: _
-                }
-            ),
+            matches!(err, ReportError::ConflictingReports { .. }),
             "symlink alias must collide: {err}"
         );
     }
@@ -877,14 +870,7 @@ mod tests {
         let ignores_case = directory_ignores_case(&fs::canonicalize(workspace.path()).unwrap());
         if ignores_case {
             assert!(
-                matches!(
-                    result,
-                    Err(ReportError::ConflictingReports {
-                        first: _,
-                        second: _,
-                        destination: _
-                    })
-                ),
+                matches!(result, Err(ReportError::ConflictingReports { .. })),
                 "case variants collide on a case-insensitive directory"
             );
         } else {

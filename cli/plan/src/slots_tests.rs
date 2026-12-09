@@ -144,12 +144,12 @@ impl Write for Announce {
         Ok(())
     }
 
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        self.buf.extend_from_slice(data);
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.buf.extend_from_slice(buf);
         if let Some(signal) = self.signal.take() {
             signal.send(()).expect("the test thread is waiting");
         }
-        Ok(data.len())
+        Ok(buf.len())
     }
 }
 
@@ -367,7 +367,7 @@ fn fake_clock() -> (
 ) {
     let start = Instant::now();
     let offset = Arc::new(Mutex::new(Duration::ZERO));
-    let read = offset.clone();
+    let read = Arc::clone(&offset);
     (move || start + *read.lock().expect("clock"), offset)
 }
 
@@ -387,7 +387,7 @@ fn a_free_base_slot_waits_under_pressure_while_another_is_held() {
     let dir = scratch.path().join("slots");
     let fill = try_take(&dir, 2, "fill").expect("try").expect("fill");
     let switch = Arc::new(Switch(AtomicBool::new(true)));
-    let (waiter, rx) = spawn_take(base_gate(&dir, switch.clone()));
+    let (waiter, rx) = spawn_take(base_gate(&dir, Arc::<Switch>::clone(&switch)));
     announced(&rx);
     another_pass(&dir, &waiter);
     assert!(!waiter.is_finished());
@@ -430,8 +430,8 @@ fn nothing_pauses_when_no_other_slot_is_held_or_there_is_no_signal() {
     let (slot, err, _) = take_gate(&gate);
     assert_eq!((slot.index, err.as_str()), (0, ""));
     let blind = base_gate(&dir, Arc::new(Fixed(None)));
-    let (other, err, _) = take_gate(&blind);
-    assert_eq!((other.index, err.as_str()), (1, ""));
+    let (other, other_err, _) = take_gate(&blind);
+    assert_eq!((other.index, other_err.as_str()), (1, ""));
 }
 
 #[test]
@@ -500,17 +500,17 @@ fn a_child_forked_while_a_slot_is_held_keeps_it_until_exec() {
     let hook = writer.try_clone().expect("clone");
     let spawner = thread::spawn(move || {
         let mut cmd = Process::new("/bin/sh");
-        cmd.args(["-c", "exit 0"]);
+        let cmd = cmd.args(["-c", "exit 0"]);
         // SAFETY: the hook only writes to and reads from a socket, both async-signal-safe.
         unsafe {
-            cmd.pre_exec(move || {
+            let _unused = cmd.pre_exec(move || {
                 (&hook).write_all(&[1])?;
                 (&hook).read_exact(&mut [0u8; 1])
             });
         }
         let mut child = cmd.spawn().expect("spawn");
         drop(writer);
-        child.wait().expect("wait");
+        let _unused = child.wait().expect("wait");
     });
     let mut byte = [0u8; 1];
     reader.read_exact(&mut byte).expect("forked");
@@ -562,8 +562,8 @@ fn take_sets_the_share() {
     assert_eq!(rc::share(), None);
     drop(other);
     let plain = Gate::new(dir, 2, "plain".to_owned(), false);
-    let (slot, _, _) = take_gate(&plain);
-    assert_eq!(slot.share(), None);
+    let (plain_slot, _, _) = take_gate(&plain);
+    assert_eq!(plain_slot.share(), None);
     assert_eq!(rc::share(), None);
 }
 
@@ -660,10 +660,12 @@ fn slot_runner_exports_the_current_share() {
         let (slot, _, _) = take_gate(&gate);
         let inner = EnvRecorder::default();
         let held = slot.runner(&inner);
-        held.run(&["bazel".to_owned()], scratch.path(), &[])
+        let _unused = held
+            .run(&["bazel".to_owned()], scratch.path(), &[])
             .expect("run");
         let other = try_take(&dir, 2, "other").expect("try").expect("other");
-        held.run(&["bazel".to_owned()], scratch.path(), &[])
+        let _unused_second = held
+            .run(&["bazel".to_owned()], scratch.path(), &[])
             .expect("run");
         drop(other);
         let shares: Vec<String> = inner
@@ -876,29 +878,29 @@ fn cgroup_limit_reads_v1_and_v2() {
     assert_eq!(cgroup_limit_in("0::/a/b\n", root), Some(1000));
     assert_eq!(cgroup_limit_in("", root), None);
 
-    let scratch = dx_test_scratch::scratch("dx-cgroup-v1-").unwrap();
-    let root = scratch.path();
-    put(root, "memory/memory.limit_in_bytes", "2000\n");
-    assert_eq!(cgroup_limit_in("4:memory:/docker/x\n", root), Some(2000));
-    assert_eq!(cgroup_limit_in("5:cpu,memory:/x\n", root), Some(2000));
-    assert_eq!(cgroup_limit_in("5:cpu:/x\n", root), None);
-    put(root, "a/memory.max", "3000\n");
+    let v1_scratch = dx_test_scratch::scratch("dx-cgroup-v1-").unwrap();
+    let v1_root = v1_scratch.path();
+    put(v1_root, "memory/memory.limit_in_bytes", "2000\n");
+    assert_eq!(cgroup_limit_in("4:memory:/docker/x\n", v1_root), Some(2000));
+    assert_eq!(cgroup_limit_in("5:cpu,memory:/x\n", v1_root), Some(2000));
+    assert_eq!(cgroup_limit_in("5:cpu:/x\n", v1_root), None);
+    put(v1_root, "a/memory.max", "3000\n");
     let hybrid = "4:memory:/docker/x\n0::/a\n";
-    assert_eq!(cgroup_limit_in(hybrid, root), Some(2000));
-    put(root, "a/memory.max", "1500\n");
-    assert_eq!(cgroup_limit_in(hybrid, root), Some(1500));
-    put(root, "memory/p/c/memory.limit_in_bytes", "5000\n");
-    put(root, "memory/p/memory.limit_in_bytes", "700\n");
-    assert_eq!(cgroup_limit_in("4:memory:/p/c\n", root), Some(700));
+    assert_eq!(cgroup_limit_in(hybrid, v1_root), Some(2000));
+    put(v1_root, "a/memory.max", "1500\n");
+    assert_eq!(cgroup_limit_in(hybrid, v1_root), Some(1500));
+    put(v1_root, "memory/p/c/memory.limit_in_bytes", "5000\n");
+    put(v1_root, "memory/p/memory.limit_in_bytes", "700\n");
+    assert_eq!(cgroup_limit_in("4:memory:/p/c\n", v1_root), Some(700));
 
-    let scratch = dx_test_scratch::scratch("dx-cgroup-v1-unlimited-").unwrap();
-    let root = scratch.path();
+    let unlimited_scratch = dx_test_scratch::scratch("dx-cgroup-v1-unlimited-").unwrap();
+    let unlimited_root = unlimited_scratch.path();
     put(
-        root,
+        unlimited_root,
         "memory/memory.limit_in_bytes",
         "9223372036854771712\n",
     );
-    assert_eq!(cgroup_limit_in("4:memory:/x\n", root), None);
+    assert_eq!(cgroup_limit_in("4:memory:/x\n", unlimited_root), None);
 }
 
 #[test]
@@ -986,7 +988,7 @@ fn slot_runner_passes_the_share_to_children() {
     let dir = scratch.path().join("slots");
     let mut slot = try_take(&dir, 1, "env").expect("try").expect("free");
     slot.sizing = Some(Arc::new(ShareSizing {
-        dir: dir,
+        dir,
         indices: vec![0],
         own: 0,
         resources: Resources {
@@ -1001,7 +1003,8 @@ fn slot_runner_passes_the_share_to_children() {
     }));
     let inner = EnvRecorder::default();
     let held = slot.runner(&inner);
-    held.run(&["bazel".to_owned()], scratch.path(), &[])
+    let _unused = held
+        .run(&["bazel".to_owned()], scratch.path(), &[])
         .expect("run");
     assert_eq!(
         *inner.seen.borrow(),
@@ -1054,7 +1057,7 @@ fn counting(
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
     let reclaim = move || {
-        counter.fetch_add(1, Ordering::SeqCst);
+        let _unused = counter.fetch_add(1, Ordering::SeqCst);
         message.map(str::to_owned)
     };
     (calls, reclaim)
@@ -1125,7 +1128,7 @@ fn a_nested_take_without_a_gate_never_reclaims() {
     let (calls, reclaim) = counting(Some(RECLAIMED));
     let gate =
         Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), false).reclaiming(reclaim);
-    with_gate(Some(gate), || {
+    let _unused = with_gate(Some(gate), || {
         with_gate(None, || {
             take(Command::Build, &mut Vec::new(), &mut Vec::new()).expect("take")
         })
@@ -1218,10 +1221,10 @@ fn share_report_counts_held_slots_read_only() {
     let get = move |name: &str| (name == "XDG_CACHE_HOME").then(|| cache.clone());
     let dir = slots_dir(&get).expect("dir");
     fs::create_dir_all(&dir).expect("dir");
-    let report = |get: &dyn Fn(&str) -> Option<String>| {
+    let report = |lookup: &dyn Fn(&str) -> Option<String>| {
         share_report(
             scratch.path(),
-            get,
+            lookup,
             BuildSlots::Count(2.try_into().expect("two")),
         )
     };
@@ -1297,7 +1300,7 @@ fn waiters_get_slots_in_arrival_order() {
     for id in 0i32..3i32 {
         let (sender, receiver) = mpsc::channel();
         let dir = dir.clone();
-        let order = order.clone();
+        let order = Arc::clone(&order);
         waiters.push(thread::spawn(move || {
             let slot = acquire(&dir, 1, &format!("w{id}"), &mut |holder| {
                 sender.send(holder.to_owned()).expect("send");
@@ -1325,7 +1328,7 @@ fn waiters_get_slots_in_arrival_order() {
             "first, 2 ahead in line".to_owned(),
         ]
     );
-    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
+    assert_eq!(tickets(&dir), Vec::<(u64, PathBuf)>::new());
 }
 
 #[test]
@@ -1363,7 +1366,7 @@ fn an_unlocked_ticket_does_not_block_and_is_swept() {
     let slot = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("slot");
     assert_eq!(slot.index, 0);
     assert!(!dead.exists());
-    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
+    assert_eq!(tickets(&dir), Vec::<(u64, PathBuf)>::new());
 }
 
 #[test]
@@ -1389,7 +1392,7 @@ fn a_dropped_ticket_leaves_no_file() {
     let scratch = dx_test_scratch::scratch("dx-slots-drop-").unwrap();
     let dir = scratch.path().join("slots");
     drop(enqueue(&dir, "").expect("ticket"));
-    assert_eq!(tickets(&dir), [] as [(u64, std::path::PathBuf); 0]);
+    assert_eq!(tickets(&dir), Vec::<(u64, PathBuf)>::new());
 }
 
 #[test]
@@ -1841,7 +1844,7 @@ fn a_consumer_passes_a_rules_dx_head_blocked_on_its_reserve() {
         )
         .map(|slot| slot.index)
     });
-    receiver
+    let _unused = receiver
         .recv_timeout(Duration::from_secs(30))
         .expect("head waits");
     let behind = acquire(&dir, 2, "behind", &mut |_| {}).expect("behind passes");
@@ -1887,19 +1890,19 @@ fn a_queued_consumer_does_not_take_the_reserve_behind_a_rules_dx_run() {
     drop(consumer);
     let held = rules_dx.join().expect("join");
     assert_eq!(held.index, 0);
-    let (sender, receiver) = mpsc::channel();
+    let (late_sender, late_receiver) = mpsc::channel();
     let late_dir = dir.clone();
     let late = thread::spawn(move || {
         acquire(&late_dir, 2, "late", &mut |holder| {
-            sender.send(holder.to_owned()).expect("send");
+            late_sender.send(holder.to_owned()).expect("send");
         })
         .expect("slot")
         .index
     });
-    let notice = receiver
+    let late_notice = late_receiver
         .recv_timeout(Duration::from_secs(30))
         .expect("notice");
-    assert_eq!(notice, "r");
+    assert_eq!(late_notice, "r");
     another_pass(&dir, &late);
     assert!(
         !late.is_finished(),
@@ -2015,7 +2018,7 @@ fn a_crashed_holder_frees_its_slot() {
     let mut child = spawn_holder(&dir);
     assert!(try_take(&dir, 1, "me").expect("try").is_none());
     child.kill().expect("kill");
-    child.wait().expect("wait");
+    let _unused = child.wait().expect("wait");
     let slot = acquire(&dir, 1, "me", &mut |_| {}).expect("slot after crash");
     assert_eq!(slot.index, 0);
 }
@@ -2179,7 +2182,7 @@ fn a_waiter_polls_while_it_waits() {
     let dir = scratch.path().join("slots");
     let first = acquire(&dir, 1, "tree-a", &mut |_| {}).expect("first");
     let polls = Arc::new(AtomicUsize::new(0));
-    let seen = polls.clone();
+    let seen = Arc::clone(&polls);
     let (polled, poll_seen) = mpsc::channel();
     let waiter_dir = dir;
     let waiter = thread::spawn(move || {
@@ -2189,7 +2192,7 @@ fn a_waiter_polls_while_it_waits() {
             "tree-b",
             &mut |_, _| {},
             &mut || {
-                seen.fetch_add(1, Ordering::SeqCst);
+                let _unused = seen.fetch_add(1, Ordering::SeqCst);
                 polled.send(()).unwrap_or_default();
             },
             &mut |_, _| {},
@@ -2465,12 +2468,12 @@ fn own_server_is_the_one_this_workspace_reaches() {
         ),
         server(2, "/ws", "/c/_bazel_u", &base),
     ];
-    let pid = |root: Option<&str>, base: Option<&str>| {
+    let pid = |root: Option<&str>, found_base: Option<&str>| {
         own_server(
             &servers,
             Path::new("/ws"),
             root.map(Path::new),
-            base.map(Path::new),
+            found_base.map(Path::new),
             &roots,
         )
         .map(|found| found.pid)
@@ -2550,7 +2553,7 @@ fn keeper(server: Option<(u32, Option<u64>)>) -> (KeepWarm<FakeWarm>, Rc<RefCell
     let log = Rc::new(RefCell::new(FakeLog::default()));
     let warm = FakeWarm {
         server,
-        log: log.clone(),
+        log: Rc::clone(&log),
     };
     (KeepWarm::new(warm), log)
 }
@@ -2651,7 +2654,7 @@ fn a_waiting_take_keeps_its_server_warm_until_it_gets_a_slot() {
     let warm = ReleasingWarm {
         inner: FakeWarm {
             server: Some((7, Some(90))),
-            log: log.clone(),
+            log: Rc::clone(&log),
         },
         holder: RefCell::new(Some(holder)),
     };
@@ -2673,7 +2676,7 @@ fn a_free_slot_never_looks_for_a_server() {
     let log = Rc::new(RefCell::new(FakeLog::default()));
     let warm = FakeWarm {
         server: Some((7, Some(90))),
-        log: log.clone(),
+        log: Rc::clone(&log),
     };
     let got = gate.take_warming(Command::Test, &mut Vec::new(), &mut Vec::new(), Some(warm));
     assert!(matches!(got, Ok(Some(_))));
@@ -2709,10 +2712,11 @@ fn from_args_builds_warmth_from_argv_and_rc_roots() {
     assert_eq!(warm.output_base, Some(base));
     assert_eq!(warm.workspace, workspace);
 
-    let args: Vec<OsString> = vec!["slots::".into()];
-    let gate = Gate::from_args(&workspace, &get, false, count(1), HOST, &args).expect("gate");
+    let foreign_args: Vec<OsString> = vec!["slots::".into()];
+    let foreign_gate =
+        Gate::from_args(&workspace, &get, false, count(1), HOST, &foreign_args).expect("gate");
     assert!(
-        gate.warm.is_none(),
+        foreign_gate.warm.is_none(),
         "an argv that is not a dx command warms nothing"
     );
 }

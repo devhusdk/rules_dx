@@ -104,14 +104,16 @@ dx run //tools/testing:locks -- --check
 
 ## Use the remote cache
 
-A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key, and `dx` reads the remote cache from then on:
+A remote cache lets Bazel reuse results that other machines already built. Export your BuildBuddy API key and turn on the read-only cache:
 
 ```sh
 export BUILDBUDDY_API_KEY=<key>
+mkdir -p .dx/local
+echo 'common --config=bb-ro' > .dx/local/remote_cache.bazelrc
 dx test --affected
 ```
 
-Outside CI, when `BUILDBUDDY_API_KEY` or `REMOTE_CACHE_HEADER` is set, `dx` and `tools\dx.cmd` write `common --config=bb-ro` to `.dx/local/remote_cache.bazelrc`, which `.bazelrc` imports. The file holds no key. Without a key they delete it, so builds run without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
+`.bazelrc` imports `.dx/local/remote_cache.bazelrc`. The file holds no key. Delete it to build without the remote cache. `--config=bb-ro` reads the cache without writing to it, and builds an action on this machine when the cache fails or does not answer.
 
 To write to the cache too, add `--config=bb`:
 
@@ -232,8 +234,6 @@ A `blocked` issue has a body line that starts with `Blocked on:`, followed by wh
 
 Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+is%3Aopen+-label%3Adogfood), [dogfood issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+is%3Aopen+label%3Adogfood).
 
-## The local dx copy
+## The dx you run here
 
-`.dx/local/launcher` holds a copy (about 50 MB) of the last dx you built. `dx worktree add`, `release` and `hook` run that copy without rebuilding, so they never wait on Bazel. Any other `dx` command, or `bazel build //dx/launch:dx`, rebuilds dx first when its source changed. Dx runs from the copy, so a running dx never locks `bazel-bin`; `dx.exe.old.*` files may stay while an old dx is still running.
-
-You can delete the copy any time; `dx` recreates it. `dx worktree prune --apply --bases` drops it in free slots.
+In this repository the [global shim](docs/cli/commands/README.md#global-shim) runs `bazel run //cli/cli:dx -- ...`, so a `dx` command rebuilds dx first when its source changed. When `bazel-bin/cli/cli/dx` exists, `dx --help`, `dx <command> --help`, `dx version` and `dx worktree add`, `release` and `hook` run it without a build, so they never wait on Bazel.

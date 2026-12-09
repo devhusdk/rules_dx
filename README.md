@@ -160,7 +160,7 @@ dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64", url = "https://
 or build it from source with `dx_gazelle.from_source()`.
 
 A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
-version in `.dx/pins` without Bazel. See
+`rules_dx` version that `MODULE.bazel` names. See
 [Global Shim](docs/cli/commands/README.md#global-shim).
 
 ## C and C++ toolchains

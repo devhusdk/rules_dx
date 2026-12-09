@@ -50,11 +50,7 @@ USER_BOOK = [
         "docs/cli/commands/quality.md",
         "//docs:cli/commands/quality.md",
     ),
-    mdbook_page(
-        "Check, Fix",
-        "docs/cli/commands/check.md",
-        "//docs:cli/commands/check.md",
-    ),
+    mdbook_page("Check", "docs/cli/commands/check.md", "//docs:cli/commands/check.md"),
     mdbook_page(
         "Clean",
         "docs/cli/commands/clean.md",

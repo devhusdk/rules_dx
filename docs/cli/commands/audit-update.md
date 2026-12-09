@@ -502,7 +502,7 @@ The body lists each package as `old -> new` with:
 Skips:
 
 - A skipped package prints `skipped <set>:<package> <old> -> <new>: <reason>` with `major` or `too new`. JSON emits an `update_pr_skipped` notice.
-- A version is never `too new` when it drops a patch, or when it fixes an advisory that affects the current version. dx reads the advisories that `dx audit security` uses.
+- A version is never `too new` when it drops a patch, or when it fixes an advisory that affects the current version. dx reads the advisories that `dx security` uses.
 - A set over `--max-prs` prints `skipped: --max-prs=<n> reached`.
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.

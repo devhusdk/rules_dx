@@ -1,3 +1,4 @@
+#include <benchmark/benchmark_api.h>
 #include <benchmark/registration.h>
 #include <benchmark/state.h>
 #include <benchmark/utils.h>
@@ -15,5 +16,6 @@ void BM_Parse(benchmark::State &state) {
 }
 
 BENCHMARK(BM_Parse);
+BENCHMARK(BM_Parse)->Name(R"(BM_Parse/"a,b"\c)");
 
 } // namespace

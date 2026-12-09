@@ -13,12 +13,26 @@ cat "${log}"
 [ "${status}" = 0 ] || exit "${status}"
 
 mkdir -p "${out}"
-awk -F, '
+awk '
+function quoted(text,    out, i, ch) {
+    out = ""
+    for (i = 1; i <= length(text); i++) {
+        ch = substr(text, i, 1)
+        if (ch == "\\" || ch == "\"") {
+            out = out "\\"
+        }
+        out = out ch
+    }
+    return out
+}
 BEGIN { printf "{\"schema\":\"dx-bench/v1\",\"results\":[" }
-$1 ~ /^"/ && $2 ~ /^[0-9]+$/ && $5 ~ /^[a-z]+$/ {
-    name = $1
-    gsub(/"/, "", name)
-    printf "%s{\"name\":\"%s %s\",\"unit\":\"%s\",\"mean\":%s,\"stddev\":0,\"iterations\":%s}", (count++ ? "," : ""), name, $5, $5, $3, $2
+match($0, /^"([^"]|"")*",/) {
+    name = substr($0, 2, RLENGTH - 3)
+    gsub(/""/, "\"", name)
+    split(substr($0, RLENGTH + 1), field, ",")
+    if (field[1] ~ /^[0-9]+$/ && field[4] ~ /^[a-z]+$/) {
+        printf "%s{\"name\":\"%s %s\",\"unit\":\"%s\",\"mean\":%s,\"stddev\":0,\"iterations\":%s}", (count++ ? "," : ""), quoted(name), field[4], field[4], field[2], field[1]
+    }
 }
 END { printf "]}\n"; exit count ? 0 : 3 }
 ' "${log}" >"${out}/dx-bench.json" || {

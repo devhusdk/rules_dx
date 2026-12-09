@@ -64,11 +64,11 @@ fn go_fuzzes_the_named_target() {
 #[test]
 fn repro_replays_the_file() {
     assert_eq!(
-        repro_args(Engine::Jazzer, "a.B", Path::new("/r")),
+        repro_args(Engine::Jazzer, "a.B", Path::new("/r")).expect("args"),
         strings(&["--target_class=a.B", "/r"])
     );
     assert_eq!(
-        repro_args(Engine::Go, "FuzzX", Path::new("/r")),
+        repro_args(Engine::Go, "FuzzX", Path::new("/r")).expect("args"),
         strings(&["-test.run=^FuzzX$"])
     );
 }
@@ -83,8 +83,16 @@ fn crowbar_repro_reads_the_seed_file() {
     let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
     let file = scratch.path().join("seed");
     fs::write(&file, "123").expect("write");
-    let args = repro_args(Engine::Crowbar, "", &file);
+    let args = repro_args(Engine::Crowbar, "", &file).expect("args");
     assert_eq!(args, strings(&["-s", "123", "-r", "500"]));
+}
+
+#[test]
+fn crowbar_repro_fails_when_the_seed_file_is_unreadable() {
+    let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
+    let missing = scratch.path().join("absent");
+    let error = repro_args(Engine::Crowbar, "", &missing).expect_err("unreadable seed");
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
 
 #[test]

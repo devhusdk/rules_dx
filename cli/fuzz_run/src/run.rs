@@ -132,15 +132,15 @@ pub(crate) fn fuzz_args(
     args
 }
 
-pub(crate) fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
+pub(crate) fn repro_args(engine: Engine, target: &str, repro: &Path) -> io::Result<Vec<String>> {
     let text = repro.display().to_string();
-    match engine {
+    Ok(match engine {
         Engine::Libfuzzer => vec![text],
         Engine::Dotnet => vec![format!("--target_path={target}"), text],
         Engine::Jazzer => vec![format!("--target_class={target}"), text],
         Engine::Go => vec![format!("-test.run=^{target}$")],
-        Engine::Crowbar => crowbar_args(&fs::read_to_string(repro).unwrap_or_default()),
-    }
+        Engine::Crowbar => crowbar_args(&fs::read_to_string(repro)?),
+    })
 }
 
 pub(crate) fn crowbar_args(seed: &str) -> Vec<String> {
@@ -340,7 +340,9 @@ fn execute(
                 .map_err(|error| io_error("repro", error))?;
         }
         let cwd = (engine == Engine::Go).then_some(work);
-        return spawn(repro_args(engine, target, &repro_path), cwd);
+        let args = repro_args(engine, target, &repro_path)
+            .map_err(|error| io_error(&format!("repro {}", repro_path.display()), error))?;
+        return spawn(args, cwd);
     }
 
     let out_arg = options.out.as_deref().ok_or_else(usage)?;

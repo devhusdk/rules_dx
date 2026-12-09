@@ -1,4 +1,5 @@
 load("@rules_dx//asciidoc:defs.bzl", "asciidoc_library")
+
 # dx: written once, yours to edit
 
 asciidoc_library(

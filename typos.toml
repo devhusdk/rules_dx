@@ -1,5 +1,6 @@
 [default]
 locale = "en"
+# Lines ending in a `spellchecker:disable-line` comment are skipped.
 extend-ignore-re = ["~2E\\w+", "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"]
 
 [default.extend-words]

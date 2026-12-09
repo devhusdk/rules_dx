@@ -139,6 +139,8 @@ jobs:
           DX_FLAGS: ${{ inputs.flags }}
           DX_RELOCATE: ${{ inputs.relocate }}
         run: |
+          # A cold producers_bin build takes minutes, so this command reads the remote cache. The release
+          # cell step must build uncached, so user.bazelrc turns the cache on only after it.
           cache=()
           [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS"
           bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs
@@ -261,6 +263,7 @@ jobs:
         run: |
           read -ra flags <<< "$DX_FLAGS"
           denies=()
+          # Git Bash upper-cases ProgramFiles but keeps ProgramFiles(x86) as is.
           for root in "${PROGRAMFILES:-$(printenv ProgramFiles)}" "$(printenv 'ProgramFiles(x86)')"; do
             [ -n "$root" ] || continue
             for name in "Microsoft Visual Studio" "Windows Kits" "Microsoft SDKs"; do
@@ -289,6 +292,7 @@ jobs:
           extra=(--notrack_incremental_state --nokeep_state_after_build)
           downloads=(--remote_download_minimal "--remote_download_regex=.*/testlogs/.*")
           profile=("--profile=$RUNNER_TEMP/evidence/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
+          # Outside the uploaded evidence: the build events hold the full command line.
           mkdir -p "$RUNNER_TEMP/bep"
           run_task() {
             log="$1"
@@ -421,6 +425,7 @@ jobs:
           adb -s emulator-5554 shell settings put global animator_duration_scale 0
           adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
           adb -s emulator-5554 shell wm dismiss-keyguard
+          # Version probes must not fail the boot step.
           set +e
           {
             lsb_release -d
@@ -495,6 +500,7 @@ jobs:
           adb -s emulator-5554 logcat -c
           bazel run --noshow_progress //examples/shared-rust:install
           bazel run --noshow_progress //examples/shared-rust:start
+          # Each wait gives up after 60 s and moves on; check_lifecycle.sh then names what is missing.
           wait_for() {
             waited=0
             until "$@"; do

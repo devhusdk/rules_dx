@@ -1,8 +1,10 @@
 load("@rules_dx//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+
 # dx: written once, yours to edit
 
 fsharp_library(
     name = "my_project",
+    # do not sort: F# compile order, dependencies first
     srcs = ["Greet.fs"],
     visibility = ["//visibility:public"],
 )

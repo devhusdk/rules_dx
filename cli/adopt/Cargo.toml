@@ -22,4 +22,5 @@ toml = { version = "1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+# Golden pilot: status JSON golden as an insta snapshot.
 insta = "1"

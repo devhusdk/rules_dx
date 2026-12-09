@@ -1,4 +1,5 @@
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
 # dx: written once, yours to edit
 
 kotlin_library(

@@ -1,4 +1,5 @@
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
+
 # dx: written once, yours to edit
 
 dart_package_metadata(

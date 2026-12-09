@@ -242,6 +242,7 @@ jobs:
           files="$files dx-runtimes-sha256sums.txt"
           printf '%s\n' "$files" > out/files.list
           LC_ALL=C sort -k2 sums.tmp > out/dx-sha256sums.txt
+          # Each cell adds 12 lines, a Windows cell 3 more for msvc-link and the pdb zip; 26 are release tool assets.
           windows="$(jq '[.[] | select(startswith("windows_"))] | length' <<<"$PLATFORMS")"
           want=$((cells * 12 + windows * 3 + 26))
           test "$(wc -l < out/dx-sha256sums.txt)" -eq "$want" || { echo "want $want manifest lines, got $(wc -l < out/dx-sha256sums.txt)" >&2; exit 1; }

@@ -176,4 +176,26 @@ mod tests {
             "{code}"
         );
     }
+
+    fn may_run_on_windows(job: &Value) -> bool {
+        job.get("runs-on")
+            .and_then(Value::as_str)
+            .is_some_and(|runs_on| runs_on.contains("${{") || runs_on.contains("windows"))
+    }
+
+    #[test]
+    fn jobs_that_may_run_on_windows_keep_double_slash_arguments() {
+        let mut missing = Vec::new();
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, body) in ci_workflow::jobs_of(&document) {
+                let excluded = [&document, body]
+                    .into_iter()
+                    .any(|scope| scope["env"]["MSYS2_ARG_CONV_EXCL"] == "//");
+                if may_run_on_windows(body) && !excluded {
+                    missing.push(format!("{path}:{job}"));
+                }
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
+    }
 }

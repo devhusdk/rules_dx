@@ -2780,7 +2780,7 @@ fn apply_bases(
                         (!host.remove_tree(&base.dir)).then_some("busy")
                     }
                 })
-                .unwrap_or(Some("busy"))
+                .unwrap_or_else(|| Some(gate_busy_reason(pool, slot)))
             };
             skipped.extend(reason.map(skip));
             continue;
@@ -2803,6 +2803,14 @@ fn leased_or_gone(pool: &Pool, slot: u32) -> bool {
     pool.record(slot).is_none_or(|record| record.held)
 }
 
+fn gate_busy_reason(pool: &Pool, slot: u32) -> &'static str {
+    if leased_or_gone(pool, slot) {
+        "held"
+    } else {
+        "busy"
+    }
+}
+
 fn apply_caches(
     pool: &Pool,
     host: &dyn Host,
@@ -2821,7 +2829,7 @@ fn apply_caches(
                     (!host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
-            .unwrap_or(Some("busy"))
+            .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))
         };
         if let Some(reason) = outcome {
             skipped_caches.push(PruneSkippedCache {

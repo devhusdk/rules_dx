@@ -190,7 +190,7 @@ def _dx_framework_vite_run(name, out, srcs, config, node_modules, packages, mnem
     )
 
 def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, entry = _vite_tool_entry, **kwargs):
-    """Builds one framework app into a bundled web app tree and an optional SSR tree. Creates the private `<name>_dist` build target behind the web app `<name>`. With `ssr_entry` it also creates `<name>_ssr`, which takes the given visibility. `entry` is the forwarder rule of the tool script. `tags`, `testonly` and `target_compatible_with` reach every target."""
+    """Builds a framework app into `<name>`, plus `<name>_ssr` when `ssr_entry` is set."""
     tags = kwargs.get("tags", [])
     testonly = kwargs.get("testonly", False)
     compatible = kwargs.get("target_compatible_with", None)

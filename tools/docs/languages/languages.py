@@ -1,9 +1,4 @@
-"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md.
-
-A language gets a page once <lang>/lang.json and <lang>/defs.bzl both exist.
-Usage: languages.py OUT_DIR LANG... writes one OUT_DIR/LANG.md per language and
-fails unless LANG... names exactly the languages that have a page.
-"""
+"""Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md."""
 
 import json
 import os
@@ -358,10 +353,7 @@ def describe_factory(text: str, name: str) -> Info | None:
 
 
 def describe(root: Path, path: str, name: str, depth: int = 0) -> Info | None:
-    """Return (kind, signature, doc, attrs) for the definition behind name, or None.
-
-    A load from another repository returns ("reexport", label, upstream name, []).
-    """
+    """Return (kind, signature, doc, attrs) for the definition behind name, or None."""
     if depth > MAX_DESCRIBE_DEPTH:
         return None
     text = read(root, path)
@@ -442,11 +434,7 @@ def render(name: str, info: Info | None) -> list[str]:
 
 
 def rebase_links(text: str, lang: str) -> str:
-    """Rewrite the relative links of <lang>/README.md text to resolve from OUT.
-
-    Links to paths under docs/ stay relative, because the docs site holds those
-    pages; links to any other repository path become GitHub blob URLs.
-    """
+    """Rewrite the relative links of <lang>/README.md text to resolve from OUT."""
 
     def rebase(match: re.Match[str]) -> str:
         target = match.group(1)

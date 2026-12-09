@@ -1,9 +1,4 @@
-"""Embed example files into docs pages.
-
-A line `<!-- snippet: PATH -->` is followed by a fenced block holding PATH,
-indented to the marker. Run with no arguments to rewrite the pages, or with
-`--check` to fail when a page differs.
-"""
+"""Embed example files into docs pages."""
 
 import os
 import re

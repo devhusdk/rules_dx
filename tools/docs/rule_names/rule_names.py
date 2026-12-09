@@ -1,9 +1,4 @@
-"""Keep the Rule names table in docs/cli/commands/README.md in step with lang.json.
-
-Rows with an upstream rule are written by hand. Every other entry point listed
-in a <lang>/lang.json gets a generated row with an empty upstream column.
-Run with --write to regenerate, or without to check.
-"""
+"""Keep the Rule names table in docs/cli/commands/README.md in step with lang.json."""
 
 import json
 import os

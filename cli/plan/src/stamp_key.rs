@@ -12,12 +12,13 @@ use std::time::UNIX_EPOCH;
 use dx_path::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
 
-const DX_VARS: [&str; 5] = [
+const DX_VARS: [&str; 6] = [
     "DX_BUILD_MODE",
     "DX_CC_TOOLCHAINS",
     "DX_DOWNLOADER_CONFIG",
     "DX_QUALITY_SET",
     "DX_REMOTE_CACHE_READ_ONLY",
+    "DX_RUST_SETTINGS",
 ];
 
 /// The process environment and executable a key is built for.
@@ -282,6 +283,7 @@ mod tests {
             ("USE_BAZEL_VERSION", true),
             ("DX_CC_TOOLCHAINS", true),
             ("DX_QUALITY_SET", true),
+            ("DX_RUST_SETTINGS", true),
             ("DX_OUTPUT", false),
             ("EDITOR", false),
         ] {

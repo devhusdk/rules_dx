@@ -274,6 +274,20 @@ where
 
 #[inline]
 #[must_use]
+pub fn rust_settings_off<'names, I>(names: I) -> bool
+where
+    I: IntoIterator<Item = &'names str>,
+{
+    let wanted: BTreeSet<&str> = names.into_iter().collect();
+    let mut languages = shipped()
+        .into_iter()
+        .filter(|manifest| wanted.contains(manifest.name.as_str()))
+        .peekable();
+    languages.peek().is_some() && !languages.any(|manifest| manifest.name == "rust")
+}
+
+#[inline]
+#[must_use]
 pub fn command(lang: &str, tool: &str) -> Option<&'static str> {
     commands()
         .get(lang)

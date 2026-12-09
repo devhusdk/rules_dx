@@ -665,6 +665,9 @@ fn bazelrc(
             text.push('\n');
         }
     }
+    if dx_families::rust_settings_off(detected.iter().map(String::as_str)) {
+        text.push_str(&dx_preset::render_rust_off());
+    }
     if dx_families::cc_toolchains_off(detected.iter().map(String::as_str)) {
         text.push_str(&dx_preset::render_cc_off(repo));
     }

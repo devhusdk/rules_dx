@@ -2,13 +2,12 @@
 mod tests {
     use std::path::Path;
 
-    use quality_adapter::json_schema::Filetype;
     use quality_adapter::parsers::{
-        actionlint, ansible_lint, avro, bicep, buf, buildifier, capnp, cfn_lint, check_jsonschema,
-        checkmake, clang_format, clang_syntax, clang_tidy, cmakelint, container_structure_test,
-        credo, csharpier, cue, dart_analyze, dart_format, deadnix, detekt, dialyzer, elixirc,
-        elvis, erlc, erlfmt, fantomas, flang, flatc, fortitude, fsc, fsharplint, gersemi, ghc,
-        go_analysis, gofumpt, google_java_format, hadolint, helm, hlint, jsonnet_lint, jsonnetfmt,
+        actionlint, ansible_lint, avro, bicep, buf, buildifier, capnp, cfn_lint, checkmake,
+        clang_format, clang_syntax, clang_tidy, cmakelint, container_structure_test, credo,
+        csharpier, cue, dart_analyze, dart_format, deadnix, detekt, dialyzer, elixirc, elvis, erlc,
+        erlfmt, fantomas, flang, flatc, fortitude, fsc, fsharplint, gersemi, ghc, go_analysis,
+        gofumpt, google_java_format, hadolint, helm, hlint, jsonnet_lint, jsonnetfmt,
         jvm_diagnostics, jvm_unused_deps, keep_sorted, ktfmt, kubeconform, ldc, mbake, mix_format,
         modfmt, msvc_syntax, nixfmt, nvcc_syntax, ocaml_compile, opa, ormolu, pkl, pkl_lsp, pmd,
         qmlformat, qmllint, redocly, regal, roslyn, rust, rust_unused_deps, rustfmt, sarif,
@@ -197,7 +196,6 @@ mod tests {
         ("ansible_lint", fuzz_ansible_lint),
         ("capnp", fuzz_capnp),
         ("cfn_lint", fuzz_cfn_lint),
-        ("check_jsonschema", fuzz_check_jsonschema),
         ("kubeconform", fuzz_kubeconform),
         ("chktex", fuzz_chktex),
         ("latexindent", fuzz_latexindent),
@@ -1107,23 +1105,6 @@ mod tests {
             })
             .collect();
         kubeconform::parse_kubeconform(input, input, code, &targets)
-    }
-
-    fn fuzz_check_jsonschema(
-        input: &[u8],
-        code: Option<i32>,
-        files: &[&str],
-    ) -> Result<Vec<FileFinding>, ParseError> {
-        let targets: Vec<check_jsonschema::CheckJsonschemaTarget<'_>> = files
-            .iter()
-            .map(|file| check_jsonschema::CheckJsonschemaTarget {
-                reported: file,
-                file,
-                bytes: b"{}",
-                filetype: Filetype::Json,
-            })
-            .collect();
-        check_jsonschema::parse_check_jsonschema(input, input, code, &targets)
     }
 
     fn fuzz_checkmake(

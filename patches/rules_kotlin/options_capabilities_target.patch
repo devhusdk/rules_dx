@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the options bzl_library depends on the capabilities bzl_library instead of its unexported .bzl file)
+Upstream: bazel-contrib/rules_kotlin#1866, bazel-contrib/rules_kotlin#1867
 --- a/src/main/starlark/core/options/BUILD.bazel
 +++ b/src/main/starlark/core/options/BUILD.bazel
 @@ -19,6 +19,6 @@

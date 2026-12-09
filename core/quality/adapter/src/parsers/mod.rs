@@ -6,7 +6,6 @@ pub mod buf;
 pub mod buildifier;
 pub mod capnp;
 pub mod cfn_lint;
-pub mod check_jsonschema;
 pub mod checkmake;
 pub mod clang_format;
 pub mod clang_syntax;

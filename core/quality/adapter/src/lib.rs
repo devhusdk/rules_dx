@@ -5,7 +5,6 @@ extern crate alloc;
 pub mod dockerfile_guard;
 pub mod json_schema;
 pub mod parsers;
-pub mod pointer_index;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));

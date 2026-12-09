@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the interpreter repository exports its Python binary)
+Upstream: aspect-build/rules_py#1730
 --- a/py/private/interpreter/repository.bzl
 +++ b/py/private/interpreter/repository.bzl
 @@ -222,6 +222,8 @@

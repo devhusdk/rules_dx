@@ -98,10 +98,6 @@ impl GraphCache {
         content.extend_from_slice(key.as_bytes());
         content.push(b'\n');
         content.extend_from_slice(body);
-        // The old single-file cache.
-        if self.dir.is_file() {
-            drop(fs::remove_file(&self.dir));
-        }
         let entry = self.dir.join(key);
         let written = fs::create_dir_all(&self.dir)
             .and_then(|()| dx_atomic_fs::write_atomic(&entry, &content));
@@ -560,11 +556,10 @@ mod tests {
     }
 
     #[test]
-    fn a_write_keeps_the_newest_entries_and_replaces_a_single_file_cache() {
+    fn a_write_keeps_the_newest_entries() {
         let scratch = workspace();
         let root = scratch.path();
         let dir = state::local_dir(root).join(RULE_GRAPH);
-        write(root, ".dx/local/rule_graph", "old single-file cache\n").unwrap();
         let cache =
             |scope: usize| GraphCache::new(root, RULE_GRAPH, &strings(&[&scope.to_string()]));
         cache(0).write(b"0\n");

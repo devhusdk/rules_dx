@@ -30,6 +30,7 @@ _LIBSTDCXX = Label("//core/platforms:libstdcxx")
 _LIBSTDCXX_READY = Label("//core/platforms:libstdcxx_dynamic_runtime")
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
+_LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
 _BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
@@ -124,6 +125,9 @@ def rust_libstdcxx_upstream(kwargs, link):
         })
         out["link_deps"] = (out.get("link_deps") or []) + select({
             _LIBSTDCXX: [_UNWIND],
+            "//conditions:default": [],
+        }) + select({
+            _CLANG_CL: [_LIBCXX_MSVC],
             "//conditions:default": [],
         })
     return out

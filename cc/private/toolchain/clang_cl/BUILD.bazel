@@ -13,87 +13,31 @@ package(default_visibility = [
     "@dx_cc_toolchains//:__pkg__",
 ])
 
-search_path(
-    name = "dynamic_crt_link_lib_path",
-    directories = [
-        "@dx_msvc//:winsdk_ucrt_lib",
-        "@dx_msvc//:winsdk_um_lib",
-        "@dx_msvc//:msvc_common_libraries",
-        "@dx_msvc//:msvc_com_libraries",
-        "@dx_msvc//:msvc_dynamic_libraries",
-        ":cxxstdlib_library_search_directory",
-    ],
-    target_compatible_with = ["@platforms//os:windows"],
-)
+[
+    search_path(
+        name = crt + "_crt_link_lib_path",
+        directories = [
+            "@dx_msvc//:winsdk_ucrt_lib",
+            "@dx_msvc//:winsdk_um_lib",
+            "@dx_msvc//:msvc_common_libraries",
+            "@dx_msvc//:msvc_com_libraries",
+            "@dx_msvc//:msvc_%s_libraries" % crt,
+        ],
+        target_compatible_with = ["@platforms//os:windows"],
+    )
+    for crt in ["dynamic", "static"]
+]
 
-cc_args(
-    name = "dynamic_crt_link_lib_env",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    data = [":dynamic_crt_link_lib_path"],
-    env = {"LIB": "{lib}"},
-    format = {"lib": ":dynamic_crt_link_lib_path"},
-)
-
-search_path(
-    name = "dynamic_crt_hosted_link_lib_path",
-    directories = [
-        "@dx_msvc//:winsdk_ucrt_lib",
-        "@dx_msvc//:winsdk_um_lib",
-        "@dx_msvc//:msvc_common_libraries",
-        "@dx_msvc//:msvc_com_libraries",
-        "@dx_msvc//:msvc_dynamic_libraries",
-    ],
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-cc_args(
-    name = "dynamic_crt_hosted_link_lib_env",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    data = [":dynamic_crt_hosted_link_lib_path"],
-    env = {"LIB": "{lib}"},
-    format = {"lib": ":dynamic_crt_hosted_link_lib_path"},
-)
-
-search_path(
-    name = "static_crt_link_lib_path",
-    directories = [
-        "@dx_msvc//:winsdk_ucrt_lib",
-        "@dx_msvc//:winsdk_um_lib",
-        "@dx_msvc//:msvc_common_libraries",
-        "@dx_msvc//:msvc_com_libraries",
-        "@dx_msvc//:msvc_static_libraries",
-        ":cxxstdlib_library_search_directory",
-    ],
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-cc_args(
-    name = "static_crt_link_lib_env",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    data = [":static_crt_link_lib_path"],
-    env = {"LIB": "{lib}"},
-    format = {"lib": ":static_crt_link_lib_path"},
-)
-
-search_path(
-    name = "static_crt_hosted_link_lib_path",
-    directories = [
-        "@dx_msvc//:winsdk_ucrt_lib",
-        "@dx_msvc//:winsdk_um_lib",
-        "@dx_msvc//:msvc_common_libraries",
-        "@dx_msvc//:msvc_com_libraries",
-        "@dx_msvc//:msvc_static_libraries",
-    ],
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-cc_args(
-    name = "static_crt_hosted_link_lib_env",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    data = [":static_crt_hosted_link_lib_path"],
-    env = {"LIB": "{lib}"},
-    format = {"lib": ":static_crt_hosted_link_lib_path"},
-)
+[
+    cc_args(
+        name = crt + "_crt_link_lib_env",
+        actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+        data = [":%s_crt_link_lib_path" % crt],
+        env = {"LIB": "{lib}"},
+        format = {"lib": ":%s_crt_link_lib_path" % crt},
+    )
+    for crt in ["dynamic", "static"]
+]
 
 cc_args(
     name = "empty_link_lib_env",
@@ -102,15 +46,7 @@ cc_args(
 )
 
 cc_args_list(
-    name = "hosted_link_lib_env",
-    args = select({
-        "@llvm//toolchain/features/msvc:static_crt_config": [":static_crt_hosted_link_lib_env"],
-        "//conditions:default": [":dynamic_crt_hosted_link_lib_env"],
-    }),
-)
-
-cc_args_list(
-    name = "full_link_lib_env",
+    name = "crt_link_lib_env",
     args = select({
         "@llvm//toolchain/features/msvc:static_crt_config": [":static_crt_link_lib_env"],
         "//conditions:default": [":dynamic_crt_link_lib_env"],
@@ -118,18 +54,10 @@ cc_args_list(
 )
 
 cc_args_list(
-    name = "runtime_link_lib_env",
-    args = select({
-        "@llvm//toolchain:runtimes_stage1_hosted": [":hosted_link_lib_env"],
-        "//conditions:default": [":full_link_lib_env"],
-    }),
-)
-
-cc_args_list(
     name = "link_lib_env",
     args = select({
         "@llvm//toolchain:runtimes_none": [":empty_link_lib_env"],
-        "//conditions:default": [":runtime_link_lib_env"],
+        "//conditions:default": [":crt_link_lib_env"],
     }),
 )
 
@@ -149,33 +77,6 @@ _SDK_INCLUDES = {
     "winsdk_um_include": "@dx_msvc//:winsdk_um_include",
     "winsdk_winrt_include": "@dx_msvc//:winsdk_winrt_include",
 }
-
-alias(
-    name = "msvcstl_library_search_directory",
-    actual = select({
-        "@llvm//toolchain/features/msvc:static_crt_config": "@dx_msvc//:msvc_static_libraries",
-        "//conditions:default": "@dx_msvc//:msvc_dynamic_libraries",
-    }),
-    target_compatible_with = ["@platforms//os:windows"],
-)
-
-config_setting(
-    name = "msvcstl_windows_msvc",
-    constraint_values = [
-        "@llvm//constraints/cxxstdlib:msvcstl",
-        "@llvm//constraints/windows/abi:msvc",
-        "@llvm//constraints/windows/crt:ucrt",
-        "@platforms//os:windows",
-    ],
-)
-
-alias(
-    name = "cxxstdlib_library_search_directory",
-    actual = select({
-        ":msvcstl_windows_msvc": ":msvcstl_library_search_directory",
-        "//conditions:default": "@llvm//runtimes/cxxstdlib:library_search_directory",
-    }),
-)
 
 config_setting(
     name = "msvcstl_stdincxx",

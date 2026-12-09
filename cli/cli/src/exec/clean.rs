@@ -457,6 +457,9 @@ mod tests {
         let (code, out, err) = harness.run(&["clean", "--bazel"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("bazel clean"), "{err}");
+        let (code, out, err) = harness.run(&["clean", "--bazel", "--output=json"]);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(out.contains("\"code\":\"bazel_failed\""), "{out}");
     }
 
     #[test]

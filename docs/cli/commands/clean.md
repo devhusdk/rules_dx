@@ -72,7 +72,7 @@ dx clean: removed 1 paths (1024 bytes)
 next: dx sync
 ```
 
-JSON emits one `notice` with code `clean_removed` per path, with `path` set and the byte size in `message`. Then it emits one more `clean_removed` notice with the total. A failure emits a `clean_failed` error.
+JSON emits one `notice` with code `clean_removed` per path, with `path` set and the byte size in `message`. Then it emits one more `clean_removed` notice with the total. A failure emits a `clean_failed` error, or `bazel_failed` when `bazel clean` fails.
 
 `dx clean` writes no reports.
 

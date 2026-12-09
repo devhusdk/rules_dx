@@ -359,9 +359,6 @@ pub(crate) mod consumer_setup {
 
 #[cfg(test)]
 mod tests {
-    use std::env::temp_dir;
-    use std::process;
-
     use dx_module_bazel::Call;
 
     use super::consumer_setup::parse_consumer_setup;
@@ -546,19 +543,18 @@ mod tests {
         );
         let _error =
             parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes).unwrap_err();
-        let root = temp_dir().join(format!("dx-adopt-moduledep-{}-missing", process::id()));
-        dx_atomic_fs::discard_dir(&root);
-        fs::create_dir_all(&root).expect("dir");
+        let scratch = dx_test_scratch::scratch("dx-adopt-moduledep-missing-").unwrap();
+        let root = scratch.path();
         assert!(matches!(
-            read_module_dependency(&root),
+            read_module_dependency(root),
             Err(AdoptError::ReadModuleFile { detail: _detail })
         ));
         fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(
-            read_module_dependency(&root),
+            read_module_dependency(root),
             Err(AdoptError::ReadModuleFile { detail: _detail })
         ));
-        dx_atomic_fs::discard_dir(&root);
+        scratch.close().expect("cleanup");
     }
 
     #[test]

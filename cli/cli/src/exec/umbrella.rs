@@ -990,8 +990,18 @@ fn announce_report(
     Ok(())
 }
 
+fn umbrella_request(invocation: &Invocation) -> Result<UmbrellaRequest, dx_error::DxError> {
+    let whole_repo = invocation.targets.is_empty() || invocation.targets == ["//..."];
+    if invocation.is_affected_plan() || !whole_repo {
+        return invocation.umbrella_request();
+    }
+    let mut discarding = invocation.clone();
+    discarding.discard_analysis_state();
+    discarding.umbrella_request()
+}
+
 pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let mut request = match invocation.umbrella_request() {
+    let mut request = match umbrella_request(invocation) {
         Ok(request) => request,
         Err(message) => {
             let Env {

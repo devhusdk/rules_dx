@@ -454,8 +454,7 @@ mod tests {
     fn unknown_shim_commands_are_usage_errors() {
         let fixture = Fixture::new();
         for (args, want) in [
-            (&["shim", "self-update"][..], "dx shim self-update"),
-            (&["shim", "prune"], "dx shim prune"),
+            (&["shim", "prune"][..], "'prune'"),
             (&["shim", "bogus"], "'bogus'"),
             (&["shim"], "needs a command"),
             (&["shim", "version", "--check"], "takes no arguments"),

@@ -48,7 +48,7 @@ pub const SLOTS_BUSY_CODE: &str = "slots_busy";
 pub const BUILD_SLOTS_DISABLED_CODE: &str = "build_slots_disabled";
 pub const DISK_LOW_CODE: &str = "disk_low";
 
-pub(crate) const SLOT_MAX_IDLE_SECS: u64 = 900;
+pub(crate) const SLOT_MAX_IDLE_SECS: u64 = 1800;
 
 pub(crate) const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
 

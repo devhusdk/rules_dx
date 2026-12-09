@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
-    use dx_adopt::dependency_sets::Ecosystem;
 
     use super::*;
 

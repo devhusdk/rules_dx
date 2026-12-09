@@ -134,7 +134,6 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     use dx_test_scratch::scratch;
 

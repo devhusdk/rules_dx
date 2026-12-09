@@ -165,7 +165,6 @@ fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
     const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

@@ -141,7 +141,6 @@ pub(crate) fn is_audit_date(value: &str) -> bool {
 mod tests {
     use super::*;
     use crate::vuln;
-    use std::fs;
 
     #[test]
     fn refresh_failure_code_is_pinned() {

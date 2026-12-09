@@ -614,10 +614,9 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
+    use dx_adopt::dependency_sets::DependencySet;
     use dx_adopt::lock_hubs;
     use dx_plan::resolve::QueryResult;
-    use std::fs;
     use std::io;
     use std::sync::Mutex;
 

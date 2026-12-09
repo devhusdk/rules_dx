@@ -923,8 +923,6 @@ fn refresh_plan(
 }
 
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
-    use dx_adopt::dependency_sets::Ecosystem;
-    use dx_update::edit::ConfiguredKind;
     match kind {
         ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
         ConfiguredKind::Maven => format!("exactly one {}", Ecosystem::Bazel.manifest_name()),
@@ -953,13 +951,7 @@ mod tests {
         use crate::test_env::NoQuery;
         use crate::test_env::TestEnv;
         use core::cell::RefCell;
-        use dx_plan::args;
-        use dx_testing::cli;
-        use dx_update::edit::DepTarget;
-        use dx_update::edit::UpdateSet;
-        use dx_update::pins;
         use std::fs;
-        use std::path::Path;
 
         struct Regenerates {
             code: i32,
@@ -1079,8 +1071,6 @@ mod tests {
     use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
     use dx_plan::args;
     use dx_testing::cli;
-    use dx_update::edit::DepTarget;
-    use dx_update::edit::UpdateSet;
     #[cfg(unix)]
     use std::io;
 

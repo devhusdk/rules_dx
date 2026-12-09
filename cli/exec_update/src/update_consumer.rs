@@ -517,7 +517,6 @@ fn run_staged(
     mode: RunMode,
     gate: &mut SlotGate<'_>,
 ) -> Result<(), Stop> {
-    use dx_update::outcome::SetStatus;
     let Outcomes {
         ref mut attempted,
         ref mut details,

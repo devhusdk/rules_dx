@@ -261,7 +261,6 @@ fn registry_packages(lock: &Path, eco: Language) -> Result<Vec<String>, Depcheck
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn eco_case(eco: Language, files: &[(&str, &str)], manifest: &str, lock: &str) -> Vec<String> {
         let dir = tempfile::tempdir().expect("tempdir");

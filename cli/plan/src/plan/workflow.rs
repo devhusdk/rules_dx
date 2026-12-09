@@ -144,7 +144,6 @@ pub fn plan_workflow(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::BuildMode;
     use crate::plan::CLIPPY_DIAGNOSTICS_FLAG;
     use crate::plan::DOWNLOAD_ALL_FLAG;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;

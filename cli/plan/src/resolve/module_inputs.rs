@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     const REGISTRY: &str = "https://bcr.bazel.build";
 

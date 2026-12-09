@@ -157,9 +157,8 @@ pub(crate) fn drift_of(root: &Path) -> Drift {
 mod tests {
     use super::*;
     use dx_process::pre_exec_code;
-    use std::io::ErrorKind;
 
-    fn kind(result: io::Result<usize>) -> Result<usize, io::ErrorKind> {
+    fn kind(result: io::Result<usize>) -> Result<usize, ErrorKind> {
         result.map_err(|error| error.kind())
     }
 
@@ -199,11 +198,11 @@ mod tests {
         let mut lines = Truncated::after_lines(2);
         assert_eq!(kind(lines.write(b"abc\n")), Ok(4));
         assert_eq!(kind(lines.write(b"d\n")), Ok(2));
-        assert_eq!(kind(lines.write(b"e\n")), Err(io::ErrorKind::BrokenPipe));
+        assert_eq!(kind(lines.write(b"e\n")), Err(ErrorKind::BrokenPipe));
 
         let mut multi = Truncated::after_lines(1);
         assert_eq!(kind(multi.write(b"a\nb\nc\n")), Ok(6));
-        assert_eq!(kind(multi.write(b"d\n")), Err(io::ErrorKind::BrokenPipe));
+        assert_eq!(kind(multi.write(b"d\n")), Err(ErrorKind::BrokenPipe));
 
         let mut none = Truncated::after_bytes(0);
         assert_eq!(kind(none.write(b"a")), Err(ErrorKind::BrokenPipe));

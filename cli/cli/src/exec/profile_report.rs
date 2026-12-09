@@ -337,10 +337,8 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use flate2::write::GzEncoder;
-    use std::fs;
     use std::fs::File;
     use std::io::Write;
-    use std::time::SystemTime;
 
     const TRACE: &str = r#"{"otherData":{},"traceEvents":[
         {"cat":"critical path component","name":"action 'A'","ph":"X","ts":0,"dur":3000000,"args":{"mnemonic":"CppCompile"}},

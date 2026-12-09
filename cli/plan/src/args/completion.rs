@@ -552,10 +552,6 @@ mod tests {
     use clap::{CommandFactory as _, ValueEnum as _};
     use clap_complete::engine;
     use dx_process::rc::BazelRcPolicy;
-    use dx_process_core::lifecycle;
-    use dx_update::edit::UpdateSet;
-    use std::env;
-    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::time::Instant;

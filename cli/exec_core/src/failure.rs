@@ -430,12 +430,10 @@ pub fn report_failure(
 mod tests {
     use crate::common;
     use core::str;
-    use dx_plan::slots::Stop;
     use std::path::PathBuf;
 
     use super::*;
-    use dx_process::{broken_pipe_code, operational_code};
-    use std::io;
+    use dx_process::broken_pipe_code;
 
     struct BrokenPipe;
 

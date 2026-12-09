@@ -2,13 +2,9 @@ use super::*;
 
 use std::collections::HashMap;
 
-use crate::slot_pool;
 use crate::{ArgvPolicy, build_workflow_argv_with, startup_argv_with};
 use std::env::consts::OS;
 use std::ffi::OsStr;
-use std::fs;
-use std::path::PathBuf;
-use std::sync::PoisonError;
 use std::thread;
 
 #[cfg(windows)]

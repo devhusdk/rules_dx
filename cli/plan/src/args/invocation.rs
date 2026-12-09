@@ -860,9 +860,7 @@ mod tests {
     use crate::args;
     use crate::args::COVERAGE_EXCLUDED_TAGS;
     use crate::args::TagFilter;
-    use crate::plan;
     use std::fs;
-    use std::path::Path;
 
     #[test]
     fn update_heads_carry_startup_and_the_default_build_mode() {
@@ -897,7 +895,6 @@ mod tests {
     }
 
     fn invocation_for(command: Command, targets: &[&str]) -> Invocation {
-        use dx_output::{ColorMode, OutputMode, Threshold};
         Invocation {
             command,
             apply: false,

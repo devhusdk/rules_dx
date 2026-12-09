@@ -1,11 +1,8 @@
 use super::*;
-use crate::advisory;
 use crate::vuln;
 use crate::vuln::LockedPackage;
 use crate::vuln::parse_snapshot;
-use std::fs;
 use std::net::TcpListener;
-use std::path::PathBuf;
 
 const CRATES_URL: &str = "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip";
 

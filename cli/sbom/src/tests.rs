@@ -1,5 +1,4 @@
 use super::*;
-use std::fs;
 
 fn checksum(digest: &str) -> SpdxChecksum {
     SpdxChecksum {

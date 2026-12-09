@@ -824,7 +824,6 @@ pub fn load_license_policy(workspace: &Path) -> Result<LicensePolicy, AuditError
 #[inline]
 #[must_use]
 pub fn tier_for_roots(policy: &LicensePolicy, roots: &[String]) -> Tier {
-    use dx_audit::license_expr::Tier;
     for root in roots {
         if policy.distribution.tier_of(root) == Tier::Distributed {
             return Tier::Distributed;

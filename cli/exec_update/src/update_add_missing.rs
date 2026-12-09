@@ -230,10 +230,8 @@ fn declare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_adopt::dependency_sets::{DependencySet, ResolvedSet, Selection};
-    use dx_error::DxError;
+    use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
     use dx_plan::resolve::QueryResult;
-    use std::fs;
     use std::io;
 
     struct NoQuery;

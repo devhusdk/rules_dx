@@ -131,7 +131,6 @@ pub fn plan_deploy_run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::BuildMode;
     use crate::plan::BAZEL_SETTINGS;
     use dx_testing::cli::strings;
 

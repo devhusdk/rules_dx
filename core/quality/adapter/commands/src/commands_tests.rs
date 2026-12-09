@@ -1,5 +1,4 @@
 use super::*;
-use std::path::PathBuf;
 
 const BIN: &str = "/scratch/bin/tool";
 const FILE: &str = "/scratch/src/main.rs";

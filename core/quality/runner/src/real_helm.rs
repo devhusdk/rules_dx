@@ -1,4 +1,4 @@
-use core::cell::{Cell, RefCell};
+use core::cell::Cell;
 
 use super::real_fixtures::*;
 use super::*;

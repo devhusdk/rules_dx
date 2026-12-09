@@ -1,5 +1,4 @@
 use super::*;
-use dx_sbom::cyclonedx::CycloneDxDocument;
 use serde_json::json;
 use spdx::identifiers::LICENSES;
 

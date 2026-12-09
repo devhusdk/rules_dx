@@ -1,24 +1,18 @@
 use super::*;
 use crate::archive::{GZIP_MAGIC, ZSTD_MAGIC, archive_image, tar_archive};
-use crate::http;
 #[cfg(unix)]
 use crate::signing;
 use crate::test_support::*;
-use alloc::collections::BTreeMap;
 use core::slice;
 use dx_archive::Limits;
 use dx_archive::TarWriter;
 use dx_archive_testing::RawTar;
 use dx_testing::CommandExt as _;
-use flate2::read::MultiGzDecoder;
 use ruzstd::encoding;
 use ruzstd::encoding::CompressionLevel;
 use std::env;
-use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-use std::path::Path;
-use std::path::PathBuf;
 use std::process;
 
 const FAKE_SECRET: &str = "s3cret-token-value";

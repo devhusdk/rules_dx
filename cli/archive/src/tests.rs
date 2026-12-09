@@ -1,6 +1,5 @@
 use super::*;
 use flate2::write::GzEncoder;
-use std::fs;
 use std::path::PathBuf;
 use zip::write::SimpleFileOptions;
 

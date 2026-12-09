@@ -3,7 +3,6 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
     use alloc::collections::BTreeSet;
-    use core::cell::RefCell;
     use core::fmt::Write as _;
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
@@ -11,8 +10,6 @@ mod tests {
     use dx_process::root_lock::CRATE_DIGEST_CHECK;
     use dx_testing::cli;
     use std::collections::HashMap;
-    use std::fs;
-    use std::io;
 
     struct ModuleAtRefresh<'a> {
         inner: FakeRunner,

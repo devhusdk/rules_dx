@@ -696,18 +696,12 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adopt::init_files::Mode;
     use crate::adopt::test_support::NoRunner;
     use crate::adopt::test_support::{
         Recorder, event, event_kinds, invocation, json_events, run, run_with,
     };
-    use dx_adopt::Applied;
-    use dx_adopt::user_patches;
     use dx_process::ChildStatus;
-    use dx_process_core::capture;
-    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
-    use std::fs;
     use std::io;
     use std::path::PathBuf;
 

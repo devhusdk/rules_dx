@@ -464,7 +464,6 @@ mod tests {
     use core::error::Error;
     use core::fmt::Write as _;
     use std::env;
-    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 

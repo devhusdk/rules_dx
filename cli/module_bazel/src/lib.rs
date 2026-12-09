@@ -1842,7 +1842,6 @@ const fn dialect() -> Dialect {
 #[must_use]
 #[inline]
 pub fn compare_module_versions(left_value: &str, second: &str) -> Ordering {
-    use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
         let core = version.split_once('+').map_or(version, |(head, _)| head);
         let (release, pre) = match core.split_once('-') {

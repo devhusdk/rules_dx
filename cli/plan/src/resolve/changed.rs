@@ -1954,7 +1954,6 @@ pub fn resolve_affected(
 
 #[cfg(test)]
 mod tests {
-    use dx_adopt::dependency_sets::Ecosystem;
 
     use super::*;
 

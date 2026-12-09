@@ -1,6 +1,6 @@
 use super::*;
 use crate::vuln;
-use crate::vuln::{Advisory, LockedPackage};
+use crate::vuln::Advisory;
 use core::slice;
 
 const UV_LOCK: &str = r#"
@@ -461,10 +461,10 @@ fn pnpm_lock_handles_quoted_bare_scoped_peer_and_link_keys() {
 fn pnpm_lock_missing_packages_is_empty_and_invalid_fails() {
     let missing = "lockfileVersion: '9.0'\nimporters:\n  .:\n    specifier: 1.0.0\n";
     let packages = parse_pnpm_lock(missing).expect("missing packages is empty");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, Vec::<LockedPackage>::new());
     let empty_packages = "lockfileVersion: '9.0'\npackages: {}\n";
     let packages_2 = parse_pnpm_lock(empty_packages).expect("empty packages is empty");
-    assert_eq!(packages_2, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages_2, Vec::<LockedPackage>::new());
     drop(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: [unclosed").unwrap_err());
     drop(parse_pnpm_lock("lockfileVersion: '9.0'\npackages: ['a', 'b']").unwrap_err());
 }
@@ -834,7 +834,7 @@ fn psgallery_lock_missing_packages_or_versions_fails_closed() {
     );
     assert_eq!(
         parse_psgallery_lock("{\"packages\": []}").expect("an empty lock is valid"),
-        Vec::<vuln::LockedPackage>::new()
+        Vec::<LockedPackage>::new()
     );
 }
 
@@ -895,14 +895,14 @@ fn go_mod_replace_paths_skip_while_versioned_replacements_assess() {
 fn go_mod_replace_block_paths_skip() {
     let text = "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/local v1.0.0\n\nreplace (\n\texample.com/local => ./local\n)\n";
     let packages = go_locked_packages(text).expect("parses");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, Vec::<LockedPackage>::new());
 }
 
 #[test]
 fn go_mod_ignores_non_dependency_directives_and_missing_module_fails() {
     let text = "module example.com/root\n\ngo 1.24.12\n\ntoolchain go1.24.12\n\nexclude example.com/bad v1.0.0\n\nretract v1.0.0-bad\n";
     let packages = go_locked_packages(text).expect("parses");
-    assert_eq!(packages, Vec::<vuln::LockedPackage>::new());
+    assert_eq!(packages, Vec::<LockedPackage>::new());
     let blocked = "module example.com/root\n\ngo 1.24.12\n\nexclude (\n\texample.com/bad v9.9.9\n)\n\nrequire example.com/kept v1.0.0\n";
     let packages_3 = go_locked_packages(blocked).expect("parses");
     assert_eq!(packages_3.len(), 1);
@@ -1539,7 +1539,7 @@ fn luarocks_lock_reads_the_packages() {
 fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
     assert_eq!(
         parse_luarocks_lock(r#"{"packages":[]}"#).expect("parses"),
-        Vec::<vuln::LockedPackage>::new()
+        Vec::<LockedPackage>::new()
     );
     for bad in [
         "",

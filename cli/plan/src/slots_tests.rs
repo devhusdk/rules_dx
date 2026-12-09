@@ -1,28 +1,20 @@
 use super::*;
 use alloc::rc::Rc;
-use core::cell::Cell;
-use core::num::NonZeroUsize;
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
-use dx_atomic_fs::lease;
 #[cfg(unix)]
 use dx_os_sys::process;
 #[cfg(unix)]
 use dx_os_sys::process::Presence;
-use dx_path::nested_bazel;
 use dx_process::rc::sections::StartupPaths;
 use dx_process::slot_pool;
-use std::env;
-use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
-use std::io;
 use std::io::Read;
-use std::process::{Command as Process, Stdio};
+use std::process::Command as Process;
 use std::sync::mpsc;
-use std::thread;
 
 const DEFAULT_NESTED_BAZEL_SLOTS: u64 = nested_bazel::SERVERS as u64;
 

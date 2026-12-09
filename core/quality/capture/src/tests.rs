@@ -1,5 +1,4 @@
 use super::*;
-use std::fs;
 
 const NO_XCODE: Placeholders<'_> = Placeholders {
     developer_dir: None,

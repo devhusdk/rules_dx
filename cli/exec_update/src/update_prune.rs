@@ -84,7 +84,6 @@ fn drop_trailing_comma(lines: &mut [String], before: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn item(name: &str, manifest: &str, line: usize) -> Unused {
         Unused {

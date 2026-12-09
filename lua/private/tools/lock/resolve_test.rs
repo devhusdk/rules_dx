@@ -28,6 +28,20 @@ mod tests {
         }
     }
 
+    struct LeafModule(&'static str);
+
+    impl Download for LeafModule {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url.ends_with("/leaf-1.2-0.rockspec") {
+                let text = fs::read_to_string(dx_testing::env_file("LEAF")).expect("fixture");
+                return Ok(text
+                    .replace("\"leaf.lua\"", &format!("{:?}", self.0))
+                    .into_bytes());
+            }
+            Site::new().bytes(url)
+        }
+    }
+
     fn archives() -> FixtureFetch {
         FixtureFetch::new(&[("/leaf-1.2.tar.gz", "LEAF"), ("/v2.1.tar.gz", "MID_21")])
     }
@@ -38,7 +52,7 @@ mod tests {
         dir
     }
 
-    fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
+    fn lock(dir: &Path, site: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("luarocks").expect("luarocks is registered");
         let spec = Lua::spec(hub);
         run(
@@ -115,5 +129,25 @@ mod tests {
         let dir = set(&APP.replace("\"mid ~> 2.0\"", "require(\"mid\")"));
         let error = lock(dir.path(), &Site::new()).expect_err("refused");
         assert!(error.to_string().contains("app.rockspec"), "{error}");
+    }
+
+    #[test]
+    fn a_module_path_outside_the_source_fails() {
+        for path in [
+            "src\\leaf.lua",
+            "C:/src/leaf.lua",
+            "c:leaf.lua",
+            "/leaf.lua",
+            "../leaf.lua",
+        ] {
+            let dir = set(APP);
+            let error = lock(dir.path(), &LeafModule(path)).expect_err("refused");
+            assert!(
+                error
+                    .to_string()
+                    .contains("it must be a relative path inside the source"),
+                "{path}: {error}"
+            );
+        }
     }
 }

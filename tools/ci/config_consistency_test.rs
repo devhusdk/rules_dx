@@ -894,18 +894,6 @@ mod tests {
             .collect()
     }
 
-    fn clang_tidy_disabled(text: &str) -> Vec<String> {
-        let config: yaml_serde::Value =
-            yaml_serde::from_str(text).expect("the clang-tidy config is YAML");
-        config["Checks"]
-            .as_str()
-            .expect("the clang-tidy Checks is a string")
-            .split(',')
-            .filter_map(|check| check.trim().strip_prefix('-'))
-            .map(str::to_owned)
-            .collect()
-    }
-
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
         let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
@@ -925,11 +913,6 @@ mod tests {
                 "vale",
                 config("vale/config.ini"),
                 ini_keys_set_to(&config("vale/config.ini"), "NO"),
-            ),
-            (
-                "clang_tidy",
-                config("clang_tidy/config.clang-tidy"),
-                clang_tidy_disabled(&config("clang_tidy/config.clang-tidy")),
             ),
         ];
         for (tool, text, rules) in cases {

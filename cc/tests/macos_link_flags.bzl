@@ -47,10 +47,6 @@ _signed_test = platform_analysistest(
 )
 
 def macos_link_flags_tests(name):
-    """Declares the test that macOS x86_64 links of the hermetic LLVM toolchain ad-hoc sign.
-
-    Args:
-        name: Name of the test.
-    """
+    """Declares the test that macOS x86_64 links of the hermetic LLVM toolchain ad-hoc sign."""
     macos_link_args(name = name + "_args", testonly = True)
     _signed_test(name = name, target_under_test = ":" + name + "_args")

@@ -313,7 +313,7 @@ def _php_composer_package_impl(ctx):
         name = ctx.attr.package,
         version = ctx.attr.version,
         manifest = manifest,
-        root = ctx.label.workspace_root + ("/" + ctx.label.package if ctx.label.package else ""),
+        root = ctx.label.repo_root + ("/" + ctx.label.package if ctx.label.package else ""),
     )
     return [
         PhpInfo(

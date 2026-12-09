@@ -13,6 +13,7 @@ def _fixture_repo_impl(ctx):
         fail("acquire fixture: the host PATH still has " + ", ".join(found) +
              "; fetch these fixtures with an empty --repo_env PATH")
     acquire_tool(ctx)
+    return ctx.repo_metadata(reproducible = False)
 
 acquire_fixture_repo = repository_rule(
     implementation = _fixture_repo_impl,

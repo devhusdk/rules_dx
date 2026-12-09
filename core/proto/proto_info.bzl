@@ -30,7 +30,7 @@ def _create_proto_info(*, srcs, deps, descriptor_set, option_deps = [], proto_pa
     for src in srcs:
         if type(src) != "File":
             fail("srcs parameter expects a list of Files")
-        if src.owner.workspace_root != workspace_root:
+        if src.owner.repo_root != workspace_root:
             fail("srcs parameter expects all files to have the same workspace_root: ", workspace_root)
         if not src.short_path.startswith(src_prefix):
             fail("srcs parameter expects all files start with %s" % src_prefix)

@@ -57,6 +57,7 @@ def _hub_impl(rctx):
     registered = json.decode(rctx.attr.registered)
     rctx.file("BUILD.bazel", render_hub(registered))
     rctx.file("host.bzl", '"""The platform name of the host this hub was written on."""\n\nHOST = {}\n'.format(json.encode(host)))
+    return rctx.repo_metadata(reproducible = False)
 
 platforms_hub = repository_rule(
     implementation = _hub_impl,

@@ -533,6 +533,7 @@ single_version_override(
     patches = [
         "//patches/rules_kotlin:kotlin_filegroup_android.patch",
         "//patches/rules_kotlin:registered_toolchains_lazy.patch",
+        "//patches/rules_kotlin:options_capabilities_target.patch",
     ],
     version = "2.4.21",
 )
@@ -1526,6 +1527,7 @@ dx_pins.archive(
         "//patches/rules_cuda:coverage_keep.patch",
         "//patches/rules_cuda:reproducible_component.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
+        "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
     ],
     pins = "//cuda:pins.json",
 )
@@ -2750,6 +2752,7 @@ single_version_override(
         "//patches/rules_py:pinned_pbs_index.patch",
         "//patches/rules_py:sdist_build_paths.patch",
         "//patches/rules_py:python_version_universal.patch",
+        "//patches/rules_py:interpreter_exports_python_bin.patch",
     ],
     version = "2.0.0-alpha.11",
 )

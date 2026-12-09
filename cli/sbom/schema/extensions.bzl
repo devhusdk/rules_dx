@@ -26,11 +26,13 @@ def _sbom_schemas_repo_impl(rctx):
         rctx.download(url = [pin.url], sha256 = pin.sha256, output = name)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", "exports_files(glob([\"*.json\"]), visibility = [\"//visibility:public\"])\n")
+    return rctx.repo_metadata(reproducible = True)
 
 _sbom_schemas_repo = repository_rule(implementation = _sbom_schemas_repo_impl)
 
-def _sbom_schemas_impl(_mctx):
+def _sbom_schemas_impl(mctx):
     _sbom_schemas_repo(name = "dx_sbom_schemas")
+    return mctx.extension_metadata(reproducible = True)
 
 sbom_schemas = module_extension(
     implementation = _sbom_schemas_impl,

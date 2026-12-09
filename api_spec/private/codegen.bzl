@@ -50,6 +50,7 @@ def _preflight(ctx, info, root):
         outputs = [stamp],
         arguments = [args],
         mnemonic = "OpenapiPreflight",
+        toolchain = None,
         progress_message = "Checking " + root.short_path + " for code generation",
     )
     return stamp
@@ -74,6 +75,7 @@ def _client_impl(ctx):
         env = _ENV,
         execution_requirements = {"block-network": "1"},
         mnemonic = "OpenapiTypescriptClient",
+        toolchain = None,
         resource_set = dx_heavy_resources,
         progress_message = "redocly generate-client " + root.short_path,
     )
@@ -84,6 +86,7 @@ def _client_impl(ctx):
         arguments = [raw.path, out.path],
         env = _ENV,
         mnemonic = "OpenapiTypescriptIsolate",
+        toolchain = None,
         progress_message = "Annotating " + out.short_path + " for isolatedDeclarations",
     )
     return _client_providers(ctx, out, "typescript")
@@ -117,6 +120,7 @@ def _go_client_impl(ctx):
         arguments = ["oapi_codegen", sdk.go.path, ctx.executable._oapi_codegen.path, out.path, "-package", ctx.attr.package, "-generate", "types,client", root.path],
         execution_requirements = {"block-network": "1"},
         mnemonic = "OpenapiGoClient",
+        toolchain = "@rules_go//go:toolchain",
         progress_message = "oapi-codegen " + root.short_path,
     )
     return _client_providers(ctx, out, "go")
@@ -156,6 +160,7 @@ def _python_client_impl(ctx):
         env = {"HOME": "/nonexistent"},
         execution_requirements = {"block-network": "1"},
         mnemonic = "OpenapiPythonClient",
+        toolchain = None,
         progress_message = "openapi-python-client " + root.short_path,
     )
     rlocation = rlocation_path(ctx, out)
@@ -193,6 +198,7 @@ def _rust_client_impl(ctx):
         arguments = [root.path, out.path],
         execution_requirements = {"block-network": "1"},
         mnemonic = "OpenapiRustClient",
+        toolchain = None,
         progress_message = "progenitor " + root.short_path,
     )
     return _client_providers(ctx, out, "rust")

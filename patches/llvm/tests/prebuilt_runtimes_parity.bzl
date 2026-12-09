@@ -55,6 +55,7 @@ while [ $# -gt 0 ]; do
 done
 """,
         mnemonic = "StageSourceRuntimes",
+        toolchain = None,
     )
     return [DefaultInfo(files = depset([tree]))]
 

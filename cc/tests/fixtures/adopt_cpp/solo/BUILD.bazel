@@ -4,7 +4,12 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "pure.cc",
+        "pure.h",
+        "pure_test.cc",
+    ],
     visibility = ["//tools/testing/hermetic:__pkg__"],
 )
 

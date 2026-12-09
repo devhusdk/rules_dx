@@ -40,8 +40,8 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
     _cross_runtime_test(
         name = name,
         size = "small",
-        exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).workspace_root,
-        target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).workspace_root,
+        exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).repo_root,
+        target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu],
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
         **kwargs
@@ -78,7 +78,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
             "usr/lib/swift/linux/libuuid.so.1",
             "usr/lib/swift/linux/libsqlite3.so.0",
         ],
-        root = Label("@dx_swift_linux_%s//:files" % cpu).workspace_root,
+        root = Label("@dx_swift_linux_%s//:files" % cpu).repo_root,
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
         target_under_test = target_under_test,
         **kwargs

@@ -9,6 +9,11 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
+exports_files([
+    "assets/board.txt",
+    "assets/notes.txt",
+])
+
 javascript_web_app(
     name = "consumer_app",
     html = ":index.html",

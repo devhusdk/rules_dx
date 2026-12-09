@@ -86,7 +86,7 @@ _LAYER = """def _impl(ctx):
         DefaultInfo(files = depset([ctx.file.config] + ctx.files.vendor)),
         platform_common.TemplateVariableInfo({
             "DX_CARGO_CONFIG": ctx.file.config.path,
-            "DX_CARGO_VENDOR": ctx.label.workspace_root + "/vendor",
+            "DX_CARGO_VENDOR": ctx.label.repo_root + "/vendor",
         }),
     ]
 

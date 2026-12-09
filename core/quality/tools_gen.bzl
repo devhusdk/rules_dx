@@ -174,7 +174,7 @@ def config_tools_gen(name, out, visibility):
     write_file(
         name = name,
         out = out,
-        content = config_rust(configs_prefix(Label("//:BUILD.bazel").workspace_root, native.package_name())).splitlines() + [""],
+        content = config_rust(configs_prefix(Label("//:BUILD.bazel").repo_root, native.package_name())).splitlines() + [""],
         visibility = visibility,
     )
 

@@ -512,19 +512,6 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//cli/sbom/schema:extensions.bzl%sbom_schemas": {
-      "general": {
-        "bzlTransitiveDigest": "qIgHRvHEUkrRsVY7r3sdZbq++WLqsK9w/xPoYbNHb1Q=",
-        "usagesDigest": "q9P7fLNwaSwQmCsP8Z79GpIzAMwVlVNgRdub6S3S8jw=",
-        "recordedInputs": [],
-        "generatedRepoSpecs": {
-          "dx_sbom_schemas": {
-            "repoRuleId": "@@//cli/sbom/schema:extensions.bzl%_sbom_schemas_repo",
-            "attributes": {}
-          }
-        }
-      }
-    },
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
         "bzlTransitiveDigest": "qktnUexGpLfm1+adO3wCj1brYfnCMCNMZauVYW2w1EY=",
@@ -951,7 +938,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "dmRVnaVw5znQhd9+L18khTeNZzBcoeMJADnr3K76528=",
+        "bzlTransitiveDigest": "SxiknKi7U6XIspw3uQY7uYdTahlT620NtYkgQANaWzk=",
         "usagesDigest": "CJ10aJ2fGiNDwuEPXzqhs02B3AdYGDbDu3RrZkwuY2o=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",

@@ -24,6 +24,17 @@ rust_static_library(
     visibility = _VISIBILITY,
 )
 
+exports_files(
+    [
+        "jni_bridge.cc",
+        "src/lib.rs",
+        "summary.cc",
+        "summary.h",
+        "summary_test.cc",
+    ],
+    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
+)
+
 rust_test(
     name = "core_test",
     allow_unsafe_code = True,

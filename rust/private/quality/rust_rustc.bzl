@@ -100,7 +100,7 @@ def _dx_rustc_aspect_impl(target, ctx):
     if not hasattr(groups, "rustc_output"):
         return [DxRustcInfo(diagnostics = [])]
     crate_info = _crate_info(target)
-    if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.workspace_root.startswith("external"):
+    if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.repo_root.startswith("external"):
         return [DxRustcInfo(diagnostics = groups.rustc_output.to_list())]
     return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)])]
 

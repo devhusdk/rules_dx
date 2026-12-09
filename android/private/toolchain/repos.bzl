@@ -172,9 +172,10 @@ def _android_ndk_toolchain_repo_impl(ctx):
         ndk = Label("@" + ndk_repository_name(host) + "//:ndk_anchor")
         ndks[host] = struct(
             label = str(ndk).removesuffix(":ndk_anchor"),
-            exec_root = ndk.workspace_root + "/extracted",
+            exec_root = ndk.repo_root + "/extracted",
         )
     ctx.file("BUILD.bazel", toolchain_build(ndks, api_level, ctx.attr.cxx_runtime))
+    return ctx.repo_metadata(reproducible = True)
 
 android_ndk_toolchain_repo = repository_rule(
     implementation = _android_ndk_toolchain_repo_impl,

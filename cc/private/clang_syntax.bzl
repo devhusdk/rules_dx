@@ -555,7 +555,7 @@ def _clang_syntax_impl(target, ctx):
         requirements = {}
         if action.mnemonic == "ObjcCompile" or _uses_xcode(argv):
             requirements = dict(xcode_config.execution_info())
-            base_env = base_env | apple_common.apple_host_system_env(xcode_config) | apple_common.target_apple_env(xcode_config, ctx.fragments.apple.single_arch_platform)
+            base_env = base_env | apple_common.apple_host_system_env(xcode_config) | apple_common.target_apple_env(xcode_config, apple_support.platform_info_from_rule_ctx(ctx).platform)
         capture = ["--stderr", log.path, "--status", status.path, "--"]
         if identity.driver == "msvc":
             capture = ["--stdout", log.path] + capture
@@ -607,11 +607,11 @@ clang_syntax_aspect = aspect(
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
     propagation_predicate = helper_admits,
-    fragments = ["apple", "cpp"],
+    fragments = ["cpp"],
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
-    attrs = apple_support.action_required_attrs() | {
+    attrs = apple_support.action_required_attrs() | apple_support.platform_constraint_attrs() | {
         "_policy": attr.label(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],

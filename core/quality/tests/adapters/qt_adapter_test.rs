@@ -17,12 +17,12 @@ const UNQUALIFIED: &str = "import QtQuick\nItem {\n    property string s: foo\n}
 type BoxError = Box<dyn std::error::Error>;
 
 fn run(invocation: &Invocation) -> Result<dx_testing::Run, BoxError> {
-    let argv = invocation
+    let parts = invocation
         .argv
         .iter()
         .map(|arg| arg.to_str().ok_or("utf-8 argument"))
         .collect::<Result<Vec<&str>, _>>()?;
-    let Some((program, args)) = argv.split_first() else {
+    let Some((program, args)) = parts.split_first() else {
         return Err("invocation has no program".into());
     };
     dx_testing::run(Path::new(program), args, &[]).map_err(Into::into)
@@ -379,8 +379,8 @@ fn qmllint_severity_flags_decide_the_exit_code() {
         .collect();
     let at = argv.len() - 1;
     drop(argv.splice(at..at, ["--unqualified".to_owned(), "info".to_owned()]));
-    let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
-    let out = dx_testing::run(Path::new(&argv[0]), &args, &[]).expect("run tool");
+    let rest: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+    let out = dx_testing::run(Path::new(&argv[0]), &rest, &[]).expect("run tool");
     assert_eq!(out.status.code(), Some(0i32), "{}", out.combined());
     let found = parse_qmllint(
         out.stdout.as_bytes(),

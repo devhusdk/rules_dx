@@ -1,6 +1,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use serde_json::Value;
 use std::fs;
 use std::io::Result as IoResult;
@@ -511,25 +512,25 @@ pub fn stub_url(path: &Path) -> String {
 #[must_use]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     let quoted = |items: &[String]| -> String {
-        items
-            .iter()
-            .map(|item| format!("        \"{item}\",\n"))
-            .collect()
+        items.iter().fold(String::new(), |mut out, item| {
+            writeln!(out, "        \"{item}\",").unwrap_or_default();
+            out
+        })
     };
     let mut build = String::from("load(\":defs.bzl\", \"target_root\")\n");
     for root in roots {
-        build.push_str(&format!(
-            "\ntarget_root(\n    name = \"{}\",\n    testonly = True,\n    keys = [\n{}    ],\n    deps = [\n{}    ],\n)\n",
+        writeln!(build, "\ntarget_root(\n    name = \"{}\",\n    testonly = True,\n    keys = [\n{}    ],\n    deps = [\n{}    ],\n)",
             root.tool,
             quoted(&root.keys),
-            quoted(&root.targets)
-        ));
+            quoted(&root.targets)).unwrap_or_default();
     }
     let names: Vec<String> = roots.iter().map(|root| format!(":{}", root.tool)).collect();
-    build.push_str(&format!(
-        "\nfilegroup(\n    name = \"targets\",\n    testonly = True,\n    srcs = [\n{}    ],\n)\n",
+    writeln!(
+        build,
+        "\nfilegroup(\n    name = \"targets\",\n    testonly = True,\n    srcs = [\n{}    ],\n)",
         quoted(&names)
-    ));
+    )
+    .unwrap_or_default();
     build
 }
 
@@ -582,15 +583,13 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
 #[inline]
 #[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
-    let deps: String = targets
-        .iter()
-        .map(|target| format!("        \"{target}\",\n"))
-        .collect();
+    let deps = targets.iter().fold(String::new(), |mut out, target| {
+        writeln!(out, "        \"{target}\",").unwrap_or_default();
+        out
+    });
     let mut build = String::from("load(\":defs.bzl\", \"check_root\", \"docs_root\")\n");
     for name in ["check", "docs"] {
-        build.push_str(&format!(
-            "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)\n"
-        ));
+        writeln!(build, "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)").unwrap_or_default();
     }
     build
 }
@@ -605,15 +604,12 @@ pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
         for (index, aspect) in aspects.iter().enumerate() {
             let (file, name) = aspect.split_once('%').unwrap_or((aspect, ""));
             let alias = format!("{prefix}_{index}");
-            loads.push_str(&format!(
-                "load(\"{rules_dx}//{file}\", {alias} = \"{name}\")\n"
-            ));
+            writeln!(loads, "load(\"{rules_dx}//{file}\", {alias} = \"{name}\")")
+                .unwrap_or_default();
             names.push(alias);
         }
-        rules.push_str(&format!(
-            "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)\n",
-            names.join(", ")
-        ));
+        writeln!(rules, "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)",
+            names.join(", ")).unwrap_or_default();
     }
     format!("{loads}\n{rules}")
 }

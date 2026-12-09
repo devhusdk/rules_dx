@@ -469,17 +469,17 @@ impl ImpactGraph<'_> {
             }
             (found, fallback) => found.or(fallback),
         };
-        let (named, all_packages) = self.with_extensions(names, packages);
+        let (extension_names, all_packages) = self.with_extensions(names, packages);
         match aspect_reason {
             Some((reason, aspects)) => BzlImpact::Aspect {
                 reason,
                 aspects,
-                names: named,
+                names: extension_names,
                 packages: all_packages,
             },
-            None if named.is_empty() => BzlImpact::Packages(all_packages),
+            None if extension_names.is_empty() => BzlImpact::Packages(all_packages),
             None => BzlImpact::Extensions {
-                names: named,
+                names: extension_names,
                 packages: all_packages,
             },
         }
@@ -937,8 +937,11 @@ fn global_inputs(
             if *flag {
                 continue;
             }
-            let names = creator.names.iter().flatten();
-            if names.into_iter().any(|repo| names_repo(&named, repo)) {
+            let creator_names = creator.names.iter().flatten();
+            if creator_names
+                .into_iter()
+                .any(|repo| names_repo(&named, repo))
+            {
                 *flag = true;
                 changed = true;
             }
@@ -1613,7 +1616,9 @@ fn is_main_label(text: &str, names: &[String]) -> bool {
 }
 
 fn is_starlark_file(label: &str) -> bool {
-    label.ends_with(".bzl") || label.ends_with(".scl")
+    Path::new(label)
+        .extension()
+        .is_some_and(|ext| ext == "bzl" || ext == "scl")
 }
 
 fn label_path(label: &str, package: &str, names: &[String]) -> Option<(String, String)> {

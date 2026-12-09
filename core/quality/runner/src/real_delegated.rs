@@ -1093,7 +1093,7 @@ fn xml_check_behavior(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let args: Vec<String> = argv
+    let words: Vec<String> = argv
         .iter()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -1101,7 +1101,7 @@ fn xml_check_behavior(
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = quality_xml_check::run_cli(
-        &args,
+        &words,
         &|path| {
             let bytes = std::fs::read(path)?;
             if bytes.starts_with(b"crash") {

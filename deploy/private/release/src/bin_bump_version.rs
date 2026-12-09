@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt;
+use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
@@ -268,7 +269,7 @@ fn redigest(root: &Path, record: &str) -> Result<String, BumpError> {
             line: line.to_owned(),
         })?;
         let bytes = path_io::read(&root.join(path)).map_err(BumpError::DigestInput)?;
-        out.push_str(&format!("{}  {path}\n", dx_digest::sha256_hex(&bytes)));
+        writeln!(out, "{}  {path}", dx_digest::sha256_hex(&bytes)).unwrap_or_default();
     }
     Ok(out)
 }

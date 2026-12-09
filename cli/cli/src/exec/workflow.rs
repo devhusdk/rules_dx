@@ -765,6 +765,7 @@ mod tests {
         Harness, build_metrics_line, finished_actions, graph_rule, graph_rule_of_kind, invocation,
         test_result_full_line, test_result_line, write_bep_artifact,
     };
+    use core::fmt::Write as _;
     use dx_config::CoverageConfig;
     use dx_output::OutputMode;
     use dx_plan::args;
@@ -1126,7 +1127,7 @@ mod tests {
     fn queried_rules(rules: &[(&str, &str, Option<&str>, Option<bool>)]) -> String {
         rules
             .iter()
-            .map(|&(name, class, upstream, harness)| {
+            .fold(String::new(), |mut out, &(name, class, upstream, harness)| {
                 let mut attributes = Vec::new();
                 if let Some(upstream_name) = upstream {
                     attributes.push(serde_json::json!({"name": "upstream", "stringValue": upstream_name}));
@@ -1136,9 +1137,9 @@ mod tests {
                         .push(serde_json::json!({"name": "use_libtest_harness", "booleanValue": libtest}));
                 }
                 let target = serde_json::json!({"type": "RULE", "rule": {"name": name, "ruleClass": class, "attribute": attributes}});
-                format!("{target}\n")
+                writeln!(out, "{target}").unwrap_or_default();
+                out
             })
-            .collect()
     }
 
     #[test]

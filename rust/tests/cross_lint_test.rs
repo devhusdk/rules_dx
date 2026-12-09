@@ -105,10 +105,10 @@ mod tests {
                 "clippy::len_zero"
             };
             assert_eq!(run.code, Some(1i32), "stderr:\n{stderr}");
-            let line = format!("clippy_findings: {host}: {lint}: 1 finding(s)");
+            let expected = format!("clippy_findings: {host}: {lint}: 1 finding(s)");
             assert!(
-                stderr.lines().any(|found| found == line),
-                "{host} lacks {line:?}\nstderr:\n{stderr}"
+                stderr.lines().any(|found| found == expected),
+                "{host} lacks {expected:?}\nstderr:\n{stderr}"
             );
         }
     }

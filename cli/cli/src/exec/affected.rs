@@ -2861,13 +2861,13 @@ fn split_tests(
         } else {
             plan.tests.clone()
         };
-        let (coverage, plain) = graph.coverage_split(&candidates);
+        let (coverage, uncovered) = graph.coverage_split(&candidates);
         plan.coverage_tests = Some(if whole_repo {
             plan.tests.clone()
         } else {
             coverage
         });
-        plan.tests = plain;
+        plan.tests = uncovered;
         plan.graph = Some(graph);
     }
     if let Some(graph) = plan.graph.as_ref() {

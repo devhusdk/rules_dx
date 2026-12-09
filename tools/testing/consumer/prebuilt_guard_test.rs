@@ -40,7 +40,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let names_text = dx_testing::env_text(var);
     let langs: Vec<&str> = names_text.split_whitespace().collect();
     assert!(!langs.is_empty(), "{var} names no language");
-    let named = langs.join(" ");
+    let joined = langs.join(" ");
     let list = allowlist(&runfile("DX_PREBUILT_GUARD_ALLOWLIST")).unwrap_or_else(|error| {
         panic!("prebuilt_guard_allowlist.txt: {error}");
     });
@@ -84,13 +84,13 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         .collect();
     assert!(
         !targets.is_empty(),
-        "bazel query found no rule in the {named} consumer"
+        "bazel query found no rule in the {joined} consumer"
     );
     for lang in &langs[1..] {
         let package = format!("//{lang}:");
         assert!(
             targets.iter().any(|target| target.starts_with(&package)),
-            "bazel query found no {package} rule in the {named} consumer"
+            "bazel query found no {package} rule in the {joined} consumer"
         );
     }
     let mut marks = dx_adopt::file_extensions(case.root());
@@ -131,7 +131,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     }
     assert!(
         problems.is_empty(),
-        "{named} consumer with host pins for {} and target pins for {}:\n{}",
+        "{joined} consumer with host pins for {} and target pins for {}:\n{}",
         tools.keys().cloned().collect::<Vec<_>>().join(", "),
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")

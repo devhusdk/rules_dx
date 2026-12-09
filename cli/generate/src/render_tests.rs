@@ -1,5 +1,6 @@
 use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 use dx_config::config;
 use std::env;
 use std::fs;
@@ -31,7 +32,7 @@ fn summary_without_rc(out: &BTreeMap<String, Vec<u8>>) -> String {
     let mut lines = String::new();
     for (path, bytes) in out {
         let text = String::from_utf8(bytes.clone()).expect("utf-8");
-        lines.push_str(&format!("== {path}\n"));
+        writeln!(lines, "== {path}").unwrap_or_default();
         if let Some(base) = path.strip_prefix(".dx/config/") {
             let dir = base.split('/').next().expect("tool dir");
             if dir != "gitleaks" {
@@ -416,15 +417,10 @@ fn renders_no_dx_toml_rc() {
     common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
     common --@rules_dx//config:clippy_flag=-Wunnameable_types
     common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
-    common --@rules_dx//config:clippy_flag=-Aclippy::case_sensitive_file_extension_comparisons
-    common --@rules_dx//config:clippy_flag=-Aclippy::format_collect
-    common --@rules_dx//config:clippy_flag=-Aclippy::format_push_string
     common --@rules_dx//config:clippy_flag=-Aclippy::missing_errors_doc
     common --@rules_dx//config:clippy_flag=-Aclippy::missing_panics_doc
     common --@rules_dx//config:clippy_flag=-Aclippy::must_use_candidate
-    common --@rules_dx//config:clippy_flag=-Aclippy::similar_names
     common --@rules_dx//config:clippy_flag=-Aclippy::struct_excessive_bools
-    common --@rules_dx//config:clippy_flag=-Aclippy::struct_field_names
     common --@rules_dx//config:clippy_flag=-Aclippy::too_many_lines
     common --@rules_dx//config:clippy_flag=-Aclippy::unnecessary_wraps
     common --@rules_dx//config:clippy_flag=-Dwarnings

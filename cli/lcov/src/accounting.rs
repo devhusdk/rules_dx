@@ -245,7 +245,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
                 "source manifest names more than one cell at row {lineno}"
             )));
         }
-        let test = match kind {
+        let is_test = match kind {
             "prod" => false,
             "test" => true,
             _ => {
@@ -271,12 +271,12 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, DxError> {
         let row = SourceRow {
             generated,
             path: path.to_owned(),
-            test,
+            test: is_test,
         };
         let pair = unpaired
             .get(path)
             .and_then(|&at| manifest.rows.get_mut(at))
-            .filter(|held| held.test != test && held.generated == generated);
+            .filter(|held| held.test != is_test && held.generated == generated);
         if let Some(held) = pair {
             held.test = false;
             let _unused = unpaired.remove(path);

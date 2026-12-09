@@ -412,21 +412,22 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
     );
     assert_eq!(planned.entry, fix.entry);
     assert_eq!(planned.args, vec!["--fix".to_owned(), "a.js".to_owned()]);
-    let argv: Vec<String> = planned
+    let command: Vec<String> = planned
         .argv()
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let at = |needle: &str| {
-        argv.iter()
+        command
+            .iter()
             .position(|arg| arg == needle)
-            .unwrap_or_else(|| panic!("{needle} missing from {argv:?}"))
+            .unwrap_or_else(|| panic!("{needle} missing from {command:?}"))
     };
     let separator = at("--");
-    assert_eq!(argv[0], fix.node.display().to_string());
-    assert!(at("--max-old-space-size=4096") < separator, "{argv:?}");
-    assert_eq!(argv[separator + 1], fix.entry.display().to_string());
-    assert_eq!(argv[separator + 2..], ["--fix", "a.js"], "{argv:?}");
+    assert_eq!(command[0], fix.node.display().to_string());
+    assert!(at("--max-old-space-size=4096") < separator, "{command:?}");
+    assert_eq!(command[separator + 1], fix.entry.display().to_string());
+    assert_eq!(command[separator + 2..], ["--fix", "a.js"], "{command:?}");
 }
 
 #[test]

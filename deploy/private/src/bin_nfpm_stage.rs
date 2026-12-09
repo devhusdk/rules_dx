@@ -23,7 +23,7 @@ fn run(argv: &[String]) -> i32 {
         return usage();
     };
     let (head, tail) = argv.split_at(split);
-    let (Some((stage_arg, srcs)), Some((nfpm, args))) = (
+    let (Some((stage_arg, srcs)), Some((nfpm, nfpm_args))) = (
         head.get(1..).and_then(|rest| rest.split_first()),
         tail.get(1..).and_then(|rest| rest.split_first()),
     ) else {
@@ -34,7 +34,7 @@ fn run(argv: &[String]) -> i32 {
     if let Err(error) = stage_regular_files(stage, srcs) {
         return bin_cannot("nfpm_stage", "stage files into", stage, error);
     }
-    match run_captured(Command::new(nfpm).args(args), NFPM_TIMEOUT) {
+    match run_captured(Command::new(nfpm).args(nfpm_args), NFPM_TIMEOUT) {
         Ok(out) => match forward(&out) {
             Ok(()) => out.code.unwrap_or(1),
             Err(error) => bin_cannot(

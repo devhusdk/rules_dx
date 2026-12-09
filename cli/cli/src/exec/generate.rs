@@ -4,6 +4,7 @@ mod tests {
     use super::*;
     use alloc::collections::BTreeSet;
     use core::cell::RefCell;
+    use core::fmt::Write as _;
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
     use dx_plan::resolve::QueryResult;
@@ -413,8 +414,8 @@ mod tests {
             args.push(scope);
             let (code, out, err) = harness.run(&args);
             assert_eq!(code, 0i32, "{name}: {out}{err}");
-            let argvs = harness.build_argv.borrow();
-            let mods: Vec<_> = argvs
+            let build_commands = harness.build_argv.borrow();
+            let mods: Vec<_> = build_commands
                 .iter()
                 .filter(|argv| argv.iter().any(|arg| arg == "mod"))
                 .collect();
@@ -707,10 +708,10 @@ mod tests {
     }
 
     fn script_launchers(harness: &Harness, resolvers: &[&str]) {
-        let lines: String = resolvers
-            .iter()
-            .map(|resolver| format!("@{resolver}:lock {}\n", launcher_path(resolver)))
-            .collect();
+        let lines = resolvers.iter().fold(String::new(), |mut out, resolver| {
+            writeln!(out, "@{resolver}:lock {}", launcher_path(resolver)).unwrap_or_default();
+            out
+        });
         harness.query.script_stdout(&lines);
         *harness.query.info.borrow_mut() = Some(QueryResult {
             code: Some(0i32),
@@ -2115,7 +2116,7 @@ fn lock_sets(
     let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
-    let states = super::lock_tools::ready(
+    let readiness = super::lock_tools::ready(
         env.query_runner,
         env.runner,
         env.workspace,
@@ -2125,7 +2126,7 @@ fn lock_sets(
     );
     let done = if apply { "written" } else { "checked" };
     for set in sets_2 {
-        let launcher = match states.get(set.resolver) {
+        let launcher = match readiness.get(set.resolver) {
             Some(&super::lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,

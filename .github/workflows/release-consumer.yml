@@ -68,7 +68,9 @@ jobs:
             --pattern "rules_dx-$version.tar.gz.intoto.jsonl" \
             --pattern dx-sha256sums.txt.sigstore.json \
             --pattern "$cell_archive"
-          echo "9.4.0" > .bazelversion
+          strip_prefix="$(jq -r '.strip_prefix // ""' source.json)"
+          tar -xzOf "rules_dx-$version.tar.gz" "${strip_prefix:+$strip_prefix/}.bazelversion" > .bazelversion
+          test -s .bazelversion
           echo "common --repo_env=DO_NOT_TRACK=1" > .bazelrc
           echo "bazel_dep(name = \"rules_dx\", version = \"$version\")" > MODULE.bazel
           if curl -fsSL -o /dev/null "https://bcr.bazel.build/modules/rules_dx/$version/source.json"; then
@@ -84,7 +86,6 @@ jobs:
               yanked_versions: {}
             }' > "$module/metadata.json"
             cp source.json "$module/$version/source.json"
-            strip_prefix="$(jq -r '.strip_prefix // ""' source.json)"
             tar -xzOf "rules_dx-$version.tar.gz" "${strip_prefix:+$strip_prefix/}MODULE.bazel" > "$module/$version/MODULE.bazel"
             test -s "$module/$version/MODULE.bazel"
             case "$KEY" in

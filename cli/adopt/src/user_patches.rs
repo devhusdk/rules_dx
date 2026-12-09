@@ -8,6 +8,7 @@ use crate::module_pin::ModuleEdit;
 use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
+use core::fmt::Write as _;
 use core::mem;
 use core::ops::Range;
 use dx_merge::block;
@@ -179,10 +180,10 @@ pub fn plan_with<'src>(
             Decision::Merge(call, args) => {
                 let mut args_next = without(args, &["version"]);
                 args_next.insert(0, ("version".to_owned(), version));
-                let patches = [their_patches(call), ours].concat();
+                let merged_patches = [their_patches(call), ours].concat();
                 edits.push((
                     call.span.clone(),
-                    override_text(module.name, module.patch_strip, &patches, &args_next),
+                    override_text(module.name, module.patch_strip, &merged_patches, &args_next),
                 ));
             }
         }
@@ -470,10 +471,10 @@ fn string_list(items: &[&str], indent: usize) -> String {
         [one] => format!("[\"{one}\"]"),
         many => {
             let pad = " ".repeat(indent + 4);
-            let lines: String = many
-                .iter()
-                .map(|item| format!("{pad}\"{item}\",\n"))
-                .collect();
+            let lines = many.iter().fold(String::new(), |mut out, item| {
+                writeln!(out, "{pad}\"{item}\",").unwrap_or_default();
+                out
+            });
             format!("[\n{lines}{}]", " ".repeat(indent))
         }
     }
@@ -483,14 +484,11 @@ fn override_text(name: &str, strip: u32, patches: &[String], args: &[(String, St
     let mut text = format!("single_version_override(\n    module_name = \"{name}\",\n");
     if !patches.is_empty() {
         let patches_next: Vec<&str> = patches.iter().map(String::as_str).collect();
-        text.push_str(&format!("    patch_strip = {strip},\n"));
-        text.push_str(&format!(
-            "    patches = {},\n",
-            string_list(&patches_next, 4)
-        ));
+        writeln!(text, "    patch_strip = {strip},").unwrap_or_default();
+        writeln!(text, "    patches = {},", string_list(&patches_next, 4)).unwrap_or_default();
     }
     for (key, value) in without(args.to_vec(), &["module_name", "patch_strip", "patches"]) {
-        text.push_str(&format!("    {key} = {value},\n"));
+        writeln!(text, "    {key} = {value},").unwrap_or_default();
     }
     text.push(')');
     text
@@ -535,9 +533,11 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     let has_shadow = tagged(GO_SHADOW_TAG);
     let mut text = String::new();
     if dep.is_none() {
-        text.push_str(&format!(
-            "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
-        ));
+        writeln!(
+            text,
+            "bazel_dep(name = \"{GO_MODULE}\", version = \"{version}\", dev_dependency = True)"
+        )
+        .unwrap_or_default();
     }
     if has_sdk && has_shadow {
         return text;
@@ -545,24 +545,29 @@ fn go_sdk_text(user: &[&Call], included: &[&Call], version: &str) -> String {
     if dep.is_none() {
         text.push('\n');
     }
-    text.push_str(&format!(
-        "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)\n"
-    ));
+    writeln!(
+        text,
+        "{GO_BINDING} = use_extension(\"{bzl}\", \"go_sdk\", dev_dependency = True)"
+    )
+    .unwrap_or_default();
     if !has_sdk {
-        let sdks: String = GO_SDKS
-            .iter()
-            .map(|entry| { let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
-                format!(
-                    "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],\n"
-                )
-            })
-            .collect();
-        text.push_str(&format!(
-            "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)\n"
-        ));
+        let sdks = GO_SDKS.iter().fold(String::new(), |mut out, entry| {
+            let (platform, archive, sha) = (&entry.0, &entry.1, &entry.2);
+            writeln!(
+                out,
+                "        \"{platform}\": [\n            \"{archive}\",\n            \"{sha}\",\n        ],"
+            )
+            .unwrap_or_default();
+            out
+        });
+        writeln!(
+            text,
+            "{GO_BINDING}.download(\n    sdks = {{\n{sdks}    }},\n    version = \"{GO_SDK_VERSION}\",\n)"
+        )
+        .unwrap_or_default();
     }
     if !has_shadow {
-        text.push_str(&format!("{GO_BINDING}.{GO_SHADOW_TAG}()\n"));
+        writeln!(text, "{GO_BINDING}.{GO_SHADOW_TAG}()").unwrap_or_default();
     }
     text
 }

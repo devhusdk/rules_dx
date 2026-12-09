@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use dx_testing::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,10 +22,10 @@ struct Driver {
 impl Driver {
     fn manifest(&self, name: &str, files: &[&str]) -> Result<PathBuf, String> {
         let path = self.dir.join(name);
-        let text: String = files
-            .iter()
-            .map(|rel| format!("{}\t{rel}\t0\n", self.root.join(rel).display()))
-            .collect();
+        let text = files.iter().fold(String::new(), |mut out, rel| {
+            writeln!(out, "{}\t{rel}\t0", self.root.join(rel).display()).unwrap_or_default();
+            out
+        });
         fs::write(&path, text).map_err(|error| format!("write the manifest: {error}"))?;
         Ok(path)
     }

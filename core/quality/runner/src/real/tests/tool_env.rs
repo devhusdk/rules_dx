@@ -2192,10 +2192,10 @@ fn widened_parity(
     *recorded_spawns = rest;
     drop(recorded_spawns);
     let ran = spawn_rows(&spawns);
-    let names = |pairs: &[(&str, &str)]| -> Vec<String> {
+    let listed = |pairs: &[(&str, &str)]| -> Vec<String> {
         pairs.iter().map(|pair| pair.0.to_owned()).collect()
     };
-    let (resolves, siblings) = (names(around.resolves), names(around.siblings));
+    let (resolves, siblings) = (listed(around.resolves), listed(around.siblings));
     let known: BTreeSet<String> = resolves
         .iter()
         .chain(&siblings)

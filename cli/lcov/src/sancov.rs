@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use core::fmt::Write as _;
 use std::collections::HashMap;
 
 use crate::LcovError;
@@ -55,12 +56,12 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
     }
     let mut out = String::new();
     for (path, lines) in &files {
-        out += &format!("SF:{path}\n");
+        writeln!(out, "SF:{path}").unwrap_or_default();
         for (num, count) in lines {
-            out += &format!("DA:{num},{count}\n");
+            writeln!(out, "DA:{num},{count}").unwrap_or_default();
         }
         let hit = lines.values().filter(|count| **count > 0).count();
-        out += &format!("LF:{}\nLH:{hit}\nend_of_record\n", lines.len());
+        writeln!(out, "LF:{}\nLH:{hit}\nend_of_record", lines.len()).unwrap_or_default();
     }
     Ok(out)
 }

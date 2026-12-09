@@ -134,7 +134,7 @@ mod tests {
     }
 
     fn error(args: &[&str]) -> clap::Error {
-        let argv = iter::once("tool").chain(args.iter().copied());
+        let full_args = iter::once("tool").chain(args.iter().copied());
         tool()
             .arg(
                 clap::Arg::new("workspace")
@@ -142,7 +142,7 @@ mod tests {
                     .num_args(1)
                     .action(clap::ArgAction::Append),
             )
-            .try_get_matches_from(argv)
+            .try_get_matches_from(full_args)
             .expect_err("args must be rejected")
     }
 

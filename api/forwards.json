@@ -1023,6 +1023,7 @@
   },
   {
     "attrs": [
+      "ghc_mingw",
       "srcs",
       "tags",
       "target_compatible_with",
@@ -1055,7 +1056,6 @@
       "srcs",
       "tags",
       "target_compatible_with",
-      "testonly",
       "tools",
       "version",
       "visibility"
@@ -1074,8 +1074,7 @@
       "multi",
       "repl_ghci_args",
       "repl_ghci_commands",
-      "tags",
-      "testonly"
+      "tags"
     ],
     "function": "haskell_library",
     "kind": "_haskell_repl",
@@ -1084,8 +1083,7 @@
   {
     "attrs": [
       "srcs",
-      "tags",
-      "testonly"
+      "tags"
     ],
     "function": "haskell_library",
     "kind": "sh_binary",
@@ -1101,8 +1099,7 @@
       "multi",
       "repl_ghci_args",
       "repl_ghci_commands",
-      "tags",
-      "testonly"
+      "tags"
     ],
     "function": "haskell_library",
     "kind": "_hie_bios",
@@ -1867,6 +1864,7 @@
       "crate",
       "crate_name",
       "edition",
+      "features",
       "link_deps",
       "rustc_env",
       "rustc_flags",
@@ -1884,6 +1882,7 @@
       "crate_name",
       "crate_root",
       "edition",
+      "features",
       "rustc_flags",
       "srcs",
       "tags",

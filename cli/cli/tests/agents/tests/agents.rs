@@ -413,8 +413,12 @@ mod tests {
         consumer_repo(&root, &env, &version);
 
         let launcher = "dx";
-        let launched = run_with(launcher, &["--version"], &root, &env, "");
-        assert_eq!(launched.code, 0, "{}{}", launched.stdout, launched.stderr);
+        let version_run = run_with(launcher, &["--version"], &root, &env, "");
+        assert_eq!(
+            version_run.code, 0,
+            "{}{}",
+            version_run.stdout, version_run.stderr
+        );
 
         let commands = hook_commands(&read(&root.join(".claude/settings.json")));
         assert_eq!(commands.len(), 4);

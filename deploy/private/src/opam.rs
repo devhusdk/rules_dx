@@ -258,6 +258,19 @@ fn text_field(value: &serde_json::Value, pointer: &str) -> Result<String, OpamEr
         })
 }
 
+fn fork_ready(probe: Result<(u16, serde_json::Value), OpamError>) -> Result<bool, OpamError> {
+    match probe {
+        Ok(_) => Ok(true),
+        Err(OpamError::Status {
+            status: 404,
+            method: _method,
+            path: _path,
+            body: _body,
+        }) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 fn opam_live_pull_request(
     package: &str,
     version: &str,
@@ -280,7 +293,7 @@ fn opam_live_pull_request(
     )?;
     let mut ready = false;
     for _ in 0i32..30i32 {
-        if github.call("GET", &format!("/repos/{fork}"), None).is_ok() {
+        if fork_ready(github.call("GET", &format!("/repos/{fork}"), None))? {
             ready = true;
             break;
         }
@@ -523,6 +536,22 @@ mod tests {
             }
             .already_exists()
         );
+    }
+
+    #[test]
+    fn fork_wait_retries_only_while_the_fork_is_missing() {
+        assert!(fork_ready(Ok((200, serde_json::Value::Null))).expect("ready"));
+        assert!(!fork_ready(Err(status(404, "Not Found"))).expect("pending"));
+        let denied = fork_ready(Err(status(401, "Bad credentials"))).expect_err("denied");
+        assert!(
+            matches!(denied, OpamError::Status { status: 401, .. }),
+            "{denied}"
+        );
+        let transport = fork_ready(Err(OpamError::Transport {
+            message: "connection reset".to_owned(),
+        }))
+        .expect_err("transport");
+        assert_eq!(transport.to_string(), "connection reset");
     }
 
     #[test]

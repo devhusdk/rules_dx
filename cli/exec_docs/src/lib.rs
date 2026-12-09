@@ -87,19 +87,15 @@ fn built_sites(bep: &Path, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::D
     Ok(sites)
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the value is built for this one call"
-)]
 fn serve_tree(
-    sites: Vec<PathBuf>,
+    sites: &[PathBuf],
     index: Option<PathBuf>,
     scope_text: &str,
 ) -> Result<PathBuf, dx_error::DxError> {
     if let (true, Some(index)) = (sites.is_empty(), index) {
         return Ok(index);
     }
-    let [dir] = sites.as_slice() else {
+    let [dir] = sites else {
         return Err(dx_error::DxError::failure(format!(
             "{scope_text} built {} docs sites; serve needs exactly one (pass a single site target)",
             sites.len()
@@ -330,7 +326,7 @@ fn serve_docs(
     let port = invocation.port.unwrap_or(DOCS_DEFAULT_PORT);
     let host = invocation.host.as_deref().unwrap_or(DOCS_DEFAULT_HOST);
     let url = preview_url(host, port);
-    let site = sites.and_then(|sites| serve_tree(sites, index, scope_text));
+    let site = sites.and_then(|sites| serve_tree(&sites, index, scope_text));
     let serve_dir = match site {
         Ok(dir) => dir,
         Err(error) => {

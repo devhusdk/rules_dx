@@ -661,8 +661,14 @@ mod tests {
                 "fetches @@rules_kotlin+, which lazy_repos.txt lets only android or kotlin consumers fetch"
             ]
         );
-        assert!(eager_repos(&fetched, &lazy, &["kotlin"]).is_empty());
-        assert!(eager_repos(&fetched, &lazy, &["go", "android"]).is_empty());
+        assert_eq!(
+            eager_repos(&fetched, &lazy, &["kotlin"]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            eager_repos(&fetched, &lazy, &["go", "android"]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

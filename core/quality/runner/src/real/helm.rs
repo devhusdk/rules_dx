@@ -98,7 +98,7 @@ impl RealBackend {
                 tool_id,
                 parse_helm_template_error(&template_out.stderr, &context.chart_root, &names),
             )?);
-            return self.finish_helm(tool_id, staged, findings, &context);
+            return Self::finish_helm(tool_id, staged, findings, &context);
         }
         let rendered = parsed(tool_id, split_rendered(&template_out.stdout))?;
         let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
@@ -126,15 +126,10 @@ impl RealBackend {
             )?;
             findings.extend(found.into_iter().map(|item| moved_finding(item, &path)));
         }
-        self.finish_helm(tool_id, staged, findings, &context)
+        Self::finish_helm(tool_id, staged, findings, &context)
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "same receiver shape as the sibling tool methods"
-    )]
     fn finish_helm(
-        &self,
         tool_id: &str,
         staged: &StagedScratch,
         mut findings: Vec<FileFinding>,

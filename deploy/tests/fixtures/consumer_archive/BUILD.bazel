@@ -25,6 +25,7 @@ cc_library(
 rust_binary(
     name = "consumer_app",
     srcs = ["app.rs"],
+    allow_unsafe_code = True,
     crate_name = "consumer_app",
     edition = "2021",
     link_deps = [":greet"],

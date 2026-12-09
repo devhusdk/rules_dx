@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use std::env;
@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Subcommand)]
-#[expect(clippy::large_enum_variant, reason = "clap parses one command per run")]
 enum Command {
     Consistency {
         #[arg(long, value_parser = dx_depcheck::language_named)]
@@ -18,36 +17,7 @@ enum Command {
         #[arg(long)]
         lock: PathBuf,
     },
-    Locks {
-        #[arg(long)]
-        cargo_manifest: PathBuf,
-        #[arg(long)]
-        cargo_lock: PathBuf,
-        #[arg(long)]
-        uv_manifest: PathBuf,
-        #[arg(long)]
-        uv_lock: PathBuf,
-        #[arg(long)]
-        pnpm_manifest: PathBuf,
-        #[arg(long)]
-        pnpm_lock: PathBuf,
-        #[arg(long)]
-        go_manifest: PathBuf,
-        #[arg(long)]
-        go_lock: PathBuf,
-        #[arg(long)]
-        maven_artifacts: PathBuf,
-        #[arg(long)]
-        maven_lock: PathBuf,
-        #[arg(long)]
-        paket_manifest: PathBuf,
-        #[arg(long)]
-        paket_lock: PathBuf,
-        #[arg(long)]
-        ruby_manifest: PathBuf,
-        #[arg(long)]
-        ruby_lock: PathBuf,
-    },
+    Locks(Box<LockPaths>),
     Usage {
         #[arg(long, value_parser = dx_depcheck::language_named)]
         ecosystem: Language,
@@ -59,6 +29,38 @@ enum Command {
 }
 
 // LCOV_EXCL_START - reason: clap schema, issue: 1055
+#[derive(Args)]
+struct LockPaths {
+    #[arg(long)]
+    cargo_manifest: PathBuf,
+    #[arg(long)]
+    cargo_lock: PathBuf,
+    #[arg(long)]
+    uv_manifest: PathBuf,
+    #[arg(long)]
+    uv_lock: PathBuf,
+    #[arg(long)]
+    pnpm_manifest: PathBuf,
+    #[arg(long)]
+    pnpm_lock: PathBuf,
+    #[arg(long)]
+    go_manifest: PathBuf,
+    #[arg(long)]
+    go_lock: PathBuf,
+    #[arg(long)]
+    maven_artifacts: PathBuf,
+    #[arg(long)]
+    maven_lock: PathBuf,
+    #[arg(long)]
+    paket_manifest: PathBuf,
+    #[arg(long)]
+    paket_lock: PathBuf,
+    #[arg(long)]
+    ruby_manifest: PathBuf,
+    #[arg(long)]
+    ruby_lock: PathBuf,
+}
+
 #[derive(Parser)]
 #[command(name = "depcheck")]
 struct Cli {
@@ -110,40 +112,25 @@ where
             emit(&out, &err);
             result
         }
-        Command::Locks {
-            cargo_manifest,
-            cargo_lock,
-            uv_manifest,
-            uv_lock,
-            pnpm_manifest,
-            pnpm_lock,
-            go_manifest,
-            go_lock,
-            maven_artifacts,
-            maven_lock,
-            paket_manifest,
-            paket_lock,
-            ruby_manifest,
-            ruby_lock,
-        } => {
+        Command::Locks(paths) => {
             let mut out = String::new();
             let mut err = String::new();
             let result = dx_depcheck::cmd_locks(
                 &dx_depcheck::WorkspaceLocks {
-                    cargo_manifest: &cargo_manifest,
-                    cargo_lock: &cargo_lock,
-                    uv_manifest: &uv_manifest,
-                    uv_lock: &uv_lock,
-                    pnpm_manifest: &pnpm_manifest,
-                    pnpm_lock: &pnpm_lock,
-                    go_manifest: &go_manifest,
-                    go_lock: &go_lock,
-                    maven_artifacts: &maven_artifacts,
-                    maven_lock: &maven_lock,
-                    paket_manifest: &paket_manifest,
-                    paket_lock: &paket_lock,
-                    ruby_manifest: &ruby_manifest,
-                    ruby_lock: &ruby_lock,
+                    cargo_manifest: &paths.cargo_manifest,
+                    cargo_lock: &paths.cargo_lock,
+                    uv_manifest: &paths.uv_manifest,
+                    uv_lock: &paths.uv_lock,
+                    pnpm_manifest: &paths.pnpm_manifest,
+                    pnpm_lock: &paths.pnpm_lock,
+                    go_manifest: &paths.go_manifest,
+                    go_lock: &paths.go_lock,
+                    maven_artifacts: &paths.maven_artifacts,
+                    maven_lock: &paths.maven_lock,
+                    paket_manifest: &paths.paket_manifest,
+                    paket_lock: &paths.paket_lock,
+                    ruby_manifest: &paths.ruby_manifest,
+                    ruby_lock: &paths.ruby_lock,
                 },
                 &mut out,
                 &mut err,

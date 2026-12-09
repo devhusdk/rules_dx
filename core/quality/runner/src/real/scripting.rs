@@ -890,7 +890,7 @@ fn mix_format(
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
-    let config = backend.config_abs(tool_id, tool, scratch)?;
+    let config = RealBackend::config_abs(tool_id, tool, scratch)?;
     let invocation = commands::mix_format_check(&tool.binary, &refs, config.as_deref());
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let cwd = scratch.root().join(&cwd_rel);
@@ -1027,6 +1027,6 @@ fn lint_family(
         };
         parsed(tool_id, report)
     } else {
-        backend.check_file_family_delegated(tool_id, tool, pairs)
+        RealBackend::check_file_family_delegated(tool_id, tool, pairs)
     }
 }

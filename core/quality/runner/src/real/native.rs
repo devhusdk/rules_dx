@@ -67,21 +67,21 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "clang_tidy",
-        run: |backend, call| {
+        run: |_backend, call| {
             if call.tool.upstream_diagnostics.is_empty() {
                 return Err(execution(
                     call.tool_id,
                     "clang_tidy requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected".to_owned(),
                 ));
             }
-            backend.check_clang_tidy_delegated(call.tool_id, call.tool, &call.staged.pairs)
+            RealBackend::check_clang_tidy_delegated(call.tool_id, call.tool, &call.staged.pairs)
         },
     },
     ToolDef {
         id: "staticcheck",
         run: |backend, call| {
             if !call.tool.upstream_diagnostics.is_empty() {
-                return backend.check_staticcheck_delegated(
+                return RealBackend::check_staticcheck_delegated(
                     call.tool_id,
                     call.tool,
                     &call.staged.pairs,
@@ -122,7 +122,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if free_form.is_empty() {
                 return Ok(Vec::new());
             }
-            let config = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
             let invocation =
                 commands::fortitude_check(&call.tool.binary, &free_form, config.as_deref());
             let out = run(backend, call, &invocation)?;
@@ -138,7 +138,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let Some(config) = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?
+            let Some(config) =
+                RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?
             else {
                 return Err(execution(
                     call.tool_id,
@@ -174,7 +175,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "swift_format",
         run: |backend, call| {
-            let config = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
             let mut findings = Vec::new();
             for pair in &call.staged.pairs {
                 let workspace = &pair.0;
@@ -201,7 +202,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = backend.config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
             let out = run(
                 backend,
                 call,
@@ -721,7 +722,7 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     };
     let pairs = &call.staged.pairs;
     if !call.tool.upstream_diagnostics.is_empty() {
-        return backend.check_qmllint_delegated(call.tool_id, call.tool, pairs, view);
+        return RealBackend::check_qmllint_delegated(call.tool_id, call.tool, pairs, view);
     }
     let (refs, names) = paths(call);
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();

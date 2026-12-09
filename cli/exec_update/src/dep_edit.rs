@@ -496,7 +496,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            BackendError::OfflineRequired {
+            &BackendError::OfflineRequired {
                 set: update_name.to_owned(),
             },
         ),
@@ -506,7 +506,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            BackendError::FrozenLocked {
+            &BackendError::FrozenLocked {
                 set: update_name.to_owned(),
             },
         ),
@@ -813,17 +813,13 @@ fn refresh_failed(
     error.exit_code()
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the value is built for this one call"
-)]
 fn backend_failed(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
-    error: BackendError,
+    error: &BackendError,
 ) -> i32 {
     refresh_failed(
         edit,

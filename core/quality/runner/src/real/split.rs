@@ -463,7 +463,7 @@ fn split_stage_in(
     } = *planned;
     let tool_id = check.id;
     let root = text(tool_id, scratch.root().as_os_str())?;
-    let config = backend.config_abs(tool_id, tool, scratch)?;
+    let config = RealBackend::config_abs(tool_id, tool, scratch)?;
     let refs = [Path::new(FILES)];
     let read = read_sources::facts(tool_id, files, sources)?;
     let read_files = read.files;

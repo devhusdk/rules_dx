@@ -545,8 +545,7 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
         let staged = backend
             .stage_scratch(tool_id, &plain_tool(), &empty, &empty, &empty)
             .expect("scratch");
-        let err = backend
-            .config_abs(tool_id, &plain_tool(), &staged.scratch)
+        let err = RealBackend::config_abs(tool_id, &plain_tool(), &staged.scratch)
             .expect_err("no config");
         assert!(
             err.to_string().contains("no bound config"),

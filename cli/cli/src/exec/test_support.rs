@@ -125,6 +125,8 @@ pub(crate) const LINT_ASPECT: &str =
 pub(crate) const TYPECHECK_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
+pub(crate) type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
+
 pub(crate) struct Harness {
     pub _temp_guard: tempfile::TempDir,
     pub _workspace_guard: tempfile::TempDir,
@@ -154,8 +156,7 @@ pub(crate) struct Harness {
     pub recorded_lock: Option<Vec<u8>>,
     pub results: BTreeMap<String, Vec<u8>>,
     pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub seen_env: SeenEnv,
     pub signalled: bool,
     pub skip_bep: bool,
     pub temp: PathBuf,
@@ -535,9 +536,7 @@ impl Harness {
         quality::replacement_in(&self.workspace, "src/a.py", replacement)
     }
 
-    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
     pub(crate) fn replacement_at(
-        &self,
         path: &str,
         original_digest: Vec<u8>,
         edits: Vec<proto::Edit>,
@@ -549,9 +548,7 @@ impl Harness {
         quality::replacement_in(&self.workspace, path, replacement)
     }
 
-    #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
     pub(crate) fn result_full(
-        &self,
         initial: Vec<proto::Diagnostic>,
         terminal: Vec<proto::Diagnostic>,
         replacements: Vec<proto::FileEdits>,
@@ -746,8 +743,7 @@ struct ArgvProbe {
     codes: Vec<Option<i32>>,
     free_disk_bytes: Option<u64>,
     seen: Rc<RefCell<Vec<Vec<String>>>>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    seen_env: SeenEnv,
 }
 
 impl Runner for ArgvProbe {
@@ -783,8 +779,7 @@ pub(crate) struct FakeRunner {
     pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
     pub recorded_lock: Option<Vec<u8>>,
     pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub seen_env: SeenEnv,
     pub skip_bep: bool,
 }
 
@@ -1373,7 +1368,7 @@ pub(crate) fn unused_build_dep(name: &str) -> Harness {
         dependency: "clean".to_owned(),
         ..Default::default()
     });
-    let result = harness.result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
+    let result = Harness::result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness
 }

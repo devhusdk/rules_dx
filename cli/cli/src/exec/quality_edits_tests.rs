@@ -84,7 +84,7 @@ fn json_changes_emit_in_sorted_path_order_despite_reversed_arrival() {
 fn missing_source_is_unreadable() {
     let mut harness = Harness::new("missing-src");
     harness.write_source("src/a.py", "x = 1\n");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/missing.py",
         vec![0u8; 32],
         vec![proto::Edit {
@@ -107,7 +107,7 @@ fn out_of_bounds_edit_is_invalid() {
     let mut harness = Harness::new("oob-edit");
     harness.write_source("src/a.py", "x = 1\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -134,7 +134,7 @@ fn multibyte_split_edit_is_invalid() {
     let mut harness = Harness::new("multibyte-split");
     harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -167,7 +167,7 @@ fn non_utf8_source_is_invalid_in_apply_mode() {
     std::fs::create_dir_all(harness.workspace.join("src")).expect("dirs");
     std::fs::write(harness.workspace.join("src/a.py"), b"\xff\xfe").expect("bytes");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -209,7 +209,7 @@ fn text_apply_names_each_written_file_in_path_order() {
 fn diff_missing_source_fails() {
     let mut harness = Harness::new("diff-missing");
     harness.write_source("src/a.py", "x = 1\n");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/missing.py",
         vec![0u8; 32],
         vec![proto::Edit {
@@ -233,7 +233,7 @@ fn diff_non_utf8_source_fails() {
     harness.write_source("src/a.py", "x = 1\n");
     std::fs::write(harness.workspace.join("src/a.py"), b"\xff\xfe").expect("bytes");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -256,7 +256,7 @@ fn diff_unappliable_edit_fails() {
     let mut harness = Harness::new("diff-oob");
     harness.write_source("src/a.py", "x = 1\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -279,7 +279,7 @@ fn diff_non_utf8_candidate_fails() {
     let mut harness = Harness::new("diff-candidate");
     harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -302,7 +302,7 @@ fn diff_identical_candidate_fails_render() {
     let mut harness = Harness::new("diff-noop");
     harness.write_source("src/a.py", "x = 1\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -416,7 +416,7 @@ fn json_apply_reports_a_reappearing_finding_once_at_its_written_position() {
     let mut after = before.clone();
     after.start_byte = Some(4);
     after.end_byte = Some(11);
-    let change = harness.replacement_at(
+    let change = Harness::replacement_at(
         "src/a.py",
         digest(&original).to_vec(),
         vec![proto::Edit {
@@ -425,7 +425,7 @@ fn json_apply_reports_a_reappearing_finding_once_at_its_written_position() {
             replacement: Vec::new(),
         }],
     );
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![before],
         vec![after],
         vec![change],
@@ -689,7 +689,7 @@ fn json_apply_removes_unused_build_deps() {
             diagnostic
         })
         .collect();
-    let result = harness.result_full(found.clone(), found, vec![], vec![]);
+    let result = Harness::result_full(found.clone(), found, vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
@@ -762,7 +762,7 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
             diagnostic
         })
         .collect();
-    let result = harness.result_full(found.clone(), found, vec![], vec![]);
+    let result = Harness::result_full(found.clone(), found, vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness
 }
@@ -894,7 +894,7 @@ fn sarif_reports_a_placed_missing_dep_that_gets_no_edit() {
         missing: true,
         label: "@@//p:used".to_owned(),
     });
-    let result = harness.result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
+    let result = Harness::result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32, "{out}{err}");

@@ -1,4 +1,4 @@
-use super::test_support::{Harness, TEST_AUDIT_TODAY, json_events, temp_dir};
+use super::test_support::{Harness, SeenEnv, TEST_AUDIT_TODAY, json_events, temp_dir};
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -29,8 +29,7 @@ const GO_PACKAGE: &str = "github.com/google/go-cmp";
 pub(super) struct AuditRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
     pub code: Option<i32>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub envs: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub envs: SeenEnv,
     pub sarif: Option<String>,
     pub trivy_report: Option<String>,
 }

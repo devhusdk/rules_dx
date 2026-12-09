@@ -18,11 +18,13 @@ package(
 rust_static_library(
     name = "app_rust",
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "rust_apk",
 )
 
 rust_test(
     name = "app_rust_test",
+    allow_unsafe_code = True,
     crate = ":app_rust",
 )
 

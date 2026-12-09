@@ -1,7 +1,3 @@
-#![expect(
-    unsafe_code,
-    reason = "the fixture exists to call across the C FFI boundary"
-)]
 //! Safe wrapper over the C `abi` library used by the ABI consumer tests.
 
 use core::ffi::{c_char, CStr};

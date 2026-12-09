@@ -117,6 +117,7 @@ rust_binary(
         package_name = "cli/dx_cli",
         normal = True,
     ),
+    allow_unsafe_code = True,
     crate_name = "dx",
     crate_root = "src/main.rs",
     data = ["//cli/prebuilt:pins.bzl"],

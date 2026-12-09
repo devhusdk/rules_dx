@@ -1189,7 +1189,7 @@ fn emit_results(
         Snapshots::new()
     };
     let emit_counts = emit_findings(
-        EmitInputs {
+        &EmitInputs {
             request,
             status,
             changes: &collected.changes,
@@ -1232,7 +1232,7 @@ fn emit_results(
         dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));
     }
     let reports_ok = write_standard_reports(
-        StandardReports {
+        &StandardReports {
             workspace,
             collected,
             sources,

@@ -1,10 +1,5 @@
 //! Product core for the packaged Rust Android application.
 
-#![expect(
-    unsafe_code,
-    reason = "the activity loads unmangled C entry points and reads an asset buffer"
-)]
-
 use core::slice;
 use core::sync::atomic::{AtomicI32, Ordering};
 

@@ -16,6 +16,7 @@ package(
 rust_static_library(
     name = "greet",
     srcs = ["greet.rs"],
+    allow_unsafe_code = True,
     edition = "2024",
     target_compatible_with = [
         "@platforms//cpu:arm64",
@@ -84,6 +85,7 @@ dx_conformance_suite(
 apple_ios_lib(
     name = "ios_greet",
     srcs = ["greet.rs"],
+    allow_unsafe_code = True,
     platform = "//apple:ios_sim_arm64",
 )
 

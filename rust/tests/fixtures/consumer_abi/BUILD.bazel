@@ -10,6 +10,7 @@ package(
 rust_library(
     name = "consumer_abi",
     srcs = ["src/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "consumer_abi",
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -19,6 +20,7 @@ rust_library(
 
 rust_test(
     name = "consumer_abi_test",
+    allow_unsafe_code = True,
     crate = ":consumer_abi",
     link_deps = ["@consumer_abi//:abi"],
     tags = ["no-lint"],

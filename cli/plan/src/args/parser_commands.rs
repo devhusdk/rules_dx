@@ -32,8 +32,9 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
     ("--open", &["--serve", "--open"], &["docs"]),
 ];
 
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
+type RegistryGate = (&'static str, fn(Command) -> bool, &'static [&'static str]);
+
+const REGISTRY_GATES: [RegistryGate; 6] = [
     (
         "--affected",
         |cmd| AFFECTED_OWNERS.contains(&cmd),
@@ -58,8 +59,9 @@ const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
     ),
 ];
 
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const OUTPUT_MODES: [(&str, &str, fn(Command) -> bool); 2] = [
+type OutputSwitch = (&'static str, &'static str, fn(Command) -> bool);
+
+const OUTPUT_MODES: [OutputSwitch; 2] = [
     ("--output=json", "json", Command::supports_json),
     ("--diff", "diff", Command::supports_diff),
 ];

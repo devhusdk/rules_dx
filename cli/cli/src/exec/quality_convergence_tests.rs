@@ -125,7 +125,7 @@ fn independent_stable_fixes_still_apply_beside_an_unstable_producer() {
         "//a:fix".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
     ));
-    let unstable = harness.result_full(vec![], vec![], vec![], vec![]);
+    let unstable = Harness::result_full(vec![], vec![], vec![], vec![]);
     drop(harness.results.insert(
         "//b:loop".to_owned(),
         settle(&unstable, Convergence::Oscillation, 4),
@@ -177,7 +177,7 @@ fn unstable_apply_sarif_keeps_the_finding_at_its_checked_position() {
     let mut after = before.clone();
     after.start_byte = Some(4);
     after.end_byte = Some(11);
-    let bytes = harness.result_full(
+    let bytes = Harness::result_full(
         vec![before],
         vec![after],
         vec![],

@@ -1846,7 +1846,7 @@ fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<St
 
 #[cfg(unix)]
 #[test]
-fn test_and_coverage_get_the_nested_shared_dir_as_a_writable_path() {
+fn the_test_and_coverage_verbs_get_the_nested_shared_dir_as_a_writable_path() {
     let policy = Machine::local().file("/ws/.bazelrc", NESTED_RC).policy();
     assert_eq!(
         policy.nested_shared,
@@ -1893,7 +1893,7 @@ fn a_user_or_rc_writable_path_wins_over_the_nested_shared_dir() {
 fn without_a_nested_shared_test_env_no_writable_path_is_added() {
     let policy = Machine::local().policy();
     assert_eq!(policy.nested_shared, None);
-    assert!(nested_options(&policy, "test", &[]).is_empty());
+    assert_eq!(nested_options(&policy, "test", &[]), Vec::<String>::new());
 }
 
 #[cfg(windows)]

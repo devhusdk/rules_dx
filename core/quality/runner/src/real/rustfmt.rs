@@ -34,7 +34,7 @@ impl RealBackend {
         tool: &RealTool,
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let config = self.config_abs(TOOL_ID, tool, &staged.scratch)?;
+        let config = Self::config_abs(TOOL_ID, tool, &staged.scratch)?;
         let refs: Vec<&Path> = staged.pairs.iter().map(|pair| pair.1.as_path()).collect();
         let invocation = Self::rustfmt_invocation(tool, &refs, config.as_deref(), true)?;
         let out = self.run(TOOL_ID, tool, &invocation, &staged.scratch)?;
@@ -65,12 +65,11 @@ impl RealBackend {
     }
 
     pub(super) fn rustfmt_fix_invocation(
-        &self,
         tool: &RealTool,
         refs: &[&Path],
         scratch: &Scratch,
     ) -> Result<Invocation, RunnerError> {
-        let config = self.config_abs(TOOL_ID, tool, scratch)?;
+        let config = Self::config_abs(TOOL_ID, tool, scratch)?;
         Self::rustfmt_invocation(tool, refs, config.as_deref(), false)
     }
 

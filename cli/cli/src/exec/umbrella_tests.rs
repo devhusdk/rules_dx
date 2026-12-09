@@ -1,9 +1,9 @@
 use super::super::test_support::{
     AspectRunner, FORMAT_ASPECT, FakeRunner, Harness, LAST_EVENT, LINT_ASPECT, RENDERED_E0308,
-    TYPECHECK_ASPECT, aspect_events, build_metrics_line, encode_bep, event, events_of_kind,
-    failed_action, failed_target, finished_actions, graph_rule, intended_modify, intended_witness,
-    intended_witness_failed, invocation, json_events, stderr_file, temp_dir, test_result_full_line,
-    umbrella_clean, umbrella_findings, write_bep_artifact,
+    SeenEnv, TYPECHECK_ASPECT, aspect_events, build_metrics_line, encode_bep, event,
+    events_of_kind, failed_action, failed_target, finished_actions, graph_rule, intended_modify,
+    intended_witness, intended_witness_failed, invocation, json_events, stderr_file, temp_dir,
+    test_result_full_line, umbrella_clean, umbrella_findings, write_bep_artifact,
 };
 use super::*;
 use alloc::collections::BTreeMap;
@@ -169,8 +169,7 @@ struct StagedRunner {
     code: Option<i32>,
     launches: Cell<usize>,
     quality_launches: Cell<usize>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    seen_env: SeenEnv,
     verify_files: Vec<(PathBuf, Vec<u8>)>,
     verify_from: usize,
     verify_intended: Option<Vec<u8>>,
@@ -488,7 +487,7 @@ fn fix_apply_format_edit_then_verify(
     words: &[&str],
 ) -> (i32, String, String) {
     let mut runner = staged_runner(harness, verify_files, verify_intended, verify_from);
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     runner.clean_files = runner
         .apply_files
         .iter()
@@ -965,7 +964,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
     ));
     harness.intended = Some(intended_witness("default", true, "", ""));
     let staged = harness.staged_artifacts();
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
         .map(|entry| {
@@ -1024,7 +1023,7 @@ fn check_apply_workspace_config_scope_keeps_the_write_limit() {
     ));
     harness.intended = Some(intended_witness("default", true, "", ""));
     let staged = harness.staged_artifacts();
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
         .map(|entry| {
@@ -1378,7 +1377,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
     harness.intended = Some(intended_witness("default", true, "", ""));
     let staged = harness.staged_artifacts();
     let unstable =
-        quality_result::decode_validated(&harness.result_full(vec![], vec![], vec![], vec![]))
+        quality_result::decode_validated(&Harness::result_full(vec![], vec![], vec![], vec![]))
             .map(|mut result| {
                 result.convergence = Convergence::Oscillation as i32;
                 result.completed_rounds = 2;
@@ -1541,13 +1540,9 @@ fn fix_runs_every_phase_after_a_tool_failure() {
     assert_eq!(finished["results_complete"], serde_json::json!(false));
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the value is built for this one call"
-)]
 fn fix_apply_lint_fails(
     harness: &Harness,
-    verify_result: Vec<u8>,
+    verify_result: &[u8],
     output: &str,
 ) -> (i32, String, String) {
     let mut staged = staged_runner(
@@ -1557,13 +1552,13 @@ fn fix_apply_lint_fails(
             .iter()
             .map(|entry| {
                 let path = &entry.0;
-                (path.clone(), verify_result.clone())
+                (path.clone(), verify_result.to_vec())
             })
             .collect(),
         Some(intended_witness("check", true, "", "")),
         5,
     );
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     staged.clean_files = staged
         .apply_files
         .iter()
@@ -1599,8 +1594,8 @@ fn partial_failure_harness(name: &str) -> Harness {
 #[test]
 fn fix_apply_partial_failure_rechecks_passing_phases() {
     let harness = partial_failure_harness("umbrella-fix-partial-recheck");
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
-    let (code, out, err) = fix_apply_lint_fails(&harness, clean, "json");
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
+    let (code, out, err) = fix_apply_lint_fails(&harness, &clean, "json");
     let events = json_events(&out);
     let lint_code = events
         .iter()
@@ -1642,14 +1637,14 @@ fn fix_apply_partial_failure_rechecks_passing_phases() {
 fn fix_apply_partial_failure_reports_a_failing_recheck() {
     let harness = partial_failure_harness("umbrella-fix-partial-recheck-fails");
     let unstable =
-        quality_result::decode_validated(&harness.result_full(vec![], vec![], vec![], vec![]))
+        quality_result::decode_validated(&Harness::result_full(vec![], vec![], vec![], vec![]))
             .map(|mut result| {
                 result.convergence = Convergence::Oscillation as i32;
                 result.completed_rounds = 2;
                 quality_result::encode_validated(&result).expect("encode")
             })
             .expect("valid result");
-    let (code, out, err) = fix_apply_lint_fails(&harness, unstable, "text");
+    let (code, out, err) = fix_apply_lint_fails(&harness, &unstable, "text");
     assert_eq!(code, 7i32, "the failed phase's code stays: {out}{err}");
     assert!(
         err.contains("dx: verification_failed: format failed verification after apply"),
@@ -3370,7 +3365,7 @@ fn fix_apply_generates_srcs_before_quality_builds_a_new_source() {
 #[test]
 fn fix_apply_reruns_generate_only_after_a_quality_write() {
     let harness = partial_failure_harness("umbrella-fix-rerun-json");
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = harness
         .staged_artifacts()
         .iter()
@@ -3448,7 +3443,7 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
         Some(intended_witness("check", true, "", "")),
         5,
     );
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     staged.clean_files = staged
         .apply_files
         .iter()
@@ -3495,7 +3490,7 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
 #[test]
 fn fix_apply_verification_nonces_differ_from_the_rerun() {
     let harness = partial_failure_harness("umbrella-fix-rerun-nonces");
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = harness
         .staged_artifacts()
         .iter()
@@ -3525,7 +3520,7 @@ fn fix_apply_verification_nonces_differ_from_the_rerun() {
 #[test]
 fn fix_apply_failed_rerun_is_not_rechecked() {
     let harness = partial_failure_harness("umbrella-fix-rerun-fails");
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let mut staged = staged_runner(
         &harness,
         harness
@@ -3706,7 +3701,7 @@ fn fix_apply_reloads_the_rule_graph_after_a_write() {
         graph_rule("//pkg:new", &["//pkg:a.py"], &[]),
     ]);
     let staged = harness.staged_artifacts();
-    let clean = harness.result_full(vec![], vec![], vec![], vec![]);
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
     let verify_files: Vec<(PathBuf, Vec<u8>)> = staged
         .iter()
         .map(|entry| {

@@ -1,10 +1,5 @@
 //! Consumer app calling a native greeting library.
 
-#![expect(
-    unsafe_code,
-    reason = "the fixture exists to call across the C FFI boundary"
-)]
-
 extern crate alloc;
 
 use alloc::ffi::CString;

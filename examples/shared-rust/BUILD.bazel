@@ -90,6 +90,7 @@ rust_binary(
 rust_static_library(
     name = "tasks_ffi",
     srcs = ["ffi/lib.rs"],
+    allow_unsafe_code = True,
     crate_name = "shared_tasks_ffi",
     crate_root = "ffi/lib.rs",
     deps = [":tasks_core"],
@@ -97,6 +98,7 @@ rust_static_library(
 
 rust_test(
     name = "tasks_ffi_test",
+    allow_unsafe_code = True,
     crate = ":tasks_ffi",
 )
 

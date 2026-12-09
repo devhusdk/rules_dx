@@ -31,12 +31,13 @@ impl Write for Flaky {
     }
 }
 
+type Seen = (Vec<String>, Vec<(String, String)>);
+
 struct ProbeRunner {
     code: Option<i32>,
     free: Option<u64>,
     probed: RefCell<Vec<PathBuf>>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen: Rc<RefCell<(Vec<String>, Vec<(String, String)>)>>,
+    seen: Rc<RefCell<Seen>>,
     signal: Option<i32>,
     spawn_error: bool,
 }

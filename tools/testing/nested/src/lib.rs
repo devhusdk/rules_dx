@@ -10,7 +10,6 @@ pub mod record;
 pub mod shared;
 
 #[cfg(unix)]
-#[expect(unsafe_code, reason = "kill has no safe std API")]
 #[path = "signal_unix.rs"]
 mod signal;
 
@@ -2632,7 +2631,6 @@ fn capture(mut command: Command, what: &str) -> Run {
 }
 
 #[cfg(any(unix, windows))]
-#[expect(unsafe_code, reason = "atexit has no safe std API")]
 fn release_at_exit() {
     unsafe extern "C" {
         fn atexit(callback: extern "C" fn()) -> i32;

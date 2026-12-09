@@ -1048,6 +1048,11 @@
             "name": "srcs"
           },
           {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
             "default": "[]",
             "mandatory": false,
             "name": "deps"

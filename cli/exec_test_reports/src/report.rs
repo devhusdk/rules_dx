@@ -231,7 +231,6 @@ pub(super) fn announce_incomplete(
     Ok(())
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display only")]
 pub(super) fn coverage_threshold(
     minimum: Option<u32>,
     account: Option<&CellAccount>,
@@ -251,8 +250,8 @@ pub(super) fn coverage_threshold(
     let errors = sources.invalid.len() + account.errors.len();
     let threshold_ok = errors == 0 && account.meets(minimum);
     let lines = if eligible > 0 {
-        let percent = 100.0f64 * covered as f64 / eligible as f64;
-        format!("coverage {percent:.2}% ({covered}/{eligible} lines)")
+        let percent = percent_text(covered, eligible, 2);
+        format!("coverage {percent}% ({covered}/{eligible} lines)")
     } else {
         format!("coverage ({covered}/{eligible} lines)")
     };
@@ -284,7 +283,13 @@ pub(super) fn coverage_threshold(
     Ok(threshold_ok)
 }
 
-#[expect(clippy::cast_precision_loss, reason = "display only")]
+pub(crate) fn percent_text(part: u64, whole: u64, places: usize) -> String {
+    let scale = (0..places).fold(1u128, |scale, _| scale * 10);
+    let whole = u128::from(whole).max(1);
+    let scaled = (u128::from(part) * 100 * scale * 2 + whole) / (whole * 2);
+    format!("{}.{:0places$}", scaled / scale, scaled % scale)
+}
+
 pub(super) fn coverage_summary(
     account: &CellAccount,
     show_total: bool,
@@ -298,10 +303,10 @@ pub(super) fn coverage_summary(
     let eligible = account.eligible_lines;
     if show_total {
         if eligible > 0 {
-            let percent = 100.0f64 * covered as f64 / eligible as f64;
+            let percent = percent_text(covered, eligible, 1);
             dx_output::write_stderr(
                 err,
-                format_args!("dx: coverage {percent:.1}% ({covered}/{eligible} lines)\n"),
+                format_args!("dx: coverage {percent}% ({covered}/{eligible} lines)\n"),
             );
         } else {
             dx_output::write_stderr(err, format_args!("dx: coverage (0/0 lines)\n"));
@@ -324,10 +329,10 @@ pub(super) fn coverage_summary(
     }
     dx_output::write_stderr(err, format_args!("dx: least covered files:\n"));
     for (path, file_covered, file_eligible) in worst.into_iter().take(WORST_FILES) {
-        let percent = 100.0f64 * file_covered as f64 / file_eligible as f64;
+        let percent = percent_text(file_covered, file_eligible, 1);
         dx_output::write_stderr(
             err,
-            format_args!("  {percent:5.1}%  {file_covered}/{file_eligible}  {path}\n"),
+            format_args!("  {percent:>5}%  {file_covered}/{file_eligible}  {path}\n"),
         );
     }
 }

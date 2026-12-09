@@ -140,12 +140,8 @@ pub(crate) fn verified_snapshots(
         .collect()
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the value is built for this one call"
-)]
 pub(crate) fn write_standard_reports(
-    inputs: StandardReports<'_>,
+    inputs: &StandardReports<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
@@ -157,7 +153,7 @@ pub(crate) fn write_standard_reports(
         planned,
         output,
         stdout_report,
-    } = inputs;
+    } = *inputs;
     let mut reports_ok = true;
     let mut failures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for item in &collected.unstable {

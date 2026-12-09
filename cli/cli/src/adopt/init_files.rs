@@ -94,12 +94,8 @@ fn io_refresh(what: &str, error: &io::Error) -> DxError {
     DxError::from_io(format!("{what} not refreshed: {error}"), error)
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "used as a map_err function pointer"
-)]
-fn io_error(error: io::Error) -> DxError {
-    DxError::from_io(error.to_string(), &error)
+fn io_error(error: &io::Error) -> DxError {
+    DxError::from_io(error.to_string(), error)
 }
 
 const fn provider(ci: Ci) -> CiProvider {
@@ -297,7 +293,7 @@ pub(super) fn preflight(root: &Path, prefix: &str, files: &[InitFile]) -> Result
         .map_err(|error| from_adopt(prefix, &error))?;
     check_pin(root, prefix)?;
     dx_adopt::preflight_preset(root).map_err(|error| from_adopt(prefix, &error))?;
-    let io = io_error;
+    let io = |error: io::Error| io_error(&error);
     let _hooks = setup::inspect(root, &hook_paths(files)).map_err(io)?;
     let _agents = agents::planned(root, true).map_err(io)?;
     let _claude = claude_md::state(root).map_err(io)?;
@@ -367,7 +363,7 @@ pub(super) fn apply(
         preset_written.map_err(|error| from_adopt(prefix, &error))?;
     }
     if has(|kind| *kind == Kind::Hooks) {
-        let outcome = setup::apply(root, &hook_paths(files)).map_err(io_error)?;
+        let outcome = setup::apply(root, &hook_paths(files)).map_err(|error| io_error(&error))?;
         applied
             .wrote
             .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
@@ -393,14 +389,18 @@ pub(super) fn apply(
             ));
         }
     }
-    if has(|kind| *kind == Kind::AgentsBlock) && agents::write(root, true).map_err(io_error)? {
+    if has(|kind| *kind == Kind::AgentsBlock)
+        && agents::write(root, true).map_err(|error| io_error(&error))?
+    {
         applied.wrote.push(format!("{prefix}{}", agents::FILE));
     }
-    if has(|kind| *kind == Kind::ClaudeImport) && claude_md::write(root).map_err(io_error)? {
+    if has(|kind| *kind == Kind::ClaudeImport)
+        && claude_md::write(root).map_err(|error| io_error(&error))?
+    {
         applied.wrote.push(format!("{prefix}{}", claude_md::FILE));
     }
     if has(|kind| *kind == Kind::CopilotInstructions)
-        && copilot_md::write(root).map_err(io_error)?
+        && copilot_md::write(root).map_err(|error| io_error(&error))?
     {
         applied.wrote.push(format!("{prefix}{}", copilot_md::FILE));
     }

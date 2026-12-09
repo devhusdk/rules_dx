@@ -152,12 +152,8 @@ pub(crate) fn finding_records(
     records
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the value is built for this one call"
-)]
 pub(crate) fn emit_findings(
-    inputs: EmitInputs<'_>,
+    inputs: &EmitInputs<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<EmitCounts, i32> {
@@ -166,18 +162,12 @@ pub(crate) fn emit_findings(
         conflicts,
         not_applied,
         patch,
-        applied: _applied,
-        changes: _changes,
-        original_digests: _original_digests,
-        snapshots: _snapshots,
-        status: _status,
-        stdout_report: _stdout_report,
-        terminal_digests: _terminal_digests,
-    } = inputs;
+        ..
+    } = *inputs;
     let counts = if request.common.output == OutputMode::Json {
-        emit_json_findings(&inputs, out)?
+        emit_json_findings(inputs, out)?
     } else if matches!(request.common.output, OutputMode::Text { quiet: _quiet }) {
-        emit_text_findings(&inputs, out, err)?
+        emit_text_findings(inputs, out, err)?
     } else {
         for (path, reason) in not_applied {
             dx_output::write_stderr(err, format_args!("Not applied: {path} ({reason})\n"));

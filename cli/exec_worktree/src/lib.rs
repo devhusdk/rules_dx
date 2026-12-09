@@ -996,6 +996,14 @@ mod tests {
     use dx_worktree::setup;
     use std::fs;
 
+    type PruneRow<'a> = (
+        &'a str,
+        Option<u64>,
+        Option<&'a str>,
+        Option<u64>,
+        Option<&'a str>,
+    );
+
     fn with<T>(mut value: T, init: impl FnOnce(&mut T)) -> T {
         init(&mut value);
         value
@@ -1712,8 +1720,7 @@ mod tests {
             ]
         );
         assert_eq!(events[10]["entries"], 2u64);
-        #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-        let expected: [(&str, Option<u64>, Option<&str>, Option<u64>, Option<&str>); 11] = [
+        let expected: [PruneRow<'_>; 11] = [
             ("/cache/slots/3", Some(3), None, Some(100), None),
             ("/cache/slots/4", Some(4), None, None, Some("busy")),
             ("/ext", None, Some("e"), Some(200), None),

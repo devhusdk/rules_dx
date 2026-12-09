@@ -484,7 +484,6 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    #[expect(unsafe_code, reason = "kill has no safe std API")]
     fn counted_sigints_are_logged_and_do_not_stop_the_probe() {
         unsafe extern "C" {
             fn kill(pid: i32, signo: i32) -> i32;

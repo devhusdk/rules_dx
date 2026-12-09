@@ -28,6 +28,7 @@ cargo_build_script(
 android_native_library(
     name = "native_lib",
     hdrs = ["native.h"],
+    allow_unsafe_code = True,
     c_srcs = ["native.c"],
     copts = ["-DNATIVE_OFFSET=7"],
     crate_features = ["neon"],
@@ -40,6 +41,7 @@ android_native_library(
 android_native_library(
     name = "api34",
     hdrs = ["native.h"],
+    allow_unsafe_code = True,
     api_level = 34,
     c_srcs = ["native.c"],
     copts = ["-DNATIVE_OFFSET=7"],
@@ -52,6 +54,7 @@ android_native_library(
 android_native_library(
     name = "bad_api",
     hdrs = ["native.h"],
+    allow_unsafe_code = True,
     api_level = 29,
     c_srcs = ["native.c"],
     copts = ["-DNATIVE_OFFSET=7"],
@@ -79,6 +82,7 @@ android_native_library_msvc_crt_tests(
 
 rust_test(
     name = "native_lib_host_test",
+    allow_unsafe_code = True,
     crate = ":native_lib_rust",
     deps = [":native_lib_build_script"],
 )

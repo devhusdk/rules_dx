@@ -87,14 +87,15 @@ impl Write for Truncated {
         Ok(())
     }
 
-    #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.remaining == 0 {
             return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
         }
         let spent = match self.unit {
             Unit::Bytes => self.remaining.min(buf.len()),
-            Unit::Lines => buf.iter().filter(|byte| **byte == b'\n').count(),
+            Unit::Lines => buf
+                .iter()
+                .fold(0, |count, &byte| count + usize::from(byte == b'\n')),
         };
         self.remaining = self.remaining.saturating_sub(spent);
         Ok(match self.unit {

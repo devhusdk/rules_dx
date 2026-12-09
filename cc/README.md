@@ -77,6 +77,10 @@ GCC and Clang get `-Wall -Wextra -Werror`. MSVC and clang-cl get `/W4 /WX`.
 With warnings allowed, the same warnings still print. C sources never get a
 C++-only flag.
 
+The preset in `.dx/bazelrc` sets `--features=external_include_paths`, so
+headers from other Bazel modules are system headers and their warnings never
+fail your targets.
+
 These warnings come on top. GCC, MinGW GCC and Clang get
 `-Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wcast-align -Wcast-qual
 -Wdouble-promotion -Wfloat-equal -Wformat=2 -Wimplicit-fallthrough

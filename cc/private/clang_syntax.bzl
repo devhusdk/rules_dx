@@ -509,7 +509,7 @@ def _clang_syntax_impl(target, ctx):
         cuda_context = ctx.attr._cuda_tidy_headers[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
         cuda_includes = cuda_include_dirs(
-            cuda_context.system_includes.to_list() + cuda_context.includes.to_list(),
+            cuda_context.system_includes.to_list() + cuda_context.external_includes.to_list() + cuda_context.includes.to_list(),
             [header.path for header in cuda_headers.to_list()],
         )
     for i in range(len(actions)):

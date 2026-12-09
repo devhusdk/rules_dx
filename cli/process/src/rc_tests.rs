@@ -392,6 +392,7 @@ fn local_policy() -> BazelRcPolicy {
         local_cpu: VerbMask::ALL,
         local_memory: VerbMask::ALL,
         profile_dir: None,
+        nested_shared: None,
         rc_color: BazelRcColor::NONE,
         rc_lines: Vec::new(),
         read_user_rc: true,
@@ -1831,4 +1832,94 @@ fn dev_shm_hosts_the_sandbox_only_when_the_lane_share_has_room() {
             .any(|option| option.starts_with("--sandbox_base"))
     );
     assert!(tight.contains(&"--local_resources=memory=3071".to_owned()));
+}
+
+const NESTED_RC: &str = "common --enable_platform_specific_config\nbuild:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:windows --test_env=DX_NESTED_SHARED=D:/dx-nested\n";
+
+fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<String> {
+    policy
+        .verb_options(verb, None, user)
+        .into_iter()
+        .filter(|option| option.starts_with("--sandbox_writable_path"))
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn test_and_coverage_get_the_nested_shared_dir_as_a_writable_path() {
+    let policy = Machine::local().file("/ws/.bazelrc", NESTED_RC).policy();
+    assert_eq!(
+        policy.nested_shared,
+        Some(PathBuf::from("/var/tmp/dx-nested"))
+    );
+    for verb in ["test", "coverage"] {
+        assert_eq!(
+            nested_options(&policy, verb, &[]),
+            ["--sandbox_writable_path=/var/tmp/dx-nested"],
+            "{verb}"
+        );
+    }
+    for verb in ["build", "run", "query", "info"] {
+        assert!(nested_options(&policy, verb, &[]).is_empty(), "{verb}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_user_or_rc_writable_path_wins_over_the_nested_shared_dir() {
+    for (path, text) in [
+        ("/ws/.bazelrc", "test --sandbox_writable_path=/x\n"),
+        ("/home/u/.bazelrc", "test --sandbox_writable_path=/x\n"),
+    ] {
+        let policy = Machine::local()
+            .file("/ws/.bazelrc", NESTED_RC)
+            .file(path, text)
+            .policy();
+        assert_eq!(policy.nested_shared, None, "{path}");
+    }
+    let policy = Machine::local().file("/ws/.bazelrc", NESTED_RC).policy();
+    for user in [
+        vec!["--sandbox_writable_path=/y".to_owned()],
+        vec!["--sandbox_writable_path".to_owned(), "/y".to_owned()],
+    ] {
+        assert!(
+            nested_options(&policy, "test", &user).is_empty(),
+            "{user:?}"
+        );
+    }
+}
+
+#[test]
+fn without_a_nested_shared_test_env_no_writable_path_is_added() {
+    let policy = Machine::local().policy();
+    assert_eq!(policy.nested_shared, None);
+    assert!(nested_options(&policy, "test", &[]).is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_gets_no_nested_writable_path() {
+    let policy = Machine::local().file("/ws/.bazelrc", NESTED_RC).policy();
+    assert_eq!(policy.nested_shared, None);
+}
+
+#[test]
+fn ensure_nested_shared_dir_creates_it_or_drops_the_flag_with_a_warning() {
+    let scratch = dx_test_scratch::scratch("dx-rc-nested-").unwrap();
+    let made = scratch.path().join("a").join("nested");
+    let mut policy = BazelRcPolicy {
+        nested_shared: Some(made.clone()),
+        ..BazelRcPolicy::hermetic()
+    };
+    policy.ensure_nested_shared_dir();
+    assert_eq!(policy.nested_shared, Some(made.clone()));
+    assert!(made.is_dir());
+    let file = scratch.path().join("file");
+    fs::write(&file, "").unwrap();
+    let mut blocked = BazelRcPolicy {
+        nested_shared: Some(file.join("sub")),
+        ..BazelRcPolicy::hermetic()
+    };
+    blocked.ensure_nested_shared_dir();
+    assert_eq!(blocked.nested_shared, None);
 }

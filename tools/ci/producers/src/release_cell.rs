@@ -3,6 +3,7 @@ use std::env;
 use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -218,6 +219,15 @@ fn source_file(output_base: &Path, workspace: &Path, exec_path: &str) -> Result<
     }
 }
 
+fn clear_dir(path: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(format!("remove {}: {error}", path.display()))
+        }
+        Ok(()) | Err(_) => Ok(()),
+    }
+}
+
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
     fs::copy(from, to)
         .map(|_| ())
@@ -373,7 +383,7 @@ fn rebuild_cell(
     archive_name: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
     let rebuild_base = env.temp.join("rebuild-base");
-    fs::remove_dir_all(&rebuild_base).unwrap_or_default();
+    clear_dir(&rebuild_base)?;
     let rebuild = Bazel {
         base: Some(rebuild_base),
     };
@@ -631,7 +641,7 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
     };
     let env = Env::read()?;
     let out = PathBuf::from(target);
-    fs::remove_dir_all(&out).unwrap_or_default();
+    clear_dir(&out)?;
     fs::create_dir_all(&out).map_err(|error| format!("create {}: {error}", out.display()))?;
     build_cell(&env, &out)
 }
@@ -639,10 +649,26 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_TOOLS, cell_tools, is_macos, libraries, library_asset_name, library_licenses,
-        native_licenses, source_file, symbols_name, tool_asset_name,
+        NATIVE_TOOLS, cell_tools, clear_dir, is_macos, libraries, library_asset_name,
+        library_licenses, native_licenses, source_file, symbols_name, tool_asset_name,
     };
+    use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn clear_dir_removes_a_stale_tree_and_reports_what_it_cannot_remove() {
+        let dir = dx_test_scratch::scratch("release_cell").expect("scratch");
+        let stale = dir.path().join("out");
+        fs::create_dir_all(stale.join("nested")).expect("stale tree");
+        fs::write(stale.join("nested/asset"), "old").expect("stale asset");
+        assert_eq!(clear_dir(&stale), Ok(()));
+        assert!(!stale.exists());
+        assert_eq!(clear_dir(&stale), Ok(()));
+        let file = dir.path().join("file");
+        fs::write(&file, "not a directory").expect("file");
+        let error = clear_dir(&file).expect_err("a file is not a directory tree");
+        assert!(error.starts_with(&format!("remove {}: ", file.display())), "{error}");
+    }
 
     #[test]
     fn source_files_resolve_under_the_output_base_or_the_workspace() {

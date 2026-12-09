@@ -1028,9 +1028,11 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
         SLOT_ENV_VAR => nested.get().then(|| "1".to_owned()),
         _ => None,
     };
-    let gate = Gate::from_env(Path::new("/ws"), &get, false, BuildSlots::Auto).expect("gate");
+    let gate = gate_on_host(Path::new("/ws"), &get, false, BuildSlots::Auto)
+        .expect("gate")
+        .with_pressure(Arc::new(Fixed(Some(false))));
     nested.set(true);
-    assert!(Gate::from_env(Path::new("/ws"), &get, false, BuildSlots::Auto).is_none());
+    assert!(gate_on_host(Path::new("/ws"), &get, false, BuildSlots::Auto).is_none());
     let slot = with_gate(Some(gate), || {
         take(Command::Run, &mut Vec::new(), &mut Vec::new())
     });

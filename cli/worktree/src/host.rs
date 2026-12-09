@@ -2828,7 +2828,7 @@ mod tests {
     #[test]
     fn this_process_is_alive_and_a_reaped_child_is_not() {
         let host = SYSTEM;
-        assert!(host.process_alive(process::id()));
+        assert!(host.process_alive(std::process::id()));
         let mut child = if cfg!(windows) {
             Command::new("cmd").args(["/C", "exit 0"]).spawn()
         } else {

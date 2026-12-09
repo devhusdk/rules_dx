@@ -1710,6 +1710,74 @@ fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
     assert!(pool.record(left_value.slot).is_some());
 }
 
+fn commit_in(path: &Path, name: &str) {
+    fs::write(path.join(name), "n\n").expect("write");
+    let _added = dx_test_scratch::git(path, path, &["add", name]).unwrap();
+    let _committed =
+        dx_test_scratch::git(path, path, &["commit", "--quiet", "-m", "local"]).unwrap();
+}
+
+#[test]
+fn add_at_the_limit_reuses_a_free_slot_whose_commits_stay_on_a_branch() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let merged = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _held = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    commit_in(&merged.path, "n.txt");
+    let _unused = ops::release(&pool, &host, &me, &merged.path, true).expect("release a");
+    host.max_slots.store(2, Ordering::SeqCst);
+    let reused = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    assert_eq!(reused.slot, merged.slot);
+    assert_eq!(pool.records().len(), 2);
+    let kept = dx_test_scratch::git(
+        &fixture.main,
+        &fixture.main,
+        &["rev-list", "--count", "origin/main..feature/a"],
+    )
+    .unwrap();
+    assert_eq!(kept.trim(), "1");
+}
+
+#[test]
+fn pool_full_counts_held_slots_apart_from_free_slots_that_keep_work() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let dirty = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _held = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    fs::write(dirty.path.join("n.txt"), "n\n").expect("write");
+    let _unused = ops::release(&pool, &host, &me, &dirty.path, true).expect("release a");
+    host.max_slots.store(2, Ordering::SeqCst);
+    let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
+    assert_eq!(full.code, "pool_full");
+    assert!(
+        full.message.contains("2 slots exist, 1 of them held"),
+        "{}",
+        full.message
+    );
+    assert!(dirty.path.join("n.txt").exists());
+}
+
+#[test]
+fn add_recovers_a_deleted_slot_that_git_still_holds_locked() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let gone = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused = ops::release(&pool, &host, &me, &gone.path, false).expect("release a");
+    fs::remove_dir_all(&gone.path).expect("delete slot");
+    let added = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    assert_eq!(added.slot, gone.slot);
+    assert!(added.path.join(".git").exists());
+}
+
 #[test]
 fn a_zero_limit_turns_surplus_deletion_off() {
     let fixture = Fixture::new();
@@ -6726,7 +6794,12 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
     for (index, leftover) in cases.into_iter().enumerate() {
         fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
         let first = ops::add(&pool, &host, &me, &create(&format!("case-{index}/a"))).expect("a");
-        for name in [state::LAUNCHER, state::SYNC_LOCK, state::FINGERPRINT] {
+        for name in [
+            state::LAUNCHER,
+            state::SYNC_LOCK,
+            state::FINGERPRINT,
+            state::REMOTE_CACHE_LAST_RUN,
+        ] {
             local(&first.path, name);
         }
         let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");

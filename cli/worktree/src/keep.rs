@@ -6,6 +6,7 @@ use std::time;
 
 use dx_path::state;
 
+use super::WorktreeError;
 use super::git::{self, Files};
 use super::host::Host;
 use super::ops::{USER_BAZELRC, open_regular, user_bazelrc};
@@ -69,7 +70,17 @@ impl Keep {
     }
 }
 
+type Unpushed = fn(&Path, &dyn Fn() -> Option<i32>) -> Result<u64, WorktreeError>;
+
 pub(crate) fn keep(host: &dyn Host, main: &Path, checkout: &Path) -> Option<Keep> {
+    kept(host, main, checkout, git::unpushed)
+}
+
+pub(crate) fn keep_on_reuse(host: &dyn Host, main: &Path, checkout: &Path) -> Option<Keep> {
+    kept(host, main, checkout, git::unbranched)
+}
+
+fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Option<Keep> {
     if fs::symlink_metadata(checkout).is_err() {
         return None;
     }
@@ -89,7 +100,7 @@ pub(crate) fn keep(host: &dyn Host, main: &Path, checkout: &Path) -> Option<Keep
         }
         Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
     }
-    if !matches!(git::unpushed(checkout, &stop), Ok(0)) {
+    if !matches!(unpushed(checkout, &stop), Ok(0)) {
         return Some(Keep::Unpushed);
     }
     None

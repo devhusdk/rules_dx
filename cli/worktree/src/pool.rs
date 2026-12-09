@@ -5,7 +5,6 @@ use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 #[cfg(unix)]
 use dx_process_core::procs;
-#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -245,7 +244,26 @@ impl Pool {
                 gone.push(record.slot);
             }
         }
-        if !gone.is_empty() {
+        let locked: Vec<PathBuf> = self
+            .checkouts()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|checkout| {
+                checkout.locked && !checkout.path.exists() && self.slot_of(&checkout.path).is_some()
+            })
+            .map(|checkout| checkout.path)
+            .collect();
+        for path in &locked {
+            drop(git::run(
+                &self.main,
+                &[
+                    OsStr::new("worktree"),
+                    OsStr::new("unlock"),
+                    path.as_os_str(),
+                ],
+            ));
+        }
+        if !gone.is_empty() || !locked.is_empty() {
             drop(git::run(&self.main, &["worktree", "prune"]));
         }
         gone

@@ -18,7 +18,7 @@ use super::host::{
     DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
     same_path, scan_downloads, scan_install_bases, scan_output_bases,
 };
-use super::keep::{Keep, keep, touched_within};
+use super::keep::{Keep, keep, keep_on_reuse, touched_within};
 use super::pool::{Health, Pool, Record, Who};
 
 const DAY_SECS: u64 = 24 * 60 * 60;
@@ -1153,7 +1153,7 @@ fn choose<'life_a>(
         let vacant = |record: &Record| {
             let path = pool.slot_path(record.slot);
             procs.inside_besides_ancestors(&path) != Some(true)
-                && keep(host, &pool.main, &path).is_none()
+                && keep_on_reuse(host, &pool.main, &path).is_none()
         };
         chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
     }
@@ -1182,11 +1182,14 @@ fn pool_room(
     records: &[Record],
 ) -> Result<Option<Warning>, WorktreeError> {
     let max = host.max_slots();
-    let kept = records.len();
-    if max == 0 || kept < max {
+    let total = records.len();
+    if max == 0 || total < max {
         return Ok(None);
     }
-    let full = format!("all {kept} slots are held or in use and {MAX_SLOTS_ENV} is {max}");
+    let held = records.iter().filter(|record| record.held).count();
+    let full = format!(
+        "{total} slots exist, {held} of them held, and {MAX_SLOTS_ENV} is {max}; the others are in use, broken or keep work a new lease would discard"
+    );
     if who.bypass {
         return Ok(Some(Warning {
             code: "pool_full",

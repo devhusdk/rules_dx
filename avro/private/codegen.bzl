@@ -20,6 +20,7 @@ def _union(ctx, schemas, union):
         outputs = [union],
         arguments = [args],
         mnemonic = "AvroUnion",
+        toolchain = None,
         progress_message = "avro union " + str(ctx.label),
     )
 
@@ -43,6 +44,7 @@ def _cc_library_impl(ctx):
         outputs = [header],
         arguments = [args],
         mnemonic = "AvroCpp",
+        toolchain = None,
         progress_message = "avrogencpp " + str(ctx.label),
     )
     headers = [header]
@@ -87,6 +89,7 @@ def _java_library_impl(ctx):
         outputs = [tree],
         arguments = ["compile", "schema", union.path, tree.path],
         mnemonic = "AvroJava",
+        toolchain = None,
         progress_message = "avro-tools compile schema " + str(ctx.label),
     )
     srcjar = codegen_srcjar(ctx, tree, ctx.label.name + ".srcjar", "AvroJavaSrcjar")

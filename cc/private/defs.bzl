@@ -312,7 +312,7 @@ _cc_driver_lib = dx_private_dep_rule(
     "Provides the driver cc_fuzz_test links when libFuzzer is not linked.",
 )
 
-def cc_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
+def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer."""
     flags = select({
         Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
@@ -328,7 +328,7 @@ def cc_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = N
         Label("@llvm//config:fuzzer_enabled"): [],
         "//conditions:default": [":" + name + "_fuzz_driver"],
     })
-    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": driver, "copts": flags + (copts or []), "linkopts": flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + driver, "copts": flags + (copts or []), "linkopts": flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):
     """A Google Benchmark binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

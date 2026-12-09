@@ -28,9 +28,20 @@ def _windows_argv_impl(ctx):
         asserts.true(env, source != "", "empty source")
     return analysistest.end(env)
 
-_windows_subject = platform_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
+_platform_subject = platform_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 
 _windows_argv_test = analysistest.make(_windows_argv_impl)
+
+def _macos_objc_env_impl(ctx):
+    """Checks an Objective-C replay for macOS gets the Apple SDK environment of its target platform."""
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.true(env, len(info.envs) > 0, "want one replay")
+    for action_env in info.envs:
+        asserts.equals(env, "MacOSX", action_env.get("APPLE_SDK_PLATFORM"))
+    return analysistest.end(env)
+
+_macos_objc_env_test = analysistest.make(_macos_objc_env_impl)
 
 def _no_tidy_config_impl(ctx):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""
@@ -217,8 +228,8 @@ _other_configs_unread_test = platform_analysistest(
 
 def clang_syntax_analysis_tests(name):
     """Instantiates the clang syntax analysis tests as one suite."""
-    _windows_subject(
-        name = name + "_windows_subject",
+    _platform_subject(
+        name = name + "_platform_subject",
         platform = str(Label("@llvm//platforms:windows_x86_64")),
         tags = ["manual"],
         target = "//core/quality/testdata/clang_syntax:windows_param_file",
@@ -227,7 +238,19 @@ def clang_syntax_analysis_tests(name):
     _windows_argv_test(
         name = name + "_windows",
         size = "small",
-        target_under_test = name + "_windows_subject",
+        target_under_test = name + "_platform_subject",
+    )
+    _platform_subject(
+        name = name + "_macos_objc_subject",
+        platform = str(Label("@llvm//platforms:macos_arm64")),
+        tags = ["manual"],
+        target = "//core/quality/testdata/clang_syntax:clean_objc",
+        testonly = True,
+    )
+    _macos_objc_env_test(
+        name = name + "_macos_objc_env",
+        size = "small",
+        target_under_test = name + "_macos_objc_subject",
     )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",
@@ -320,4 +343,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])

@@ -150,7 +150,7 @@ fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<St
         return None;
     }
     let (path, record) = lease_for_workspace(workspace)?;
-    if !record.refuses(who) {
+    if who.bypass || !record.refuses(who) {
         return None;
     }
     Some(format!(
@@ -729,6 +729,16 @@ mod tests {
         assert!(refusal.contains("session s1"), "{refusal}");
         assert!(refusal.contains("dx worktree add"), "{refusal}");
         assert!(lease_refusal_for(Command::Status, &inside, &who(Some("s2"))).is_some());
+    }
+
+    #[test]
+    fn bypass_callers_are_not_refused_in_another_sessions_slot() {
+        let scratch = leased_slot(Some("s1"), true);
+        let slot = scratch.path().join("pool").join("1");
+        let mut bypass = who(Some("s2"));
+        bypass.bypass = true;
+        assert!(lease_refusal_for(Command::Build, &slot, &who(Some("s2"))).is_some());
+        assert!(lease_refusal_for(Command::Build, &slot, &bypass).is_none());
     }
 
     fn agent_who(session: &str, agent: &str) -> Who {

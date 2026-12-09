@@ -715,6 +715,7 @@ pub(crate) fn who(session: &str, pid: u32) -> Who {
     Who {
         session: Some(session.to_owned()),
         agent: None,
+        bypass: false,
         pid,
     }
 }

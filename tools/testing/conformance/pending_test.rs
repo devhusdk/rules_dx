@@ -1,5 +1,3 @@
-//! Checks that the conformance pending list matches the manifest.
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};

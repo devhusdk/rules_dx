@@ -1,20 +1,14 @@
-//! Renders the dx preset bazelrc.
-
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 
-/// Bazel version the preset targets.
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
-/// Pinned Bazel binary for the preset.
 pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
 
-/// dx version the preset was rendered by.
 pub const PRESET_DX_VERSION: &str = "0.0.0";
 
-/// Path of the generated preset, relative to the workspace.
 pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
@@ -50,7 +44,6 @@ const TOOLCHAIN_FLAGS: [Flag; 2] = [
     ),
 ];
 
-// The version must equal `default_version` in python/pins.json, the interpreter rules_dx registers.
 const PYTHON_FLAGS: [Flag; 1] = [(
     "common --@rules_dx//config:python_version=3.12",
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
@@ -463,7 +456,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
 ];
 
-/// Repository name used when none is given.
 pub const DEFAULT_REPO: &str = "rules_dx";
 
 const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
@@ -480,28 +472,20 @@ const USER_BAZELRC: &str = "user.bazelrc";
 
 const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
 
-/// Comment written above the preset import.
 pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
 
 type Flag = (&'static str, &'static str);
 
-/// State of the preset import in bazelrc text.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ImportState {
-    /// The preset import is missing.
     Absent,
-    /// The preset import is active.
     Active,
-    /// The preset import is commented out.
     CommentedOut,
 }
 
-/// Errors from preset updates.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PresetError {
-    /// Root file repeats preset lines.
     OwnedCollision {
-        /// The preset lines the root file repeats.
         lines: String,
     },
 }
@@ -519,7 +503,6 @@ impl core::fmt::Display for PresetError {
 }
 
 impl core::error::Error for PresetError {}
-/// Render the preset for the `rules_dx` repository.
 #[must_use]
 #[inline]
 pub fn render(repo: &str) -> String {
@@ -530,7 +513,6 @@ fn warnings_flag(repo: &str, on: bool) -> String {
     format!("common --@{repo}//config:warnings_as_errors={on}")
 }
 
-/// Render the preset for a repository, with an optional warnings pin.
 #[must_use]
 #[inline]
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
@@ -556,7 +538,6 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     out
 }
 
-/// Render the lines that turn off C and C++ toolchains.
 #[must_use]
 #[inline]
 pub fn render_cc_off(repo: &str) -> String {
@@ -568,7 +549,6 @@ pub fn render_cc_off(repo: &str) -> String {
     out
 }
 
-/// Read the warnings-as-errors pin from rendered text.
 #[must_use]
 #[inline]
 pub fn warnings_as_errors(text: &str) -> Option<bool> {
@@ -579,7 +559,6 @@ pub fn warnings_as_errors(text: &str) -> Option<bool> {
     })
 }
 
-/// The import line that loads the preset.
 #[must_use]
 #[inline]
 pub fn import_line() -> String {
@@ -592,7 +571,6 @@ fn normalized(text: &str) -> String {
         .replace('\r', "")
 }
 
-/// Prepend the preset import, keeping the BOM and line endings.
 #[must_use]
 #[inline]
 pub fn prepend_import(text: &str) -> String {
@@ -635,7 +613,6 @@ fn joined_lines(text: &str) -> String {
         .replace("\\\n", "")
 }
 
-/// Workspace-relative path of an import line, if it is a workspace import.
 #[must_use]
 #[inline]
 pub fn workspace_import(line: &str) -> Option<String> {
@@ -651,7 +628,6 @@ pub fn workspace_import(line: &str) -> Option<String> {
         .map(|rel| rel.trim_start_matches('/').to_owned())
 }
 
-/// Workspace-relative paths of every workspace import in bazelrc text.
 #[must_use]
 #[inline]
 pub fn bazelrc_imports(text: &str) -> Vec<String> {
@@ -661,7 +637,6 @@ pub fn bazelrc_imports(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// State of the preset import in bazelrc text.
 #[must_use]
 #[inline]
 pub fn import_state(text: &str) -> ImportState {
@@ -685,7 +660,6 @@ pub fn import_state(text: &str) -> ImportState {
     state
 }
 
-/// Flag lines of rendered text, without comments and blanks.
 #[must_use]
 #[inline]
 pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
@@ -701,7 +675,6 @@ pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Flag lines the preset owns, which root files must not repeat.
 #[must_use]
 #[inline]
 pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
@@ -720,7 +693,6 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     lines
 }
 
-/// Owned flag lines that appear in root file content.
 #[must_use]
 #[inline]
 pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<String> {
@@ -961,8 +933,6 @@ mod tests {
 
     #[test]
     fn the_preset_enables_no_remote_circuit_breaker() {
-        // The breaker also counts remote downloader failures, so a burst of empty
-        // downloader blobs once disabled every action cache lookup for the job.
         let rendered = render(DEFAULT_REPO);
         assert!(
             !rendered.contains("circuit_breaker"),

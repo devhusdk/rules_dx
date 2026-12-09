@@ -1,5 +1,3 @@
-//! Checks that built artifacts name the selected compiler and rejected sources fail with its message.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::resolve_runfiles;

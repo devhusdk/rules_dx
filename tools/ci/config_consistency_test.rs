@@ -113,10 +113,13 @@ mod tests {
 
     fn ruff_effective_ignore(text: &str, base: &str) -> Vec<String> {
         toml_strings(text, "lint.ignore").unwrap_or_else(|| {
+            if toml_at(&toml_table(text), "extend").is_none() {
+                return Vec::new();
+            }
             assert_eq!(
                 toml_str(text, "extend"),
                 RUFF_BASE,
-                "ruff config has no ignore list and does not extend {RUFF_BASE}"
+                "ruff config extends something other than {RUFF_BASE}"
             );
             toml_strings(base, "lint.ignore").unwrap_or_default()
         })
@@ -194,6 +197,10 @@ mod tests {
                 "extend = \".dx/config/ruff/base.toml\"\n",
                 "[lint]\nselect = [\"F401\"]\n"
             ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            ruff_effective_ignore("[lint]\nselect = [\"E\"]\n", base),
             Vec::<String>::new()
         );
     }

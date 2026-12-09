@@ -106,9 +106,9 @@ pub(crate) fn find(
         .collect();
     let paths: Vec<String> = patched
         .iter()
-        .flat_map(|patches_row| {
-            let (_, patches) = *patches_row;
-            patches.iter().map(|patch| patch.path.clone())
+        .flat_map(|listed_row| {
+            let (_, listed) = *listed_row;
+            listed.iter().map(|patch| patch.path.clone())
         })
         .collect();
     if paths.is_empty() {

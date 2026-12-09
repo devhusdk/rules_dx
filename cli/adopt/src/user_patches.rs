@@ -179,10 +179,10 @@ pub fn plan_with<'src>(
             Decision::Merge(call, args) => {
                 let mut args_next = without(args, &["version"]);
                 args_next.insert(0, ("version".to_owned(), version));
-                let patches = [their_patches(call), ours].concat();
+                let merged_patches = [their_patches(call), ours].concat();
                 edits.push((
                     call.span.clone(),
-                    override_text(module.name, module.patch_strip, &patches, &args_next),
+                    override_text(module.name, module.patch_strip, &merged_patches, &args_next),
                 ));
             }
         }

@@ -1013,7 +1013,7 @@ fn module_change(
     module_inputs::lock_pins(&head_lock, &diff.deps)?;
     modules.extend(lock.modules);
     scopes.extend(lock.scopes);
-    let names = Names::of(&head_files, extension_scope::ROOT);
+    let hub_names = Names::of(&head_files, extension_scope::ROOT);
     let mut affected = BTreeSet::new();
     if !modules.is_empty()
         || !lock.owned.is_empty()
@@ -1027,8 +1027,8 @@ fn module_change(
             .filter(|file| modules.contains(&file.name))
             .collect();
         let read = module_cache(workspace, startup_options, runner, &[&head_registry, &old]);
-        let graph = module_inputs::module_graph(&head_registry, &read, &names.multiple)?;
-        let old_graph = module_inputs::module_graph(&old, &read, &names.multiple)?;
+        let graph = module_inputs::module_graph(&head_registry, &read, &hub_names.multiple)?;
+        let old_graph = module_inputs::module_graph(&old, &read, &hub_names.multiple)?;
         affected = module_inputs::closure(&modules, &graph.deps);
         if let Some(module) = affected.iter().find(|module| {
             graph.registers.contains(*module) || old_graph.registers.contains(*module)

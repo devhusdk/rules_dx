@@ -104,16 +104,16 @@ fn one_per_kind(labels: &[(String, String)], compatible: &BTreeSet<String>) -> V
 }
 
 fn capture(argv: &[String], workspace: &Path) -> Result<String, String> {
-    let (program, args) = argv.split_first().ok_or("empty command")?;
+    let (program, tail) = argv.split_first().ok_or("empty command")?;
     let output = Command::new(program)
-        .args(args)
+        .args(tail)
         .current_dir(workspace)
         .output()
         .map_err(|err| format!("{program}: {err}"))?;
     if !output.status.success() {
         return Err(format!(
             "`{}` exited with {}: {}",
-            args.join(" "),
+            tail.join(" "),
             output.status,
             String::from_utf8_lossy(&output.stderr)
         ));
@@ -211,16 +211,16 @@ fn compare(first: &[u8], second: &[u8]) -> Result<Vec<String>, String> {
 }
 
 fn run(argv: &[String], workspace: &Path) -> Result<(), String> {
-    let (program, args) = argv.split_first().ok_or("empty command")?;
+    let (program, tail) = argv.split_first().ok_or("empty command")?;
     let status = Command::new(program)
-        .args(args)
+        .args(tail)
         .current_dir(workspace)
         .status()
         .map_err(|err| format!("{program}: {err}"))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("`{}` exited with {status}", args.join(" ")))
+        Err(format!("`{}` exited with {status}", tail.join(" ")))
     }
 }
 
@@ -324,13 +324,13 @@ fn main() -> Result<(), String> {
     let mut patterns = Vec::new();
     let mut kinds = false;
     let mut part = (0, 1);
-    let mut args = argv.into_iter();
-    while let Some(arg) = args.next() {
+    let mut tokens = argv.into_iter();
+    while let Some(arg) = tokens.next() {
         match arg.as_str() {
-            "--bazel" => bazel = args.next(),
-            "--out" => out = args.next().map(PathBuf::from),
+            "--bazel" => bazel = tokens.next(),
+            "--out" => out = tokens.next().map(PathBuf::from),
             "--kinds" => kinds = true,
-            "--shard" => part = parse_shard(&args.next().unwrap_or_default())?,
+            "--shard" => part = parse_shard(&tokens.next().unwrap_or_default())?,
             _ => patterns.push(arg),
         }
     }

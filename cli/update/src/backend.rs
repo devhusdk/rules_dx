@@ -1234,9 +1234,9 @@ fn pub_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
 }
 
 fn bazel(head: &dx_process::BazelHead, verb: &str, args: &[&str]) -> Vec<String> {
-    let mut argv = head.argv(verb);
-    argv.extend(strings(args));
-    argv
+    let mut command_line = head.argv(verb);
+    command_line.extend(strings(args));
+    command_line
 }
 
 #[cfg(test)]

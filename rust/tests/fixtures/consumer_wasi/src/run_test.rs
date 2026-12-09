@@ -25,7 +25,7 @@ mod tests {
             "the hostile variable must be set"
         );
         let input = env::var("DX_WASI_INPUT").expect("DX_WASI_INPUT must be set");
-        let argv: Vec<String> = args.iter().map(ToString::to_string).collect();
+        let words: Vec<String> = args.iter().map(ToString::to_string).collect();
         let env_map: BTreeMap<String, String> = vars
             .iter()
             .map(|&(name, value)| (name.to_owned(), value.to_owned()))
@@ -37,7 +37,7 @@ mod tests {
         wasi_run::run(
             &dx_testing::env_file("DX_WASI_RUNTIME"),
             &dx_testing::env_file("DX_WASI_MODULE"),
-            &argv,
+            &words,
             &env_map,
             &preopens,
         )

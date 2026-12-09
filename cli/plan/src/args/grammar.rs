@@ -1024,7 +1024,7 @@ command_args! {
         affected: AffectedFlag,
         since: SinceFlag,
         base: BaseFlag,
-        lint_scope: LintScopeFlag,
+        scope: LintScopeFlag,
     };
     Typecheck => 3, BazelTail, {
         output: OutputFlag,
@@ -1133,7 +1133,7 @@ command_args! {
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
-        clean_bazel: CleanBazelFlag,
+        bazel: CleanBazelFlag,
         expunge: ExpungeFlag,
     };
     Update => 14, NoPassthroughTail, {

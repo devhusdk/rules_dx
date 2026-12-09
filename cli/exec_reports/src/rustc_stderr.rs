@@ -32,7 +32,8 @@ struct Message {
     children: Vec<Value>,
     code: Option<Code>,
     level: String,
-    message: String,
+    #[serde(rename = "message")]
+    text: String,
     #[serde(default)]
     spans: Vec<Span>,
 }
@@ -130,7 +131,7 @@ fn collect_children(children: &[Value], out: &mut Vec<ActionRelated>) {
 }
 
 fn collect_related(diagnostic: &Message) -> Vec<ActionRelated> {
-    if diagnostic.message.starts_with("linking with") {
+    if diagnostic.text.starts_with("linking with") {
         return Vec::new();
     }
     let mut out: Vec<ActionRelated> = diagnostic
@@ -174,8 +175,8 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
             .find(|span| span.is_primary)
             .or_else(|| diagnostic.spans.first());
         if span.is_none()
-            && (diagnostic.message.starts_with("aborting due to")
-                || diagnostic.message.ends_with(" emitted"))
+            && (diagnostic.text.starts_with("aborting due to")
+                || diagnostic.text.ends_with(" emitted"))
         {
             continue;
         }
@@ -183,7 +184,7 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
         found.push(ActionDiagnostic {
             severity,
             code: diagnostic.code.map(|code| code.code),
-            message: diagnostic.message,
+            message: diagnostic.text,
             file: span.map(|span| span.file_name.clone()),
             line: span.map(|span| span.line_start).filter(|row| *row > 0),
             column: span

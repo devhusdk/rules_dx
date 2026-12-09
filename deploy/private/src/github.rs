@@ -736,7 +736,7 @@ pub(crate) fn github_main_checked(
         }
     }
     if live {
-        let tag_next = tag_text_ref;
+        let release_tag = tag_text_ref;
         let notes_text_next = match notes_text_ref {
             Ok(text) => text,
             Err(error) => {
@@ -744,7 +744,7 @@ pub(crate) fn github_main_checked(
                 return 1;
             }
         };
-        if let Some(error) = placeholder_refusal("github_deploy", tag_next) {
+        if let Some(error) = placeholder_refusal("github_deploy", release_tag) {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
@@ -818,7 +818,7 @@ pub(crate) fn github_main_checked(
             None => Vec::new(),
         };
         let mut cmd = scrubbed_command(gh_ref, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
-        let _unused1 = cmd.arg("release").arg("create").arg(tag_next);
+        let _unused1 = cmd.arg("release").arg("create").arg(release_tag);
         for bundle in &bundles {
             let _unused2 = match path::absolute(bundle) {
                 Ok(path) => cmd.arg(path),
@@ -869,7 +869,7 @@ pub(crate) fn github_main_checked(
                 eprint!("{}", String::from_utf8_lossy(&out.stderr));
                 drop(writeln!(
                     io::stdout(),
-                    "github_deploy: published draft {tag_next}"
+                    "github_deploy: published draft {release_tag}"
                 ));
                 for line in asset_lines {
                     drop(writeln!(io::stdout(), "{line}"));

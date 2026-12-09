@@ -389,13 +389,13 @@ mod tests {
         let cmds = "single_version_override(module_name = \"a\", patch_cmds = [\"x\"])\n";
         assert_eq!(widen(cmds, &["b"]), None);
         assert_eq!(widen(cmds, &["a"]), None);
-        let patched = |patch: &str| {
+        let with_patch = |patch: &str| {
             format!("single_version_override(module_name = \"a\", patches = [\"{patch}\"])\n")
         };
-        assert_eq!(widen(&patched("//p:drop.patch"), &["a"]), None);
+        assert_eq!(widen(&with_patch("//p:drop.patch"), &["a"]), None);
         for patch in ["//p:bump.patch", "//p:undev.patch"] {
             assert_eq!(
-                widen(&patched(patch), &[]),
+                widen(&with_patch(patch), &[]),
                 Some(
                     "MODULE.bazel single_version_override for a patches its MODULE.bazel"
                         .to_owned()
@@ -418,8 +418,8 @@ mod tests {
                 "{patch}"
             );
         }
-        assert_eq!(widen(&patched("//p:dev.patch"), &["b"]), None);
-        assert!(widen(&patched("//p:unanchored.patch"), &["b"]).is_some());
+        assert_eq!(widen(&with_patch("//p:dev.patch"), &["b"]), None);
+        assert!(widen(&with_patch("//p:unanchored.patch"), &["b"]).is_some());
         let register = "single_version_override(module_name = \"a\", patches = [\"//p:register.patch\", \"//p:plain.patch\"])\n";
         assert_eq!(widen(register, &["b"]), None);
         assert_eq!(

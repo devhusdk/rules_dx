@@ -511,8 +511,8 @@ mod tests {
             "{lint_fourth:?}"
         );
         let docstrfmt = "core/quality:families/core.bzl%real_docstrfmt_format_aspect";
-        let rst = extensions(&[".rst"]);
-        assert!(!aspects_for(Command::Format, consumer(&rst)).contains(&docstrfmt));
+        let docs_only = extensions(&[".rst"]);
+        assert!(!aspects_for(Command::Format, consumer(&docs_only)).contains(&docstrfmt));
         let rst_second = extensions(&[".rst", &dx_families::tool_mark("docstrfmt")]);
         let format_second = aspects_for(Command::Format, consumer(&rst_second));
         assert!(format_second.contains(&docstrfmt), "{format_second:?}");

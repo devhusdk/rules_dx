@@ -230,7 +230,7 @@ impl<'g, 'a> Creators<'g, 'a> {
                 let names = match call.named.iter().find(|named| named.0 == "name") {
                     Some(named) if call.unpacked.is_none() => {
                         match self.known(frame, &named.1.value, 0)? {
-                            Known::Str(names) => Some(names),
+                            Known::Str(text) => Some(text),
                             Known::Tag(_) | Known::Unknown => None,
                         }
                     }

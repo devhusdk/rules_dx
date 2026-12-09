@@ -8,6 +8,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt;
 use std::fs;
+use std::path::Path;
 
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
@@ -424,7 +425,7 @@ fn source_of(rock: &str, source: Option<&Value>) -> Result<(Vec<String>, String)
             dir,
         ));
     }
-    if !url.starts_with("https://") || url.ends_with(".git") {
+    if !url.starts_with("https://") || Path::new(url).extension().is_some_and(|ext| ext == "git") {
         return Err(format!(
             "{rock}: source {url} is not an https archive URL or a GitHub tag"
         ));

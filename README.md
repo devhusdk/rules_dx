@@ -161,8 +161,8 @@ A global `dx` shim for your `PATH` is built from `//cli/shim`. It runs the
 
 ## C and C++ toolchains
 
-- Microsoft `cl.exe` (`--//cc:compiler=msvc`): the Visual Studio Build Tools come from the hermetic `@dx_msvc` repo, not an installed Visual Studio. The download needs the Visual Studio Build Tools license, accepted with `dx_licenses.accept(ids = ["visual-studio-build-tools"])`. See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
-- GCC (`--//cc:compiler=gcc`): GCC 16.2.0 on `linux_x86_64` and `linux_arm64`, with no install.
+- Microsoft `cl.exe` (`--@rules_dx//cc:compiler=msvc`): the Visual Studio Build Tools come from the hermetic `@dx_msvc` repo, not an installed Visual Studio. The download needs the Visual Studio Build Tools license, accepted with `dx_licenses.accept(ids = ["visual-studio-build-tools"])`. See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
+- GCC (`--@rules_dx//cc:compiler=gcc`): GCC 16.2.0 on `linux_x86_64` and `linux_arm64`, with no install.
 
 ## Contributing
 

@@ -97,6 +97,19 @@ mod tests {
     }
 
     #[test]
+    fn git_bash_keeps_a_double_slash_scope() {
+        let workflow = workflow();
+        assert_eq!(workflow["env"]["MSYS2_ARG_CONV_EXCL"], "//");
+        let excluded = workflow["env"]["MSYS2_ENV_CONV_EXCL"]
+            .as_str()
+            .expect("evidence.yml sets MSYS2_ENV_CONV_EXCL");
+        assert!(
+            excluded.split(';').any(|name| name == "DX_SCOPE"),
+            "{excluded}"
+        );
+    }
+
+    #[test]
     fn the_comment_dispatch_passes_a_fixed_length_concurrency_key() {
         let script = ci_workflow::scripts(".github/workflows/comment-command.yml", "evidence")
             .expect("comment-command.yml has an evidence job");

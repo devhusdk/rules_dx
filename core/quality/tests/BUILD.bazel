@@ -817,3 +817,8 @@ test_suite(
 )
 
 suite_membership_test(name = "suite_membership_test")
+
+test_suite(
+    name = "scripts",
+    tests = [":suite_membership_test"],
+)

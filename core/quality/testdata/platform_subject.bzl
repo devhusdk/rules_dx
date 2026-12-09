@@ -5,15 +5,7 @@ load("//core:platform.bzl", "platform_transition")
 visibility(["//core/..."])
 
 def platform_subject_rule(aspects = [], providers = []):
-    """Returns a rule that builds its target for its platform and forwards the listed providers.
-
-    Args:
-      aspects: Aspects applied to the target.
-      providers: Providers of the target the rule forwards.
-
-    Returns:
-      The rule.
-    """
+    """Returns a rule that builds its target for its platform and forwards the listed providers."""
 
     def _impl(ctx):
         target = ctx.attr.target[0]

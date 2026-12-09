@@ -12,6 +12,7 @@ LAYOUT_CORPUS = [
     ["playbooks/site.yml", "playbook", "ansible"],
     ["deploy-playbook.yml", "playbook", "ansible"],
     ["inventory/hosts.yml", "inventory", "ansible"],
+    ["inventory/prod/hosts.yml", "yaml", "yaml"],
     ["group_vars/all.yml", "vars", "ansible"],
     ["host_vars/web1/main.yml", "vars", "ansible"],
     ["requirements.yml", "requirements", "ansible"],

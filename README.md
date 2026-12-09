@@ -7,10 +7,9 @@ toolchain for you, so you install nothing per language.
 
 ## Quickstart
 
-Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Download `dx-<os>-<cpu>` for your platform
-(`.exe` on Windows) from the
+Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Download `dx-<os>-<cpu>` for your platform from the
 [latest release](https://github.com/devhusdk/rules_dx/releases/latest) and
-put it on your `PATH` as `dx`.
+put it on your `PATH` as `dx` (`dx.exe` on Windows).
 
 In an empty directory, set the project up and run its tests:
 
@@ -80,8 +79,8 @@ It costs:
 
 In your module, `@rules_dx//:dx` runs the `dx` binary for your platform. It
 is checked against the sha256 in `cli/prebuilt/pins.bzl`. A release pins
-binaries for linux x86_64, linux aarch64, macos aarch64, windows x86_64 and
-windows aarch64.
+binaries for linux x86_64, linux aarch64, macos aarch64, macos x86_64,
+windows x86_64 and windows aarch64.
 
 - A version with no pinned sha256 builds `dx` from source, with the Rust and
   C toolchains `dx init` sets up.

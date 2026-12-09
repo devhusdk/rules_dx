@@ -1,19 +1,15 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::collections::BTreeMap;
 use std::fs;
 
-/// The `SOURCE` constant.
 pub const SOURCE: &str =
     "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts";
 
-/// The `Ansible` struct.
 pub struct Ansible;
 
 impl Ansible {
-    /// The `spec` function.
     #[must_use]
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -93,10 +89,6 @@ fn scalar(text: &str) -> &str {
         .unwrap_or(trimmed)
 }
 
-/// # Errors
-/// Fails when an entry has a key other than `name` or `version`, lacks an exact version, names a
-/// collection that is not `namespace.collection`, a collection is listed twice, or no collection is
-/// listed.
 #[inline]
 pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     let mut entries: Vec<(Option<String>, Option<String>)> = Vec::new();
@@ -168,7 +160,6 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
     Ok(out)
 }
 
-/// The `run_process` function.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

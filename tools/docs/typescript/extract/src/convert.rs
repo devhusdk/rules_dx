@@ -30,14 +30,10 @@ const KIND_ACCESSOR: u64 = 0x0004_0000;
 const KIND_TYPE_ALIAS: u64 = 0x0020_0000;
 const KIND_REFERENCE: u64 = 0x0040_0000;
 
-/// The identity and location inputs of one extraction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// The `config` field.
     pub config: String,
-    /// The `package` field.
     pub package: String,
-    /// The `source_prefix` field.
     pub source_prefix: String,
 }
 
@@ -395,11 +391,6 @@ impl Walker<'_> {
     }
 }
 
-/// Converts one `TypeDoc` JSON document into a validated IR shard.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
     let root: Value = serde_json::from_str(json)

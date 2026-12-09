@@ -1,4 +1,3 @@
-//! Tests that the kcov launcher finds runfiles through the manifest.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

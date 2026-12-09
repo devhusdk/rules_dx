@@ -1,5 +1,3 @@
-//! Checks that one rendered mdBook site holds together as a browsable website.
-
 #[cfg(test)]
 #[path = "rendered_tests.rs"]
 mod rendered_tests;
@@ -11,62 +9,38 @@ use std::path::{Path, PathBuf};
 
 use documentation_ir::tool::{PathIoError, path_io};
 
-/// One rendered site tree to inspect.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rendered {
-    /// The landing.
     pub landing: bool,
-    /// The root.
     pub root: PathBuf,
 }
 
-/// One page of a rendered site.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
-    /// The assets.
     pub assets: Vec<String>,
-    /// The code blocks.
     pub code_blocks: usize,
-    /// The has nav.
     pub has_nav: bool,
-    /// The has viewport.
     pub has_viewport: bool,
-    /// The headings.
     pub headings: Vec<String>,
-    /// The highlighted.
     pub highlighted: usize,
-    /// The ids.
     pub ids: Vec<String>,
-    /// The links.
     pub links: Vec<String>,
-    /// The list items.
     pub list_items: usize,
-    /// The route.
     pub route: String,
-    /// The tables.
     pub tables: usize,
-    /// The title.
     pub title: String,
 }
 
-/// Why one logical asset does not resolve to a single file.
 #[derive(Debug)]
 pub enum AssetError {
-    /// The list case.
     List {
-        /// The logical.
         logical: String,
-        /// The source.
         source: PathIoError,
     },
-    /// The missing case.
     Missing {
-        /// The logical.
         logical: String,
     },
-    /// The several case.
     Several {
-        /// The logical.
         logical: String,
     },
 }
@@ -99,96 +73,30 @@ impl Error for AssetError {
     }
 }
 
-/// One reason a rendered site does not hold together.
 #[derive(Debug)]
 pub enum RenderedFinding {
-    /// The asset case.
     Asset(AssetError),
-    /// The empty link.
-    EmptyLink {
-        /// The route.
-        route: String,
-    },
-    /// The malformed anchor.
-    MalformedAnchor {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing anchor.
-    MissingAnchor {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing asset.
-    MissingAsset {
-        /// The asset.
-        asset: String,
-        /// The route.
-        route: String,
-    },
-    /// The missing link.
-    MissingLink {
-        /// The link.
-        link: String,
-        /// The route.
-        route: String,
-    },
-    /// The no code block case.
+    EmptyLink { route: String },
+    MalformedAnchor { link: String, route: String },
+    MissingAnchor { link: String, route: String },
+    MissingAsset { asset: String, route: String },
+    MissingLink { link: String, route: String },
     NoCodeBlock,
-    /// The no heading.
-    NoHeading {
-        /// The route.
-        route: String,
-    },
-    /// The no highlighted code case.
+    NoHeading { route: String },
     NoHighlightedCode,
-    /// The no index case.
     NoIndex,
-    /// The no list case.
     NoList,
-    /// The no navigation.
-    NoNavigation {
-        /// The route.
-        route: String,
-    },
-    /// The no pages case.
+    NoNavigation { route: String },
     NoPages,
-    /// The no print case.
     NoPrint,
-    /// The no search object case.
     NoSearchObject,
-    /// The no search toggle case.
     NoSearchToggle,
-    /// The no sidebar toggle case.
     NoSidebarToggle,
-    /// The no title.
-    NoTitle {
-        /// The route.
-        route: String,
-    },
-    /// The no viewport.
-    NoViewport {
-        /// The route.
-        route: String,
-    },
-    /// The publishes.
-    Publishes {
-        /// The needle.
-        needle: String,
-        /// The route.
-        route: String,
-    },
-    /// The read case.
+    NoTitle { route: String },
+    NoViewport { route: String },
+    Publishes { needle: String, route: String },
     Read(PathIoError),
-    /// The repeated route.
-    RepeatedRoute {
-        /// The route.
-        route: String,
-    },
+    RepeatedRoute { route: String },
 }
 
 impl fmt::Display for RenderedFinding {
@@ -242,7 +150,6 @@ impl fmt::Display for RenderedFinding {
     }
 }
 
-/// The usage line for one rendered-site inspection.
 #[must_use]
 #[inline]
 pub fn usage() -> String {
@@ -251,11 +158,6 @@ pub fn usage() -> String {
     line
 }
 
-/// Every `.html` page of one rendered site, sorted by route.
-///
-/// # Errors
-///
-/// Returns the first directory that cannot be listed or page that cannot be read.
 #[inline]
 pub fn pages(root: &Path) -> Result<Vec<Page>, PathIoError> {
     let mut out = Vec::new();
@@ -384,7 +286,6 @@ fn attribute_values(html: &str, name: &str) -> Vec<String> {
     out
 }
 
-/// Splits one rendered target into its route and its anchor.
 #[must_use]
 #[inline]
 pub fn split_target(target: &str) -> (String, String) {
@@ -394,7 +295,6 @@ pub fn split_target(target: &str) -> (String, String) {
     }
 }
 
-/// Returns True when one link target never leaves the site.
 #[must_use]
 #[inline]
 pub fn is_internal(target: &str) -> bool {
@@ -405,7 +305,6 @@ pub fn is_internal(target: &str) -> bool {
         && !target.starts_with("//")
 }
 
-/// Percent-decodes one URL fragment, or None when the encoding is malformed.
 #[must_use]
 #[inline]
 pub fn decode_fragment(fragment: &str) -> Option<String> {
@@ -425,7 +324,6 @@ pub fn decode_fragment(fragment: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Resolves one relative link to the route it addresses inside the site.
 #[must_use]
 #[inline]
 pub fn resolve(from: &str, target: &str) -> String {
@@ -448,7 +346,6 @@ pub fn resolve(from: &str, target: &str) -> String {
     }
 }
 
-/// Returns the file one resolved link addresses inside the site.
 #[must_use]
 #[inline]
 pub fn page_name(root: &Path, target: &str) -> String {
@@ -465,19 +362,12 @@ pub fn page_name(root: &Path, target: &str) -> String {
     trimmed.to_owned()
 }
 
-/// Returns True when one page is a fragment the site serves beside its chapters.
 #[must_use]
 #[inline]
 pub fn is_fragment(route: &str) -> bool {
     matches!(route, "toc.html" | "print.html" | "404.html")
 }
 
-/// Resolves one logical asset path such as `css/general.css` to the single exact or
-/// `<stem>-<hex>.<ext>` file under `root`.
-///
-/// # Errors
-///
-/// Returns an error when the directory cannot be listed or holds no match or several.
 #[inline]
 pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
     let (dir, name) = logical.rsplit_once('/').unwrap_or(("", logical));
@@ -602,7 +492,6 @@ fn check_page(
     }
 }
 
-/// Returns the findings for one rendered site, empty when it holds.
 #[must_use]
 #[inline]
 pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFinding> {
@@ -713,7 +602,6 @@ fn first_publisher<'a>(
     Ok(None)
 }
 
-/// Returns a report naming one route per rendered page, for negative-case fixtures.
 #[must_use]
 #[inline]
 pub fn route_report(rendered: &Rendered) -> String {

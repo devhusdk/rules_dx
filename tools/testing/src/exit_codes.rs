@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// Cli.
 #[derive(Debug)]
 pub struct Cli {
     cwd: Option<PathBuf>,
@@ -10,7 +9,6 @@ pub struct Cli {
 }
 
 impl Cli {
-    /// Assert fails.
     #[track_caller]
     #[inline]
     pub fn assert_fails(&self, args: &[&str], code: i32, reason: &str) {
@@ -24,7 +22,6 @@ impl Cli {
         clippy::expect_used,
         reason = "test helper: a failed setup fails the test"
     )]
-    /// Assert malformed files.
     #[inline]
     pub fn assert_malformed_files(&self, cases: &[(&str, &str)]) {
         for (var, reason) in cases {
@@ -36,7 +33,6 @@ impl Cli {
         }
     }
 
-    /// Assert usage exits 2.
     #[track_caller]
     #[inline]
     pub fn assert_usage_exits_2(&self, args: &[&str]) {
@@ -45,7 +41,6 @@ impl Cli {
         assert!(stderr(&run).starts_with("usage:"));
     }
 
-    /// Command.
     #[must_use]
     #[inline]
     pub fn command(&self, bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Command {
@@ -62,7 +57,6 @@ impl Cli {
         command
     }
 
-    /// In dir.
     #[must_use]
     #[inline]
     pub fn in_dir(mut self, dir: &Path) -> Self {
@@ -70,7 +64,6 @@ impl Cli {
         self
     }
 
-    /// New.
     #[must_use]
     #[inline]
     pub const fn new(name: &'static str, prefix: &'static str) -> Self {
@@ -81,7 +74,6 @@ impl Cli {
         }
     }
 
-    /// Run.
     #[must_use]
     #[inline]
     pub fn run(&self, args: &[&str], working_dir: Option<&Path>) -> Output {
@@ -94,7 +86,6 @@ impl Cli {
         clippy::expect_used,
         reason = "test helper: a failed spawn fails the test"
     )]
-    /// Run beside.
     #[track_caller]
     #[inline]
     pub fn run_beside(&self, json_var: &str, args: &[&str]) -> Output {
@@ -108,7 +99,6 @@ impl Cli {
         clippy::expect_used,
         reason = "test helper: a failed spawn fails the test"
     )]
-    /// Run bin.
     #[inline]
     pub fn run_bin(&self, bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Output {
         self.command(bin, args, working_dir)
@@ -117,21 +107,18 @@ impl Cli {
     }
 }
 
-/// Stderr.
 #[must_use]
 #[inline]
 pub fn stderr(run: &Output) -> String {
     text(&run.stderr)
 }
 
-/// Stdout.
 #[must_use]
 #[inline]
 pub fn stdout(run: &Output) -> String {
     text(&run.stdout)
 }
 
-/// Text.
 #[must_use]
 #[inline]
 pub fn text(bytes: &[u8]) -> String {

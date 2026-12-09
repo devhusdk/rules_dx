@@ -1,28 +1,17 @@
-//! Validates the consumer workflow inputs and renders the job outputs the matrix reads.
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
 
-/// The `PLATFORMS_ENV` constant.
 pub const PLATFORMS_ENV: &str = "DX_PLATFORMS";
-/// The `DEPLOYABLES_ENV` constant.
 pub const DEPLOYABLES_ENV: &str = "DX_DEPLOYABLES";
-/// The `INVOCATION_ENV` constant.
 pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
-/// The `FUZZ_TIME_ENV` constant.
 pub const FUZZ_TIME_ENV: &str = "DX_FUZZ_TIME";
-/// The `BENCH_MAX_REGRESSION_ENV` constant.
 pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
 
-/// One `platform runner` line per CI host. Every workflow and this crate read it, so a host is added in one place.
 pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
 
-/// The `DEFAULT_PLATFORM` constant.
 pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
 
-/// `check` runs generate, format, lint and typecheck in one dx invocation, so
-/// they share one Bazel analysis; its timeout is the four checks it replaced.
 pub const MATRIX_CHECKS: [MatrixCheck; 4] = [
     MatrixCheck {
         args: &["check"],
@@ -62,26 +51,17 @@ const COVERAGE_TIMEOUT: u32 = 120;
 
 const MAX_TIMEOUT: u32 = 360;
 
-/// The `MatrixCheck` struct.
 #[derive(Clone, Copy, Debug)]
 pub struct MatrixCheck {
-    /// The `args` field.
     pub args: &'static [&'static str],
-    /// The `id` field.
     pub id: &'static str,
-    /// The `passthrough` field.
     pub passthrough: bool,
-    /// The `reports` field.
     pub reports: &'static [&'static str],
-    /// The `timeout` field.
     pub timeout: u32,
 }
-/// The `Validated` struct.
 #[derive(Debug)]
 pub struct Validated {
-    /// The `outputs` field.
     pub outputs: BTreeMap<String, String>,
-    /// The `summary` field.
     pub summary: Vec<String>,
 }
 
@@ -274,7 +254,6 @@ impl Parser<'_> {
     }
 }
 
-/// Every CI host platform with its GitHub-hosted runner label, in `hosts.txt` order.
 #[must_use]
 #[inline]
 pub fn hosts() -> Vec<(&'static str, &'static str)> {
@@ -322,10 +301,6 @@ fn parse_json(text: &str) -> Result<Json, String> {
     Ok(value)
 }
 
-/// The `validate_platforms` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     let hint = platform_hint();
@@ -374,10 +349,6 @@ pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     Ok(labels)
 }
 
-/// The `validate_deployables` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
     if text.trim().is_empty() {
@@ -440,10 +411,6 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
     Ok(labels)
 }
 
-/// The `validate_percent` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String, String> {
     if text.is_empty() {
@@ -459,10 +426,6 @@ pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String,
     Ok(text.to_owned())
 }
 
-/// The `validate_fuzz_time` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
     let digits = text.strip_suffix(['s', 'm', 'h']).unwrap_or(text);
@@ -479,10 +442,6 @@ pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The `validate_invocation` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_invocation(text: &str) -> Result<String, String> {
     let valid = (1usize..=40usize).contains(&text.len())
@@ -519,10 +478,6 @@ const fn or_none(text: &str) -> &str {
     if text.is_empty() { "(none)" } else { text }
 }
 
-/// The `validate` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn validate<F: Fn(&str) -> String>(get: F) -> Result<Validated, Vec<String>> {
     let platforms = validate_platforms(&get(PLATFORMS_ENV));

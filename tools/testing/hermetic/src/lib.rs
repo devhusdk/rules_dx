@@ -1,4 +1,3 @@
-//! The hermetic crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -36,10 +35,8 @@ use serde_json::{Value, json};
 
 use dx_process_core::shell::quote as shell_quote;
 
-/// The schema.
 pub const SCHEMA: &str = "dx.hermetic.v1";
 
-/// The ambient tools.
 pub const AMBIENT_TOOLS: &[&str] = &[
     "cc",
     "gcc",
@@ -109,13 +106,10 @@ pub const AMBIENT_TOOLS: &[&str] = &[
     "pandoc",
 ];
 
-/// The tool dirs.
 pub const TOOL_DIRS: &[&str] = &["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
-/// The ip candidates.
 pub const IP_CANDIDATES: &[&str] = &["/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"];
 
-/// The sdk dirs.
 pub const SDK_DIRS: &[&str] = &[
     "/usr/local",
     "/opt",
@@ -124,7 +118,6 @@ pub const SDK_DIRS: &[&str] = &[
     "/usr/libexec/gcc",
 ];
 
-/// The sdk dir prefixes.
 pub const SDK_DIR_PREFIXES: &[(&str, &str)] = &[
     ("/usr/lib", "llvm-"),
     ("/usr/lib", "clang"),
@@ -132,7 +125,6 @@ pub const SDK_DIR_PREFIXES: &[(&str, &str)] = &[
     ("/usr/lib", "nvidia-cuda-toolkit"),
 ];
 
-/// The home config.
 pub const HOME_CONFIG: &[&str] = &[
     ".bazelrc",
     ".cargo",
@@ -147,33 +139,26 @@ pub const HOME_CONFIG: &[&str] = &[
 ];
 
 #[cfg(unix)]
-/// The shim.
 pub const SHIM: &str = "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n";
 
 #[cfg(windows)]
-/// The shim.
 pub const SHIM: &str =
     "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n";
 
-/// The file name of the ambient-tool shim.
 pub const SHIM_NAME: &str = if cfg!(windows) {
     "ambient-tool.cmd"
 } else {
     "ambient-tool"
 };
 
-/// The ambient marker.
 pub const AMBIENT_MARKER: &str = "dx-hermetic: undeclared ambient tool";
 
-/// The network marker.
 pub const NETWORK_MARKER: &str = "Network is unreachable";
 
-/// The home marker.
 pub const HOME_MARKER: &str = "dx-hermetic: home config absent";
 
 static WINDOWS_RUNS: AtomicU32 = AtomicU32::new(0);
 
-/// Host variables a Windows action still needs: the system root and the Visual Studio locations Bazel reads.
 pub const WINDOWS_PASSTHROUGH: &[&str] = &[
     "SystemRoot",
     "windir",
@@ -187,31 +172,22 @@ pub const WINDOWS_PASSTHROUGH: &[&str] = &[
     "BAZEL_LLVM",
 ];
 
-/// The appcontainer env.
 pub const APPCONTAINER_ENV: &str = "DX_HERMETIC_APPCONTAINER";
 
-/// The macos denied marker.
 pub const MACOS_DENIED_MARKER: &str = "Operation not permitted";
 
-/// WSAEACCES, which an `AppContainer` without network capabilities gets from connect.
 pub const WINDOWS_DENIED_MARKER: &str = "os error 10013";
 
-/// The miss marker.
 pub const MISS_MARKER: &str = "Unknown host";
 
-/// The bash Bazel's repository rules run `patch_cmds` with.
 pub const UNIX_BAZEL_SH: &str = "BAZEL_SH=/bin/bash";
 
-/// The arguments before the command a Unix probe records: `env -i`, its variables, `sh -c SCRIPT` and the workspace.
 const UNIX_ENV_PREFIX: usize = 11;
 
-/// The home rc.
 pub const HOME_RC: &str = "build --action_env=DX_HOME_CONFIG=present\n";
 
-/// The leaks package.
 pub const LEAKS_PACKAGE: &str = "dx_hermetic_leaks";
 
-/// The required probes.
 pub const REQUIRED_PROBES: &[&str] = &[
     "fetch",
     "hermetic_test",
@@ -223,7 +199,6 @@ pub const REQUIRED_PROBES: &[&str] = &[
     "cache_miss",
 ];
 
-/// Probes that run dx itself inside the isolation, once the manifest names coverage patterns.
 pub const DX_PROBES: &[&str] = &["dx_generate_check", "dx_coverage"];
 
 const COMMON_FLAGS: &[&str] = &["--noshow_progress", "--color=no", "--curses=no"];
@@ -239,22 +214,16 @@ const NATIVE_LANGUAGES: [&str; 6] = ["appimage", "c", "cpp", "cuda", "rust", "zi
 
 const APPLE_SUPPORT_SKIP: [(&str, &str); 1] = [("apple_support", "toolchains_gate.patch")];
 
-/// The longest command line a Windows run account accepts.
 pub const COMMAND_LINE_LIMIT: usize = 1024;
 
-/// The host locations `Isolation::plan_with` probes, so tests can supply fakes.
 #[derive(Debug, Clone)]
 pub struct HostPaths {
-    /// The ip candidates.
     pub ip_candidates: Vec<PathBuf>,
-    /// The sdk candidates.
     pub sdk_candidates: Vec<PathBuf>,
-    /// The tool dirs.
     pub tool_dirs: Vec<PathBuf>,
 }
 
 impl HostPaths {
-    /// Reads the live host: the real iproute2, SDK and tool locations.
     #[inline]
     pub fn detect() -> Self {
         Self {
@@ -270,59 +239,35 @@ impl HostPaths {
 }
 
 #[derive(Debug)]
-/// How a probe starts on Windows, where the environment and directory are set on the process instead of by `env` and `sh`.
 pub struct WindowsRun {
-    /// The env.
     pub env: Vec<(String, String)>,
-    /// Where Bazel writes its `command-*.profile.gz` traces.
     pub output_base: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The manifest.
 pub struct Manifest {
-    /// The bazelversion.
     pub bazelversion: PathBuf,
-    /// The compiler.
     pub compiler: Option<(String, String)>,
-    /// The coverage.
     pub coverage: Vec<String>,
-    /// The covered.
     pub covered: Vec<String>,
-    /// The dx.
     pub dx: PathBuf,
-    /// The failures.
     pub failures: Vec<(String, String)>,
-    /// The fetch fails.
     pub fetch_fails: bool,
-    /// The files.
     pub files: Vec<(PathBuf, String)>,
-    /// The generate.
     pub generate: bool,
-    /// The label.
     pub label: String,
-    /// The languages.
     pub languages: Vec<String>,
-    /// The lint findings.
     pub lint_findings: Vec<(String, u64)>,
-    /// The module.
     pub module: String,
-    /// The module file.
     pub module_file: PathBuf,
-    /// The module fragment.
     pub module_fragment: Option<PathBuf>,
-    /// The patterns.
     pub patterns: Vec<String>,
-    /// The platform.
     pub platform: String,
-    /// The repo name.
     pub repo_name: String,
-    /// The workspace dir.
     pub workspace_dir: String,
 }
 
 impl Manifest {
-    /// Whether the qualification builds with the host's Visual Studio toolchain rules.
     #[must_use]
     #[inline]
     pub fn is_msvc(&self) -> bool {
@@ -334,56 +279,35 @@ impl Manifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-/// The expect.
 pub enum Expect {
-    /// The fail case.
     Fail(String),
-    /// Exit 0, or exit 1 when the linter reported findings.
     Findings,
-    /// The pass case.
     Pass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// The net.
 pub enum Net {
-    /// The allowed case.
     Allowed,
-    /// The denied case.
     Denied,
 }
 
 #[derive(Debug, Clone, Default)]
-/// The isolation.
 pub struct Isolation {
-    /// Paths the Windows user backend must not read, even where the account could.
     pub denies: Vec<PathBuf>,
-    /// The gid.
     pub gid: u32,
-    /// The paths the Windows run may use: everything the run itself needs.
     pub grants: Vec<PathBuf>,
-    /// The local group that holds the grants and denies on Windows, set up once by `AclGroup`.
     pub group: Option<String>,
-    /// The home dirs.
     pub home_dirs: Vec<PathBuf>,
-    /// The home files.
     pub home_files: Vec<PathBuf>,
-    /// The ip.
     pub ip: PathBuf,
-    /// The Windows launcher, from `DX_HERMETIC_APPCONTAINER`.
     pub launcher: PathBuf,
-    /// The sdk dirs.
     pub sdk_dirs: Vec<PathBuf>,
-    /// The shim.
     pub shim: PathBuf,
-    /// The tools.
     pub tools: Vec<PathBuf>,
-    /// The uid.
     pub uid: u32,
 }
 
 impl Isolation {
-    /// Wraps one command in fresh user, mount and, when denied, network namespaces.
     #[must_use]
     #[inline]
     pub fn command(&self, net: Net, inner: &[String]) -> Command {
@@ -405,21 +329,11 @@ impl Isolation {
         command
     }
 
-    /// Plans the masks for the live host; see `plan_with` for the injectable form.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
     #[inline]
     pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
         Self::plan_with(&HostPaths::detect(), shim, keep, home)
     }
 
-    /// Plans the masks against the given host locations, keeping every path the run needs.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
     #[inline]
     pub fn plan_with(
         host: &HostPaths,
@@ -489,7 +403,6 @@ impl Isolation {
         Ok(isolation)
     }
 
-    /// Returns the namespace setup script; "$@" is the command run as the real user.
     #[must_use]
     #[inline]
     pub fn script(&self, net: Net) -> String {
@@ -526,8 +439,6 @@ impl Isolation {
         format!("{}\n", lines.join("\n"))
     }
 
-    /// The planned SDK, home and tool paths the Windows run must not read, minus anything
-    /// that holds or sits inside a grant, since a deny beats any grant.
     #[must_use]
     #[inline]
     pub fn windows_denies(&self) -> Vec<PathBuf> {
@@ -566,7 +477,6 @@ impl Isolation {
         }
     }
 
-    /// Wraps one command in a macOS `sandbox-exec` profile.
     #[must_use]
     #[inline]
     pub fn macos_command(&self, net: Net, inner: &[String]) -> Command {
@@ -578,7 +488,6 @@ impl Isolation {
         command
     }
 
-    /// The macOS sandbox profile: network denied except loopback when asked, planned paths hidden.
     #[must_use]
     #[inline]
     pub fn macos_profile(&self, net: Net) -> String {
@@ -607,7 +516,6 @@ impl Isolation {
         profile
     }
 
-    /// Wraps one command in a per-run throwaway Windows account made by the launcher.
     #[inline]
     pub fn windows_command(&self, net: Net, inner: &[String]) -> Command {
         let run = WINDOWS_RUNS.fetch_add(1, Ordering::Relaxed);
@@ -627,8 +535,6 @@ impl Isolation {
         command
     }
 
-    /// The launcher command that gives the group its grants (`--setup-group`) or takes them away
-    /// and deletes it (`--teardown-group`).
     #[must_use]
     #[inline]
     pub fn windows_group_command(&self, mode: &str, group: &str) -> Command {
@@ -638,8 +544,6 @@ impl Isolation {
         command
     }
 
-    /// The launcher command that puts the denies on the shared `dxh-host` group
-    /// (`--ensure-host-denies`) or takes them off (`--remove-host-denies`).
     #[must_use]
     #[inline]
     pub fn windows_host_command(&self, mode: &str) -> Command {
@@ -651,12 +555,6 @@ impl Isolation {
 }
 
 #[derive(Debug)]
-/// A Windows local group holding the grants for every run of one qualification.
-///
-/// Setting the inherited entries once, while the root is nearly empty, spares each run from
-/// rewriting the ACLs of whole trees. The denies go on the shared `dxh-host` group, which keeps
-/// them between qualifications, so a tree that already has them is not walked again. Dropping it
-/// removes the grants and the group.
 pub struct AclGroup {
     isolation: Isolation,
     name: String,
@@ -664,12 +562,6 @@ pub struct AclGroup {
 }
 
 impl AclGroup {
-    /// Creates the group and points `isolation` at it. The time spent on each path, at setup and
-    /// at teardown, goes to `out`'s timeline.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
     #[inline]
     pub fn setup(isolation: &mut Isolation, name: &str, out: &Path) -> Result<Self, String> {
         for (command, group) in [
@@ -730,55 +622,33 @@ impl Drop for AclGroup {
 }
 
 #[derive(Debug, Clone)]
-/// The outcome.
 pub struct Outcome {
-    /// The exit.
     pub exit: i32,
-    /// The stderr.
     pub stderr: String,
-    /// The stdout.
     pub stdout: String,
 }
 
 #[derive(Debug)]
-/// The probe.
 pub struct Probe<'a> {
-    /// The command.
     pub command: &'static str,
-    /// The expect.
     pub expect: Expect,
-    /// The extra.
     pub extra: Vec<String>,
-    /// The home.
     pub home: &'a Path,
-    /// The name.
     pub name: String,
-    /// The net.
     pub net: Net,
-    /// The output root.
     pub output_root: &'a Path,
-    /// The repos.
     pub repos: &'a Path,
-    /// The targets.
     pub targets: Vec<String>,
 }
 
 #[derive(Debug)]
-/// The dx run.
 pub struct DxRun<'a> {
-    /// The command.
     pub command: &'a str,
-    /// The home.
     pub home: &'a Path,
-    /// The name.
     pub name: &'a str,
-    /// The net.
     pub net: Net,
-    /// The output root.
     pub output_root: &'a Path,
-    /// The repos.
     pub repos: &'a Path,
-    /// The targets.
     pub targets: &'a [String],
 }
 
@@ -793,31 +663,18 @@ struct Exec<'a> {
 }
 
 #[derive(Debug)]
-/// The session.
 pub struct Session {
-    /// The absolute pinned coreutils applet directory; empty on Windows.
     pub applets: PathBuf,
-    /// The MSYS bash the Windows Bazel runs genrules with.
     pub bash: Option<PathBuf>,
-    /// The binary every probe runs: bazelisk, or on Windows the Bazel it resolved.
     pub bazel: PathBuf,
-    /// The bazelisk.
     pub bazelisk: PathBuf,
-    /// The bazelisk home.
     pub bazelisk_home: PathBuf,
-    /// The isolation.
     pub isolation: Isolation,
-    /// The manifest.
     pub manifest: Manifest,
-    /// The out.
     pub out: PathBuf,
-    /// The probes.
     pub probes: Vec<Value>,
-    /// The root.
     pub root: PathBuf,
-    /// The source.
     pub source: PathBuf,
-    /// The workspace.
     pub workspace: PathBuf,
 }
 
@@ -850,9 +707,6 @@ impl Session {
     }
 
     // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
-    /// Puts a `bazel` that runs the resolved bazelisk on dx's PATH. On Windows it is the
-    /// bazelisk binary itself, since dx only finds `.exe` files there; `run_dx` passes the
-    /// startup flags instead.
     fn bazel_bin(&self, output_root: &Path) -> Result<PathBuf, String> {
         let dir = self.root.join("bin").join("path");
         fs::create_dir_all(&dir)
@@ -882,8 +736,6 @@ impl Session {
         Ok(dir)
     }
 
-    /// The bazelisk command line of one probe, without the process wrapper. Build-like
-    /// verbs carry the settings and disk cache dx adds, so dx reuses the probe builds.
     fn bazel_tail(&self, probe: &Probe<'_>) -> Vec<String> {
         let mut argv = vec![self.bazel.to_string_lossy().into_owned()];
         argv.extend(startup_flags(probe.output_root));
@@ -913,7 +765,6 @@ impl Session {
         argv
     }
 
-    /// The cache and gc flags dx adds after `command` for this home and output root.
     fn dx_verb_options(&self, home: &Path, output_root: &Path, command: &str) -> Vec<String> {
         use dx_process::rc;
         let cache = cache_home(output_root);
@@ -948,7 +799,6 @@ impl Session {
                     .env_clear()
                     .envs(run.env)
                     .current_dir(&self.workspace);
-                // The launcher's kill-on-close job ends the Bazel server, so no shutdown launch.
                 let outcome = capture(command)?;
                 timeline(
                     &self.out,
@@ -1008,8 +858,6 @@ impl Session {
         Ok(outcome)
     }
 
-    /// The targets of the `hermetic_test` probe. With coverage targets it also
-    /// builds the `generate_check` binary, so `dx_generate_check` only runs it.
     #[must_use]
     #[inline]
     pub fn hermetic_test_targets(&self) -> Vec<String> {
@@ -1026,11 +874,6 @@ impl Session {
             .map(|platform| format!("--platforms={platform}"))
     }
 
-    /// Runs one probe, logs it and records its verdict.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
     #[inline]
     pub fn run(&mut self, probe: &Probe<'_>) -> Result<Outcome, String> {
         if cfg!(windows) {
@@ -1064,11 +907,6 @@ impl Session {
         })
     }
 
-    /// Runs the dx binary on `targets` with `bazel` on its PATH.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Err` when the operation fails.
     #[inline]
     pub fn run_dx(&mut self, run: &DxRun<'_>) -> Result<Outcome, String> {
         let DxRun {
@@ -1153,7 +991,6 @@ impl Session {
             .get(UNIX_ENV_PREFIX..)
             .unwrap_or_default()
             .to_vec();
-        // Lint exits 1 when it reports findings, which the manifest then compares.
         let expect = if command == "lint" {
             Expect::Findings
         } else {
@@ -1170,7 +1007,6 @@ impl Session {
         })
     }
 
-    /// Whether the consumer's generated preset sets the shared settings, as dx reads it.
     fn rust_settings(&self) -> bool {
         fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
             .is_ok_and(|text| dx_process::preset_sets_settings(&text, &self.manifest.repo_name))
@@ -1183,7 +1019,6 @@ impl Session {
             .map(|bash| format!("--shell_executable={}", bash.display()))
     }
 
-    /// The environment a Windows action gets: nothing inherited but the system and toolchain variables.
     #[must_use]
     #[inline]
     pub fn windows_env(&self, home: &Path, path: &str) -> Vec<(String, String)> {
@@ -1221,18 +1056,13 @@ impl Session {
     // LCOV_EXCL_STOP - reason: end isolated qualification, issue: 1758
 }
 
-/// One source file of a coverage report with its line counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoveredSource {
-    /// The lines found.
     pub lines_found: u64,
-    /// The lines hit.
     pub lines_hit: u64,
-    /// The path.
     pub path: String,
 }
 
-/// Lists the host SDK directories, including versioned LLVM trees.
 #[inline]
 pub fn sdk_candidates() -> Vec<PathBuf> {
     if cfg!(windows) {
@@ -1255,9 +1085,6 @@ pub fn sdk_candidates() -> Vec<PathBuf> {
     dirs
 }
 
-/// The PATH of every action: the pinned coreutils applet directory on Unix, system directories only plus the shim directory on Windows.
-///
-/// Bazel starts `cmd_ps` genrules as a bare `powershell.exe`, so its directory is listed too.
 #[must_use]
 #[inline]
 pub fn action_path(system_root: Option<&str>, shim_dir: Option<&Path>, applets: &Path) -> String {
@@ -1274,8 +1101,6 @@ pub fn action_path(system_root: Option<&str>, shim_dir: Option<&Path>, applets: 
     dirs.join(";")
 }
 
-/// The bash a Windows Bazel runs genrules with: `BAZEL_SH`, then the first candidate that
-/// exists. Anything under the system root is skipped, since System32's bash.exe is the WSL stub.
 #[inline]
 pub fn windows_bash(
     bazel_sh: Option<&Path>,
@@ -1291,7 +1116,6 @@ pub fn windows_bash(
         .map(Path::to_path_buf)
 }
 
-/// The Windows tool directories under Program Files and the local profile: Python, Node, JDK and LLVM.
 #[must_use]
 #[inline]
 pub fn windows_tool_dirs(
@@ -1327,7 +1151,6 @@ pub fn windows_tool_dirs(
         .collect()
 }
 
-/// The preinstalled Visual Studio and Windows SDK trees an MSVC qualification must not read.
 #[must_use]
 #[inline]
 pub fn windows_msvc_denies(
@@ -1351,19 +1174,16 @@ pub fn windows_msvc_denies(
     dirs
 }
 
-/// Resolves symlinks and drops the `\\?\` prefix Windows adds, so paths compare equal.
 fn canonical(path: &Path) -> Option<PathBuf> {
     fs::canonicalize(path)
         .ok()
         .map(|real| dx_path::without_verbatim(&real))
 }
 
-/// Reads a directory variable, falling back to the default location when Bazel's test environment lacks it.
 fn windows_dir(name: &str, fallback: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     env::var_os(name).map(PathBuf::from).or_else(fallback)
 }
 
-/// The directories the Windows host keeps compilers and interpreters in.
 fn windows_host_dirs() -> Vec<PathBuf> {
     let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
     let program_files = windows_dir("ProgramFiles", || {
@@ -1375,7 +1195,6 @@ fn windows_host_dirs() -> Vec<PathBuf> {
     windows_tool_dirs(program_files.as_deref(), local.as_deref())
 }
 
-/// Marker strings the probes expect, by host OS: (ambient tool, network, home config).
 #[must_use]
 #[inline]
 pub fn markers(os: &str) -> (&'static str, &'static str, &'static str) {
@@ -1388,7 +1207,6 @@ pub fn markers(os: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// The passthrough variables for a run: the Visual Studio ones go when that tree is denied.
 #[must_use]
 #[inline]
 pub fn windows_passthrough(vs_denied: bool) -> Vec<&'static str> {
@@ -1399,8 +1217,6 @@ pub fn windows_passthrough(vs_denied: bool) -> Vec<&'static str> {
         .collect()
 }
 
-/// The sandbox denies the registry connection on macOS before DNS can fail. Linux and the
-/// Windows run account both fail at DNS.
 #[must_use]
 #[inline]
 pub fn miss_marker(os: &str) -> &'static str {
@@ -1443,11 +1259,6 @@ fn string(value: &Value, key: &str) -> Result<String, String> {
     }
 }
 
-/// Rejects a consumer path that is absolute or climbs out of the workspace.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn checked_dest(dest: &str) -> Result<String, String> {
     let bad = dest.is_empty()
@@ -1464,7 +1275,6 @@ pub fn checked_dest(dest: &str) -> Result<String, String> {
     Ok(dest.to_owned())
 }
 
-/// Names the probe that builds one expected-failure target.
 #[must_use]
 #[inline]
 pub fn failure_probe_name(label: &str) -> String {
@@ -1563,11 +1373,6 @@ fn parse_lint_findings(value: &Value) -> Result<Vec<(String, u64)>, String> {
     Ok(findings)
 }
 
-/// Parses the manifest a qualification target writes, resolving paths against `base`.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn parse_manifest(text: &str, base: &Path) -> Result<Manifest, String> {
     let value: Value =
@@ -1640,7 +1445,6 @@ pub fn parse_manifest(text: &str, base: &Path) -> Result<Manifest, String> {
     })
 }
 
-/// Returns the leak package that proves each isolation boundary.
 #[must_use]
 #[inline]
 pub fn leaks_build(tool: &str) -> String {
@@ -1649,7 +1453,6 @@ pub fn leaks_build(tool: &str) -> String {
     )
 }
 
-/// Returns the leak package with PowerShell genrules, for a Windows host.
 #[must_use]
 #[inline]
 pub fn leaks_build_windows(tool: &str) -> String {
@@ -1661,7 +1464,6 @@ pub fn leaks_build_windows(tool: &str) -> String {
     )
 }
 
-/// Returns the leak package for the host this qualification runs on.
 #[must_use]
 #[inline]
 pub fn leaks_build_host(tool: &str) -> String {
@@ -1672,11 +1474,6 @@ pub fn leaks_build_host(tool: &str) -> String {
     }
 }
 
-/// Reports whether one probe ended the way the qualification requires.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn verdict(expect: &Expect, exit: i32, log: &str) -> Result<(), String> {
     match *expect {
@@ -1690,7 +1487,6 @@ pub fn verdict(expect: &Expect, exit: i32, log: &str) -> Result<(), String> {
     }
 }
 
-/// Names a core WebAssembly module wasm32, or None for any other file.
 #[must_use]
 #[inline]
 pub fn wasm_machine(head: &[u8]) -> Option<String> {
@@ -1698,7 +1494,6 @@ pub fn wasm_machine(head: &[u8]) -> Option<String> {
         .then(|| "wasm32".to_owned())
 }
 
-/// Reads the home directory of one user from passwd text.
 #[must_use]
 #[inline]
 pub fn passwd_home(passwd: &str, uid: u32) -> Option<PathBuf> {
@@ -1710,7 +1505,6 @@ pub fn passwd_home(passwd: &str, uid: u32) -> Option<PathBuf> {
     })
 }
 
-/// Reads the real user or group id from /proc/self/status text.
 #[must_use]
 #[inline]
 pub fn status_id(status: &str, key: &str) -> Option<u32> {
@@ -1728,7 +1522,6 @@ fn versioned(entry: &str, name: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()))
 }
 
-/// Finds every ambient tool and its versioned variants under the given directories, resolved and deduplicated.
 #[inline]
 pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)> {
     let mut found: Vec<(String, PathBuf)> = Vec::new();
@@ -1762,7 +1555,6 @@ fn covers(outer: &Path, inner: &Path) -> bool {
     inner.starts_with(outer)
 }
 
-/// Quotes a path for a sandbox profile string, resolving symlinks like `/var`.
 fn profile_path(path: &Path) -> String {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     real.to_string_lossy()
@@ -1770,7 +1562,6 @@ fn profile_path(path: &Path) -> String {
         .replace('"', "\\\"")
 }
 
-/// Appends one line to `logs/timeline.log`, which survives a qualification killed by a timeout.
 fn timeline(out: &Path, line: &str) {
     use std::io::Write as _;
     let logs = out.join("logs");
@@ -1786,7 +1577,6 @@ fn timeline(out: &Path, line: &str) {
     }
 }
 
-/// Copies Bazel's newest `command-*.profile.gz` trace in `output_base` to `dest`, if any.
 #[inline]
 pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
     let Ok(entries) = fs::read_dir(output_base) else {
@@ -1814,7 +1604,6 @@ pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
     }
 }
 
-/// The real user and group id: /proc/self/status on Linux, `id` elsewhere.
 fn real_ids() -> Result<(u32, u32), String> {
     if cfg!(windows) {
         return Ok((0, 0));
@@ -1837,11 +1626,6 @@ fn real_ids() -> Result<(u32, u32), String> {
     Ok((id("-u")?, id("-g")?))
 }
 
-/// Runs one command, capturing its exit code and output.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn capture(mut command: Command) -> Result<Outcome, String> {
     let output = command
@@ -1854,7 +1638,6 @@ pub fn capture(mut command: Command) -> Result<Outcome, String> {
     })
 }
 
-/// Builds the cquery expression for the non-manual targets the patterns name.
 #[must_use]
 #[inline]
 pub fn built_query(patterns: &[String]) -> String {
@@ -1862,11 +1645,6 @@ pub fn built_query(patterns: &[String]) -> String {
     format!("({all}) except attr(tags, \"\\bmanual\\b\", {all})")
 }
 
-/// Hashes and identifies every output file cquery listed.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn artifacts(workspace: &Path, listed: &str) -> Result<Vec<Value>, String> {
     let mut out = Vec::new();
@@ -1895,11 +1673,6 @@ pub fn artifacts(workspace: &Path, listed: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
-/// The extra action flags the ambient-tool probe needs on Windows.
-///
-/// The strict action PATH has no shim directory, so the ambient-tool action takes the isolated
-/// PATH, where the ambient tool resolves to the shim. It also takes PATHEXT: the strict env drops
-/// it, and without it PowerShell does not resolve the `.cmd` shim.
 #[must_use]
 #[inline]
 pub fn leak_flags(name: &str) -> Vec<String> {
@@ -1934,7 +1707,6 @@ fn unique_machines(artifacts: &[Value]) -> Vec<String> {
     machines
 }
 
-/// Turns coverage patterns into the workspace path prefixes they own.
 #[must_use]
 #[inline]
 pub fn owned_prefixes(coverage: &[String]) -> Vec<String> {
@@ -1955,11 +1727,6 @@ pub fn owned_prefixes(coverage: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Reads the per-file line counts of an LCOV report.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn coverage_sources(report: &str) -> Result<Vec<CoveredSource>, String> {
     let files = dx_lcov::parse_lcov(report).map_err(|err| format!("coverage report: {err}"))?;
@@ -1973,11 +1740,6 @@ pub fn coverage_sources(report: &str) -> Result<Vec<CoveredSource>, String> {
         .collect())
 }
 
-/// Reads coverage sources back from recorded evidence.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn sources_from_json(value: &Value) -> Result<Vec<CoveredSource>, String> {
     value
@@ -2009,11 +1771,6 @@ fn source_package_path(path: &str) -> &str {
     }
 }
 
-/// Checks a coverage report holds only owned consumer sources and hits every covered one.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn check_coverage(sources: &[CoveredSource], manifest: &Manifest) -> Result<(), String> {
     if sources.is_empty() {
@@ -2054,7 +1811,6 @@ pub fn check_coverage(sources: &[CoveredSource], manifest: &Manifest) -> Result<
     Ok(())
 }
 
-/// Counts the `tool:rule` pairs of the diagnostic events in `dx lint --output json` stdout.
 #[must_use]
 #[inline]
 pub fn lint_counts(stdout: &str) -> BTreeMap<String, u64> {
@@ -2129,11 +1885,6 @@ fn required_probes<'a>(manifest: &'a Manifest, os: &str) -> Vec<(String, &'a str
     required
 }
 
-/// Checks evidence against the commit and the manifest it must describe.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn verify_evidence(evidence: &Value, commit: &str, manifest: &Manifest) -> Result<(), String> {
     verify_evidence_header(evidence, commit, manifest)?;
@@ -2351,8 +2102,6 @@ fn read_head(path: &Path) -> Result<Vec<u8>, String> {
     Ok(head)
 }
 
-/// Whether Windows can load the image at another base: a PE with relocations stripped
-/// (COFF Characteristics bit 0x1) cannot, and an `AppContainer` always relocates.
 #[must_use]
 #[inline]
 pub fn relocatable(head: &[u8]) -> bool {
@@ -2373,11 +2122,6 @@ pub fn relocatable(head: &[u8]) -> bool {
         .is_none_or(|characteristics| characteristics & 0x1 == 0)
 }
 
-/// The Bazel binary `bazelisk --print_env` resolved: `BAZEL_REAL` when a wrapper is configured, otherwise the directory bazelisk puts first on the `PATH` it prints.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
     let lookup = |key: &str| {
@@ -2442,7 +2186,6 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|err| format!("cannot copy {} to {}: {err}", from.display(), to.display()))
 }
 
-/// Derives the consumer BUILD file from a repository one: `rules_dx` renamed, repository-only statements dropped.
 #[must_use]
 #[inline]
 pub fn consumer_build(text: &str, repo_name: &str) -> String {
@@ -2486,7 +2229,6 @@ fn executable(path: &Path) -> Result<(), String> {
         .map_err(|err| format!("cannot mark {} executable: {err}", path.display()))
 }
 
-/// The ids of the `dx_licenses.accept(ids = [...])` tags in a module fragment.
 fn accepted_licenses(fragment: &str) -> Vec<String> {
     let mut ids = Vec::new();
     for line in fragment.lines() {
@@ -2562,7 +2304,6 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         &fragment,
         source,
     )?;
-    // A floor search resolves candidate versions: DX_CONSUMER_OVERRIDES=module=version,...
     let module = match env::var(dx_floor::OVERRIDES_ENV) {
         Ok(spec) if !spec.trim().is_empty() => {
             dx_floor::apply_overrides(&composed, &dx_floor::parse_pairs(&spec)?)?
@@ -2574,11 +2315,6 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
     copy(&manifest.bazelversion, &workspace.join(".bazelversion"))
 }
 
-/// Points the preset `dx init` wrote at the repo name the composed MODULE.bazel gives `rules_dx`.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn rename_preset(workspace: &Path, repo_name: &str) -> Result<(), String> {
     let path = workspace.join(dx_preset::PRESET_FILE);
@@ -2590,11 +2326,6 @@ pub fn rename_preset(workspace: &Path, repo_name: &str) -> Result<(), String> {
     )
 }
 
-/// Builds the consumer workspace with the public dx entry point and its own files.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn materialize(
     manifest: &Manifest,
@@ -2616,7 +2347,6 @@ pub fn materialize(
             copy(src, &workspace.join(dest))?;
         }
     }
-    // The composed MODULE.bazel stays.
     let module_path = workspace.join("MODULE.bazel");
     let module = fs::read_to_string(&module_path)
         .map_err(|err| format!("cannot read {}: {err}", module_path.display()))?;
@@ -2659,11 +2389,6 @@ fn host() -> Value {
     })
 }
 
-/// Where a qualification runs.
-///
-/// Windows gets a short root on the drive of `tmp`, because bsdtar changes into each npm package
-/// directory and `SetCurrentDirectory` stops at 258 characters; the nested execroot under
-/// `TEST_TMPDIR` is too deep for that.
 #[must_use]
 #[inline]
 pub fn qualification_root_for(tmp: &Path, windows: bool) -> PathBuf {
@@ -2680,15 +2405,11 @@ pub fn qualification_root_for(tmp: &Path, windows: bool) -> PathBuf {
 }
 
 #[must_use]
-/// Implements qualification root.
 #[inline]
 pub fn qualification_root(tmp: &Path) -> PathBuf {
     qualification_root_for(tmp, cfg!(windows))
 }
 
-/// The startup flags of every nested Bazel. On Windows the output base is a sibling of
-/// `output_root` named by its first letter (`cold` gets `c`) instead of Bazel's 32-character
-/// hash under it, for the same path length reason.
 fn startup_flags_for(output_root: &Path, windows: bool) -> Vec<String> {
     let root = output_root.display().to_string();
     let mut flags = vec![
@@ -2704,7 +2425,6 @@ fn startup_flags_for(output_root: &Path, windows: bool) -> Vec<String> {
     flags
 }
 
-/// The Windows output base for `output_root`: its parent plus the first letter of its name.
 fn windows_output_base(output_root: &Path) -> String {
     let root = output_root.display().to_string();
     let name = root.rfind(['\\', '/']).map_or(0, |at| at + 1);
@@ -2715,7 +2435,6 @@ fn windows_output_base(output_root: &Path) -> String {
     root.get(..end).unwrap_or(&root).to_owned()
 }
 
-/// The workspace rules log `contexts` without the modules that `module` overrides with `local_path_override`.
 #[must_use]
 #[inline]
 pub fn refetch_candidates(contexts: Vec<String>, module: &str) -> Vec<String> {
@@ -2726,7 +2445,6 @@ pub fn refetch_candidates(contexts: Vec<String>, module: &str) -> Vec<String> {
         .collect()
 }
 
-/// The length of `arg` once quoted for `CommandLineToArgvW`.
 #[must_use]
 #[inline]
 pub fn quoted_len(arg: &str) -> usize {
@@ -2736,7 +2454,6 @@ pub fn quoted_len(arg: &str) -> usize {
     arg.encode_utf16().count() * 2 + 2
 }
 
-/// Splits `args` into batches whose command line, after `base` characters, stays within `limit`.
 #[must_use]
 #[inline]
 pub fn command_line_batches(base: usize, args: &[String], limit: usize) -> Vec<Vec<String>> {
@@ -2756,7 +2473,6 @@ pub fn command_line_batches(base: usize, args: &[String], limit: usize) -> Vec<V
     batches
 }
 
-/// The `(bzl label, rule name)` of each repository in `bazel mod show_repo --output=streamed_jsonproto` output, by canonical name.
 #[must_use]
 #[inline]
 pub fn show_repo_rules(stdout: &str) -> BTreeMap<String, (String, String)> {
@@ -2773,7 +2489,6 @@ pub fn show_repo_rules(stdout: &str) -> BTreeMap<String, (String, String)> {
         .collect()
 }
 
-/// The `external` directories of the output bases under `output_root`.
 fn external_dirs(output_root: &Path) -> Vec<PathBuf> {
     if cfg!(windows) {
         return vec![PathBuf::from(windows_output_base(output_root)).join("external")];
@@ -2789,7 +2504,6 @@ fn external_dirs(output_root: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// The file of `.bzl` label `@@repo//package:file` under an `external` directory.
 #[must_use]
 #[inline]
 pub fn external_bzl(external: &Path, label: &str) -> Option<PathBuf> {
@@ -2801,7 +2515,6 @@ pub fn external_bzl(external: &Path, label: &str) -> Option<PathBuf> {
     Some(external.join(repo).join(package).join(file))
 }
 
-/// Whether the rule of the `repository @@name` context is declared with `local = True`.
 fn local_rule_repo(
     context: &str,
     rules: &BTreeMap<String, (String, String)>,
@@ -2820,7 +2533,6 @@ fn local_rule_repo(
         .is_some_and(|source| declares_local_rule(&source, rule))
 }
 
-/// Whether `source` declares `rule` as `repository_rule(..., local = True)`, through top-level `rule = other` aliases.
 #[must_use]
 #[inline]
 pub fn declares_local_rule(source: &str, rule: &str) -> bool {
@@ -2849,7 +2561,6 @@ pub fn declares_local_rule(source: &str, rule: &str) -> bool {
     false
 }
 
-/// The text after `name =` of the first top-level assignment to `name` in `source`.
 fn top_level_value<'a>(source: &'a str, name: &str) -> Option<&'a str> {
     let mut start = 0usize;
     for line in source.split_inclusive('\n') {
@@ -2869,7 +2580,6 @@ fn top_level_value<'a>(source: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-/// The top-level arguments of a call whose text starts after its `(`.
 fn call_arguments(call: &str) -> Vec<String> {
     let mut arguments = Vec::new();
     let mut current = String::new();
@@ -2917,7 +2627,6 @@ fn call_arguments(call: &str) -> Vec<String> {
     arguments
 }
 
-/// The Windows bash path `rules_shell` detected in `output_base`, read from its generated BUILD.
 #[must_use]
 #[inline]
 pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
@@ -2939,11 +2648,6 @@ pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
     Some(value.get(..value.find(quote)?)?.to_owned())
 }
 
-/// Fails when `rules_shell` gave the Windows sh toolchain no bash, or System32's bash.exe, which is the WSL stub.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn check_windows_sh(detected: &str, system_root: &str) -> Result<(), String> {
     let normal = |path: &str| path.replace('\\', "/").to_lowercase();
@@ -2958,8 +2662,6 @@ pub fn check_windows_sh(detected: &str, system_root: &str) -> Result<(), String>
     Ok(())
 }
 
-/// The Windows startup flags as dx `--bazel-startup-option` arguments. dx rejects
-/// `--nosystem_rc`, so it is left out. Elsewhere the `bazel` script carries the flags.
 #[must_use]
 #[inline]
 pub fn dx_startup_options(output_root: &Path, windows: bool) -> Vec<String> {
@@ -2973,9 +2675,6 @@ pub fn dx_startup_options(output_root: &Path, windows: bool) -> Vec<String> {
         .collect()
 }
 
-/// The PATH dx runs with on Windows. The bash dir goes ahead of System32, so a `bash`
-/// looked up on PATH (the `sh_binary` launcher fallback, `#!/usr/bin/env bash` scripts)
-/// finds MSYS bash and not the WSL stub.
 #[inline]
 pub fn dx_windows_path(bin: &Path, bash: Option<&Path>, action_path: &str) -> String {
     let mut dirs = vec![bin.to_string_lossy().into_owned()];
@@ -2991,8 +2690,6 @@ fn startup_flags(output_root: &Path) -> Vec<String> {
     startup_flags_for(output_root, cfg!(windows))
 }
 
-/// The user cache dir of every Bazel and dx call on `output_root`. dx puts its disk cache
-/// there, so raw probes and dx share one cache per root and `warm` stays cold to `cold`.
 fn cache_home(output_root: &Path) -> PathBuf {
     let name = output_root
         .file_name()
@@ -3007,16 +2704,12 @@ fn xdg_cache_home(output_root: &Path) -> (String, String) {
     )
 }
 
-/// Removes a qualification root, including Bazel's read-only trees, and reports whether it is gone.
 #[must_use]
 #[inline]
 pub fn remove_root(root: &Path) -> bool {
     dx_process::remove_tree(root)
 }
 
-/// The `.cmd` file that runs every Windows isolation check in one launch. Each deny is a
-/// path and whether it is a directory; a readable one prints `READABLE <path>`, the bash
-/// probe prints `BASH <exit>`, and a finished run prints `DONE`.
 fn isolation_check_script(
     denies: &[(PathBuf, bool)],
     bash: Option<&Path>,
@@ -3049,7 +2742,6 @@ fn isolation_check_script(
     Ok(format!("{}\r\n", lines.join("\r\n")))
 }
 
-/// Turns the output of the isolation check script into the first failure it reports.
 fn isolation_check_result(outcome: &Outcome, bash: Option<&Path>) -> Result<(), String> {
     let lines: Vec<&str> = outcome.stdout.lines().map(str::trim).collect();
     if outcome.exit != 0i32 || !lines.contains(&"DONE") {
@@ -3081,11 +2773,6 @@ fn preflight_error(outcome: &Outcome) -> String {
 }
 
 // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
-/// Confirms this host can create the namespaces the qualification needs.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn preflight(isolation: &Isolation) -> Result<(), String> {
     let argv: &[&str] = if cfg!(windows) {
@@ -3103,11 +2790,6 @@ pub fn preflight(isolation: &Isolation) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs the Windows preflight, deny and bash checks as one script in one launch, since each launch logs a fresh account on. `script` must be in a granted directory.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn isolation_check(
     isolation: &Isolation,
@@ -3133,7 +2815,6 @@ fn windows_run_name(run: u32) -> String {
     format!("dx-hermetic-{}-{run}", process::id())
 }
 
-/// The local account the launcher makes for the run named `name`.
 #[must_use]
 #[inline]
 pub fn windows_run_account(name: &str) -> String {
@@ -3145,7 +2826,6 @@ pub fn windows_run_account(name: &str) -> String {
     format!("dxh-{hash:016x}")
 }
 
-/// The accounts of every run this process has started.
 #[must_use]
 #[inline]
 pub fn windows_own_run_accounts() -> Vec<String> {
@@ -3154,7 +2834,6 @@ pub fn windows_own_run_accounts() -> Vec<String> {
         .collect()
 }
 
-/// The host's Visual Studio and Windows SDK trees, from the Program Files variables.
 fn windows_host_msvc_denies() -> Vec<PathBuf> {
     let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
     let program_files = windows_dir("ProgramFiles", || {
@@ -3166,7 +2845,6 @@ fn windows_host_msvc_denies() -> Vec<PathBuf> {
     windows_msvc_denies(program_files.as_deref(), program_files_x86.as_deref())
 }
 
-/// Runs every probe of one qualification and returns its evidence.
 #[must_use]
 #[inline]
 pub fn qualify(manifest: Manifest, root: &Path, out: &Path) -> Value {
@@ -3190,11 +2868,6 @@ pub fn qualify(manifest: Manifest, root: &Path, out: &Path) -> Value {
     evidence
 }
 
-/// The `rules_dx` source tree the manifest's `MODULE.bazel` lives in.
-///
-/// # Errors
-///
-/// Returns `Err` when the operation fails.
 #[inline]
 pub fn source_tree(manifest: &Manifest) -> Result<PathBuf, String> {
     fs::canonicalize(&manifest.module_file)
@@ -3205,7 +2878,6 @@ pub fn source_tree(manifest: &Manifest) -> Result<PathBuf, String> {
         .ok_or_else(|| "rules_dx MODULE.bazel has no parent".to_owned())
 }
 
-/// Tells whether a freshly pinned Maven lock differs from the committed one, ignoring CRLF.
 #[must_use]
 #[inline]
 pub fn lock_differs(committed: &str, pinned: &str) -> bool {
@@ -3398,7 +3070,6 @@ fn run_all(
         &ambient,
     )?;
     if cfg!(windows) {
-        // Resolve Bazel here and run that inside.
         let printed = capture({
             let mut command = Command::new(&session.bazelisk);
             let _unused28 = command
@@ -3530,9 +3201,6 @@ fn run_all(
             "isolated": session.bazel,
         }),
     );
-    // The one cold build and test. It runs on a fresh output root that only shares the
-    // repository cache with `fetch`, downloads disabled and the network denied, so it
-    // also proves the repository cache alone is enough. Every later probe reuses `warm`.
     let _unused34 = session.run(&Probe {
         command: "test",
         expect: Expect::Pass,
@@ -3547,7 +3215,6 @@ fn run_all(
         repos: &repos,
         targets: session.hermetic_test_targets(),
     })?;
-    // From a file: on Windows the run account's command line is capped at 1024 characters.
     let query = clean_home.join("artifacts.query");
     write(&query, &built_query(&patterns))?;
     let listed = session.run(&Probe {

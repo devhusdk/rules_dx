@@ -1,5 +1,3 @@
-//! Runs a command inside a Windows `AppContainer`.
-
 mod args;
 
 #[cfg(windows)]

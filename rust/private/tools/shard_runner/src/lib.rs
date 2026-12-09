@@ -1,5 +1,3 @@
-//! Runs one shard of a Rust test binary by listing its tests and selecting every nth.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -56,7 +54,6 @@ impl Shard {
     }
 }
 
-/// Runs the shard selected by the test environment and returns its exit code.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

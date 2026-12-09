@@ -1,5 +1,3 @@
-//! Behaviour of the process probe test helper.
-
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]

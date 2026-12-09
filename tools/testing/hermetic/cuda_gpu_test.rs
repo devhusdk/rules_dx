@@ -1,5 +1,3 @@
-//! Reads and judges the GPU facts line that the CUDA test prints.
-
 use dx_testing::serde_json::Value;
 
 fn parse_facts(log: &str) -> Result<Value, String> {

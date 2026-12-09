@@ -1,5 +1,3 @@
-//! A consumer of the `JAVA_GUARD_LANGS` fixtures that pins every registry tool compiles no `rules_dx` tool.
-
 #[cfg(test)]
 mod tests {
 

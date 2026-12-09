@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 use std::path::PathBuf;
 
@@ -7,42 +6,28 @@ use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
 
-/// Marker.
 pub const MARKER: &str = "__DX_INPUTS_SHA256";
 
-/// Tools.
 #[derive(Debug)]
 pub struct Tools {
-    /// Jar.
     pub jar: PathBuf,
-    /// Java.
     pub java: PathBuf,
 }
 
-/// Request.
 #[derive(Debug)]
 pub struct Request {
-    /// Check.
     pub check: bool,
-    /// Dir.
     pub dir: PathBuf,
-    /// Lock.
     pub lock: String,
-    /// Manifest.
     pub manifest: String,
-    /// Repositories.
     pub repositories: Vec<String>,
 }
 
-/// Outcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Outcome {
-    /// Fresh.
     Fresh,
-    /// Stale.
     Stale,
-    /// Written.
     Written,
 }
 
@@ -125,8 +110,6 @@ fn coordinates(
     Ok((format!("{group}:{artifact}"), artifact_json))
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
     let parsed: toml::Table = manifest
@@ -195,8 +178,6 @@ fn recorded(lock: &[u8]) -> Option<String> {
     parsed.get(MARKER)?.as_str().map(str::to_owned)
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
@@ -262,7 +243,6 @@ fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
     Ok((Tools { jar, java }, parsed))
 }
 
-/// Run process.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

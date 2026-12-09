@@ -1,5 +1,3 @@
-//! Checks that every link, anchor and API page a docs site names really exists.
-
 extern crate alloc;
 
 pub mod rendered;
@@ -17,43 +15,27 @@ use std::path::PathBuf;
 
 use documentation_ir::tool::{PathIoError, path_io};
 
-/// The required and repeated inputs for one aggregate.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
-    /// The api.
     pub api: Option<String>,
-    /// The book.
     pub book: Option<String>,
-    /// The data.
     pub data: Vec<String>,
-    /// The prose.
     pub prose: Vec<String>,
-    /// The records.
     pub records: Option<String>,
-    /// The shards.
     pub shards: Vec<String>,
 }
 
-/// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
-    /// The missing value case.
     MissingValue {
-        /// The flag.
         flag: String,
-        /// The operand.
         operand: &'static str,
     },
-    /// The required case.
     Required {
-        /// The flag.
         flag: &'static str,
-        /// The operand.
         operand: &'static str,
     },
-    /// The unknown case.
     Unknown {
-        /// The flag.
         flag: String,
     },
 }
@@ -76,52 +58,32 @@ impl Error for ArgsError {
     }
 }
 
-/// Why a docs site does not hold together.
 #[derive(Debug)]
 pub enum CheckError {
-    /// The dangling anchor case.
     DanglingAnchor {
-        /// The target.
         target: String,
     },
-    /// The dangling fragment case.
     DanglingFragment {
-        /// The target.
         target: String,
     },
-    /// The dangling link case.
     DanglingLink {
-        /// The target.
         target: String,
     },
-    /// The empty link target case.
     EmptyLinkTarget,
-    /// The invalid shard case.
     InvalidShard {
-        /// The path.
         path: String,
-        /// The error.
         error: documentation_ir::Error,
     },
-    /// The missing api page case.
     MissingApiPage {
-        /// The id.
         id: String,
     },
-    /// The no book title case.
     NoBookTitle,
-    /// The no symbols case.
     NoSymbols,
-    /// The prose title case.
     ProseTitle {
-        /// The path.
         path: String,
     },
-    /// The read case.
     Read(PathIoError),
-    /// The record url case.
     RecordUrl {
-        /// The url.
         url: String,
     },
 }
@@ -211,7 +173,6 @@ impl Site {
     }
 }
 
-/// Runs `site_check` with the arguments after its name and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -283,7 +244,6 @@ fn reject(detail: impl Display, usage: impl Display) -> i32 {
     2
 }
 
-/// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
 pub fn usage() -> String {
@@ -292,11 +252,6 @@ pub fn usage() -> String {
     line
 }
 
-/// Parses argv into inputs.
-///
-/// # Errors
-///
-/// Returns an error for an unknown flag, a flag without a value or a missing required flag.
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     let mut inputs = Inputs::default();
@@ -343,11 +298,6 @@ pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     Ok(inputs)
 }
 
-/// Checks that the site holds together.
-///
-/// # Errors
-///
-/// Returns the first input that cannot be read or the first refusal found.
 #[inline]
 pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
     let book_text = read(inputs.book.as_deref().unwrap_or_default())?;

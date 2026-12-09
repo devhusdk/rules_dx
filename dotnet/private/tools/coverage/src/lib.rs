@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -458,7 +457,6 @@ fn run() -> Result<i32, String> {
     Ok(code)
 }
 
-/// Main.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

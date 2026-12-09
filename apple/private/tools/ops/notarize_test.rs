@@ -1,5 +1,3 @@
-//! Tests the notarize operation.
-
 mod fake;
 
 use dx_apple_ops::notarize::run;

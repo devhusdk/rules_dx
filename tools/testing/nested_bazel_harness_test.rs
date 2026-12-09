@@ -1,4 +1,3 @@
-//! Nested bazel harness test.
 use core::time::Duration;
 
 use dx_nested as nested;

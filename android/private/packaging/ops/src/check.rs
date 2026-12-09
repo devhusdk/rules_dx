@@ -1,5 +1,3 @@
-//! The check subcommand.
-
 use std::env;
 use std::fs;
 use std::io::{self, Cursor, Write as _};
@@ -17,20 +15,13 @@ pub(crate) const PREFIX: &str = "dx-android-check";
 const USAGE: &str =
     "usage: check <bundletool> <package> [--abi <abi>]... [--resource <type/name>]...";
 
-/// Parsed check flags.
 #[derive(Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Wants {
-    /// Wanted ABIs.
     pub abis: Vec<String>,
-    /// Wanted resources.
     pub resources: Vec<String>,
 }
 
-/// Parses `--abi` and `--resource` flags.
-///
-/// # Errors
-/// Returns an error when a flag is unknown or lacks a value.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Wants, String> {
     let mut wants = Wants::default();
@@ -49,7 +40,6 @@ pub fn parse(args: &[String]) -> Result<Wants, String> {
     Ok(wants)
 }
 
-/// Tells whether a zip entry name is a signature file.
 #[inline]
 #[must_use]
 pub fn signature_entry(name: &str) -> bool {
@@ -61,7 +51,6 @@ pub fn signature_entry(name: &str) -> bool {
     })
 }
 
-/// Tells whether a zip entry name is a base module library for the ABI.
 #[inline]
 #[must_use]
 pub fn base_library(name: &str, abi: &str) -> bool {
@@ -77,7 +66,6 @@ pub fn base_library(name: &str, abi: &str) -> bool {
         })
 }
 
-/// Tells whether every zip entry reads cleanly.
 #[inline]
 #[must_use]
 pub fn entries_intact(package: &Path) -> bool {
@@ -187,10 +175,6 @@ fn check_aab(bundletool: &Path, package: &Path, wants: &Wants) -> Outcome {
     Ok(0)
 }
 
-/// Runs the check subcommand.
-///
-/// # Errors
-/// Returns a failure when the arguments or the package are rejected.
 #[inline]
 pub fn run(args: &[String]) -> Outcome {
     let &[ref bundletool_arg, ref package_arg, ref rest @ ..] = args else {

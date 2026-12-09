@@ -1,5 +1,3 @@
-//! Checks the cublas fixture carries device code and links cublas.
-
 #[cfg(test)]
 mod tests {
     use std::env;

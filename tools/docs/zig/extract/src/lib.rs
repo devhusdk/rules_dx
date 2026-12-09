@@ -1,4 +1,3 @@
-//! Crate root.
 #[cfg(test)]
 mod lib_tests;
 
@@ -20,25 +19,16 @@ const LANGUAGE: &str = "zig";
 const KEY_CONFIG: &str = "zig.config";
 const SCHEMA: u64 = 1;
 
-/// Zig extract error.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ZigExtractError {
-    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
-    /// Malformed.
     Malformed(serde_json::Error),
-    /// No files.
     NoFiles,
-    /// Not in manifest.
     NotInManifest(String),
-    /// Read.
     Read(PathIoError),
-    /// Sources.
     Sources(SourcesError),
-    /// Unsupported schema.
     UnsupportedSchema,
-    /// Write.
     Write(WriteShardError),
 }
 
@@ -81,19 +71,13 @@ impl Error for ZigExtractError {
     }
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Config.
     pub config: String,
-    /// Dump.
     pub dump: String,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
-    /// Sources.
     pub sources: String,
 }
 
@@ -104,26 +88,19 @@ struct Context<'ctx> {
     sources: &'ctx [Source],
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("zig_extract", usage(), parse, run, args)
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: zig_extract --dump FILE --sources FILE --out FILE --package NAME [--config TEXT]"
 }
 
-/// Parse.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
         args,
@@ -143,12 +120,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// Run.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), ZigExtractError> {
     let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(ZigExtractError::Read);
     let json = read(&options.dump)?;
@@ -157,12 +129,7 @@ pub fn run(options: &Options) -> Result<(), ZigExtractError> {
     tool::write_shard(&options.out, &shard).map_err(ZigExtractError::Write)
 }
 
-/// Convert.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn convert(
     json: &str,
     sources: &[Source],
@@ -220,7 +187,6 @@ fn list<'val>(value: &'val Value, key: &str) -> &'val [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-/// Resolve.
 #[must_use]
 #[inline]
 pub fn resolve(from: &str, target: &str) -> String {

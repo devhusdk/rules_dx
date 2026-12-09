@@ -1,5 +1,3 @@
-//! Checks hermetic evidence against the manifest and the commit under test.
-
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;

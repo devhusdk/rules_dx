@@ -1,4 +1,3 @@
-//! The crate.
 #[cfg(test)]
 mod tests {
     use quality_result::proto::{QualityResult, Severity};

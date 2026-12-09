@@ -1,5 +1,3 @@
-//! Terraform lock resolution tests.
-
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;

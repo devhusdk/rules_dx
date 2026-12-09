@@ -1,6 +1,3 @@
-//! `repo_contents_cache.patch` makes `m4_repository` mark itself reproducible, so the repository
-//! contents cache keeps the GNU M4 source it downloads.
-
 #[cfg(test)]
 mod tests {
     const MARKER: &str = "return ctx.repo_metadata(reproducible = True)";

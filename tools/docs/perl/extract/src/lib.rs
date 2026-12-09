@@ -1,5 +1,3 @@
-//! Converts Perl POD JSON into a documentation IR shard.
-
 extern crate alloc;
 
 use alloc::fmt;
@@ -18,72 +16,29 @@ const KEY_CONFIG: &str = "perl.config";
 const KEY_INCOMPLETE: &str = "perl.incomplete";
 const LANGUAGE: &str = "perl";
 
-/// Why a Perl extraction failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum PerlExtractError {
-    /// The object has an empty `path`.
-    EmptyPath {
-        /// Location of the object.
-        at: String,
-    },
-    /// The IR validator rejected the shard.
+    EmptyPath { at: String },
     InvalidIr(documentation_ir::Error),
-    /// The package name is empty or contains `:` or whitespace.
-    InvalidPackage {
-        /// The rejected package name.
-        package: String,
-    },
-    /// A JSON accessor failed.
+    InvalidPackage { package: String },
     Json(JsonError),
-    /// The POD JSON does not parse.
     Malformed(serde_json::Error),
-    /// The package lists no public API.
-    NoPublicApi {
-        /// The requested package.
-        package: String,
-    },
-    /// A JSON value that must be an object is not.
-    NotObject {
-        /// Location of the value.
-        at: String,
-    },
-    /// The `objects` member is missing or not a list.
+    NoPublicApi { package: String },
+    NotObject { at: String },
     ObjectsNotList,
-    /// The input file could not be read.
     Read(PathIoError),
-    /// The object has an unknown `type`.
-    UnknownType {
-        /// Location of the object.
-        at: String,
-        /// The unknown type.
-        kind: String,
-    },
-    /// The object has an unknown `visibility`.
-    UnknownVisibility {
-        /// Location of the object.
-        at: String,
-        /// The unknown visibility.
-        visibility: String,
-    },
-    /// The POD JSON format version is not supported.
-    UnsupportedFormat {
-        /// The format version found.
-        found: u64,
-    },
-    /// The shard could not be written.
+    UnknownType { at: String, kind: String },
+    UnknownVisibility { at: String, visibility: String },
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
-/// Parsed command-line flags.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Path of the POD JSON input.
     pub json: String,
-    /// Path of the shard output.
     pub out: String,
-    /// Package the objects belong to.
     pub package: String,
 }
 
@@ -162,12 +117,6 @@ impl From<JsonError> for PerlExtractError {
     }
 }
 
-/// Converts POD JSON text into a validated shard for `package`.
-///
-/// # Errors
-///
-/// Returns a [`PerlExtractError`] when the JSON is malformed, an object is
-/// invalid, or the package lists no public API.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
@@ -265,11 +214,6 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PerlExtractError> {
     Ok(shard)
 }
 
-/// Parses the command-line flags.
-///
-/// # Errors
-///
-/// Returns a [`FlagError`] when a flag is missing or unknown.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
@@ -279,11 +223,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Reads the POD JSON, converts it and writes the shard.
-///
-/// # Errors
-///
-/// Returns a [`PerlExtractError`] when reading, converting or writing fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), PerlExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(PerlExtractError::Read)?;
@@ -291,14 +230,12 @@ pub fn run(options: &Options) -> Result<(), PerlExtractError> {
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(PerlExtractError::Write)
 }
 
-/// Runs the extractor and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("perl_extract", usage(), parse, run, args)
 }
 
-/// The usage line.
 #[inline]
 #[must_use]
 pub const fn usage() -> &'static str {

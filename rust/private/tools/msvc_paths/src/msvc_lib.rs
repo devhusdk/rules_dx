@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,

@@ -1,5 +1,3 @@
-//! F# docs extract tests.
-
 #[cfg(test)]
 mod tests {
 

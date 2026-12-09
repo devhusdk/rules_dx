@@ -1,5 +1,4 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-//! Runs a D test binary and converts its `.lst` coverage into lcov.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -84,7 +83,6 @@ fn run() -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-/// Runs the launcher and exits with the D binary's status.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

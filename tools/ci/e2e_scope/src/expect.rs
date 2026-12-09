@@ -1,21 +1,11 @@
-//! Judges the output of a consumer e2e workspace that is expected to fail or to warn.
-
-/// What a nested Bazel run must do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Expectation {
-    /// The run fails and its output contains the text.
     Fails,
-    /// The run succeeds and its output contains the text exactly once.
     WarnsOnce,
 }
 
 impl Expectation {
-    /// Parses the mode word of the command line.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message when the word names no expectation.
     #[inline]
     pub fn parse(word: &str) -> Result<Self, String> {
         match word {
@@ -26,11 +16,6 @@ impl Expectation {
     }
 }
 
-/// Checks the exit status and combined output of a nested run.
-///
-/// # Errors
-///
-/// Returns a message naming the first expectation the run did not meet.
 #[inline]
 pub fn judge(
     expectation: Expectation,

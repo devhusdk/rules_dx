@@ -1,11 +1,3 @@
-//! Builds the given patterns twice in fresh output bases and fails when the exec logs differ.
-//! Lint validations and the clippy lint tests are not built: they write no output of the build under test.
-//! `diff <first> <second> [--top N]` instead names why the slowest cacheable spawns of the second log
-//! missed the cache, traces each changed input to its `origin:`, and sums the uncacheable spawns by
-//! mnemonic.
-//! With `--kinds` it also builds one Linux-compatible target of each `entry_points` kind of every `<lang>/lang.json`.
-//! `--shard i/n` keeps the kind targets whose top-level package is the i-th of every n, counting from 0.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -22,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-/// Spawns `diff` reports when `--top` is not given.
 const TOP: usize = 20;
 
 fn entry_points(workspace: &Path) -> Result<Vec<String>, String> {
@@ -204,7 +195,6 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
         "--noshow_progress".to_owned(),
         format!("--execution_log_compact_file={shown}/{name}.log"),
     ];
-    // Flags go before `--` so that a `-//pkg/...` pattern after it excludes instead of failing as an option.
     let (flags, targets): (Vec<&String>, Vec<&String>) =
         patterns.iter().partition(|item| item.starts_with("--"));
     argv.extend(flags.into_iter().cloned());
@@ -254,7 +244,6 @@ fn build(
         ],
         workspace,
     )?;
-    // The exec log sits outside the base; dropping the base frees the disk the next cold build needs.
     if dx_process::remove_tree(&base) {
         Ok(())
     } else {

@@ -6,11 +6,9 @@ use crate::util::{
 };
 use crate::xcode::{Tools, XCRUN};
 
-/// The prefix.
 pub const PREFIX: &str = "dx-apple-simctl";
 
 #[must_use]
-/// Implements device.
 #[inline]
 pub fn device(line: &str) -> Option<(&str, &str)> {
     let first = line.strip_prefix(' ')?.trim_start().chars().next()?;
@@ -26,8 +24,6 @@ pub fn device(line: &str) -> Option<(&str, &str)> {
     hex.then_some((name, udid))
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn list(tools: &Tools<'_>, what: &[&str], noun: &str) -> Result<String, Failure> {
     let mut args = vec!["simctl", "list"];
@@ -105,8 +101,6 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     done(tools.xcrun_inherit(&["simctl", "install", udid, &bundle_text]))
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let Some((op, rest)) = args.split_first() else {

@@ -2,11 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Pins the shipped Haskell config to the pinned GHC's and hlint's own rule lists.
-//!
-//! The GHC flags are `-Weverything` minus the documented exclusions and the hlint config enables
-//! every group the pinned binary embeds minus the documented exclusions, so a toolchain upgrade that
-//! adds a warning or a group is picked up without edits and a renamed one fails here.
 extern crate alloc;
 
 #[cfg(test)]

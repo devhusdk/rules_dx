@@ -1,5 +1,3 @@
-//! Round-trip test for the generated flatbuffers Rust crate.
-
 #[cfg(test)]
 mod tests {
     use shapes_rs::dx::api::{Shape, ShapeArgs, root_as_shape};

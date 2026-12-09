@@ -1,5 +1,3 @@
-//! Checks evidence inputs.
-
 #[cfg(test)]
 #[path = "evidence_rules/status.rs"]
 mod status;

@@ -1,5 +1,3 @@
-//! Checks the saxpy fixture carries device code for each architecture.
-
 #[cfg(test)]
 mod tests {
     use dx_testing_image::fatbin::{self, Entry, Kind};

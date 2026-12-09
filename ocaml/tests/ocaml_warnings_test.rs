@@ -1,8 +1,3 @@
-//! Pins the default OCaml warnings to the pinned compiler's own warning list.
-//!
-//! The set is `+a` minus the documented exclusions, so a compiler upgrade that adds a warning is
-//! picked up without edits.
-
 #[cfg(test)]
 mod tests {
     use core::iter;

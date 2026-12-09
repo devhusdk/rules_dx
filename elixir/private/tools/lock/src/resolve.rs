@@ -1,5 +1,3 @@
-//! Hex lock resolver.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -233,14 +231,12 @@ impl Parser<'_> {
     }
 }
 
-/// Hex lock resolver.
 #[derive(Debug)]
 pub struct Hex {
     mix: String,
 }
 
 impl Hex {
-    /// Builds a resolver from the spec.
     #[inline]
     #[must_use]
     pub fn new(spec: &Spec) -> Self {
@@ -249,7 +245,6 @@ impl Hex {
         }
     }
 
-    /// Builds the spec for a hub.
     #[inline]
     #[must_use]
     pub fn spec(hub: &Hub) -> Spec {
@@ -461,7 +456,6 @@ fn rebar_packages(text: &str) -> Result<Vec<Package>, Error> {
     Ok(packages)
 }
 
-/// Runs the elixir lock subcommand.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

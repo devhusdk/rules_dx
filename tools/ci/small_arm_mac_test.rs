@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! The 7 GB macOS arm64 runner gets less Bazel memory pressure; every other host is untouched.
 
 #[cfg(test)]
 mod tests {

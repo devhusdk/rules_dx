@@ -1,5 +1,3 @@
-//! Resolves a Composer manifest into the dx lock for the PHP rules.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 extern crate alloc;
@@ -17,7 +15,6 @@ use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::Cursor;
 
-/// Base URL of the Packagist metadata API.
 pub const METADATA: &str = "https://repo.packagist.org/p2";
 
 const MANIFEST_FIELDS: [&str; 8] = [
@@ -63,11 +60,9 @@ struct Chosen {
     version: Version,
 }
 
-/// A Composer version constraint: alternatives of comparator conjunctions.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Constraint(Vec<Vec<Comparator>>);
 
-/// The PHP lock resolver.
 pub struct Php<'download> {
     download: &'download dyn Download,
     manifest: String,
@@ -75,7 +70,6 @@ pub struct Php<'download> {
 }
 
 impl Constraint {
-    /// Whether `version` satisfies the constraint.
     #[inline]
     #[must_use]
     pub fn allows(&self, version: &Version) -> bool {
@@ -91,10 +85,6 @@ impl Constraint {
         })
     }
 
-    /// Parses Composer constraint text.
-    ///
-    /// # Errors
-    /// Fails on branch constraints and on text that is not a version.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, String> {
         let alternatives = text
@@ -159,7 +149,6 @@ impl<'download> Php<'download> {
         })
     }
 
-    /// Builds a resolver from the hub's manifest and state file names.
     #[inline]
     #[must_use]
     pub fn new(spec: &Spec, download: &'download dyn Download) -> Self {
@@ -260,7 +249,6 @@ impl<'download> Php<'download> {
         ))
     }
 
-    /// Builds the lock spec for a hub.
     #[inline]
     #[must_use]
     pub fn spec(hub: &Hub) -> Spec {
@@ -481,7 +469,6 @@ fn conjunction(text: &str) -> Result<Vec<Comparator>, String> {
     Ok(out)
 }
 
-/// Content hash Composer stores in `composer.lock`.
 #[inline]
 #[must_use]
 pub fn content_hash(json: &Value) -> String {
@@ -524,10 +511,6 @@ fn edges(
         .collect()
 }
 
-/// Expands a Packagist `p2` document into one full entry per version.
-///
-/// # Errors
-/// Fails when the document is not a Packagist `p2` document for `name`.
 #[inline]
 pub fn expand(name: &str, bytes: &[u8]) -> Result<Vec<Map<String, Value>>, Error> {
     let document: Value = serde_json::from_slice(bytes)
@@ -567,7 +550,6 @@ fn is_empty(value: &Value) -> bool {
         || value.as_object().is_some_and(Map::is_empty)
 }
 
-/// Whether `name` is a Composer platform requirement rather than a package.
 #[inline]
 #[must_use]
 pub fn is_platform(name: &str) -> bool {
@@ -606,7 +588,6 @@ fn lock_state(document: &Value, stability: &str, locked: &[Value], locked_dev: &
     })
 }
 
-/// The Composer manifest fields a lock records for a package entry.
 #[inline]
 #[must_use]
 pub fn manifest(entry: &Map<String, Value>) -> Value {
@@ -622,7 +603,6 @@ pub fn manifest(entry: &Map<String, Value>) -> Value {
     Value::Object(out)
 }
 
-/// The PSR-4 namespaces a package entry provides, sorted and deduplicated.
 #[inline]
 #[must_use]
 pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
@@ -664,7 +644,6 @@ fn partial(text: &str) -> Result<(Bound, usize), String> {
     Ok((out, count))
 }
 
-/// Parses a stable release version, or `None` for pre-releases and bad text.
 #[inline]
 #[must_use]
 pub fn parse_version(text: &str) -> Option<Version> {
@@ -728,7 +707,6 @@ fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// Runs the `php_lock` subcommand and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

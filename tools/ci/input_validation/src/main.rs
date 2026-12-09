@@ -1,5 +1,3 @@
-//! The crate.
-
 use std::env;
 use std::fs::OpenOptions;
 use std::io::Write as _;

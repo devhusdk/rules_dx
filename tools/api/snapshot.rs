@@ -441,7 +441,6 @@ fn flag_row(package: &str, name: &str, call: &Call) -> String {
         .arg("build_setting_default")
         .or_else(|| call.arg("actual"))
         .map_or_else(String::new, |value| {
-            // Quoted so the page reader takes the whole note as the default.
             if matches!(*value, Arg::Computed { .. }) {
                 format!("{:?}", literal(value))
             } else {

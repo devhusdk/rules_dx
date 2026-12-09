@@ -1,5 +1,3 @@
-//! Extracts the documentation IR from Fortran sources.
-
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
@@ -19,62 +17,20 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "fortran.config";
 const KEY_INCOMPLETE: &str = "fortran.incomplete";
 
-/// `FortranExtractError`.
 #[derive(Debug)]
 pub enum FortranExtractError {
-    /// `EmptyPathOrName`.
-    EmptyPathOrName {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// `InvalidIr`.
+    EmptyPathOrName { at: String },
     InvalidIr(documentation_ir::Error),
-    /// `InvalidPackage`.
-    InvalidPackage {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// Json.
+    InvalidPackage { package: String },
     Json(JsonError),
-    /// Malformed.
     Malformed(serde_json::Error),
-    /// `NoPublicApi`.
-    NoPublicApi {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// `NotObject`.
-    NotObject {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// Read.
+    NoPublicApi { package: String },
+    NotObject { at: String },
     Read(PathIoError),
-    /// `RepeatedPath`.
-    RepeatedPath {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The repeated path.
-        path: String,
-    },
-    /// `ReturnsNotObject`.
-    ReturnsNotObject {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// `UnknownKind`.
-    UnknownKind {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The kind that is not recognized.
-        kind: String,
-    },
-    /// `UnsupportedFormat`.
-    UnsupportedFormat {
-        /// The format version found in the input.
-        found: u64,
-    },
-    /// Write.
+    RepeatedPath { at: String, path: String },
+    ReturnsNotObject { at: String },
+    UnknownKind { at: String, kind: String },
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
@@ -149,36 +105,25 @@ impl From<JsonError> for FortranExtractError {
     }
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Json.
     pub json: String,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("fortran_extract", usage(), parse, run, args)
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: fortran_extract --json FILE --package NAME --out FILE"
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
@@ -188,11 +133,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), FortranExtractError> {
     let json =
@@ -295,11 +235,6 @@ fn returns(
     }
 }
 
-/// Convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {

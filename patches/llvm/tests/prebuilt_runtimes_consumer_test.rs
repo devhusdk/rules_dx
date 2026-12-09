@@ -1,6 +1,3 @@
-//! A consumer whose index has the runtimes archive of its platform builds C and C++ without `llvm-project`,
-//! with the internal tools of the archive.
-
 #[cfg(test)]
 mod tests {
     use dx_nested::Case;
@@ -51,14 +48,12 @@ cc_static_library(
 
     const GREET_CC: &str = "#include \"greet.h\"\n\nstd::string greet() { return \"hi\"; }\n";
 
-    /// The archived tools, which the consumer's actions must run instead of building them.
     const TOOLS: [&str; 3] = [
         "/exec/header-parser",
         "/exec/link-wrapper",
         "/exec/static-library-validator",
     ];
 
-    /// A label that reaches `llvm-project` whatever the index says.
     const SOURCE_ONLY: &str =
         "deps(@@llvm+//sanitizers:sanitizers_headers_include_search_directory)";
 
@@ -67,7 +62,6 @@ cc_static_library(
 
     const MAIN_CC: &str = "#include <iostream>\n#include <string>\n\nint main() {\n    std::string text = \"from c++\";\n    std::cout << text << std::endl;\n    return 0;\n}\n";
 
-    /// Links every entry of `from` into `to`, except the next component of `rel`, which it recurses into or writes.
     fn shadow(from: &Path, to: &Path, rel: &Path, text: &str) {
         let mut components = rel.components();
         let first = dx_testing::must(components.next().ok_or(rel), "a path component");
@@ -115,7 +109,6 @@ cc_static_library(
         case.write("greet.cc", GREET_CC);
         let missing = dx_testing::scratch_dir("absent").join("llvm-project");
         let override_flag = format!("--override_repository={LLVM_PROJECT}={}", missing.display());
-        // A nested Bazel runs actions unsandboxed, where path-mapped actions cannot run.
         let bazel = |command: &str, target: &str| {
             case.bazel(&[
                 command,

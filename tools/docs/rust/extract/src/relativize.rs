@@ -1,5 +1,3 @@
-//! Runs a command, then removes the working directory from the JSON strings it wrote.
-
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -79,7 +77,6 @@ fn run_command(args: &[String]) -> io::Result<i32> {
 }
 
 // LCOV_EXCL_START - reason: thin process shim, issue: 16148
-/// Runs `rust_extract relativize DIR PROGRAM [ARG]...` and returns the exit code.
 pub(crate) fn run_process(args: &[String]) -> i32 {
     match run_command(args) {
         Ok(code) => code,

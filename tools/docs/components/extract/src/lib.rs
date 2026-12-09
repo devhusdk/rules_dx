@@ -1,5 +1,3 @@
-//! Converts component metadata JSON into one validated `DocIr` shard.
-
 extern crate alloc;
 
 mod convert;
@@ -12,57 +10,34 @@ use documentation_ir::tool;
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use std::path::Path;
 
-/// Why one component metadata document could not become a shard.
 #[derive(Debug)]
 pub enum ComponentExtractError {
-    /// The `BadName` variant.
     BadName {
-        /// The `name` field.
         name: String,
-        /// The `what` field.
         what: &'static str,
     },
-    /// The `ComponentsNotArray` variant.
     ComponentsNotArray,
-    /// The `DottedName` variant.
     DottedName {
-        /// The `name` field.
         name: String,
     },
-    /// The `DuplicateComponent` variant.
     DuplicateComponent {
-        /// The `name` field.
         name: String,
     },
-    /// The `DuplicateMember` variant.
     DuplicateMember {
-        /// The `component` field.
         component: String,
-        /// The `member` field.
         member: String,
-        /// The `what` field.
         what: &'static str,
     },
-    /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
-    /// The `Malformed` variant.
     Malformed(serde_json::Error),
-    /// The `NoComponents` variant.
     NoComponents,
-    /// The `Read` variant.
     Read(PathIoError),
-    /// The `UnsupportedSchema` variant.
     UnsupportedSchema {
-        /// The `found` field.
         found: String,
     },
-    /// The `Write` variant.
     Write(WriteShardError),
-    /// The `WrongFramework` variant.
     WrongFramework {
-        /// The `expected` field.
         expected: String,
-        /// The `found` field.
         found: String,
     },
 }
@@ -119,42 +94,28 @@ impl error::Error for ComponentExtractError {
     }
 }
 
-/// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The `config` field.
     pub config: String,
-    /// The `language` field.
     pub language: String,
-    /// The `meta` field.
     pub meta: String,
-    /// The `out` field.
     pub out: String,
-    /// The `package` field.
     pub package: String,
-    /// The `source_prefix` field.
     pub source_prefix: String,
 }
 
-/// Runs `component_extract` with the arguments after its name and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("component_extract", usage(), parse, run, args)
 }
 
-/// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: component_extract --meta FILE --out FILE --language NAME --package NAME [--source-prefix DIR] [--config TEXT]"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(
@@ -184,11 +145,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// Reads, converts, validates and writes one shard, returning the failure text on error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), ComponentExtractError> {
     let json =

@@ -1,5 +1,3 @@
-//! The extract crate.
-
 #[cfg(test)]
 mod lib_tests;
 use core::error::Error;
@@ -21,56 +19,18 @@ const KEY_CONFIG: &str = "lua.config";
 const KEY_INCOMPLETE: &str = "lua.incomplete";
 
 #[derive(Debug)]
-/// The lua extract error.
 pub enum LuaExtractError {
-    /// The empty name.
-    EmptyName {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// The invalid ir case.
+    EmptyName { at: String },
     InvalidIr(documentation_ir::Error),
-    /// The invalid package.
-    InvalidPackage {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// The json case.
+    InvalidPackage { package: String },
     Json(JsonError),
-    /// The malformed case.
     Malformed(serde_json::Error),
-    /// The no public api.
-    NoPublicApi {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// The not object.
-    NotObject {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// The read case.
+    NoPublicApi { package: String },
+    NotObject { at: String },
     Read(PathIoError),
-    /// The unknown item type.
-    UnknownItemType {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The kind that is not recognized.
-        kind: String,
-    },
-    /// The unknown module type.
-    UnknownModuleType {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The kind that is not recognized.
-        kind: String,
-    },
-    /// The unsupported format.
-    UnsupportedFormat {
-        /// The format version found in the input.
-        found: u64,
-    },
-    /// The write case.
+    UnknownItemType { at: String, kind: String },
+    UnknownModuleType { at: String, kind: String },
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
@@ -142,13 +102,9 @@ impl From<JsonError> for LuaExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-/// The options.
 pub struct Options {
-    /// The json.
     pub json: String,
-    /// The out.
     pub out: String,
-    /// The package.
     pub package: String,
 }
 
@@ -163,24 +119,17 @@ struct Parent<'a> {
 }
 
 #[must_use]
-/// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("lua_extract", usage(), parse, run, args)
 }
 
 #[must_use]
-/// Implements usage.
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: lua_extract --json FILE --package NAME --out FILE"
 }
 
-/// Implements parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
@@ -190,11 +139,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Implements run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), LuaExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(LuaExtractError::Read)?;
@@ -380,11 +324,6 @@ fn member_symbol(
     Ok(Some(symbol))
 }
 
-/// Implements convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {

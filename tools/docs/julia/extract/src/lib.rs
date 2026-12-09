@@ -1,5 +1,3 @@
-//! Julia Documenter JSON extractor.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -118,7 +116,6 @@ struct Object {
     signatures: Vec<String>,
 }
 
-/// Runs the extractor with command line arguments.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

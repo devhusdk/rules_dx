@@ -1,4 +1,3 @@
-//! Locks the Haskell cabal and stack projects of a set.
 #![cfg_attr(
     not(test),
     deny(
@@ -25,45 +24,31 @@ use dx_lock::{
 };
 use serde_json::{Value, json};
 
-/// The Hackage origin that revisions and tarballs come from.
 pub const HACKAGE: &str = "https://hackage.haskell.org";
 
-/// The Stack lock file that pins snapshots and extra-deps.
 pub const STACK_LOCK: &str = "stack.yaml.lock";
 
-/// Cabal revision numbers keyed by package, version and `.cabal` sha256.
 pub type Revisions = BTreeMap<(String, String, String), u64>;
 
-/// Downloaded remote packages keyed by URL.
 pub type Fetched = BTreeMap<String, Tarball>;
 
-/// An unpacked remote package.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Tarball {
-    /// The directory the tarball unpacked into.
     pub path: PathBuf,
-    /// The sha256 of the tarball.
     pub sha256: String,
 }
 
-/// An extra-dep the Stack lock pins.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StackPackage {
-    /// The sha256 of the `.cabal` file, when pinned.
     pub cabal_sha256: Option<String>,
-    /// The package name.
     pub name: String,
-    /// The package version.
     pub version: String,
 }
 
-/// The parsed Stack lock file.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StackLock {
-    /// The extra-deps with their pins.
     pub packages: Vec<StackPackage>,
-    /// The snapshot URLs with their sha256 pins.
     pub snapshots: Vec<(String, String)>,
 }
 
@@ -78,18 +63,14 @@ struct Entry {
     url: String,
 }
 
-/// The cabal and ghc binaries that resolve a project.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct Cabal {
-    /// The cabal binary.
     pub cabal: PathBuf,
-    /// The ghc binary.
     pub ghc: PathBuf,
 }
 
 impl StackPackage {
-    /// An extra-dep of `name` at `version` with an optional `.cabal` pin.
     #[inline]
     #[must_use]
     pub const fn new(name: String, version: String, cabal_sha256: Option<String>) -> Self {
@@ -102,7 +83,6 @@ impl StackPackage {
 }
 
 impl StackLock {
-    /// A lock of `snapshots` and `packages`.
     #[inline]
     #[must_use]
     pub const fn new(snapshots: Vec<(String, String)>, packages: Vec<StackPackage>) -> Self {
@@ -114,7 +94,6 @@ impl StackLock {
 }
 
 impl Cabal {
-    /// The cabal binary and ghc at the given paths.
     #[inline]
     #[must_use]
     pub const fn new(cabal: PathBuf, ghc: PathBuf) -> Self {
@@ -137,7 +116,6 @@ impl Cabal {
         Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
     }
 
-    /// The lock spec of the cabal hub.
     #[inline]
     #[must_use]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -219,10 +197,6 @@ impl Resolver for Cabal {
     }
 }
 
-/// The `index-state` the project pins.
-///
-/// # Errors
-/// Fails when the project pins none.
 #[inline]
 pub fn index_state(project: &str) -> Result<String, Error> {
     project
@@ -234,10 +208,6 @@ pub fn index_state(project: &str) -> Result<String, Error> {
         .ok_or_else(|| Error::new("the project pins no index-state"))
 }
 
-/// The revision number of every wanted `.cabal` file in the Hackage index.
-///
-/// # Errors
-/// Fails when the archive cannot be read.
 #[inline]
 pub fn revisions<R>(index: R, wanted: &BTreeSet<(String, String)>) -> Result<Revisions, Error>
 where
@@ -317,7 +287,6 @@ where
     out
 }
 
-/// The `https://` URLs the `packages:` field names, once each.
 #[inline]
 #[must_use]
 pub fn remote_packages(project: &str) -> Vec<String> {
@@ -347,10 +316,6 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     }
 }
 
-/// Downloads the remote packages and rewrites the project to the local copies.
-///
-/// # Errors
-/// Fails when the `packages:` field names an `http://` URL, a download fails, a tarball does not match the sha256 that `old` locks for its URL, or a file cannot be written.
 #[inline]
 pub fn fetch_packages(
     project: &str,
@@ -407,7 +372,6 @@ fn same_directory(plan: &str, fetched: &Path) -> bool {
     Path::new(plan.trim_end_matches(['/', '\\'])).ends_with(tail)
 }
 
-/// Rewrites local plan entries that came from a downloaded tarball back to its URL.
 #[inline]
 pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
     let Some(entries) = plan.get_mut("install-plan").and_then(Value::as_array_mut) else {
@@ -474,10 +438,6 @@ fn yaml_value<'line>(line: &'line str, key: &str) -> Option<&'line str> {
         .map(str::trim)
 }
 
-/// Parses the Stack lock file `text`.
-///
-/// # Errors
-/// Fails when a snapshot entry has no https URL, a pin is not a sha256, or the file names no snapshot.
 #[inline]
 pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
     let mut lock = StackLock::default();
@@ -556,10 +516,6 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
     Ok(lock)
 }
 
-/// The package versions the snapshots and extra-deps pin.
-///
-/// # Errors
-/// Fails when a download fails or a snapshot does not match its sha256.
 #[inline]
 pub fn stack_pins(
     lock: &StackLock,
@@ -589,7 +545,6 @@ pub fn stack_pins(
     Ok(pins)
 }
 
-/// The cabal freeze file that pins `pins` and the index state.
 #[inline]
 #[must_use]
 pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
@@ -607,7 +562,6 @@ pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> Stri
     out
 }
 
-/// The package versions a cabal plan resolves to, without local packages.
 #[inline]
 #[must_use]
 pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
@@ -625,10 +579,6 @@ pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Checks the plan against the extra-dep pins of the Stack lock.
-///
-/// # Errors
-/// Fails when the plan resolves an extra-dep to a `.cabal` file of another sha256.
 #[inline]
 pub fn check_stack_pins(plan: &Value, lock: &StackLock) -> Result<(), Error> {
     let entries = plan
@@ -684,7 +634,6 @@ fn dependency(package: &str, component: &str) -> String {
     )
 }
 
-/// Merges the plan entries of each package into one [`Entry`].
 fn merge_entries(
     entries: &[Value],
     names: &BTreeMap<&str, (&str, &str)>,
@@ -738,7 +687,6 @@ fn merge_entries(
     merged
 }
 
-/// Builds the lock package of a merged entry, or `None` for packages that are not locked.
 fn lock_package(
     (name, version): (String, String),
     entry: Entry,
@@ -804,10 +752,6 @@ fn lock_package(
     }))
 }
 
-/// The lock packages of a cabal plan.
-///
-/// # Errors
-/// Fails when the plan is malformed or a Hackage package has no revision in `revisions`.
 #[inline]
 pub fn packages(plan: &Value, revisions: &Revisions) -> Result<Vec<Package>, Error> {
     let entries = plan
@@ -854,7 +798,6 @@ fn hackage_pairs(plan: &Value) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-/// Runs the `haskell_lock` subcommand with `args` and returns its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

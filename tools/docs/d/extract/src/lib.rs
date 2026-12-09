@@ -1,5 +1,3 @@
-//! Converts LDC compiler JSON into a documentation IR shard.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -22,61 +20,35 @@ const KEY_CONFIG: &str = "d.config";
 
 const LANGUAGE: &str = "d";
 
-/// Why a D extraction failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum DExtractError {
-    /// The IR validator rejected the shard.
     InvalidIr(documentation_ir::Error),
-    /// The compiler JSON does not parse.
     Malformed(serde_json::Error),
-    /// A module has no name.
-    NoModuleName {
-        /// The module's source file.
-        file: String,
-    },
-    /// The compiler JSON is not an array.
+    NoModuleName { file: String },
     NotArray,
-    /// A module's file is missing from the sources manifest.
-    NotInManifest {
-        /// The module's source file.
-        file: String,
-    },
-    /// An input file could not be read.
+    NotInManifest { file: String },
     Read(PathIoError),
-    /// The sources manifest is invalid.
     Sources(SourcesError),
-    /// The shard could not be written.
     Write(WriteShardError),
 }
 
-/// Parsed command-line flags.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// Path of the compiler JSON input.
     pub api: String,
-    /// Extra configuration text recorded in the shard.
     pub config: String,
-    /// Path of the shard output.
     pub out: String,
-    /// Package the modules belong to.
     pub package: String,
-    /// Path of the sources manifest.
     pub sources: String,
 }
 
-/// Doc-comment sections of one declaration.
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Sections {
-    /// Example code blocks.
     pub examples: Vec<String>,
-    /// Parameter docs by name.
     pub params: BTreeMap<String, String>,
-    /// Return value docs.
     pub returns: Option<String>,
-    /// Summary text before any heading.
     pub summary: String,
 }
 
@@ -123,7 +95,6 @@ impl Error for DExtractError {
 }
 
 impl Sections {
-    /// Splits a doc comment into summary, params, returns and examples.
     #[inline]
     #[must_use]
     pub fn parse(comment: &str) -> Self {
@@ -203,11 +174,6 @@ struct Context<'ctx> {
     texts: &'ctx BTreeMap<String, String>,
 }
 
-/// Parses the command-line flags.
-///
-/// # Errors
-///
-/// Returns a [`FlagError`] when a flag is missing or unknown.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(
@@ -228,11 +194,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// Reads the inputs, converts them and writes the shard.
-///
-/// # Errors
-///
-/// Returns a [`DExtractError`] when reading, converting or writing fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), DExtractError> {
     let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(DExtractError::Read);
@@ -247,26 +208,18 @@ pub fn run(options: &Options) -> Result<(), DExtractError> {
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(DExtractError::Write)
 }
 
-/// Runs the extractor and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("d_extract", usage(), parse, run, args)
 }
 
-/// The usage line.
 #[inline]
 #[must_use]
 pub const fn usage() -> &'static str {
     "usage: d_extract --api FILE --sources FILE --out FILE --package NAME [--config TEXT]"
 }
 
-/// Converts compiler JSON into a validated shard for `package`.
-///
-/// # Errors
-///
-/// Returns a [`DExtractError`] when the JSON is malformed or a module is
-/// unnamed or missing from the manifest.
 #[inline]
 pub fn convert(
     json: &str,
@@ -525,7 +478,6 @@ fn parameter_names(node: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Joins the declaration starting at `line` into one whitespace-normalized string.
 #[inline]
 #[must_use]
 pub fn declaration(text: &str, line: usize) -> String {

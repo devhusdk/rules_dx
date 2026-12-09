@@ -1,5 +1,3 @@
-//! Hex lock resolution tests.
-
 #[cfg(test)]
 mod tests {
     use dx_lock::{Args, Error, Outcome, Spec, run};

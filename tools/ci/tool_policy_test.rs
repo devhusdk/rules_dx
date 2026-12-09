@@ -1,5 +1,3 @@
-//! Checks tool policy.
-
 extern crate alloc;
 
 #[cfg(test)]

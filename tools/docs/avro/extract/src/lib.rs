@@ -1,5 +1,3 @@
-//! Extracts the documentation IR from Avro schemas.
-
 #[cfg(test)]
 mod lib_tests;
 use std::collections::BTreeMap;
@@ -17,22 +15,11 @@ const LANGUAGE: &str = "avro";
 
 const KEY_INCOMPLETE: &str = "avro.incomplete";
 
-/// `ArgsError`.
 #[derive(Debug)]
 pub enum ArgsError {
-    /// Flag.
     Flag(FlagError),
-    /// `NoSchema`.
     NoSchema,
-    /// `NotPair`.
-    /// `NotPair`.
-    /// `NotPair`.
-    NotPair {
-        /// The command-line flag.
-        flag: String,
-        /// The value given for the flag.
-        value: String,
-    },
+    NotPair { flag: String, value: String },
 }
 
 impl fmt::Display for ArgsError {
@@ -63,31 +50,20 @@ impl From<FlagError> for ArgsError {
     }
 }
 
-/// `AvroExtractError`.
 #[derive(Debug)]
 pub enum AvroExtractError {
-    /// `InvalidIr`.
     InvalidIr(documentation_ir::Error),
-    /// `InvalidJson`.
     InvalidJson {
-        /// File.
         file: String,
-        /// Source.
         source: serde_json::Error,
     },
-    /// `InvalidPackage`.
     InvalidPackage {
-        /// Package.
         package: String,
     },
-    /// `NoNamedType`.
     NoNamedType {
-        /// Package.
         package: String,
     },
-    /// Read.
     Read(PathIoError),
-    /// Write.
     Write(WriteShardError),
 }
 
@@ -120,18 +96,12 @@ impl Error for AvroExtractError {
     }
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Generated.
     pub generated: Vec<String>,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
-    /// Schema dirs.
     pub schema_dirs: Vec<(String, String)>,
-    /// Schemas.
     pub schemas: Vec<(String, String)>,
 }
 
@@ -462,14 +432,12 @@ impl Builder<'_> {
     }
 }
 
-/// Run process.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("avro_extract", usage(), parse, run, args)
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
@@ -488,11 +456,6 @@ fn pair(flag: &str, value: &str) -> Result<(String, String), ArgsError> {
     }
 }
 
-/// Parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut flags = documentation_ir::tool::flags(
@@ -531,11 +494,6 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     Ok(options)
 }
 
-/// Run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), AvroExtractError> {
     let mut inputs: Vec<(String, String, String)> = Vec::new();
@@ -612,11 +570,6 @@ fn type_text(value: &Value, enclosing: &str) -> String {
     }
 }
 
-/// Convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     inputs: &[(String, String, String)],

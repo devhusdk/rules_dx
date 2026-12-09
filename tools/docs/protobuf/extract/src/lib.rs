@@ -1,5 +1,3 @@
-//! Protobuf descriptor extractor.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -426,7 +424,6 @@ impl Builder<'_> {
     }
 }
 
-/// Runs the extractor with command line arguments.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

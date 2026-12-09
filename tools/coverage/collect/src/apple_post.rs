@@ -1,6 +1,3 @@
-//! The `rules_apple` xctestrun post action: passes the test's exit code through and writes LCOV
-//! under coverage.
-
 use crate::apple;
 use crate::collect;
 use std::env;
@@ -11,7 +8,6 @@ use std::process::{Command, Stdio};
 const CANDIDATE_DEPTH: usize = 8;
 const CANDIDATE_LIMIT: usize = 20;
 
-/// The llvm tools the post action runs.
 #[derive(Debug, PartialEq, Eq)]
 struct Tools {
     llvm_cov: PathBuf,
@@ -141,7 +137,6 @@ fn merge_program(tools: &Tools, raw: bool) -> (PathBuf, Vec<&'static str>) {
     }
 }
 
-/// Names each coverage input the post action lacks, the profile first.
 fn missing_inputs(profile: &Path, has_profile: bool, objects_env: Option<&str>) -> Vec<String> {
     let mut reasons = Vec::new();
     if !has_profile {
@@ -161,7 +156,6 @@ fn missing_inputs(profile: &Path, has_profile: bool, objects_env: Option<&str>) 
     reasons
 }
 
-/// Reads `--llvm-cov=PATH` and `--llvm-profdata=PATH`; both are required.
 fn parse_tools(args: &[String]) -> Result<Tools, String> {
     let mut llvm_cov = None;
     let mut llvm_profdata = None;
@@ -178,7 +172,6 @@ fn parse_tools(args: &[String]) -> Result<Tools, String> {
     })
 }
 
-/// Lists `.profraw` and `.profdata` files under `root`, relative to it and sorted, without following symlinks.
 fn profile_candidates(root: &Path) -> Vec<PathBuf> {
     let mut found = profile_files(root, &["profraw", "profdata"]);
     found.truncate(CANDIDATE_LIMIT);
@@ -204,7 +197,6 @@ fn profile_files(root: &Path, extensions: &[&str]) -> Vec<PathBuf> {
                 }
                 continue;
             }
-            // `file_type` does not follow symlinks, so a symlink is never listed.
             if !kind.is_symlink()
                 && path
                     .extension()
@@ -227,7 +219,6 @@ fn raw_profiles(root: &Path) -> Vec<PathBuf> {
 }
 
 // LCOV_EXCL_START - reason: process orchestration over env and the pinned llvm tools, issue: 9981
-/// Runs the `rules_apple` xctestrun post action and returns the test's exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

@@ -1,5 +1,3 @@
-//! The extract crate.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -25,17 +23,11 @@ pub use documentation_ir::escape_segment;
 const FORMAT: u64 = 1;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-/// The options.
 pub struct Options {
-    /// The language.
     pub language: String,
-    /// The out.
     pub out: String,
-    /// The package.
     pub package: String,
-    /// The srcs.
     pub srcs: String,
-    /// The xml.
     pub xml: String,
 }
 
@@ -150,24 +142,17 @@ struct Callable {
 }
 
 #[must_use]
-/// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("cc_extract", usage(), parse, run, args)
 }
 
 #[must_use]
-/// Implements usage.
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: cc_extract --xml DIR --srcs FILE --package NAME --language cc|cuda --out FILE"
 }
 
-/// Implements parse.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = tool::flags(
@@ -188,11 +173,6 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
-/// Implements run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let mut documents = Vec::new();
@@ -1038,11 +1018,6 @@ fn compound_drafts(
     drafts
 }
 
-/// Implements convert.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     documents: &[&str],

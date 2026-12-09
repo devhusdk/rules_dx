@@ -1,5 +1,3 @@
-//! Converts nightly rustdoc JSON into one validated `DocIr` shard.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -20,31 +18,20 @@ use rustdoc_types::{
     TraitBoundModifier, Type, VariantKind, WherePredicate,
 };
 
-/// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Generated.
     pub generated: Vec<String>,
-    /// Json.
     pub json: String,
-    /// Krate.
     pub krate: String,
-    /// Out.
     pub out: String,
-    /// Package.
     pub package: String,
-    /// Srcs file.
     pub srcs_file: String,
 }
 
-/// One crate source as the build sees it and as the docs show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
-    /// Exec path.
     pub exec_path: String,
-    /// File.
     pub file: String,
-    /// Generated.
     pub generated: bool,
 }
 
@@ -578,10 +565,6 @@ impl<'a> Walker<'a> {
     }
 }
 
-/// Runs `rust_extract` with the arguments after its name and returns the exit code.
-///
-/// `relativize DIR PROGRAM [ARG]...` runs `PROGRAM`, then strips the working directory from the
-/// JSON files under `DIR`.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
@@ -602,18 +585,12 @@ pub fn run_process(args: &[String]) -> i32 {
     )
 }
 
-/// The usage line shown for a rejected invocation.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: rust_extract --json FILE --package NAME --crate NAME --srcs-file FILE [--generated PATH]... --out FILE"
 }
 
-/// Parses argv into inputs, or returns the rejection text.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = tool::flags(
@@ -637,11 +614,6 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
-/// Parses the tab-separated srcs file into crate sources.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
     let mut sources = Vec::new();
@@ -664,7 +636,6 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
     Ok(sources)
 }
 
-/// Flags every source whose docs path is in `generated`; `rules_rust` symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
 #[must_use]
 #[inline]
 pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source> {
@@ -677,7 +648,6 @@ pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source>
         .collect()
 }
 
-/// Maps one rustdoc span file to its docs path, or None when the crate does not own it.
 #[must_use]
 #[inline]
 pub fn map_source(sources: &[Source], span_file: &str) -> Option<(String, bool)> {
@@ -704,7 +674,6 @@ pub fn map_source(sources: &[Source], span_file: &str) -> Option<(String, bool)>
     None
 }
 
-/// Reads, converts and writes one shard, returning "" on success.
 #[must_use]
 #[inline]
 pub fn run(options: &Options) -> String {
@@ -730,11 +699,6 @@ pub fn run(options: &Options) -> String {
         .unwrap_or_default()
 }
 
-/// Converts one rustdoc JSON text into a sorted shard.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn extract(
     json: &str,
@@ -1069,7 +1033,6 @@ const fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
     }
 }
 
-/// Returns the declaration text shown for one item.
 #[must_use]
 #[inline]
 pub fn signature(item: &Item, name: &str) -> String {
@@ -1494,7 +1457,6 @@ fn term(value: &Term) -> String {
     }
 }
 
-/// Returns the source text of one type.
 #[inline]
 pub fn ty(type_: &Type) -> String {
     match *type_ {

@@ -1,4 +1,3 @@
-//! Thin subcommand shim for the opam lock tool.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

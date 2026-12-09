@@ -1,4 +1,3 @@
-//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -81,8 +80,6 @@ mod tests {
                 .split('-')
                 .next()
                 .unwrap_or("");
-            // android-cloexec-* and openmp-* find bugs. From google-* only the
-            // named bug-finding checks are enabled, never the whole family.
             let named_google_check = family == "google" && !entry.ends_with('*');
             assert!(
                 (named_google_check || !POLICY_FAMILIES.contains(&family)) && entry != "*",

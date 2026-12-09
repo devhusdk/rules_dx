@@ -1,4 +1,3 @@
-//! The ops test crate.
 #[cfg(test)]
 mod tests {
     use dx_android_ops::util::Captured;

@@ -1,37 +1,24 @@
-//! JSON field readers for the docs IR converters.
-
 use core::error::Error;
 use core::fmt;
 
 use serde_json::{Map, Value};
 
-/// Why a JSON field was rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum JsonProblem {
-    /// The key is absent.
     Missing,
-    /// A list holds a non-string item.
     NonStringItem,
-    /// The value is not a boolean.
     NotBoolean,
-    /// The value is not a list.
     NotList,
-    /// The value is not a number.
     NotNumber,
-    /// The value is not a string.
     NotString,
 }
 
-/// A rejected JSON field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct JsonError {
-    /// Where the object was found.
     pub at: String,
-    /// The rejected key.
     pub key: String,
-    /// Why it was rejected.
     pub problem: JsonProblem,
 }
 
@@ -88,11 +75,6 @@ impl From<JsonError> for String {
     }
 }
 
-/// Returns the value at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent.
 #[inline]
 pub fn field<'obj>(
     object: &'obj Map<String, Value>,
@@ -104,11 +86,6 @@ pub fn field<'obj>(
         .ok_or_else(|| JsonError::new(at, key, JsonProblem::Missing))
 }
 
-/// Returns the string at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent or not a string.
 #[inline]
 pub fn string(object: &Map<String, Value>, key: &str, at: &str) -> Result<String, JsonError> {
     field(object, key, at)?
@@ -117,11 +94,6 @@ pub fn string(object: &Map<String, Value>, key: &str, at: &str) -> Result<String
         .ok_or_else(|| JsonError::new(at, key, JsonProblem::NotString))
 }
 
-/// Returns the number at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent or not an unsigned number.
 #[inline]
 pub fn number(object: &Map<String, Value>, key: &str, at: &str) -> Result<u64, JsonError> {
     field(object, key, at)?
@@ -129,11 +101,6 @@ pub fn number(object: &Map<String, Value>, key: &str, at: &str) -> Result<u64, J
         .ok_or_else(|| JsonError::new(at, key, JsonProblem::NotNumber))
 }
 
-/// Returns the boolean at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent or not a boolean.
 #[inline]
 pub fn boolean(object: &Map<String, Value>, key: &str, at: &str) -> Result<bool, JsonError> {
     field(object, key, at)?
@@ -141,11 +108,6 @@ pub fn boolean(object: &Map<String, Value>, key: &str, at: &str) -> Result<bool,
         .ok_or_else(|| JsonError::new(at, key, JsonProblem::NotBoolean))
 }
 
-/// Returns the list at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent or not a list.
 #[inline]
 pub fn array<'obj>(
     object: &'obj Map<String, Value>,
@@ -157,11 +119,6 @@ pub fn array<'obj>(
         .ok_or_else(|| JsonError::new(at, key, JsonProblem::NotList))
 }
 
-/// Returns the list of strings at `key`.
-///
-/// # Errors
-///
-/// Fails when the key is absent, not a list, or holds a non-string.
 #[inline]
 pub fn strings(object: &Map<String, Value>, key: &str, at: &str) -> Result<Vec<String>, JsonError> {
     array(object, key, at)?

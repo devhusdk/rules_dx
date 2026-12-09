@@ -1,5 +1,3 @@
-//! Checks the gcc linux `x86_64` archive contents.
-
 #[cfg(test)]
 mod tests {
     use std::fs;

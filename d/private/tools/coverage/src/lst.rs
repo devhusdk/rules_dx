@@ -1,5 +1,3 @@
-//! Converts D `.lst` coverage listings to lcov records.
-
 pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
     let mut lines: Vec<&str> = text.lines().collect();
     let summary = lines.pop()?;

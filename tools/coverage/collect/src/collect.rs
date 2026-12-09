@@ -1,5 +1,3 @@
-//! Path and argument helpers shared by the collectors.
-
 use std::path::{Path, PathBuf};
 
 const RUNTIME_OBJECTS_SUFFIX: &str = "runtime_objects_list.txt";

@@ -1,5 +1,3 @@
-//! Options that workflow steps forward to `dx check` must satisfy every quality plan.
-
 #[cfg(test)]
 mod tests {
     use dx_plan::args::Command;

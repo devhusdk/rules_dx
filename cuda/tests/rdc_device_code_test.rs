@@ -1,5 +1,3 @@
-//! Checks the rdc fixture is device-linked.
-
 #[cfg(test)]
 mod tests {
     use dx_testing_image::fatbin::{self, Entry, Kind};

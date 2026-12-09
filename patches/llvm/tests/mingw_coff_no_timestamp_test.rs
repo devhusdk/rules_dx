@@ -1,5 +1,3 @@
-//! A mingw COFF object has a zero `TimeDateStamp` in its file header.
-
 #[cfg(test)]
 mod tests {
 

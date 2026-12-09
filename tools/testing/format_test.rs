@@ -1,4 +1,3 @@
-//! Format test.
 use dx_testing::{env_file, env_text, path_text};
 use std::env;
 

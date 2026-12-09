@@ -278,7 +278,6 @@ fn quality_cell(facts: &Facts, row: &Row, capability: &str) -> String {
         .join(", ")
 }
 
-/// The `shows_quality` function.
 #[must_use]
 #[inline]
 pub fn shows_quality(row: &Row) -> bool {
@@ -362,7 +361,6 @@ fn quality_table(facts: &Facts) -> String {
     )
 }
 
-/// The `render` function.
 #[must_use]
 #[inline]
 pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> String {

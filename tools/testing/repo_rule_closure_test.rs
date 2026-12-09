@@ -1,12 +1,3 @@
-//! Repository rule load closures.
-//!
-//! The repository contents cache keys every cached repository on the digest of each `.bzl` file
-//! in the load closure of the file that defines its rule. A file generated from every tool's or
-//! every language's data changes whenever any one of them does, so a cached rule whose closure
-//! holds one gets a new key, and a full new copy of its download, on every such change. The same
-//! holds for any frequently changed core file, so every cached rule's transitive `.bzl` load set
-//! is listed exactly in `CLOSURES`. The list fails when a set grows and when it shrinks, so it
-//! only tightens. No cached rule's load set may read a JSON file outside the rule's own family.
 #[cfg(test)]
 mod tests {
 
@@ -57,10 +48,7 @@ mod tests {
         ),
         ("cc/private/toolchain/hub_repo.bzl", &[]),
         ("cc/private/toolchain/runtime_notice.bzl", &[]),
-        (
-            "cli/bep/proto/repo.bzl",
-            &["tools/bazelisk/release.bzl"],
-        ),
+        ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         (
             "core/cell_archive.bzl",
@@ -360,8 +348,6 @@ mod tests {
         rest
     }
 
-    /// The triple quote still open at the end of `line` when `open` was open before it. A triple
-    /// quote inside a one-line string or a comment opens nothing.
     fn open_triple(line: &str, mut open: Option<&'static str>) -> Option<&'static str> {
         let mut rest = line;
         while let Some(first) = rest.chars().next() {
@@ -493,7 +479,6 @@ mod tests {
             .collect()
     }
 
-    /// The `.bzl` files in the repository that `file` loads, directly or not, without itself.
     fn load_set(file: &str, texts: &BTreeMap<String, String>) -> BTreeSet<String> {
         closure(file, texts)
             .into_iter()
@@ -609,7 +594,6 @@ mod tests {
         }
     }
 
-    /// The `(rule, implementation)` pairs of the top-level `repository_rule` definitions in `text`.
     fn repository_rules(text: &str) -> Vec<(String, String)> {
         let mut found = Vec::new();
         let mut lines = text.lines().peekable();
@@ -645,7 +629,6 @@ mod tests {
         found
     }
 
-    /// The text of the top-level `def name(` function, up to the next top-level line.
     fn function_body(text: &str, name: &str) -> Option<String> {
         let header = format!("def {name}(");
         let mut lines = text.lines().skip_while(|line| !line.starts_with(&header));
@@ -663,7 +646,6 @@ mod tests {
         Some(body)
     }
 
-    /// Whether `function` returns `reproducible = True`, directly or through helpers in `text`.
     fn returns_reproducible(text: &str, function: &str, seen: &mut BTreeSet<String>) -> bool {
         if !seen.insert(function.to_owned()) {
             return false;
@@ -681,7 +663,6 @@ mod tests {
             .any(|name| returns_reproducible(text, name, seen))
     }
 
-    /// The commands of `ln`, `rm` and `cp` that a repository rule file passes to `execute(`.
     fn banned_executes(text: &str) -> Vec<&'static str> {
         let mut found = Vec::new();
         for (at, _) in text.match_indices("execute(") {
@@ -701,7 +682,6 @@ mod tests {
         found
     }
 
-    /// Repository rules that do not return `reproducible = True`, and `ln`, `rm` or `cp` executes.
     fn cache_misses(
         texts: &BTreeMap<String, String>,
         allowed: &[(&str, &str, &str)],

@@ -13,12 +13,10 @@ use crate::signing::{
 use crate::util::{Env, Outcome, missing, reject, scratch, unzip, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
-/// The prefix.
 pub const PREFIX: &str = "dx-apple-export";
 
 const HELP: &str = "usage: bazel run <export> -- --certificate <identity.p12> --password-file <file> --out <App.ipa>";
 
-/// Implements listing.
 #[inline]
 #[must_use]
 pub fn listing(ipa: &Path) -> Option<BTreeSet<String>> {
@@ -40,7 +38,6 @@ fn digits(stamp: &str) -> String {
 }
 
 #[must_use]
-/// Implements now.
 #[inline]
 pub fn now() -> String {
     let seconds = SystemTime::now()
@@ -72,7 +69,6 @@ pub fn now() -> String {
 }
 
 #[must_use]
-/// Implements build version.
 #[inline]
 pub fn build_version(listing: &str) -> (String, String) {
     let (mut command, mut platform, mut minos) = (String::new(), String::new(), String::new());
@@ -100,8 +96,6 @@ fn covers(app_identifier: &str, team: &str, bundle_id: &str) -> bool {
     }
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();

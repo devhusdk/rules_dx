@@ -1,4 +1,3 @@
-//! Dart docs extractor.
 use dx_docs_dart_extract::doc;
 use std::env;
 use std::io::{self, Write as _};

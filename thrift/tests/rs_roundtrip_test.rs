@@ -1,4 +1,3 @@
-//! The crate.
 #[cfg(test)]
 mod tests {
     use shapes_rs::common::Point;

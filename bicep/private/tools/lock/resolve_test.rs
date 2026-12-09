@@ -1,5 +1,3 @@
-//! Resolves bicep module references against a fixture registry.
-
 use serde_json as _;
 
 #[cfg(test)]

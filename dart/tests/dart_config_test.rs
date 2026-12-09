@@ -2,10 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Reads the shipped Dart config and the pinned analyzer's own lint list, and compares exact rule sets.
-//!
-//! The config is "every lint of the pinned analyzer minus the documented exclusions", so an SDK
-//! upgrade that adds a lint fails here until the lint is picked up or excluded with a reason.
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -17,7 +13,6 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use dx_testing::{env_file, resolve_runfiles};
 use serde_json::{Value, json};
 
-/// Lints the config leaves out. The pinned analyzer reports each one as `incompatible_lint` next to a config lint.
 const EXCLUDED: &[(&str, &str)] = &[
     (
         "avoid_final_parameters",
@@ -46,13 +41,11 @@ const EXCLUDED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Lints the config leaves out because the language needs what they forbid.
 const UNSATISFIABLE: &[(&str, &str)] = &[(
     "do_not_use_environment",
     "compile-time defines are only readable through fromEnvironment, which the dart rules expose as `defines`",
 )];
 
-/// Lints the config leaves out because they are another codebase's house style or fight an idiom.
 const DROPPED: &[(&str, &str)] = &[
     (
         "one_member_abstracts",
@@ -198,7 +191,6 @@ fn file_uri(path: &Path) -> String {
     format!("file://{}", path.to_string_lossy().replace('\\', "/"))
 }
 
-/// Every lint name the pinned analyzer offers when completing `linter: rules:` in an options file.
 fn analyzer_lints() -> Set {
     let root = project("lints", "linter:\n  rules:\n    - \n", "void main() {}\n");
     let root_uri = file_uri(&root);

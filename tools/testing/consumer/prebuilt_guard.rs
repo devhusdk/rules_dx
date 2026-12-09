@@ -1,5 +1,3 @@
-//! Prebuilt guard.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -8,69 +6,48 @@ use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
-/// Build script.
 pub const BUILD_SCRIPT: &str = ":_bs_";
 
-/// Compiled.
 pub const COMPILED: &[&str] = &[
     "cc_", "gazelle_", "go_", "haskell_", "java_", "kt_jvm_", "rust_", "scala_",
 ];
 
-/// Docs foreign.
 pub const DOCS_FOREIGN: &[(&str, &[&str])] = &[("java", &["scala", "dokka", "kotlin"])];
 
-/// Prebuilt hub repo.
 pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
-/// Rule set repo.
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
-/// Upstream rust repo.
 pub const UPSTREAM_RUST_REPO: &str = "rules_rust++rust+";
 
-/// Allowlist.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Allowlist {
-    /// Labels.
     pub labels: BTreeMap<String, BTreeSet<String>>,
-    /// Repos.
     pub repos: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Bundle tool.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BundleTool {
-    /// Launcher.
     pub launcher: String,
-    /// Name.
     pub name: String,
 }
 
-/// How a repository rule or module extension recorded a file it read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Recorded {
-    /// Whether a directory exists.
     Dir,
-    /// The contents of a file.
     File,
-    /// Every file under a directory.
     Tree,
 }
 
-/// Target root.
 #[derive(Debug)]
 pub struct TargetRoot {
-    /// Keys.
     pub keys: Vec<String>,
-    /// Targets.
     pub targets: Vec<String>,
-    /// Tool.
     pub tool: String,
 }
 
 impl Allowlist {
-    /// Labels for.
     #[inline]
     #[must_use]
     pub fn labels_for(&self, langs: &[&str]) -> BTreeSet<String> {
@@ -81,7 +58,6 @@ impl Allowlist {
             .collect()
     }
 
-    /// Repos for.
     #[inline]
     #[must_use]
     pub fn repos_for(&self, langs: &[&str]) -> BTreeSet<String> {
@@ -94,7 +70,6 @@ impl Allowlist {
 }
 
 impl BundleTool {
-    /// Hub target.
     #[inline]
     #[must_use]
     pub fn hub_target(&self) -> String {
@@ -102,11 +77,6 @@ impl BundleTool {
     }
 }
 
-/// Allowlist.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     let mut list = Allowlist::default();
@@ -147,11 +117,6 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     Ok(list)
 }
 
-/// Bundle tools.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
     text.lines()
@@ -169,7 +134,6 @@ pub fn bundle_tools(text: &str) -> Result<Vec<BundleTool>, String> {
         .collect()
 }
 
-/// Command roots.
 #[inline]
 #[must_use]
 pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
@@ -185,7 +149,6 @@ pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Compiled binaries.
 #[inline]
 #[must_use]
 pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
@@ -216,7 +179,6 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     found
 }
 
-/// Compiles rules dx sources.
 #[inline]
 #[must_use]
 pub fn compiles_rules_dx_sources(cquery: &str) -> bool {
@@ -238,11 +200,6 @@ fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
         .collect()
 }
 
-/// Drop jar launchers.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn drop_jar_launchers(
     found: &mut BTreeMap<String, BTreeSet<String>>,
@@ -260,7 +217,6 @@ pub fn drop_jar_launchers(
     Ok(())
 }
 
-/// Drop rule set repos.
 #[inline]
 #[must_use]
 pub fn drop_rule_set_repos(
@@ -280,7 +236,6 @@ pub fn drop_rule_set_repos(
     matched
 }
 
-/// Foreign docs labels.
 #[inline]
 #[must_use]
 pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
@@ -292,11 +247,6 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The `check` and `docs` aspects of a `guard_inputs` table that `marks` select.
-///
-/// # Errors
-///
-/// Returns `Err` when `table` is not a `guard_inputs` table.
 #[inline]
 pub fn guard_aspects(
     table: &str,
@@ -335,7 +285,6 @@ pub fn guard_aspects(
     Ok((pick("check")?, pick("docs")?))
 }
 
-/// Java binary only.
 #[inline]
 #[must_use]
 pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
@@ -344,7 +293,6 @@ pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
         .all(|line| line.trim_start_matches('_').starts_with("java_binary "))
 }
 
-/// Jvm sources query.
 #[inline]
 #[must_use]
 pub fn jvm_sources_query(label: &str) -> String {
@@ -359,7 +307,6 @@ fn label_repo(label: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// Missing target repos.
 #[inline]
 #[must_use]
 pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
@@ -379,7 +326,6 @@ pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
         .collect()
 }
 
-/// Problems.
 #[inline]
 #[must_use]
 pub fn problems(
@@ -391,7 +337,6 @@ pub fn problems(
     problems
 }
 
-/// Whether `path` is what a repository recorded: a directory, a file other than `placeholder`, or a tree of them.
 #[inline]
 #[must_use]
 pub fn real_input(path: &Path, recorded: Recorded, placeholder: &Path) -> bool {
@@ -414,7 +359,6 @@ pub fn real_input(path: &Path, recorded: Recorded, placeholder: &Path) -> bool {
     }
 }
 
-/// The `rules_dx` paths that `text`, marker files or a lockfile, records as repository inputs.
 #[inline]
 #[must_use]
 pub fn recorded_rules_dx_inputs(text: &str) -> BTreeMap<String, Recorded> {
@@ -434,7 +378,6 @@ pub fn recorded_rules_dx_inputs(text: &str) -> BTreeMap<String, Recorded> {
         .collect()
 }
 
-/// Release platform.
 #[inline]
 #[must_use]
 pub fn release_platform(key: &str) -> Option<(&str, &str)> {
@@ -442,7 +385,6 @@ pub fn release_platform(key: &str) -> Option<(&str, &str)> {
     Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
 }
 
-/// Resolver roots.
 #[inline]
 #[must_use]
 pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
@@ -454,7 +396,6 @@ pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
     roots.into_iter().collect()
 }
 
-/// Stale.
 #[inline]
 #[must_use]
 pub fn stale(
@@ -468,7 +409,6 @@ pub fn stale(
         .collect()
 }
 
-/// Stale repos.
 #[inline]
 #[must_use]
 pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<String> {
@@ -478,11 +418,6 @@ pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<
         .collect()
 }
 
-/// Stub bundle.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
     let mut tar = dx_archive::TarWriter::new();
@@ -502,7 +437,6 @@ pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
     tar.finish()
 }
 
-/// Stub url.
 #[inline]
 #[must_use]
 pub fn stub_url(path: &Path) -> String {
@@ -514,7 +448,6 @@ pub fn stub_url(path: &Path) -> String {
     }
 }
 
-/// Target guard build.
 #[inline]
 #[must_use]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
@@ -541,7 +474,6 @@ pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     build
 }
 
-/// Target guard bzl.
 #[inline]
 #[must_use]
 pub fn target_guard_bzl(rules_dx: &str) -> String {
@@ -554,7 +486,6 @@ pub fn target_guard_bzl(rules_dx: &str) -> String {
     )
 }
 
-/// Target repo.
 #[inline]
 #[must_use]
 pub fn target_repo(tool: &str, key: &str) -> Option<String> {
@@ -564,7 +495,6 @@ pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     ))
 }
 
-/// Unlisted.
 #[inline]
 #[must_use]
 pub fn unlisted(
@@ -578,7 +508,6 @@ pub fn unlisted(
         .collect()
 }
 
-/// Upstream rust repos.
 #[inline]
 #[must_use]
 pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
@@ -591,7 +520,6 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
         .collect()
 }
 
-/// Wrapper build.
 #[inline]
 #[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
@@ -608,7 +536,6 @@ pub fn wrapper_build(targets: &[&str]) -> String {
     build
 }
 
-/// Wrapper bzl.
 #[inline]
 #[must_use]
 pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {

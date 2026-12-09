@@ -1,5 +1,3 @@
-//! Repins a Maven lock file inside a nested consumer workspace.
-
 use core::time::Duration;
 use std::env;
 use std::fs::{self, File};

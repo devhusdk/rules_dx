@@ -73,7 +73,6 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-/// The `run_process` function.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

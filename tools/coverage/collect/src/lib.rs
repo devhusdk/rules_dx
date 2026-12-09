@@ -1,4 +1,3 @@
-//! Collects native coverage: merges raw profiles or runs `gcov` and writes one LCOV report.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -345,7 +344,6 @@ fn read_text(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
-/// Remove a scratch file or directory tree, reporting anything but a path that is already gone.
 #[inline]
 pub fn remove_scratch(path: &Path) {
     let removed = if path.is_dir() {
@@ -367,7 +365,6 @@ fn required(name: &str) -> Result<String, String> {
 }
 
 // LCOV_EXCL_START - reason: process orchestration over env and external llvm tools, covered by native_coverage_test, issue: 3460
-/// Runs the collector and returns the process exit code.
 #[inline]
 #[must_use]
 pub fn run_process(_args: Vec<String>) -> i32 {
@@ -381,7 +378,6 @@ pub fn run_process(_args: Vec<String>) -> i32 {
 }
 // LCOV_EXCL_STOP
 
-/// Write one line to stderr; a closed stderr is not worth failing over.
 pub(crate) fn warn(message: &str) {
     writeln!(io::stderr(), "{message}").unwrap_or_default();
 }

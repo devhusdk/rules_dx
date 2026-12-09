@@ -3,82 +3,33 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-/// The `HOSTS_TABLE` constant.
 pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
 
 const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
 
 const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
 
-/// The `WorkflowError` struct.
 #[derive(Debug)]
 pub struct WorkflowError {
-    /// The `path` field.
     pub path: String,
-    /// The `problem` field.
     pub problem: Problem,
 }
 
-/// The `Problem` enum.
 #[derive(Debug)]
 pub enum Problem {
-    /// The `CheckList` variant.
     CheckList(serde_json::Error),
-    /// The `HostLine` variant.
     HostLine(String),
-    /// The `MatrixExclude` variant.
-    MatrixExclude {
-        /// The workflow job.
-        job: String,
-    },
-    /// The `MatrixPlatform` variant.
-    MatrixPlatform {
-        /// The workflow job.
-        job: String,
-    },
-    /// The `NoJobs` variant.
+    MatrixExclude { job: String },
+    MatrixPlatform { job: String },
     NoJobs,
-    /// The `NoMatrixInclude` variant.
-    NoMatrixInclude {
-        /// The workflow job.
-        job: String,
-    },
-    /// The `NoRunsOn` variant.
-    NoRunsOn {
-        /// The workflow job.
-        job: String,
-    },
-    /// The `NotList` variant.
+    NoMatrixInclude { job: String },
+    NoRunsOn { job: String },
     NotList(&'static str),
-    /// The `NotString` variant.
     NotString(&'static str),
-    /// The `PlatformWithoutRunner` variant.
-    PlatformWithoutRunner {
-        /// The workflow job.
-        job: String,
-        /// The platform that has no runner.
-        platform: String,
-    },
-    /// The `TagPattern` variant.
-    TagPattern {
-        /// The workflow job.
-        job: String,
-        /// The tag pattern.
-        tag: String,
-    },
-    /// The `UnknownRunner` variant.
-    UnknownRunner {
-        /// The workflow job.
-        job: String,
-        /// The runner label that is not recognized.
-        label: String,
-    },
-    /// The `UnterminatedTag` variant.
-    UnterminatedTag {
-        /// The workflow job.
-        job: String,
-    },
-    /// The `Yaml` variant.
+    PlatformWithoutRunner { job: String, platform: String },
+    TagPattern { job: String, tag: String },
+    UnknownRunner { job: String, label: String },
+    UnterminatedTag { job: String },
     Yaml(yaml_serde::Error),
 }
 
@@ -165,12 +116,9 @@ impl core::error::Error for WorkflowError {
     }
 }
 
-/// The `CheckJob` struct.
 #[derive(Debug)]
 pub struct CheckJob {
-    /// The `platforms` field.
     pub platforms: Vec<String>,
-    /// The `skipped_tags` field.
     pub skipped_tags: Vec<String>,
 }
 fn error(path: &str, problem: Problem) -> WorkflowError {
@@ -188,10 +136,6 @@ fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
     yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
 }
 
-/// The `check_job` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
@@ -250,16 +194,11 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     })
 }
 
-/// Every platform in the host table, sorted, for jobs that read the whole table.
 fn every_host(runners: &BTreeMap<String, String>) -> Vec<String> {
     let hosts: BTreeSet<&String> = runners.values().collect();
     hosts.into_iter().cloned().collect()
 }
 
-/// Maps each runner label in the host table to its platform.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, String>, WorkflowError> {
     let mut runners = BTreeMap::new();
@@ -278,7 +217,6 @@ fn calls_hosts(job: &Value) -> bool {
     field(job, "uses").as_str() == Some(HOSTS_WORKFLOW)
 }
 
-/// The hosts a `runs-on: ...[matrix.platform]` job runs on.
 fn matrix_platforms(
     path: &str,
     id: &str,
@@ -321,10 +259,6 @@ fn runner_label(runs_on: &str) -> &str {
     fallback.trim().trim_matches('\'')
 }
 
-/// The `workflow_platforms` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn workflow_platforms(
     path: &str,
@@ -371,10 +305,6 @@ pub fn workflow_platforms(
     Ok(platforms)
 }
 
-/// The `tag_job_platforms` function.
-///
-/// # Errors
-/// Returns an error when the operation fails.
 #[inline]
 pub fn tag_job_platforms(
     path: &str,
@@ -441,7 +371,6 @@ pub fn tag_job_platforms(
     Ok(out)
 }
 
-/// The hosts a job runs on when it names runner labels, directly or through matrix.include.
 fn label_platforms(
     path: &str,
     id: &str,

@@ -1,5 +1,3 @@
-//! Checks that each hermetic consumer declares the repositories its BUILD files name.
-
 extern crate alloc;
 
 #[cfg(test)]

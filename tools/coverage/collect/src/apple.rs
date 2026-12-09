@@ -1,12 +1,8 @@
-//! The Apple post-action pieces that only depend on strings and paths.
-
 use crate::collect;
 use std::path::{Path, PathBuf};
 
-/// File name of the merged profile data.
 pub const PROFDATA_NAME: &str = "Coverage.profdata";
 
-/// The objects named in a semicolon separated list.
 #[inline]
 #[must_use]
 pub fn covered_objects(list: &str) -> Vec<PathBuf> {
@@ -17,7 +13,6 @@ pub fn covered_objects(list: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The `LLVM` architecture name of `machine`.
 #[inline]
 #[must_use]
 pub fn llvm_arch(machine: &str) -> &'static str {
@@ -28,7 +23,6 @@ pub fn llvm_arch(machine: &str) -> &'static str {
     }
 }
 
-/// The `llvm-cov` arguments that export `objects` for `arch`, with an optional `@` manifest.
 #[inline]
 #[must_use]
 pub fn export_args(
@@ -46,7 +40,6 @@ pub fn export_args(
     args
 }
 
-/// The process exit code: a failed test wins, else a failed export.
 #[inline]
 #[must_use]
 pub fn exit_code(test_exit: i32, export_ok: bool) -> i32 {

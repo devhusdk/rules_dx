@@ -1,21 +1,13 @@
-//! Helpers of the CI jobs that a change scopes: whether the consumer e2e job must run and whether an expected failure or warning happened.
-
 pub mod expect;
 
 use serde_json::Value;
 
-/// What dx reported as affected by a change.
 struct Affected {
     changed_files: Vec<Value>,
     targets: Vec<Value>,
     whole_repo: bool,
 }
 
-/// Reports whether the e2e job is needed.
-///
-/// # Errors
-///
-/// Returns a message when the events are malformed or lack an affected plan.
 #[inline]
 pub fn needed(events: &str) -> Result<bool, String> {
     let affected = affected(events)?;

@@ -1,5 +1,3 @@
-//! Checks docs scope.
-
 #[cfg(test)]
 mod tests {
     use docs_scope::lint_argv;

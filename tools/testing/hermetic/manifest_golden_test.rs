@@ -1,5 +1,3 @@
-//! Compares each golden consumer manifest with its recorded summary.
-
 #[cfg(test)]
 mod tests {
     use serde_json::Value;

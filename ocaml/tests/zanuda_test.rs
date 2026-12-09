@@ -1,5 +1,3 @@
-//! Tests the pinned zanuda lint set.
-
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;

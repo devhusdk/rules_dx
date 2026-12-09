@@ -1,5 +1,3 @@
-//! Resolves Dart locks against a real dart binary.
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};

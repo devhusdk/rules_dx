@@ -1,5 +1,3 @@
-//! Checks that a consumer module graph resolves every dependency at its floor.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -7,32 +5,20 @@ use core::cmp::Ordering;
 
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
 
-/// Environment variable that carries the version overrides.
 pub const OVERRIDES_ENV: &str = "DX_CONSUMER_OVERRIDES";
 
-/// Override value that selects every tested version.
 pub const TESTED_KEYWORD: &str = "tested";
 
-/// Floor and tested versions of one module.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pins {
-    /// The lowest supported version.
     pub floor: String,
-    /// The version the tests run against.
     pub tested: String,
 }
 
-/// Pins keyed by module name.
 pub type Table = BTreeMap<String, Pins>;
 
-/// Overridden versions keyed by module name.
 pub type Overrides = BTreeMap<String, String>;
 
-/// Parses the JSON table of pins.
-///
-/// # Errors
-///
-/// Fails when the JSON is malformed or an entry lacks a string `floor` or `tested`.
 #[inline]
 pub fn parse_table(json: &str) -> Result<Table, String> {
     let value: serde_json::Value =
@@ -64,11 +50,6 @@ fn safe(token: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
 
-/// Parses `module=version` pairs without checking a table.
-///
-/// # Errors
-///
-/// Fails when an item is malformed, unsafe or names a module twice.
 #[inline]
 pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     let mut overrides = Overrides::new();
@@ -98,11 +79,6 @@ pub fn parse_pairs(spec: &str) -> Result<Overrides, String> {
     Ok(overrides)
 }
 
-/// Parses an override spec, accepting `tested` or `module=version` pairs known to the table.
-///
-/// # Errors
-///
-/// Fails when an item is malformed, unsafe, unknown to the table or names a module twice.
 #[inline]
 pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
     let trimmed = spec.trim();
@@ -144,7 +120,6 @@ pub fn parse_overrides(spec: &str, table: &Table) -> Result<Overrides, String> {
     Ok(overrides)
 }
 
-/// Renders one `single_version_override` call per override.
 #[inline]
 #[must_use]
 pub fn render_overrides(overrides: &Overrides) -> String {
@@ -158,11 +133,6 @@ pub fn render_overrides(overrides: &Overrides) -> String {
         .collect()
 }
 
-/// Pins the direct deps in `module_bazel` and appends the override calls.
-///
-/// # Errors
-///
-/// Fails when `module_bazel` does not parse or an edit is rejected.
 #[inline]
 pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<String, String> {
     let mut text = module_bazel.to_owned();
@@ -192,7 +162,6 @@ fn collect<'node>(node: &'node serde_json::Value, found: &mut Vec<&'node serde_j
     }
 }
 
-/// Returns one problem per module that does not resolve to its expected version.
 #[inline]
 #[must_use]
 pub fn check_graph(graph: &str, table: &Table, overrides: &Overrides) -> Vec<String> {

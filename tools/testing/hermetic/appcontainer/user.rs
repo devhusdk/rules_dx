@@ -207,8 +207,8 @@ fn delete_profile(sid: &str) {
 
 fn random_password() -> Result<String, String> {
     let mut bytes = [0u8; 24];
-    let len = u32::try_from(bytes.len())
-        .map_err(|err| format!("cannot size the random bytes: {err}"))?;
+    let len =
+        u32::try_from(bytes.len()).map_err(|err| format!("cannot size the random bytes: {err}"))?;
     // SAFETY: bytes is a valid buffer of the length passed.
     if !unsafe { RtlGenRandom(bytes.as_mut_ptr().cast(), len) } {
         return Err("cannot get random bytes for the account password".to_owned());
@@ -359,7 +359,13 @@ fn block_network(session: &mut Session) -> Result<(), String> {
     check(
         // SAFETY: wfp is valid, label outlives the call and raw is a valid out-pointer.
         unsafe {
-            FwpmEngineOpen0(null(), RPC_C_AUTHN_DEFAULT, null(), &raw const wfp, &raw mut raw)
+            FwpmEngineOpen0(
+                null(),
+                RPC_C_AUTHN_DEFAULT,
+                null(),
+                &raw const wfp,
+                &raw mut raw,
+            )
         },
         "opening the filtering engine",
     )?;
@@ -567,7 +573,6 @@ fn find_dns_port() -> Result<OwnedHandle, String> {
         }
         // SAFETY: DuplicateHandle succeeded, so raw is a new handle owned by the caller.
         let copy = unsafe { OwnedHandle::from_raw_handle(raw) };
-        // Only ALPC ports are named here: a name query on some pipes never returns.
         if nt::object_type_name(copy.as_handle()).ok().as_deref() == Some("ALPC Port") {
             let name = nt::object_name(copy.as_handle()).unwrap_or_default();
             if name.to_ascii_lowercase().ends_with("\\dnsresolver") {
@@ -606,7 +611,9 @@ fn set_port_access(port: BorrowedHandle<'_>, sid: *mut c_void, mode: i32) -> Res
         "reading the ACL of the DNSResolver port",
     )?;
     if old.is_null() {
-        return Err("the DNSResolver port has no ACL to add the account's deny entry to".to_owned());
+        return Err(
+            "the DNSResolver port has no ACL to add the account's deny entry to".to_owned(),
+        );
     }
     check(
         // SAFETY: entry is valid, old is non-null and merged is a valid out-pointer.
@@ -726,7 +733,6 @@ fn spawn(config: &Config, session: &Session, password: &str) -> Result<i32, Stri
     wait_exit(process.as_handle())
 }
 
-/// Runs the command as the run account.
 pub(crate) fn run(config: &Config) -> Result<i32, String> {
     let mut session = Session {
         acl_paths: Vec::new(),
@@ -775,7 +781,6 @@ fn acl_entries(config: &Config) -> impl Iterator<Item = (&String, i32)> {
         .chain(config.denies.iter().map(|path| (path, DENY_ACCESS)))
 }
 
-/// Creates the local group and grants its ACL entries.
 pub(crate) fn setup_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to set up")?;
     remove_stale_groups(config, group);
@@ -808,7 +813,8 @@ fn create_group(group: &str) -> Result<Vec<u16>, String> {
         lgrpi0_name: info_name.as_mut_ptr(),
     };
     // SAFETY: info is a valid LOCALGROUP_INFO_0 whose name outlives the call.
-    let code = unsafe { NetLocalGroupAdd(null(), 0, core::ptr::from_ref(&info).cast(), null_mut()) };
+    let code =
+        unsafe { NetLocalGroupAdd(null(), 0, core::ptr::from_ref(&info).cast(), null_mut()) };
     if code == ERROR_ACCESS_DENIED {
         return Err(
             "NetLocalGroupAdd failed with error 5: the user backend must run elevated (as administrator)"
@@ -821,7 +827,6 @@ fn create_group(group: &str) -> Result<Vec<u16>, String> {
     Ok(name)
 }
 
-/// Adds the host-wide deny entries for the configured paths.
 pub(crate) fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&create_group(HOST_GROUP)?)?;
@@ -856,7 +861,6 @@ pub(crate) fn ensure_host_denies(config: &Config) -> Result<i32, String> {
     })
 }
 
-/// Removes the host-wide deny entries for the configured paths.
 pub(crate) fn remove_host_denies(config: &Config) -> Result<i32, String> {
     with_acl_lock(HOST_DENIES_LOCK, || {
         let sid = account_sid(&wide(HOST_GROUP))?;
@@ -919,7 +923,6 @@ fn write_host_denies(list: &std::path::Path, keys: &[String]) -> Result<(), Stri
         .map_err(|err| format!("cannot write {}: {err}", list.display()))
 }
 
-/// Revokes the group's ACL entries and deletes the local group.
 pub(crate) fn teardown_group(config: &Config) -> Result<i32, String> {
     let group = config.group.as_deref().ok_or("no group to tear down")?;
     let name = wide(group);
@@ -1054,7 +1057,10 @@ fn local_groups() -> Result<Vec<String>, String> {
         if !buffer.0.is_null() && (code == 0 || code == ERROR_MORE_DATA) {
             // SAFETY: buffer holds read LOCALGROUP_INFO_0 entries written by NetLocalGroupEnum.
             let entries = unsafe {
-                core::slice::from_raw_parts(buffer.0.cast::<c_void>().cast::<LOCALGROUP_INFO_0>(), read as usize)
+                core::slice::from_raw_parts(
+                    buffer.0.cast::<c_void>().cast::<LOCALGROUP_INFO_0>(),
+                    read as usize,
+                )
             };
             for entry in entries {
                 // SAFETY: each lgrpi0_name is a NUL-terminated string inside the enum buffer.
@@ -1137,7 +1143,6 @@ fn has_explicit_deny(path: &str, sid: &[u8]) -> Result<bool, String> {
         .any(|(_, kind)| *kind == ACCESS_DENIED_ACE_TYPE))
 }
 
-/// `REVOKE_ACCESS` keeps the deny entries, so it cannot undo a `DENY_ACCESS`.
 fn remove_access(path: &str, sid: *mut c_void) -> Result<(), String> {
     with_acl_lock(&path_lock_name(path), || remove_access_locked(path, sid))
 }

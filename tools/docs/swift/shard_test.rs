@@ -1,5 +1,3 @@
-//! Swift docs shard tests.
-
 #[cfg(test)]
 mod tests {
 

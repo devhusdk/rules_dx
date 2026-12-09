@@ -279,8 +279,6 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
     Ok(tokens)
 }
 
-/// # Errors
-/// Fails when the file uses more than assignments of strings and tables.
 pub(crate) fn parse(text: &str) -> Result<BTreeMap<String, Value>, String> {
     let mut vars = BTreeMap::new();
     let tokens = tokenize(text)?;

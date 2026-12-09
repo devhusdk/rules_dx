@@ -1,5 +1,3 @@
-//! Checks the built libjulia-internal links and loads like the shipped one.
-
 extern crate alloc;
 
 #[cfg(test)]

@@ -1,5 +1,3 @@
-//! Checks the `repin_all` wrapper runs dx from the workspace.
-
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -88,7 +86,6 @@ mod tests {
             .collect()
     }
 
-    // Rust quotes batch-file arguments that hold `=`, and `echo %*` keeps the quotes.
     fn recorded_args(setup: &Setup) -> String {
         recorded(setup)[1].replace('"', "")
     }

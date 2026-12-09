@@ -1,4 +1,3 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::cmp::Ordering;
@@ -11,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Cursor;
 
-/// The `BASE` constant.
 pub const BASE: &str = "https://code.dlang.org";
 
 const MEMBER_LIMIT: u64 = 8 << 20;
@@ -122,7 +120,6 @@ enum Bound {
     Compatible(Version, usize),
 }
 
-/// The `Range` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Range {
     bounds: Vec<Bound>,
@@ -154,8 +151,6 @@ impl Range {
         })
     }
 
-    /// # Errors
-    /// Fails on a branch, a path or any text that is not a version range.
     #[inline]
     pub fn parse(input: &str) -> Result<Self, Error> {
         let mut bounds = Vec::new();
@@ -198,7 +193,6 @@ impl Range {
     }
 }
 
-/// The `Dub` struct.
 pub struct Dub<'input> {
     download: &'input dyn Download,
     manifest: String,
@@ -310,7 +304,6 @@ impl<'input> Dub<'input> {
         })
     }
 
-    /// The `new` function.
     #[must_use]
     #[inline]
     pub fn new(spec: &Spec, download: &'input dyn Download) -> Self {
@@ -356,7 +349,6 @@ impl<'input> Dub<'input> {
             })
     }
 
-    /// The `spec` function.
     #[must_use]
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -480,22 +472,18 @@ impl Resolver for Dub<'_> {
     }
 }
 
-/// The `versions_url` function.
 #[must_use]
 #[inline]
 pub fn versions_url(name: &str) -> String {
     format!("{BASE}/api/packages/{name}/versions")
 }
 
-/// The `archive_url` function.
 #[must_use]
 #[inline]
 pub fn archive_url(name: &str, version: &str) -> String {
     format!("{BASE}/packages/{name}/{version}.zip")
 }
 
-/// # Errors
-/// Fails on a dependency selected by path or repository, or with an unsupported range.
 #[inline]
 pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range>>, Error> {
     let mut deps: BTreeMap<String, Vec<Range>> = BTreeMap::new();
@@ -697,7 +685,6 @@ fn selections_text(versions: &BTreeMap<String, String>) -> String {
     text
 }
 
-/// The `run_process` function.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

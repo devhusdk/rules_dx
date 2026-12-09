@@ -1,5 +1,3 @@
-//! Writes the aspects `dx check` and `dx docs` may pick, with the marks each needs, as JSON.
-
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};

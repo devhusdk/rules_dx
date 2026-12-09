@@ -1,7 +1,5 @@
-//! Converts the dart doc index into the documentation IR.
 extern crate alloc;
 
-/// Staging and running of dart doc.
 pub mod doc;
 
 #[cfg(test)]
@@ -29,42 +27,17 @@ const OBJECT_MEMBERS: [&str; 5] = [
     "toString",
 ];
 
-/// A failure converting a dart doc index.
 #[derive(Debug)]
 pub enum DartExtractError {
-    /// The converted IR is invalid.
     InvalidIr(documentation_ir::Error),
-    /// The package name is invalid.
-    InvalidPackage {
-        /// Name of the package.
-        package: String,
-    },
-    /// A file operation failed.
+    InvalidPackage { package: String },
     Io(PathIoError),
-    /// The JSON could not be read or written.
     Json(JsonError),
-    /// The index is malformed.
     MalformedIndex(serde_json::Error),
-    /// The package has no public API.
-    NoPublicApi {
-        /// Name of the package.
-        package: String,
-    },
-    /// A value should be a list but is not.
+    NoPublicApi { package: String },
     NotAList,
-    /// A value should be an object but is not.
-    NotAnObject {
-        /// Location of the value.
-        at: String,
-    },
-    /// An entry names a parent that is not in the index.
-    UnknownParent {
-        /// Link of the entry.
-        href: String,
-        /// Name of the entry.
-        name: String,
-    },
-    /// The shard could not be written.
+    NotAnObject { at: String },
+    UnknownParent { href: String, name: String },
     Write(WriteShardError),
 }
 
@@ -109,14 +82,10 @@ impl core::error::Error for DartExtractError {
     }
 }
 
-/// Options of one extraction run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// File that holds the dart doc index.
     pub index: String,
-    /// File that receives the shard.
     pub out: String,
-    /// Name of the package.
     pub package: String,
 }
 
@@ -128,21 +97,18 @@ struct Entry {
     parent: Option<String>,
 }
 
-/// Runs the tool with the process arguments and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("dart_extract", usage(), parse, run, args)
 }
 
-/// Returns the usage text.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: dart_extract --index FILE --package NAME --out FILE"
 }
 
-/// Parses the command line flags.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--index", "--package", "--out"])?;
@@ -156,7 +122,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-/// Reads the index and writes the shard.
 #[inline]
 pub fn run(options: &Options) -> Result<(), DartExtractError> {
     let json = path_io::read_to_string(Path::new(&options.index)).map_err(DartExtractError::Io)?;
@@ -221,7 +186,6 @@ fn extension(key: &str, value: &str) -> Extension {
     }
 }
 
-/// Converts the index JSON of a package into the IR.
 pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(DartExtractError::InvalidPackage {

@@ -1,4 +1,3 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use api_spec_codegen::preflight;

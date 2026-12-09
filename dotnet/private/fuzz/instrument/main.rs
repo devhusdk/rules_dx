@@ -1,5 +1,3 @@
-//! Copies an assembly and instruments the copy with sharpfuzz.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,

@@ -1,4 +1,3 @@
-//! Node diagnostics test.
 use dx_testing::env_file as file;
 
 fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {

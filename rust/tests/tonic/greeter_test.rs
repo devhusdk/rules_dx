@@ -1,5 +1,3 @@
-//! Tonic unary call over loopback.
-
 #[cfg(test)]
 mod tests {
     use greeter_proto::dx::tonic::v1::greeter_service_client::GreeterServiceClient;

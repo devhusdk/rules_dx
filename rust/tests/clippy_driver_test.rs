@@ -1,4 +1,3 @@
-//! The clippy driver test crate.
 #[cfg(test)]
 mod tests {
     use std::env;

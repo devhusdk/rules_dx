@@ -7,19 +7,13 @@ use serde_json::Value;
 
 use crate::ComponentExtractError;
 
-/// The metadata format this converter reads.
 pub const SCHEMA: &str = "dx-component-meta/1";
 
-/// The caller-provided identity of one shard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// The `config` field.
     pub config: String,
-    /// The `language` field.
     pub language: String,
-    /// The `package` field.
     pub package: String,
-    /// The `source_prefix` field.
     pub source_prefix: String,
 }
 
@@ -33,11 +27,6 @@ struct Draft<'input> {
     signature: String,
 }
 
-/// Converts one metadata document into a shard, sorted by symbol id.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, ComponentExtractError> {
     let root: Value = serde_json::from_str(json).map_err(ComponentExtractError::Malformed)?;

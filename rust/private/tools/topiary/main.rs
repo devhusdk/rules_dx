@@ -1,5 +1,3 @@
-//! Formats OCaml sources with topiary and reports which files change.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

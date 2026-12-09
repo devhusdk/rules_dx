@@ -1,5 +1,3 @@
-//! Renders `DocIr` shards into API pages, an index, a SUMMARY fragment and search records.
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -14,38 +12,25 @@ use documentation_ir::decode_shard;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use documentation_ir::tool::{PathIoError, path_io};
 
-/// The inputs and outputs of one aggregation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// Path of the API index output.
     pub api: String,
-    /// Directory the API pages are written under.
     pub api_tree: String,
-    /// Path of the search records output.
     pub records: String,
-    /// Paths of the input shards.
     pub shards: Vec<String>,
-    /// Base URL of the source browser, or empty for none.
     pub source_url: String,
-    /// Path of the SUMMARY fragment output.
     pub summary: String,
 }
 
-/// One rendered output: a path relative to its output root and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Rendered {
-    /// The API index page.
     pub api: String,
-    /// The API pages by path relative to the API tree.
     pub pages: BTreeMap<String, String>,
-    /// The search records as JSON.
     pub records: String,
-    /// The SUMMARY fragment.
     pub summary: String,
 }
 
-/// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum ArgsError {
     MissingValue { flag: String },
@@ -63,43 +48,27 @@ impl fmt::Display for ArgsError {
     }
 }
 
-/// Why the docs site pages cannot be written.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum AggregateError {
-    /// Two pages differ only in case.
     CaseCollision {
-        /// The first page ID.
         first: String,
-        /// The second page ID.
         second: String,
     },
-    /// An output directory could not be created.
     CreateDir {
-        /// The directory.
         path: PathBuf,
-        /// The underlying error.
         source: io::Error,
     },
-    /// Two shards define the same page.
     DuplicatePage {
-        /// The duplicated symbol ID.
         id: String,
     },
-    /// The search records could not be encoded.
     EncodeRecords(serde_json::Error),
-    /// A shard does not decode.
     InvalidShard {
-        /// The underlying error.
         error: documentation_ir::Error,
-        /// The shard path.
         path: String,
     },
-    /// The shards name no symbols.
     NoSymbols,
-    /// A shard could not be read.
     Read(PathIoError),
-    /// An output could not be written.
     Write(PathIoError),
 }
 
@@ -183,7 +152,6 @@ struct Page<'page> {
 
 type PageGroups<'page> = (BTreeMap<String, Page<'page>>, BTreeMap<String, Vec<String>>);
 
-/// Runs `site_aggregate` with the arguments after its name and returns the exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -311,11 +279,6 @@ fn link_text(text: &str) -> String {
     out
 }
 
-/// Reads, renders and writes every output.
-///
-/// # Errors
-///
-/// Returns an error when a shard cannot be read or decoded, the shards do not render or an output cannot be written.
 #[inline]
 pub fn run(options: &Options) -> Result<(), AggregateError> {
     let mut shards = Vec::new();
@@ -381,11 +344,6 @@ fn collect_pages(shards: &[DocIr]) -> Result<PageGroups<'_>, AggregateError> {
     Ok((pages, groups))
 }
 
-/// Renders every output of one site's shards.
-///
-/// # Errors
-///
-/// Returns an error when two pages collide, no page exists or the search records do not encode.
 #[inline]
 pub fn render(shards: &[DocIr], source_url: &str) -> Result<Rendered, AggregateError> {
     let (pages, groups) = collect_pages(shards)?;

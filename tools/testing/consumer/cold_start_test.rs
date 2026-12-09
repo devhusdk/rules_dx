@@ -1,8 +1,3 @@
-//! Checks the recorded `cold_start/<stem>.txt` lists against each other and against the byte
-//! budgets of `core/modules/cold_start_byte_budget.json`, without starting Bazel.
-//!
-//! A list ending in `_check` records analysis only, so it downloads no archive and has no budget.
-
 extern crate alloc;
 
 #[cfg(test)]

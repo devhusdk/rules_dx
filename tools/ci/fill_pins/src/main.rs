@@ -1,5 +1,3 @@
-//! Fills or checks the prebuilt pins from a release.
-
 use core::time::Duration;
 use std::env;
 use std::fs;

@@ -1,5 +1,3 @@
-//! Checks crate platform pins.
-
 extern crate alloc;
 
 #[cfg(test)]

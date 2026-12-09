@@ -82,7 +82,6 @@ fn download(message: &[u8], integrity: u64) -> Option<(String, String)> {
     Some((url?, digest?))
 }
 
-/// Downloads.
 #[must_use]
 #[inline]
 pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
@@ -107,7 +106,6 @@ pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
     found.into_iter().collect()
 }
 
-/// Contexts.
 #[must_use]
 #[inline]
 pub fn contexts(log: &[u8]) -> Vec<String> {

@@ -1,5 +1,3 @@
-//! Drives one Firefox over its Marionette control port to exercise a rendered site.
-
 use core::error::Error;
 use core::fmt::{self, Write as _};
 use core::num::ParseIntError;
@@ -25,87 +23,52 @@ const STDERR_CLOSED: &str = "stderr.closed";
 const STEP_TIMEOUT: Duration = Duration::from_secs(45);
 const WAIT_SLICE: Duration = Duration::from_secs(20);
 
-/// Why the browser cannot be started or driven.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BrowserError {
-    /// The read timeout could not be set on the control socket.
     ArmSocket(io::Error),
-    /// Firefox exited before it opened its control port.
     Exited {
-        /// The log lines that explain the exit.
         report: String,
-        /// How the process ended.
         status: ExitStatus,
     },
-    /// The browser answered a command with an error.
     Failed {
-        /// The command that failed.
         command: String,
-        /// The error object the browser returned.
         error: Value,
     },
-    /// A frame length held a byte that is not a digit.
     FrameByte {
-        /// The offending byte.
         byte: u8,
     },
-    /// A frame length did not parse as a number.
     FrameLength {
-        /// The digits read so far.
         digits: String,
-        /// Why they did not parse.
         source: ParseIntError,
     },
-    /// The page never finished loading.
     NeverLoaded {
-        /// The URL that was loaded.
         url: String,
     },
-    /// The window never reached the requested size.
     NeverResized {
-        /// The requested height.
         height: u64,
-        /// The requested width.
         width: u64,
     },
-    /// Firefox opened no control port in time.
     NoControlPort {
-        /// The last connection error.
         last: io::Error,
-        /// The end of the browser log.
         tail: String,
     },
-    /// The browser sent no reply to a command.
     NoReply {
-        /// The command that got no reply.
         command: String,
     },
-    /// The browser log could not be created.
     OpenLog(io::Error),
-    /// A reply was not valid JSON.
     ParseReply {
-        /// The command the reply answered.
         command: String,
-        /// Why the reply did not parse.
         source: serde_json::Error,
     },
-    /// The browser profile could not be prepared.
     Profile(PathIoError),
-    /// A reply could not be read from the control socket.
     ReadReply(io::Error),
-    /// A command could not be written to the control socket.
     Send {
-        /// The command that was sent.
         command: String,
-        /// Why it could not be written.
         source: io::Error,
     },
-    /// Firefox could not be started.
     Spawn {
-        /// The executable that was run.
         firefox: PathBuf,
-        /// Why it could not be started.
         source: io::Error,
     },
 }
@@ -115,7 +78,6 @@ enum Launch {
     Retry(BrowserError),
 }
 
-/// One headless Firefox driven over its Marionette control port.
 #[derive(Debug)]
 pub struct Browser {
     child: Child,
@@ -360,21 +322,11 @@ impl Browser {
         }
     }
 
-    /// Runs one script in the page and returns its value as a number.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn count(&mut self, source: &str) -> Result<u64, BrowserError> {
         Ok(self.script(source)?.as_u64().unwrap_or_default())
     }
 
-    /// Loads one absolute URL and waits until the page finished loading.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn navigate(&mut self, url: &str) -> Result<(), BrowserError> {
         drop(self.call("WebDriver:Navigate", json!({ "url": url }))?);
@@ -390,18 +342,12 @@ impl Browser {
         Ok(())
     }
 
-    /// Returns the loopback port one browser's control connection is bound to.
     #[inline]
     #[must_use]
     pub const fn port(&self) -> u16 {
         self.port
     }
 
-    /// Sends one key press to whatever element holds the focus; wait for its effect with `wait_for`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn press(&mut self, key: &str) -> Result<(), BrowserError> {
         let actions = json!({
@@ -435,11 +381,6 @@ impl Browser {
         }
     }
 
-    /// Runs one script in the page and returns its JSON value.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn script(&mut self, source: &str) -> Result<Value, BrowserError> {
         let value = self.call(
@@ -449,11 +390,6 @@ impl Browser {
         Ok(value.get("value").cloned().unwrap_or(Value::Null))
     }
 
-    /// Sizes the window to one width and height and waits until the page sees that size.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn set_viewport(&mut self, width: u64, height: u64) -> Result<(), BrowserError> {
         let rect = self.call(
@@ -474,11 +410,6 @@ impl Browser {
         Ok(())
     }
 
-    /// Starts Firefox on a private profile and opens one control session, retrying a failed launch.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn start(firefox: &Path, profile: &Path) -> Result<Self, BrowserError> {
         let deadline = Instant::now()
@@ -499,21 +430,11 @@ impl Browser {
         }
     }
 
-    /// Runs one script in the page and returns its value as a string.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn text(&mut self, source: &str) -> Result<String, BrowserError> {
         Ok(self.script(source)?.as_str().unwrap_or_default().to_owned())
     }
 
-    /// Runs one script in the page and returns whether it produced a truthy value.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[inline]
     pub fn truthy(&mut self, source: &str) -> Result<bool, BrowserError> {
         Ok(match self.script(source)? {
@@ -576,7 +497,6 @@ impl Frame {
     }
 }
 
-/// Returns the layout of one acquired Firefox tree, or "" when it holds no browser.
 #[inline]
 #[must_use]
 pub fn firefox_executable(root: &Path) -> String {
@@ -684,11 +604,6 @@ fn log_tail(log: &Path) -> String {
         .join("\n")
 }
 
-/// Checks one script on each animation frame until it reads as yes, or reports that it never did.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn wait_for(browser: &mut Browser, source: &str, seconds: u64) -> Result<bool, BrowserError> {
     let deadline = Instant::now()

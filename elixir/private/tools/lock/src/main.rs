@@ -1,5 +1,3 @@
-//! Elixir lock subcommand.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::env;

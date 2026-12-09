@@ -1,5 +1,3 @@
-//! Behaviour of the pin filler against fixture workspaces.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -29,7 +27,6 @@ mod tests {
         format!("{n:064x}")
     }
 
-    // hash(0) is left for companions, so every pin is distinct from them.
     fn pin(n: usize) -> String {
         hash(n.saturating_add(1))
     }

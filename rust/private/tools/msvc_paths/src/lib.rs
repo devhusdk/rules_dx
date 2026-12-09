@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #[cfg(test)]
 mod tests {
@@ -168,7 +167,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, ExitStatus};
 
-/// Rewriter.
 #[derive(Debug)]
 pub struct Rewriter {
     prefix: String,
@@ -176,19 +174,13 @@ pub struct Rewriter {
 }
 
 impl Rewriter {
-    /// From cwd.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn from_cwd() -> io::Result<Self> {
         let cwd = env::current_dir()?;
         let root = execroot(&cwd)?;
         Ok(Self::new(&root.to_string_lossy(), &up_prefix(&cwd, &root)))
     }
 
-    /// Also strips the root that symlink resolution gives the file `relative`, as rustc names rlibs under a sandbox.
     #[inline]
     pub fn learn_resolved_root(&mut self, cwd: &Path, relative: &str) {
         let Ok(resolved) = fs::canonicalize(cwd.join(relative)) else {
@@ -208,7 +200,6 @@ impl Rewriter {
             self.roots.push(trimmed.to_owned());
         }
     }
-    /// Learns the resolved root of every `bazel-out` path among `args`.
     #[inline]
     pub fn learn_resolved_roots(&mut self, cwd: &Path, args: &[String]) {
         for arg in args {
@@ -219,7 +210,6 @@ impl Rewriter {
         }
     }
 
-    /// New.
     #[inline]
     pub fn new(root: &str, prefix: &str) -> Self {
         let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
@@ -229,7 +219,6 @@ impl Rewriter {
         }
     }
 
-    /// Rewrite.
     #[must_use]
     #[inline]
     pub fn rewrite(&self, text: &str) -> String {
@@ -273,24 +262,15 @@ impl Rewriter {
     }
 }
 
-/// Encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Encoding {
-    /// Utf16 le.
     Utf16Le,
-    /// Utf8.
     Utf8,
-    /// Utf8 bom.
     Utf8Bom,
 }
 
-/// Execroot.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn execroot(cwd: &Path) -> io::Result<PathBuf> {
     cwd.ancestors()
         .find(|dir| dir.join("bazel-out").is_dir())
@@ -303,7 +283,6 @@ pub fn execroot(cwd: &Path) -> io::Result<PathBuf> {
         })
 }
 
-/// Up prefix.
 #[must_use]
 #[inline]
 pub fn up_prefix(cwd: &Path, root: &Path) -> String {
@@ -322,12 +301,7 @@ const fn is_sep_char(ch: char) -> bool {
     ch == '/' || ch == '\\'
 }
 
-/// Decode.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
     if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         let units: Vec<u16> = rest
@@ -346,7 +320,6 @@ pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
     Ok((text, encoding))
 }
 
-/// Encode.
 #[must_use]
 #[inline]
 pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
@@ -366,12 +339,7 @@ fn invalid(err: impl Error + Send + Sync + 'static) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, err)
 }
 
-/// Edit args.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn edit_args<Editor>(args: &mut [String], mut edit: Editor) -> io::Result<()>
 where
     Editor: FnMut(&str) -> io::Result<String>,
@@ -418,7 +386,6 @@ fn edit_line(line: &str, edit: &mut impl FnMut(&str) -> io::Result<String>) -> i
     }
 }
 
-/// Split option.
 #[must_use]
 #[inline]
 pub fn split_option(arg: &str) -> (&str, &str) {
@@ -433,7 +400,6 @@ pub fn split_option(arg: &str) -> (&str, &str) {
     ("", arg)
 }
 
-/// Rustc temp file.
 #[inline]
 pub fn rustc_temp_file(path: &str) -> Option<&str> {
     let mut parts = path.rsplit(is_sep_char);
@@ -443,7 +409,6 @@ pub fn rustc_temp_file(path: &str) -> Option<&str> {
     (random && !name.is_empty()).then_some(name)
 }
 
-/// Link copy dir.
 #[inline]
 pub fn link_copy_dir(out: &str) -> String {
     let (dir, file) = out
@@ -453,7 +418,6 @@ pub fn link_copy_dir(out: &str) -> String {
     format!("{dir}_dx_link/{stem}")
 }
 
-/// Exit code.
 #[must_use]
 #[inline]
 pub fn exit_code(status: ExitStatus) -> ExitCode {

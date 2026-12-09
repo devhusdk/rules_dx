@@ -1,5 +1,3 @@
-//! Hoogle text to documentation IR shard converter for Haskell.
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
@@ -95,7 +93,6 @@ struct Parent {
     name: String,
 }
 
-/// Run the `haskell_extract` tool with command line arguments and return its exit code.
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {

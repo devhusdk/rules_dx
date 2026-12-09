@@ -1,5 +1,3 @@
-//! The apk-set subcommand.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,7 +6,6 @@ use crate::util::{Captured, Failure, Outcome, apks_in, capture, reject, scratch_
 
 pub(crate) const PREFIX: &str = "dx-android-apk-set";
 
-/// Returns the bundletool error text from a log.
 #[inline]
 #[must_use]
 pub fn reason(log: &str) -> &str {

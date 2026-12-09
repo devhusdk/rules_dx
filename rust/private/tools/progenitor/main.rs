@@ -1,5 +1,3 @@
-//! Generates a Rust API client from an `OpenAPI` spec with progenitor.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use openapiv3::OpenAPI;

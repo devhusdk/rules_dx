@@ -7,29 +7,21 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::SystemTime;
 
-/// Default limit.
 pub const DEFAULT_LIMIT: u64 = 6 << 30i32;
-/// Trash.
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
 const LEASES: &str = "leases";
 const SLACK: Duration = Duration::from_secs(2);
 
-/// Holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Holds {
-    /// Downloads.
     pub downloads: PathBuf,
-    /// Fetched.
     pub fetched: PathBuf,
-    /// Install.
     pub install: PathBuf,
-    /// The test's output user root under the shared root.
     pub output: PathBuf,
 }
 
-/// Lease.
 #[derive(Debug)]
 pub struct Lease {
     _lock: File,
@@ -53,12 +45,7 @@ impl Held {
     }
 }
 
-/// Lease.
 #[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     let leases = root.join(LEASES);
     fs::create_dir_all(&leases)
@@ -172,7 +159,6 @@ fn read_record(path: &Path) -> Option<Held> {
     })
 }
 
-/// Usage.
 #[must_use]
 #[inline]
 pub fn usage(root: &Path) -> u64 {
@@ -190,7 +176,6 @@ pub fn usage(root: &Path) -> u64 {
     total
 }
 
-/// Trashes the output user roots no running test holds: they are left by a test that was killed.
 fn sweep_outputs(root: &Path, held: &[Held], tag: &str) {
     let trash = root.join(TRASH);
     for (index, path) in dirs(&root.join(crate::OUTPUT_ROOTS))
@@ -252,7 +237,6 @@ fn empty_trash(root: &Path) {
     }
 }
 
-/// Deletes the tree at `path`, read-only entries included; a failure is only warned about.
 #[inline]
 pub fn remove(path: &Path) {
     dx_process_core::make_writable(path);
@@ -305,7 +289,6 @@ fn last_used(path: &Path, own: bool) -> SystemTime {
     newest.or_else(itself).unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
-/// Writes one line to stderr.
 #[inline]
 pub fn warn(message: &str) {
     drop(writeln!(io::stderr().lock(), "{message}"));

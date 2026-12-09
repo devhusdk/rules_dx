@@ -1,4 +1,3 @@
-//! Testing.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -6,13 +5,10 @@
 
 extern crate alloc;
 
-/// Cli.
 pub mod cli;
 
-/// Exit codes.
 pub mod exit_codes;
 
-/// Http.
 pub mod http;
 
 use alloc::sync::Arc;
@@ -65,7 +61,6 @@ enum ForkSide {
     Holding,
 }
 
-/// Fork guard.
 #[derive(Debug)]
 #[must_use = "the guard protects the test only while it is held"]
 pub struct ForkGuard(ForkSide);
@@ -79,19 +74,14 @@ struct ForkState {
     waiting_holding: usize,
 }
 
-/// Run.
 #[derive(Debug)]
 pub struct Run {
-    /// Status.
     pub status: ExitStatus,
-    /// Stderr.
     pub stderr: String,
-    /// Stdout.
     pub stdout: String,
 }
 
 impl Run {
-    /// Combined.
     #[must_use]
     #[inline]
     pub fn combined(&self) -> String {
@@ -182,7 +172,6 @@ impl Drop for ForkGuard {
     }
 }
 
-/// Alive lock held.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -202,7 +191,6 @@ pub fn alive_lock_held(lock: &Path) -> bool {
     }
 }
 
-/// Assert alive lock released.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 #[inline]
@@ -213,7 +201,6 @@ pub fn assert_alive_lock_released(lock: &Path) {
     }
 }
 
-/// Fails when a foreign `CMake` log shows the host compiler instead of the toolchain's.
 #[track_caller]
 #[inline]
 pub fn assert_no_host_compiler(log: &str) {
@@ -221,7 +208,6 @@ pub fn assert_no_host_compiler(log: &str) {
     assert!(!log.contains("/usr/bin/gcc"), "host gcc in the log");
 }
 
-/// Assert still held.
 #[track_caller]
 #[inline]
 pub fn assert_still_held(lock: &Path) {
@@ -233,11 +219,6 @@ pub fn assert_still_held(lock: &Path) {
     );
 }
 
-/// Assert valid json.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn assert_valid_json(path: &Path) -> Result<(), String> {
     let text =
@@ -260,7 +241,6 @@ fn child_timeout() -> Duration {
     Duration::from_secs(secs)
 }
 
-/// Classpath.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -285,11 +265,6 @@ fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Command for.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
     let mut command = Command::new(bin);
@@ -311,14 +286,12 @@ pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
     Ok(command)
 }
 
-/// Contains bytes.
 #[must_use]
 #[inline]
 pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// Copies an executable in a child process, so no forked thread inherits a write fd to the copy.
 #[track_caller]
 #[expect(
     clippy::expect_used,
@@ -339,7 +312,6 @@ pub fn copy_executable(from: &Path, to: &Path) {
     let _unused = fs::copy(from, to).expect("copy executable");
 }
 
-/// Copy test logs.
 #[must_use]
 #[inline]
 pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
@@ -376,7 +348,6 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
     text
 }
 
-/// Copy tree.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
@@ -426,7 +397,6 @@ where
     clippy::expect_used,
     reason = "test helper: a failed setup fails the test"
 )]
-/// Empty git repo.
 #[inline]
 pub fn empty_git_repo(dir: &Path) {
     let git = dir.join(".git");
@@ -436,14 +406,12 @@ pub fn empty_git_repo(dir: &Path) {
     fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git HEAD");
 }
 
-/// Env file.
 #[must_use]
 #[inline]
 pub fn env_file(var: &str) -> PathBuf {
     resolve_runfiles(&env_text(var))
 }
 
-/// Env file ending.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -458,7 +426,6 @@ pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
         )
 }
 
-/// Env files.
 #[inline]
 pub fn env_files(var: &str) -> Vec<PathBuf> {
     env_text(var)
@@ -467,7 +434,6 @@ pub fn env_files(var: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Env text.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -476,7 +442,6 @@ pub fn env_text(var: &str) -> String {
     env::var(var).unwrap_or_else(|_| panic!("{var} is set"))
 }
 
-/// A forked thread must not inherit a write fd to the file, or exec fails with ETXTBSY.
 #[cfg(unix)]
 #[track_caller]
 #[expect(
@@ -509,7 +474,6 @@ pub fn executable_script(path: &Path, body: &str) {
     fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod script");
 }
 
-/// Writes the script body to the path; a script is runnable without a mode change off Unix.
 #[cfg(not(unix))]
 #[track_caller]
 #[expect(
@@ -526,11 +490,6 @@ fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {
         .filter(|path| path.exists())
 }
 
-/// Expect absent.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn expect_absent(path: &Path, patterns: &[&str]) -> Result<(), String> {
     if !path.is_file() {
@@ -554,11 +513,6 @@ pub fn expect_absent(path: &Path, patterns: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Expect contains.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
     if !path.is_file() {
@@ -588,7 +542,6 @@ pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
     clippy::expect_used,
     reason = "test helper: a failed setup fails the test"
 )]
-/// Fake generate bazel path.
 #[inline]
 pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     fs::create_dir_all(dir).expect("fake bazel dir");
@@ -623,19 +576,16 @@ fn fork_state() -> MutexGuard<'static, ForkState> {
     FORK_STATE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Forking.
 #[inline]
 pub fn forking() -> ForkGuard {
     ForkGuard::take(ForkSide::Forking)
 }
 
-/// Holding.
 #[inline]
 pub fn holding() -> ForkGuard {
     ForkGuard::take(ForkSide::Holding)
 }
 
-/// Must.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -660,28 +610,24 @@ fn opened_runfiles() -> &'static Result<runfiles::Runfiles, String> {
     OPENED.get_or_init(|| runfiles::Runfiles::create().map_err(|error| error.to_string()))
 }
 
-/// Path text.
 #[must_use]
 #[inline]
 pub fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Preset rc.
 #[must_use]
 #[inline]
 pub fn preset_rc() -> String {
     dx_preset::render_with(dx_preset::DEFAULT_REPO, Some(true))
 }
 
-/// Process probe.
 #[must_use]
 #[inline]
 pub fn process_probe() -> PathBuf {
     env_file("DX_PROCESS_PROBE")
 }
 
-/// Read.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -690,11 +636,6 @@ pub fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
-/// Read json.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
     let text =
@@ -709,7 +650,6 @@ fn read_lines(path: &Path) -> IoResult<Vec<String>> {
     Ok(text.split('\n').map(str::to_owned).collect())
 }
 
-/// Read runfile.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -719,7 +659,6 @@ pub fn read_runfile(rel: &str) -> Vec<u8> {
     fs::read(&resolved).unwrap_or_else(|err| panic!("read {}: {err}", resolved.display()))
 }
 
-/// Read runfiles.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -729,7 +668,6 @@ pub fn read_runfiles(rel: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"))
 }
 
-/// Read text.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -738,7 +676,6 @@ pub fn read_text(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
-/// Resolve runfiles.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -747,11 +684,6 @@ pub fn resolve_runfiles(rel: &str) -> PathBuf {
     find_runfile(rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
 }
 
-/// Rlocation.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn rlocation(key: &str) -> IoResult<PathBuf> {
     let opened = opened_runfiles();
@@ -775,7 +707,6 @@ pub fn rlocation(key: &str) -> IoResult<PathBuf> {
     Err(Error::new(ErrorKind::NotFound, detail))
 }
 
-/// Rlocation key.
 #[must_use]
 #[inline]
 pub fn rlocation_key(rel: &str) -> String {
@@ -792,11 +723,6 @@ pub fn rlocation_key(rel: &str) -> String {
     format!("{workspace}/{rel}")
 }
 
-/// The `rules_dx` checkout as the test's runfiles hold it: files outside the test's data are absent.
-///
-/// # Errors
-///
-/// Returns an error when the `MODULE.bazel` runfile is missing.
 #[inline]
 pub fn rules_dx_runfiles() -> Result<PathBuf, String> {
     let module = module_runfile()?;
@@ -806,11 +732,6 @@ pub fn rules_dx_runfiles() -> Result<PathBuf, String> {
     Ok(without_verbatim(root))
 }
 
-/// Rules dx source.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn rules_dx_source() -> Result<PathBuf, String> {
     let module = module_runfile()?;
@@ -822,11 +743,6 @@ pub fn rules_dx_source() -> Result<PathBuf, String> {
     Ok(without_verbatim(checkout))
 }
 
-/// Rules dx version.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn rules_dx_version(source: &Path) -> Result<String, String> {
     let path = source.join("MODULE.bazel");
@@ -841,21 +757,11 @@ pub fn rules_dx_version(source: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{} declares no module version", path.display()))
 }
 
-/// Run.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
     run_within(bin, args, envs, child_timeout())
 }
 
-/// Run command.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     use std::process::Stdio;
@@ -900,11 +806,6 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     })
 }
 
-/// Run within.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn run_within(
     bin: &Path,
@@ -915,7 +816,6 @@ pub fn run_within(
     run_command(command_for(bin, envs)?.args(args), limit)
 }
 
-/// Runfiles root.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -945,7 +845,6 @@ fn runfiles_tree() -> Option<PathBuf> {
         .find(|dir| dir.is_dir())
 }
 
-/// Scratch dir.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -956,17 +855,11 @@ pub fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// Sha256 file.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     dx_digest::sha256_file_hex(path).map_err(|error| format!("read {}: {error}", path.display()))
 }
 
-/// Shell script.
 #[cfg(unix)]
 #[track_caller]
 #[inline]
@@ -974,11 +867,6 @@ pub fn shell_script(path: &Path, body: &str) {
     executable_script(path, &format!("#!/bin/sh\n{body}"));
 }
 
-/// Snapshot diff.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn snapshot_diff(
     expected: &Path,
@@ -1035,7 +923,6 @@ pub fn snapshot_diff(
     ))
 }
 
-/// Source paths.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -1046,7 +933,6 @@ pub fn source_paths() -> Vec<String> {
     serde_json::from_str(&read_text(&path)).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"))
 }
 
-/// Spawning.
 #[inline]
 pub fn spawning() -> ForkGuard {
     ForkGuard::take(ForkSide::Exclusive)
@@ -1065,7 +951,6 @@ fn stage_update(actual: &Path, label: &str) -> Option<PathBuf> {
     Some(staged)
 }
 
-/// Starlark const.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
@@ -1143,7 +1028,6 @@ fn update_expect() -> bool {
     env::var("UPDATE_EXPECT").as_deref() == Ok("1")
 }
 
-/// Wait armed.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 #[inline]
@@ -1163,7 +1047,6 @@ fn wait_for(handle: JoinHandle<()>, limit: Duration) {
     ));
 }
 
-/// Workflow files.
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
@@ -1177,7 +1060,6 @@ pub fn workflow_files() -> Vec<String> {
     workflow_paths(&list, "DX_WORKFLOWS")
 }
 
-/// Workflow paths.
 #[inline]
 pub fn workflow_paths(list: &str, source: &str) -> Vec<String> {
     let mut paths: Vec<String> = list.split_whitespace().map(str::to_owned).collect();
@@ -1228,7 +1110,6 @@ fn workspace_root() -> Option<PathBuf> {
     }
 }
 
-/// Write.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
@@ -1240,11 +1121,6 @@ pub fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
-/// Write json.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[inline]
 pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(value).map_err(|err| err.to_string())?;
@@ -1253,7 +1129,6 @@ pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> 
         .map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
-/// Write text.
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]

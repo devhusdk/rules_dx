@@ -1,4 +1,3 @@
-//! Aspect core impact test.
 #[cfg(test)]
 mod tests {
 

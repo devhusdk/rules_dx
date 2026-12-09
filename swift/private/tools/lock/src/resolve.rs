@@ -1,5 +1,3 @@
-//! Resolves the Swift packages of a lock.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +10,6 @@ use dx_lock::{
 };
 use serde_json::{Map, Value, json};
 
-/// SwiftPM resolver.
 pub struct Swift<'a> {
     download: &'a dyn Download,
     manifest: String,
@@ -91,7 +88,6 @@ impl<'a> Swift<'a> {
         })
     }
 
-    /// Creates a resolver that runs `swift` and fetches through `download`.
     #[must_use]
     #[inline]
     pub fn new(swift: PathBuf, spec: &Spec, download: &'a dyn Download) -> Self {
@@ -168,7 +164,6 @@ impl<'a> Swift<'a> {
         Ok(pins)
     }
 
-    /// The lock spec for a SwiftPM hub.
     #[must_use]
     #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
@@ -269,7 +264,6 @@ impl<'a> Swift<'a> {
     }
 }
 
-/// Targets and products of a described package.
 pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
 
 impl Resolver for Swift<'_> {
@@ -348,8 +342,6 @@ fn setting_values(setting: &Value, kind: &str) -> Vec<String> {
         .collect()
 }
 
-/// # Errors
-/// Fails when a target has no name.
 fn target_settings(
     dumped: &Value,
 ) -> Result<(BTreeMap<String, Settings>, BTreeSet<String>), String> {
@@ -398,9 +390,6 @@ fn target_settings(
     Ok((all, conditional))
 }
 
-/// # Errors
-///
-/// Fails when a product has no name or a target is not described.
 #[inline]
 pub fn library_targets(
     described: &Value,
@@ -615,7 +604,6 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
     })
 }
 
-/// Runs the SwiftPM lock resolver for the given arguments.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {

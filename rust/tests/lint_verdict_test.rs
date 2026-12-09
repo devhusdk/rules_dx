@@ -1,4 +1,3 @@
-//! The lint verdict test crate.
 #[cfg(test)]
 mod tests {
     use std::env;

@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! The setup-bazel scripts build dx without a second analysis and wait only for the Xcode deletes.
 
 #[cfg(test)]
 mod tests {

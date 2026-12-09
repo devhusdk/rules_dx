@@ -1,4 +1,3 @@
-//! Runs WASI modules under a staged runtime.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -86,10 +85,6 @@ fn command(
     Ok((command, guards))
 }
 
-/// Runs the module and captures its output.
-///
-/// # Errors
-/// Returns `Err` when a preopened file cannot be staged or the runtime cannot start.
 #[inline]
 pub fn run(
     runtime: &Path,
@@ -104,10 +99,6 @@ pub fn run(
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))
 }
 
-/// Runs the module with inherited stdio and returns its exit code.
-///
-/// # Errors
-/// Returns `Err` when a preopened file cannot be staged or the runtime cannot start.
 #[inline]
 pub fn run_inherited(
     runtime: &Path,

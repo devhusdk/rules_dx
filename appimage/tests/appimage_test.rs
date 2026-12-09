@@ -1,4 +1,3 @@
-//! Runs the packaged `AppImage` and checks its identity.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

@@ -1,5 +1,3 @@
-//! Runs a bencher-format benchmark and writes its dx-bench.json report.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -128,7 +126,6 @@ fn run(args: &[String]) -> Result<(), String> {
         .map_err(|error| format!("could not write dx-bench.json: {error}"))
 }
 
-/// Runs the benchmark binary named in the arguments and reports the result.
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {

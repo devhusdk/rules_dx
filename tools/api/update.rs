@@ -1,5 +1,3 @@
-//! Regenerates or checks the public API snapshot under `api/`.
-
 mod forwards;
 mod page;
 mod snapshot;

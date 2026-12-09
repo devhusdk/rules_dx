@@ -2,7 +2,6 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-//! Checks input validation.
 
 extern crate alloc;
 
@@ -23,7 +22,6 @@ mod tests {
     const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
     const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
     const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
-    /// Workflows that fan out over the hosts through the `hosts` job.
     const HOST_WORKFLOWS: [&str; 4] = [
         ".github/workflows/evidence.yml",
         ".github/workflows/release-cells.yml",
@@ -453,7 +451,6 @@ mod tests {
         assert!(check.passthrough);
     }
 
-    /// The single-quoted JSON literals of a `${{ fromJSON(...) }}` expression.
     fn quoted_json(expression: &str) -> Vec<Value> {
         expression
             .split('\'')
@@ -485,7 +482,6 @@ mod tests {
         listed.len() == table.len() && table.iter().all(|&(name, _)| listed.contains(&name))
     }
 
-    /// Why a workflow does not take its hosts from `hosts.txt`, one line per job that copies them.
     fn host_copies(path: &str, text: &str) -> Vec<String> {
         let document = ci_workflow::parse(path, text).unwrap();
         let mut problems = Vec::new();

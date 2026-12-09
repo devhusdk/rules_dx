@@ -1,5 +1,3 @@
-//! Checks release assets.
-
 #[cfg(test)]
 mod tests {
     use dx_adopt::{DX_VERSION, MODULE_VERSION};

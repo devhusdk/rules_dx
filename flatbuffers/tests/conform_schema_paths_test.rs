@@ -1,5 +1,3 @@
-//! A conform check writes no file, since flatc would embed the real path of each symlinked schema in it.
-
 #[cfg(test)]
 mod tests {
     use std::env;

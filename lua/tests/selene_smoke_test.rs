@@ -1,5 +1,3 @@
-//! Smoke tests for the selene linter.
-
 #[cfg(test)]
 mod tests {
     use dx_testing::{env_file, path_text, run};

@@ -1,5 +1,3 @@
-//! Tests the `test_sim` operation.
-
 extern crate alloc;
 
 mod fake;

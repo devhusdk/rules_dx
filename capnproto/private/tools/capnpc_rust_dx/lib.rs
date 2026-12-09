@@ -1,4 +1,3 @@
-//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -255,7 +254,6 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(|error_value| format!("cannot write lib.rs: {error_value}"))
 }
 
-/// The `run_process` function.
 #[must_use]
 #[inline]
 pub fn run_process(raw: &[String]) -> i32 {

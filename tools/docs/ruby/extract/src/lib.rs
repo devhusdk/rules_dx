@@ -1,5 +1,3 @@
-//! Ruby YARD JSON to documentation IR extraction.
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -24,70 +22,22 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "ruby.config";
 const KEY_INCOMPLETE: &str = "ruby.incomplete";
 
-/// Ruby extract error.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RubyExtractError {
-    /// Bad attribute.
-    BadAttribute {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// Empty path or name.
-    EmptyPathOrName {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// Invalid ir.
+    BadAttribute { at: String },
+    EmptyPathOrName { at: String },
     InvalidIr(documentation_ir::Error),
-    /// Invalid package.
-    InvalidPackage {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// Json.
+    InvalidPackage { package: String },
     Json(JsonError),
-    /// Malformed.
     Malformed(serde_json::Error),
-    /// No public api.
-    NoPublicApi {
-        /// The package the problem is in.
-        package: String,
-    },
-    /// Not list.
-    NotList {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The key whose value is not a list.
-        key: &'static str,
-    },
-    /// Not object.
-    NotObject {
-        /// Where in the input the problem was found.
-        at: String,
-    },
-    /// Read.
+    NoPublicApi { package: String },
+    NotList { at: String, key: &'static str },
+    NotObject { at: String },
     Read(PathIoError),
-    /// Unknown scope.
-    UnknownScope {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The scope that is not recognized.
-        scope: String,
-    },
-    /// Unknown type.
-    UnknownType {
-        /// Where in the input the problem was found.
-        at: String,
-        /// The kind that is not recognized.
-        kind: String,
-    },
-    /// Unsupported format.
-    UnsupportedFormat {
-        /// The format version found in the input.
-        found: u64,
-    },
-    /// Write.
+    UnknownScope { at: String, scope: String },
+    UnknownType { at: String, kind: String },
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
@@ -162,15 +112,11 @@ impl From<JsonError> for RubyExtractError {
     }
 }
 
-/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
-    /// The json.
     pub json: String,
-    /// The out.
     pub out: String,
-    /// The package.
     pub package: String,
 }
 
@@ -230,25 +176,18 @@ fn not_object(at: &str) -> RubyExtractError {
     RubyExtractError::NotObject { at: at.to_owned() }
 }
 
-/// Runs the tool on command-line arguments and returns the exit code.
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("ruby_extract", usage(), parse, run, args)
 }
 
-/// Usage line.
 #[must_use]
 #[inline]
 pub const fn usage() -> &'static str {
     "usage: ruby_extract --json FILE --package NAME --out FILE"
 }
 
-/// Parses the command-line flags.
-///
-/// # Errors
-///
-/// Returns an error when a flag is missing or repeated.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
@@ -258,11 +197,6 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     Ok(Options { json, out, package })
 }
 
-/// Reads the YARD JSON and writes the shard.
-///
-/// # Errors
-///
-/// Returns an error when the JSON cannot be read or the shard cannot be written.
 #[inline]
 pub fn run(options: &Options) -> Result<(), RubyExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(RubyExtractError::Read)?;
@@ -599,11 +533,6 @@ fn is_hidden(object: &Object, hidden_namespaces: &BTreeSet<&str>) -> bool {
     false
 }
 
-/// Converts YARD JSON into a documentation shard.
-///
-/// # Errors
-///
-/// Returns an error when the JSON is malformed or lists no public API.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {

@@ -1,5 +1,3 @@
-//! The OCaml tools built from source run on hosts without the toolchain's shared libraries.
-
 #[cfg(test)]
 #[cfg(target_os = "linux")]
 mod tests {
@@ -18,11 +16,9 @@ mod tests {
         search_paths: Vec<String>,
     }
 
-    // Reads a little-endian unsigned field of `len` bytes, 8 at most.
     fn field(bytes: &[u8], at: usize, len: usize) -> usize {
         let end = at.checked_add(len).expect("ELF field offset");
         let slice = bytes.get(at..end).expect("ELF field within the file");
-        // Most significant byte first; rotating never loses bits for at most 8 bytes.
         let value = slice
             .iter()
             .rev()
@@ -41,7 +37,6 @@ mod tests {
         String::from_utf8_lossy(tail.get(..end).expect("string end")).into_owned()
     }
 
-    // Both Linux hosts are little-endian 64-bit, so the section headers are read directly.
     fn dynamic(path: &Path) -> Dynamic {
         let bytes = fs::read(path).expect("tool is readable");
         assert_eq!(bytes.get(..4), Some(&b"\x7fELF"[..]), "{}", path.display());

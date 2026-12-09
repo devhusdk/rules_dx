@@ -1,4 +1,3 @@
-//! Tests the release kcov launcher.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

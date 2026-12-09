@@ -1,5 +1,3 @@
-//! The `collect_native` entry point.
-
 use std::env;
 use std::process;
 

@@ -10,15 +10,16 @@ pub fn find_in<S>(path: &OsStr, names: &[S]) -> Option<PathBuf>
 where
     S: AsRef<Path>,
 {
-    env::split_paths(path).find_map(|dir| {
-        if dir.as_os_str().is_empty() {
-            return None;
-        }
+    search_dirs(path).find_map(|dir| {
         names
             .iter()
             .map(|name| dir.join(name))
             .find(|candidate| candidate.is_file())
     })
+}
+
+fn search_dirs(path: &OsStr) -> impl Iterator<Item = PathBuf> {
+    env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty())
 }
 
 #[must_use]
@@ -40,11 +41,13 @@ fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use core::iter;
     use std::env;
     use std::ffi::OsStr;
     use std::fs;
+    use std::path::Path;
 
-    use super::{command_names, find_command_in, find_in};
+    use super::{command_names, find_command_in, find_in, search_dirs};
 
     #[test]
     fn a_command_is_its_bare_name_then_each_suffix() {
@@ -98,11 +101,12 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_path_entry_does_not_search_the_working_directory() {
-        let here = tempfile::NamedTempFile::new_in(".").unwrap();
-        let name = here.path().file_name().unwrap().to_owned();
-        for path in ["", ":", "::"] {
-            assert_eq!(find_in(OsStr::new(path), &[&name]), None, "{path:?}");
+    fn empty_path_entries_are_never_searched() {
+        for count in 1..=3 {
+            let path = env::join_paths(iter::repeat_n("", count)).unwrap();
+            assert_eq!(search_dirs(&path).count(), 0, "{path:?}");
         }
+        let path = env::join_paths(["", "bin", ""]).unwrap();
+        assert_eq!(search_dirs(&path).collect::<Vec<_>>(), [Path::new("bin")]);
     }
 }

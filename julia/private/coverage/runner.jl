@@ -1,5 +1,3 @@
-# Runs the Julia test under --code-coverage=user, then writes LCOV for the
-# first-party sources listed in the config to $COVERAGE_OUTPUT_FILE.
 using CoverageTools
 
 function read_config(path)
@@ -31,9 +29,6 @@ function manifest_path()
     return joinpath(dir, "MANIFEST")
 end
 
-# Without a runfiles tree (Windows) the rules_julia entrypoint points
-# RUNFILES_DIR at a tree holding only the runner's own runfiles, so keys the
-# runner does not own resolve through the manifest.
 function rlocation(key)
     dir = get(ENV, "RUNFILES_DIR", "")
     if !isempty(dir)
@@ -49,9 +44,6 @@ function rlocation(key)
     return nothing
 end
 
-# Julia writes .cov files next to the loaded copy of a source. Without a
-# runfiles tree the entrypoint loads copies it installs under
-# $TEST_TMPDIR/runfiles_*, so every copy of the source there counts.
 function source_copies(key)
     copies = String[]
     file = rlocation(key)

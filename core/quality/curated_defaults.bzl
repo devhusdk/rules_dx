@@ -21,7 +21,6 @@ _ROWS = CORE_DEFAULTS | LANG_JSON_DEFAULTS
 
 CURATED_DEFAULTS = {family: _ROWS[family] for family in sorted(_ROWS.keys())}
 
-# Tools several families select; they always use the root profile.
 CROSS_FAMILY_TOOLS = [
     "biome",
     "lychee",

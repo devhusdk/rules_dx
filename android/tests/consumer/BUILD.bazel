@@ -1,5 +1,4 @@
 load("@rules_dx//android:defs.bzl", "android_java_library")
-
 # dx: written once, yours to edit
 
 android_java_library(

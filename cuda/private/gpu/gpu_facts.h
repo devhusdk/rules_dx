@@ -81,6 +81,6 @@ int LinkedRuntime(bool read_ok, int reported, int linked);
 std::string FactsJson(const Probe &probe, const Declared &declared,
                       const Verdict &verdict);
 
-} // namespace dx_gpu
+}
 
 #endif

@@ -284,12 +284,10 @@ jobs:
               done
             done
           done
-          # oapi-codegen ships unmodified under its Apache-2.0 licence.
           oapi="$(bazel query --output=location @com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen)"
           cp "${oapi%%/cmd/oapi-codegen/BUILD*}/LICENSE" "$out/dx-oapi-codegen-LICENSE"
           grep -q "Apache License" "$out/dx-oapi-codegen-LICENSE"
           "$out/dx-oapi-codegen-linux-x86_64" -version
-          # gopackagesdriver ships unmodified under the rules_go Apache-2.0 licence.
           driver="$(bazel query --output=location @rules_go//go/tools/gopackagesdriver)"
           cp "${driver%%/go/tools/gopackagesdriver/BUILD*}/LICENSE.txt" "$out/dx-gopackagesdriver-LICENSE"
           grep -q "Apache License" "$out/dx-gopackagesdriver-LICENSE"
@@ -443,10 +441,6 @@ jobs:
             test "$(sha256sum "$download/weeder.tar.gz" | cut -d' ' -f1)" = "$(jq -r .archive.sha256 <<<"$weeder")" || { echo "weeder archive sha256 differs from haskell/private/tools/weeder/cabal.lock.json" >&2; exit 1; }
             tar -xzOf "$download/weeder.tar.gz" "weeder-$weeder_version/LICENSE" > "$out/dx-weeder-LICENSE"
             test -s "$out/dx-weeder-LICENSE"
-            # The musl cell links libgmp.a from the pinned gmp-dev apk into every tool, so the
-            # release ships GMP's checked-in licence, the source it was built from and Alpine's
-            # one patch. The macOS and Windows tools link the GMP inside GHC's libHSghc-bignum,
-            # so the release also ships GHC's in-tree GMP tarball.
             cp haskell/private/toolchain/lgpl-3.0.txt "$out/dx-haskell-gmp-LICENSE"
             for gmp in "gmp_source dx-haskell-gmp-source.tar.xz" "gmp_source_patch dx-haskell-gmp-source.patch" "gmp_ghc_source dx-haskell-gmp-ghc-source.tar.xz"; do
               pin="${gmp%% *}"

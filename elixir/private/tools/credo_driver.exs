@@ -1,9 +1,3 @@
-# Runs Credo for dx and reports what Credo itself leaves out.
-#
-# stdout is Credo's own `--format json`. One stderr line, `dx-credo: {...}`,
-# lists the requested files Credo dropped because they do not parse.
-# Exit codes: 0 no issues and no invalid files, 1 findings, 2 run halted or crashed.
-
 defmodule DxCredo do
   @moduledoc false
 

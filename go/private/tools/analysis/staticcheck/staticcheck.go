@@ -1,4 +1,3 @@
-// Package staticcheck runs staticcheck as a dx analysis tool.
 package staticcheck
 
 import (

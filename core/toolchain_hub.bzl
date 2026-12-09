@@ -40,7 +40,6 @@ def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_default
     ]
     aliases = exec_aliases if type(exec_aliases) == "dict" else {target: "//:" + target for target in exec_aliases}
 
-    # An alias without a default is incompatible off the cells, so Bazel skips its dependents there.
     incompatible = repr({":{}_exec".format(cell): [] for cell in sorted(cells)} | {"//conditions:default": ["@platforms//:incompatible"]})
     parts.extend([
         'alias(\n    name = "{}",\n    actual = select({}),\n{}    visibility = ["//visibility:public"],\n)\n'.format(

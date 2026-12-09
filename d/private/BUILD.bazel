@@ -33,7 +33,6 @@ alias(
     )),
 )
 
-# Aspects take dscanner as a single file on every host.
 write_file(
     name = "dscanner_unsupported",
     out = "dscanner_unsupported.txt",

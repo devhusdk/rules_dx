@@ -1,6 +1,3 @@
-# Prints the sorted list of modules shipped with the running Perl, one per
-# line. With --check <file>, diffs that list against <file> instead and exits
-# non-zero on drift.
 package main;
 
 use strict;

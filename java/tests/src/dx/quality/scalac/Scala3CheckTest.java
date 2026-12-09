@@ -15,19 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Self-checking test for the Scala 3 frontend of {@link ScalacCheck}; exits non-zero on the first
- * failed expectation.
- *
- * <p>Each argument is the runfiles path of one Scala 3 compiler jar.
- */
 public final class Scala3CheckTest {
-  /** The jars. */
   private static final List<String> JARS = new ArrayList<>();
 
   private Scala3CheckTest() {}
 
-  /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     JARS.addAll(
         compilerRequest(
@@ -116,7 +108,6 @@ public final class Scala3CheckTest {
   }
 
   private static void typeError() throws IOException {
-    // A tab and a non-BMP character (two UTF-16 units) precede the error on line 2.
     final Path source =
         write(
             Path.of(""),
@@ -131,7 +122,6 @@ public final class Scala3CheckTest {
     expect(occurrences(log, "\"severity\":\"error\"") == 1, "exactly one error", log);
   }
 
-  /** The deprecated. */
   private static final String DEPRECATED =
       "object D:\n  @deprecated(\"no\", \"1\") def old: Int = 1\n  def g: Int = old\n";
 
@@ -148,7 +138,6 @@ public final class Scala3CheckTest {
     final String log =
         check(List.of("source=" + source, "scalacopt=-deprecation", "scalacopt=-Werror"));
     expect(log.contains("\"exit\":1"), "werror exits 1", log);
-    // dotc reports each warning as an error at its own position, with no sentinel entry.
     expect(log.contains("\"line\":3"), "the warning becomes an error at its line", log);
     expect(log.contains("\"severity\":\"error\""), "werror makes the warning an error", log);
   }

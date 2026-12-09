@@ -1,5 +1,4 @@
 #!/usr/bin/env escript
-%% Replays one erlang_bytecode compilation with erlc; writes the output log and the exit code.
 
 main(Argv) ->
     {Flags, Srcs} = split(Argv, []),

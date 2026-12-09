@@ -1,4 +1,3 @@
-// Package unit runs analysis passes over one compiled Go package.
 package unit
 
 import (

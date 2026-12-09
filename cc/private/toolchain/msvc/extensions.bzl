@@ -5,7 +5,6 @@ load("//core:license.bzl", "accepted")
 load("//core:repo.bzl", "hub_repo")
 load(":repos.bzl", "HUB_NAME", "LICENSE", "LICENSE_URL", "RUNTIME_NAME", "SDK_NAME", "VCRUNTIME_NOTICE_FILE", "hub_build", "vcruntime_notice")
 
-# A Label() on the cc_windows repos would evaluate that extension and fetch windows_support, so the canonical name is spelled out.
 def _windows_repo(name):
     return Label("//:BUILD.bazel").repo_name + "+cc_windows+" + name
 

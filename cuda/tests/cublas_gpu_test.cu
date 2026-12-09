@@ -33,7 +33,7 @@ bool Cublas(const char* name, int n, float a, uint32_t seed) {
   return dx_gpu_check(name, want.data(), got.data(), n, kAbsTol, kRelTol);
 }
 
-}  // namespace
+}
 
 extern "C" int dx_gpu_test_main(void) {
   Cublas("cublas_saxpy_1m", 1 << 20, 2.5f, 1856u);

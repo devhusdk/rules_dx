@@ -34,7 +34,7 @@ PyObject *Add(PyObject * /*self*/, PyObject *args) {
       dx_probe_add(static_cast<int>(left), static_cast<int>(right)));
 }
 
-} // namespace
+}
 
 PyMODINIT_FUNC PyInit_ext_linked() {
   static std::array<PyMethodDef, 2> methods = {

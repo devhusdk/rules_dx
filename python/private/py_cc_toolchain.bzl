@@ -1,7 +1,5 @@
 """A py_cc_toolchain that sets the target platform on a rules_py interpreter's py_cc_toolchain."""
 
-# Upstream: aspect-build/rules_py#1665
-
 load("@rules_python//python/cc:py_cc_toolchain_info.bzl", "PyCcToolchainInfo")
 
 def _dx_py_cc_toolchain_impl(ctx):

@@ -1,5 +1,4 @@
 # dx: yours to edit; `dx security --accept` and `dx license --accept` append here
-
 #:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json
 schema_version = 1
 

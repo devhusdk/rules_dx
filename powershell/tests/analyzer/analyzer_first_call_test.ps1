@@ -10,7 +10,6 @@ $fixture = $runfiles.Rlocation($env:DX_ANALYZER_FIXTURE)
 $pwsh = (Get-Process -Id $PID).Path
 $failures = [System.Collections.Generic.List[string]]::new()
 
-# The race hits the first analysis of a process about one run in three, so every run is a new process.
 for ($run = 1; $run -le 15; $run++) {
     $output = (& $pwsh -NoProfile -NonInteractive -File $script --settings $settings $fixture | Out-String).Trim()
     $report = $output | ConvertFrom-Json

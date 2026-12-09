@@ -29,7 +29,6 @@ otp_tool_binary(
     tool = "escript",
 )
 
-# The erlc aspect resolves its escript on every exec platform, so hosts without an OTP cell get an executable stub.
 alias(
     name = "escript_or_stub",
     actual = select({setting: ":escript_bin" for setting in PLATFORM_SUPPORT.settings} | {"//conditions:default": "@dx_prebuilt//dx:capture"}),

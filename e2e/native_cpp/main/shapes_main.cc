@@ -12,7 +12,7 @@ bool AreaIs(std::string_view shape, double expected) noexcept {
   return std::fabs(Area(shape) - expected) < kTolerance;
 }
 
-} // namespace
+}
 
 int main() {
   assert(AreaIs("square", kSquareArea));

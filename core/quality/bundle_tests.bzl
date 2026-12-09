@@ -36,7 +36,6 @@ def _yamlfmt_runs(hooks, resolved, shared):
     kept = hooks["yamlfmt"](None, None, resolved, "format", "t", shared).resolved
     return [path for stage in kept if stage["tool"] == "yamlfmt" for path in stage["sources"]]
 
-# One yamlfmt stage spans every class the policy authorizes; the yaml and ansible shards both see all of it.
 _MIXED_STAGES = [{"classes": ["ansible", "yaml"], "sources": ["play.yml", "plain.yaml"], "tool": "yamlfmt"}]
 _MIXED_SHARED = struct(direct_files = {"ansible": [_file("play.yml")], "yaml": [_file("plain.yaml")]})
 _YAML_ONLY_SHARED = struct(direct_files = {"yaml": [_file("plain.yaml")]})

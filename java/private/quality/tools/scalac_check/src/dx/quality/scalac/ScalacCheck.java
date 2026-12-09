@@ -15,57 +15,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Runs scalac on a target's sources without keeping classes and renders a JSON log.
- *
- * <p>The driver is never built against scala-compiler. It loads the consumer toolchain's own
- * compiler jars in an isolated class loader and talks to the compiler by reflection, so it follows
- * whichever version the consumer uses: {@code Global} and {@code StoreReporter} for Scala 2.13, or
- * dotc's {@code Driver} for Scala 3 (see {@link Scala3Frontend}).
- */
 public final class ScalacCheck {
 
-  /**
-   * Code of the error reported when {@code -Werror} turned warnings into a failure. scalac reports
-   * that error without a position or a name, and the runner's parser looks for this exact code.
-   */
   /* default */ static final String WERROR_CODE = "scalac.warnings.as.errors";
 
-  /**
-   * Code of the rules_scala dependency analyzer warning about a direct dependency the sources never
-   * use. The runner's parser looks for this exact code.
-   */
   /* default */ static final String UNUSED_DEP_CODE = "scalac.unused.dep";
 
-  /**
-   * Code of the rules_scala dependency analyzer warning about a dependency the sources use but the
-   * rule does not list. The runner's parser looks for this exact code.
-   */
   /* default */ static final String MISSING_DEP_CODE = "scalac.missing.dep";
 
-  /** Code of every scalac diagnostic: Scala 2 has no diagnostic ids. */
   /* default */ static final String GENERIC_CODE = "scalac";
 
-  /** The analyzer option. */
   private static final String ANALYZER_OPTION = "-P:dependency-analyzer:";
 
-  /** The wartremover option. */
   private static final String WART_OPTION = "-P:wartremover:traverser:";
 
-  /** The stack bytes. */
   private static final long STACK_BYTES = 64L * 1024 * 1024;
 
   private ScalacCheck() {}
 
-  /**
-   * Checks the request and returns the JSON log.
-   *
-   * <p>Each request line is {@code key=value}. Keys are {@code source} (.scala, or .java only to
-   * resolve symbols), {@code srcjar}, {@code classpath}, {@code compiler} (the toolchain's compiler
-   * jars), {@code plugin}, {@code analyzer} (the dependency analyzer plugin jars), {@code warts} (a
-   * config file of wartremover wart names), {@code direct} (a direct dep jar and its dep label,
-   * split by a tab) and {@code scalacopt}; they may repeat.
-   */
   public static String check(final List<String> request) throws IOException {
     final List<String> sources = new ArrayList<>();
     final List<String> srcjars = new ArrayList<>();
@@ -119,7 +86,6 @@ public final class ScalacCheck {
         args.add("-Xplugin:" + plugin);
       }
       if (!analyzer.isEmpty()) {
-        // One entry: the plugin loads the rules_scala reporter class from its own jars.
         args.add("-Xplugin:" + String.join(File.pathSeparator, analyzer));
         args.addAll(directOptions(direct));
       } else if (!direct.isEmpty()) {
@@ -129,7 +95,6 @@ public final class ScalacCheck {
         args.add(WART_OPTION + "org.wartremover.warts." + wart);
       }
       if (!warts.isEmpty()) {
-        // A name that does not load as a wart must fail the check, not drop out silently.
         args.add("-P:wartremover:on-wart-load-error:failure");
       }
       final List<Entry> entries = new ArrayList<>();
@@ -141,7 +106,6 @@ public final class ScalacCheck {
     }
   }
 
-  /** The wart names in a config file: one per line. */
   /* default */ static List<String> wartNames(final Path file) throws IOException {
     final List<String> names = new ArrayList<>();
     for (final String line : Files.readAllLines(file)) {
@@ -153,12 +117,6 @@ public final class ScalacCheck {
     return names;
   }
 
-  /**
-   * The analyzer's direct-jars and direct-targets options from the {@code direct} request values.
-   *
-   * <p>Each value is a jar and a label split by the last tab; labels never hold a tab. Both are
-   * already escaped for the plugin's {@code ;} lists, and the two lists stay aligned by index.
-   */
   /* default */ static List<String> directOptions(final List<String> direct) throws IOException {
     final List<String> jars = new ArrayList<>();
     final List<String> targets = new ArrayList<>();
@@ -175,7 +133,6 @@ public final class ScalacCheck {
         ANALYZER_OPTION + "direct-targets:" + String.join(";", targets));
   }
 
-  /** scalac recurses deeply, so it runs on a thread with a large stack. */
   private static int runOnBigStack(
       final List<String> compilerJars,
       final List<String> args,
@@ -268,11 +225,6 @@ public final class ScalacCheck {
     }
   }
 
-  /**
-   * Returns the exit code for the collected entries. Unused and missing dependency warnings have no
-   * position, so when they are the only warnings, the warnings-as-errors failure they caused is
-   * dropped.
-   */
   /* default */ static int settle(final List<Entry> entries) {
     boolean onlyDeps = true;
     for (final Entry entry : entries) {
@@ -328,7 +280,6 @@ public final class ScalacCheck {
       final String path = String.valueOf(source.getClass().getMethod("path").invoke(source));
       final int lineNumber = ((Number) pos.getClass().getMethod("line").invoke(pos)).intValue();
       final int point = ((Number) pos.getClass().getMethod("point").invoke(pos)).intValue();
-      // Scalac's own column expands tabs; count UTF-16 units from the start of the line instead.
       final int start =
           ((Number)
                   source
@@ -346,7 +297,6 @@ public final class ScalacCheck {
     entries.add(new Entry(file, line, column, severity, code, Diagnostics.stable(message, names)));
   }
 
-  /** The code of a scalac diagnostic: the analyzer and -Werror messages have their own. */
   /* default */ static String codeOf(
       final String severity, final String file, final String message) {
     if (Objects.equals(severity, "error") && file.isEmpty() && message.contains("-Werror")) {
@@ -356,16 +306,12 @@ public final class ScalacCheck {
     if (target && file.isEmpty() && message.contains("is specified as a dependency to")) {
       return UNUSED_DEP_CODE;
     }
-    // The analyzer reports a missing dependency at the line that uses it.
     if (target && message.contains("is used but isn't explicitly declared")) {
       return MISSING_DEP_CODE;
     }
     return GENERIC_CODE;
   }
 
-  /**
-   * scalac reports the paths it was given; the runner matches the working-directory-relative ones.
-   */
   /* default */ static String relative(final String path) {
     final String cwd = Path.of("").toAbsolutePath().toString() + File.separator;
     return path.startsWith(cwd) ? path.substring(cwd.length()) : path;

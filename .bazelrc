@@ -1,4 +1,3 @@
-# dx Bazel preset; comment out the import to drop it.
 try-import %workspace%/.dx/bazelrc
 
 test:clippy_lint --test_tag_filters=dx-clippy-lint
@@ -38,7 +37,6 @@ build --@rules_rust//rust/settings:toolchain_linker_wrapper=//rust/private/tools
 
 build --features=treat_warnings_as_errors
 
-# Apple Clang profiles cannot merge with the hermetic LLVM in Rust test wrappers.
 coverage:macos --copt=-fno-profile-instr-generate
 coverage:macos --copt=-fno-coverage-mapping
 
@@ -60,7 +58,6 @@ common:ci --bes_results_url=https://app.buildbuddy.io/invocation/
 common:ci --experimental_repository_downloader_retries=5
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
-# Only bazel coverage under --config=ci is instrumented, so local coverage keeps its options and cache.
 coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
@@ -71,7 +68,6 @@ build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
-# dx writes this file when the environment holds a BuildBuddy key; see CONTRIBUTING.md.
 try-import %workspace%/.dx/local/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc
 

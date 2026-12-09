@@ -1,8 +1,5 @@
-# Finds the runfiles of a Bazel-built PowerShell program, from a runfiles directory or a manifest.
-
 Set-StrictMode -Version Latest
 
-# The context Get-BazelRunfilesContext builds from the environment, made on first use.
 $script:DefaultContext = $null
 
 function Get-BazelRunfilesContext {
@@ -120,7 +117,6 @@ function Initialize-BazelRunfilesContext {
         [AllowNull()][string]$ManifestFile
     )
 
-    # [string] turns $null into '', so put the nulls back.
     $state = [pscustomobject]@{
         Directory     = if ($Directory) { $Directory } else { $null }
         Manifest      = $Manifest
@@ -147,7 +143,6 @@ function Read-BazelRunfilesManifest {
         if ($line -eq '') {
             continue
         }
-        # A line that starts with a space escapes space, newline and backslash in both fields.
         $escaped = $line.StartsWith(' ')
         if ($escaped) {
             $line = $line.Substring(1)
@@ -157,7 +152,6 @@ function Read-BazelRunfilesManifest {
             $target = ''
         }
         if ($escaped) {
-            # \b goes last: every backslash left in a field starts an escape.
             $key = $key.Replace('\s', ' ').Replace('\n', "`n").Replace('\b', '\')
             $target = $target.Replace('\n', "`n").Replace('\b', '\')
         }
@@ -185,7 +179,6 @@ function Find-BazelRunfilesEntry {
         }
         return $target
     }
-    # A key below a listed directory resolves under that directory's real path.
     $prefix = $Key
     while (($cut = $prefix.LastIndexOf('/')) -ge 0) {
         $prefix = $prefix.Substring(0, $cut)
@@ -235,7 +228,6 @@ function Read-BazelRunfilesRepoMapping {
         if ($fields.Count -ne 3) {
             continue
         }
-        # Bazel writes one `prefix*` row for every repo of a module extension that shares a mapping.
         if ($fields[0].EndsWith('*')) {
             $Context.PrefixMapping.Add(@($fields[0].Substring(0, $fields[0].Length - 1), $fields[1], $fields[2]))
         }

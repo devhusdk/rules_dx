@@ -2,7 +2,6 @@
 
 -export([run/1, run/2]).
 
-%% Runs each fun with erlperf and writes dx-bench.json to the test outputs directory.
 -spec run(#{term() => fun(() -> term())}) -> [map()].
 run(Jobs) ->
     run(Jobs, #{}).

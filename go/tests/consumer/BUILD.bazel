@@ -1,5 +1,4 @@
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-
 # dx: written once, yours to edit
 
 go_library(

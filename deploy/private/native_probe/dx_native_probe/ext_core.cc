@@ -20,7 +20,6 @@ constexpr std::string_view kGreeting = "dx-native-probe native";
 constexpr Py_ssize_t kNoModuleState = -1;
 
 PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
-  // A runtime-sized copy and a throw make MSVC import vcruntime140.dll.
   const volatile size_t size = kGreeting.size();
   std::array<char, kGreeting.size() + 1> buffer{};
   std::memcpy(buffer.data(), kGreeting.data(), size);
@@ -35,7 +34,7 @@ PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
   return PyUnicode_FromString(buffer.data());
 }
 
-} // namespace
+}
 
 PyMODINIT_FUNC PyInit_ext_core() {
   static std::array<PyMethodDef, 2> methods = {

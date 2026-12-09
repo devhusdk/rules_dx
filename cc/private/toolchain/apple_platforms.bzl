@@ -1,6 +1,5 @@
 """The Apple device and simulator platforms the C toolchain hub names, so the hub loads nothing from apple_support."""
 
-# Same rows as APPLE_PLATFORMS_CONSTRAINTS in apple_support; //apple/tests:platforms_match_apple_support compares them.
 APPLE_PLATFORMS = {
     "darwin_arm64": ("macos", "arm64", "device"),
     "darwin_arm64e": ("macos", "arm64e", "device"),

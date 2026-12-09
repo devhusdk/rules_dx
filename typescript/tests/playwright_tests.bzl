@@ -19,7 +19,6 @@ def _impl(ctx):
     return analysistest.end(env)
 
 def _make(platform):
-    # The Windows platforms deliberately omit the MSVC abi constraint.
     label = platform + "_no_msvc" if platform.startswith("windows") else platform
     return analysistest.make(
         _impl,

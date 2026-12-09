@@ -19,13 +19,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.tools.ToolProvider;
 
-/** Self-checking test for {@link JavacCheck}; exits non-zero on the first failed expectation. */
 public final class JavacCheckTest {
   private static final Pattern ENABLED_CHECK = Pattern.compile("-Xep:(\\w+):WARN");
 
   private JavacCheckTest() {}
 
-  /** Runs the program. */
   public static void main(final String[] args) throws IOException {
     final Path dir = Files.createTempDirectory("javac_check_test");
     CheckTestSupport.runShard(
@@ -88,7 +86,6 @@ public final class JavacCheckTest {
     return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
   }
 
-  /** Error Prone: the shipped config fails real bugs and warning-level checks. */
   private static void errorProne(final Path dir) throws IOException {
     final Path clean =
         write(
@@ -114,7 +111,6 @@ public final class JavacCheckTest {
     }
   }
 
-  /** A check aimed at a library reports once that library is on the source path. */
   private static void errorProneLibraryCheck(final Path dir) throws IOException {
     final Path stub =
         write(
@@ -240,7 +236,6 @@ public final class JavacCheckTest {
     expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
-  /** A dataflow-based check needs the dataflow jar on the processor path or javac crashes. */
   private static void errorProneDataflowCheck(final Path dir) throws IOException {
     final Path nulls =
         write(
@@ -264,7 +259,6 @@ public final class JavacCheckTest {
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
   }
 
-  /** An old Guava on a consumer's processor path must not shadow the one Error Prone brings. */
   private static void errorProneBeforeConsumerProcessors(final Path dir) throws IOException {
     final Path stub =
         write(
@@ -300,7 +294,6 @@ public final class JavacCheckTest {
     expect(log.contains("\"diagnostics\":[]"), "no crash diagnostics", log);
   }
 
-  /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
   private static void errorProneConfigAccountsForEveryCheck() throws IOException {
     final Set<String> disabled = new TreeSet<>();
     try {

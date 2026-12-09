@@ -1,4 +1,3 @@
-// Package gofumpt formats Go files the way gofumpt does.
 package gofumpt
 
 import (

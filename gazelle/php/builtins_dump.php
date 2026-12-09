@@ -1,8 +1,4 @@
 <?php
-// Prints the sorted, lowercased names of the classes, interfaces, traits,
-// functions and constants the running PHP provides without user code, one per
-// line. With --check <file>, diffs that list against <file> instead and exits
-// non-zero on drift.
 declare(strict_types=1);
 
 function builtin_names(): array

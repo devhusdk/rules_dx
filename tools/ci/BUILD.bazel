@@ -176,8 +176,6 @@ rust_test(
     ],
 )
 
-# Upstream: rhysd/actionlint#651
-# Upstream: rhysd/actionlint#46
 rust_test(
     name = "actionlint_test",
     size = "small",

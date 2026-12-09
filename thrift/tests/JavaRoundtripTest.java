@@ -6,11 +6,9 @@ import org.apache.thrift.TDeserializer;
 import org.apache.thrift.TSerializer;
 import org.apache.thrift.protocol.TBinaryProtocol;
 
-/** Round-trips Thrift structs. */
 public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
-  /** Runs the round trip. */
   public static void main(final String[] args) throws Exception {
     final Shape shape = new Shape();
     shape.setName("circle");

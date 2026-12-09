@@ -5,7 +5,6 @@ _LINKER_WRAPPER = "@rules_rust//rust/settings:toolchain_linker_wrapper"
 def _plain_linker_impl(_settings, _attr):
     return {_LINKER_WRAPPER: Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")}
 
-# The wrapper flag reaches exec configurations, so the tool that is the wrapper must link without it.
 _plain_linker = transition(
     implementation = _plain_linker_impl,
     inputs = [],

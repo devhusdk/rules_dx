@@ -107,7 +107,7 @@ std::string VersionOrNull(int encoded) {
   return encoded > 0 ? Quote(CudaVersion(encoded)) : "null";
 }
 
-} // namespace
+}
 
 const char *StatusName(Status status) {
   switch (status) {
@@ -174,7 +174,7 @@ Verdict DriverVerdict(const Probe &probe, const Declared &declared) {
   return {Status::kPass, ""};
 }
 
-} // namespace
+}
 
 Verdict CheckDevice(const Probe &probe, const Declared &declared) {
   const std::string_view declared_error = DeclaredError(declared);
@@ -333,4 +333,4 @@ std::string FactsJson(const Probe &probe, const Declared &declared,
   return out + "]}";
 }
 
-} // namespace dx_gpu
+}

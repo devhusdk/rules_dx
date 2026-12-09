@@ -1,13 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-/// Runs the probe.
 void main() {
   runApp(const Probe());
 }
 
-/// Probe widget.
 class Probe extends StatelessWidget {
-  /// Creates the probe.
   const new({super.key});
 
   @override

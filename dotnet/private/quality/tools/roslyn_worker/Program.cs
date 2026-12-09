@@ -12,20 +12,6 @@ using System.Text.Json.Nodes;
 
 namespace Dx.Quality.Roslyn;
 
-/// <summary>
-/// Runs the SDK's csc.dll in-process, as a one-shot command or a Bazel persistent worker.
-/// </summary>
-/// <remarks>
-/// One-shot: <c>roslyn_worker CSC_DLL @params</c>. Worker: Bazel starts
-/// <c>roslyn_worker CSC_DLL --persistent_worker</c> and sends one compact JSON <c>WorkRequest</c>
-/// per line on stdin, whose <c>arguments</c> are the params file lines. Requests arrive one at a
-/// time (singleplex) and, under <c>--worker_sandboxing</c>, the working directory is the worker's
-/// sandbox.
-///
-/// Each request is <c>--status PATH</c> followed by the csc arguments, one per line. The csc exit
-/// code is written to PATH and the request itself succeeds, so a failing compilation is a finding
-/// rather than a failed action.
-/// </remarks>
 public static class Program
 {
     private const string Usage = "usage: roslyn_worker CSC_DLL @params | CSC_DLL --persistent_worker";
@@ -71,7 +57,6 @@ public static class Program
         return exitCode;
     }
 
-    /// <summary>Answers work requests from <paramref name="input"/> on <paramref name="protocol"/> until input ends.</summary>
     public static int Serve(TextReader input, Stream protocol, Compiler csc)
     {
         string? line;
@@ -101,7 +86,6 @@ public static class Program
                     }
                 }
             }
-            // JSON omits a zero requestId, as singleplex requests always have.
             var id = request.TryGetProperty("requestId", out var requestId) ? requestId.GetInt32() : 0;
             var (exitCode, output) = Handle(lines, digests, csc);
             using (var writer = new Utf8JsonWriter(protocol))
@@ -118,8 +102,6 @@ public static class Program
         return 0;
     }
 
-    /// <summary>Runs one request and returns the request's exit code and its console output.</summary>
-    /// <param name="digests">Input path to content digest, empty when Bazel sent none.</param>
     public static (int ExitCode, string Output) Handle(IReadOnlyList<string> lines, IReadOnlyDictionary<string, string> digests, Compiler csc)
     {
         if (lines.Count < 2 || lines[0] != "--status")
@@ -133,7 +115,6 @@ public static class Program
             cscArgs.Add(lines[i]);
         }
         var cwd = Directory.GetCurrentDirectory();
-        // csc embeds absolute paths; map the execution root away as the rules_dotnet wrapper does.
         cscArgs.Add($"/pathmap:{cwd}=.");
 
         var captured = new StringWriter();
@@ -195,7 +176,6 @@ public static class Program
         return null;
     }
 
-    /// <summary>Makes a SARIF log a pure function of the sources, whichever directory csc ran in.</summary>
     public static class Sarif
     {
         private static readonly HashSet<string> TimingKeys = new(StringComparer.Ordinal)
@@ -205,7 +185,6 @@ public static class Program
             "executionTimeInPercentage",
         };
 
-        /// <summary>Drops the analyzer timings and rewrites file URIs under <paramref name="cwd"/> to paths relative to it.</summary>
         public static string Normalize(string json, string cwd)
         {
             var root = JsonNode.Parse(json) ?? throw new JsonException("the error log is empty");
@@ -247,11 +226,6 @@ public static class Program
         }
     }
 
-    /// <summary>csc.dll loaded once, with an analyzer loader kept while the analyzers it loaded are unchanged.</summary>
-    /// <remarks>
-    /// csc's own entry point makes a fresh analyzer loader per run, whose load contexts are never
-    /// collected, so a worker using it grows by every analyzer set on every request.
-    /// </remarks>
     public sealed class Compiler
     {
         private readonly string clientDir;
@@ -265,7 +239,6 @@ public static class Program
             clientDir = Path.GetDirectoryName(cscDll)!;
             var context = new CompilerContext(clientDir);
             var program = context.LoadFromAssemblyPath(cscDll).GetType("Microsoft.CodeAnalysis.CSharp.CommandLine.Program", throwOnError: true)!;
-            // Program.Run(args, clientDir, workingDir, sdkDir, tempDir, textWriter, analyzerLoader)
             run = program.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, new[]
             {
                 typeof(string[]), typeof(string), typeof(string), typeof(string), typeof(string), typeof(TextWriter),
@@ -274,10 +247,8 @@ public static class Program
             loaderType = context.LoadFromAssemblyName(new AssemblyName("Microsoft.CodeAnalysis")).GetType("Microsoft.CodeAnalysis.AnalyzerAssemblyLoader", throwOnError: true)!;
         }
 
-        /// <summary>Compiles <paramref name="args"/> and returns csc's exit code.</summary>
         public int Run(List<string> args, string workingDir, TextWriter output, IReadOnlyDictionary<string, string> digests)
         {
-            // The analyzers and every input beside them, which the loader resolves their dependencies from.
             var current = new Dictionary<string, string>();
             var dirs = new HashSet<string>();
             foreach (var arg in args)
@@ -296,7 +267,6 @@ public static class Program
                     current[path] = digest;
                 }
             }
-            // A file rebuilt at a path the loader already read, or any file without a digest, needs a fresh loader.
             var stale = loader == null;
             foreach (var (path, digest) in current)
             {
@@ -321,7 +291,6 @@ public static class Program
         }
     }
 
-    /// <summary>Resolves the compiler's own assemblies from its directory, the rest from the shared framework.</summary>
     private sealed class CompilerContext(string directory) : AssemblyLoadContext("csc")
     {
         protected override Assembly? Load(AssemblyName name)

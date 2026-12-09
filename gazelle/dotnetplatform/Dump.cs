@@ -1,7 +1,3 @@
-// Dumps the namespace lists that gazelle treats as the .NET platform.
-//   dump            print both lists to stdout
-//   dump --write    rewrite the checked-in lists under BUILD_WORKSPACE_DIRECTORY
-//   dump --check    compare against the checked-in lists (runfiles), exit 1 on drift
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -87,7 +83,6 @@ public static class DotnetPlatformDump
         return false;
     }
 
-    // SourceConstructFlags.Module = 7, CompilationRepresentationFlags.ModuleSuffix = 4.
     private static bool IsModule(Type t)
     {
         return HasAttr(t, "CompilationMappingAttribute", 7) && (((int)Flags(t, "CompilationMappingAttribute")) & 31) == 7;

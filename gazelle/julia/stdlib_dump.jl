@@ -1,6 +1,3 @@
-# Prints the sorted "Name uuid" lines of the standard libraries that ship with
-# the running Julia. With --check <file>, diffs that list against <file>
-# instead and exits non-zero on drift.
 using TOML
 
 function stdlibs()

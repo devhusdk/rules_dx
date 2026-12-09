@@ -8,14 +8,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
-// APISpec lets a consumer keep the deps behind types its callees expose.
 var APISpec = &common.ClassAPISpec{Scan: Scan, Uses: Uses}
 
-// constructor is the member name a class's primary constructor is recorded under.
 const constructor = "<init>"
 
-// Scan returns a source's package and, per public top-level class or object, the imported
-// types each public member's signature names.
 func Scan(content []byte) (string, map[string]map[string][]string, error) {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
@@ -50,9 +46,6 @@ func Scan(content []byte) (string, map[string]map[string][]string, error) {
 	return pkg, out, nil
 }
 
-// Uses maps each class a source reaches to the members it reaches on it: calls and
-// references on the class name, on values declared with that type, and constructor calls.
-// A class is keyed by its imported qualified name, or by its simple name when not explicitly imported.
 func Uses(content []byte) map[string]map[string]bool {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
@@ -116,9 +109,6 @@ func Uses(content []byte) map[string]map[string]bool {
 	return out
 }
 
-// declaredTypes maps each value name in a source to the class it is declared with. A name
-// declared without a known type, or with two different types, maps to "" so calls on it
-// never match a class.
 func declaredTypes(tree *treesitter.Tree, key func([]string) string) map[string]string {
 	typed := make(map[string]string)
 	declare := func(name, class string) {
@@ -138,7 +128,6 @@ func declaredTypes(tree *treesitter.Tree, key func([]string) string) map[string]
 		case "property_declaration":
 			if v := firstChild(tree, n, "variable_declaration"); v != nil {
 				class := declaredClass(tree, v, key)
-				// val x = Client(...) declares x as a Client.
 				if init := firstChild(tree, n, "call_expression"); class == "" && init != nil {
 					if callee := init.Child(0); tree.Type(callee) == "simple_identifier" {
 						class = key([]string{tree.Text(callee)})
@@ -161,7 +150,6 @@ func declaredTypes(tree *treesitter.Tree, key func([]string) string) map[string]
 	return typed
 }
 
-// declaredClass returns the class a declaration's explicit type names, or "".
 func declaredClass(tree *treesitter.Tree, n *treesitter.Node, key func([]string) string) string {
 	t := firstChild(tree, n, "user_type")
 	if t == nil {
@@ -228,7 +216,6 @@ func typeName(tree *treesitter.Tree, n *treesitter.Node) string {
 	return ""
 }
 
-// isPublic reports whether a declaration has no visibility modifier other than public.
 func isPublic(tree *treesitter.Tree, n *treesitter.Node) bool {
 	mods := firstChild(tree, n, "modifiers")
 	if mods == nil {
@@ -254,7 +241,6 @@ func collectMembers(tree *treesitter.Tree, class *treesitter.Node, imports map[s
 				if hasChild(tree, p, "binding_pattern_kind") {
 					addMember(tree, into, imports, firstChildText(tree, p, "simple_identifier"), []*treesitter.Node{p})
 				}
-				// A caller may leave out a parameter with a default, so its type is not certain to be needed.
 				if public && !hasChild(tree, p, "=") {
 					addMember(tree, into, imports, constructor, []*treesitter.Node{p})
 				}

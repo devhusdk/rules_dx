@@ -1,5 +1,4 @@
 load("@rules_dx//cmake:defs.bzl", "cmake_library")
-
 # dx: written once, yours to edit
 
 cmake_library(

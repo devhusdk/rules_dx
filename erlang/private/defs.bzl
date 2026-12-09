@@ -37,7 +37,6 @@ ERLANG_DIALYZER_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private
 
 DEFAULT_TEST_ERLC_OPTS = _DEFAULT_TEST_ERLC_OPTS
 
-# Re-exported unchanged: BUILD files need it.
 erlang_erlc_opts = _erlc_opts
 
 erlang_xrl_yrl = _erlang_xrl_yrl

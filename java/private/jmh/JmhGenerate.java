@@ -18,17 +18,11 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.openjdk.jmh.generators.bytecode.JmhBytecodeGenerator;
 
-/**
- * Runs the JMH bytecode generator over a compiled library.
- *
- * <p>Args: lib.jar out.srcjar out.resources.jar classpath-jar...
- */
 public final class JmhGenerate {
   private static final long EPOCH = 315532800000L;
 
   private JmhGenerate() {}
 
-  /** Generates the JMH sources and resources for the library. */
   public static void main(final String[] args) throws Exception {
     if (args.length < 3) {
       System.err.println(

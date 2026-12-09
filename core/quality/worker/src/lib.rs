@@ -92,8 +92,9 @@ where
         running.push(thread::spawn(move || {
             write_response(&sink, &respond(handler, &request))
         }));
-        let (finished, busy): (Vec<_>, Vec<_>) =
-            running.into_iter().partition(thread::JoinHandle::is_finished);
+        let (finished, busy): (Vec<_>, Vec<_>) = running
+            .into_iter()
+            .partition(thread::JoinHandle::is_finished);
         running = busy;
         finished.into_iter().try_for_each(joined)?;
     }

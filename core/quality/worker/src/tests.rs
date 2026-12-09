@@ -1,6 +1,7 @@
 use crate::{Handler, main_with, serve};
 use serde_json::Value;
 use std::env;
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Write};
 use std::path::PathBuf;
@@ -90,9 +91,10 @@ impl Write for FailsFirstWrite {
 
 #[test]
 fn serve_reports_a_write_error_from_any_request() {
-    let input: String = (0..64)
-        .map(|id| format!("{{\"arguments\":[\"ok\"],\"requestId\":{id}}}\n"))
-        .collect();
+    let mut input = String::new();
+    for id in 0..64 {
+        writeln!(input, "{{\"arguments\":[\"ok\"],\"requestId\":{id}}}").expect("append a request");
+    }
     let err = serve(ECHO, Cursor::new(input), FailsFirstWrite { failed: false })
         .expect_err("the failed write surfaces");
     assert_eq!(err.to_string(), "disk full");

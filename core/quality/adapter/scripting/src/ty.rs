@@ -94,7 +94,6 @@ pub fn parse_ty(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_finding::TextPosition;
 
     #[test]
     fn ty_reports_concise_diagnostics() {

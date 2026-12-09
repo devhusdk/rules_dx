@@ -215,7 +215,7 @@ _foreign_cc_tools.pkgconfig(
 )
 
 # floor: equals tested; llvm pins the MSVC and Windows SDK payloads we link; patched for host_tools
-bazel_dep(name = "windows_support", version = "0.4.1")
+bazel_dep(name = "windows_support", version = "0.5.0")
 single_version_override(
     module_name = "windows_support",
     patch_strip = 1,
@@ -224,13 +224,12 @@ single_version_override(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:source_directory_headers.patch",
         "//patches/windows_support:pins.patch",
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
     ],
-    version = "0.4.1",
+    version = "0.5.0",
 )
 
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1", dev_dependency = True)
@@ -948,7 +947,6 @@ dx_pins.archive(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:source_directory_headers.patch",
         "//patches/windows_support:pins.patch",
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",

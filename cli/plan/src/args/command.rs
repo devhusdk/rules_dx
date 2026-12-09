@@ -351,6 +351,14 @@ mod tests {
     }
 
     #[test]
+    fn deploy_and_status_usage_name_their_flags() {
+        let deploy = Command::Deploy.meta().usage;
+        assert!(deploy.contains("--affected [--since <ref>|--base <ref>]"), "{deploy}");
+        let status = Command::Status.meta().usage;
+        assert!(status.contains("[--capabilities] [--files]"), "{status}");
+    }
+
+    #[test]
     fn watch_usage_shows_app_args_after_dashes() {
         let usage = Command::Watch.meta().usage;
         assert!(!usage.contains("--app-args"), "{usage}");
@@ -777,8 +785,8 @@ static DEPLOY: CommandMeta = CommandMeta {
     name: "deploy",
     scope_policy: "require-label",
     describe: "dry run one deploy target; --apply publishes it",
-    usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]",
-    scopes: "Scopes: exactly one main-workspace label (//pkg:target); patterns (//...), multiple labels, and file/path scopes are usage failures.",
+    usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]\n       dx deploy [--apply] [--debug|--release] --affected [--since <ref>|--base <ref>]",
+    scopes: "Scopes: exactly one main-workspace label (//pkg:target), or none with --affected; patterns (//...), multiple labels, and file/path scopes are usage failures.",
     is_managed: false,
     is_adoption: false,
     default_release: true,
@@ -882,7 +890,7 @@ static STATUS: CommandMeta = CommandMeta {
     name: "status",
     scope_policy: "reject",
     describe: "report workspace status; --capabilities adds command capabilities",
-    usage: "Usage: dx status",
+    usage: "Usage: dx status [--capabilities] [--files]",
     scopes: "Scopes: none (status takes no scopes).",
     is_managed: false,
     is_adoption: true,

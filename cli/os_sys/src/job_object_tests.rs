@@ -73,15 +73,19 @@ fn an_empty_job_is_empty_at_once() {
 }
 
 #[test]
-fn a_terminated_job_is_empty_before_the_deadline() {
+fn termination_posts_zero_and_a_drained_port_still_reads_empty() {
     let job = JobObject::with_completion_port(Limit::KillOnClose).expect("job");
     let mut child = suspended_child();
     job.assign(child.as_handle()).expect("assign");
     resume_threads(child.id()).expect("resume");
     job.terminate(7).expect("terminate");
-    job.wait_empty(Instant::now() + FAR).expect("empty");
-    assert_eq!(job.active_processes().expect("count"), 0);
+    let port = job.port().expect("port");
+    assert!(
+        job.zero_message_on(port, Instant::now() + FAR)
+            .expect("message")
+    );
     assert_eq!(child.wait().expect("wait").code(), Some(7i32));
+    job.wait_empty(Instant::now() + FAR).expect("empty");
 }
 
 #[test]

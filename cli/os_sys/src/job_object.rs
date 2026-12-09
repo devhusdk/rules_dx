@@ -1,5 +1,6 @@
 use crate::win32::{Access, open, owned_or_last_error, struct_size};
 use core::ptr::{null, null_mut};
+use core::time::Duration;
 use std::io;
 use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle};
 use std::time::Instant;
@@ -21,6 +22,8 @@ use windows_sys::Win32::System::Threading::{INFINITE, TerminateProcess};
 const _: () = assert!(size_of::<usize>() == 8, "dx supports only 64-bit Windows");
 
 const LIST_ATTEMPTS: usize = 8;
+
+const MESSAGE_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -169,23 +172,37 @@ impl JobObject {
 
     #[inline]
     pub fn wait_empty(&self, deadline: Instant) -> io::Result<()> {
-        let port = self.port.as_ref().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "the job has no completion port",
-            )
-        })?;
-        if self.active_processes()? == 0 {
-            return Ok(());
-        }
+        let port = self.port()?;
+        let active = loop {
+            let active = self.active_processes()?;
+            let now = Instant::now();
+            if active == 0 {
+                return Ok(());
+            }
+            if now >= deadline {
+                break active;
+            }
+            let slice_end = now
+                .checked_add(MESSAGE_WAIT)
+                .map_or(deadline, |end| end.min(deadline));
+            if self.zero_message_on(port, slice_end)? {
+                return Ok(());
+            }
+        };
+        let message = match self.process_ids() {
+            Ok(pids) => {
+                format!("{active} processes are still in the job at the deadline: {pids:?}")
+            }
+            Err(_) => format!("{active} processes are still in the job at the deadline"),
+        };
+        Err(io::Error::new(io::ErrorKind::TimedOut, message))
+    }
+
+    pub(crate) fn zero_message_on(&self, port: &OwnedHandle, until: Instant) -> io::Result<bool> {
         loop {
-            let millis = u32::try_from(
-                deadline
-                    .saturating_duration_since(Instant::now())
-                    .as_millis(),
-            )
-            .unwrap_or(u32::MAX)
-            .min(INFINITE - 1);
+            let millis = u32::try_from(until.saturating_duration_since(Instant::now()).as_millis())
+                .unwrap_or(u32::MAX)
+                .min(INFINITE - 1);
             let mut message = 0u32;
             let mut key = 0usize;
             let mut overlapped: *mut OVERLAPPED = null_mut();
@@ -204,25 +221,23 @@ impl JobObject {
                 if err.raw_os_error() != Some(WAIT_TIMEOUT.cast_signed()) {
                     return Err(err); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
                 }
-                break;
+                return Ok(false);
             }
             if message == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO
                 && key == self.handle.as_raw_handle().addr()
             {
-                return Ok(());
+                return Ok(true);
             }
         }
-        let active = self.active_processes()?;
-        if active == 0 {
-            return Ok(());
-        }
-        Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!(
-                "{active} processes are still in the job at the deadline: {:?}",
-                self.process_ids()?
-            ),
-        ))
+    }
+
+    pub(crate) fn port(&self) -> io::Result<&OwnedHandle> {
+        self.port.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the job has no completion port",
+            )
+        })
     }
 
     #[inline]

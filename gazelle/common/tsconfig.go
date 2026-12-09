@@ -161,11 +161,7 @@ func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
 	if ext == "" {
 		return "", false, errors.New("empty extends entry")
 	}
-	if strings.HasPrefix(ext, "./") || strings.HasPrefix(ext, "../") || ext == "." || ext == ".." || filepath.IsAbs(ext) {
-		base := ext
-		if !filepath.IsAbs(base) {
-			base = filepath.Join(dir, filepath.FromSlash(ext))
-		}
+	if base, ok := pathExtendsBase(dir, ext); ok {
 		if file, ok := existingConfigFile(base); ok {
 			return file, true, nil
 		}
@@ -181,6 +177,16 @@ func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
 		}
 	}
 	return "", false, nil
+}
+
+func pathExtendsBase(dir, ext string) (string, bool) {
+	if filepath.IsAbs(ext) {
+		return ext, true
+	}
+	if strings.HasPrefix(ext, "./") || strings.HasPrefix(ext, "../") || ext == "." || ext == ".." {
+		return filepath.Join(dir, filepath.FromSlash(ext)), true
+	}
+	return "", false
 }
 
 func existingConfigFile(base string) (string, bool) {

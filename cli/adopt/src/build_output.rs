@@ -528,6 +528,23 @@ mod tests {
     }
 
     #[test]
+    fn build_directories_holding_a_registry_manifest_pass() {
+        let root = temp();
+        for eco in REGISTRY_MANIFESTS {
+            let dir = root.join(eco).join("build");
+            fs::create_dir_all(&dir).expect("dir");
+            fs::write(dir.join(manifest_of(eco).expect("hub")), "").expect("file");
+        }
+        let paths: Vec<String> = REGISTRY_MANIFESTS
+            .iter()
+            .map(|eco| format!("{eco}/build/src/main"))
+            .collect();
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let found = names(&root, &refs);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
     fn build_directory_beside_a_cargo_manifest_passes() {
         let root = temp();
         fs::create_dir_all(root.join("crate")).expect("dir");

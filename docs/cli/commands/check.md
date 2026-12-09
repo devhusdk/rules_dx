@@ -101,7 +101,8 @@ In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check --af
 Before any phase, `dx check` fails when your change adds build output or a large file:
 
 - a new file under `target/`, `node_modules/`, `__pycache__/`, `.gradle/`, or a top-level `bazel-*` directory;
-- a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt` or `build.gradle` in it;
+- a new `bazel-*` symlink in any directory;
+- a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt`, `build.gradle`, `Cargo.toml`, `package.json`, `go.mod` or `pyproject.toml` in it. A `build/` directory is kept when the `Cargo.toml` beside it sets `build = "build/..."`;
 - a changed file over 1 MiB. Lock files such as `MODULE.bazel.lock` are exempt.
 
 To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everything under that directory:

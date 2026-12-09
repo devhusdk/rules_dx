@@ -44,7 +44,10 @@ rust_test(
         "DX_APK_ACTIVITY": "io.flutter.embedding.android.FlutterActivity",
         "DX_APK_APP_ID": "dk.devhus.flutterapp",
     },
-    tags = ["resources:android_emulator:1"],
+    tags = [
+        "requires-network",
+        "resources:android_emulator:1",
+    ],
     target_compatible_with = select({
         "//android:emulator_undeclared": ["@platforms//:incompatible"],
         "//conditions:default": [

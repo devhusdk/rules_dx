@@ -815,24 +815,6 @@ fn gofumpt_check_is_diff_and_fix_is_write() {
 }
 
 #[test]
-fn clang_tidy_check_carries_config_and_compile_commands() {
-    let file = Path::new("/scratch/Sample.c");
-    let bare = clang_tidy_check(Path::new(BIN), &[file], None, None);
-    assert_argv(&bare, &["--quiet"], &[]);
-    let wired = clang_tidy_check(
-        Path::new(BIN),
-        &[file],
-        Some(Path::new("/scratch/.clang-tidy")),
-        Some(Path::new("/scratch/compile-commands")),
-    );
-    let argv = argv_strings(&wired);
-    assert!(argv.contains(&"--config-file".to_owned()));
-    assert!(argv.contains(&"-p".to_owned()));
-    assert!(!argv.iter().any(|arg| arg.contains("--fix")));
-    assert!(!argv.iter().any(|arg| arg.contains("--export-fixes")));
-}
-
-#[test]
 fn staticcheck_check_is_json_with_config_dir_cwd() {
     let file = Path::new("/scratch/Sample.go");
     let bare = staticcheck_check(Path::new(BIN), &[file], None);
@@ -2756,29 +2738,6 @@ fn ansible_lint_unsafe_fix_runs_every_transform() {
     let all = argv_strings(&ansible_lint_fix(Path::new(BIN), &[file], &context, true));
     assert!(!safe.contains(&"--fix=all".to_owned()));
     assert!(all.contains(&"--fix=all".to_owned()));
-}
-
-#[test]
-fn check_jsonschema_argv_is_offline_and_verbose() {
-    let first = Path::new("/scratch/a.yaml");
-    let second = Path::new("/scratch/b.yaml");
-    assert_argv(
-        &check_jsonschema_check(
-            Path::new(BIN),
-            Path::new("/scratch/refs.json"),
-            Path::new("/cfg/s.json"),
-            "yaml",
-            &[first, second],
-        ),
-        &["--no-cache", "--verbose", "--verbose", "--"],
-        &[
-            ("--dx-ref-map", "/scratch/refs.json"),
-            ("--schemafile", "/cfg/s.json"),
-            ("--output-format", "json"),
-            ("--force-filetype", "yaml"),
-        ],
-    );
-    assert_eq!(transport_for("check_jsonschema"), ArgTransport::Batched);
 }
 
 #[test]

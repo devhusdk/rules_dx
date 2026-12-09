@@ -1185,7 +1185,6 @@ mod tests {
     use super::*;
     use crate::archive::zip_archive;
     use crate::test_support::*;
-    use core::fmt::Write as _;
 
     const CROSS_REPO_REFUSAL: &str = "PyPI trusted publishing does not accept a \
         reusable workflow from another repository \

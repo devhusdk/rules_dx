@@ -362,7 +362,7 @@ fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String 
     }
     match previous {
         Some(previous_owned) => {
-            writeln!(section, "Diff since {previous_owned}:\n").unwrap_or_default()
+            writeln!(section, "Diff since {previous_owned}:\n").unwrap_or_default();
         }
         None => section.push_str("First release: the full content.\n\n"),
     }

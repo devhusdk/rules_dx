@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the nvcc device link passes external_include_paths, so the stub finds crt/host_defines.h when the external_include_paths feature is on)
+Upstream: bazel-contrib/rules_cuda#560
 --- a/cuda/private/actions/dlink.bzl
 +++ b/cuda/private/actions/dlink.bzl
 @@ -90,6 +90,7 @@

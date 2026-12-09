@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: under coverage the binary runs main by its cwd-relative path, since the runfiles manifest resolves it outside SimpleCov's root)
+Upstream: bazel-contrib/rules_ruby#465
 diff --git a/ruby/private/binary/binary.sh.tpl b/ruby/private/binary/binary.sh.tpl
 --- a/ruby/private/binary/binary.sh.tpl
 +++ b/ruby/private/binary/binary.sh.tpl

@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: the sdist build maps the sandbox execroot out of rustc paths and maturin SBOMs)
+Upstream: aspect-build/rules_py#1732
 --- a/uv/private/pep517_whl/tools/build_helper.py
 +++ b/uv/private/pep517_whl/tools/build_helper.py
 @@ -10,8 +10,11 @@

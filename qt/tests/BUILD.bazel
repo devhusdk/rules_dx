@@ -596,7 +596,7 @@ qt_cc_test(
             "//qt/tests/fixtures/qt_tasks/app:tasks_release_archive",
         ],
         tags = ["manual"],
-        target_platform = "//qt:" + cell,
+        target_platform = "//tools/platforms:macos_arm64" if cell == "macos_arm64" else "//qt:" + cell,
     )
     for cell in [
         "linux_x86_64",

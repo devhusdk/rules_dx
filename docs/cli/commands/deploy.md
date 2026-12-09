@@ -64,7 +64,7 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 
 ## Affected deployments
 
-`--affected` finds the files changed since the merge base with the default branch. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--base <ref>` takes the merge base with that branch instead. `--since <ref>` compares against `<ref>` instead. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
+`--affected` finds the files changed since the merge base with the default branch. It then deploys every `deployment` tagged `release` that those changes reach, one after another. `--base <ref>`, else `[affected] base` in `dx.toml`, takes the merge base with that branch instead. `--since <ref>` compares against `<ref>` instead. `--affected` takes no label. Targets under `[scope] exclude` in `dx.toml` are skipped. When nothing is affected, dx prints `no affected targets` and exits `0`.
 
 ## Agent sessions
 

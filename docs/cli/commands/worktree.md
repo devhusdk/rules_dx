@@ -37,7 +37,7 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | `--path-only` | Print only the path on stdout. `add` only. |
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
-| `--bases` | List every free slot's output base. `prune` only. |
+| `--bases` | List every free slot's output base, or delete them with `--apply`. `prune` only. |
 | `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
@@ -357,7 +357,7 @@ dx commands that take a [build slot](README.md#build-slots) wait until the
 machine has room for it. A workspace whose server runs, `bazel shutdown` and a
 call without a command go ahead at once.
 
-A new server starts when both hold:
+A new server starts when all of these hold:
 
 - what the running servers hold, plus one heap and `W`, plus 2 GiB, fits in
   `U`;

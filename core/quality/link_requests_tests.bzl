@@ -1,7 +1,7 @@
 """Analysis tests for the lychee link request output group."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/quality/testdata:all_languages.bzl", "real_lint_aspect")
+load("//core/quality:families/core.bzl", "real_lint_aspect")
 
 visibility(["//core/quality/tests"])
 

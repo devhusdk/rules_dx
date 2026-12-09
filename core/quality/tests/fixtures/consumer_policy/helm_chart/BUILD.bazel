@@ -8,5 +8,5 @@ helm_library(
         "values.yaml",
     ],
     aspect_hints = ["//core/quality/tests/fixtures/consumer_policy:kubernetes_schemas"],
-    visibility = ["//core/quality/tests:__pkg__"],
+    visibility = ["//core/quality/tests/all_languages:__pkg__"],
 )

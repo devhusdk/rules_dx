@@ -1,0 +1,120 @@
+load("@crates//:crates.bzl", "aliases")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:suite_membership.bzl", "suite_membership_test")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+_LINUX = select({
+    "@platforms//cpu:arm64": ["@platforms//os:linux"],
+    "@platforms//cpu:x86_64": ["@platforms//os:linux"],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+_LINUX_X86_64 = [
+    "@platforms//os:linux",
+    "@platforms//cpu:x86_64",
+]
+
+rust_test(
+    name = "qt_adapter_test",
+    size = "small",
+    testonly = True,
+    srcs = ["qt_adapter_test.rs"],
+    aliases = aliases(
+        package_name = "core/quality/tests/quality_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "qt_adapter_test",
+    crate_root = "qt_adapter_test.rs",
+    data = [
+        "//core/quality/tests/fixtures/qmlformat:Sample.qml",
+        "//core/quality/tests/fixtures/qmllint:Sample.qml",
+        "@dx_qt//:qmlformat",
+        "@dx_qt//:qmllint",
+    ],
+    env = {
+        "DX_QMLFORMAT": "$(rootpath @dx_qt//:qmlformat)",
+        "DX_QMLFORMAT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmlformat:Sample.qml)",
+        "DX_QMLLINT": "$(rootpath @dx_qt//:qmllint)",
+        "DX_QMLLINT_FIXTURE": "$(rootpath //core/quality/tests/fixtures/qmllint:Sample.qml)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = _LINUX,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "column_units_test",
+    size = "small",
+    testonly = True,
+    srcs = ["column_units_test.rs"],
+    aliases = aliases(
+        package_name = "core/quality/tests/quality_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "column_units_test",
+    crate_root = "column_units_test.rs",
+    data = [
+        "//java/private/quality/tools:pmd",
+        "//javascript/private/quality/bin:eslint",
+    ],
+    env = {
+        "DX_ESLINT": "$(rootpath //javascript/private/quality/bin:eslint)",
+        "DX_PMD": "$(rootpath //java/private/quality/tools:pmd)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = _LINUX_X86_64,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
+        "//core/quality/adapter/markup:quality_parsers_markup",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+test_suite(
+    name = "adapters",
+    tests = [
+        ":column_units_test",
+        ":column_units_test_upstream",
+        ":qt_adapter_test",
+        ":qt_adapter_test_upstream",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+suite_membership_test(name = "suite_membership_test")
+
+test_suite(
+    name = "scripts",
+    tests = [":suite_membership_test"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    testonly = True,
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["Cargo.toml"],
+    visibility = ["//:__subpackages__"],
+)

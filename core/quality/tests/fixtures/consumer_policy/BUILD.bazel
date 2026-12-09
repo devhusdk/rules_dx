@@ -10,6 +10,7 @@ load("//kubernetes:defs.bzl", "kubernetes_schemas")
 package(default_visibility = [
     "//core/quality/testdata:__pkg__",
     "//core/quality/tests:__pkg__",
+    "//core/quality/tests/all_languages:__pkg__",
 ])
 
 exports_files([
@@ -123,6 +124,7 @@ workspace_policy(
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
+        "//core/quality/tests/all_languages:__pkg__",
     ],
 )
 

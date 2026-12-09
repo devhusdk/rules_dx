@@ -76,7 +76,7 @@ fn a_missing_file_is_no_config() {
 fn large_files_allow_parses_and_rejects_unknown_keys() {
     let config = parse("schema_version = 1\n[large_files]\nallow = [\"data/\"]\n").unwrap();
     assert_eq!(config.large_files.allow, ["data/"]);
-    assert!(parse("schema_version = 1\n[large_files]\nallw = []\n").is_err());
+    let _rejected = parse("schema_version = 1\n[large_files]\nallw = []\n").unwrap_err();
 }
 
 #[test]

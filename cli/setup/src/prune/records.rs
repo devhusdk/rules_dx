@@ -31,7 +31,7 @@ pub fn validate_record(
 ) -> Result<SetupRecordView, RecordProblem> {
     let environment = validated_generation_id(environment_hex)?;
     let generated = validated_generation_id(generated_hex)?;
-    validated_generation_id(hex)?;
+    let _validated = validated_generation_id(hex)?;
     let pair = SetupPair {
         environment,
         generated,

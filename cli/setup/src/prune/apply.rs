@@ -173,6 +173,7 @@ mod tests {
     };
     use crate::prune::inventory::collect_inventory;
     use crate::prune::planning::{PruneInputs, plan_prune};
+    use crate::prune::records::SetupRecordView;
     use dx_path::state;
     use std::env;
     use std::fs;
@@ -190,13 +191,13 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
         let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
-        assert!(inventory.records.is_empty());
-        assert!(inventory.generations.is_empty());
+        assert_eq!(inventory.records, Vec::<SetupRecordView>::new());
+        assert_eq!(inventory.generations, Vec::<GenerationView>::new());
         assert_eq!(inventory.current_hex, None);
-        assert!(inventory.unmanaged_names.is_empty());
+        assert_eq!(inventory.unmanaged_names, Vec::<String>::new());
         let plan = inventory.plan();
-        assert!(plan.prune_setup_records.is_empty());
-        assert!(plan.prune_generations.is_empty());
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
         let outcome = apply_plan(&workspace, &plan).expect("apply empty");
         assert_eq!(outcome, PruneOutcome::default());
         dx_atomic_fs::discard_dir(&root);
@@ -211,7 +212,7 @@ mod tests {
         };
         let root = scratch.path().to_path_buf();
         let workspace = workspace_of(&root);
-        crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
         let current = state::local_dir(&workspace).join("setups").join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
         fs::write(&current, "not a symlink").expect("file pointer");
@@ -294,15 +295,15 @@ mod tests {
         let workspace = workspace_of(&root);
         let first = setup_pair('1', '2');
         let second = setup_pair('3', '4');
-        crate::commit_pair(&workspace, &first).expect("commit first");
-        crate::commit_pair(&workspace, &second).expect("commit second");
+        crate::prune::fixtures::commit(&workspace, &first, "commit first");
+        crate::prune::fixtures::commit(&workspace, &second, "commit second");
         let plan = collect_inventory(&workspace, &[], &[])
             .expect("collect")
             .plan();
         assert_eq!(plan.prune_setup_records, vec![crate::setup_hex(&first)]);
-        crate::commit_pair(&workspace, &first).expect("reselect first");
+        crate::prune::fixtures::commit(&workspace, &first, "reselect first");
         let outcome = apply_plan(&workspace, &plan).expect("apply");
-        assert!(outcome.removed_setup_records.is_empty());
+        assert_eq!(outcome.removed_setup_records, Vec::<String>::new());
         assert_eq!(read_current_pair(&workspace).expect("read"), Some(first));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -334,7 +335,7 @@ mod tests {
         assert_eq!(plan.prune_generations.len(), 2);
         let outcome = apply_plan(&workspace, &plan).expect("apply");
         assert_eq!(outcome.removed_setup_records, vec![stale_hex]);
-        assert!(outcome.removed_generations.is_empty());
+        assert_eq!(outcome.removed_generations, Vec::<GenerationView>::new());
         assert!(
             state::local_dir(&workspace)
                 .join("environments")
@@ -422,7 +423,10 @@ mod tests {
         dx_test_wait::lock_free(&lease, Duration::from_secs(30))
             .expect("the reader's lease comes free");
         let reapplied = apply_plan(&workspace, &plan).expect("re-apply");
-        assert!(reapplied.skipped_leased_generations.is_empty());
+        assert_eq!(
+            reapplied.skipped_leased_generations,
+            Vec::<GenerationView>::new()
+        );
         assert_eq!(reapplied.removed_generations.len(), 1);
         assert_eq!(reapplied.removed_generations[0].hex, stale_gen);
         assert!(!stale_dir.exists(), "the released generation prunes");

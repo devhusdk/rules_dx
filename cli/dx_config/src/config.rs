@@ -26,7 +26,7 @@ pub struct DxConfig {
     pub skip_tools: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CoverageConfig {
     #[serde(default)]
@@ -44,7 +44,7 @@ pub struct LargeFiles {
     pub allow: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckConfig {
     #[serde(default)]

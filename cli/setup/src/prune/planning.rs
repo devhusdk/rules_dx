@@ -8,7 +8,7 @@ pub struct GenerationView {
     pub kind: GenerationUse,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct PruneInputs<'a> {
     pub active_generation_hexes: &'a [String],
     pub active_setup_hexes: &'a [String],
@@ -194,7 +194,7 @@ mod tests {
             ]
         );
         assert_eq!(plan.preserved_current, Some(current.hex));
-        assert_eq!(plan.refused_unmanaged, [] as [String; 0]);
+        assert_eq!(plan.refused_unmanaged, Vec::<String>::new());
     }
 
     #[test]
@@ -206,8 +206,8 @@ mod tests {
             generation(GenerationUse::Generated, '2'),
         ];
         let plan = plan_prune(inputs(&records, &generations, Some(&current.hex)));
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
     }
 
     #[test]
@@ -231,8 +231,8 @@ mod tests {
             records: &records,
             unmanaged_names: &[],
         });
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
     }
 
     #[test]
@@ -278,8 +278,8 @@ mod tests {
             unmanaged_names: &[],
         });
         assert!(plan.observation_unknown);
-        assert_eq!(plan.prune_setup_records, [] as [String; 0]);
-        assert_eq!(plan.prune_generations, [] as [GenerationView; 0]);
+        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
+        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
         assert_eq!(plan.preserved_unobserved_setup_records, vec![stale.hex]);
         assert_eq!(plan.preserved_unobserved_generations, generations);
         assert_eq!(plan.preserved_current, Some(current.hex));
@@ -328,10 +328,13 @@ mod tests {
             ..inputs(&records, &[], Some(&current.hex))
         });
         assert_eq!(plan.prune_setup_records, vec![previous.hex]);
-        assert_eq!(plan.preserved_unobserved_setup_records, [] as [String; 0]);
+        assert_eq!(
+            plan.preserved_unobserved_setup_records,
+            Vec::<String>::new()
+        );
         assert_eq!(
             plan.preserved_unobserved_generations,
-            [] as [GenerationView; 0]
+            Vec::<GenerationView>::new()
         );
     }
 }

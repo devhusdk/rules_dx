@@ -279,7 +279,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-prune-test-pointer-outside-").unwrap();
         let workspace = workspace_of(scratch.path());
         fs::create_dir_all(&workspace).expect("workspace");
-        crate::commit_pair(&workspace, &setup_pair('1', '2')).expect("commit");
+        crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
         let (hex, _, _) = pair_env_gen('1', '2');
         let foreign = scratch.path().join("foreign").join(&hex);
         fs::create_dir_all(&foreign).expect("foreign record");

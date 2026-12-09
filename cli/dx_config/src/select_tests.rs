@@ -66,7 +66,7 @@ fn an_opt_in_family_runs_only_the_tools_it_names() {
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families[formatted].format, [format_tool]);
-    assert_eq!(selection.families[formatted].lint, [] as [String; 0]);
+    assert_eq!(selection.families[formatted].lint, Vec::<String>::new());
     assert_eq!(selection.families[linted].lint, [lint_tool]);
     let unlisted = effective(None).unwrap();
     assert!(!unlisted.families.contains_key(formatted));
@@ -83,8 +83,8 @@ fn an_unknown_tool_gets_a_hint() {
     let error = problem("schema_version = 1\n[families.rust]\nlint = [\"clipy\"]\n");
     assert!(error.to_string().contains("unknown tool `clipy`"));
     assert!(error.to_string().contains("did you mean `clippy`?"));
-    let error = problem("schema_version = 1\n[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
-    assert!(!error.to_string().contains("did you mean"));
+    let unhinted = problem("schema_version = 1\n[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
+    assert!(!unhinted.to_string().contains("did you mean"));
 }
 
 #[test]

@@ -49,6 +49,7 @@ enum Backend {
 #[derive(Debug)]
 pub struct ChangeWatcher(Backend);
 
+#[derive(Debug)]
 pub struct WatchSession {
     bazelignore: Vec<PathBuf>,
     canonical_root: PathBuf,
@@ -59,6 +60,7 @@ pub struct WatchSession {
     watches: Mutex<Watches>,
 }
 
+#[derive(Debug)]
 struct Watches {
     debouncer: notify_debouncer_mini::Debouncer<ChangeWatcher>,
     shallow: BTreeSet<PathBuf>,
@@ -134,7 +136,7 @@ impl Watches {
     fn add(&mut self, root: &Path, dir: &Path, bazelignore: &[PathBuf]) -> notify::Result<()> {
         let mut plan = Vec::new();
         if PLANS_WATCHES {
-            plan_watches(root, dir, bazelignore, &mut plan);
+            let _pruned = plan_watches(root, dir, bazelignore, &mut plan);
         } else {
             plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
         }
@@ -926,10 +928,10 @@ mod tests {
         );
         drop(session.drain().expect("drain"));
         fs::write(root.join(".tmpabc"), "x").expect("write");
-        let trigger = session.wait(Duration::from_secs(5)).expect("wait");
+        let tmp_trigger = session.wait(Duration::from_secs(5)).expect("wait");
         assert!(
-            trigger.iter().any(|path| path.ends_with(".tmpabc")),
-            "{trigger:?}"
+            tmp_trigger.iter().any(|path| path.ends_with(".tmpabc")),
+            "{tmp_trigger:?}"
         );
     }
 
@@ -1033,16 +1035,20 @@ mod tests {
             "rename target must be reported: {trigger:?}"
         );
         fs::remove_file(root.join("after.txt")).expect("delete");
-        let trigger = session.wait(Duration::from_secs(5)).expect("delete wait");
+        let deleted_trigger = session.wait(Duration::from_secs(5)).expect("delete wait");
         assert!(
-            trigger.iter().any(|path| path.ends_with("after.txt")),
-            "deleted path must be reported: {trigger:?}"
+            deleted_trigger
+                .iter()
+                .any(|path| path.ends_with("after.txt")),
+            "deleted path must be reported: {deleted_trigger:?}"
         );
         fs::write(root.join("BUILD.bazel"), "# config").expect("config edit");
-        let trigger = session.wait(Duration::from_secs(5)).expect("config wait");
+        let config_trigger = session.wait(Duration::from_secs(5)).expect("config wait");
         assert!(
-            trigger.iter().any(|path| path.ends_with("BUILD.bazel")),
-            "config change must trigger a rerun: {trigger:?}"
+            config_trigger
+                .iter()
+                .any(|path| path.ends_with("BUILD.bazel")),
+            "config change must trigger a rerun: {config_trigger:?}"
         );
     }
 
@@ -1053,7 +1059,7 @@ mod tests {
         assert!(
             matches!(
                 WatchSession::start(&missing, &[], false),
-                Err(AdoptError::WatchSpawn { detail: _ })
+                Err(AdoptError::WatchSpawn { .. })
             ),
             "a missing watch root must fail to start"
         );

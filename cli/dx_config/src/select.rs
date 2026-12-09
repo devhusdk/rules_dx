@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::config::{DxConfig, FamilyConfig};
 use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct CuratedFamily {
     pub audit: &'static [&'static str],
     pub format: &'static [&'static str],
@@ -12,6 +12,7 @@ pub struct CuratedFamily {
     pub typecheck: &'static [&'static str],
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct Overlap {
     pub class: &'static str,
     pub concern: &'static str,
@@ -63,12 +64,12 @@ pub enum SelectionProblem {
         first: String,
         second: String,
     },
-    #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint))]
+    #[error("unknown family `{family}` in dx.toml{}", suggestion(.hint.as_deref()))]
     UnknownFamily {
         family: String,
         hint: Option<String>,
     },
-    #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint))]
+    #[error("unknown tool `{tool}` for family `{family}` in dx.toml{}", suggestion(.hint.as_deref()))]
     UnknownTool {
         family: String,
         hint: Option<String>,
@@ -76,7 +77,7 @@ pub enum SelectionProblem {
     },
 }
 
-fn suggestion(closest: &Option<String>) -> String {
+fn suggestion(closest: Option<&str>) -> String {
     match closest {
         Some(name) => format!("; did you mean `{name}`?"),
         None => String::new(),
@@ -130,7 +131,7 @@ fn check_known(family: &str, tool: &str) -> Result<(), SelectionProblem> {
 
 fn pick(
     family: &str,
-    own: &Option<Vec<String>>,
+    own: Option<&[String]>,
     base: &[&str],
     skip: &[String],
 ) -> Result<Vec<String>, SelectionProblem> {
@@ -144,7 +145,7 @@ fn pick(
         .filter(|tool| tool.starts_with(['+', '-']))
         .count();
     let mut picked = if edits == 0 {
-        tools.clone()
+        tools.to_vec()
     } else if edits == tools.len() {
         let mut picked = owned(base);
         for edit in tools {
@@ -180,17 +181,15 @@ fn apply(
     let over = overrides.unwrap_or(&defaults);
     let id = curated.id;
     Ok(FamilySelection {
-        audit: pick(id, &over.audit, curated.audit, skip)?,
-        format: pick(id, &over.format, curated.format, skip)?,
-        lint: pick(id, &over.lint, curated.lint, skip)?,
-        typecheck: pick(id, &over.typecheck, curated.typecheck, skip)?,
+        audit: pick(id, over.audit.as_deref(), curated.audit, skip)?,
+        format: pick(id, over.format.as_deref(), curated.format, skip)?,
+        lint: pick(id, over.lint.as_deref(), curated.lint, skip)?,
+        typecheck: pick(id, over.typecheck.as_deref(), curated.typecheck, skip)?,
     })
 }
 
 pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProblem> {
-    let skip = config
-        .map(|loaded| loaded.skip_tools.as_slice())
-        .unwrap_or(&[]);
+    let skip = config.map_or(&[][..], |loaded| loaded.skip_tools.as_slice());
     for tool in skip {
         check_known("skip_tools", tool)?;
     }
@@ -225,9 +224,9 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
         let over = config.and_then(|loaded| loaded.families.get(curated.id));
         let selection = apply(&curated, over, skip)?;
         if over.is_some_and(|over| over.disabled) {
-            disabled.insert(curated.id.to_owned());
+            let _unused = disabled.insert(curated.id.to_owned());
         } else {
-            families.insert(curated.id.to_owned(), selection);
+            let _unused = families.insert(curated.id.to_owned(), selection);
         }
     }
     check_overlaps(&families)?;

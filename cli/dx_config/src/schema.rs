@@ -8,7 +8,7 @@ use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, TOOLS};
 pub fn dx_schema() -> String {
     let generator = SchemaSettings::draft07().into_generator();
     let mut schema = generator.into_root_schema_for::<DxConfig>();
-    schema.insert("title".to_owned(), "dx.toml".into());
+    let _unused = schema.insert("title".to_owned(), "dx.toml".into());
     let mut value = schema.to_value();
     add_family_ids(&mut value);
     add_tool_ids(&mut value);

@@ -8,6 +8,10 @@ use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
 
+pub(crate) fn commit(workspace: &Path, pair: &SetupPair, context: &str) {
+    let _outcome = crate::commit_pair(workspace, pair).expect(context);
+}
+
 pub(crate) fn digest(tag: char) -> String {
     tag.to_string().repeat(64)
 }
@@ -49,8 +53,8 @@ pub(crate) fn two_record_workspace(root: &Path) -> (PathBuf, String, String) {
     let workspace = workspace_of(root);
     let stale = setup_pair('3', '4');
     let current = setup_pair('1', '2');
-    crate::commit_pair(&workspace, &stale).expect("commit stale");
-    crate::commit_pair(&workspace, &current).expect("commit current");
+    commit(&workspace, &stale, "commit stale");
+    commit(&workspace, &current, "commit current");
     let dx_dir = state::local_dir(&workspace);
     for (kind, tag) in [
         (GenerationUse::Environment, '1'),

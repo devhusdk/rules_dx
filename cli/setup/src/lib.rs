@@ -1,5 +1,3 @@
-extern crate alloc;
-
 pub mod prune;
 
 use core::time::Duration;

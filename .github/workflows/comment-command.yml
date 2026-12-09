@@ -63,6 +63,8 @@ jobs:
           for arg in "${args[@]}"; do
             flags+=(-f "$arg")
           done
+          concurrency_key=$(printf '%s\n' "${args[@]}" | sha256sum | cut -c1-64)
+          flags+=(-f "concurrency_key=$concurrency_key")
           printf '%s\n' "${args[@]}"
           runs() { gh run list --workflow evidence.yml --branch "$ref" --event workflow_dispatch --limit 50 --json databaseId,url "$@"; }
           before=$(runs --jq '[.[].databaseId] | tostring')

@@ -50,12 +50,16 @@ on:
         description: "release_cell only: comma-separated licence ids the cell's consumer accepts at dx init, as release-cells.yml windows_accept_licenses passes to Windows cells."
         required: false
         default: ""
+      concurrency_key:
+        description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: evidence-${{ github.ref }}-${{ inputs.platforms }}-${{ inputs.task }}-${{ inputs.scope }}-${{ inputs.flags }}-${{ inputs.test_timeout }}-${{ inputs.displays }}-${{ inputs.android }}-${{ inputs.qualify }}-${{ inputs.relocate }}-${{ inputs.release_cell }}-${{ inputs.accept_licenses }}
+  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.displays, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses) }}
   cancel-in-progress: true
 
 env:

@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_js#3107
+Upstream: aspect-build/rules_js#3107, aspect-build/rules_js#3108
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 index ae5edb9..281dfb1 100644
 --- a/npm/extensions.bzl

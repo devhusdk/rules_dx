@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: cargo_build_script maps the sandbox execroot out of the objects cc-rs compiles)
+Upstream: bazelbuild/rules_rust#4407, bazelbuild/rules_rust#4408
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl

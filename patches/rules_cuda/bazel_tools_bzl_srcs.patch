@@ -1,4 +1,4 @@
-Upstream: none (not filed yet: cuda/private:bzl_srcs depends on the public @bazel_tools//tools:bzl_srcs instead of unexported .bzl files)
+Upstream: bazel-contrib/rules_cuda#558
 --- a/cuda/private/BUILD.bazel
 +++ b/cuda/private/BUILD.bazel
 @@ -12,9 +12,6 @@

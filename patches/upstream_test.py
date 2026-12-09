@@ -48,6 +48,12 @@ class HeaderTest(unittest.TestCase):
         with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("https://github.com/a/b/pull/1")
 
+    def test_owner_starting_with_none_is_a_ref(self) -> None:
+        """Check an owner whose name starts with none parses as a ref."""
+        assert upstream.refs("nonebot/nonebot2#7") == [("nonebot/nonebot2", 7)]
+        with pytest.raises(ValueError, match="needs a reason"):
+            upstream.refs("none(rules_dx only)")
+
     def test_commit_ref_needs_full_lowercase_sha(self) -> None:
         """Check commit ref needs full lowercase sha."""
         sha = "b12fd3fbfb130bb1b90ba03c790f3a8ce101363f"

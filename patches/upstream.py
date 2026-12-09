@@ -74,7 +74,7 @@ def is_carry_file(name: str) -> bool:
 
 def refs(value: str) -> list[tuple[str, Ref]]:
     """Return [(repo, number or sha)] for a header value; [] for `none (...)`."""
-    if value.startswith("none"):
+    if value == "none" or value.startswith(("none ", "none(")):
         if not re.match(r"^none \(.+\)$", value):
             msg = f"'none' needs a reason in parentheses: {value!r}"
             raise ValueError(msg)

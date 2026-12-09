@@ -13,7 +13,7 @@ export default [
 				ignoreRemarkConfig: true,
 			},
 		},
-		rules: { ...mdx.flat.rules, "mdx/remark": "off" },
+		rules: { "no-unused-expressions": "error" },
 	},
 ];
 

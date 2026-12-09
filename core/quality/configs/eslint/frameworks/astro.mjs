@@ -2,7 +2,21 @@ import astro from "eslint-plugin-astro";
 import tseslint from "typescript-eslint";
 
 export default [
-	...astro.configs.recommended,
+	...astro.configs.base,
+	{
+		files: ["**/*.astro"],
+		rules: {
+			"astro/missing-client-only-directive-value": "error",
+			"astro/no-conflict-set-directives": "error",
+			"astro/no-deprecated-astro-canonicalurl": "error",
+			"astro/no-deprecated-astro-fetchcontent": "error",
+			"astro/no-deprecated-astro-resolve": "error",
+			"astro/no-deprecated-getentrybyslug": "error",
+			"astro/no-exports-from-components": "error",
+			"astro/no-prerender-export-outside-pages": "error",
+			"astro/no-unused-define-vars-in-style": "error",
+		},
+	},
 	{
 		files: ["**/*.astro"],
 		languageOptions: { parserOptions: { parser: "@typescript-eslint/parser" } },

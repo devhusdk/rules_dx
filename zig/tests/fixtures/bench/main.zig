@@ -18,4 +18,6 @@ pub fn main(init: std.process.Init) !void {
     var buf: [128]u8 = undefined;
     const line = try std.fmt.bufPrint(&buf, "bench parse {d:.3} {d}\n", .{ ns_per_op, iterations });
     try std.Io.File.stdout().writeStreamingAll(io, line);
+    const quoted = try std.fmt.bufPrint(&buf, "bench parse/\"a,b\"\\c {d:.3} {d}\n", .{ ns_per_op, iterations });
+    try std.Io.File.stdout().writeStreamingAll(io, quoted);
 }

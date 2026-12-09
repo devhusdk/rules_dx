@@ -8,6 +8,7 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
+    "wasm_bindgen.bzl",
 ])
 
 build_script_cc_env(
@@ -73,6 +74,7 @@ filegroup(
         "extensions.bzl",
         "lang.json",
         "pins.json",
+        "wasm_bindgen.bzl",
     ],
     visibility = ["//:__subpackages__"],
 )
@@ -89,6 +91,7 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "wasm_bindgen.bzl",
     ],
     tags = ["corpus"],
 )

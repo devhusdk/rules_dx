@@ -5,15 +5,13 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//cargo:defs.bzl", _cargo_build_script = "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common", _rust_library = "rust_library", _rust_proc_macro = "rust_proc_macro", _rust_shared_library = "rust_shared_library", _rust_static_library = "rust_static_library", _rust_test = "rust_test")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
-load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_crt_static_settings")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
-load("//core:resources.bzl", "dx_test_resource_tags")
-load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_test_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -52,8 +50,6 @@ _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 _COVERAGE = "//command_line_option:collect_code_coverage"
 
 _WASIP1_PLATFORM = Label("@rules_rust//rust/platform:wasip1")
-
-_WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
 def _cpp_runtime_transition_impl(settings, attr):
     """Turns off static C++ runtime linking on libstdc++ platforms."""
@@ -99,7 +95,7 @@ def _libstdcxx_forward(rustc_flags = None):
         "crt_static": crt_static,
     }
 
-def _libstdcxx_upstream(kwargs, link):
+def rust_libstdcxx_upstream(kwargs, link):
     """Returns upstream kwargs that build only below the forwarder on libstdc++ platforms."""
     out = dx_warnings_flags(kwargs, "rustc_flags", ["-Dwarnings"])
     out["target_compatible_with"] = (out.get("target_compatible_with") or []) + select({
@@ -128,17 +124,17 @@ def _libstdcxx_upstream(kwargs, link):
         })
     return out
 
-def _crate_name(name, crate_name):
+def rust_crate_name(name, crate_name):
     """Returns crate_name, or the target name with - and / replaced by _."""
     if crate_name != None:
         return crate_name
     return name.replace("-", "_").replace("/", "_")
 
-_DX_RUST_SOURCE_SPECS = [(RUST, "rs")]
-_DX_RUST_SOURCE_EXTS = [".rs"]
+RUST_SOURCE_SPECS = [(RUST, "rs")]
+RUST_SOURCE_EXTS = [".rs"]
 _DX_RUST_CRATE_PROVIDERS = [(_rust_common.crate_info, "CrateInfo"), (_rust_common.dep_info, "DepInfo")]
 
-_RUST = dx_language_spec(what = "rust_*", quality_specs = _DX_RUST_SOURCE_SPECS, allow_files = _DX_RUST_SOURCE_EXTS)
+_RUST = dx_language_spec(what = "rust_*", quality_specs = RUST_SOURCE_SPECS, allow_files = RUST_SOURCE_EXTS)
 
 _rust_forward = dx_library_forward_rule(
     _RUST,
@@ -249,7 +245,7 @@ _rust_forward_test = dx_executable_forward_rule(
     ),
 )
 
-def _allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
+def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
     """Returns kwargs with lint_config set to the unsafe_code allowance when allow_unsafe_code is True."""
     if not allow_unsafe_code:
         return kwargs
@@ -259,7 +255,7 @@ def _allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
 
 def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, allow_unsafe_code = False, **kwargs):
     """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx. allow_unsafe_code = True lets the build script use unsafe code."""
-    kwargs = _allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
+    kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
     env = dict(build_script_env or {})
     toolchains = list(toolchains or [])
     if use_cc_toolchain not in [0, False]:
@@ -291,7 +287,7 @@ def rust_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_library", name, kwargs, allow_unsafe_code))
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -299,7 +295,7 @@ def rust_library(
         _rust_forward,
         srcs,
         visibility = visibility,
-        upstream_kwargs = _libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = False),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
         **kwargs
     )
@@ -318,61 +314,21 @@ def rust_binary(
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     if srcs == None:
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
-    if wasm not in (None, "wasi", "browser"):
-        fail("rust_binary: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
-    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_binary", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs.get("tags"))
     if wasm == "browser":
-        _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs)
-        return
+        fail("rust_binary: wasm = \"browser\" moved to rust_wasm_bindgen_binary in @rules_dx//rust:wasm_bindgen.bzl")
+    if wasm not in (None, "wasi"):
+        fail("rust_binary: wasm must be \"wasi\", got " + repr(wasm))
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_binary", name, kwargs, allow_unsafe_code))
+    rust_target_lint(name, kwargs.get("tags"))
     dx_wrap_binary(
         name,
         _rust_binary,
         _rust_forward_binary,
         srcs,
         visibility = visibility,
-        upstream_kwargs = _libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = True),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | {"wasm": wasm or ""} | ({"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}),
         **kwargs
-    )
-
-_WASM_BINDGEN_CRATE = Label("@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen")
-
-def _with_wasm_bindgen(deps):
-    """deps plus the wasm_bindgen crate."""
-    if deps == None:
-        return [_WASM_BINDGEN_CRATE]
-    if type(deps) != "list":
-        return deps + [_WASM_BINDGEN_CRATE]
-    if _WASM_BINDGEN_CRATE in [native.package_relative_label(dep) for dep in deps]:
-        return deps
-    return deps + [_WASM_BINDGEN_CRATE]
-
-def _rust_browser_binary(name, srcs, crate_name, edition, visibility, **kwargs):
-    """Builds the binary for the browser and bundles it with wasm-bindgen."""
-    upstream = name + "_upstream"
-    wasm_input = name + "_wasm_input"
-    bindgen = name + "_bindgen"
-    kwargs["deps"] = _with_wasm_bindgen(kwargs.get("deps"))
-    _rust_binary(
-        name = upstream,
-        **dx_wrap_upstream_kwargs(_libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = True), srcs)
-    )
-    private = {
-        "tags": dx_upstream_tags(None),
-        "testonly": kwargs.get("testonly"),
-        "target_compatible_with": kwargs.get("target_compatible_with"),
-        "visibility": ["//visibility:private"],
-    }
-    _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
-    _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
-    _rust_browser_forward(
-        name = name,
-        srcs = srcs,
-        upstream = bindgen,
-        wasm_file = wasm_input,
-        visibility = visibility,
-        **dx_wrap_forward_kwargs(kwargs)
     )
 
 def _manifest_dir_env(name):
@@ -395,38 +351,13 @@ def rust_test(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = _allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code)
-    if wasm not in (None, "wasi", "browser"):
-        fail("rust_test: wasm must be \"wasi\" or \"browser\", got " + repr(wasm))
+    kwargs = rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code)
+    if wasm == "browser":
+        fail("rust_test: wasm = \"browser\" moved to rust_wasm_bindgen_test in @rules_dx//rust:wasm_bindgen.bzl")
+    if wasm not in (None, "wasi"):
+        fail("rust_test: wasm must be \"wasi\", got " + repr(wasm))
     if wasm != "wasi" and (preopens != None or runtime != None):
         fail("rust_test: preopens and runtime need wasm = \"wasi\"")
-    if wasm == "browser":
-        if (crate == None) == (srcs == None):
-            fail("rust_test: wasm = \"browser\" needs exactly one of srcs or crate")
-        if srcs != None:
-            crate_root = kwargs.pop("crate_root", None)
-            if crate_root == None and type(srcs) == "list" and len(srcs) == 1:
-                crate_root = srcs[0]
-            binary = {key: kwargs.pop(key) for key in ("deps", "proc_macro_deps", "crate_name", "compile_data", "rustc_env", "rustc_env_files", "aliases", "warnings_as_errors", "lint_config") if key in kwargs}
-            binary |= {key: kwargs[key] for key in ("crate_features", "rustc_flags") if key in kwargs}
-            if crate_root != None:
-                binary["crate_root"] = crate_root
-            rust_binary(
-                name = name + "_crate",
-                srcs = srcs,
-                edition = edition,
-                wasm = "browser",
-                testonly = True,
-                tags = dx_upstream_tags(None),
-                visibility = ["//visibility:private"],
-                target_compatible_with = kwargs.get("target_compatible_with"),
-                **binary
-            )
-            crate = ":" + name + "_crate"
-        elif "lint_config" in kwargs:
-            fail("rust_test //" + native.package_name() + ":" + name + ": with wasm = \"browser\" and crate, set allow_unsafe_code or lint_config on the crate")
-        _rust_browser_test(name, crate, visibility = visibility, **dx_without_warnings_attr(kwargs))
-        return
     if wasm == "wasi":
         rust_target_lint(name, kwargs.get("tags"))
         _rust_wasi_test(name, srcs, crate, edition, visibility, preopens, runtime, **kwargs)
@@ -436,10 +367,10 @@ def rust_test(
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = cross_lint_compile_only(kwargs)
-    upstream_kwargs = _libstdcxx_upstream(kwargs, link = True)
+    upstream_kwargs = rust_libstdcxx_upstream(kwargs, link = True)
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
-    upstream_kwargs["crate_name"] = _crate_name(name, kwargs.get("crate_name"))
+    upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
     upstream_kwargs["rustc_env"] = _manifest_dir_env(name) | (kwargs.get("rustc_env") or {})
     forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags"))
     if crate != None:
@@ -482,7 +413,7 @@ def _rust_wasi_test(name, srcs, crate, edition, visibility, preopens, runtime, *
     upstream_kwargs = dx_warnings_flags({key: value for key, value in kwargs.items() if key not in ("args", "env", "data")}, "rustc_flags", ["-Dwarnings"])
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
-    upstream_kwargs["crate_name"] = _crate_name(name, kwargs.get("crate_name"))
+    upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
     forward_kwargs = {
         "data": kwargs.get("data", []),
         "guest_env": kwargs.get("env", {}),
@@ -501,7 +432,7 @@ def rust_proc_macro(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_proc_macro. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_proc_macro", name, kwargs, allow_unsafe_code))
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_proc_macro", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -509,7 +440,7 @@ def rust_proc_macro(
         _rust_forward,
         srcs,
         visibility = visibility,
-        upstream_kwargs = _libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = False),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
         **kwargs
     )
@@ -523,7 +454,7 @@ def rust_shared_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_shared_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_shared_library", name, kwargs, allow_unsafe_code))
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_shared_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -531,7 +462,7 @@ def rust_shared_library(
         _rust_forward_cc,
         srcs,
         visibility = visibility,
-        upstream_kwargs = _libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = True),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
         **kwargs
     )
@@ -545,7 +476,7 @@ def rust_static_library(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_static_library. allow_unsafe_code = True lets the crate use unsafe code."""
-    kwargs = cross_lint_compile_only(_allow_unsafe_code("rust_static_library", name, kwargs, allow_unsafe_code))
+    kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_static_library", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
     dx_wrap(
         name,
@@ -553,179 +484,9 @@ def rust_static_library(
         _rust_forward_cc,
         srcs,
         visibility = visibility,
-        upstream_kwargs = _libstdcxx_upstream(dict(kwargs, crate_name = _crate_name(name, crate_name), edition = edition), link = False),
+        upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
         **kwargs
-    )
-
-def _rust_wasm_input_impl(ctx):
-    """Forwards one Wasm module built without coverage instrumentation."""
-    target = ctx.attr.wasm_file[0]
-    return [
-        DefaultInfo(
-            files = target[DefaultInfo].files,
-            runfiles = target[DefaultInfo].default_runfiles,
-        ),
-        target[_rust_common.crate_info],
-        target[_rust_common.dep_info],
-    ]
-
-_rust_wasm_input = rule(
-    implementation = _rust_wasm_input_impl,
-    doc = "Builds one Wasm module without coverage instrumentation.",
-    attrs = {
-        "wasm_file": attr.label(
-            doc = "The Rust binary to forward.",
-            mandatory = True,
-            cfg = no_coverage_transition,
-            providers = [_rust_common.crate_info, _rust_common.dep_info],
-        ),
-    },
-    provides = [_rust_common.crate_info, _rust_common.dep_info],
-)
-
-def _no_coverage_settings(_settings, _attr, _platforms):
-    return {_COVERAGE: False}
-
-_wasm32_transition = platforms_transition(
-    _no_coverage_settings,
-    outputs = [_COVERAGE],
-    platforms = lambda _attr, _current: [str(_WASM32_PLATFORM)],
-)
-
-def _rust_browser_forward_impl(ctx):
-    """Forwards the bindgen bundle with the crate the browser test reads."""
-    upstream = ctx.attr.upstream
-    crate = ctx.attr.wasm_file[0]
-    providers = [
-        upstream[DefaultInfo],
-        upstream[RustWasmBindgenInfo],
-        crate[_rust_common.crate_info],
-        crate[_rust_common.dep_info],
-        dx_quality_sources(ctx.files.srcs, _DX_RUST_SOURCE_SPECS, str(ctx.label)),
-    ]
-    if OutputGroupInfo in upstream:
-        providers.append(upstream[OutputGroupInfo])
-    return providers
-
-_rust_browser_forward = rule(
-    implementation = _rust_browser_forward_impl,
-    doc = "Forwards one wasm-bindgen bundle of a rust_binary.",
-    attrs = {
-        "srcs": attr.label_list(doc = "The binary sources.", allow_files = _DX_RUST_SOURCE_EXTS),
-        "upstream": attr.label(doc = "The wasm-bindgen bundle.", mandatory = True, providers = [RustWasmBindgenInfo]),
-        "wasm_file": attr.label(doc = "The Wasm binary.", mandatory = True, cfg = _wasm32_transition),
-    },
-    provides = [_rust_common.crate_info, _rust_common.dep_info],
-)
-
-_TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
-
-_BROWSER_CELLS = {
-    Label("//core/platforms:linux_x86_64"): "firefox",
-}
-
-def _browser_compatible_with(kwargs):
-    """Returns the caller's constraints limited to the qualified browser cells."""
-    return (kwargs.get("target_compatible_with") or []) + select(
-        {cell: [] for cell in _BROWSER_CELLS.keys()} | {"//conditions:default": [_INCOMPATIBLE]},
-    )
-
-_RustBrowserCrateInfo = provider(doc = "Marks a crate accepted for a browser test.", fields = [])
-
-def _rust_browser_crate_impl(ctx):
-    """Rejects a crate that is not a wasm-bindgen bundle."""
-    if RustWasmBindgenInfo not in ctx.attr.crate:
-        fail("rust_test: wasm = \"browser\" needs crate '{}' to be a rust_binary with wasm = \"browser\"".format(ctx.attr.crate.label))
-    return [_RustBrowserCrateInfo()]
-
-rust_browser_crate = rule(
-    implementation = _rust_browser_crate_impl,
-    doc = "Accepts the crate of one rust_test with wasm = \"browser\".",
-    attrs = {
-        "crate": attr.label(doc = "The crate under test.", mandatory = True),
-    },
-)
-
-def _browser_transition_impl(settings, attr):
-    """Pins the managed test browser for the qualified platform cell."""
-    browser = attr.browser or settings[_TEST_BROWSER]
-    return {_TEST_BROWSER: browser, _COVERAGE: False}
-
-_browser_transition = transition(
-    implementation = _browser_transition_impl,
-    inputs = [_TEST_BROWSER],
-    outputs = [_TEST_BROWSER, _COVERAGE],
-)
-
-def _rust_wasm_bindgen_browser_test_impl(ctx):
-    """Runs the upstream browser test under the qualified cell's browser."""
-    upstream = dx_upstream(ctx)
-    providers = [
-        dx_symlink_default_info(ctx, "rust_wasm_bindgen_test"),
-        dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None),
-    ]
-    crate = ctx.attr.crate
-    providers.append(crate[_rust_common.crate_info])
-    if _rust_common.dep_info in crate:
-        providers.append(crate[_rust_common.dep_info])
-    return providers
-
-_rust_wasm_bindgen_browser_test = rule(
-    implementation = _rust_wasm_bindgen_browser_test_impl,
-    doc = "Forwards one upstream rust_wasm_bindgen_test built for the qualified browser.",
-    test = True,
-    attrs = {
-        "browser": attr.string(doc = "The managed browser of this platform cell, or empty."),
-        "browser_crate": attr.label(doc = "The rust_browser_crate of this test.", mandatory = True, providers = [_RustBrowserCrateInfo]),
-        "crate": attr.label(
-            doc = "The Rust crate whose providers format and lint checks read.",
-            mandatory = True,
-            providers = [[_rust_common.crate_info]],
-        ),
-        "data": attr.label_list(doc = "Runtime files for forwarded args.", allow_files = True),
-        "upstream": attr.label(
-            doc = "The upstream rust_wasm_bindgen_test.",
-            mandatory = True,
-            cfg = _browser_transition,
-        ),
-    } | dx_run_env_attrs(),
-)
-
-_FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit")
-
-def _rust_browser_test(name, wasm, **kwargs):
-    """Runs the bundle under a managed, platform-qualified browser."""
-    forward = dx_forwarded_test_kwargs(kwargs)
-    forward.setdefault("size", "large")
-    upstream = {k: v for k, v in kwargs.items() if k not in _FORWARDER_ONLY_KWARGS}
-    user_tags = forward.pop("tags", [])
-    _rust_wasm_bindgen_test(
-        name = name + "_upstream",
-        wasm = wasm,
-        tags = dx_upstream_tags(user_tags),
-        visibility = ["//visibility:private"],
-        **{k: v for k, v in upstream.items() if k != "visibility"}
-    )
-    compatible_with = _browser_compatible_with(kwargs)
-    rust_browser_crate(
-        name = name + "_browser_crate",
-        crate = wasm,
-        target_compatible_with = compatible_with,
-        testonly = True,
-        visibility = ["//visibility:private"],
-    )
-    cells = {cell: browser for cell, browser in _BROWSER_CELLS.items()}
-    _rust_wasm_bindgen_browser_test(
-        name = name,
-        crate = wasm,
-        browser_crate = name + "_browser_crate",
-        upstream = name + "_upstream",
-        browser = select(cells | {"//conditions:default": ""}),
-        tags = dx_test_resource_tags(forward["size"], user_tags),
-        target_compatible_with = compatible_with,
-        visibility = kwargs.get("visibility"),
-        **forward
     )
 
 _WASMTIME = Label("//rust:wasmtime")

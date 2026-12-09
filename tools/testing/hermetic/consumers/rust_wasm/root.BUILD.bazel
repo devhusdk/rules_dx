@@ -1,10 +1,10 @@
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
 
-rust_binary(
+rust_wasm_bindgen_binary(
     name = "tool_web",
     srcs = ["web.rs"],
     crate_root = "web.rs",
-    wasm = "browser",
 )
 
 rust_binary(

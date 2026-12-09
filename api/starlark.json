@@ -19770,6 +19770,99 @@
     "functions": [
       {
         "forwards": [],
+        "name": "rust_wasm_bindgen_binary",
+        "params": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "srcs"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "crate_name"
+          },
+          {
+            "default": "\"2024\"",
+            "mandatory": false,
+            "name": "edition"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "visibility"
+          },
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
+            "default": "",
+            "mandatory": false,
+            "name": "kwargs"
+          }
+        ]
+      },
+      {
+        "forwards": [],
+        "name": "rust_wasm_bindgen_test",
+        "params": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "srcs"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "crate"
+          },
+          {
+            "default": "\"2024\"",
+            "mandatory": false,
+            "name": "edition"
+          },
+          {
+            "default": "None",
+            "mandatory": false,
+            "name": "visibility"
+          },
+          {
+            "default": "False",
+            "mandatory": false,
+            "name": "allow_unsafe_code"
+          },
+          {
+            "default": "",
+            "mandatory": false,
+            "name": "kwargs"
+          }
+        ]
+      }
+    ],
+    "load": "@rules_dx//rust:wasm_bindgen.bzl",
+    "macros": [],
+    "providers": [],
+    "repository_rules": [],
+    "rules": []
+  },
+  {
+    "aspects": [],
+    "extensions": [],
+    "functions": [
+      {
+        "forwards": [],
         "name": "scala_bench",
         "params": [
           {

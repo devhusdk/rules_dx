@@ -113,12 +113,10 @@ mod tests {
 
     #[test]
     fn sources_off_the_public_registry_fail() {
-        assert!(
-            requirements(
-                "terraform { required_providers { x = { source = \"example.com/a/b\" } } }"
-            )
-            .is_err()
-        );
+        let _error = requirements(
+            "terraform { required_providers { x = { source = \"example.com/a/b\" } } }",
+        )
+        .unwrap_err();
         let found = requirements("terraform { required_providers { aws = \"~> 5.0\" } }")
             .expect("tilde constraint");
         assert_eq!(found.len(), 1);
@@ -126,8 +124,8 @@ mod tests {
 
     #[test]
     fn an_unreadable_constraint_fails() {
-        satisfies("1.0.0", "~> latest").unwrap_err();
-        satisfies("1.0.0", ">= 1.x").unwrap_err();
+        let _first = satisfies("1.0.0", "~> latest").unwrap_err();
+        let _second = satisfies("1.0.0", ">= 1.x").unwrap_err();
     }
 
     #[test]

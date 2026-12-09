@@ -39,7 +39,7 @@ mod tests {
             &[("OCAMLLIB", &ocamllib), ("PATH", "")],
         )
         .expect("command");
-        command.current_dir(runfiles_root()).args(args);
+        let _configured = command.current_dir(runfiles_root()).args(args);
         dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("zanuda runs")
     }
 

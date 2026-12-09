@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::cmp::Ordering;
+use core::fmt;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -159,7 +160,7 @@ impl Range {
         if text == "*" {
             bounds.push(Bound::Any);
         }
-        let mut tokens = text.split_whitespace().peekable();
+        let mut tokens = text.split_whitespace();
         while let Some(token) = tokens.next() {
             if token == "*" {
                 continue;
@@ -197,6 +198,16 @@ pub struct Dub<'input> {
     download: &'input dyn Download,
     manifest: String,
     state: String,
+}
+
+impl fmt::Debug for Dub<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Dub")
+            .field("manifest", &self.manifest)
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone)]
@@ -244,8 +255,9 @@ impl<'input> Dub<'input> {
                 }
             })
             .collect();
-        let manifest: Value = if let Some(bytes) = members.files.get(&path(&self.manifest)) {
-            parse_manifest(&self.manifest, bytes).map_err(failed)?
+        let manifest: Value = if let Some(manifest_bytes) = members.files.get(&path(&self.manifest))
+        {
+            parse_manifest(&self.manifest, manifest_bytes).map_err(failed)?
         } else if relative.iter().any(|member| member == "dub.sdl") {
             return Err(failed(format!(
                 "uses dub.sdl, which is not supported yet; only {} packages can be locked",
@@ -635,9 +647,9 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
             }
             let base = name.rsplit('/').next().unwrap_or(name);
             if name.matches('/').count() <= 1 && base == manifest {
-                let mut bytes = Vec::new();
-                let _unused8 = body.read_to_end(&mut bytes)?;
-                let _unused9 = members.files.insert(name.to_owned(), bytes);
+                let mut contents = Vec::new();
+                let _unused8 = body.read_to_end(&mut contents)?;
+                let _unused9 = members.files.insert(name.to_owned(), contents);
             }
             let _unused10 = members.names.insert(name.to_owned());
             Ok(())

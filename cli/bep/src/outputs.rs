@@ -246,7 +246,7 @@ fn read_completion(
         configuration: target
             .configuration
             .map(|configuration| configuration.id)
-            .filter(|id| !id.is_empty()),
+            .filter(|config_id| !config_id.is_empty()),
         event: number,
         label: target.label,
         output_groups: if completed.success {
@@ -273,11 +273,13 @@ fn output_group_sets(completion: &RawCompletion, config: &CollectorConfig) -> (V
     (set_ids, incomplete)
 }
 
+type SeenFile = (u64, Option<String>, Vec<String>);
+
 fn referenced_files(
     sets: &BTreeMap<String, RawSet>,
     target: &PendingTarget,
-) -> Result<BTreeMap<String, (u64, Option<String>, Vec<String>)>, BepError> {
-    let mut seen: BTreeMap<String, (u64, Option<String>, Vec<String>)> = BTreeMap::new();
+) -> Result<BTreeMap<String, SeenFile>, BepError> {
+    let mut seen: BTreeMap<String, SeenFile> = BTreeMap::new();
     let mut visited: BTreeSet<String> = BTreeSet::new();
     let mut stack: Vec<(String, u64)> = target
         .set_ids
@@ -435,7 +437,7 @@ mod tests {
     fn group_ref(name: &str, sets: &[&str]) -> String {
         let refs: Vec<String> = sets
             .iter()
-            .map(|name| format!(r#"{{"id": "{name}"}}"#))
+            .map(|set| format!(r#"{{"id": "{set}"}}"#))
             .collect();
         format!(r#"{{"name": "{name}", "fileSets": [{}]}}"#, refs.join(","))
     }
@@ -1064,7 +1066,7 @@ mod tests {
         let probe = NoReadReader {
             reads: Cell::new(0),
         };
-        probe.read_artifact(Path::new("/out/a.pb")).unwrap_err();
+        let _error = probe.read_artifact(Path::new("/out/a.pb")).unwrap_err();
         assert_eq!(probe.reads.get(), 1);
     }
 
@@ -1120,11 +1122,11 @@ mod tests {
     fn bytestream_falls_back_to_workspace_local_copy() {
         let dir = tempfile::TempDir::new().expect("scratch");
         let ws = dir.path();
-        let mut local = ws.to_path_buf();
-        local.push("bazel-out");
-        local.push("k8-fastbuild");
-        local.push("bin");
-        local.push("q/a.pb");
+        let local = ws
+            .join("bazel-out")
+            .join("k8-fastbuild")
+            .join("bin")
+            .join("q/a.pb");
         fs::create_dir_all(local.parent().expect("parent")).expect("dirs");
         fs::write(&local, b"cached-bytes").expect("write");
         let file = r#"{"name": "q/a.pb", "uri": "bytestream://remote.buildbuddy.io/blobs/abc/12", "pathPrefix": ["bazel-out", "k8-fastbuild", "bin"]}"#;

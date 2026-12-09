@@ -11,6 +11,7 @@ pub const MARKER: &str = "# dx inputs sha256: ";
 
 pub const UPGRADE_ALL: &str = "--upgrade-all";
 
+#[derive(Debug)]
 pub struct Request {
     pub check: bool,
     pub dir: PathBuf,
@@ -20,7 +21,7 @@ pub struct Request {
     pub upgrade: Option<Vec<String>>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Fresh,
     Stale,
@@ -102,18 +103,17 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
             .map_err(|error| format!("{}: {error}", request.lock))?;
     }
     let mut command = scratch.command(dart);
-    command.env("PUB_CACHE", scratch.tmp().join("pub-cache"));
-    if let Some(path) = request.path.as_ref() {
-        command.env("PATH", path);
-    }
-    if let Some(root) = env::var_os("SYSTEMROOT") {
-        command.env("SYSTEMROOT", root);
-    }
     let args = pub_args(upgrade);
     let verb = if upgrade.is_some() { "upgrade" } else { "get" };
-    command.args(&args);
-    Scratch::run(&mut command, RESOLVER_TIMEOUT)
-        .map_err(|error| format!("dart pub {verb} failed: {error}"))?;
+    let _output: Vec<u8> = Scratch::run(
+        command
+            .env("PUB_CACHE", scratch.tmp().join("pub-cache"))
+            .envs(request.path.as_ref().map(|path| ("PATH", path)))
+            .envs(env::var_os("SYSTEMROOT").map(|root| ("SYSTEMROOT", root)))
+            .args(&args),
+        RESOLVER_TIMEOUT,
+    )
+    .map_err(|error| format!("dart pub {verb} failed: {error}"))?;
     let resolved_path = scratch.set().join(&request.lock);
     let resolved = fs::read_to_string(&resolved_path)
         .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;

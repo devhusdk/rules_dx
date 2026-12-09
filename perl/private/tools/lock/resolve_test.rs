@@ -77,7 +77,7 @@ fn a_fresh_lock_downloads_nothing() {
     assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
     let archives = archives();
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-    assert_eq!(archives.asked(), [] as [String; 0]);
+    assert_eq!(archives.asked(), Vec::<String>::new());
 }
 
 #[test]
@@ -94,13 +94,12 @@ fn requirements_become_distribution_deps() {
 
 #[test]
 fn a_module_outside_the_snapshot_is_refused() {
-    packages("requires 'Moo';\n", SNAPSHOT).unwrap_err();
+    let _missing = packages("requires 'Moo';\n", SNAPSHOT).unwrap_err();
     assert_eq!(
         parse_requires("requires 'A::B', '1';\n# requires 'C'\n"),
         vec!["A::B"]
     );
-    parse_snapshot("DISTRIBUTIONS\n").unwrap_err();
-    assert!(
-        parse_snapshot("# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n").is_err()
-    );
+    let _truncated = parse_snapshot("DISTRIBUTIONS\n").unwrap_err();
+    let _empty = parse_snapshot("# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n")
+        .unwrap_err();
 }

@@ -27,6 +27,7 @@ pub trait Registry {
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
+#[derive(Debug)]
 pub struct Site(HttpFetch);
 
 impl Site {
@@ -69,6 +70,15 @@ pub struct Requirement {
 pub struct Terraform<'a> {
     registry: &'a dyn Registry,
     state: String,
+}
+
+impl fmt::Debug for Terraform<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Terraform")
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Terraform<'a> {
@@ -512,7 +522,7 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
         if let Some(set) = constraints.get(&package.name).filter(|set| !set.is_empty()) {
             let joined: Vec<&str> = set.iter().map(String::as_str).collect();
             let _constraints: fmt::Result =
-                write!(out, "  constraints = \"{}\"\n", joined.join(", "));
+                writeln!(out, "  constraints = \"{}\"", joined.join(", "));
         }
         let hashes: BTreeSet<String> = package
             .archives
@@ -521,7 +531,7 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
             .collect();
         out.push_str("  hashes = [\n");
         for hash in hashes {
-            let _hash: fmt::Result = write!(out, "    \"{hash}\",\n");
+            let _hash: fmt::Result = writeln!(out, "    \"{hash}\",");
         }
         out.push_str("  ]\n}\n");
     }

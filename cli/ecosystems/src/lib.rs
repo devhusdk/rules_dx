@@ -1,3 +1,4 @@
+#[cfg(test)]
 extern crate alloc;
 
 use core::cmp::Ordering;

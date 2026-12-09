@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_deploy_tools_test": {
-      "clippy::needless_borrow": 2
-    }
-  }
-}

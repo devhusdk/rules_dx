@@ -1,11 +1,7 @@
 {
   "linux_x86_64": {
     "lua_lock_lib": {
-      "clippy::case_sensitive_file_extension_comparisons": 1,
-      "clippy::needless_borrowed_reference": 2,
-      "clippy::shadow_unrelated": 2,
-      "clippy::unused_self": 1,
-      "missing_debug_implementations": 1
+      "clippy::case_sensitive_file_extension_comparisons": 1
     }
   }
 }

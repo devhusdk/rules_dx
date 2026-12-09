@@ -210,7 +210,7 @@ fn install_unpacks_the_ipa_and_installs_its_app_bundle() {
     let tmp_text = tmp.to_string_lossy().into_owned();
     let ipa_text = ipa.to_string_lossy().into_owned();
     let seen = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
-    let record = seen.clone();
+    let record = std::rc::Rc::clone(&seen);
     let fake = Fake::new(move |cmd| {
         if is_list(cmd) {
             return ok(DEVICES);

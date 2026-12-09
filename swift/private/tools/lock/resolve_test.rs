@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
@@ -192,6 +193,14 @@ let package = Package(
         );
     }
 
+    struct Fixed(Vec<u8>);
+
+    impl Download for Fixed {
+        fn bytes(&self, _url: &str) -> Result<Vec<u8>, Error> {
+            Ok(self.0.clone())
+        }
+    }
+
     #[test]
     fn a_package_with_dependencies_fails() {
         let manifest = MANIFEST.replace("name: \"app\"", "name: \"mini\"");
@@ -204,12 +213,6 @@ let package = Package(
             )
             .expect("entry");
         let bytes = writer.finish().expect("tar.gz");
-        struct Fixed(Vec<u8>);
-        impl Download for Fixed {
-            fn bytes(&self, _url: &str) -> Result<Vec<u8>, Error> {
-                Ok(self.0.clone())
-            }
-        }
         let dir = set("https://github.com/example/mini");
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
         let spec = Swift::spec(hub);
@@ -247,7 +250,7 @@ let package = Package(
             {"name": "Native", "module_type": "ClangTarget", "type": "library", "target_dependencies": []}]"#,
         );
         let (products, targets) =
-            swift_lock::library_targets(&value, &Default::default()).expect("targets");
+            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
         assert_eq!(products["Both"], ["Swifty", "Native"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Native", "Swifty"]);
     }
@@ -262,7 +265,7 @@ let package = Package(
             {"name": "Macros", "module_type": "SwiftTarget", "type": "macro", "target_dependencies": []}]"#,
         );
         let (products, targets) =
-            swift_lock::library_targets(&value, &Default::default()).expect("targets");
+            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
         assert_eq!(products.keys().collect::<Vec<_>>(), ["Ok"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Fine"]);
     }
@@ -275,7 +278,7 @@ let package = Package(
             {"name": "Gen", "module_type": "PluginTarget", "type": "plugin", "target_dependencies": []}]"#,
         );
         let (products, _) =
-            swift_lock::library_targets(&value, &Default::default()).expect("targets");
+            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
         assert!(products.is_empty());
     }
 

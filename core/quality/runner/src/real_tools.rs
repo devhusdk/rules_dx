@@ -1107,7 +1107,7 @@ fn checkmake_report(
         )?;
     }
     fake_check(
-        &argv[1..4] == ["--debug", "--output", "json"],
+        argv[1..4] == ["--debug", "--output", "json"],
         "checkmake must request json output",
     )?;
     let file = last_file(argv);

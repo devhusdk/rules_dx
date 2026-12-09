@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "generation_result_test": {
-      "clippy::type_complexity": 1
-    }
-  }
-}

@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_tool_configs": {
-      "missing_debug_implementations": 1
-    }
-  }
-}

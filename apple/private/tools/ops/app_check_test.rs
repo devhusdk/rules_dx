@@ -8,7 +8,7 @@ use dx_apple_ops::xcode::{CODESIGN, PLUTIL, Tools, XCRUN};
 use dx_test_scratch::scratch;
 use fake::{Fake, args, fail, ok};
 
-const WANT: Want = Want {
+const WANT: Want<'static> = Want {
     bundle_id: "com.example.ledger",
     codesign: "Executable=/x/Ledger\nSignature=adhoc\n",
     frameworks: "",
@@ -165,7 +165,7 @@ fn tool(cmd: &dx_apple_ops::util::Cmd, codesign: &str) -> Output {
     }
 }
 
-fn check_with(bundle: &Bundle, want: &Want, arch: &str) -> Checked {
+fn check_with(bundle: &Bundle, want: &Want<'_>, arch: &str) -> Checked {
     let root = scratch("macos-app-check").unwrap();
     let out_dir = root.path().join("out");
     std::fs::create_dir_all(&out_dir).unwrap();

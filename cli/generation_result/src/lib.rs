@@ -499,6 +499,8 @@ mod tests {
     use super::*;
     use proto::{Edit, GenerationError, WriteOutcome};
 
+    type Corruption = Box<dyn Fn(&mut Modification)>;
+
     fn modification(content: &[u8]) -> Modification {
         Modification {
             original_digest: digest(content).to_vec(),
@@ -934,7 +936,7 @@ mod tests {
             })
         ));
 
-        let cases: Vec<(Box<dyn Fn(&mut Modification)>, Error)> = vec![
+        let cases: Vec<(Corruption, Error)> = vec![
             (
                 Box::new(|item| item.original_digest.pop().map_or((), drop)),
                 Error::BadDigestLen {

@@ -179,12 +179,12 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     let bazel_version = runner.bazel(&["version"], &[])?;
     let banner = match commands.first().and_then(|item| item.arguments.first()) {
         Some(argv0) => {
-            let (program, args) = cc_context::version_probe(
+            let (program, probe_args) = cc_context::version_probe(
                 &PathBuf::from(&execroot),
                 &PathBuf::from(&output_base),
                 argv0,
             );
-            let (out, err) = runner.exec(&program.to_string_lossy(), &args)?;
+            let (out, err) = runner.exec(&program.to_string_lossy(), &probe_args)?;
             format!("{out}{err}")
         }
         None => String::new(),

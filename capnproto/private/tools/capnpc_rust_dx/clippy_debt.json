@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "capnpc_rust_dx_test": {
-      "clippy::cast_possible_truncation": 6,
-      "unused_results": 4
-    }
-  }
-}

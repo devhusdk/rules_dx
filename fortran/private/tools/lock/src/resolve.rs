@@ -71,9 +71,8 @@ impl<'download> Fpm<'download> {
 
 impl fmt::Debug for Fpm<'_> {
     #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Fpm")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Fpm")
             .field("manifest", &self.manifest)
             .finish_non_exhaustive()
     }

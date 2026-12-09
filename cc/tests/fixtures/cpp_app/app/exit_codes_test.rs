@@ -18,7 +18,7 @@ mod tests {
         let dir = scratch.join("isolated");
         fs::create_dir_all(&dir).expect("isolated dir");
         let copy = dir.join(binary.file_name().expect("binary name"));
-        fs::copy(binary, &copy).expect("binary copies");
+        let _bytes = fs::copy(binary, &copy).expect("binary copies");
         copy
     }
 

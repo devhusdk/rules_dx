@@ -1,8 +1,7 @@
 {
   "linux_x86_64": {
     "zig_lock_lib": {
-      "clippy::case_sensitive_file_extension_comparisons": 2,
-      "missing_debug_implementations": 1
+      "clippy::case_sensitive_file_extension_comparisons": 2
     }
   }
 }

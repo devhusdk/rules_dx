@@ -47,9 +47,11 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
         && bin == "bin"
         && external == "external"
     {
-        let mut root: PathBuf = prefix.iter().collect();
-        root.push("external");
-        root.push(repo);
+        let root: PathBuf = prefix
+            .iter()
+            .copied()
+            .chain([Component::Normal(OsStr::new("external")), repo])
+            .collect();
         return Ok(root);
     }
     Ok(package.to_path_buf())

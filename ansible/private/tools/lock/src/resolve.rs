@@ -7,6 +7,7 @@ use std::fs;
 pub const SOURCE: &str =
     "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts";
 
+#[derive(Clone, Copy, Debug)]
 pub struct Ansible;
 
 impl Ansible {

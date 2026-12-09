@@ -75,7 +75,6 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
             SECURITY if arg(0) == "find-identity" => {
                 ok(&format!("  1) {SHA1} \"Apple Distribution\"\n"))
             }
-            SECURITY => ok(""),
             PLUTIL if arg(0) == "-extract" => match arg(1).as_str() {
                 "TeamIdentifier.0" => ok("TEAM123456\n"),
                 "Name" => ok("Ledger Profile\n"),
@@ -89,7 +88,6 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
                 }
                 _ => fail(1, ""),
             },
-            PLUTIL => ok(""),
             OPENSSL if arg(0) == "rand" => ok("aabbcc\n"),
             OPENSSL if arg(0) == "pkcs12" => {
                 if let Some(at) = cmd.args.iter().position(|candidate| candidate == "-out") {
@@ -119,7 +117,6 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
                 stderr: DETAILS.to_owned(),
                 stdout: String::new(),
             },
-            CODESIGN => ok(""),
             DITTO => {
                 let payload = Path::new(&arg(4)).to_path_buf();
                 let target = Path::new(&arg(5)).to_path_buf();

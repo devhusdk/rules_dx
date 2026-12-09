@@ -116,7 +116,7 @@ url {
         let archives = archives();
         assert_eq!(lock(dir.path(), &files, &archives), Ok(Outcome::Fresh));
         assert!(files.0.borrow().is_empty());
-        assert_eq!(archives.asked(), [] as [std::string::String; 0]);
+        assert_eq!(archives.asked(), Vec::<String>::new());
     }
 
     #[test]
@@ -125,7 +125,7 @@ url {
         let packages = Opam::new(REPOSITORY, &Files(RefCell::default()))
             .packages(&pins)
             .expect("packages");
-        assert_eq!(packages[0].deps, [] as [std::string::String; 0]);
+        assert_eq!(packages[0].deps, Vec::<String>::new());
         assert_eq!(packages[0].extra[UNPINNED], serde_json::json!(["fmt-lite"]));
     }
 
@@ -142,7 +142,7 @@ url {
         let url = parse_url(FMT_LITE).expect("url");
         assert_eq!(url.src, "https://example.org/fmt-lite-0.9.0.tbz");
         assert_eq!(url.sha256, "");
-        parse_url("url { src: \"http://x/a.tbz\" }\n").unwrap_err();
+        let _error = parse_url("url { src: \"http://x/a.tbz\" }\n").unwrap_err();
         assert!(
             parse_locked("depends: [\"a\" {>= \"1\"} \"b\" {= \"1\" | = \"2\"}]")
                 .expect("pins")

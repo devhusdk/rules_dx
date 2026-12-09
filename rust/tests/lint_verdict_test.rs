@@ -317,12 +317,12 @@ mod tests {
             "stderr:\n{}",
             canonical.stderr
         );
-        let text = dx_testing::read(&file);
+        let canonical_text = dx_testing::read(&file);
         assert!(
-            text.contains("    \"lint_dirty\": {\n      \"clippy::len_zero\": 1,\n      \"clippy::missing_const_for_fn\": 1,\n"),
-            "{text}"
+            canonical_text.contains("    \"lint_dirty\": {\n      \"clippy::len_zero\": 1,\n      \"clippy::missing_const_for_fn\": 1,\n"),
+            "{canonical_text}"
         );
-        assert!(text.contains("\"a\": {"), "{text}");
+        assert!(canonical_text.contains("\"a\": {"), "{canonical_text}");
 
         let host = run(
             true,
@@ -334,10 +334,10 @@ mod tests {
             Some(&workspace),
         );
         assert_eq!(host.status.code(), Some(0i32), "stderr:\n{}", host.stderr);
-        let text = dx_testing::read(&file);
+        let host_text = dx_testing::read(&file);
         assert!(
-            text.contains("  \"windows_arm64\": {\n    \"lint_dirty\": {\n      \"clippy::len_zero\": 2,\n      \"clippy::missing_const_for_fn\": 2,\n"),
-            "{text}"
+            host_text.contains("  \"windows_arm64\": {\n    \"lint_dirty\": {\n      \"clippy::len_zero\": 2,\n      \"clippy::missing_const_for_fn\": 2,\n"),
+            "{host_text}"
         );
 
         let clean = run(

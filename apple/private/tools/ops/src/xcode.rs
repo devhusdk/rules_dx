@@ -18,6 +18,15 @@ pub struct Tools<'a> {
     pub runner: &'a dyn Runner,
 }
 
+impl core::fmt::Debug for Tools<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Tools")
+            .field("developer_dir", &self.developer_dir)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Tools<'_> {
     fn cmd(&self, program: &str, args: &[&str]) -> Cmd {
         Cmd {

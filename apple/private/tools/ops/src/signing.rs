@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::util::{Env, Failure, exit_code, usage};
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
+#[derive(Debug)]
 pub struct Flags(HashMap<String, String>);
 
 impl Flags {
@@ -45,14 +46,16 @@ impl Flags {
     }
 }
 
+#[derive(Debug)]
 pub struct Identity {
     pub p12: PathBuf,
     pub password: String,
     pub sha1: String,
 }
 
+#[derive(Debug)]
 pub struct Keychain<'a> {
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
     saved: Option<Vec<String>>,
     tools: &'a Tools<'a>,
 }
@@ -408,7 +411,7 @@ pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String>
         ],
     );
     let line = out.stdout.lines().next()?;
-    let print: String = line
+    let print = line
         .rsplit_once('=')?
         .1
         .chars()

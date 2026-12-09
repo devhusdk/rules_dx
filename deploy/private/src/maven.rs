@@ -1183,12 +1183,12 @@ pub(crate) mod tests {
         move |key: &str| {
             vars.iter()
                 .find(|name_row| {
-                    let (ref name, _) = **name_row;
-                    *name == key
+                    let (name, _) = **name_row;
+                    name == key
                 })
                 .map(|value_row| {
-                    let (_, ref value) = *value_row;
-                    (*value).to_owned()
+                    let (_, value) = *value_row;
+                    value.to_owned()
                 })
                 .unwrap_or_default()
         }

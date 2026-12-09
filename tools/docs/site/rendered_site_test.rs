@@ -519,7 +519,7 @@ mod tests {
         );
         assert!(circle.contains("A circle with a radius in meters."));
         assert!(circle.contains(
-        "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L5\""
+        "href=\"https://github.com/devhusdk/rules_dx/blob/main/tools/docs/rust/fixture/src/shapes.rs#L6\""
     ));
         for member in [
             "shapes.Circle.area.html",

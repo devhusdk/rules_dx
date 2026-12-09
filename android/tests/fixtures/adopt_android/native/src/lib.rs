@@ -6,6 +6,7 @@ const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if ptr.is_null() || len == 0 {
         return &[];
     }
+    // SAFETY: the exported entry points require a non-null `ptr` valid for reads of `len` bytes; null and empty input returned above.
     unsafe { core::slice::from_raw_parts(ptr, len) }
 }
 
@@ -13,7 +14,7 @@ const fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
 #[must_use]
 #[inline]
 pub fn word_count(data: &[u8]) -> usize {
-    data.split(|byte| byte.is_ascii_whitespace())
+    data.split(u8::is_ascii_whitespace)
         .filter(|word| !word.is_empty())
         .count()
 }

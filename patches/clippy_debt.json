@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "dx_user_patches": {
-      "missing_copy_implementations": 2,
-      "missing_debug_implementations": 2
-    }
-  }
-}

@@ -230,7 +230,7 @@ where
             return Ok(());
         };
         let mut bytes = Vec::new();
-        body.read_to_end(&mut bytes)?;
+        let _read = body.read_to_end(&mut bytes)?;
         let ordinal = seen.entry(path.to_owned()).or_insert(0);
         let _first = found
             .entry((
@@ -663,7 +663,7 @@ fn merge_entries(
         if !(own == "lib" || own.starts_with("lib:") || own.starts_with("exe:")) {
             continue;
         }
-        package.components.insert(own.to_owned());
+        let _component = package.components.insert(own.to_owned());
         let ids = |field: &str| {
             entry
                 .get(field)
@@ -676,11 +676,11 @@ fn merge_entries(
                 .collect::<Vec<_>>()
         };
         for (other, part) in ids("depends") {
-            package.deps.insert(dependency(other, part));
+            let _dep = package.deps.insert(dependency(other, part));
         }
         for (other, part) in ids("exe-depends") {
             if let Some(exe) = part.strip_prefix("exe:") {
-                package.tools.insert(format!("{other}:{exe}"));
+                let _tool = package.tools.insert(format!("{other}:{exe}"));
             }
         }
     }

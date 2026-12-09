@@ -1,7 +1,0 @@
-{
-  "linux_x86_64": {
-    "client_rust_test": {
-      "unused_results": 1
-    }
-  }
-}

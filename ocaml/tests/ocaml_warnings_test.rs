@@ -62,7 +62,7 @@ mod tests {
         let stdlib = env_file("STDLIB_CMI");
         let lib = path_text(stdlib.parent().expect("stdlib directory"));
         let mut command = command_for(&env_file("OCAMLC"), &[("OCAMLLIB", &lib)]).expect("command");
-        command.args(args);
+        let _configured = command.args(args);
         dx_testing::run_command(&mut command, Duration::from_secs(60)).expect("ocamlc runs")
     }
 

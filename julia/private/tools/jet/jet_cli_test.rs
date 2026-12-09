@@ -12,7 +12,8 @@ mod tests {
 
     fn run(dir: &Path, fixture: &str) -> (Output, PathBuf) {
         let source = resolve_runfiles(&format!("_main/julia/private/tools/jet/testdata/{fixture}"));
-        fs::copy(&source, dir.join(fixture)).unwrap_or_else(|error| panic!("copy: {error}"));
+        let _bytes =
+            fs::copy(&source, dir.join(fixture)).unwrap_or_else(|error| panic!("copy: {error}"));
         let config = dir.join("config.toml");
         fs::write(&config, format!("includes = []\nroots = [\"{fixture}\"]\n"))
             .unwrap_or_else(|error| panic!("config: {error}"));

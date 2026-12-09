@@ -1496,7 +1496,7 @@ mod tests {
         bytes.extend_from_slice(&whole);
         let mut resumed = Events::new(bytes.as_slice());
         let numbers: Vec<u64> = iter::from_fn(|| resumed.next_event().unwrap())
-            .map(|(number, _)| number)
+            .map(|(event, _)| event)
             .collect();
         assert_eq!(numbers, [2, 3]);
         let (bad_number, bad_reason) = resumed.tail.expect("tail");

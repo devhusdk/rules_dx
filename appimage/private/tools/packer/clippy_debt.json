@@ -1,14 +1,10 @@
 {
   "linux_x86_64": {
     "appimage_packer_lib": {
-      "clippy::filetype_is_file": 1,
-      "clippy::or_fun_call": 1,
-      "unused_results": 2
+      "clippy::filetype_is_file": 1
     },
     "appimage_packer_test": {
-      "clippy::filetype_is_file": 1,
-      "clippy::or_fun_call": 1,
-      "unused_results": 7
+      "clippy::filetype_is_file": 1
     }
   }
 }

@@ -11,14 +11,14 @@ mod tests {
     fn collect(coverage: Option<&Path>) -> Option<i32> {
         let collect = path::absolute(dx_testing::env_file("DX_COLLECT")).expect("collect resolves");
         let mut command = Command::new(&collect);
-        command
+        let _configured = command
             .env(
                 "DX_BISECT_UPSTREAM",
                 dx_testing::env_text("DX_COLLECT_UPSTREAM"),
             )
             .env_remove("COVERAGE_DIR");
         if let Some(dir) = coverage {
-            command.env("COVERAGE_DIR", dir);
+            let _covered = command.env("COVERAGE_DIR", dir);
         }
         command
             .status()

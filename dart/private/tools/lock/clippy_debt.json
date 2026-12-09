@@ -1,9 +1,0 @@
-{
-  "linux_x86_64": {
-    "pub_lock_lib": {
-      "missing_copy_implementations": 1,
-      "missing_debug_implementations": 1,
-      "unused_results": 5
-    }
-  }
-}

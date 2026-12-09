@@ -4,8 +4,6 @@
       "clippy::unnecessary_wraps": 1
     },
     "dx_atomic_fs_test": {
-      "clippy::match_ref_pats": 2,
-      "clippy::needless_borrowed_reference": 2,
       "clippy::unnecessary_wraps": 1
     }
   }

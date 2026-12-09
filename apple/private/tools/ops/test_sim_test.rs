@@ -117,7 +117,7 @@ fn a_request_needs_both_names_and_never_reuses() {
         failure.message,
         "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset"
     );
-    assert_eq!(fake.log(), [] as [String; 0]);
+    assert_eq!(fake.log(), Vec::<String>::new());
 }
 
 #[test]
@@ -146,12 +146,12 @@ fn a_test_simulator_that_cannot_boot_is_deleted() {
 fn a_simulator_left_by_a_dead_run_is_swept() {
     let fake = simulator();
     let asked = Rc::new(Cell::new(0i32));
-    let seen = asked.clone();
+    let seen = Rc::clone(&asked);
     let alive = move |group: i32| {
         seen.set(seen.get() + 1i32);
         group != 4_242i32
     };
-    create(&tools(&fake), &request(), 9, &alive).unwrap();
+    let _created = create(&tools(&fake), &request(), 9, &alive).unwrap();
     let log = fake.log();
     assert!(log.contains(&format!("simctl shutdown {OLD}")));
     assert!(log.contains(&format!("simctl delete {OLD}")));

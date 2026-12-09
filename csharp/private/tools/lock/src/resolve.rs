@@ -7,7 +7,7 @@ use std::io::{self, Cursor, Write as _};
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
-use core::fmt::Display;
+use core::fmt::{self, Display};
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
     Scratch, Spec,
@@ -49,7 +49,7 @@ impl Paket {
     pub fn install(&self, scratch: &Scratch) -> Result<(), Error> {
         let failed = |error: &dyn Display| Error::new(format!("paket: {error}"));
         let root = scratch.tmp().join("paket");
-        dx_archive::extract(
+        let _extracted = dx_archive::extract(
             &self.nupkg,
             dx_archive::Format::Zip,
             &root,
@@ -63,17 +63,19 @@ impl Paket {
             .find(|path| path.is_file())
             .ok_or_else(|| failed(&"the package has no paket.dll"))?;
         let mut command = scratch.command(&self.dotnet);
-        command
-            .env("DOTNET_ROLL_FORWARD", "Major")
-            .env("DOTNET_NOLOGO", "1")
-            .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
-            .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
-            .env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1")
-            .arg(&dll)
-            .arg("install");
-        Scratch::run(&mut command, RESOLVER_TIMEOUT)
-            .map(drop)
-            .map_err(|error| failed(&error))
+        Scratch::run(
+            command
+                .env("DOTNET_ROLL_FORWARD", "Major")
+                .env("DOTNET_NOLOGO", "1")
+                .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+                .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
+                .env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1")
+                .arg(&dll)
+                .arg("install"),
+            RESOLVER_TIMEOUT,
+        )
+        .map(drop)
+        .map_err(|error| failed(&error))
     }
 }
 
@@ -82,6 +84,17 @@ pub struct Nuget<'a> {
     manifest: String,
     paket: Option<Paket>,
     state: String,
+}
+
+impl fmt::Debug for Nuget<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Nuget")
+            .field("manifest", &self.manifest)
+            .field("paket", &self.paket)
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Nuget<'a> {
@@ -124,7 +137,7 @@ impl<'a> Nuget<'a> {
         });
         if let Some(previous) = previous {
             let mut extra = previous.extra.clone();
-            extra.insert("nuget_frameworks".to_owned(), framework_value);
+            extra.extend([("nuget_frameworks".to_owned(), framework_value)]);
             return Ok(Package {
                 deps,
                 extra,
@@ -160,7 +173,7 @@ impl<'a> Nuget<'a> {
                     (tfm, Value::from(entries))
                 })
                 .collect::<serde_json::Map<_, _>>();
-            extra.insert("nuget_tools".to_owned(), Value::Object(encoded));
+            extra.extend([("nuget_tools".to_owned(), Value::Object(encoded))]);
         }
         Ok(Package {
             name: pinned.name.clone(),
@@ -241,7 +254,7 @@ impl Resolver for Nuget<'_> {
                 .iter()
                 .map(|package| self.package(package, &names, tfms, previous))
                 .collect::<Result<Vec<_>, _>>()?;
-            groups.insert(group, packages);
+            groups.extend([(group, packages)]);
         }
         Ok(Resolution {
             packages: Vec::new(),
@@ -314,7 +327,7 @@ pub fn normalize_version(version: &str) -> String {
         parts.push("0".to_owned());
     }
     if parts.len() == 4 && parts.last().is_some_and(|part| part == "0") {
-        parts.pop();
+        parts.truncate(3);
     }
     let build_free = label.split('+').next().unwrap_or_default();
     format!("{}{build_free}", parts.join("."))
@@ -322,9 +335,8 @@ pub fn normalize_version(version: &str) -> String {
 
 #[inline]
 pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
-    let mut groups: BTreeMap<String, Vec<Pinned>> = BTreeMap::new();
+    let mut groups: BTreeMap<String, Vec<Pinned>> = BTreeMap::from([(MAIN.to_owned(), Vec::new())]);
     let mut group = MAIN.to_owned();
-    groups.entry(group.clone()).or_default();
     let mut in_nuget = false;
     for (number, line) in text.lines().enumerate() {
         let at = || format!("line {}", number + 1);
@@ -336,7 +348,7 @@ pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
         if indent == 0 {
             if let Some(name) = body.strip_prefix("GROUP ") {
                 name.trim().clone_into(&mut group);
-                groups.entry(group.clone()).or_default();
+                let _entry = groups.entry(group.clone()).or_default();
                 in_nuget = false;
             } else if body == "NUGET" {
                 in_nuget = true;
@@ -409,8 +421,9 @@ pub fn assemblies(bytes: &[u8]) -> Result<Vec<String>, Error> {
         };
         if let Some(stem) = file.len().checked_sub(4).and_then(|at| {
             file.get(at..)
-                .filter(|suffix| suffix.eq_ignore_ascii_case(".dll"))
-                .and(file.get(..at))
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case(".dll"))
+                .then(|| file.get(..at))
+                .flatten()
         }) {
             names.push(stem.to_owned());
         }
@@ -442,7 +455,7 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
                 break;
             };
             let attribute = key.split_whitespace().last().unwrap_or_default();
-            attributes.insert(attribute.to_owned(), value.to_owned());
+            attributes.extend([(attribute.to_owned(), value.to_owned())]);
             body = tail;
         }
         found.push(attributes);
@@ -496,7 +509,7 @@ pub fn tools(bytes: &[u8]) -> Result<BTreeMap<String, Vec<Tool>>, Error> {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        found.insert(tfm.to_owned(), commands);
+        found.extend([(tfm.to_owned(), commands)]);
     }
     Ok(found)
 }
@@ -522,12 +535,13 @@ fn members(
             let text = if read(name) {
                 let mut text = String::new();
                 body.read_to_string(&mut text)
-                    .map_err(|error| std::io::Error::other(format!("{name}: {error}")))?;
+                    .map(drop)
+                    .map_err(|error| io::Error::other(format!("{name}: {error}")))?;
                 Some(text)
             } else {
                 None
             };
-            found.insert(name.to_owned(), text);
+            found.extend([(name.to_owned(), text)]);
             Ok(())
         },
     )

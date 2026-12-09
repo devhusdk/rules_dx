@@ -178,7 +178,7 @@ fn ansible_manifest_reads_named_and_bare_collections() {
     assert_eq!(deps["ansible.posix"].spec, "2.2.2");
     assert_eq!(deps["community.general"].spec, "*");
     write_file(&manifest, "collections: ansible.posix\n");
-    assert!(matches!(parse_ansible_manifest(&manifest), Err(_)));
+    let _error = parse_ansible_manifest(&manifest).unwrap_err();
 }
 
 #[cfg(unix)]
@@ -1195,7 +1195,7 @@ fn js_manifest_rejects_malformed_values() {
         r#"{"peerDependencies":"react"}"#,
     ] {
         write_file(&man, text);
-        assert!(matches!(parse_js_manifest(&man), Err(_)), "{text}");
+        assert!(parse_js_manifest(&man).is_err(), "{text}");
     }
 }
 
@@ -1658,10 +1658,7 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
 fn maven_artifacts_list_rejects_empty() {
     let dir = tempfile::tempdir().expect("scratch");
     write_file(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
-    assert!(matches!(
-        parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")),
-        Err(_)
-    ));
+    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]
@@ -1671,10 +1668,7 @@ fn maven_artifacts_list_rejects_missing_install() {
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"x\")\n",
     );
-    assert!(matches!(
-        parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")),
-        Err(_)
-    ));
+    let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]

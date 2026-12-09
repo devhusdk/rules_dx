@@ -1,8 +1,0 @@
-{
-  "linux_x86_64": {
-    "ansible_lock_lib": {
-      "missing_copy_implementations": 1,
-      "missing_debug_implementations": 1
-    }
-  }
-}

@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn an_unchanged_package_is_not_downloaded_again() {
         let dir = set(MANIFEST);
-        lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
+        let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
         fs::write(
             dir.path().join("composer.json"),
             MANIFEST.replace("    ", "  "),

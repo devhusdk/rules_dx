@@ -37,11 +37,8 @@ dx build //...
 On a fresh clone, run `dx` once first. Any `dx` command writes the
 gitignored `.dx/bazelrc` file that plain `bazel` reads.
 
-The `.bazelversion` that `dx init --apply` writes picks the Bazel version:
-
-```text
-9.4.0
-```
+The `.bazelversion` that `dx init --apply` writes pins the patched Bazel
+that rules_dx needs. Bazelisk downloads it.
 
 Behind a proxy or a company CA? See [Corporate proxy and custom CA](docs/proxy-and-ca.md).
 

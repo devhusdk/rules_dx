@@ -233,6 +233,13 @@ github_deploy(
     notes_diff = ["api/"],
 )
 
+github_deploy(
+    name = "github_tag_draft",
+    artifacts = [],
+    notes_diff = ["api/"],
+    tag_from_head = True,
+)
+
 rust_binary(
     name = "dx_man",
     srcs = ["src/bin_man.rs"],

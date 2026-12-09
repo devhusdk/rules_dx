@@ -116,14 +116,14 @@ impl Replay {
         Ok(batches)
     }
 
-    pub(crate) fn finish(&self) -> Result<(), RunnerError> {
+    pub(crate) fn finish(&self, producer: &str) -> Result<(), RunnerError> {
         self.runs
             .iter()
             .find(|run| !run.optional)
             .map_or(Ok(()), |run| {
                 Err(RunnerError::ToolOutput {
                     detail: format!("capture run {:?} was never parsed", run.args),
-                    tool_id: String::new(),
+                    tool_id: producer.to_owned(),
                 })
             })
     }

@@ -57,7 +57,7 @@ SHARD_SPECS = {
     },
     "real_jvm_lint": {
         "capability": "lint",
-        "doc": "Additive JVM lint family aspect (Pmd/SpotBugs; SpotBugs target-coupled via JavaInfo).",
+        "doc": "Additive JVM lint family aspect (PMD, SpotBugs).",
         "extra_attrs": {
             "_jacoco_runtime": attr.label(
                 default = "@bazel_tools//tools/jdk:JacocoCoverage",
@@ -70,13 +70,13 @@ SHARD_SPECS = {
     },
     "real_jvm_typecheck": {
         "capability": "typecheck",
-        "doc": "Additive JVM typecheck family aspect (delegated javac over rules_java targets).",
+        "doc": "Additive JVM typecheck family aspect (javac).",
         "requires": [jvm_check_aspect],
         "shard": "jvm",
     },
     "real_pkl_lint": {
         "capability": "lint",
-        "doc": "Additive Pkl lint family aspect (pkl-lsp diagnostics through lsp_check).",
+        "doc": "Additive Pkl lint family aspect (pkl-lsp).",
         "shard": "pkl",
     },
 }
@@ -91,7 +91,7 @@ def _jvm_jar_key(jar):
     return "jar:" + jar.short_path.rpartition("/")[0] + "/" + name
 
 def _jacoco_runtime_jars(ctx):
-    """Returns the jacoco agent runtime jars (a separate target, not a tool classpath)."""
+    """Returns the JaCoCo agent runtime jars."""
     return ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars.to_list()
 
 def jvm_aux_jars(java_info, owned):

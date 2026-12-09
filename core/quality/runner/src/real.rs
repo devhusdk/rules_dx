@@ -117,10 +117,10 @@ pub(crate) struct RealBackend {
 }
 
 impl RealBackend {
-    pub(crate) fn finish_replay(&self) -> Result<(), RunnerError> {
+    pub(crate) fn finish_replay(&self, producer: &str) -> Result<(), RunnerError> {
         self.replay
             .as_ref()
-            .map_or(Ok(()), |replay| replay.borrow().finish())
+            .map_or(Ok(()), |replay| replay.borrow().finish(producer))
     }
 
     pub(crate) fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {

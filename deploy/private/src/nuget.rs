@@ -638,7 +638,10 @@ fn nuget_api_check(
             Ok(None) => return Ok(Outcome::FirstRelease),
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
-        let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+        let json: serde_json::Value = match serde_json::from_slice(&body) {
+            Ok(json) => json,
+            Err(error) => return Ok(Outcome::Skipped(format!("{url}: {error}"))),
+        };
         let versions = json
             .get("versions")
             .and_then(serde_json::Value::as_array)
@@ -934,6 +937,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
                     "/flat/demo/1.0.0/demo.1.0.0.nupkg".to_owned(),
                     b"old nupkg".to_vec(),
                 ),
+                ("/flat/garbled/index.json".to_owned(), b"<html>".to_vec()),
             ]
         });
         let args_log = scratch.path().join("args");
@@ -982,6 +986,10 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let major = run("Demo", "2.0.0");
         conclude("nuget_deploy", ApiCheckMode::Fail, "2.0.0", major).expect("expected success");
         assert_eq!(run("Missing", "1.0.0"), Outcome::FirstRelease);
+        assert!(
+            matches!(run("Garbled", "1.0.0"), Outcome::Skipped(_)),
+            "a garbled version list is no first release"
+        );
     }
 
     #[test]

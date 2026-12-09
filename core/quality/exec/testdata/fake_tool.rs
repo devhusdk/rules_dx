@@ -1,5 +1,3 @@
-//! A stand-in quality tool for the exec tests: checks, rewrites or flips the files it is given.
-
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::time::Duration;

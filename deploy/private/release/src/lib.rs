@@ -932,34 +932,6 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
 }
 
 #[inline]
-pub fn write_spdx(src: &Path, dst: &Path, package: &str, supplier: &str) -> Result<(), SbomError> {
-    write_spdx_with_inventory(src, dst, package, supplier, None)
-}
-
-#[inline]
-pub fn write_spdx_with_inventory(
-    src: &Path,
-    dst: &Path,
-    package: &str,
-    supplier: &str,
-    inventory: Option<&Path>,
-) -> Result<(), SbomError> {
-    write_spdx_full(src, dst, package, supplier, inventory, None)
-}
-
-#[inline]
-pub fn write_spdx_full(
-    src: &Path,
-    dst: &Path,
-    package: &str,
-    supplier: &str,
-    inventory: Option<&Path>,
-    runtimes: Option<&Path>,
-) -> Result<(), SbomError> {
-    write_spdx_locked(src, dst, package, supplier, inventory, runtimes, &[])
-}
-
-#[inline]
 pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
     use dx_audit::locks;
     let (set, packages) = match kind {
@@ -1407,22 +1379,6 @@ fn signing_live(
         writeln!(out, "  signed: {} (verified)", record.detail).unwrap_or_default();
     }
     Ok(out)
-}
-
-#[must_use]
-#[inline]
-pub fn signing_dry_run_records(assets: &[String]) -> Vec<OpRecord> {
-    assets
-        .iter()
-        .map(|asset| {
-            OpRecord::new(
-                "cosign-sign",
-                &basename_of(asset),
-                OpState::NotAuthorized,
-                "dry run; nothing signed",
-            )
-        })
-        .collect()
 }
 
 #[must_use]

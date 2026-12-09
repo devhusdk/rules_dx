@@ -366,7 +366,8 @@ mod tests {
         ];
         assert_eq!(release_tool_run(&spdx_argv), 0i32);
         let direct = dir.path().join("direct.spdx.json");
-        crate::write_spdx(&artifact, &direct, "dx", "rules_dx").expect("direct spdx");
+        crate::write_spdx_locked(&artifact, &direct, "dx", "rules_dx", None, None, &[])
+            .expect("direct spdx");
         assert_eq!(
             std::fs::read(&spdx).expect("spdx"),
             std::fs::read(&direct).expect("direct")

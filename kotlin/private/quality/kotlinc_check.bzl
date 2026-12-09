@@ -142,7 +142,7 @@ def _kotlinc_check_impl(target, ctx):
 
 kotlinc_check_aspect = aspect(
     implementation = _kotlinc_check_impl,
-    doc = "Runs kotlinc (rules_kotlin) without emitting classes over a target's sources and records the diagnostics without failing the build.",
+    doc = "Type-checks a Kotlin target with kotlinc and records the diagnostics.",
     attr_aspects = ["upstream"],
     propagation_predicate = helper_admits,
     required_aspect_providers = [[JvmAndroidSdkInfo]],

@@ -42,5 +42,5 @@ fn replay_restores_every_root_a_capture_names_by_token() {
         fs::read_to_string(scratch.path().join("out").join("report.json")).expect("restored"),
         format!("{exec_root}/lib {root}/a.txt")
     );
-    replay.finish().expect("every run parsed");
+    replay.finish("//pkg:lint").expect("every run parsed");
 }

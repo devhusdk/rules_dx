@@ -789,6 +789,10 @@ fn parse_rejects_an_unparsed_run() {
     let clean = run(staged_args(&fixture), 0i32, Vec::new());
     let capture = capture(vec![clean.clone(), clean]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    assert!(
+        error.contains("invalid tool output for //pkg:src: capture run"),
+        "{error}"
+    );
     assert!(error.contains("was never parsed"), "{error}");
 }
 

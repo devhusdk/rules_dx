@@ -749,6 +749,7 @@ def apple_ios_app_test(
         visibility = ["//visibility:private"],
     )
     env = kwargs.pop("env", {})
+    compatible_with = kwargs.pop("target_compatible_with", None) or []
     kwargs.update(ios_test_coverage_kwargs(env))
     host = native.package_relative_label(app)
     host = host.same_package_label(host.name + "_bundle")
@@ -759,7 +760,7 @@ def apple_ios_app_test(
         test_host = host,
         deps = test_deps,
         tags = dx_test_resource_tags(kwargs.get("size", "medium"), tags),
-        target_compatible_with = APPLE_HOSTS,
+        target_compatible_with = compatible_with + APPLE_HOSTS,
         visibility = visibility,
         **kwargs
     )

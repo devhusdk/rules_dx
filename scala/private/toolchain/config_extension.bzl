@@ -146,6 +146,6 @@ _settings = tag_class(
 
 scala_config = module_extension(
     implementation = _scala_config_impl,
-    doc = "Writes `@rules_scala_config` and the Scala toolchain hub; Scala 2.13.18 and 3.3.9 unless the root module sets `settings`.",
+    doc = "Writes `@rules_scala_config` and the Scala toolchain hub.",
     tag_classes = {"settings": _settings},
 )

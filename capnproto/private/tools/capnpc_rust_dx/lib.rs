@@ -10,6 +10,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use capnp::message::ReaderOptions;
 use capnp::serialize;
 use capnpc::codegen::CodeGenerationCommand;
+use core::fmt::Write as _;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -195,7 +196,8 @@ fn lib_rs(modules: &[(String, String)]) -> Result<String, String> {
     for entry in modules {
         let (path, module) = (&entry.0, &entry.1);
         let generated = generated_path(path)?;
-        text.push_str(&format!("#[path = {generated:?}]\npub mod {module};\n"));
+        writeln!(text, "#[path = {generated:?}]\npub mod {module};")
+            .map_err(|err| err.to_string())?;
     }
     Ok(text)
 }

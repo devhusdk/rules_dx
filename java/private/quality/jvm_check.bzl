@@ -143,7 +143,7 @@ def _jvm_check_impl(target, ctx):
 
 jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
-    doc = "Runs javac (rules_java) without emitting classes over a target's sources and records the diagnostics without failing the build.",
+    doc = "Type-checks a Java target with javac and records the diagnostics.",
     attr_aspects = ["upstream"],
     propagation_predicate = helper_admits,
     required_aspect_providers = [[JvmAndroidSdkInfo]],

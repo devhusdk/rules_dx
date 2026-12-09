@@ -18,7 +18,7 @@ dx test //examples/shared-rust/...
 | --- | --- |
 | `tasks_model` | Task and board parsing, title and asset checks. |
 | `tasks_core` | Board commands, summaries, and asset digests through the pinned `adler2` crate. |
-| `tasks` | Native and WASI CLI: `tasks [--asset=PATH]... BOARD [COMMAND]...`. |
+| `tasks`, `tasks_wasi` | Native and WASI CLI: `tasks [--asset=PATH]... BOARD [COMMAND]...`. |
 | `shared_tasks` | Browser `rust_wasm_bindgen_binary` with the `wasm-bindgen` interface. |
 | `tasks_ffi`, `tasks_interface` | C interface (`ffi/tasks.h`) over the same core. |
 | `tasks_activity`, `tasks_apk` | Android NativeActivity and APK. |
@@ -40,9 +40,18 @@ dx test //examples/shared-rust:wasi_test
 ```
 
 For Android, start an emulator as `emulator-5554` on a Linux x86_64 host, then
-run `//examples/shared-rust:install`, `:start` and `:log`.
-For Apple, `//apple/tests/fixtures/shared_core:core_build_test` builds
-the same core into a macOS CLI and an XCFramework.
+install, start and follow the app:
+
+```sh
+dx run //examples/shared-rust:install //examples/shared-rust:start
+dx run //examples/shared-rust:log
+```
+
+For Apple, build the same core into a macOS CLI and an XCFramework:
+
+```sh
+dx test //apple/tests/fixtures/shared_core:core_build_test
+```
 
 ## Deploy
 

@@ -2,7 +2,7 @@ use crate::{Handler, main_with, serve};
 use serde_json::Value;
 use std::env;
 use std::fs::{self, File};
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, Write};
 use std::path::PathBuf;
 
 const ECHO: Handler = |args| match args.first().map(String::as_str) {
@@ -68,4 +68,32 @@ fn params_files_expand_one_argument_per_line() {
         main_with("t", ECHO, &["@/nonexistent/params".to_owned()]),
         1i32
     );
+}
+
+struct FailsFirstWrite {
+    failed: bool,
+}
+
+impl Write for FailsFirstWrite {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.failed {
+            return Ok(buf.len());
+        }
+        self.failed = true;
+        Err(io::Error::other("disk full"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn serve_reports_a_write_error_from_any_request() {
+    let input: String = (0..64)
+        .map(|id| format!("{{\"arguments\":[\"ok\"],\"requestId\":{id}}}\n"))
+        .collect();
+    let err = serve(ECHO, Cursor::new(input), FailsFirstWrite { failed: false })
+        .expect_err("the failed write surfaces");
+    assert_eq!(err.to_string(), "disk full");
 }

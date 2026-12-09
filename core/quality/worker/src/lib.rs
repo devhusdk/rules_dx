@@ -92,14 +92,18 @@ where
         running.push(thread::spawn(move || {
             write_response(&sink, &respond(handler, &request))
         }));
-        running.retain(|handle| !handle.is_finished());
+        let (finished, busy): (Vec<_>, Vec<_>) =
+            running.into_iter().partition(thread::JoinHandle::is_finished);
+        running = busy;
+        finished.into_iter().try_for_each(joined)?;
     }
-    for handle in running {
-        handle
-            .join()
-            .map_err(|_panicked| io::Error::other("worker request thread panicked"))??;
-    }
-    Ok(())
+    running.into_iter().try_for_each(joined)
+}
+
+fn joined(handle: thread::JoinHandle<io::Result<()>>) -> io::Result<()> {
+    handle
+        .join()
+        .map_err(|_panicked| io::Error::other("worker request thread panicked"))?
 }
 
 #[inline]

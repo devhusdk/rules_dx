@@ -282,6 +282,13 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
     matches!(tool_id, "terraform" | "tflint")
 }
 
+pub(super) fn result_codes(tool_id: &str) -> Vec<i32> {
+    match tool_id {
+        "psscriptanalyzer" => vec![0],
+        _ => Vec::new(),
+    }
+}
+
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],

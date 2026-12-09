@@ -4,6 +4,24 @@ load("//powershell:defs.bzl", "powershell_test")
 package(default_visibility = ["//visibility:private"])
 
 powershell_test(
+    name = "analyzer_error_exit_test",
+    size = "small",
+    srcs = ["analyzer_error_exit_test.ps1"],
+    data = [
+        "fixture.ps1",
+        "//powershell/private/quality:Invoke-Analyzer.ps1",
+    ],
+    env = {
+        "DX_ANALYZER_FIXTURE": "$(rlocationpath fixture.ps1)",
+        "DX_ANALYZER_SCRIPT": "$(rlocationpath //powershell/private/quality:Invoke-Analyzer.ps1)",
+    },
+    deps = [
+        "//powershell/private/gallery:psscriptanalyzer",
+        "@rules_powershell//powershell/runfiles",
+    ],
+)
+
+powershell_test(
     name = "analyzer_first_call_test",
     size = "medium",
     srcs = ["analyzer_first_call_test.ps1"],

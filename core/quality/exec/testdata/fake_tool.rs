@@ -99,6 +99,11 @@ fn run(args: &[String]) -> io::Result<i32> {
             writeln!(err, "  3 errors occurred:  ")?;
             Ok(1)
         }
+        "error" => {
+            write!(io::stdout(), "{{\"error\": \"boom\"}}")?;
+            Ok(70)
+        }
+        "abort" => process::abort(),
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "stat" => stat(files),

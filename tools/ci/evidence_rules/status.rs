@@ -82,6 +82,19 @@ mod tests {
     }
 
     #[test]
+    fn git_bash_keeps_a_double_slash_scope() {
+        let workflow = workflow();
+        assert_eq!(workflow["env"]["MSYS2_ARG_CONV_EXCL"], "//");
+        let excluded = workflow["env"]["MSYS2_ENV_CONV_EXCL"]
+            .as_str()
+            .expect("evidence.yml sets MSYS2_ENV_CONV_EXCL");
+        assert!(
+            excluded.split(';').any(|name| name == "DX_SCOPE"),
+            "{excluded}"
+        );
+    }
+
+    #[test]
     fn only_the_evidence_job_receives_secrets() {
         let workflow = workflow();
         assert!(

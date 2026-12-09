@@ -60,29 +60,34 @@ mod tests {
     }
 
     #[test]
-    fn the_config_enables_no_policy_family() {
+    fn the_config_lists_single_checks() {
         let enabled = checks();
         for family in [
-            "bugprone-*",
-            "cert-*",
-            "clang-analyzer-*",
-            "performance-*",
-            "readability-*",
+            "bugprone-",
+            "cert-",
+            "clang-analyzer-",
+            "performance-",
+            "readability-",
         ] {
             assert!(
-                enabled.iter().any(|entry| entry == family),
-                "the config must enable {family}: {enabled:?}"
+                enabled.iter().any(|entry| entry.starts_with(family)),
+                "the config must enable {family} checks: {enabled:?}"
             );
         }
-        for entry in enabled {
-            let family = entry
-                .trim_start_matches('-')
-                .split('-')
-                .next()
-                .unwrap_or("");
-            let named_google_check = family == "google" && !entry.ends_with('*');
+        for entry in &enabled {
             assert!(
-                (named_google_check || !POLICY_FAMILIES.contains(&family)) && entry != "*",
+                !entry.contains('*') && !entry.starts_with('-'),
+                "the config names each enabled check: {entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_config_enables_no_policy_family() {
+        for entry in checks() {
+            let family = entry.split('-').next().unwrap_or("");
+            assert!(
+                family == "google" || !POLICY_FAMILIES.contains(&family),
                 "the config is limited to checks that find bugs or improve clarity: {entry}"
             );
         }

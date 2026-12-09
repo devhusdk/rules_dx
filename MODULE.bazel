@@ -580,7 +580,7 @@ terraform.lock(
 use_repo(terraform, "dx_terraform_providers")
 
 # floor: equals tested
-bazel_dep(name = "bazel_lib", version = "3.8.0")
+bazel_dep(name = "bazel_lib", version = "3.9.0")
 
 dotnet = use_extension("//dotnet:extensions.bzl", "dotnet")
 dotnet.toolchain(dotnet_version = "10.0.403")
@@ -1332,10 +1332,6 @@ dx_pins.archive(
         "stackage_snapshot.yaml",
         "stackage_snapshot_9.10.3.json",
         "stackage_snapshot_9.10.3.yaml",
-        "stackage_snapshot_9.2.8.json",
-        "stackage_snapshot_9.2.8.yaml",
-        "stackage_snapshot_9.4.8.json",
-        "stackage_snapshot_9.4.8.yaml",
         "stackage_snapshot_9.6.5.json",
         "stackage_snapshot_9.6.5.yaml",
         "stackage_snapshot_9.8.2.json",
@@ -1366,7 +1362,6 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_binary_dep_data.patch",
         "//patches/rules_haskell:cabal_static_exe.patch",
         "//patches/rules_haskell:cabal_ghcversion_relpath.patch",
-        "//patches/rules_haskell:cc_wrapper_origin_rpath.patch",
         "//patches/rules_haskell:ghc_xcode_env.patch",
         "//patches/rules_haskell:llvm_backend.patch",
         "//patches/rules_haskell:toolchain_type_alias.patch",
@@ -1526,7 +1521,6 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_cuda:coverage_keep.patch",
-        "//patches/rules_cuda:reproducible_component.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",
@@ -1606,7 +1600,6 @@ dx_pins.archive(
         "//patches/rules_ruby:reproducible_install.patch",
         "//patches/rules_ruby:rubyinstaller_archive.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
-        "//patches/rules_ruby:toolchain_aliases.patch",
         "//patches/rules_ruby:toolchain_type_alias.patch",
     ],
     pins = "//ruby:pins.json",
@@ -2109,15 +2102,14 @@ swiftpm.lock(
 use_repo(swiftpm, "swiftpkg")
 
 # floor: equals tested
-bazel_dep(name = "rules_dart", version = "0.11.0")
+bazel_dep(name = "rules_dart", version = "0.12.0")
 single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
     patches = [
-        "//patches/rules_dart:pub_members_by_label.patch",
         "//patches/rules_dart:registered_toolchains_lazy.patch",
     ],
-    version = "0.11.0",
+    version = "0.12.0",
 )
 
 dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
@@ -2125,16 +2117,15 @@ dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
 
 # floor: equals tested
-bazel_dep(name = "rules_flutter", version = "0.3.0")
+bazel_dep(name = "rules_flutter", version = "0.4.0")
 single_version_override(
     module_name = "rules_flutter",
     patch_strip = 1,
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
-        "//patches/rules_flutter:gen_l10n_contents_cache.patch",
     ],
-    version = "0.3.0",
+    version = "0.4.0",
 )
 
 flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")

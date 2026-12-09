@@ -13,12 +13,12 @@ DATA = {
             "version": "13.4.2",
         },
         "rules_cuda": {
-            "sha256": "8221706104fd49eb52d5b572fada7eb802a1007ce49eaee36a2daeb51bd90352",
-            "strip_prefix": "rules_cuda-1b8809eba124d1d2ab5c7bda2683cf1d51ad619d",
+            "sha256": "8c1351b150e87eed4a66ca35da95ee70ee2b9850b9bced3f19ff314141931452",
+            "strip_prefix": "rules_cuda-ec5321a606f8401e102ab7ccab278688d6b7218e",
             "urls": [
-                "https://github.com/bazel-contrib/rules_cuda/archive/1b8809eba124d1d2ab5c7bda2683cf1d51ad619d.tar.gz",
+                "https://github.com/bazel-contrib/rules_cuda/archive/ec5321a606f8401e102ab7ccab278688d6b7218e.tar.gz",
             ],
-            "version": "1b8809eba124d1d2ab5c7bda2683cf1d51ad619d",
+            "version": "ec5321a606f8401e102ab7ccab278688d6b7218e",
         },
     },
     "cells": {

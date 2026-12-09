@@ -5,7 +5,6 @@ exports_files([
     "coverage.patch",
     "reproducible_install.patch",
     "rubyinstaller_archive.patch",
-    "toolchain_aliases.patch",
     "toolchain_type_alias.patch",
     "toolchains_hub.patch",
 ])

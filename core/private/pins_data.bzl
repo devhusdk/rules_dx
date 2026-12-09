@@ -468,12 +468,12 @@ PINS = {
                 "version": "2.6.9",
             },
             "rules_ruby": {
-                "sha256": "fe8b5388b6057e5a289bf4d04c8633460c0d063ca96a108f7ed05520edf0e9be",
-                "strip_prefix": "rules_ruby-81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955",
+                "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
+                "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
                 "urls": [
-                    "https://github.com/bazel-contrib/rules_ruby/archive/81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955.tar.gz",
+                    "https://github.com/bazel-contrib/rules_ruby/archive/82a5df325c8b68d7f08d78293fd541047503ddac.tar.gz",
                 ],
-                "version": "81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955",
+                "version": "82a5df325c8b68d7f08d78293fd541047503ddac",
             },
             "simplecov": {
                 "sha256": "2a22ec1759f1b8db60881a2e038758956fc69ef93ed669be0bde0678de6d0e85",
@@ -1482,12 +1482,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "8221706104fd49eb52d5b572fada7eb802a1007ce49eaee36a2daeb51bd90352",
-        "strip_prefix": "rules_cuda-1b8809eba124d1d2ab5c7bda2683cf1d51ad619d",
+        "sha256": "8c1351b150e87eed4a66ca35da95ee70ee2b9850b9bced3f19ff314141931452",
+        "strip_prefix": "rules_cuda-ec5321a606f8401e102ab7ccab278688d6b7218e",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/1b8809eba124d1d2ab5c7bda2683cf1d51ad619d.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/ec5321a606f8401e102ab7ccab278688d6b7218e.tar.gz",
         ],
-        "version": "1b8809eba124d1d2ab5c7bda2683cf1d51ad619d",
+        "version": "ec5321a606f8401e102ab7ccab278688d6b7218e",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",
@@ -1530,12 +1530,12 @@ ARCHIVES = {
         "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
     },
     "rules_haskell": {
-        "sha256": "9c7b3f3afb26b0e705ab613ec24bcd44dc2b03e6983f318bd668f212e4f2982a",
-        "strip_prefix": "rules_haskell-cf02dbfce5165e9b310aebe5a9241c47d72cbb6a",
+        "sha256": "4b188686da19e0dfb664927d47a48c573a5208038d13e0c2e4168345e98dc5c4",
+        "strip_prefix": "rules_haskell-8f780ff27c2433163a39dea72c48c9011d1e0fa4",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/cf02dbfce5165e9b310aebe5a9241c47d72cbb6a.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/8f780ff27c2433163a39dea72c48c9011d1e0fa4.tar.gz",
         ],
-        "version": "cf02dbfce5165e9b310aebe5a9241c47d72cbb6a",
+        "version": "8f780ff27c2433163a39dea72c48c9011d1e0fa4",
     },
     "rules_julia": {
         "sha256": "4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2",
@@ -1568,12 +1568,12 @@ ARCHIVES = {
         "version": "0.3.1",
     },
     "rules_ruby": {
-        "sha256": "fe8b5388b6057e5a289bf4d04c8633460c0d063ca96a108f7ed05520edf0e9be",
-        "strip_prefix": "rules_ruby-81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955",
+        "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
+        "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
         "urls": [
-            "https://github.com/bazel-contrib/rules_ruby/archive/81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955.tar.gz",
+            "https://github.com/bazel-contrib/rules_ruby/archive/82a5df325c8b68d7f08d78293fd541047503ddac.tar.gz",
         ],
-        "version": "81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955",
+        "version": "82a5df325c8b68d7f08d78293fd541047503ddac",
     },
     "rules_scala": {
         "sha256": "1f8eb60ae5bd6d7ad08c8e54edcb1492eaf08cceaa9579152d06d2033b4a689d",

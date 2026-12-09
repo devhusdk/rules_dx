@@ -131,8 +131,6 @@ pub fn resolve_pinned(
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    use dx_process::PinnedVar;
-    use dx_tool_resolve::ResolveError;
     use std::fs;
     use std::io;
 

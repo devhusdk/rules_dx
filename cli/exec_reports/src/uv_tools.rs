@@ -115,7 +115,6 @@ mod tests {
     use dx_update::backend as be;
     use std::fs;
     use std::io;
-    use std::path::Path;
 
     struct Calls {
         infos: RefCell<Vec<Vec<String>>>,

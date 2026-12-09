@@ -1,5 +1,4 @@
-//! The smallest crate a user could adopt dx with; release qualification builds it with the
-//! extracted dx.
+//! The smallest crate a user could adopt dx with.
 
 /// Adds two numbers.
 #[must_use]

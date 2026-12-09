@@ -25,12 +25,6 @@ mod signal;
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_process_core::procs;
-    use std::env;
-    use std::ffi::OsStr;
-    use std::fs;
-    use std::fs::Permissions;
-    use std::process;
 
     const LOCK: &str = r#"{
   "lockFileVersion": 28,
@@ -742,8 +736,6 @@ mod tests {
 #[cfg(test)]
 mod portable_tests {
     use super::*;
-    use std::env;
-    use std::fs;
 
     const TARGET_SET_ENV: &[&str] = &["DX_NESTED_BAZEL_PINNED", "DX_NESTED_BAZEL_SHIM"];
 
@@ -1071,14 +1063,9 @@ mod portable_tests {
 #[cfg(unix)]
 mod suspend_tests {
     use super::*;
-    use core::time::Duration;
     use dx_os_sys::process;
     use std::io::BufRead;
-    use std::io::BufReader;
     use std::process::ChildStdin;
-    use std::process::Stdio;
-    use std::sync::mpsc;
-    use std::thread;
 
     struct Echo {
         child: Child,

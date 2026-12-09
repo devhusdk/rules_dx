@@ -305,7 +305,6 @@ mod tests {
     use super::*;
     use core::cell::Cell;
     use core::cell::RefCell;
-    use dx_path::state::SKIPPED_TARGETS;
     use std::fs;
 
     const JSON: &str = r#"{

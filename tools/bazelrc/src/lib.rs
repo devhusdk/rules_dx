@@ -312,7 +312,7 @@ const RESOURCE_FLAGS: [Flag; 21] = [
     ),
     (
         "build:macos --experimental_worker_multiplex_sandboxing",
-        "On macOS, run sandboxed Javac actions in one multiplex worker JVM too. Windows keeps its Javac workers unsandboxed, since a JVM cannot load its JDK from a Windows worker sandbox.",
+        "On macOS, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.",
     ),
     (
         "build --worker_max_instances=JavacCheck=2",

@@ -115,7 +115,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 mod tests {
     use super::*;
     use crate::adopt::test_support::{Truncated, env, invocation, run};
-    use dx_adopt::{DX_VERSION, MODULE_VERSION};
+    use dx_adopt::MODULE_VERSION;
     use std::fs;
 
     #[test]
@@ -318,7 +318,6 @@ mod tests {
         let status_scratch = dx_test_scratch::scratch("dx-adopt-cmd-quiet-status-").unwrap();
         let status_root = status_scratch.path().to_path_buf();
         fs::create_dir_all(status_root.join(".dx")).expect("dx");
-        fs::write(status_root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
         fs::write(
             status_root.join("MODULE.bazel"),
             format!("bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"),

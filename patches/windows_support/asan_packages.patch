@@ -1,0 +1,47 @@
+Upstream: none (rules_dx only: AddressSanitizer runtime packages)
+diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
+--- a/windows/private/extensions/msvc_runtime.bzl
++++ b/windows/private/extensions/msvc_runtime.bzl
+@@ -194,6 +194,18 @@
+                 candidate = "{}{}.tools.host{}.target{}.base".format(prefix, version, host, arch)
+                 if arch in ("x64", "arm64") and candidate in packages_by_id:
+                     extra.append(candidate)
++
++    # AddressSanitizer runtimes are outside the tools components' closure.
++    for package_id in sorted(selected.keys()):
++        prefix = "microsoft.vc."
++        suffix = ".tools.hostx64.targetx64.base"
++        if not (package_id.startswith(prefix) and package_id.endswith(suffix)):
++            continue
++        version = package_id[len(prefix):-len(suffix)]
++        for arch in architectures:
++            candidate = "{}{}.asan.{}.base".format(prefix, version, arch)
++            if candidate in packages_by_id:
++                extra.append(candidate)
+     _walk_dependencies(packages_by_id, extra, selected, seen)
+ 
+     vctools_packages = {}
+diff --git a/windows/private/extensions/msvc_runtime.BUILD.bazel b/windows/private/extensions/msvc_runtime.BUILD.bazel
+--- a/windows/private/extensions/msvc_runtime.BUILD.bazel
++++ b/windows/private/extensions/msvc_runtime.BUILD.bazel
+@@ -237,3 +237,20 @@
+     )
+     for arch in ("x64", "arm64")
+ ]
++
++[
++    filegroup(
++        name = "asan_{}_{}".format(part, arch),
++        srcs = glob(
++            ["__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/{}".format(path.format(arch = arch, rt = rt))],
++            allow_empty = True,
++        ),
++    )
++    for part, path in (
++        ("import_library", "lib/{arch}/clang_rt.asan_dynamic-{rt}.lib"),
++        ("dynamic_runtime_thunk", "lib/{arch}/clang_rt.asan_dynamic_runtime_thunk-{rt}.lib"),
++        ("static_runtime_thunk", "lib/{arch}/clang_rt.asan_static_runtime_thunk-{rt}.lib"),
++        ("dll", "bin/Hostx64/{arch}/clang_rt.asan_dynamic-{rt}.dll"),
++    )
++    for arch, rt in (("x64", "x86_64"), ("arm64", "aarch64"))
++]

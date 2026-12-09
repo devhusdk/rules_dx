@@ -228,6 +228,7 @@ single_version_override(
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
+        "//patches/windows_support:asan_packages.patch",
     ],
     version = "0.5.0",
 )
@@ -951,6 +952,7 @@ dx_pins.archive(
         "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:license_ids.patch",
+        "//patches/windows_support:asan_packages.patch",
     ],
     pins = "//cc:pins.json",
 )

@@ -584,7 +584,7 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
             "//conditions:default": [],
         }),
         "runtime_dlls": select({
-            Label("@platforms//os:windows"): [Label("@dx_msvc_runtime//:asan_dll_x64")],
+            Label("@platforms//os:windows"): [Label("@dx_msvc_asan//:asan_dll_x64")],
             "//conditions:default": [],
         }),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + select({

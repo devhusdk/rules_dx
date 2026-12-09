@@ -1,6 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
-# Refresh: bazel run //tools/testing/hermetic:consumer_maven_pin
 exports_files(
     ["maven_install.json"],
     visibility = [

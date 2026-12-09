@@ -22,7 +22,6 @@ typescript_doc_shard(
     tsconfig = "tsconfig.json",
 )
 
-# Controls: the stock CLI loads each fixture plugin, one config source each.
 [
     js_run_binary(
         name = "hostile_control_" + marker,

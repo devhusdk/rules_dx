@@ -51,7 +51,7 @@ None. A scope is a usage error.
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `share` | While build slots are held: held slots and the CPUs and memory a new run gets. |
-| `slots` | `warn` for each `slot-N.lock` file dx cannot open. |
+| `slots` | `warn` naming each `slot-N.lock` file dx cannot open. |
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 

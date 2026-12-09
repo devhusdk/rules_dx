@@ -38,7 +38,7 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | --- | --- |
 | `--affected` | Runs the sets that own targets your git changes reach. Not with scopes or `--here`. |
 | `--since <ref>` | With `--affected`: compares against this ref instead of the default branch merge-base. Without `--affected`, exits `2`. |
-| `--base <ref>` | With `--affected`: takes the merge-base with this branch instead of the default branch. Not with `--since`. |
+| `--base <ref>` | With `--affected`: takes the merge-base with this branch instead of the default branch. Not with `--since`. Without `--affected`, exits `2`. |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
 | `--frozen` | Keeps manifest and lock resolution unchanged. |

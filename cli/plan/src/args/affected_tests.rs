@@ -149,6 +149,20 @@ fn quality_base_needs_affected() {
 }
 
 #[test]
+fn audit_base_needs_affected() {
+    for command in ["security", "license"] {
+        assert_eq!(
+            parse(&strings(&[command, "--base=origin/develop"])),
+            Err(ArgsError::BaseNeedsAffected),
+            "{command}"
+        );
+        let got =
+            parse(&strings(&[command, "--affected", "--base=origin/develop"])).expect(command);
+        assert_eq!(got.base.as_deref(), Some("origin/develop"), "{command}");
+    }
+}
+
+#[test]
 fn lint_scope_needs_affected_and_only_lint_and_check_take_it() {
     for command in ["lint", "check"] {
         let closure =

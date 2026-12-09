@@ -6,7 +6,7 @@ load(":scalac_check.bzl", "SCALA_TOOLCHAIN_TYPE", "scalac_toolchain_jars")
 def _scalac_toolchain_jars_impl(ctx):
     jars = scalac_toolchain_jars(ctx.toolchains[SCALA_TOOLCHAIN_TYPE])
     if jars == None:
-        fail("the registered rules_scala toolchain is not a Scala 2.13 toolchain")
+        fail("the registered rules_scala toolchain is not a Scala 2.13 or 3.3+ toolchain")
     return [DefaultInfo(files = depset(transitive = [jars.compiler, jars.library]))]
 
 scalac_toolchain_jars_rule = rule(

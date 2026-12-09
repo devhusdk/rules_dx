@@ -33,7 +33,7 @@ through to `rules_scala`.
 | Check | Default tools |
 | --- | --- |
 | Format | `scalafmt` |
-| Lint | `typos` |
+| Lint | `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
 `scalafmt` needs a `.scalafmt.conf` bound with `scalafmt_config`. See the

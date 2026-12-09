@@ -9,6 +9,13 @@ package(default_visibility = [
 ])
 
 cc_import(
+    name = "libcxx_msvc",
+    static_library = "@llvm//runtimes/libcxx:libcxx.static",
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+)
+
+cc_import(
     name = "fuzz_asan_runtime_macos",
     shared_library = "@llvm//runtimes/compiler-rt:clang_rt.asan.shared",
     target_compatible_with = ["@platforms//os:macos"],

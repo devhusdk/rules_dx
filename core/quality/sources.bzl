@@ -237,6 +237,15 @@ def single_target(value):
     """Returns the one target of an attribute that a transition may wrap in a list."""
     return value[0] if type(value) == "list" else value
 
+def kinds_predicate(kinds):
+    """Returns an aspect propagation predicate that admits only the given rule kinds."""
+    admitted = {kind: True for kind in kinds}
+
+    def _admits(ctx):
+        return ctx.rule.qualified_kind.rule_name in admitted
+
+    return _admits
+
 def forwarded_upstream(attrs, provider):
     """Returns the `upstream` target of `attrs` when it carries `provider`, else None."""
     if not hasattr(attrs, "upstream"):

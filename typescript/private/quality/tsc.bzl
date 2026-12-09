@@ -4,7 +4,7 @@ load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream")
+load("//core/quality:sources.bzl", "forwarded_upstream", "kinds_predicate")
 
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
@@ -162,10 +162,22 @@ def _tsc_impl(target, ctx):
     )
     return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path)]
 
+_PROPAGATED_KINDS = [
+    "js_library",
+    "ts_project",
+    "_astro_library_forward",
+    "_javascript_library_forward",
+    "_mdx_library_forward",
+    "_svelte_library_forward",
+    "_typescript_library_forward",
+    "_vue_library_forward",
+]
+
 tsc_aspect = aspect(
     implementation = _tsc_impl,
     doc = "Runs the project's own tsc with --noEmit over a typescript_library and records stdout and the exit code without failing the build.",
     attr_aspects = ["upstream"],
+    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
     attrs = {
         "_astro_tsc": attr.label(
             default = "//javascript/private/quality/bin:astro_tsc_tool",

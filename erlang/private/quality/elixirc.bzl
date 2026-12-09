@@ -7,6 +7,7 @@ load("@rules_erlang//private:util.bzl", "erl_libs_contents")
 load("@rules_erlang//tools:erlang_toolchain.bzl", "TREE_ERLANG_HOME")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
+load("//core/quality:sources.bzl", "kinds_predicate")
 
 visibility(["//erlang/..."])
 
@@ -115,10 +116,18 @@ def _elixirc_impl(target, ctx):
     )
     return [ElixircInfo(logs = [log], names = [name], statuses = [status])]
 
+_PROPAGATED_KINDS = [
+    "elixir_bytecode",
+    "elixir_ebin_dir",
+    "erlang_app_info",
+    "_elixir_app_forward",
+]
+
 elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam", "beam_files_dir"],
+    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
     attrs = {
         "_capture": attr.label(
             default = "@dx_prebuilt//dx:capture",

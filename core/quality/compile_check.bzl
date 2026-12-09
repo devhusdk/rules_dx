@@ -4,7 +4,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "single_target")
+load("//core/quality:sources.bzl", "kinds_predicate", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -383,11 +383,58 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["upstream"]
 
+_PROPAGATED_KINDS = [
+    "cc_binary",
+    "cc_test",
+    "fortran_library",
+    "_binary_forward",
+    "_library_forward",
+    "_fortran_forward_test",
+    "d_library",
+    "d_binary",
+    "d_test",
+    "_d_library_forward",
+    "_d_binary_forward",
+    "_d_forward_test",
+    "_haskell_library",
+    "_haskell_binary",
+    "_haskell_test",
+    "_haskell_library_forward",
+    "_haskell_forward_binary",
+    "_haskell_forward_test",
+    "ocaml_library",
+    "ocaml_module",
+    "ocaml_signature",
+    "ocaml_binary",
+    "_module_forward",
+    "_signature_forward",
+    "_ocaml_forward_binary",
+    "_ocaml_forward_test",
+    "_ocaml_forward_bench_test",
+    "swift_library",
+    "swift_binary",
+    "swift_test",
+    "_swift_library_forward",
+    "_swift_binary_forward",
+    "_swift_forward_test",
+    "zig_library",
+    "zig_binary",
+    "zig_test",
+    "_zig_library_forward",
+    "_zig_binary_forward",
+    "_zig_forward_test",
+]
+
+_admits_kind = kinds_predicate(_PROPAGATED_KINDS)
+
+def _admits(ctx):
+    return real_in_main_repo(ctx) and _admits_kind(ctx)
+
 compile_check_aspect = aspect(
     implementation = _compile_check_impl,
     doc = "Replays the Fortran, D, Haskell, OCaml, Swift and Zig compile actions of a target without producing outputs.",
     attr_aspects = _compile_check_edges,
-    propagation_predicate = real_in_main_repo,
+    propagation_predicate = _admits,
     attrs = {
         "_dx": attr.label(
             default = "@dx_prebuilt//dx:compile_check",

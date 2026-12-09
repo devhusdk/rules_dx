@@ -12,7 +12,7 @@ load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_i
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "upstream_source_class")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "kinds_predicate", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 ClangSyntaxInfo = provider(
@@ -602,10 +602,30 @@ def _clang_syntax_impl(target, ctx):
         OutputGroupInfo(clang_syntax = depset(diagnostics + statuses + drivers), clang_tidy = depset(tidy_diagnostics)),
     ]
 
+_PROPAGATED_KINDS = [
+    "cc_library",
+    "cc_binary",
+    "cc_test",
+    "objc_library",
+    "cuda_library",
+    "cuda_objects",
+    "cuda_toolchain",
+    "_cc_library_forward",
+    "_cc_binary_forward",
+    "_cc_forward_test",
+    "_cuda_library_forward",
+    "_cuda_binary_forward",
+    "_cuda_forward_test",
+    "_qt_library_forward",
+    "_qt_binary_forward",
+    "_qt_forward_test",
+]
+
 clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
+    propagation_predicate = kinds_predicate(_PROPAGATED_KINDS),
     fragments = ["apple", "cpp"],
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],

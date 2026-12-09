@@ -17,6 +17,14 @@ struct Args {
     sources: Option<PathBuf>,
 }
 
+fn flag_value<'arg>(
+    iter: &mut impl Iterator<Item = &'arg OsString>,
+    flag: &str,
+) -> Result<&'arg OsString, DxError> {
+    iter.next()
+        .ok_or_else(|| DxError::usage(format!("{USAGE}: {flag} needs a value")))
+}
+
 fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
     let mut from_flag = None;
     let mut sources = None;
@@ -25,11 +33,10 @@ fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
     while let Some(arg) = iter.next() {
         match arg.to_str() {
             Some("--from") => {
-                from_flag = iter
-                    .next()
-                    .map(|value| value.to_string_lossy().into_owned());
+                let value = flag_value(&mut iter, "--from")?;
+                from_flag = Some(value.to_string_lossy().into_owned());
             }
-            Some("--sources") => sources = iter.next().map(PathBuf::from),
+            Some("--sources") => sources = Some(PathBuf::from(flag_value(&mut iter, "--sources")?)),
             _ => paths.push(PathBuf::from(arg)),
         }
     }
@@ -128,6 +135,16 @@ mod tests {
         drop(parse_args(&strings(&["in", "out"])).expect_err("expected an error"));
         let error = parse_args(&strings(&["--from", "clover", "in"])).expect_err("one path");
         assert!(error.message().contains("got 1 path"), "{error}");
+    }
+
+    #[test]
+    fn rejects_a_flag_without_its_value() {
+        let error = parse_args(&strings(&["--from", "clover", "in", "out", "--sources"]))
+            .expect_err("--sources without a value");
+        assert!(error.message().contains("--sources needs a value"), "{error}");
+        let error =
+            parse_args(&strings(&["in", "out", "--from"])).expect_err("--from without a value");
+        assert!(error.message().contains("--from needs a value"), "{error}");
     }
 
     #[test]

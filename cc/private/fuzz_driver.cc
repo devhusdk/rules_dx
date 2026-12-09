@@ -54,7 +54,7 @@ auto run(const std::vector<std::string> &args) -> int {
   return 0;
 }
 
-}
+} // namespace
 
 auto main(int argc, char *const *argv) -> int {
   try {

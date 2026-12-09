@@ -31,4 +31,4 @@ TEST(GpuGuardTest, AccessViolationReturnsCode) {
 }
 #endif
 
-}
+} // namespace

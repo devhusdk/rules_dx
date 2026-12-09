@@ -40,7 +40,7 @@ bool round_trip() {
          Near(read.origin.y, kOriginY);
 }
 
-}
+} // namespace
 
 int main() {
   try {

@@ -33,6 +33,8 @@ pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
     approved: "GITHUB_PUBLISH_APPROVED",
 };
 
+const BODY_LIMIT: usize = 125_000;
+
 const GH_CHILD_ENV_EXTRA: &[&str] = &[
     "GH_TOKEN",
     "GITHUB_TOKEN",
@@ -343,18 +345,35 @@ pub(crate) fn commit_notes(
         let mut args = vec!["diff", base.as_str(), tag, "--"];
         args.extend(diff_paths.iter().map(String::as_str));
         let diff = git_output(workspace, &args)?;
-        notes.push_str(&diff_section(diff_paths, previous.as_deref(), &diff));
+        let section = diff_section(diff_paths, previous.as_deref(), &diff);
+        if notes.len() + section.len() <= BODY_LIMIT {
+            notes.push_str(&section);
+        } else {
+            notes.push_str(&diff_command(diff_paths, &base, tag));
+        }
     }
     Ok(notes)
 }
 
-fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String {
+fn changes_heading(paths: &[String]) -> String {
     let names = paths
         .iter()
         .map(|path| format!("`{path}`"))
         .collect::<Vec<_>>()
         .join(", ");
-    let mut section = format!("\n## Changes in {names}\n\n");
+    format!("\n## Changes in {names}\n\n")
+}
+
+fn diff_command(paths: &[String], base: &str, tag: &str) -> String {
+    format!(
+        "{}The diff is too long for the release notes. Run:\n\n```sh\ngit diff {base} {tag} -- {}\n```\n",
+        changes_heading(paths),
+        paths.join(" ")
+    )
+}
+
+fn diff_section(paths: &[String], previous: Option<&str>, diff: &str) -> String {
+    let mut section = changes_heading(paths);
     if diff.trim().is_empty() {
         let since = previous.unwrap_or("the start");
         writeln!(section, "No changes since {since}.").unwrap_or_default();
@@ -1303,7 +1322,7 @@ case "$1" in
   tag) echo v1.1.0 ;;
   describe) case "$*" in *--match*) echo v1.0.0 ;; *) echo mirror-php-8.5.12 ;; esac ;;
   log) case "$*" in *v1.0.0..*) ;; *) exit 0 ;; esac; printf 'aaaaaaa1\0feat(cli): add init\0\036bbbbbbb2\0fix: stop crash\0\036ccccccc3\0fix: second\0\036' ;;
-  diff) case "$*" in "diff v1.0.0 v1.1.0 -- api/") printf -- '--- a/api/cli.json\n+++ b/api/cli.json\n-old\n+new\n' ;; *) exit 1 ;; esac ;;
+  diff) case "$*" in "diff v1.0.0 v1.1.0 -- api/") printf -- '--- a/api/cli.json\n+++ b/api/cli.json\n-old\n+new\n' ;; "diff v1.0.0 v1.1.0 -- big/") i=0; while [ $i -lt 50000 ]; do echo +line; i=$((i + 1)); done ;; *) exit 1 ;; esac ;;
 esac
 "#;
         dx_testing::executable_script(&git, script);
@@ -1356,12 +1375,41 @@ esac
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_diff_past_the_body_limit_becomes_a_git_diff_command() {
+        if env_test_in_child("github::tests::a_diff_past_the_body_limit_becomes_a_git_diff_command")
+        {
+            return;
+        }
+        let scratch = scratch_dir();
+        let bin = scratch.path().join("bin");
+        fake_git(&bin);
+        let notes = with_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))], || {
+            commit_notes("v1.1.0", &["big/".to_owned()], None).expect("notes")
+        });
+        assert!(notes.len() <= BODY_LIMIT, "{}", notes.len());
+        assert!(
+            notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
+            "{notes}"
+        );
+    }
+
     #[test]
     fn diff_section_shows_the_full_content_on_the_first_release() {
         let paths = ["api/".to_owned()];
         assert_eq!(
             diff_section(&paths, None, "+++ b/api/cli.json\n+{}\n"),
             "\n## Changes in `api/`\n\nFirst release: the full content.\n\n```diff\n+++ b/api/cli.json\n+{}\n```\n"
+        );
+    }
+
+    #[test]
+    fn diff_command_names_the_range_and_paths() {
+        let paths = ["api/".to_owned(), "docs/".to_owned()];
+        assert_eq!(
+            diff_command(&paths, "v1.0.0", "v1.1.0"),
+            "\n## Changes in `api/`, `docs/`\n\nThe diff is too long for the release notes. Run:\n\n```sh\ngit diff v1.0.0 v1.1.0 -- api/ docs/\n```\n"
         );
     }
 

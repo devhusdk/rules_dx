@@ -1,14 +1,10 @@
 #![cfg(unix)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::str;
 use dx_test_scratch::{TempDir, scratch};
+use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
 use std::env;
 use std::fs;
@@ -48,7 +44,7 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         .env("XDG_CACHE_HOME", home.join(".cache"))
         .env("GIT_CEILING_DIRECTORIES", home.parent().expect("base"))
         .envs(env.iter().copied())
-        .output()
+        .run_output()
         .unwrap_or_else(|error| panic!("spawn dx: {error}"));
     Out {
         code: output.status.code().unwrap_or(-1),

@@ -1,11 +1,7 @@
 //! Archive layout checks.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -175,7 +171,7 @@ mod tests {
         fs::create_dir_all(&rundir).expect("run dir");
         let output = Command::new(&app)
             .current_dir(&rundir)
-            .output()
+            .run_output()
             .expect("relocated app must execute");
         assert!(
             output.status.success(),

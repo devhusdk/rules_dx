@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::path::{self, Path};
     use std::process::Command;
 
@@ -21,7 +17,7 @@ mod tests {
             let _covered = command.env("COVERAGE_DIR", dir);
         }
         command
-            .status()
+            .run_status()
             .unwrap_or_else(|error| panic!("{}: {error}", collect.display()))
             .code()
     }

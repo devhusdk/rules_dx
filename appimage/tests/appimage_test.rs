@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::serde_json::Value;
     use std::env;
@@ -70,7 +66,7 @@ mod tests {
             .arg("--appimage-extract")
             .current_dir(&dir)
             .env_clear()
-            .output()
+            .run_output()
             .expect("extract");
         assert!(
             output.status.success(),

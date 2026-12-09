@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::{env_file, resolve_runfiles};
     use std::fs;
     use std::process::Command;
@@ -36,7 +32,7 @@ mod tests {
             .arg(&report)
             .args(&files)
             .env("TMPDIR", dir)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("spawn: {error}"));
         assert_eq!(
             out.status.code(),
@@ -84,7 +80,7 @@ mod tests {
     #[test]
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_LINT");
-        let out = Command::new(bin).output().unwrap();
+        let out = Command::new(bin).run_output().unwrap();
         assert_eq!(out.status.code(), Some(2i32));
     }
 }

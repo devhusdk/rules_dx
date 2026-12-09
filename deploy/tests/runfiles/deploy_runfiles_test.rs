@@ -1,13 +1,9 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
     use core::iter;
     use dx_path::Resolver;
     use dx_test_scratch::scratch;
+    use dx_testing::CommandExt as _;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
     use std::env;
     use std::fs;
@@ -64,7 +60,7 @@ mod tests {
         for &(name, value) in envs {
             let _unused4 = command.env(name, value);
         }
-        command.output().expect("launcher runs")
+        command.run_output().expect("launcher runs")
     }
 
     fn stderr(output: &Output) -> String {

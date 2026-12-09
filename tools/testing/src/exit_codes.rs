@@ -1,3 +1,4 @@
+use crate::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -102,7 +103,7 @@ impl Cli {
     #[inline]
     pub fn run_bin(&self, bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Output {
         self.command(bin, args, working_dir)
-            .output()
+            .run_output()
             .expect("fixture cli runs")
     }
 }

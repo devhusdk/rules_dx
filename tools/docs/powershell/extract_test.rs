@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::process::Command;
 
@@ -291,7 +287,7 @@ mod tests {
                 .arg("--out")
                 .arg(&out)
                 .args(["--package", "Demo"])
-                .output()
+                .run_output()
                 .expect("run the mapper");
             assert_eq!(run.status.code(), Some(1i32), "{name}");
             let stderr = String::from_utf8_lossy(&run.stderr);
@@ -304,7 +300,7 @@ mod tests {
         let usage = Command::new(&mapper)
             .arg("powershell_extract")
             .args(["--api", "x.json"])
-            .output()
+            .run_output()
             .expect("run the mapper");
         assert_eq!(usage.status.code(), Some(2i32));
     }

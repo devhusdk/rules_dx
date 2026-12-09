@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::path::Path;
     use std::process::Command;
 
@@ -85,7 +81,7 @@ mod tests {
             .arg(typedoc)
             .args(["--package", "geometry", "--out", "shard.ir.pb"])
             .current_dir(dir)
-            .output()
+            .run_output()
             .expect("run typescript_extract");
         (
             output.status.code().unwrap_or(-1),

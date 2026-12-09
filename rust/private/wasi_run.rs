@@ -1,8 +1,5 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 use dx_test_scratch::TempDir;
+use dx_testing::CommandExt as _;
 use dx_testing::resolve_runfiles;
 use std::collections::BTreeMap;
 use std::env;
@@ -95,7 +92,7 @@ pub fn run(
 ) -> Result<Output, String> {
     let (mut command, _guards) = command(runtime, module, args, env, preopens)?;
     command
-        .output()
+        .run_output()
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))
 }
 
@@ -109,7 +106,7 @@ pub fn run_inherited(
 ) -> Result<i32, String> {
     let (mut command, _guards) = command(runtime, module, args, env, preopens)?;
     let status = command
-        .status()
+        .run_status()
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))?;
     Ok(status.code().unwrap_or(1))
 }

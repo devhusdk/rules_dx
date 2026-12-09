@@ -1,7 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
+use dx_testing::CommandExt as _;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs::File;
@@ -46,7 +43,7 @@ fn macos_host_arch(arm64: Option<bool>, uname: &str) -> String {
 fn sysctl(key: &str) -> Option<String> {
     let output = Command::new("/usr/sbin/sysctl")
         .args(["-n", key])
-        .output()
+        .run_output()
         .ok()?;
     output
         .status
@@ -58,7 +55,7 @@ fn sysctl(key: &str) -> Option<String> {
 fn uname_m() -> Result<String, String> {
     let output = Command::new("uname")
         .arg("-m")
-        .output()
+        .run_output()
         .map_err(|err| format!("uname -m must execute: {err}"))?;
     if !output.status.success() {
         return Err(format!(
@@ -174,7 +171,7 @@ mod tests {
             .expect("dx command")
             .args(["completion", "bash"])
             .current_dir(&scratch)
-            .output()
+            .run_output()
             .expect("dx must execute");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);

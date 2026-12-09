@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -92,7 +88,7 @@ mod tests {
                 .arg("11")
                 .arg("--out")
                 .arg(self.out())
-                .output()
+                .run_output()
                 .expect("run javadoc_extract");
             (
                 output.status.code().unwrap_or(-1),
@@ -376,7 +372,7 @@ mod tests {
             .arg(manifest)
             .arg("--out")
             .arg(out)
-            .output()
+            .run_output()
             .expect("run jvm_convert");
         (
             output.status.code().unwrap_or(-1),

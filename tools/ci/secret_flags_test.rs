@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     #[cfg(unix)]
@@ -57,7 +53,7 @@ mod tests {
             };
             let _with_env = command.env(name, value);
         }
-        let done = command.output().expect("run node");
+        let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&done.stderr));
         (done.status.code().unwrap_or(-1), output)
@@ -126,7 +122,7 @@ mod tests {
             ])
             .env_clear();
         keep_system_vars(&mut command);
-        let done = command.output().expect("run node");
+        let done = command.run_output().expect("run node");
         assert!(
             done.status.success(),
             "{}",
@@ -235,7 +231,7 @@ mod tests {
         for &(key, value) in env {
             let _with_env = command.env(key, value);
         }
-        let done = command.output().expect("run node");
+        let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&done.stderr));
         let written = fs::read_to_string(&github_env).unwrap_or_default();
@@ -310,7 +306,7 @@ mod tests {
             .env_remove("BUILDBUDDY_API_KEY")
             .env_remove("REMOTE_CACHE_HEADER")
             .envs(env.iter().copied())
-            .output()
+            .run_output()
             .expect("run helper");
         assert!(
             done.status.success(),

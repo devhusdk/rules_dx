@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
@@ -79,7 +75,7 @@ mod tests {
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .envs(envs.iter().copied())
             .envs(vars.iter().copied());
-        let done = command.output().expect("run bash");
+        let done = command.run_output().expect("run bash");
         assert!(
             done.status.success(),
             "{}{}",

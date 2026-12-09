@@ -1,7 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
+use dx_testing::CommandExt as _;
 use dx_testing::env_file;
 use dx_testing_image::consumer_archive::{listing, unpack};
 use std::process::Command;
@@ -48,7 +45,7 @@ fn msvc_archive_ships_the_vc_runtime_and_runs_on_a_clean_path() {
         .env("SystemRoot", &system)
         .env("PATH", format!("{system}\\System32"))
         .current_dir(&unpacked.scratch)
-        .output()
+        .run_output()
         .expect("run app");
     assert!(out.status.success(), "app failed: {out:?}");
     assert_eq!(

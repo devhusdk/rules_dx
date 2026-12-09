@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{self, Path, PathBuf};
@@ -32,7 +28,7 @@ mod tests {
             .args(args)
             .arg(out)
             .arg(bin)
-            .output()
+            .run_output()
             .unwrap_or_else(|error| panic!("{}: {error}", kcov.display()));
         assert!(
             output.status.success(),

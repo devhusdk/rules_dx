@@ -1,9 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::env;
     use std::fs;
@@ -127,7 +124,7 @@ with zipfile.ZipFile(path, "w") as z:
                         .arg(WHEEL_SCRIPT)
                         .arg(&path)
                         .arg(package)
-                        .status()
+                        .run_status()
                         .unwrap_or_else(|error| {
                             panic!("build wheel with {}: {error}", python.display())
                         });

@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::process::Command;
 
@@ -23,7 +19,7 @@ mod tests {
             .env("RUNNER_OS", os)
             .env("RUNNER_ARCH", arch)
             .env("GITHUB_ENV", &env_file)
-            .output()
+            .run_output()
             .expect("run script");
         assert!(
             done.status.success(),

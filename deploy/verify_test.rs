@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::http::{Reply, RequestLog, requests, serve as serve_with};
     use dx_testing::serde_json::{Value, json};
@@ -622,7 +618,7 @@ mod tests {
             .arg("--target")
             .arg(target.path())
             .arg(spelling);
-        let output = command.output().expect("uv must execute");
+        let output = command.run_output().expect("uv must execute");
         (output, target)
     }
 
@@ -641,7 +637,7 @@ mod tests {
         let mut command = process::Command::new(env_file("DX_PYPI_PYTHON"));
         kept_env(&mut command);
         let _configured = command.env("PYTHONPATH", target).args(["-m", module]);
-        command.output().expect("python must execute")
+        command.run_output().expect("python must execute")
     }
 
     fn check_module(target: &Path, module: &str, expected: &str) {
@@ -795,7 +791,7 @@ mod tests {
     fn probe(python: &Path, code: &str) -> String {
         let output = process::Command::new(python)
             .args(["-I", "-c", code])
-            .output()
+            .run_output()
             .expect("python must execute");
         assert!(
             output.status.success(),
@@ -822,7 +818,7 @@ mod tests {
             "-c",
             "import dx_native_probe; print(dx_native_probe.greet())",
         ]);
-        command.output().expect("python must execute")
+        command.run_output().expect("python must execute")
     }
 
     fn native_files(root: &Path, found: &mut Vec<PathBuf>) {
@@ -1007,7 +1003,7 @@ mod tests {
         for (name, path) in members {
             let _member = command.arg(format!("{name}={}", path.display()));
         }
-        command.output().expect("archiver must execute")
+        command.run_output().expect("archiver must execute")
     }
 
     fn installed_binaries(target: &Path) -> Vec<(String, PathBuf)> {
@@ -1132,7 +1128,7 @@ mod tests {
         let output = process::Command::new("readelf")
             .arg(flag)
             .arg(library)
-            .output()
+            .run_output()
             .expect("readelf must execute");
         assert!(output.status.success(), "import must succeed");
         String::from_utf8_lossy(&output.stdout).into_owned()
@@ -1146,7 +1142,7 @@ mod tests {
             .env("PYTHONPATH", target)
             .args(["-c", code]);
         let _empty = no_compilers(&mut command);
-        command.output().expect("python must execute")
+        command.run_output().expect("python must execute")
     }
 
     fn pypi_native_linked_case() {

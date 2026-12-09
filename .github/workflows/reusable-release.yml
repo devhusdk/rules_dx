@@ -29,6 +29,7 @@ permissions:
 
 env:
   BAZELISK_VERSION: "1.29.0"
+  MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
   group: dx-release-${{ github.ref }}

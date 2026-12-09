@@ -312,8 +312,7 @@ entitlement keys, archs, platform, and minimum OS.
 
 The certificate and password are never Bazel inputs. The identity goes
 into a temporary keychain that is deleted on exit, and the keychain
-search list is restored. Override tools with `XCRUN`, `SECURITY`,
-`CODESIGN`, `OPENSSL`, `PLUTIL`, `DX_UNZIP`, `DITTO`, or `DX_ZIP`.
+search list is restored.
 
 The launcher exits with:
 
@@ -630,9 +629,6 @@ and `spctl --assess --type execute`.
 
 Only file paths of secrets are passed to the tools. The launchers never
 print the password or key contents.
-
-Override tools with `XCRUN`, `SECURITY`, `CODESIGN`, `OPENSSL`, `PLUTIL`,
-`DITTO`, or `SPCTL`.
 
 Both launchers exit with:
 

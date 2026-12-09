@@ -173,7 +173,7 @@ pub(crate) fn run_replayed_pipeline(
             Ok((terminal, rounds, convergence))
         },
     )
-    .and_then(|result| backend.finish_replay().map(|()| result))
+    .and_then(|result| backend.finish_replay(producer).map(|()| result))
     .map_err(|err| backend.located(err))
 }
 

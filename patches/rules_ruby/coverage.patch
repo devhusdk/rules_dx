@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_ruby#453, bazel-contrib/rules_ruby#455, bazel-contrib/rules_ruby#454, bazel-contrib/rules_ruby#456
+Upstream: none (not filed yet: under coverage the binary runs main by its cwd-relative path, since the runfiles manifest resolves it outside SimpleCov's root)
 diff --git a/ruby/private/binary/binary.sh.tpl b/ruby/private/binary/binary.sh.tpl
 --- a/ruby/private/binary/binary.sh.tpl
 +++ b/ruby/private/binary/binary.sh.tpl
@@ -18,44 +18,3 @@ diff --git a/ruby/private/binary/binary.sh.tpl b/ruby/private/binary/binary.sh.t
    fi
  else
    binary="{binary}"
-diff --git a/ruby/private/coverage/rules_ruby_coverage.rb b/ruby/private/coverage/rules_ruby_coverage.rb
---- a/ruby/private/coverage/rules_ruby_coverage.rb
-+++ b/ruby/private/coverage/rules_ruby_coverage.rb
-@@ -1,8 +1,18 @@
- # frozen_string_literal: true
- 
- if ENV['COVERAGE'] == '1'
-+  # Only set up Bundler when the target has a bundle. Without one, Bundler
-+  # looks for a Gemfile above the working directory and raises
-+  # GemfileNotFound or GemNotFound, which `rescue LoadError` misses.
-+  if ENV['BUNDLE_GEMFILE']
-+    begin
-+      require 'bundler/setup'
-+    rescue StandardError, LoadError => e
-+      warn "Coverage enabled but Bundler setup failed: #{e.message}"
-+    end
-+  end
-+
-   begin
--    require 'bundler/setup'
-     require 'simplecov'
-     require 'simplecov-lcov'
- 
-@@ -30,13 +40,13 @@ if ENV['COVERAGE'] == '1'
-         root Dir.pwd
-       end
- 
--      add_filter '/external/'
--      add_filter '/spec/'
--      add_filter '/test/'
-+      skip '/external/'
-+      skip '/spec/'
-+      skip '/test/'
- 
-       if ENV['COVERAGE_FILTERS']
-         ENV['COVERAGE_FILTERS'].split(',').each do |filter|
--          add_filter filter.strip
-+          skip filter.strip
-         end
-       end
-     end

@@ -15,12 +15,12 @@
       "version": "2.6.9"
     },
     "rules_ruby": {
-      "sha256": "fe8b5388b6057e5a289bf4d04c8633460c0d063ca96a108f7ed05520edf0e9be",
-      "strip_prefix": "rules_ruby-81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955",
+      "sha256": "146cc29f7837de61b30d6cc3dc44ecdd530f1c1244ab05ec9bce3c48fe0c3513",
+      "strip_prefix": "rules_ruby-82a5df325c8b68d7f08d78293fd541047503ddac",
       "urls": [
-        "https://github.com/bazel-contrib/rules_ruby/archive/81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955.tar.gz"
+        "https://github.com/bazel-contrib/rules_ruby/archive/82a5df325c8b68d7f08d78293fd541047503ddac.tar.gz"
       ],
-      "version": "81a3c0abd2da6dd7ca8bc5c676aa138ea4ea4955"
+      "version": "82a5df325c8b68d7f08d78293fd541047503ddac"
     },
     "simplecov": {
       "sha256": "2a22ec1759f1b8db60881a2e038758956fc69ef93ed669be0bde0678de6d0e85",

@@ -759,6 +759,12 @@ fn rules_dx_gate_spans_the_whole_pool() {
 fn rules_dx_reserves_the_default_nested_servers() {
     let scratch = rules_dx_layout("dx-slots-rules-dx-");
     assert_eq!(nested_reserve(scratch.path(), &|_| None), 3 * (2 << 30i32));
+    fs::write(
+        scratch.path().join("MODULE.bazel"),
+        "module(name = \"rules_dx\", version = \"0.0.0\")\n",
+    )
+    .expect("module");
+    assert_eq!(nested_reserve(scratch.path(), &|_| None), 3 * (2 << 30i32));
 }
 
 #[test]

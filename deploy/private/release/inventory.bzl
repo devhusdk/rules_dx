@@ -93,13 +93,13 @@ shipped_crates_aspect = aspect(
 )
 
 def _shipped_inventory_impl(ctx):
-    """Joins the shipped crates with lockfile licenses into a NOTICE manifest."""
+    """Joins the shipped crates with their Cargo.toml licenses into a NOTICE manifest."""
     crates = sorted(
         ctx.attr.app[ShippedCratesInfo].crates.to_list(),
         key = lambda c: (c.crate, c.version, c.label),
     )
     records = []
-    inputs = [ctx.file._lock, ctx.file._licenses]
+    inputs = [ctx.file._licenses]
     texts = []
     for c in crates:
         record = {
@@ -156,7 +156,6 @@ def _shipped_inventory_impl(ctx):
         arguments = [
             "inventory",
             shipped.path,
-            ctx.file._lock.path,
             ctx.file._licenses.path,
             manifest.path,
             texts_dir,
@@ -186,7 +185,6 @@ _shipped_inventory = rule(
             default = [Label("@dx_inventory_texts//:texts")],
         ),
         "_licenses": attr.label(default = Label("//:license.toml"), allow_single_file = True),
-        "_lock": attr.label(default = Label("//:cargo-bazel-lock.json"), allow_single_file = True),
         "_tool": attr.label(
             cfg = "exec",
             default = Label("//deploy/private/release:release_tool"),

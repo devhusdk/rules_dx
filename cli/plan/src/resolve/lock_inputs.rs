@@ -24,7 +24,7 @@ crate.from_cargo(
     cargo_lock = "//tools/rust:{}",
 )
 go = use_extension("@gazelle//:extensions.bzl", "go_deps")
-go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
+go.from_cargo(name = "nope", cargo_lock = "//:other.lock")
 "#,
             Ecosystem::Cargo.lockfile(),
             manifest_of(Ecosystem::Cargo),
@@ -135,7 +135,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             [
                 Hub {
                     name: "crates".to_owned(),
-                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
+                    lock_path: Ecosystem::Cargo.lockfile().to_owned(),
                     lockfile: None,
                     pip: false,
                     maven: false,
@@ -145,7 +145,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
                 },
                 Hub {
                     name: "tools".to_owned(),
-                    cargo_lockfile: format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
+                    lock_path: format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
                     lockfile: None,
                     pip: false,
                     maven: false,
@@ -603,7 +603,7 @@ pub(crate) struct LockChange {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Hub {
-    pub cargo_lockfile: String,
+    pub lock_path: String,
     pub gems: bool,
     pub go: bool,
     pub lockfile: Option<String>,
@@ -786,7 +786,7 @@ pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxErro
                 })?;
                 hubs.push(Hub {
                     name,
-                    cargo_lockfile: String::new(),
+                    lock_path: String::new(),
                     lockfile: None,
                     pip: false,
                     maven: false,
@@ -828,7 +828,7 @@ pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxErro
         })?;
         hubs.push(Hub {
             name,
-            cargo_lockfile: workspace_path(&cargo_lock)?,
+            lock_path: workspace_path(&cargo_lock)?,
             lockfile: None,
             pip: false,
             maven: false,
@@ -878,7 +878,7 @@ fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
         hubs.push(Hub {
             name: extension.clone(),
             lockfile: Some(format!("{dir}{}", Ecosystem::Go.lockfile())),
-            cargo_lockfile: go_mod,
+            lock_path: go_mod,
             pip: false,
             maven: false,
             go: true,
@@ -1082,7 +1082,7 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
             if let Ok(path) = workspace_path(&label) {
                 hubs.push(Hub {
                     name: name.clone(),
-                    cargo_lockfile: path,
+                    lock_path: path,
                     lockfile: None,
                     pip: true,
                     maven: false,
@@ -1275,7 +1275,7 @@ pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
         if let Ok(path) = workspace_path(&label) {
             hubs.push(Hub {
                 name: name.unwrap_or_else(|| "maven".to_owned()),
-                cargo_lockfile: path,
+                lock_path: path,
                 lockfile: None,
                 pip: false,
                 maven: true,
@@ -1352,7 +1352,7 @@ pub(crate) fn maven_seeds<'src>(
 pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     let gems: Vec<String> = hubs
         .iter()
-        .filter(|hub| hub.gems && hub.cargo_lockfile == path)
+        .filter(|hub| hub.gems && hub.lock_path == path)
         .map(|hub| hub.name.clone())
         .collect();
     if !gems.is_empty() {
@@ -1360,7 +1360,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     }
     let maven: Vec<String> = hubs
         .iter()
-        .filter(|hub| hub.maven && hub.cargo_lockfile == path)
+        .filter(|hub| hub.maven && hub.lock_path == path)
         .map(|hub| hub.name.clone())
         .collect();
     if !maven.is_empty() {
@@ -1368,7 +1368,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     }
     let pip: Vec<String> = hubs
         .iter()
-        .filter(|hub| hub.pip && hub.cargo_lockfile == path)
+        .filter(|hub| hub.pip && hub.lock_path == path)
         .map(|hub| hub.name.clone())
         .collect();
     if !pip.is_empty() {
@@ -1377,7 +1377,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     let go: Vec<String> = hubs
         .iter()
         .filter(|hub| {
-            hub.go && (hub.cargo_lockfile == path || hub.lockfile.as_deref() == Some(path))
+            hub.go && (hub.lock_path == path || hub.lockfile.as_deref() == Some(path))
         })
         .map(|hub| hub.name.clone())
         .collect();
@@ -1387,7 +1387,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     let hubs_second: Vec<Hub> = hubs.iter().filter(|hub| !hub.go).cloned().collect();
     let cargo: Vec<String> = hubs_second
         .iter()
-        .filter(|hub| !hub.pip && !hub.maven && hub.cargo_lockfile == path)
+        .filter(|hub| !hub.pip && !hub.maven && hub.lock_path == path)
         .map(|hub| hub.name.clone())
         .collect();
     if !cargo.is_empty() {
@@ -1463,7 +1463,7 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
         };
         hubs.push(Hub {
             name,
-            cargo_lockfile: gemfile_lock,
+            lock_path: gemfile_lock,
             lockfile: None,
             pip: false,
             maven: false,

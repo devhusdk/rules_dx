@@ -23,8 +23,6 @@ const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
     "TARGET_CXX",
 ];
 
-const BUILD_SCRIPT_CC_ENV_TOOLCHAIN: &str = "@rules_dx//rust:build_script_cc_env";
-
 const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
 ];
@@ -44,6 +42,7 @@ pub struct LockHubs {
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
+    repo: String,
     root: &'plan Path,
     text: String,
 }
@@ -59,8 +58,12 @@ pub struct ResolverSet {
 impl Planner<'_> {
     fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let extension = eco.extension.strip_prefix("@rules_dx//").map_or_else(
+            || eco.extension.clone(),
+            |rest| format!("@{}//{rest}", self.repo),
+        );
         let binding = if let Some(first) = file
-            .extension_bindings(&eco.extension, &eco.ecosystem)
+            .extension_bindings(&extension, &eco.ecosystem)
             .first()
         {
             first.0.to_owned()
@@ -82,7 +85,7 @@ impl Planner<'_> {
             }
         };
         self.text = file
-            .insert_extension_block(&binding, &eco.extension, &eco.ecosystem, tags, hubs)
+            .insert_extension_block(&binding, &extension, &eco.ecosystem, tags, hubs)
             .map_err(refuse)?;
         Ok(())
     }
@@ -133,7 +136,7 @@ impl Planner<'_> {
                     ),
                 ],
             ),
-            build_script_cc_env_annotation(),
+            build_script_cc_env_annotation(&self.repo),
         ];
         self.add(cargo, &tags, &[cargo.hub.as_str()])
     }
@@ -523,7 +526,7 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
     })
 }
 
-fn build_script_cc_env_annotation() -> NewTag {
+fn build_script_cc_env_annotation(repo: &str) -> NewTag {
     let env = BUILD_SCRIPT_CC_ENV
         .iter()
         .map(|var| (var.to_string(), format!("$(DX_BS_{var})")))
@@ -534,7 +537,7 @@ fn build_script_cc_env_annotation() -> NewTag {
             ("build_script_env", Arg::Dict(env)),
             (
                 "build_script_toolchains",
-                Arg::List(vec![BUILD_SCRIPT_CC_ENV_TOOLCHAIN.to_owned()]),
+                Arg::List(vec![format!("@{repo}//rust:build_script_cc_env")]),
             ),
             ("crate", string("*")),
         ],
@@ -683,6 +686,7 @@ fn plan_with(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
+        repo: dx_module_bazel::rules_dx_repo(root),
         root,
         text: text.clone(),
     };
@@ -1293,6 +1297,26 @@ mod tests {
         );
         assert!(!text.contains("//app:"), "{text}");
         assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
+    }
+
+    #[test]
+    fn cargo_build_script_toolchain_uses_the_rules_dx_repo_name() {
+        let dir = scratch("lock_hubs_repo_name").unwrap();
+        write(
+            dir.path(),
+            MODULE_FILE,
+            "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+        )
+        .unwrap();
+        write(dir.path(), expand("<cargo:lock>"), "").unwrap();
+        write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
+        let hubs = plan_lock_hubs(dir.path()).expect("plan");
+        let text = new_text(&hubs);
+        assert!(
+            text.contains("build_script_toolchains = [\"@dx//rust:build_script_cc_env\"],"),
+            "{text}"
+        );
+        assert!(!text.contains("@rules_dx//"), "{text}");
     }
 
     #[test]

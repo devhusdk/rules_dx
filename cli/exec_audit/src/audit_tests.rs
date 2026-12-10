@@ -68,7 +68,7 @@ fn uncovered_message_names_luarocks() {
 
 #[test]
 fn set_without_a_readable_lock_fails() {
-    let cargo = unreadable_lock_error(Ecosystem::Cargo, "cargo-bazel-lock.json");
+    let cargo = unreadable_lock_error(Ecosystem::Cargo, "deps.lock");
     assert!(
         cargo.contains("deps") && cargo.contains("Cargo.lock"),
         "{cargo}"

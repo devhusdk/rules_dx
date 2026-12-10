@@ -190,7 +190,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 	if manifest.virtual {
 		return l.finish(args, language.GenerateResult{})
 	}
-	manifest.applyHubLibNames(hubLibNames(args.Config.RepoRoot, args.Rel))
 	existsSet := make(map[string]bool, len(files))
 	for _, name := range files {
 		existsSet[name] = true
@@ -253,7 +252,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		}
 		used := importedCrates(imports, includeDev)
 		dropListedCrates(used, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
-		setCargoAttrs(r, manifest, includeDev, used)
+		setCargoAttrs(r, manifest, includeDev, used, libNameImports(args.Config, manifest, used, includeDev))
 		var resultImports targetImports
 		if target.kind == exampleKind || target.kind == benchKind {
 			resultImports = localCargoExampleImports(args.Config, manifest, imports)
@@ -281,7 +280,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			setCargoAttrs(t, manifest, true, importedCrates(imports, true))
+			testUsed := importedCrates(imports, true)
+			setCargoAttrs(t, manifest, true, testUsed, libNameImports(args.Config, manifest, testUsed, true))
 			var testImports targetImports
 			if splitTests {
 				if manifest.edition != rulesDxEdition {

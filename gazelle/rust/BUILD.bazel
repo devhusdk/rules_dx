@@ -13,7 +13,6 @@ go_library(
     srcs = [
         "cargo.go",
         "cargo_toml.go",
-        "cargolock.go",
         "corpus.go",
         "doc.go",
         "lang.go",

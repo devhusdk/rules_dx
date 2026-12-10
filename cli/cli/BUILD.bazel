@@ -397,6 +397,7 @@ rust_test(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/apply:dx_apply",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/bep:dx_bep",

@@ -668,7 +668,7 @@ fn the_vendored_preset_bounds_the_repository_cache() {
     );
     let options = sections::effective_options(&lines, "build", &[]);
     for flag in [
-        "--experimental_repository_cache_gc_max_size=40G",
+        "--experimental_repository_cache_gc_max_size=30G",
         "--experimental_repository_cache_gc_max_age=30d",
     ] {
         assert!(options.iter().any(|option| option == flag), "{flag}");

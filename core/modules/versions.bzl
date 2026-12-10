@@ -134,6 +134,7 @@ CONSUMER_BAZEL_DEPS = {
     "google_benchmark": struct(floor = "1.10.0", tested = "1.10.0"),
     "libpfm": struct(floor = "4.11.0.bcr.2", tested = "4.11.0.bcr.2"),
     "with_cfg.bzl": struct(floor = "0.12.0", tested = "0.12.0"),
+    "zlib": struct(floor = "1.4", tested = "1.4"),
 }
 
 NPM_HUBS = ["dx_npm_tools"]

@@ -641,6 +641,12 @@ fn run() -> i32 {
         &mut pending,
         &mut err,
     );
+    if let Some(warning) = first_run::bazel_backed(invocation.command)
+        .then(|| dx_process::rc::current().test_only_option_warning())
+        .flatten()
+    {
+        write_stderr(&mut err, format_args!("{warning}\n"));
+    }
     let gate = build_gate(&invocation, &workspace, &env_get);
     let slot = match gate
         .as_ref()

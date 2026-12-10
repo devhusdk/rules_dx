@@ -150,6 +150,8 @@ When stdout is not a terminal, dx passes Bazel these quiet flags: `--noshow_prog
 
 On Linux outside CI, `build`, `test`, `coverage` and `run` also pass `--sandbox_base=/dev/shm` when `/dev/shm` has at least 8 GiB free, which speeds up sandboxed actions. In a `dx worktree` slot it also needs room in the slot's memory share; see [`dx worktree`](worktree.md). dx leaves it out when any rc file sets `--sandbox_base` or `--experimental_sandbox_base` (in any section, `--config` ones included) or when you pass either after `--`. If a run fails with `No space left on device` under `/dev/shm`, free it or pass `-- --sandbox_base=`.
 
+When a `test` line in your rc files sets an option that changes the test configuration, such as `--test_env`, `--test_arg` or `--runs_per_test`, dx commands that run Bazel print one warning naming the file, the line and the option, without its value. Bazel then analyses the targets again each time you switch between `dx build` and `dx test`. Use `common` instead of `test` on that line, or set the value on the test target, for example with its `env` or `args` attribute.
+
 ## Protected flags
 
 dx sets these Bazel flags. If you pass another value after `--`, dx exits `2` before Bazel starts.

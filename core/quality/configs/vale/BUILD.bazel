@@ -5,11 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _WRITE_GOOD_STYLE_FILES = [
     "Cliches.yml",
-    "E-Prime.yml",
-    "Illusions.yml",
     "Passive.yml",
-    "So.yml",
-    "ThereIs.yml",
     "TooWordy.yml",
     "Weasel.yml",
     "meta.json",

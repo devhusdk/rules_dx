@@ -31,7 +31,7 @@ def _collect_impl(target, ctx):
     attr = ctx.rule.attr
     if hasattr(attr, "upstream"):
         upstream = single_target(attr.upstream)
-        return [upstream[DotnetDocsInfo]] if DotnetDocsInfo in upstream else []
+        return [upstream[DotnetDocsInfo]] if upstream != None and DotnetDocsInfo in upstream else []
     if DotnetAssemblyCompileInfo not in target or not hasattr(attr, "defines") or not hasattr(attr, "_targeting_pack"):
         return []
     language = "csharp" if hasattr(attr, "allow_unsafe_blocks") else "fsharp"

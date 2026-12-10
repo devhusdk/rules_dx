@@ -73,7 +73,7 @@ TOOL_DEFAULTS = {
     "tool_psscriptanalyzer": "//powershell/private/quality:psscriptanalyzer_tool",
     "tool_pydoclint": "//core/quality/tools/python:pydoclint",
     "tool_qmlformat": ":no_qmlformat",
-    "tool_qmllint": "@dx_qt//:qmllint",
+    "tool_qmllint": "@dx_qt//:qmllint_tool",
     "tool_redocly": "//javascript/private/quality/bin:redocly",
     "tool_regal": "@dx_tools//:regal",
     "tool_remark": "//javascript/private/quality/bin:remark",

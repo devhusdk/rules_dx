@@ -103,11 +103,18 @@ qml_subject = rule(
 )
 
 def _qml_lint_subject_impl(ctx):
-    """Applies the real lint aspect to a QML target and exposes its lint results."""
-    results = getattr(ctx.attr.target[OutputGroupInfo], "dx_results", depset()).to_list()
+    """Applies the real lint aspect to a QML target and exposes its lint results and skip notes."""
+    groups = ctx.attr.target[OutputGroupInfo]
+    results = getattr(groups, "dx_results", depset()).to_list()
+    skips = getattr(groups, "dx_skips", depset()).to_list()
+    unavailable = DxUnavailableToolInfo in quality_tool_binary(ctx.attr._qmllint, "qmllint")
     return [
         DefaultInfo(files = depset([])),
-        DxSubjectInfo(fields = {"results": ",".join([f.short_path for f in results])}),
+        DxSubjectInfo(fields = {
+            "results": ",".join([f.short_path for f in results]),
+            "skips": ",".join([f.short_path for f in skips]),
+            "unavailable": str(unavailable),
+        }),
     ]
 
 qml_lint_subject = rule(
@@ -117,6 +124,7 @@ qml_lint_subject = rule(
             aspects = [real_cc_lint_aspect],
             mandatory = True,
         ),
+        "_qmllint": attr.label(default = "//config:tool_qmllint"),
     },
 )
 
@@ -818,10 +826,14 @@ def mix_format_flag_tests(name, subject):
     ]
 
 def _qmllint_default_impl(ctx):
-    """Asserts the defaulted qmllint flag still yields a lint stage result for the qml target."""
+    """Asserts the defaulted qmllint flag yields a lint stage result, or a skip note where Qt has no cell."""
     env = analysistest.begin(ctx)
     fields = _subject_under_test(env)[DxSubjectInfo].fields
-    asserts.true(env, fields["results"] != "", "want a lint stage result for the qml target")
+    if fields["unavailable"] == "True":
+        asserts.equals(env, "", fields["results"], "want no lint stage result where qmllint is unavailable")
+        asserts.true(env, fields["skips"] != "", "want a skip note where qmllint is unavailable")
+    else:
+        asserts.true(env, fields["results"] != "", "want a lint stage result for the qml target")
     return analysistest.end(env)
 
 _qmllint_default_test = analysistest.make(_qmllint_default_impl)

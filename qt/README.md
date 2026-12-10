@@ -21,7 +21,7 @@ Format your QML files with the pinned `qmlformat`. `dx format` runs
 `@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
 
 ```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat
+dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat_tool
 ```
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
@@ -222,6 +222,8 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:qtqml_qmldir` | `qtdeclarative` | `qml/QtQml/qmldir`, two levels below the import root |
 | `@dx_qt//:qmlformat` | `qtdeclarative` | `qmlformat` launcher |
 | `@dx_qt//:qmllint` | `qtdeclarative` | `qmllint` launcher |
+| `@dx_qt//:qmlformat_tool` | `qtdeclarative` | `qmlformat` for `dx format`; skipped with a note on hosts with no Qt cell |
+| `@dx_qt//:qmllint_tool` | `qtdeclarative` | `qmllint` for `dx check`; skipped with a note on hosts with no Qt cell |
 | `@dx_qt//:qmltyperegistrar` | `qtdeclarative` | `qmltyperegistrar` launcher |
 | `@dx_qt//:lrelease` | `qttools` | `lrelease` launcher |
 | `@dx_qt//:runtime` | every module | Qt, ICU, closure and graphics stack shared libraries |

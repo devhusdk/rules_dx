@@ -32,6 +32,14 @@ def apple_build_host(host_constraints):
 
 APPLE_BUILD_HOST = apple_build_host(HOST_CONSTRAINTS)
 
+def ios_host_simulator(host_constraints):
+    """Returns the iOS simulator platform whose arch the build host runs."""
+    if "@platforms//cpu:x86_64" in host_constraints:
+        return Label("@apple_support//platforms:ios_x86_64")
+    return Label("@apple_support//platforms:ios_sim_arm64")
+
+IOS_HOST_SIMULATOR = ios_host_simulator(HOST_CONSTRAINTS)
+
 def has(ctx, constraint):
     """Returns whether the target platform has one constraint value."""
     return ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo])

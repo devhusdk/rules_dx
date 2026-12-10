@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_common.bzl", "java_common")
 
 def _patched_jar_impl(ctx):
-    runtime = ctx.attr._runtime[java_common.JavaRuntimeInfo]
+    runtime = ctx.attr.runtime[java_common.JavaRuntimeInfo]
     out = ctx.actions.declare_file(ctx.label.name + ".jar")
     args = ctx.actions.args()
     args.add(ctx.file._patch_jar)
@@ -29,11 +29,14 @@ patched_jar = rule(
         "jar": attr.label(mandatory = True, allow_single_file = [".jar"], doc = "Prebuilt jar to patch."),
         "release": attr.string(mandatory = True, doc = "javac --release of the classes in `jar`."),
         "srcs": attr.label_list(mandatory = True, allow_files = [".java"], doc = "Sources whose classes replace the jar's."),
-        "_patch_jar": attr.label(default = ":PatchJar.java", allow_single_file = True),
-        "_runtime": attr.label(
-            default = "@bazel_tools//tools/jdk:current_java_runtime",
+        # A pinned runtime, not current_java_runtime: in the exec configuration that follows
+        # --tool_java_runtime_version, which defaults to a JDK older than `release`.
+        "runtime": attr.label(
+            mandatory = True,
             cfg = "exec",
             providers = [java_common.JavaRuntimeInfo],
+            doc = "Java runtime that compiles `srcs`, for example `@rules_java//toolchains:remotejdk_25`; must support `release`.",
         ),
+        "_patch_jar": attr.label(default = ":PatchJar.java", allow_single_file = True),
     },
 )

@@ -196,7 +196,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## java_tools
 
-`MODULE.bazel` pins two JavaBuilder sources from the java_tools release that rules_java uses and patches them, and `//java/private/toolchain:JavaBuilder_deploy` compiles them into a copy of the prebuilt `JavaBuilder_deploy.jar` that the registered Java toolchains run. `jacoco_processor_work_dir.patch` and `build_request_work_dir.patch` make JavaBuilder read the `*-paths-for-coverage.txt` file of an instrumented compile from the request's sandbox directory, so `bazel coverage` works with multiplex sandboxing (bazelbuild/bazel#31153). Drop both, the `dx_javabuilder_*` pins and the `javabuilder` override when rules_java ships a java_tools release with the fix.
+`MODULE.bazel` pins two JavaBuilder sources from the java_tools release that rules_java uses and patches them, and `//java/private/toolchain:JavaBuilder_deploy` compiles them into a copy of the prebuilt `JavaBuilder_deploy.jar` that the registered Java toolchains run. `jacoco_processor_work_dir.patch` and `build_request_work_dir.patch` make JavaBuilder read the `*-paths-for-coverage.txt` file of an instrumented compile from the request's sandbox directory, so `bazel coverage` works with multiplex sandboxing (bazelbuild/bazel#31153). Drop both, the `dx_javabuilder_*` pins and the `javabuilder` override when rules_java ships a java_tools release with the fix. `//java/private/toolchain:javabuilder_pins_test` fails when a rules_java bump changes the java_tools release, so re-pin both sources to its `source_revision` then.
 
 ## julia
 

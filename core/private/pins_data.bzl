@@ -983,21 +983,21 @@ ARCHIVES = {
     },
     "dx_javabuilder_build_request": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
-        "sha256": "b370abb9d0d55f0dbb39f701de79b7139f680d5c31f7067abf70196d982b2c8e",
+        "sha256": "15d495c367c0dc986f044717b5e43088f684747a95db5aaba750cef8dddde595",
         "type": "file",
         "urls": [
-            "https://raw.githubusercontent.com/bazelbuild/bazel/1ec21d9228a9b0aad0acfbf812f62e13f6addb88/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
+            "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java",
         ],
-        "version": "v21.0",
+        "version": "v23.0",
     },
     "dx_javabuilder_jacoco_processor": {
         "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
         "sha256": "965c043753d2c9410fdf475ad8237dcfe47f282d6f3ceb544fb29cc21ba3730b",
         "type": "file",
         "urls": [
-            "https://raw.githubusercontent.com/bazelbuild/bazel/1ec21d9228a9b0aad0acfbf812f62e13f6addb88/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
+            "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/instrumentation/JacocoInstrumentationProcessor.java",
         ],
-        "version": "v21.0",
+        "version": "v23.0",
     },
     "dx_jazzer": {
         "sha256": "8bdeac017bcd3d9473c9772fac62111c4df830188571def1d001a1b743a62b2f",

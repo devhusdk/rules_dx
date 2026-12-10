@@ -197,5 +197,6 @@ fn reachability_is_checked_once_and_remembered() {
     assert!(state.reachable(Some(scratch.path())));
     drop(listener);
     assert!(state.reachable(Some(scratch.path())), "remembered");
-    assert!(!state.reachable(None), "closed port");
+    state.port = 0;
+    assert!(!state.reachable(None), "a port nothing can listen on");
 }

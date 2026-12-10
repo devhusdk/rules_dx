@@ -64,14 +64,17 @@ larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied.
 When `.worktreeinclude` copies `user.bazelrc`, the slot's copy starts with the
 slot's Bazel settings between two `# dx: worktree slot settings` lines, so plain
 `bazel` in the slot runs with the same settings as `dx`. They are the server's
-idle timeout and heap, the disk cache and its cleanup, the remote cache from
-`dx.toml` and the worker memory limit. Your own lines follow and win. A setting
-your lines already make is left out. Each `add` writes the settings again, and
-writes a `user.bazelrc` with only them when the main checkout has none. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
+idle timeout and heap, the disk cache and its cleanup, and the worker memory
+limit. The remote cache from `dx.toml` is not among them; only `dx` commands
+use it. Your own lines follow and win. A setting your lines already make is left
+out. Each `add`, including one that returns your own slot, writes the settings
+again and keeps your lines, and writes a `user.bazelrc` with only them when
+there is none. `add` fails when the file has the begin line without the end
+line. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
 then starts `<branch>` from `origin/HEAD`, `origin/main` or `origin/master`.
 It refuses a branch checked out by another holder, except in
 [bypass mode](#bypass-mode), or outside the pool. It
-returns your own slot for `<branch>` as is. It takes over a held slot only
+returns your own slot for `<branch>` as is, apart from the slot settings. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.

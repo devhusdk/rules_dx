@@ -42,7 +42,8 @@ const SLOT_UNCLEAN: &str = "slot_unclean";
 const IN_USE: &str = "in use";
 
 pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
-pub(crate) const USER_BAZELRC_LIMIT: u64 = 1 << 20;
+const USER_BAZELRC_LIMIT: u64 = 1 << 20;
+pub(crate) const SLOT_BAZELRC_LIMIT: u64 = 2 << 20;
 pub(crate) const WORKTREE_INCLUDE: &str = ".worktreeinclude";
 const SLOT_RC_BEGIN: &str = "# dx: worktree slot settings begin";
 const SLOT_RC_END: &str = "# dx: worktree slot settings end";
@@ -912,9 +913,11 @@ fn reuse_held(
     let warnings = renew(pool, host, who, record, host.now())?
         .into_iter()
         .collect();
+    let path = pool.slot_path(record.slot);
+    refresh_slot_bazelrc(host, &pool.main, &path)?;
     Ok(Some(Added {
         base: None,
-        path: pool.slot_path(record.slot),
+        path,
         reused: true,
         slot: record.slot,
         warnings,
@@ -1625,16 +1628,48 @@ pub(crate) fn copy_includes(
     }
     let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
         .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-    if main_rc_absent {
-        let to = dest.join(USER_BAZELRC);
-        dx_atomic_fs::write_atomic(&to, b"").map_err(WorktreeError::from)?;
-        if slot_takes_user_bazelrc(dest, &patterns) && write_slot_bazelrc(host, dest, "")? {
-            copied = copied.saturating_add(1);
-        } else {
-            fs::remove_file(&to).map_err(WorktreeError::from)?;
-        }
+    if main_rc_absent && write_only_slot_settings(host, dest, &patterns)? {
+        copied = copied.saturating_add(1);
     }
     Ok(copied)
+}
+
+fn refresh_slot_bazelrc(host: &dyn Host, main: &Path, dest: &Path) -> Result<(), WorktreeError> {
+    let patterns = main.join(WORKTREE_INCLUDE);
+    if !patterns.is_file() {
+        return Ok(());
+    }
+    let to = dest.join(USER_BAZELRC);
+    match fs::symlink_metadata(&to) {
+        Ok(meta) if meta.is_file() => {
+            let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
+            let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
+            if slot_takes_user_bazelrc(dest, &patterns) {
+                let _written = write_slot_bazelrc(host, dest, &user)?;
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            let _written = write_only_slot_settings(host, dest, &patterns)?;
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(error) => Err(WorktreeError::from(error)),
+    }
+}
+
+fn write_only_slot_settings(
+    host: &dyn Host,
+    dest: &Path,
+    patterns: &Path,
+) -> Result<bool, WorktreeError> {
+    let to = dest.join(USER_BAZELRC);
+    dx_atomic_fs::write_atomic(&to, b"").map_err(WorktreeError::from)?;
+    if slot_takes_user_bazelrc(dest, patterns) && write_slot_bazelrc(host, dest, "")? {
+        return Ok(true);
+    }
+    fs::remove_file(&to).map_err(WorktreeError::from)?;
+    Ok(false)
 }
 
 fn write_slot_bazelrc(host: &dyn Host, dest: &Path, user: &str) -> Result<bool, WorktreeError> {
@@ -1666,7 +1701,7 @@ fn with_slot_block(block: &[String], user: &str) -> String {
     text
 }
 
-pub(crate) fn without_slot_block(text: &str) -> String {
+pub(crate) fn without_slot_block(path: &Path, text: &str) -> io::Result<String> {
     let mut inside = false;
     let mut kept = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
@@ -1677,7 +1712,16 @@ pub(crate) fn without_slot_block(text: &str) -> String {
             _ => {}
         }
     }
-    if inside { text.to_owned() } else { kept }
+    if inside {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!(
+                "{} has a {SLOT_RC_BEGIN:?} line without a {SLOT_RC_END:?} line; delete the begin line or add the end line after dx's settings",
+                path.display()
+            ),
+        ));
+    }
+    Ok(kept)
 }
 
 pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
@@ -1700,7 +1744,7 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
 
 pub(crate) fn user_bazelrc(from: &Path) -> io::Result<String> {
     let text = read_bounded(from, USER_BAZELRC_LIMIT)?;
-    Ok(without_output_base(&without_slot_block(&text)))
+    Ok(without_output_base(&without_slot_block(from, &text)?))
 }
 
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<String> {

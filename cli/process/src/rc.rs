@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
-use crate::remote_cache::{RemoteCache, RemoteState, RemoteStatus};
+use crate::remote_cache::{RemoteCache, RemoteState};
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use core::mem;
@@ -562,13 +562,6 @@ impl BazelRcPolicy {
                 "{CONTENTS_MAX_AGE_FLAG}={CONTENTS_CACHE_GC_MAX_AGE}"
             ));
         }
-        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
-        if let Some(remote) = self.remote.as_ref().filter(|state| state.active()) {
-            let sets = |name: &str| options_set(&effective, name);
-            if !other_remote_cache(&effective, Some(remote)) {
-                options.extend(remote.options(bazel_command, &sets));
-            }
-        }
         if let Some(limit) = self.slot_worker_mb
             && !user_sets_flag(WORKER_LIMIT_FLAG)
             && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
@@ -580,6 +573,7 @@ impl BazelRcPolicy {
         {
             options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
         }
+        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
         options.retain(|option| !effective.contains(option));
         options
     }
@@ -603,17 +597,6 @@ impl BazelRcPolicy {
         {
             options.push("--noremote_upload_local_results".to_owned());
         }
-        if let Some(remote) = self
-            .remote
-            .as_ref()
-            .filter(|state| state.status == RemoteStatus::TurnedOff)
-        {
-            let effective =
-                sections::effective_options(&self.rc_lines, bazel_command, user_options);
-            if names_remote_cache(&effective, remote) {
-                options.push("--remote_cache=".to_owned());
-            }
-        }
         let in_shm = self.sandbox_base.as_ref().filter(|_| {
             !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag)
                 && share.is_none_or(|local| {
@@ -622,6 +605,14 @@ impl BazelRcPolicy {
         });
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
+        }
+        if let Some(remote) = self.remote.as_ref().filter(|state| state.active()) {
+            let effective =
+                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let sets = |name: &str| options_set(&effective, name);
+            if !other_remote_cache(&effective, Some(remote)) {
+                options.extend(remote.options(bazel_command, &sets));
+            }
         }
         if let Some(dir) = self.profile_dir.as_ref() {
             let stem = dir.join(profile_stem(bazel_command));
@@ -765,12 +756,10 @@ fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> 
     }
 }
 
-fn last_remote_cache(options: &[String]) -> Option<String> {
-    let tokens: Vec<String> = options
-        .iter()
-        .map(|token| token.trim_matches(['"', '\'']).to_owned())
-        .collect();
-    tokens
+fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
+    let unquote = |token: &str| token.trim_matches(['"', '\'']).to_owned();
+    let tokens: Vec<String> = options.iter().map(|token| unquote(token)).collect();
+    let last = tokens
         .iter()
         .enumerate()
         .filter_map(|(index, token)| {
@@ -780,18 +769,9 @@ fn last_remote_cache(options: &[String]) -> Option<String> {
                 "--remote_cache",
             )
         })
-        .next_back()
-        .map(|url| url.trim_end_matches('/').to_owned())
-}
-
-/// Whether `options` end on a `--remote_cache` other than the dx.toml one, including an empty one.
-fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
+        .next_back();
     let ours = remote.map(|state| state.cache.url.trim_end_matches('/'));
-    last_remote_cache(options).is_some_and(|url| Some(url.as_str()) != ours)
-}
-
-fn names_remote_cache(options: &[String], remote: &RemoteState) -> bool {
-    last_remote_cache(options).is_some_and(|url| url == remote.cache.url.trim_end_matches('/'))
+    last.is_some_and(|url| Some(url.trim_end_matches('/')) != ours)
 }
 
 fn rc_line(command: &str, option: &str) -> String {

@@ -8,7 +8,7 @@ use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::acts_for;
 use dx_path::lookup;
-use dx_process::{rc, remote_cache, slot_pool};
+use dx_process::{rc, slot_pool};
 use dx_process_core::procs;
 #[cfg(target_os = "linux")]
 use std::collections::HashSet;
@@ -580,7 +580,7 @@ impl Host for System {
     #[inline]
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
         let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
-        rc::BazelRcPolicy::real(checkout, Some(lane), remote_cache::configured(checkout)).slot_rc()
+        rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
     }
 }
 

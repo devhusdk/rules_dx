@@ -3915,6 +3915,71 @@ fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
 }
 
 #[test]
+fn adding_a_held_branch_again_rewrites_its_slot_settings_and_keeps_the_user_lines() {
+    let begin = "# dx: worktree slot settings begin\n";
+    let end = "# dx: worktree slot settings end\n";
+    let fresh = "startup --max_idle_secs=900";
+    let mine = "build --config=mine\n";
+    let stale = format!("{begin}startup --max_idle_secs=7\n{end}{mine}");
+    let settled = format!("{begin}{fresh}\n{end}{mine}");
+    let only_settings = format!("{begin}{fresh}\n{end}");
+    let unclosed = format!("{begin}startup --max_idle_secs=7\n{mine}");
+    for (slot_rc, want) in [
+        (Some(mine.to_owned()), Ok(settled.clone())),
+        (Some(stale), Ok(settled)),
+        (None, Ok(only_settings)),
+        (Some(unclosed.clone()), Err(unclosed)),
+    ] {
+        let fixture = Fixture::new();
+        include_user_bazelrc(&fixture);
+        fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let copy = first.path.join("user.bazelrc");
+        match &slot_rc {
+            Some(text) => fs::write(&copy, text).expect("edit"),
+            None => fs::remove_file(&copy).expect("drop"),
+        }
+        *host.slot_rc.lock().expect("slot rc") = vec![fresh.to_owned()];
+        let again = ops::add(&pool, &host, &me, &existing("feature/a"));
+        let found = fs::read_to_string(&copy).expect("copy");
+        match want {
+            Ok(text) => {
+                let again = again.expect("add again");
+                assert!(again.reused, "{slot_rc:?}");
+                assert_eq!(again.path, first.path, "{slot_rc:?}");
+                assert_eq!(found, text, "{slot_rc:?}");
+            }
+            Err(text) => {
+                assert_eq!(again.expect_err("unclosed").code, "io_failed");
+                assert_eq!(found, text, "{slot_rc:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unclosed_slot_settings_block_fails_add_and_keeps_the_slot() {
+    let unclosed = format!("# dx: worktree slot settings begin\n{MAIN_BAZELRC}");
+    let fixture = Fixture::new();
+    include_user_bazelrc(&fixture);
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    fs::write(first.path.join("user.bazelrc"), &unclosed).expect("edit");
+    assert!(keep(&host, &pool.main, &first.path).is_some());
+    fs::write(fixture.main.join("user.bazelrc"), &unclosed).expect("main");
+    let refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("unclosed");
+    assert_eq!(refused.code, "io_failed");
+}
+
+#[test]
 fn a_main_checkout_without_user_bazelrc_gives_a_slot_only_its_slot_settings() {
     for (included, settings, want) in [
         (

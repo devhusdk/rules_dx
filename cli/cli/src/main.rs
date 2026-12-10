@@ -574,7 +574,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     dx_process::rc::configure_real_in(
         &workspace,
         slots::slot_lane(&workspace, &env_get),
-        dx_process::remote_cache::configured(&workspace),
+        remote_cache::configured(&workspace),
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(

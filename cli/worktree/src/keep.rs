@@ -10,7 +10,7 @@ use super::WorktreeError;
 use super::git::{self, Files};
 use super::host::Host;
 use super::ops::{
-    USER_BAZELRC, USER_BAZELRC_LIMIT, WORKTREE_INCLUDE, open_regular, read_bounded, user_bazelrc,
+    SLOT_BAZELRC_LIMIT, USER_BAZELRC, WORKTREE_INCLUDE, open_regular, read_bounded, user_bazelrc,
     without_slot_block,
 };
 
@@ -211,8 +211,9 @@ fn unchanged_copy(main: &Path, checkout: &Path, relative: &str) -> bool {
             Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
             Err(_) => return false,
         };
-        return read_bounded(&copy, USER_BAZELRC_LIMIT.saturating_mul(2))
-            .is_ok_and(|found| without_slot_block(&found) == expected);
+        return read_bounded(&copy, SLOT_BAZELRC_LIMIT)
+            .and_then(|found| without_slot_block(&copy, &found))
+            .is_ok_and(|user| user == expected);
     }
     open_regular(&original)
         .and_then(|(source, len)| {

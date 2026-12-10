@@ -221,13 +221,31 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
             break;
         }
         let size = usage(&path);
-        match fs::rename(&path, trash.join(format!("{tag}-{index}"))) {
+        match move_entry(&path, &trash.join(format!("{tag}-{index}"))) {
             Ok(()) => total = total.saturating_sub(size),
             Err(error) => warn(&format!(
                 "nested bazel: cannot evict {}: {error}",
                 path.display()
             )),
         }
+    }
+}
+
+/// Renames `from`, granting the owner write bit Linux needs to reparent a read-only cached repo.
+fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        #[cfg(unix)]
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+            use std::os::unix::fs::PermissionsExt as _;
+            let meta = fs::symlink_metadata(from)?;
+            if !meta.is_dir() {
+                return Err(error);
+            }
+            let mode = meta.permissions().mode() | 0o200;
+            fs::set_permissions(from, fs::Permissions::from_mode(mode))?;
+            fs::rename(from, to)
+        }
+        result => result,
     }
 }
 
@@ -372,6 +390,29 @@ mod tests {
         assert!(fresh.exists() && install.exists() && disk.exists());
         empty_trash(root);
         assert_eq!(usage(root), 160);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn eviction_moves_and_deletes_a_read_only_cached_repository() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().expect("scratch");
+        let root = dir.path();
+        let repo = entry(root, "repo-contents/v2/ro", 100, DAY);
+        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
+        fs::create_dir_all(repo.join("sub")).expect("mkdir");
+        for (path, mode) in [
+            (repo.join("f"), 0o444),
+            (repo.join("sub"), 0o555),
+            (repo.clone(), 0o555),
+        ] {
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("chmod");
+        }
+        evict(root, 100, &[], "t");
+        assert!(!repo.exists() && fresh.exists());
+        empty_trash(root);
+        assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
+        assert_eq!(usage(root), 100);
     }
 
     #[test]

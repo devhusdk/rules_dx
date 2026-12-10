@@ -140,6 +140,13 @@ mod tests {
     }
 
     #[test]
+    fn read_only_repo_contents_cache_changes_builds() {
+        let base = "common --repo_contents_cache_gc_max_size=100G\n";
+        let head = "common --repo_contents_cache_gc_max_size=100G\ncommon --experimental_repo_contents_cache_read_only\n";
+        assert!(changes_builds(base, head));
+    }
+
+    #[test]
     fn flags_order_and_imports_change_builds() {
         let base = "build --copt=-O1\nbuild --copt=-O2\n";
         for head in [

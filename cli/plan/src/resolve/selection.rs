@@ -273,6 +273,20 @@ mod tests {
     }
 
     #[test]
+    fn repository_options_keep_the_read_only_repo_contents_cache_switch() {
+        for flag in [
+            "--experimental_repo_contents_cache_read_only",
+            "--noexperimental_repo_contents_cache_read_only",
+            "--experimental_repo_contents_cache_read_only=false",
+        ] {
+            assert_eq!(
+                repository_options(&strings(&[flag, "--jobs=2"])),
+                strings(&[flag])
+            );
+        }
+    }
+
+    #[test]
     fn cquery_verb_keeps_every_option_and_the_build_mode() {
         let options = query_test_options();
         let selection = SelectionContext::for_test_execution(
@@ -344,6 +358,7 @@ const REPOSITORY_OPTIONS: &[&str] = &[
     "distdir",
     "repository_cache",
     "repo_contents_cache",
+    "experimental_repo_contents_cache_read_only",
     "repository_disable_download",
     "downloader_config",
     "check_direct_dependencies",

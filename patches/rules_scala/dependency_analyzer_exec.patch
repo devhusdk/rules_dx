@@ -1,0 +1,13 @@
+Upstream: none (upstream proposal drafted, not yet filed: the dependency analyzer plugin runs inside scalac, so it builds in the exec configuration)
+diff --git a/scala/private/common_attributes.bzl b/scala/private/common_attributes.bzl
+index 52138be..67646f8 100644
+--- a/scala/private/common_attributes.bzl
++++ b/scala/private/common_attributes.bzl
+@@ -55,6 +55,7 @@ common_attrs.update({
+             "//third_party/dependency_analyzer/src/main:dependency_analyzer"
+         ),
+         allow_files = [".jar"],
++        cfg = "exec",
+         mandatory = False,
+     ),
+     "unused_dependency_checker_mode": attr.string(

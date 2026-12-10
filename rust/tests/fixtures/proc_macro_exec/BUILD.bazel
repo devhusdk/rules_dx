@@ -46,6 +46,22 @@ upstream_rust_proc_macro(
     deps = [":macro_only"],
 )
 
+genrule(
+    name = "generated_answer",
+    outs = ["generated_answer.rs"],
+    cmd = "echo 'pub const ANSWER: u32 = 42;' > $@",
+)
+
+upstream_rust_proc_macro(
+    name = "generated_macro",
+    srcs = [
+        "generated_macro.rs",
+        ":generated_answer",
+    ],
+    crate_root = "generated_macro.rs",
+    edition = "2024",
+)
+
 rust_library(
     name = "user",
     srcs = ["user.rs"],

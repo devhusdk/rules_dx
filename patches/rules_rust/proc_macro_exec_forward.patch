@@ -299,7 +299,7 @@ diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -41,6 +41,7 @@
+@@ -41,6 +41,7 @@ load(
      "AllocatorLibrariesInfo",
      "AlwaysEnableMetadataOutputGroupsInfo",
      "LintsInfo",
@@ -307,7 +307,7 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
      "RustcOutputDiagnosticsInfo",
      "UnstableRustFeaturesInfo",
      _BuildInfo = "BuildInfo",
-@@ -2697,6 +2698,8 @@
+@@ -2697,6 +2698,8 @@ def rustc_compile(
      )
      transitive_runfiles = []
      crate_attr = getattr(attr, "crate", None)
@@ -357,6 +357,92 @@ diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
  
      deps, proc_macro_deps = filter_deps(ctx)
      deps = transform_deps(deps)
+diff --git a/rust/private/rustfmt.bzl b/rust/private/rustfmt.bzl
+--- a/rust/private/rustfmt.bzl
++++ b/rust/private/rustfmt.bzl
+@@ -1,6 +1,7 @@
+ """A module defining rustfmt rules"""
+ 
+ load(":common.bzl", "rust_common")
++load(":providers.bzl", "ProcMacroExecInfo")
+ load(
+     ":lint_test.bzl",
+     "LINT_TEST_COMMON_ATTRS",
+@@ -134,6 +135,14 @@ def _rustfmt_aspect_impl(target, ctx):
+         if hasattr(target[OutputGroupInfo], "rustfmt_checks"):
+             return []
+ 
++    if ProcMacroExecInfo in target:
++        actual = ctx.rule.attr.actual
++        if type(actual) == "list":
++            actual = actual[0]
++        if OutputGroupInfo in actual and hasattr(actual[OutputGroupInfo], "rustfmt_checks"):
++            return [OutputGroupInfo(rustfmt_checks = actual[OutputGroupInfo].rustfmt_checks)]
++        return []
++
+     if RustfmtTargetInfo not in target:
+         return []
+ 
+@@ -152,6 +161,7 @@ def _rustfmt_aspect_impl(target, ctx):
+ 
+ rustfmt_aspect = aspect(
+     implementation = _rustfmt_aspect_impl,
++    attr_aspects = ["actual"],
+     doc = """\
+ This aspect is used to gather information about a crate for use in rustfmt and perform rustfmt checks
+ 
+@@ -205,10 +215,10 @@ def _rustfmt_test_impl(ctx):
+ 
+ _rustfmt_test_aspect = aspect(
+     implementation = _rustfmt_test_aspect_impl,
+-    attr_aspects = ["deps", "proc_macro_deps", "crate"],
++    attr_aspects = ["deps", "proc_macro_deps", "crate", "actual"],
+     requires = [rustfmt_aspect],
+     provides = [RustfmtTestInfo],
+-    doc = "Walks `deps`/`proc_macro_deps`/`crate` and rolls up the markers produced by `rustfmt_aspect` into a transitive `RustfmtTestInfo`.",
++    doc = "Walks `deps`/`proc_macro_deps`/`crate`/`actual` and rolls up the markers produced by `rustfmt_aspect` into a transitive `RustfmtTestInfo`.",
+ )
+ 
+ rustfmt_test = rule(
+diff --git a/rust/private/unpretty.bzl b/rust/private/unpretty.bzl
+--- a/rust/private/unpretty.bzl
++++ b/rust/private/unpretty.bzl
+@@ -2,6 +2,7 @@
+ 
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("//rust/private:common.bzl", "rust_common")
++load("//rust/private:providers.bzl", "ProcMacroExecInfo")
+ load(
+     "//rust/private:rust.bzl",
+     "RUSTC_ATTRS",
+@@ -128,6 +129,19 @@ def _get_unpretty_ready_crate_info(target, aspect_ctx):
+     return None
+ 
+ def _rust_unpretty_aspect_impl(target, ctx):
++    if ProcMacroExecInfo in target:
++        actual = ctx.rule.attr.target_actual
++        if type(actual) == "list":
++            actual = actual[0]
++        if OutputGroupInfo not in actual:
++            return []
++        groups = actual[OutputGroupInfo]
++        names = ["rust_unpretty"] + [
++            "rust_unpretty_{}".format(mode.replace("-", "_").replace(",", "_"))
++            for mode in ctx.attr._unpretty_modes[RustUnprettyInfo].modes.to_list()
++        ]
++        return [OutputGroupInfo(**{name: getattr(groups, name) for name in names if hasattr(groups, name)})]
++
+     crate_info = _get_unpretty_ready_crate_info(target, ctx)
+     if not crate_info:
+         return []
+@@ -237,6 +251,7 @@ def _rust_unpretty_aspect_impl(target, ctx):
+ #               //...
+ rust_unpretty_aspect = aspect(
+     implementation = _rust_unpretty_aspect_impl,
++    attr_aspects = ["target_actual"],
+     fragments = ["cpp"],
+     attrs = {
+         "_unpretty_modes": attr.label(
 diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 --- a/rust/private/utils.bzl
 +++ b/rust/private/utils.bzl
@@ -436,3 +522,113 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
  def transform_deps(deps):
      """Transforms a [Target] into [DepVariantInfo].
  
+diff --git a/test/rust_analyzer/proc_macro_dylib_test/BUILD.bazel b/test/rust_analyzer/proc_macro_dylib_test/BUILD.bazel
+--- a/test/rust_analyzer/proc_macro_dylib_test/BUILD.bazel
++++ b/test/rust_analyzer/proc_macro_dylib_test/BUILD.bazel
+@@ -9,5 +9,5 @@ rust_proc_macro(
+ 
+ exec_triple_selects_dylib_test(
+     name = "exec_triple_selects_dylib",
+-    target_under_test = ":test_proc_macro",
++    target_under_test = ":test_proc_macro__proc_macro",
+ )
+diff --git a/test/unit/ambiguous_libs/ambiguous_libs_test.bzl b/test/unit/ambiguous_libs/ambiguous_libs_test.bzl
+--- a/test/unit/ambiguous_libs/ambiguous_libs_test.bzl
++++ b/test/unit/ambiguous_libs/ambiguous_libs_test.bzl
+@@ -145,7 +145,7 @@ def _create_test_targets():
+     )
+     ambiguous_deps_test(
+         name = "proc_macro_with_ambiguous_deps_test",
+-        target_under_test = ":proc_macro",
++        target_under_test = ":proc_macro__proc_macro",
+     )
+     ambiguous_deps_test(
+         name = "cdylib_with_ambiguous_deps_test",
+diff --git a/test/unit/lint_flags/lint_flags_test.bzl b/test/unit/lint_flags/lint_flags_test.bzl
+--- a/test/unit/lint_flags/lint_flags_test.bzl
++++ b/test/unit/lint_flags/lint_flags_test.bzl
+@@ -128,8 +128,8 @@ def lint_flags_test_suite(name):
+ 
+     extra_rustc_flag_present_test(
+         name = "proc_macro_lints_apply_in_exec",
+-        target_under_test = ":proc_macro_with_lints",
+-        lib_exec = ":proc_macro_with_lints",
++        target_under_test = ":proc_macro_with_lints__proc_macro",
++        lib_exec = ":proc_macro_with_lints__proc_macro",
+         rustc_flags = [
+             "--allow=unknown_lints",
+             "--check-cfg=cfg(bazel)",
+diff --git a/test/unit/lto/lto_test_suite.bzl b/test/unit/lto/lto_test_suite.bzl
+--- a/test/unit/lto/lto_test_suite.bzl
++++ b/test/unit/lto/lto_test_suite.bzl
+@@ -588,7 +588,7 @@ def lto_test_suite(name):
+ 
+     _lto_proc_macro_test(
+         name = "lto_proc_macro_test",
+-        target_under_test = ":proc_macro",
++        target_under_test = ":proc_macro__proc_macro",
+     )
+ 
+     _distributed_thin_lto_library_test(
+diff --git a/test/unit/native_deps/native_action_inputs_test.bzl b/test/unit/native_deps/native_action_inputs_test.bzl
+--- a/test/unit/native_deps/native_action_inputs_test.bzl
++++ b/test/unit/native_deps/native_action_inputs_test.bzl
+@@ -172,7 +172,7 @@ def _native_action_inputs_test():
+ 
+     native_action_inputs_present_test(
+         name = "native_action_inputs_proc_macro_test",
+-        target_under_test = ":foo_proc_macro",
++        target_under_test = ":foo_proc_macro__proc_macro",
+     )
+ 
+ def native_action_inputs_test_suite(name):
+diff --git a/test/unit/native_deps/native_deps_test.bzl b/test/unit/native_deps/native_deps_test.bzl
+--- a/test/unit/native_deps/native_deps_test.bzl
++++ b/test/unit/native_deps/native_deps_test.bzl
+@@ -537,7 +537,7 @@ def _native_dep_test():
+     )
+     proc_macro_has_native_libs_test(
+         name = "proc_macro_has_native_libs_test",
+-        target_under_test = ":proc_macro_has_native_dep",
++        target_under_test = ":proc_macro_has_native_dep__proc_macro",
+     )
+     bin_has_native_libs_test(
+         name = "bin_has_native_libs_test",
+diff --git a/test/unit/proc_macro/proc_macro_test.bzl b/test/unit/proc_macro/proc_macro_test.bzl
+--- a/test/unit/proc_macro/proc_macro_test.bzl
++++ b/test/unit/proc_macro/proc_macro_test.bzl
+@@ -76,11 +76,11 @@ def _proc_macro_test():
+ 
+     extern_flag_not_passed_when_compiling_macro_2015_test(
+         name = "extern_flag_not_passed_when_compiling_macro_2015",
+-        target_under_test = ":proc_macro_2015",
++        target_under_test = ":proc_macro_2015__proc_macro",
+     )
+     extern_flag_passed_when_compiling_macro_2018_test(
+         name = "extern_flag_passed_when_compiling_macro_2018",
+-        target_under_test = ":proc_macro_2018",
++        target_under_test = ":proc_macro_2018__proc_macro",
+     )
+     extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_test(
+         name = "extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015",
+diff --git a/test/unit/rustfmt/rustfmt_unit_test.bzl b/test/unit/rustfmt/rustfmt_unit_test.bzl
+--- a/test/unit/rustfmt/rustfmt_unit_test.bzl
++++ b/test/unit/rustfmt/rustfmt_unit_test.bzl
+@@ -287,7 +287,7 @@ def rustfmt_unit_test_suite(name):
+ 
+     _lib_srcs_test(
+         name = "rust_proc_macro_srcs_test",
+-        target_under_test = ":proc_macro_target",
++        target_under_test = ":proc_macro_target__proc_macro",
+     )
+ 
+     _main_srcs_test(
+@@ -312,7 +312,7 @@ def rustfmt_unit_test_suite(name):
+ 
+     _generated_lib_srcs_excluded_test(
+         name = "rust_proc_macro_generated_srcs_test",
+-        target_under_test = ":proc_macro_with_generated",
++        target_under_test = ":proc_macro_with_generated__proc_macro",
+     )
+ 
+     _generated_main_srcs_excluded_test(

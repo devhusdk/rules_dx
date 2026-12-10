@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_testing:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -64,7 +64,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -167,7 +167,7 @@ testing_rust_test(
     data = ["//:module_srcs"],
     deps = [
         ":dx_testing",
-        "@dx_crates//:starlark_syntax",
+        "@dx_crates//starlark_syntax",
     ],
 )
 
@@ -213,7 +213,7 @@ rust_test(
     env = {"DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)"},
     deps = [
         ":dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -270,7 +270,7 @@ rust_test(
     deps = [
         ":dx_testing",
         "//tools/testing/nested:dx_nested",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -316,7 +316,7 @@ rust_binary(
     deps = [
         "//cli/process:dx_process",
         "//tools/testing/exec_log:dx_testing_exec_log",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -327,8 +327,8 @@ rust_binary(
     crate_name = "bench_json_check",
     crate_root = "bench_json_check.rs",
     deps = [
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -364,7 +364,7 @@ rust_binary(
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path:dx_path",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -393,7 +393,7 @@ rust_test(
     ) + [
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

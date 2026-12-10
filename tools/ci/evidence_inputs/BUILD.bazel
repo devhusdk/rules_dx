@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_evidence_inputs:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -16,7 +16,7 @@ rust_library(
         normal = True,
     ) + [
         "//tools/ci/input_validation",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

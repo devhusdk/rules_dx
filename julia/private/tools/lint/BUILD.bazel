@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//julia_lint:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_julia//julia:defs.bzl", "julia_binary")
 load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", "julia_pkg_resolve")

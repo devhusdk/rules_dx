@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//appimage_packer:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")

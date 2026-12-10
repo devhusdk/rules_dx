@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_sbom:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -23,7 +23,7 @@ rust_library(
     rustc_env = {
         "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
     },
-    deps = all_crate_deps(normal = True) + ["@dx_crates//:serde"],
+    deps = all_crate_deps(normal = True) + ["@dx_crates//serde"],
 )
 
 rust_test(
@@ -47,7 +47,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//:serde",
+        "@dx_crates//serde",
     ],
 )
 

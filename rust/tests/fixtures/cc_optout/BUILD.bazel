@@ -1,4 +1,3 @@
-load("@dx_rust_fixture_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
@@ -12,7 +11,6 @@ cargo_build_script(
     name = "cc_optout_build_script",
     testonly = True,
     srcs = ["build.rs"],
-    aliases = aliases(),
     crate_features = [],
     crate_name = "cc_optout_build_script",
     crate_root = "build.rs",
@@ -27,7 +25,6 @@ cargo_build_script(
 rust_test(
     name = "cc_optout_test",
     testonly = True,
-    aliases = aliases(),
     crate = ":cc_optout",
     deps = [":cc_optout_build_script"],
 )
@@ -50,7 +47,6 @@ rust_library(
     name = "cc_optout",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "cc_optout",
     crate_root = "src/lib.rs",
     edition = "2021",

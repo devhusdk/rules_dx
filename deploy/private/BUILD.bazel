@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_deploy_tools:data.bzl", "aliases", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -254,7 +254,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
-        "@dx_crates//:serde",
+        "@dx_crates//serde",
         "@rules_rust//rust/runfiles",
     ] + select({
         "@platforms//os:windows": ["//cli/path:dx_path"],
@@ -410,7 +410,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde",
+        "@dx_crates//serde",
         "@rules_rust//rust/runfiles",
     ] + select({
         "@platforms//os:windows": ["//cli/path:dx_path"],
@@ -871,8 +871,8 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//:flate2",
-        "@dx_crates//:tar",
+        "@dx_crates//flate2",
+        "@dx_crates//tar",
     ],
 )
 

@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
-load("@dx_rust_fixture_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_rust_fixture_crates//native_call:data.bzl", "aliases", "all_crate_deps")
 load("@rules_cc//cc:defs.bzl", _raw_cc_library = "cc_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -119,25 +119,25 @@ build_script_tool_inputs_test(
 build_script_hub_env_test(
     name = "hub_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_rust_fixture_crates//:alloca-0.4.0",
+    target_under_test = "@dx_rust_fixture_crates//alloca-0.4.0",
 )
 
 build_script_hub_env_test(
     name = "dx_crates_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_crates//:anyhow-1.0.104",
+    target_under_test = "@dx_crates//anyhow-1.0.104",
 )
 
 build_script_hub_env_test(
     name = "quality_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_quality_crates//:anyhow-1.0.104",
+    target_under_test = "@dx_quality_crates//anyhow-1.0.104",
 )
 
 build_script_hub_env_test(
     name = "thrift_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_thrift_crates//:libc-0.2.191",
+    target_under_test = "@dx_thrift_crates//libc-0.2.191",
 )
 
 build_script_host_env_test(

@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_coverage_summary:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -23,7 +23,7 @@ rust_binary(
     # keep
     deps = [
         ":dx_coverage_summary",
-        "@dx_crates//:clap",
+        "@dx_crates//clap",
     ],
 )
 
@@ -35,7 +35,7 @@ rust_library(
     crate_root = "src/lib.rs",
     # keep
     visibility = VIS_CLI,
-    deps = all_crate_deps(normal = True) + ["@dx_crates//:serde_json"],
+    deps = all_crate_deps(normal = True) + ["@dx_crates//serde_json"],
 )
 
 rust_test(
@@ -51,8 +51,8 @@ rust_test(
     crate_root = "src/lib.rs",
     # keep
     deps = [
-        "@dx_crates//:clap",
-        "@dx_crates//:serde_json",
+        "@dx_crates//clap",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -70,7 +70,7 @@ rust_test(
     deps = [
         ":dx_coverage_summary",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//:clap",
+        "@dx_crates//clap",
     ],
 )
 

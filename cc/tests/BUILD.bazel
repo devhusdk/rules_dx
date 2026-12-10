@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//cc_tests:data.bzl", "aliases")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")

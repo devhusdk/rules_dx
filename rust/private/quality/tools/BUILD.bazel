@@ -14,7 +14,7 @@ exports_files([
 
 alias(
     name = "deadnix",
-    actual = "@dx_quality_crates//:deadnix__deadnix",
+    actual = "@dx_quality_crates//deadnix__deadnix",
 )
 
 alias(
@@ -111,7 +111,6 @@ dx_unavailable_tool(
     name = "topiary_unsupported",
     tool = "topiary",
 )
-
 
 filegroup(
     name = "module_srcs",

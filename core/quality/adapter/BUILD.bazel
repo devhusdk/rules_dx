@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_adapter:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -126,8 +126,8 @@ rust_library(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -159,8 +159,8 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 

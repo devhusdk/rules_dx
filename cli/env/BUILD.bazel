@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//dx_env:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -19,9 +19,9 @@ rust_library(
         "//cli/path:dx_path",
         "//core/env/private/proto:marker_proto_rs",
         "//rust:prost",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -39,8 +39,8 @@ rust_binary(
         "//cli/error:dx_error",
         "//cli/output:dx_output",
         "//cli/process:dx_process",
-        "@dx_crates//:clap",
-        "@dx_crates//:tracing",
+        "@dx_crates//clap",
+        "@dx_crates//tracing",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -73,9 +73,9 @@ rust_test(
         "//core/env/private/proto:marker_proto_rs",
         "//rust:prost",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 

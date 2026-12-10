@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_shim:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -81,7 +81,7 @@ rust_test(
     deps = [
         ":dx_shim",
         "//cli/digest:dx_digest",
-        "@dx_crates//:tempfile",
+        "@dx_crates//tempfile",
     ],
 )
 
@@ -109,7 +109,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "@dx_crates//:tempfile",
+        "@dx_crates//tempfile",
     ],
 )
 

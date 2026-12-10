@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//php_lock:data.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//php/private/quality:corpus.bzl", "php_corpus")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -19,7 +19,7 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/semver:dx_semver",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

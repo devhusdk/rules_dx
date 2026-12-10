@@ -151,7 +151,7 @@ def hermetic_qualification(
         target_compatible_with = compatible_with,
         deps = [
             "//tools/testing:dx_testing",
-            "@dx_crates//:serde_json",
+            "@dx_crates//serde_json",
         ],
     )
 

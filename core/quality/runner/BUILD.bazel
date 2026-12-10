@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_runner:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -88,11 +88,11 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
-        "@dx_crates//:clap",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
-        "@dx_crates//:tracing",
+        "@dx_crates//clap",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
+        "@dx_crates//tracing",
     ],
 )
 
@@ -116,9 +116,9 @@ rust_binary(
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//core/quality/result:quality_result",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -234,11 +234,11 @@ rust_test(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "//core/quality/tools/xml:quality_xml_check",
-        "@dx_crates//:clap",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
-        "@dx_crates//:tracing",
+        "@dx_crates//clap",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
+        "@dx_crates//tracing",
     ],
 )
 

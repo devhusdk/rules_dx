@@ -58,7 +58,7 @@ rust_test(
     },
     deps = [
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

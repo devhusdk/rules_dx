@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_families:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -47,7 +47,7 @@ rust_library(
     ],
     crate_name = "dx_families",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["@dx_crates//:serde"],
+    deps = all_crate_deps(normal = True) + ["@dx_crates//serde"],
 )
 
 rust_test(
@@ -67,7 +67,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["@dx_crates//:serde"],
+    ) + ["@dx_crates//serde"],
 )
 
 exports_files(

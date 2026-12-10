@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//dx_lcov:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -38,9 +38,9 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/path:dx_path",
-        "@dx_crates//:lcov",
-        "@dx_crates//:regex",
-        "@dx_crates//:thiserror",
+        "@dx_crates//lcov",
+        "@dx_crates//regex",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -83,9 +83,9 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//:lcov",
-        "@dx_crates//:regex",
-        "@dx_crates//:thiserror",
+        "@dx_crates//lcov",
+        "@dx_crates//regex",
+        "@dx_crates//thiserror",
     ],
 )
 

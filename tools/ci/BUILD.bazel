@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_tests:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -46,7 +46,7 @@ rust_test(
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -67,7 +67,7 @@ rust_test(
     deps = [
         "//tools/ci/ci_workflow",
         "//tools/ci/evidence_inputs",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -181,7 +181,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -275,7 +275,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -380,7 +380,7 @@ rust_test(
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -488,7 +488,7 @@ rust_test(
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
         "//tools/ci/ci_workflow",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

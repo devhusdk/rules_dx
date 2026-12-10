@@ -1,6 +1,6 @@
 use std::fs;
 use std::fs::File;
-use std::io::{self, BufRead as _, BufReader, Read as _};
+use std::io::{self, BufRead as _, BufReader, ErrorKind, Read as _};
 use std::path::{Component, Path};
 use std::time;
 
@@ -9,9 +9,10 @@ use dx_path::state;
 use super::WorktreeError;
 use super::git::{self, Files};
 use super::host::Host;
-use super::ops::{USER_BAZELRC, open_regular, user_bazelrc};
-
-const WORKTREE_INCLUDE: &str = ".worktreeinclude";
+use super::ops::{
+    SLOT_BAZELRC_LIMIT, USER_BAZELRC, WORKTREE_INCLUDE, open_regular, read_bounded, user_bazelrc,
+    without_slot_block,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Keep {
@@ -205,10 +206,14 @@ fn unchanged_copy(main: &Path, checkout: &Path, relative: &str) -> bool {
         return false;
     }
     if relative == USER_BAZELRC {
-        return user_bazelrc(&original).is_ok_and(|expected| {
-            u64::try_from(expected.len()).is_ok_and(|len| len == to.len())
-                && fs::read(&copy).is_ok_and(|found| found == expected)
-        });
+        let expected = match user_bazelrc(&original) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(_) => return false,
+        };
+        return read_bounded(&copy, SLOT_BAZELRC_LIMIT)
+            .and_then(|found| without_slot_block(&copy, &found))
+            .is_ok_and(|user| user == expected);
     }
     open_regular(&original)
         .and_then(|(source, len)| {

@@ -60,11 +60,21 @@ None. `dx worktree` takes a subcommand and its arguments. It writes no reports.
 slot is. Files matched by `.worktreeinclude` in the main checkout are copied
 in, following links in the main checkout; the copy of `user.bazelrc` leaves out
 `startup` lines that set `--output_base`, and `add` fails when that file is
-larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
+larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied.
+When `.worktreeinclude` copies `user.bazelrc`, the slot's copy starts with the
+slot's Bazel settings between two `# dx: worktree slot settings` lines, so plain
+`bazel` in the slot runs with the same settings as `dx`. They are the server's
+idle timeout and heap, the disk cache and its cleanup, and the worker memory
+limit. The remote cache from `dx.toml` is not among them; only `dx` commands
+use it. Your own lines follow and win. A setting your lines already make is left
+out. Each `add`, including one that returns your own slot, writes the settings
+again and keeps your lines, and writes a `user.bazelrc` with only them when
+there is none. `add` fails when the file has the begin line without the end
+line. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
 then starts `<branch>` from `origin/HEAD`, `origin/main` or `origin/master`.
 It refuses a branch checked out by another holder, except in
 [bypass mode](#bypass-mode), or outside the pool. It
-returns your own slot for `<branch>` as is. It takes over a held slot only
+returns your own slot for `<branch>` as is, apart from the slot settings. It takes over a held slot only
 when its holder is gone, the tree is clean, nothing is unpushed and no `dx`
 command runs in it and no process other than `git` has it as its working
 directory. If `git fetch origin` fails, it uses local refs and warns.
@@ -196,7 +206,8 @@ has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
 state in `.dx/local/` that dx rebuilds (what `dx clean` removes and its locks; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
 there is kept), and files `.worktreeinclude` copies from the main checkout that
-still match the main checkout's file. `add` checks every free slot this way
+still match the main checkout's file, apart from the slot settings in
+`user.bazelrc`. `add` checks every free slot this way
 before it reuses it. `add` checks the oldest few slots and checks
 each again under the pool lock before it deletes it.
 

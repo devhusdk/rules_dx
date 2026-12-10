@@ -2177,3 +2177,84 @@ fn nested_bazel_tests_never_use_the_remote_cache() {
         .remote_policy("/ws", true);
     assert_eq!(policy.remote, None);
 }
+
+fn slot_machine(user: &str) -> Machine {
+    Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", user)
+}
+
+impl Machine {
+    fn slot_policy(&self, remote: bool) -> BazelRcPolicy {
+        let env_get = |name: &str| self.env.get(name).cloned();
+        let read = |path: &Path| self.files.get(path).cloned();
+        let mut policy = BazelRcPolicy::from_env_in(&env_get, Path::new("/ws"), &read, Some(LANE));
+        let cache = RemoteCache::new(
+            BUILDBUDDY.to_owned(),
+            Some("x-buildbuddy-api-key".to_owned()),
+            true,
+        );
+        policy.use_remote_cache(remote.then_some(cache), &env_get, &read);
+        if let Some(state) = policy.remote.as_mut() {
+            state.helper = Some(PathBuf::from("/xdg/helper.sh"));
+        }
+        policy.sandbox_base = None;
+        policy
+    }
+}
+
+fn sorted(mut options: Vec<String>) -> Vec<String> {
+    options.sort();
+    options
+}
+
+#[test]
+fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cache() {
+    for user in [
+        "",
+        "startup --max_idle_secs=120\nbuild --disk_cache=/mine\n",
+        "startup --host_jvm_args=-Xmx3g\nbuild --experimental_total_worker_memory_limit_mb=512\n",
+    ] {
+        let injected = slot_machine(user).slot_policy(false);
+        let rc = injected.slot_rc();
+        assert!(!rc.is_empty(), "{user:?}");
+        let remote = slot_machine(user).slot_policy(true);
+        assert_eq!(remote.slot_rc(), rc, "{user:?}");
+        let block = slot_machine(&format!("{}\n", rc.join("\n"))).slot_policy(false);
+        let startup: Vec<String> = block
+            .rc_lines
+            .iter()
+            .filter(|line| line.is_startup_any())
+            .flat_map(|line| line.tokens().to_vec())
+            .collect();
+        assert_eq!(
+            sorted(startup),
+            sorted(startup_argv_with(&injected, &[]).split_off(1)),
+            "{user:?}"
+        );
+        let settled = slot_machine(&format!("{}\n{user}", rc.join("\n")));
+        assert_eq!(
+            startup_argv_with(&settled.slot_policy(true), &[]),
+            ["bazel"],
+            "{user:?}"
+        );
+        for verb in RESOURCE_VERBS {
+            assert_eq!(
+                sorted(sections::effective_options(&block.rc_lines, verb, &[])),
+                sorted(injected.verb_options(verb, None, &[])),
+                "{user:?} {verb}"
+            );
+            assert_eq!(
+                settled.slot_policy(false).verb_options(verb, None, &[]),
+                Vec::<String>::new(),
+                "{user:?} {verb}"
+            );
+            assert_eq!(
+                settled.slot_policy(true).verb_options(verb, None, &[]),
+                remote_flags(&remote, verb, &[]),
+                "{user:?} {verb}"
+            );
+        }
+    }
+}

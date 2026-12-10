@@ -26,6 +26,10 @@ const MIN_OS_RESERVE: u64 = 2 << 30i32;
 
 const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
+pub const SLOT_MAX_IDLE_SECS: u64 = 1800;
+
+pub const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
+
 pub const HEAP_RETURN_ARGS: [&str; 3] = [
     "--host_jvm_args=-XX:MinHeapFreeRatio=10",
     "--host_jvm_args=-XX:MaxHeapFreeRatio=15",
@@ -130,6 +134,38 @@ impl Lane {
     pub fn worker_mb(&self, total: u64) -> u64 {
         slot_budget(Some(total), self.lane_bytes).worker_mb
     }
+}
+
+#[must_use]
+#[inline]
+pub fn parse_slot_memory(value: &str) -> Option<u64> {
+    let value = value.trim().to_ascii_lowercase();
+    let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
+        (digits, 30i32)
+    } else if let Some(digits) = value.strip_suffix('m') {
+        (digits, 20i32)
+    } else {
+        (value.as_str(), 20i32)
+    };
+    if digits.is_empty() || !digits.bytes().all(|item| item.is_ascii_digit()) {
+        return None;
+    }
+    let bytes = digits.parse::<u64>().ok()?.checked_mul(1 << unit)?;
+    (bytes > 0).then_some(bytes)
+}
+
+#[must_use]
+#[inline]
+pub fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
+    env_get(SLOT_MEMORY_ENV)
+        .and_then(|value| parse_slot_memory(&value))
+        .unwrap_or(BYTES_PER_SLOT)
+}
+
+#[must_use]
+#[inline]
+pub fn worktree_lane(env_get: &dyn Fn(&str) -> Option<String>) -> Lane {
+    Lane::new(SLOT_MAX_IDLE_SECS, slot_bytes(env_get))
 }
 
 #[must_use]

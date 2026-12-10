@@ -482,6 +482,20 @@ impl BazelRcPolicy {
     }
     #[must_use]
     #[inline]
+    pub fn real(
+        workspace: &Path,
+        lane: Option<slot_pool::Lane>,
+        remote: Option<RemoteCache>,
+    ) -> Self {
+        let env_get = |name: &str| env::var(name).ok();
+        let mut policy = Self::from_env_in(&env_get, workspace, &read_file, lane);
+        policy.use_remote_cache(remote, &env_get, &|path| fs::read_to_string(path).ok());
+        policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
+        policy
+    }
+
+    #[must_use]
+    #[inline]
     pub fn hermetic() -> Self {
         HERMETIC.clone()
     }
@@ -498,20 +512,37 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
-    pub fn verb_options(
-        &self,
-        bazel_command: &str,
-        share: Option<&LocalShare>,
-        user_options: &[String],
-    ) -> Vec<String> {
-        if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
-            return Vec::new();
+    pub fn slot_startup_options(&self) -> Vec<String> {
+        self.slot_idle_secs
+            .map(|secs| format!("--max_idle_secs={secs}"))
+            .into_iter()
+            .chain(self.slot_heap_args.iter().cloned())
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn slot_rc(&self) -> Vec<String> {
+        let mut lines: Vec<String> = self
+            .slot_startup_options()
+            .iter()
+            .map(|option| rc_line("startup", option))
+            .collect();
+        let build = self.slot_options("build", &[]);
+        lines.extend(build.iter().map(|option| rc_line("build", option)));
+        for verb in RESOURCE_VERBS.into_iter().filter(|verb| *verb != "build") {
+            lines.extend(
+                self.slot_options(verb, &[])
+                    .iter()
+                    .filter(|option| !build.contains(option))
+                    .map(|option| rc_line(verb, option)),
+            );
         }
-        let user_sets_flag = |name: &str| {
-            user_options
-                .iter()
-                .any(|token| sets_flag(token.trim_start_matches(['"', '\'']), name))
-        };
+        lines
+    }
+
+    fn slot_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
+        let user_sets_flag = |name: &str| options_set(user_options, name);
         let mut options = Vec::new();
         if let Some(path) = self.disk_cache.as_ref() {
             options.push(format!("--disk_cache={path}"));
@@ -531,6 +562,35 @@ impl BazelRcPolicy {
                 "{CONTENTS_MAX_AGE_FLAG}={CONTENTS_CACHE_GC_MAX_AGE}"
             ));
         }
+        if let Some(limit) = self.slot_worker_mb
+            && !user_sets_flag(WORKER_LIMIT_FLAG)
+            && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
+        {
+            options.push(format!("{WORKER_LIMIT_FLAG}={limit}"));
+        }
+        if let Some(secs) = self.gc_idle_delay_secs
+            && !user_sets_flag(GC_IDLE_DELAY_FLAG)
+        {
+            options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
+        }
+        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
+        options.retain(|option| !effective.contains(option));
+        options
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn verb_options(
+        &self,
+        bazel_command: &str,
+        share: Option<&LocalShare>,
+        user_options: &[String],
+    ) -> Vec<String> {
+        if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
+            return Vec::new();
+        }
+        let user_sets_flag = |name: &str| options_set(user_options, name);
+        let mut options = self.slot_options(bazel_command, user_options);
         if self.remote_cache_read_only
             && !user_sets_flag(UPLOAD_FLAG)
             && !user_sets_flag("--noremote_upload_local_results")
@@ -553,17 +613,6 @@ impl BazelRcPolicy {
             if !other_remote_cache(&effective, Some(remote)) {
                 options.extend(remote.options(bazel_command, &sets));
             }
-        }
-        if let Some(limit) = self.slot_worker_mb
-            && !user_sets_flag(WORKER_LIMIT_FLAG)
-            && worker_limit_mb(&self.rc_lines, bazel_command, user_options).is_none()
-        {
-            options.push(format!("{WORKER_LIMIT_FLAG}={limit}"));
-        }
-        if let Some(secs) = self.gc_idle_delay_secs
-            && !user_sets_flag(GC_IDLE_DELAY_FLAG)
-        {
-            options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
         }
         if let Some(dir) = self.profile_dir.as_ref() {
             let stem = dir.join(profile_stem(bazel_command));
@@ -707,7 +756,6 @@ fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> 
     }
 }
 
-/// Whether `options` end on a `--remote_cache` other than the dx.toml one, including an empty one.
 fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
     let unquote = |token: &str| token.trim_matches(['"', '\'']).to_owned();
     let tokens: Vec<String> = options.iter().map(|token| unquote(token)).collect();
@@ -724,6 +772,14 @@ fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool 
         .next_back();
     let ours = remote.map(|state| state.cache.url.trim_end_matches('/'));
     last.is_some_and(|url| Some(url.trim_end_matches('/')) != ours)
+}
+
+fn rc_line(command: &str, option: &str) -> String {
+    if option.contains(char::is_whitespace) {
+        format!("{command} \"{option}\"")
+    } else {
+        format!("{command} {option}")
+    }
 }
 
 fn options_set(options: &[String], name: &str) -> bool {
@@ -777,11 +833,8 @@ pub fn configure_real_in(
     lane: Option<slot_pool::Lane>,
     remote: Option<RemoteCache>,
 ) {
-    let env_get = |name: &str| env::var(name).ok();
-    let mut policy = BazelRcPolicy::from_env_in(&env_get, workspace, &read_file, lane);
+    let mut policy = BazelRcPolicy::real(workspace, lane, remote);
     policy.ensure_nested_shared_dir();
-    policy.use_remote_cache(remote, &env_get, &|path| fs::read_to_string(path).ok());
-    policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
     configure(policy);
 }
 

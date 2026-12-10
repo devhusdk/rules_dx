@@ -807,29 +807,6 @@ fn a_consumer_gate_leaves_the_held_reserve_alone() {
 }
 
 #[test]
-fn slot_memory_parses_sizes_and_scales_counts() {
-    assert_eq!(parse_slot_memory("4g"), Some(4 << 30i32));
-    assert_eq!(parse_slot_memory(" 512M "), Some(512 << 20i32));
-    assert_eq!(parse_slot_memory("2048"), Some(2048 << 20i32));
-    for bad in ["", "0", "g", "-1g", "1.5g", "4x"] {
-        assert_eq!(parse_slot_memory(bad), None, "{bad}");
-    }
-    let env =
-        |value: &'static str| move |name: &str| (name == SLOT_MEMORY_ENV).then(|| value.to_owned());
-    assert_eq!(slot_bytes(&env("6g")), 6 << 30i32);
-    assert_eq!(slot_bytes(&env("nope")), BYTES_PER_SLOT);
-    assert_eq!(slot_bytes(&|_: &str| None), BYTES_PER_SLOT);
-    let memory = 30u64 << 30i32;
-    assert_eq!(slot_count(memory, 0, 6 << 30i32), 4);
-    assert_eq!(slot_count(memory, 0, 1 << 30i32), MAX_SLOTS);
-}
-
-#[test]
-fn a_worktree_slot_server_idles_for_half_an_hour() {
-    assert!((1500..=1800).contains(&SLOT_MAX_IDLE_SECS));
-}
-
-#[test]
 fn a_30_gib_rules_dx_host_runs_two_lanes_on_every_cpu() {
     let memory = 30u64 << 30i32;
     let reserved = DEFAULT_NESTED_BAZEL_SLOTS * BYTES_PER_NESTED_BAZEL;

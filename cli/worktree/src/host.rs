@@ -8,7 +8,7 @@ use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::acts_for;
 use dx_path::lookup;
-use dx_process::rc;
+use dx_process::{rc, slot_pool};
 use dx_process_core::procs;
 #[cfg(target_os = "linux")]
 use std::collections::HashSet;
@@ -139,6 +139,7 @@ pub trait Host: Sync {
     }
     fn servers_known(&self) -> bool;
     fn shutdown_server(&self, server: &Server) -> bool;
+    fn slot_rc(&self, checkout: &Path) -> Vec<String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -435,12 +436,12 @@ impl Host for System {
 
     #[inline]
     fn memory_available(&self) -> Option<u64> {
-        dx_process::slot_pool::memory_available()
+        slot_pool::memory_available()
     }
 
     #[inline]
     fn memory_total(&self) -> Option<u64> {
-        dx_process::slot_pool::available_memory()
+        slot_pool::available_memory()
     }
 
     #[inline]
@@ -574,6 +575,12 @@ impl Host for System {
             thread::sleep(Duration::from_millis(100));
         }
         true
+    }
+
+    #[inline]
+    fn slot_rc(&self, checkout: &Path) -> Vec<String> {
+        let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
+        rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
     }
 }
 

@@ -21,6 +21,7 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget::new(
 
 #[derive(Clone, Copy, Debug)]
 pub struct BinaryLauncher {
+    cleanup: CleanupBudget,
     inherit_stdout: bool,
     on_stop: fn(i32),
     stop: fn() -> Option<i32>,
@@ -40,6 +41,7 @@ impl BinaryLauncher {
     #[inline]
     pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
         Self {
+            cleanup: STREAM_CLEANUP,
             inherit_stdout,
             on_stop,
             stop: crate::interrupted,
@@ -69,7 +71,7 @@ impl BinaryLauncher {
 
     #[inline]
     pub fn stream(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
-        let outcome = lifecycle::run_streamed(spec, STREAM_CLEANUP, &self.stop)?;
+        let outcome = lifecycle::run_streamed(spec, self.cleanup, &self.stop)?;
         Ok(self.child_status(outcome))
     }
 }
@@ -109,7 +111,7 @@ impl Runner for BinaryLauncher {
         };
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, poll)?;
+        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, poll)?;
         Ok(self.child_status(outcome))
     }
     #[inline]
@@ -131,7 +133,7 @@ impl Runner for BinaryLauncher {
         watch: &dyn Fn(),
     ) -> io::Result<ChildStatus> {
         let spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, &|| {
+        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, &|| {
             watch();
             false
         })?;
@@ -152,7 +154,7 @@ impl Runner for BinaryLauncher {
         let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
+        let outcome = lifecycle::run_streamed_until(spec, self.cleanup, &self.stop, withdraw)?;
         Ok(self.child_status(outcome))
     }
 

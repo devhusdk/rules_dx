@@ -847,6 +847,7 @@ test_suite(
         ":llvm_tsan_test",
         ":llvm_ubsan_test",
         ":macos_link_flags",
+        ":macos_link_flags_spelling",
         ":msvc_arm64_arm64_toolchain",
         ":msvc_arm64_c_test",
         ":msvc_arm64_hello_c_test",

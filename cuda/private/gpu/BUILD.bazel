@@ -33,6 +33,14 @@ cc_library(
     name = "gpu_guard",
     srcs = ["gpu_guard.cc"],
     hdrs = ["gpu_guard.h"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++20"],
+        "//conditions:default": ["-std=c++20"],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": ["dbghelp.lib"],
+        "//conditions:default": [],
+    }),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 

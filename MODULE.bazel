@@ -3115,9 +3115,9 @@ crate.annotation_select(
 )
 crate.annotation(
     crate = "libz-sys",
-    deps = ["@zlib"],
     gen_build_script = "off",
     repositories = ["dx_crates"],
+    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {

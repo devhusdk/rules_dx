@@ -15,3 +15,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "hello"
 path = "src/main.rs"
+
+[workspace]
+members = [".", "../native_call", "../fuzz", "../bench"]

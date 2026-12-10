@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -12,27 +12,20 @@ rust_library(
         "src/expect.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/ci/ci_e2e_scope",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "e2e_scope",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "tools/ci/ci_e2e_scope",
         normal = True,
     ) + [
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
 rust_binary(
     name = "e2e_scope_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_e2e_scope",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "e2e_scope_bin",
     crate_root = "src/main.rs",
     deps = [":e2e_scope"],
@@ -41,10 +34,7 @@ rust_binary(
 rust_binary(
     name = "e2e_expect_bin",
     srcs = ["src/expect_main.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_e2e_scope",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "e2e_expect_bin",
     crate_root = "src/expect_main.rs",
     visibility = VIS_TOOLS_PUBLIC,

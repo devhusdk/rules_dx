@@ -293,8 +293,8 @@ func TestSetScriptAttrsScopes(t *testing.T) {
 		},
 	}
 	r := rule.NewRule(scriptKind, "demo_build_script")
-	setScriptAttrs(r, "crates/demo", manifest)
-	if got := exprString(r.Attr("deps")); got != `all_crate_deps(package_name = "crates/demo", build = True)` {
+	setScriptAttrs(r, manifest)
+	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True)` {
 		t.Errorf("script deps = %s", got)
 	}
 }

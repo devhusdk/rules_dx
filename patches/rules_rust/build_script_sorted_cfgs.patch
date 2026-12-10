@@ -1,8 +1,9 @@
-Upstream: bazelbuild/rules_rust#4483, bazelbuild/rules_rust#4484
+Upstream: hermeticbuild/rules_rust#124
 diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/cargo_build_script_runner/lib.rs
+index c0ca5d6..d9179b7 100644
 --- a/cargo/private/cargo_build_script_runner/lib.rs
 +++ b/cargo/private/cargo_build_script_runner/lib.rs
-@@ -237,6 +237,7 @@ impl BuildScriptOutput {
+@@ -328,6 +328,7 @@ impl BuildScriptOutput {
          exec_root: &str,
          out_dir: &str,
      ) -> CompileAndLinkFlags {
@@ -10,7 +11,7 @@ diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/carg
          let mut compile_flags = Vec::new();
          let mut link_flags = Vec::new();
          let mut link_search_paths = Vec::new();
-@@ -245,7 +246,7 @@ impl BuildScriptOutput {
+@@ -336,7 +337,7 @@ impl BuildScriptOutput {
  
          for flag in outputs {
              match flag {
@@ -19,7 +20,7 @@ diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/carg
                  BuildScriptOutput::Flags(e) => compile_flags.push(e.to_owned()),
                  BuildScriptOutput::LinkArg(e) => compile_flags.push(format!("-Clink-arg={e}")),
                  BuildScriptOutput::CdylibLinkArg(e) => {
-@@ -261,8 +262,12 @@ impl BuildScriptOutput {
+@@ -352,8 +353,12 @@ impl BuildScriptOutput {
              }
          }
  
@@ -33,7 +34,7 @@ diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/carg
              link_flags: Self::redact_flags(&link_flags.join("\n"), exec_root, out_dir),
              link_search_paths: Self::redact_flags(
                  &link_search_paths.join("\n"),
-@@ -379,7 +384,7 @@ mod tests {
+@@ -484,7 +489,7 @@ mod tests {
                  // -Lblah was output as a rustc-flags, so even though it probably _should_ be a link
                  // flag, we don't treat it like one.
                  compile_flags:
@@ -42,7 +43,7 @@ diff --git a/cargo/private/cargo_build_script_runner/lib.rs b/cargo/private/carg
                          .to_owned(),
                  link_flags: "-lsdfsdf".to_owned(),
                  link_search_paths: "-L${pwd}/bleh".to_owned(),
-@@ -476,6 +481,19 @@ non-assignment-instructions-are-ignored",
+@@ -581,6 +586,19 @@ non-assignment-instructions-are-ignored",
          from_read_buffer_to_env_and_flags_test_impl(buff);
      }
  

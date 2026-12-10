@@ -1,4 +1,4 @@
-"""Analysis test that a pipelined rust_library exposes its rmeta rustc output."""
+"""Analysis test that a pipelined rust_library exposes its hollow _meta.rlib rustc output."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect")
@@ -6,13 +6,13 @@ load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect")
 visibility("private")
 
 def _rmeta_impl(ctx):
-    """Checks the rustc_rmeta_output group holds one .rmeta.rustc-output file."""
+    """Checks the rustc_rmeta_output group holds one hollow _meta.rlib.rustc-output file."""
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     rmeta = target[OutputGroupInfo]["rustc_rmeta_output"].to_list()
     asserts.equals(env, 1, len(rmeta), "want one rustc_rmeta_output file")
     if len(rmeta) == 1:
-        asserts.true(env, rmeta[0].basename.endswith(".rmeta.rustc-output"), "unexpected file: " + rmeta[0].basename)
+        asserts.true(env, rmeta[0].basename.endswith("_meta.rlib.rustc-output"), "unexpected file: " + rmeta[0].basename)
     return analysistest.end(env)
 
 rmeta_typecheck_test = analysistest.make(
@@ -24,14 +24,14 @@ rmeta_typecheck_test = analysistest.make(
 )
 
 def _clippy_rmeta_impl(ctx):
-    """Checks the Clippy action reads dependency .rmeta files and no library .rlib file."""
+    """Checks the Clippy action reads the dependency hollow _meta.rlib and not its full .rlib."""
     env = analysistest.begin(ctx)
     clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
     asserts.equals(env, 1, len(clippy), "want one Clippy action")
     if len(clippy) == 1:
         names = [f.basename for f in clippy[0].inputs.to_list()]
-        asserts.true(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith(".rmeta") for n in names]), "no library .rmeta input")
-        asserts.false(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith(".rlib") for n in names]), "unexpected library .rlib input")
+        asserts.true(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith("_meta.rlib") for n in names]), "no library _meta.rlib input")
+        asserts.false(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith(".rlib") and not n.endswith("_meta.rlib") for n in names]), "unexpected library .rlib input")
     return analysistest.end(env)
 
 clippy_rmeta_inputs_test = analysistest.make(
@@ -44,7 +44,7 @@ clippy_rmeta_inputs_test = analysistest.make(
 )
 
 def _rmeta_paths_impl(ctx):
-    """Checks the Rustc action writes its own .rmeta, apart from the RustcMetadata output."""
+    """Checks the Rustc action emits no metadata and shares no output with the RustcMetadata action."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     full = [a for a in actions if a.mnemonic == "Rustc"]
@@ -53,8 +53,7 @@ def _rmeta_paths_impl(ctx):
     asserts.equals(env, 1, len(meta), "want one RustcMetadata action")
     if len(full) == 1 and len(meta) == 1:
         argv = full[0].argv
-        asserts.true(env, any([a.startswith("--emit=metadata=") and "/_rmeta_full/" in a for a in argv]), "no --emit=metadata= under _rmeta_full: %s" % argv)
-        asserts.false(env, any([a.startswith("--emit=") and "metadata" in a and "metadata=" not in a for a in argv]), "bare metadata emit: %s" % argv)
+        asserts.false(env, any([a.startswith("--emit=") and "metadata" in a for a in argv]), "metadata emit: %s" % argv)
         shared = [f.path for f in full[0].outputs.to_list() if f in meta[0].outputs.to_list()]
         asserts.equals(env, [], shared, "outputs shared with RustcMetadata")
     return analysistest.end(env)

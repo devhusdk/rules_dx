@@ -1,0 +1,220 @@
+Upstream: hermeticbuild/rules_rust#123
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+index 6ea4564..c9e2112 100644
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -287,7 +287,7 @@ def rust_clippy_action(
+         mnemonic = "Clippy",
+         progress_message = "Running Clippy on %{label}",
+         toolchain = "@rules_rust//rust:toolchain_type",
+-        # execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++        execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+     )
+ 
+ def _clippy_aspect_impl(target, ctx):
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index e65ddc3..7a140e4 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -669,6 +669,11 @@ def _split_os_version(os_version):
+             return os_version[:i], os_version[i:]
+     return os_version, ""
+ 
++def _has_generated_path(ctx, values):
++    """Whether a string from `cc_common` names a file in the output tree, which Bazel does not path map."""
++    output_root = ctx.bin_dir.path.split("/")[0] + "/"
++    return any([output_root in value for value in values])
++
+ def apple_deployment_target_env(link_args):
+     """Derives the Apple deployment target variable rustc expects from linker arguments.
+ 
+@@ -1577,6 +1582,7 @@ def construct_arguments(
+         rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
+ 
+     # Link!
++    has_unmapped_link_paths = False
+     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
+         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
+         # linker since it won't understand.
+@@ -1617,6 +1623,7 @@ def construct_arguments(
+             ld_is_direct_driver = linker_config.is_direct_driver
+             link_env = _get_linker_env(linker_config)
+             env.update(link_env)
++            has_unmapped_link_paths = _has_generated_path(ctx, link_env.get("LIB", "").split(";"))
+ 
+             # Only expand C++ linker arguments during analysis when the target
+             # or an explicit --linkopt selects an Apple deployment target.
+@@ -1897,7 +1904,7 @@ def construct_arguments(
+         rustc_path = rustc_path,
+         rustc_flags = rustc_flags,
+         extra_rustc_flags = rust_flags_args,
+-        supports_path_mapping = not target_has_location_expansion,
++        supports_path_mapping = toolchain._cc_common_supports_path_mapping and not target_has_location_expansion and not has_unmapped_link_paths,
+         all = all_args,
+     )
+ 
+@@ -2521,7 +2528,7 @@ def rustc_compile(
+             progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
+             toolchain = toolchain,
+             resource_set = get_rustc_resource_set(rust_toolchain),
+-            # execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+         )
+         if args_metadata:
+             ctx.actions.run(
+@@ -2533,7 +2540,7 @@ def rustc_compile(
+                 mnemonic = metadata_mnemonic,
+                 progress_message = metadata_progress_message or "Compiling Rust metadata {} %{{label}} ({})".format(crate_info.type, metadata_mnemonic),
+                 toolchain = toolchain,
+-                # execution_requirements = {"supports-path-mapping": ""} if args_metadata.supports_path_mapping else None,
++                execution_requirements = {"supports-path-mapping": ""} if args_metadata.supports_path_mapping else None,
+             )
+     else:
+         # Run without process_wrapper
+@@ -2549,7 +2556,7 @@ def rustc_compile(
+             progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
+             toolchain = toolchain,
+             resource_set = get_rustc_resource_set(rust_toolchain),
+-            # execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+         )
+ 
+     cco_args = {}
+diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
+index fb25eee..8335beb 100644
+--- a/rust/private/rustdoc.bzl
++++ b/rust/private/rustdoc.bzl
+@@ -280,7 +280,7 @@ def _rust_doc_impl(ctx):
+         arguments = action.arguments,
+         tools = action.tools,
+         toolchain = Label("//rust:toolchain_type"),
+-        # execution_requirements = {"supports-path-mapping": ""} if action.supports_path_mapping else None,
++        execution_requirements = {"supports-path-mapping": ""} if action.supports_path_mapping else None,
+     )
+ 
+     # This rule does nothing without a single-file output, though the directory should've sufficed.
+diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
+index 1c07828..82d2d70 100644
+--- a/rust/private/rustdoc_test.bzl
++++ b/rust/private/rustdoc_test.bzl
+@@ -110,7 +110,7 @@ def _rust_doc_test_impl(ctx):
+         env = action.env,
+         outputs = [stdout_file, stderr_file, exit_code_file],
+         toolchain = Label("//rust:toolchain_type"),
+-        # execution_requirements = {"supports-path-mapping": ""} if action.supports_path_mapping else None,
++        execution_requirements = {"supports-path-mapping": ""} if action.supports_path_mapping else None,
+     )
+ 
+     ctx.actions.symlink(
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+index b40b01d..d84cdac 100644
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -656,6 +656,7 @@ def _rust_toolchain_impl(ctx):
+         _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
+         _experimental_use_global_allocator = experimental_use_global_allocator,
+         _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
++        _cc_common_supports_path_mapping = ctx.attr._cc_common_supports_path_mapping[BuildSettingInfo].value,
+         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
+         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
+         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
+@@ -937,6 +938,9 @@ rust_toolchain = rule(
+             doc = "The version of the Rust compiler (e.g. `1.94.1`).",
+             default = "",
+         ),
++        "_cc_common_supports_path_mapping": attr.label(
++            default = Label("//rust/settings:cc_common_supports_path_mapping"),
++        ),
+         "_codegen_units": attr.label(
+             default = Label("//rust/settings:codegen_units"),
+         ),
+diff --git a/rust/private/unpretty.bzl b/rust/private/unpretty.bzl
+index d92c666..123ed34 100644
+--- a/rust/private/unpretty.bzl
++++ b/rust/private/unpretty.bzl
+@@ -222,7 +222,7 @@ def _rust_unpretty_aspect_impl(target, ctx):
+             mnemonic = mnemonic,
+             progress_message = "Running Rust unpretty ({}) for %{{label}} ({})".format(mode, mnemonic),
+             toolchain = "@rules_rust//rust:toolchain_type",
+-            # execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+         )
+ 
+     output_groups.update({"rust_unpretty": depset(outputs)})
+diff --git a/rust/settings/BUILD.bazel b/rust/settings/BUILD.bazel
+index c945489..aa7c91c 100644
+--- a/rust/settings/BUILD.bazel
++++ b/rust/settings/BUILD.bazel
+@@ -4,6 +4,7 @@ load(
+     ":settings.bzl",
+     "always_enable_metadata_output_groups",
+     "capture_clippy_output",
++    "cc_common_supports_path_mapping",
+     "clippy_error_format",
+     "clippy_flag",
+     "clippy_flags",
+@@ -74,6 +75,8 @@ always_enable_metadata_output_groups()
+ 
+ capture_clippy_output()
+ 
++cc_common_supports_path_mapping()
++
+ clippy_flag()
+ 
+ clippy_flags()
+diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+index 38062cb..1e86fdf 100644
+--- a/rust/settings/settings.bzl
++++ b/rust/settings/settings.bzl
+@@ -144,6 +144,15 @@ def experimental_use_cc_common_link():
+         },
+     )
+ 
++def cc_common_supports_path_mapping():
++    """A flag that declares Bazel path maps what `cc_common` expands, so Rust actions advertise `supports-path-mapping` (bazelbuild/bazel#30789)."""
++    bool_flag(
++        name = "cc_common_supports_path_mapping",
++        build_setting_default = False,
++        scope = "universal",
++        visibility = ["//visibility:public"],
++    )
++
+ # buildifier: disable=unnamed-macro
+ def default_allocator_library():
+     """A flag that determines the default allocator library for `rust_toolchain` targets."""
+diff --git a/tools/rust_analyzer/env_file.bzl b/tools/rust_analyzer/env_file.bzl
+index 747561b..40afd4b 100644
+--- a/tools/rust_analyzer/env_file.bzl
++++ b/tools/rust_analyzer/env_file.bzl
+@@ -1,6 +1,7 @@
+ """A `rustc_env_files`-format rule whose VALUE is a path-mapping-aware file path."""
+ 
+ load("@bazel_features//:features.bzl", "bazel_features")
++load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+ 
+ def _arg_map_pair(value):
+     key, file = value
+@@ -16,11 +17,11 @@ def _env_file_impl(ctx):
+         expand_directories = False,
+     )
+ 
+-    if bazel_features.rules.write_action_has_execution_requirements:
++    if bazel_features.rules.write_action_has_execution_requirements and ctx.attr._cc_common_supports_path_mapping[BuildSettingInfo].value:
+         ctx.actions.write(
+             output = out,
+             content = content,
+-            # execution_requirements = {"supports-path-mapping": ""},
++            execution_requirements = {"supports-path-mapping": ""},
+         )
+     else:
+         ctx.actions.write(
+@@ -41,6 +42,9 @@ env_file = rule(
+             allow_single_file = True,
+             mandatory = True,
+         ),
++        "_cc_common_supports_path_mapping": attr.label(
++            default = Label("//rust/settings:cc_common_supports_path_mapping"),
++        ),
+     },
+     doc = """\
+ Emit a one-line `KEY=${pwd}/<src.path>\\n` file suitable for `rust_library`'s

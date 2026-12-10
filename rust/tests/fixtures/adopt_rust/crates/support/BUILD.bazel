@@ -1,14 +1,11 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 rust_library(
     name = "support",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/adopt_rust/crates/support",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "support",
     crate_root = "src/lib.rs",
     edition = "2021",

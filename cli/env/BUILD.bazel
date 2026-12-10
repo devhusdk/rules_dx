@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,10 +9,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_env",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_env",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_env",
     crate_root = "src/lib.rs",
     # keep
@@ -22,19 +19,16 @@ rust_library(
         "//cli/path:dx_path",
         "//core/env/private/proto:marker_proto_rs",
         "//rust:prost",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
     ],
 )
 
 rust_binary(
     name = "env",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_env",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "env",
     crate_root = "src/main.rs",
     data = ["//core/env:default_tree"],
@@ -45,8 +39,8 @@ rust_binary(
         "//cli/error:dx_error",
         "//cli/output:dx_output",
         "//cli/process:dx_process",
-        "@crates//:clap",
-        "@crates//:tracing",
+        "@dx_crates//:clap",
+        "@dx_crates//:tracing",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -58,11 +52,7 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_env",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_env",
     crate_name = "dx_env",
     crate_root = "src/lib.rs",
@@ -83,9 +73,9 @@ rust_test(
         "//core/env/private/proto:marker_proto_rs",
         "//rust:prost",
         "//tools/testing:dx_testing",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
     ],
 )
 

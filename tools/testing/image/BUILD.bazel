@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,10 +14,7 @@ rust_library(
         "src/fatbin.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/testing/dx_testing_image",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_testing_image",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
@@ -32,11 +29,7 @@ rust_library(
 rust_test(
     name = "dx_testing_image_test",
     size = "small",
-    aliases = aliases(
-        package_name = "tools/testing/dx_testing_image",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_testing_image",
     deps = [],
 )

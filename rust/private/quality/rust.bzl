@@ -35,7 +35,7 @@ TOOLS = {
     },
 }
 
-_SHARD_TOOLCHAINS = [config_common.toolchain_type(toolchain, mandatory = False) for toolchain in rust_toolchain_toolchains()]
+_SHARD_TOOLCHAINS = rust_toolchain_toolchains(mandatory = False)
 
 SHARD_SPECS = {
     "real_rust_format": {

@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -54,10 +54,7 @@ rust_library(
         "src/request.rs",
         "src/split.rs",
     ],
-    aliases = aliases(
-        package_name = "core/quality/quality_runner",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//core/quality/configs/cmakelint:config.cmakelintrc",
         "//core/quality/configs/deadnix:config.txt",
@@ -91,21 +88,18 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
-        "@crates//:clap",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:clap",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 
 rust_binary(
     name = "quality_runner",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "core/quality/quality_runner",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "quality_runner",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -115,19 +109,16 @@ rust_binary(
 rust_binary(
     name = "matrix_harness",
     srcs = ["src/matrix_harness.rs"],
-    aliases = aliases(
-        package_name = "core/quality/quality_runner",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "matrix_harness",
     crate_root = "src/matrix_harness.rs",
     deps = [
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//core/quality/result:quality_result",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
     ],
 )
 
@@ -202,11 +193,7 @@ rust_test(
         "src/split.rs",
         "src/split_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "core/quality/quality_runner",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//core/quality/configs/cmakelint:config.cmakelintrc",
         "//core/quality/configs/deadnix:config.txt",
@@ -225,7 +212,6 @@ rust_test(
     crate_root = "src/lib.rs",
     shard_count = 2,
     deps = all_crate_deps(
-        package_name = "core/quality/quality_runner",
         normal = True,
         normal_dev = True,
     ) + [
@@ -248,25 +234,20 @@ rust_test(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "//core/quality/tools/xml:quality_xml_check",
-        "@crates//:clap",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:clap",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 
 rust_test(
     name = "matrix_harness_test",
     size = "small",
-    aliases = aliases(
-        package_name = "core/quality/quality_runner",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":matrix_harness",
     deps = all_crate_deps(
-        package_name = "core/quality/quality_runner",
         normal = True,
         normal_dev = True,
     ) + [

@@ -125,6 +125,25 @@ class RenderTest(unittest.TestCase):
         with pytest.raises(SystemExit):
             render.render(MODULE, README + "| `bar` | 1.0 | none | Newer |\n")
 
+    def test_extension_patch_tag(self) -> None:
+        """Check a patch tag takes the version of the module hosting its extension."""
+        module = (
+            'bazel_dep(name = "host", version = "0.3")\n'
+            'foo = use_extension("@host//:foo.bzl", "foo")\n'
+            'foo.patch(\n    patches = ["//patches/foo:a.patch"],\n    strip = 1,\n)\n'
+        )
+        assert "| `foo` | 0.3 | `a.patch` |" in render.render(module, README)
+
+    def test_extension_patch_tag_unlisted(self) -> None:
+        """Check a patch tag patch missing from the table fails."""
+        module = (
+            'bazel_dep(name = "host", version = "0.3")\n'
+            'foo = use_extension("@host//:foo.bzl", "foo")\n'
+            'foo.patch(\n    patches = ["//patches/foo:a.patch", "//patches/foo:b.patch"],\n)\n'
+        )
+        with pytest.raises(SystemExit):
+            render.render(module, README)
+
 
 if __name__ == "__main__":
     unittest.main()

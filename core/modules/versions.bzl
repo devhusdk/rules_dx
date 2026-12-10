@@ -5,8 +5,7 @@ load(":lock_registry.bzl", "LOCK_REGISTRY")
 visibility("public")
 
 RULES_RUST_VERSION = "0.75.0"
-RULES_RUST_PROST_VERSION = "0.75.0"
-RULES_RUST_WASM_BINDGEN_VERSION = "0.75.0"
+RULES_RS_VERSION = "0.2.6"
 RUST_VERSION = "1.99.1"
 RUSTFMT_VERSION = "1.99.1"
 RUST_EDITION = "2024"
@@ -94,8 +93,7 @@ AVRO_CPP_VERSION = "1.12.0.bcr.1"
 FMT_VERSION = "12.2.0.bcr.1"
 
 CONSUMER_BAZEL_DEPS = {
-    "rules_rust": struct(floor = RULES_RUST_VERSION, tested = RULES_RUST_VERSION),
-    "rules_rust_wasm_bindgen": struct(floor = RULES_RUST_WASM_BINDGEN_VERSION, tested = RULES_RUST_WASM_BINDGEN_VERSION),
+    "rules_rs": struct(floor = RULES_RS_VERSION, tested = RULES_RS_VERSION),
     "rules_cc": struct(floor = RULES_CC_VERSION, tested = RULES_CC_VERSION),
     "rules_cc_autoconf": struct(floor = "0.39.0", tested = "0.39.0"),
     "llvm": struct(floor = LLVM_VERSION, tested = LLVM_VERSION),
@@ -135,7 +133,6 @@ CONSUMER_BAZEL_DEPS = {
     "windows_support": struct(floor = "0.5.0", tested = "0.5.0"),
     "google_benchmark": struct(floor = "1.10.0", tested = "1.10.0"),
     "libpfm": struct(floor = "4.11.0.bcr.2", tested = "4.11.0.bcr.2"),
-    "rules_rust_prost": struct(floor = "0.75.0", tested = "0.75.0"),
     "with_cfg.bzl": struct(floor = "0.12.0", tested = "0.12.0"),
 }
 

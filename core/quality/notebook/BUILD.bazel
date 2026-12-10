@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,46 +14,29 @@ rust_library(
         "src/lib.rs",
         "src/outputs.rs",
     ],
-    aliases = aliases(
-        package_name = "core/quality/quality_notebook",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "quality_notebook",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_ENV + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(
-        package_name = "core/quality/quality_notebook",
-        normal = True,
-    ),
+    deps = all_crate_deps(normal = True),
 )
 
 rust_binary(
     name = "quality_notebook",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "core/quality/quality_notebook",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "quality_notebook",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "core/quality/quality_notebook",
-        normal = True,
-    ) + [":quality_notebook_lib"],
+    deps = all_crate_deps(normal = True) + [":quality_notebook_lib"],
 )
 
 rust_test(
     name = "quality_notebook_test",
     size = "small",
-    aliases = aliases(
-        package_name = "core/quality/quality_notebook",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":quality_notebook_lib",
     deps = all_crate_deps(
-        package_name = "core/quality/quality_notebook",
         normal = True,
         normal_dev = True,
     ),

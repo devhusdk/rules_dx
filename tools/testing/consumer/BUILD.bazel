@@ -24,7 +24,7 @@ rust_library(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/families:dx_families",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -36,7 +36,7 @@ rust_binary(
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -47,7 +47,7 @@ rust_binary(
     crate_root = "guard_inputs.rs",
     deps = [
         "//cli/plan:dx_plan",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

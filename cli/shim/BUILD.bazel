@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,16 +14,10 @@ rust_library(
         "src/protocol.rs",
         "src/run.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_shim",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -36,10 +30,7 @@ rust_library(
 rust_binary(
     name = "dx_shim_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx",
     crate_root = "src/main.rs",
     # keep
@@ -58,16 +49,11 @@ rust_test(
         "src/protocol_tests.rs",
         "src/run.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_shim",
     crate_name = "dx_shim",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "cli/dx_shim",
         normal = True,
         normal_dev = True,
     ) + [
@@ -88,18 +74,14 @@ rust_test(
         "tests/fetch.rs",
         "tests/support/server.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "fetch_test",
     crate_root = "tests/fetch.rs",
     # keep
     deps = [
         ":dx_shim",
         "//cli/digest:dx_digest",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
     ],
 )
 
@@ -110,11 +92,7 @@ rust_test(
         "tests/e2e.rs",
         "tests/support/server.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "e2e_test",
     crate_root = "tests/e2e.rs",
     data = [
@@ -131,7 +109,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
     ],
 )
 
@@ -168,10 +146,7 @@ real_source_target(
 rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_shim",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "fake_dx",
     crate_root = "fake/fake_dx.rs",
 )

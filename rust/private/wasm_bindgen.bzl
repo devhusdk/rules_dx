@@ -16,7 +16,7 @@ _INCOMPATIBLE = Label("@platforms//:incompatible")
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
-_WASM_BINDGEN_CRATE = Label("@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen")
+_WASM_BINDGEN_CRATE = Label("@rules_rs//rs/private/wasm_bindgen:wasm_bindgen")
 
 def _with_wasm_bindgen(deps):
     """deps plus the wasm_bindgen crate."""

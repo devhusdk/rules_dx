@@ -9,8 +9,6 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const SAME_FLOOR: &[&[&str]] = &[&["rules_rust", "rules_rust_wasm_bindgen"]];
-
     const UNPINNED: &[&str] = &["bazel_features", "tar.bzl", "rules_batch"];
 
     const NON_REGISTRY_OVERRIDES: [&str; 3] =
@@ -124,19 +122,6 @@ mod tests {
         for (name, pins) in table {
             if declared.contains(name) {
                 problems.extend(pin_problems(&module, name, &pins.0, &pins.1));
-            }
-        }
-        for family in SAME_FLOOR {
-            let floors: Vec<&str> = family
-                .iter()
-                .filter_map(|name| table.get(*name).map(|pins| pins.0.as_str()))
-                .collect();
-            if floors
-                .iter()
-                .zip(floors.iter().skip(1))
-                .any(|(left, right)| left != right)
-            {
-                problems.push(format!("{family:?} must share one floor, got {floors:?}"));
             }
         }
         problems
@@ -366,11 +351,6 @@ mod tests {
     #[test]
     fn disagreeing_fixtures_fail() {
         let demo = fixture_table(&[("demo", "1.2.0", "1.2.0")]);
-        let rust = |floor: &str, tested: &str| {
-            format!(
-                "# floor: equals tested\nbazel_dep(name = \"rules_rust\", version = \"{floor}\")\nsingle_version_override(module_name = \"rules_rust\", version = \"{tested}\")\n# floor: equals tested\nbazel_dep(name = \"rules_rust_wasm_bindgen\", version = \"2\")\nsingle_version_override(module_name = \"rules_rust_wasm_bindgen\", version = \"2\")\n"
-            )
-        };
         for (source, table, needle) in [
             (
                 good("1.1.0", Some("1.2.0")),
@@ -411,14 +391,6 @@ mod tests {
                 good("1.3.0", Some("1.2.0")),
                 fixture_table(&[("demo", "1.3.0", "1.2.0")]),
                 "is above tested",
-            ),
-            (
-                rust("1", "1"),
-                fixture_table(&[
-                    ("rules_rust", "1", "1"),
-                    ("rules_rust_wasm_bindgen", "2", "2"),
-                ]),
-                "must share one floor",
             ),
         ] {
             let problems = violations(&source, &table);

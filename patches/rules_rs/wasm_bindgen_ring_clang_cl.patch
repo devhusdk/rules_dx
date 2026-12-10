@@ -1,0 +1,52 @@
+Upstream: briansmith/ring#2803
+diff --git a/MODULE.bazel b/MODULE.bazel
+index a6c0e92..fd4970f 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -129,6 +129,13 @@ crate.annotation(
+     crate = "protoc-gen-tonic",
+     gen_binaries = ["protoc-gen-tonic"],
+ )
++crate.annotation(
++    crate = "ring",
++    patch_args = ["-p1"],
++    patches = ["//rs/private/wasm_bindgen:ring_clang_cl_aarch64_windows.patch"],
++    repositories = ["rrwbd"],
++    version = "0.17.14",
++)
+ crate.annotation(
+     crate = "wasm-bindgen-cli",
+     gen_binaries = [
+diff --git a/rs/private/wasm_bindgen/BUILD.bazel b/rs/private/wasm_bindgen/BUILD.bazel
+index c468a1d..e991bdb 100644
+--- a/rs/private/wasm_bindgen/BUILD.bazel
++++ b/rs/private/wasm_bindgen/BUILD.bazel
+@@ -6,6 +6,7 @@ package(default_visibility = ["//visibility:public"])
+ exports_files([
+     "Cargo.lock",
+     "Cargo.toml",
++    "ring_clang_cl_aarch64_windows.patch",
+ ])
+ 
+ [
+diff --git a/rs/private/wasm_bindgen/ring_clang_cl_aarch64_windows.patch b/rs/private/wasm_bindgen/ring_clang_cl_aarch64_windows.patch
+new file mode 100644
+index 0000000..3c7f7c2
+--- /dev/null
++++ b/rs/private/wasm_bindgen/ring_clang_cl_aarch64_windows.patch
+@@ -0,0 +1,15 @@
++Upstream: briansmith/ring#2803
++--- a/build.rs	2026-11-04 20:51:29.524568457 +0100
+++++ b/build.rs	2026-11-04 20:51:29.531395823 +0100
++@@ -559,8 +559,9 @@
++ 
++ fn configure_cc(c: &mut cc::Build, target: &Target, c_root_dir: &Path, include_dir: &Path) {
++     let compiler = c.get_compiler();
++-    // FIXME: On Windows AArch64 we currently must use Clang to compile C code
++-    let compiler = if target.os == WINDOWS && target.arch == AARCH64 && !compiler.is_like_clang() {
+++    // FIXME: On Windows AArch64 we currently must use Clang to compile C code.
+++    // clang-cl is accepted too; plain clang is not on the Bazel sandbox PATH.
+++    let compiler = if target.os == WINDOWS && target.arch == AARCH64 && !compiler.is_like_clang() && !compiler.is_like_clang_cl() {
++         let _ = c.compiler("clang");
++         c.get_compiler()
++     } else {

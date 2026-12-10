@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -23,11 +23,7 @@ rust_test(
     name = "lsp_headless_clangd_test",
     size = "small",
     srcs = ["lsp_headless_clangd_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ide_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "lsp_headless_clangd_test",
     crate_root = "lsp_headless_clangd_test.rs",
     data = [
@@ -47,7 +43,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -55,11 +51,7 @@ rust_test(
     name = "lsp_headless_rust_analyzer_test",
     size = "small",
     srcs = ["lsp_headless_rust_analyzer_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ide_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "lsp_headless_rust_analyzer_test",
     crate_root = "lsp_headless_rust_analyzer_test.rs",
     data = ["@rules_rust//rust/toolchain:current_rust_analyzer_toolchain"],
@@ -77,7 +69,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

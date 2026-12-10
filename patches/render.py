@@ -10,23 +10,34 @@ _OVERRIDE = re.compile(r"(?:^|\n)[a-z_]+_override\((.*?)\n?\)(?=\n|$)", re.DOTAL
 _DEP = re.compile(r'bazel_dep\(name = "([^"]+)", version = "([^"]+)"')
 _PATCH = re.compile(r'"(?:@rules_dx)?//patches/[^:"]+:([^"]+\.patch)"')
 _LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
+_EXTENSION = re.compile(r'\n(\w+) = use_extension\("@([\w-]+)//')
+_PATCH_TAG = re.compile(r"\n(\w+)\.patch\((.*?)\n\)", re.DOTALL)
 _ROW_CELLS = 4
 
 
-def overrides(module_text: str) -> dict[str, tuple[str, list[str]]]:
-    """Return {module: (version, [patch names])} for each override."""
-    found: dict[str, tuple[str, list[str]]] = {}
+def _patch_blocks(module_text: str) -> list[tuple[str, str | None, str]]:
+    """Return (module, pinned version or None, body) for each override and patch tag."""
     deps = dict(_DEP.findall(module_text))
+    blocks: list[tuple[str, str | None, str]] = []
     for body in _OVERRIDE.findall(module_text):
         name = re.search(r'module_name = "([^"]+)"', body)
         version = re.search(r'version = "([^"]+)"', body)
-        if not name:
-            continue
-        pinned = version.group(1) if version else deps.get(name.group(1))
-        if pinned is None:
-            continue
-        found[name.group(1)] = (pinned, _PATCH.findall(body))
-    return found
+        if name:
+            pinned = version.group(1) if version else deps.get(name.group(1))
+            blocks.append((name.group(1), pinned, body))
+    hosts = dict(_EXTENSION.findall(module_text))
+    for module, body in _PATCH_TAG.findall(module_text):
+        blocks.append((module, deps.get(hosts.get(module, "")), body))
+    return blocks
+
+
+def overrides(module_text: str) -> dict[str, tuple[str, list[str]]]:
+    """Return {module: (version, [patch names])} for each override and patch tag."""
+    return {
+        module: (pinned, _PATCH.findall(body))
+        for module, pinned, body in _patch_blocks(module_text)
+        if pinned is not None
+    }
 
 
 def _fail(message: str) -> NoReturn:
@@ -92,9 +103,8 @@ def _check_sections(
         for name in re.findall(r"[\w-]+", heading):
             sections[name] = sections.get(name, "") + body
     tabled = set()
-    for body in _OVERRIDE.findall(module_text):
-        name = re.search(r'module_name = "([^"]+)"', body)
-        if name and name.group(1) in known:
+    for module, _, body in _patch_blocks(module_text):
+        if module in known:
             tabled.update(_LABEL.findall(body))
     for directory, patch in sorted(set(_LABEL.findall(module_text))):
         if (directory, patch) in tabled:

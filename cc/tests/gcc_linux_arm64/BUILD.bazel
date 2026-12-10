@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -70,11 +70,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_arm64",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "archive_test",
     crate_root = "archive_test.rs",
     data = [
@@ -100,11 +96,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["native_arm64_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_arm64",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "native_arm64_test",
     crate_root = "native_arm64_test.rs",
     data = [":hello_gcc"],

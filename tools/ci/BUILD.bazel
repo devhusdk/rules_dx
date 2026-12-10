@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -23,11 +23,7 @@ rust_test(
     name = "input_validation_test",
     size = "small",
     srcs = ["input_validation_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "input_validation_test",
     crate_root = "input_validation_test.rs",
     data = [
@@ -50,7 +46,7 @@ rust_test(
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -61,11 +57,7 @@ rust_test(
         "evidence_inputs_test.rs",
         "evidence_rules/status.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "evidence_inputs_test",
     crate_root = "evidence_inputs_test.rs",
     data = [
@@ -75,7 +67,7 @@ rust_test(
     deps = [
         "//tools/ci/ci_workflow",
         "//tools/ci/evidence_inputs",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -83,11 +75,7 @@ rust_test(
     name = "e2e_scope_test",
     size = "small",
     srcs = ["e2e_scope_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "e2e_scope_test",
     crate_root = "e2e_scope_test.rs",
     deps = ["//tools/ci/e2e_scope"],
@@ -97,11 +85,7 @@ rust_test(
     name = "docs_scope_test",
     size = "small",
     srcs = ["docs_scope_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "docs_scope_test",
     crate_root = "docs_scope_test.rs",
     data = ["//tools/ci/docs_scope:docs_scope_bin"],
@@ -118,11 +102,7 @@ rust_test(
     name = "cargo_deny_test",
     size = "small",
     srcs = ["cargo_deny_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
@@ -147,11 +127,7 @@ rust_test(
     name = "cargo_deny_advisories_test",
     size = "large",
     srcs = ["cargo_deny_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
@@ -181,11 +157,7 @@ rust_test(
     name = "actionlint_test",
     size = "small",
     srcs = ["actionlint_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "actionlint_test",
     crate_root = "actionlint_test.rs",
     data = [
@@ -209,7 +181,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -217,11 +189,7 @@ rust_test(
     name = "clean_tree_test",
     size = "small",
     srcs = ["clean_tree_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "clean_tree_test",
     crate_root = "clean_tree_test.rs",
     data = [
@@ -242,11 +210,7 @@ rust_test(
     name = "secret_flags_test",
     size = "small",
     srcs = ["secret_flags_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "secret_flags_test",
     crate_root = "secret_flags_test.rs",
     data = [
@@ -271,11 +235,7 @@ rust_test(
     name = "setup_bazel_scripts_test",
     size = "small",
     srcs = ["setup_bazel_scripts_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "setup_bazel_scripts_test",
     crate_root = "setup_bazel_scripts_test.rs",
     data = [
@@ -298,11 +258,7 @@ rust_test(
     name = "setup_bazel_startup_test",
     size = "small",
     srcs = ["setup_bazel_startup_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "setup_bazel_startup_test",
     crate_root = "setup_bazel_startup_test.rs",
     data = [
@@ -319,7 +275,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -327,11 +283,7 @@ rust_test(
     name = "small_arm_mac_test",
     size = "small",
     srcs = ["small_arm_mac_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "small_arm_mac_test",
     crate_root = "small_arm_mac_test.rs",
     data = ["small_arm_mac.sh"],
@@ -347,11 +299,7 @@ rust_test(
     name = "setup_bazel_windows_test",
     size = "small",
     srcs = ["setup_bazel_windows_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "setup_bazel_windows_test",
     crate_root = "setup_bazel_windows_test.rs",
     data = ["//.github:actions/setup-bazel/windows.sh"],
@@ -367,11 +315,7 @@ rust_test(
     name = "crate_platform_pins_test",
     size = "small",
     srcs = ["crate_platform_pins_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "crate_platform_pins_test",
     crate_root = "crate_platform_pins_test.rs",
     data = ["//:cargo-bazel-lock.json"],
@@ -384,11 +328,7 @@ rust_test(
     name = "config_consistency_test",
     size = "small",
     srcs = ["config_consistency_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "config_consistency_test",
     crate_root = "config_consistency_test.rs",
     data = [
@@ -434,14 +374,13 @@ rust_test(
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = all_crate_deps(
-        package_name = "tools/ci_tests",
         normal = True,
         normal_dev = True,
     ) + [
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -449,11 +388,7 @@ rust_test(
     name = "release_assets_test",
     size = "small",
     srcs = ["release_assets_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "release_assets_test",
     crate_root = "release_assets_test.rs",
     data = [
@@ -471,11 +406,7 @@ rust_test(
     name = "workflow_pins_test",
     size = "small",
     srcs = ["workflow_pins_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "workflow_pins_test",
     crate_root = "workflow_pins_test.rs",
     data = [
@@ -491,11 +422,7 @@ rust_test(
     name = "tool_policy_test",
     size = "small",
     srcs = ["tool_policy_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "tool_policy_test",
     crate_root = "tool_policy_test.rs",
     data = [
@@ -538,11 +465,7 @@ rust_test(
     name = "check_forwarding_test",
     size = "small",
     srcs = ["check_forwarding_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "check_forwarding_test",
     crate_root = "check_forwarding_test.rs",
     data = ["//.github:workflows"],
@@ -558,18 +481,14 @@ rust_test(
     name = "ci_layout_test",
     size = "small",
     srcs = ["ci_layout_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "ci_layout_test",
     crate_root = "ci_layout_test.rs",
     data = ["//.github:workflows"],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
         "//tools/ci/ci_workflow",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -577,11 +496,7 @@ rust_test(
     name = "check_flags_test",
     size = "small",
     srcs = ["check_flags_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
     data = [

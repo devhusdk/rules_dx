@@ -17,8 +17,8 @@ _DEPS = [
     "//cli/plan:dx_plan",
     "//rust:prost",
     "//tools/api/stardoc:stardoc_output_proto_rs",
-    "@crates//:serde",
-    "@crates//:serde_json",
+    "@dx_crates//:serde",
+    "@dx_crates//:serde_json",
 ]
 
 _SNAPSHOT_SRCS = [
@@ -128,7 +128,6 @@ _STARLARK_SRCS = [
     "//ruby:extensions.bzl",
     "//rust:defs.bzl",
     "//rust:extensions.bzl",
-    "//rust:toolchains.bzl",
     "//rust:wasm_bindgen.bzl",
     "//scala:defs.bzl",
     "//scala:extensions.bzl",
@@ -210,8 +209,9 @@ _UPSTREAM_BZL = [
     "@rules_py//uv:extensions",
     "@rules_ruby//ruby:defs",
     "@rules_ruby//ruby:deps",
+    "@rules_rs//rs:extensions",
+    "@rules_rs//rs:rules_rust_reexported_extensions",
     "@rules_rust//cargo:bzl_lib",
-    "@rules_rust//crate_universe:bzl_lib",
     "@rules_rust_wasm_bindgen//:bzl_lib",
     "@rules_scala//scala:dx_bzl_srcs",
     "@rules_scala//scala/private:dx_bzl_srcs",

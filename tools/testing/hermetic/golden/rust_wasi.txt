@@ -15,4 +15,4 @@ file examples/shared-rust/model/lib.rs
 file examples/shared-rust/runtime_test.rs
 file examples/shared-rust/tests/wasi_test.rs
 failure //examples/shared-rust:tasks_without_core
-bazel_dep rules_rust
+bazel_dep rules_rs

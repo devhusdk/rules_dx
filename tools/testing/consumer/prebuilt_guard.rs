@@ -9,8 +9,6 @@ use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
 
-pub const BUILD_SCRIPT: &str = ":_bs_";
-
 pub const COMPILED: &[&str] = &[
     "cc_", "gazelle_", "go_", "haskell_", "java_", "kt_jvm_", "rust_", "scala_",
 ];
@@ -165,9 +163,6 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
             continue;
         }
         let label = rest.split_whitespace().next().unwrap_or_default();
-        if label.ends_with(BUILD_SCRIPT) {
-            continue;
-        }
         let repo = label_repo(label);
         if bare == "java_binary" && repo == PREBUILT_HUB_REPO {
             continue;
@@ -966,7 +961,7 @@ mod tests {
     sh_binary rule @@rules_dx+//tools:stub (abc)
     go_binary rule @@rules_go+//go/tools/builders:builder (exec)
     go_library rule @@rules_dx+//gazelle/go:go (abc)
-    rust_binary rule @@rules_dx++crate+dx_crates__anyhow-1.0.104//:_bs_ (abc)
+    rust_binary rule @@rules_rs++crate+dx_crates__anyhow-1.0.104//:_bs_ (abc)
     java_binary rule @@rules_dx++dx_prebuilt+dx_prebuilt//:javac_check (exec)
     java_binary rule @@rules_dx+//java/private/quality/tools/javac_check:javac_check_upstream (exec)
     source file @@rules_dx+//cli/cli:main.rs (null)

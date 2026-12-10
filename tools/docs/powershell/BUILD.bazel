@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
@@ -18,11 +18,7 @@ rust_test(
     name = "extract_test",
     size = "small",
     srcs = ["extract_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/docs_powershell",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [

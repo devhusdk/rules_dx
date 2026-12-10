@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -9,17 +9,11 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "bicep_lock_lib",
     srcs = ["src/resolve.rs"],
-    aliases = aliases(
-        package_name = "bicep/private/tools/bicep_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "bicep_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(
-        package_name = "bicep/private/tools/bicep_lock",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
@@ -29,10 +23,7 @@ rust_library(
 rust_binary(
     name = "bicep_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "bicep/private/tools/bicep_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "bicep_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -49,11 +40,7 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(
-        package_name = "bicep/private/tools/bicep_lock",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [
@@ -67,7 +54,6 @@ rust_test(
     tags = ["block-network"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
-        package_name = "bicep/private/tools/bicep_lock",
         normal = True,
         normal_dev = True,
     ) + [

@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -23,26 +23,19 @@ rust_library(
         "src/lib.rs",
         "src/linemap.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/coverage/collect_native",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "collect_native",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(
-        package_name = "tools/coverage/collect_native",
         normal = True,
-    ) + ["@crates//:serde_json"],
+    ) + ["@dx_crates//:serde_json"],
 )
 
 rust_binary(
     name = "collect_native",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/coverage/collect_native",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "collect_native",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -72,11 +65,7 @@ rust_test(
     name = "gcov_native_test",
     size = "small",
     srcs = ["tests/gcov_native_test.rs"],
-    aliases = aliases(
-        package_name = "tools/coverage/collect_native",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "gcov_native_test",
     crate_root = "tests/gcov_native_test.rs",
     data = [
@@ -101,14 +90,9 @@ rust_test(
 rust_test(
     name = "collect_native_test",
     size = "small",
-    aliases = aliases(
-        package_name = "tools/coverage/collect_native",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":collect_native_lib",
     deps = all_crate_deps(
-        package_name = "tools/coverage/collect_native",
         normal = True,
         normal_dev = True,
     ) + ["//cli/test_scratch:dx_test_scratch"],

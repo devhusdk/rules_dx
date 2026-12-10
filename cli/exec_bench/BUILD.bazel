@@ -25,9 +25,9 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
     ],
 )
 
@@ -50,9 +50,9 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
     ],
 )
 

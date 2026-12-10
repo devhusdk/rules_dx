@@ -34,8 +34,8 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
-        "@crates//:serde",
-        "@crates//:serde_json",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -57,9 +57,9 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
-        "@crates//:serde",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
     ],
 )
 

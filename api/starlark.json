@@ -18425,8 +18425,10 @@
             "attrs": [
               "crate_name",
               "crate_root",
+              "deps",
               "edition",
               "features",
+              "proc_macro_deps",
               "rustc_flags",
               "srcs",
               "tags",
@@ -18618,9 +18620,11 @@
               "compile_data",
               "crate",
               "crate_name",
+              "deps",
               "edition",
               "features",
               "link_deps",
+              "proc_macro_deps",
               "rustc_env",
               "rustc_flags",
               "size",
@@ -18723,34 +18727,16 @@
                 "type": "STRING"
               },
               {
-                "default": "\"\"",
+                "default": "False",
                 "mandatory": false,
-                "name": "alias_rule",
-                "type": "STRING"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_compile_data",
-                "type": "STRING_LIST"
+                "name": "allow_build_script_to_detect_nonhermetic_paths",
+                "type": "BOOLEAN"
               },
               {
                 "default": "[]",
                 "mandatory": false,
                 "name": "build_script_data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_data_glob",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_deps",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "{}",
@@ -18762,37 +18748,13 @@
                 "default": "[]",
                 "mandatory": false,
                 "name": "build_script_env_files",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "build_script_exec_properties",
-                "type": "STRING_DICT"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "build_script_link_deps",
+                "name": "build_script_tags",
                 "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_proc_macro_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "build_script_rundir",
-                "type": "STRING"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "build_script_rustc_env",
-                "type": "STRING_DICT"
               },
               {
                 "default": "[]",
@@ -18804,37 +18766,7 @@
                 "default": "[]",
                 "mandatory": false,
                 "name": "build_script_tools",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"auto\"",
-                "mandatory": false,
-                "name": "build_script_use_cc_toolchain",
-                "type": "STRING"
-              },
-              {
-                "default": "\"auto\"",
-                "mandatory": false,
-                "name": "build_script_use_default_shell_env",
-                "type": "STRING"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "compile_data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "compile_data_glob",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "compile_data_glob_excludes",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "",
@@ -18852,37 +18784,19 @@
                 "default": "[]",
                 "mandatory": false,
                 "name": "data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "data_glob",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "[]",
                 "mandatory": false,
                 "name": "deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "disable_pipelining",
-                "type": "BOOLEAN"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "{}",
                 "mandatory": false,
                 "name": "extra_aliased_targets",
                 "type": "STRING_DICT"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "gen_all_binaries",
-                "type": "BOOLEAN"
               },
               {
                 "default": "[]",
@@ -18897,40 +18811,10 @@
                 "type": "STRING"
               },
               {
-                "default": "{}",
-                "mandatory": false,
-                "name": "label_injections",
-                "type": "LABEL_STRING_DICT"
-              },
-              {
                 "default": "[]",
                 "mandatory": false,
                 "name": "link_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "override_target_bin",
-                "type": "LABEL"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "override_target_build_script",
-                "type": "LABEL"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "override_target_lib",
-                "type": "LABEL"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "override_target_proc_macro",
-                "type": "LABEL"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "[]",
@@ -18953,12 +18837,6 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "proc_macro_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "repositories",
                 "type": "STRING_LIST"
               },
@@ -18971,25 +18849,49 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "rustc_env_files",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "rustc_flags",
                 "type": "STRING_LIST"
               },
               {
                 "default": "\"\"",
                 "mandatory": false,
-                "name": "shallow_since",
+                "name": "strip_prefix",
                 "type": "STRING"
+              },
+              {
+                "default": "[]",
+                "mandatory": false,
+                "name": "tags",
+                "type": "STRING_LIST"
+              },
+              {
+                "default": "[]",
+                "mandatory": false,
+                "name": "target_compatible_with",
+                "type": "LABEL_LIST"
+              },
+              {
+                "default": "False",
+                "mandatory": false,
+                "name": "use_git",
+                "type": "BOOLEAN"
               },
               {
                 "default": "\"*\"",
                 "mandatory": false,
                 "name": "version",
+                "type": "STRING"
+              },
+              {
+                "default": "[\"@rules_dx//visibility:public\"]",
+                "mandatory": false,
+                "name": "visibility",
+                "type": "LABEL_LIST"
+              },
+              {
+                "default": "\"Cargo.toml\"",
+                "mandatory": false,
+                "name": "workspace_cargo_toml",
                 "type": "STRING"
               }
             ],
@@ -19000,20 +18902,8 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "build_script_compile_data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "build_script_data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_deps",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "{}",
@@ -19024,50 +18914,8 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "build_script_env_files",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "build_script_exec_properties",
-                "type": "STRING_DICT"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_link_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "build_script_proc_macro_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "build_script_rundir",
-                "type": "STRING"
-              },
-              {
-                "default": "{}",
-                "mandatory": false,
-                "name": "build_script_rustc_env",
-                "type": "STRING_DICT"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "build_script_tools",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "compile_data",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "",
@@ -19084,26 +18932,14 @@
               {
                 "default": "[]",
                 "mandatory": false,
-                "name": "data",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
                 "name": "deps",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "[]",
                 "mandatory": false,
                 "name": "link_deps",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "proc_macro_deps",
-                "type": "STRING_LIST"
+                "type": "LABEL_LIST"
               },
               {
                 "default": "[]",
@@ -19112,22 +18948,16 @@
                 "type": "STRING_LIST"
               },
               {
-                "default": "{}",
-                "mandatory": false,
-                "name": "rustc_env",
-                "type": "STRING_DICT"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "rustc_env_files",
-                "type": "STRING_LIST"
-              },
-              {
                 "default": "[]",
                 "mandatory": false,
                 "name": "rustc_flags",
                 "type": "STRING_LIST"
+              },
+              {
+                "default": "[]",
+                "mandatory": false,
+                "name": "target_compatible_with",
+                "type": "LABEL_LIST"
               },
               {
                 "default": "",
@@ -19147,82 +18977,28 @@
           {
             "attrs": [
               {
-                "default": "None",
-                "mandatory": false,
-                "name": "cargo_config",
-                "type": "LABEL"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "cargo_lockfile",
+                "default": "",
+                "mandatory": true,
+                "name": "cargo_config_toml",
                 "type": "LABEL"
               },
               {
                 "default": "False",
                 "mandatory": false,
-                "name": "generate_binaries",
+                "name": "use_home_cargo_credentials",
                 "type": "BOOLEAN"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "generate_build_scripts",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "\"@rust_host_tools\"",
-                "mandatory": false,
-                "name": "host_tools",
-                "type": "LABEL"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "isolated",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "lockfile",
-                "type": "LABEL"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "manifests",
-                "type": "LABEL_LIST"
-              },
-              {
-                "default": "\"crates\"",
-                "mandatory": false,
-                "name": "name",
-                "type": "NAME"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "skip_cargo_lockfile_overwrite",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "strip_internal_dependencies_from_cargo_lockfile",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "supported_platform_triples",
-                "type": "STRING_LIST"
               }
             ],
-            "name": "from_cargo"
+            "name": "config"
           },
           {
             "attrs": [
+              {
+                "default": "True",
+                "mandatory": false,
+                "name": "allow_git_cli",
+                "type": "BOOLEAN"
+              },
               {
                 "default": "None",
                 "mandatory": false,
@@ -19230,134 +19006,27 @@
                 "type": "LABEL"
               },
               {
-                "default": "None",
-                "mandatory": false,
-                "name": "cargo_lockfile",
+                "default": "",
+                "mandatory": true,
+                "name": "cargo_lock",
+                "type": "LABEL"
+              },
+              {
+                "default": "",
+                "mandatory": true,
+                "name": "cargo_toml",
                 "type": "LABEL"
               },
               {
                 "default": "False",
                 "mandatory": false,
-                "name": "generate_binaries",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "generate_build_scripts",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "\"@rust_host_tools\"",
-                "mandatory": false,
-                "name": "host_tools",
-                "type": "LABEL"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "isolated",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "lockfile",
-                "type": "LABEL"
-              },
-              {
-                "default": "\"crates\"",
-                "mandatory": false,
-                "name": "name",
-                "type": "NAME"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "skip_cargo_lockfile_overwrite",
+                "name": "debug",
                 "type": "BOOLEAN"
               },
               {
                 "default": "False",
                 "mandatory": false,
-                "name": "strip_internal_dependencies_from_cargo_lockfile",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "supported_platform_triples",
-                "type": "STRING_LIST"
-              }
-            ],
-            "name": "from_specs"
-          },
-          {
-            "attrs": [
-              {
-                "default": "\"//:BUILD.{name}-{version}.bazel\"",
-                "mandatory": false,
-                "name": "build_file_template",
-                "type": "STRING"
-              },
-              {
-                "default": "\"@{repository}//{name}-{version}\"",
-                "mandatory": false,
-                "name": "crate_alias_template",
-                "type": "STRING"
-              },
-              {
-                "default": "\"@{repository}__{name}-{version}//:{target}\"",
-                "mandatory": false,
-                "name": "crate_label_template",
-                "type": "STRING"
-              },
-              {
-                "default": "\"{repository}__{name}-{version}\"",
-                "mandatory": false,
-                "name": "crate_repository_template",
-                "type": "STRING"
-              },
-              {
-                "default": "\"//:{file}\"",
-                "mandatory": false,
-                "name": "crates_module_template",
-                "type": "STRING"
-              },
-              {
-                "default": "None",
-                "mandatory": false,
-                "name": "default_alias_rule_bzl",
-                "type": "LABEL"
-              },
-              {
-                "default": "\"alias\"",
-                "mandatory": false,
-                "name": "default_alias_rule_name",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "default_package_name",
-                "type": "STRING"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "generate_cargo_toml_env_vars",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "False",
-                "mandatory": false,
-                "name": "generate_rules_license_metadata",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "generate_target_compatible_with",
+                "name": "generate_lint_config",
                 "type": "BOOLEAN"
               },
               {
@@ -19367,131 +19036,43 @@
                 "type": "BOOLEAN"
               },
               {
-                "default": "\"@rules_rust//rust/platform:{triple}\"",
-                "mandatory": false,
-                "name": "platforms_template",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "regen_command",
-                "type": "STRING"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "repositories",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "vendor_mode",
-                "type": "STRING"
-              }
-            ],
-            "name": "render_config"
-          },
-          {
-            "attrs": [
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "artifact",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "branch",
-                "type": "STRING"
-              },
-              {
-                "default": "True",
-                "mandatory": false,
-                "name": "default_features",
-                "type": "BOOLEAN"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "features",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "git",
-                "type": "STRING"
-              },
-              {
                 "default": "False",
                 "mandatory": false,
-                "name": "lib",
+                "name": "incompatible_no_root_crate_data",
                 "type": "BOOLEAN"
+              },
+              {
+                "default": "\"crates\"",
+                "mandatory": false,
+                "name": "name",
+                "type": "NAME"
               },
               {
                 "default": "",
                 "mandatory": true,
-                "name": "package",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "package_alias",
-                "type": "STRING"
-              },
-              {
-                "default": "\"\"",
-                "mandatory": false,
-                "name": "path",
-                "type": "STRING"
-              },
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "repositories",
+                "name": "platform_triples",
                 "type": "STRING_LIST"
               },
               {
-                "default": "\"\"",
+                "default": "False",
                 "mandatory": false,
-                "name": "rev",
-                "type": "STRING"
+                "name": "use_home_cargo_credentials",
+                "type": "BOOLEAN"
               },
               {
-                "default": "\"\"",
+                "default": "False",
                 "mandatory": false,
-                "name": "tag",
-                "type": "STRING"
+                "name": "use_legacy_rules_rust_platforms",
+                "type": "BOOLEAN"
               },
               {
-                "default": "\"\"",
+                "default": "True",
                 "mandatory": false,
-                "name": "version",
-                "type": "STRING"
+                "name": "validate_lockfile",
+                "type": "BOOLEAN"
               }
             ],
-            "name": "spec"
-          },
-          {
-            "attrs": [
-              {
-                "default": "[]",
-                "mandatory": false,
-                "name": "repositories",
-                "type": "STRING_LIST"
-              },
-              {
-                "default": "\"2\"",
-                "mandatory": false,
-                "name": "resolver_version",
-                "type": "STRING"
-              }
-            ],
-            "name": "splicing_config"
+            "name": "from_cargo"
           }
         ]
       },
@@ -19585,7 +19166,7 @@
                 "type": "STRING_DICT"
               },
               {
-                "default": "\"nightly/2026-10-15\"",
+                "default": "\"nightly/2026-11-26\"",
                 "mandatory": false,
                 "name": "rustfmt_version",
                 "type": "STRING"
@@ -19700,6 +19281,12 @@
               {
                 "default": "None",
                 "mandatory": false,
+                "name": "file",
+                "type": "LABEL"
+              },
+              {
+                "default": "None",
+                "mandatory": false,
                 "name": "global_allocator_library",
                 "type": "LABEL"
               },
@@ -19722,7 +19309,7 @@
                 "type": "STRING_DICT"
               },
               {
-                "default": "\"nightly/2026-10-15\"",
+                "default": "\"nightly/2026-11-26\"",
                 "mandatory": false,
                 "name": "rustfmt_version",
                 "type": "STRING"
@@ -19752,7 +19339,7 @@
                 "type": "STRING_LIST"
               },
               {
-                "default": "[\"1.99.1\", \"nightly/2026-10-15\"]",
+                "default": "[\"1.100.1\", \"nightly/2026-11-26\"]",
                 "mandatory": false,
                 "name": "versions",
                 "type": "STRING_LIST"
@@ -19765,21 +19352,6 @@
     ],
     "functions": [],
     "load": "@rules_dx//rust:extensions.bzl",
-    "macros": [],
-    "providers": [],
-    "repository_rules": [],
-    "rules": []
-  },
-  {
-    "aspects": [],
-    "extensions": [
-      {
-        "name": "rust_toolchains",
-        "tag_classes": []
-      }
-    ],
-    "functions": [],
-    "load": "@rules_dx//rust:toolchains.bzl",
     "macros": [],
     "providers": [],
     "repository_rules": [],

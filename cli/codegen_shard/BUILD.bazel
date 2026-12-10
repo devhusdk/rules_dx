@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -15,10 +15,7 @@ rust_library(
         "src/lib.rs",
         "src/writer.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/codegen_shard",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "codegen_shard",
     crate_root = "src/lib.rs",
     # keep
@@ -27,17 +24,14 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/shard_writer:dx_shard_writer",
         "//core/codegen/proto:codegen_proto_rs",
-        "@crates//:thiserror",
+        "@dx_crates//:thiserror",
     ],
 )
 
 rust_binary(
     name = "codegen_shard_writer",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "cli/codegen_shard",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "codegen_shard_writer",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -50,14 +44,9 @@ rust_binary(
 rust_test(
     name = "codegen_shard_test",
     size = "small",
-    aliases = aliases(
-        package_name = "cli/codegen_shard",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":codegen_shard",
     deps = all_crate_deps(
-        package_name = "cli/codegen_shard",
         normal = True,
         normal_dev = True,
     ) + [

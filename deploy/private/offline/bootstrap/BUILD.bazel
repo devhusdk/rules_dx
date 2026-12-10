@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -26,10 +26,7 @@ real_source_target(
 rust_library(
     name = "dx_bootstrap",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/offline/dx_bootstrap",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_bootstrap",
     crate_root = "src/lib.rs",
     deps = [
@@ -46,11 +43,7 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "deploy/private/offline/dx_bootstrap",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_bootstrap",
     crate_name = "dx_bootstrap",
     crate_root = "src/lib.rs",

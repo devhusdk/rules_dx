@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -14,11 +14,7 @@ rust_test(
     name = "shard_test",
     size = "small",
     srcs = ["shard_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/docs_swift_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "shard_test",
     crate_root = "shard_test.rs",
     data = ["//tools/docs/swift/fixture:shapes_docs"],

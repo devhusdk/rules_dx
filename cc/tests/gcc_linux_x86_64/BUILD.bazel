@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
@@ -92,11 +92,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["imports_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_x86_64",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "imports_test",
     crate_root = "imports_test.rs",
     data = [
@@ -122,11 +118,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_x86_64",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "archive_test",
     crate_root = "archive_test.rs",
     data = [
@@ -156,11 +148,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["artifacts_test.rs"],
-    aliases = aliases(
-        package_name = "cc/tests/cc_tests_gcc_linux_x86_64",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "artifacts_test",
     crate_root = "artifacts_test.rs",
     data = [

@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -15,14 +15,10 @@ rust_library(
         "src/lib.rs",
         "src/writer.rs",
     ],
-    aliases = aliases(
-        package_name = "core/env/private/tools/env_shard",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "env_shard",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "core/env/private/tools/env_shard",
         normal = True,
     ) + [
         "//cli/path:dx_path",
@@ -35,30 +31,19 @@ rust_library(
 rust_binary(
     name = "env_shard_writer",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "core/env/private/tools/env_shard",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "env_shard_writer",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "core/env/private/tools/env_shard",
-        normal = True,
-    ) + [":env_shard"],
+    deps = all_crate_deps(normal = True) + [":env_shard"],
 )
 
 rust_test(
     name = "env_shard_test",
     size = "small",
-    aliases = aliases(
-        package_name = "core/env/private/tools/env_shard",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":env_shard",
     deps = all_crate_deps(
-        package_name = "core/env/private/tools/env_shard",
         normal = True,
         normal_dev = True,
     ) + [

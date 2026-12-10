@@ -1,4 +1,4 @@
-load("@dx_rust_fixture_crates//:crates.bzl", "aliases", "all_crate_deps", "crate_deps")
+load("@dx_rust_fixture_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//deploy:defs.bzl", "archive_deploy")
@@ -16,17 +16,11 @@ rust_library(
     name = "hello_lib",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/hello",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "hello",
     crate_root = "src/lib.rs",
     edition = "2021",
-    deps = crate_deps(
-        ["anyhow"],
-        package_name = "rust/tests/fixtures/hello",
-    ),
+    deps = ["@dx_rust_fixture_crates//anyhow"],
 )
 
 rust_lint_config(
@@ -38,18 +32,12 @@ rust_library(
     name = "hello_lints_lib",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/hello",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "hello_lints",
     crate_root = "src/lib.rs",
     edition = "2021",
     lint_config = ":hello_lints",
-    deps = crate_deps(
-        ["anyhow"],
-        package_name = "rust/tests/fixtures/hello",
-    ),
+    deps = ["@dx_rust_fixture_crates//anyhow"],
 )
 
 rust_lints_forward_tests(
@@ -68,17 +56,11 @@ rust_binary(
     name = "hello",
     testonly = True,
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/hello",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "hello",
     crate_root = "src/main.rs",
     edition = "2021",
-    deps = crate_deps(
-        ["anyhow"],
-        package_name = "rust/tests/fixtures/hello",
-    ) + [":hello_lib"],
+    deps = ["@dx_rust_fixture_crates//anyhow"] + [":hello_lib"],
 )
 
 # keep
@@ -194,14 +176,9 @@ rust_wrapper_conformance_tests(
 rust_test(
     name = "hello_test",
     testonly = True,
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/hello",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":hello_lib",
     deps = all_crate_deps(
-        package_name = "rust/tests/fixtures/hello",
         normal = True,
         normal_dev = True,
     ),
@@ -218,15 +195,10 @@ rust_bench(
 rust_test(
     name = "native_data_test",
     testonly = True,
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/hello",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":hello_lib",
     data = ["@rules_dx//cc/tests/fixtures/hello"],
     deps = all_crate_deps(
-        package_name = "rust/tests/fixtures/hello",
         normal = True,
         normal_dev = True,
     ),
@@ -273,8 +245,8 @@ rust_test(
     },
     tags = ["no-coverage"],
     deps = [
-        "@crates//:flate2",
-        "@crates//:tar",
+        "@dx_crates//:flate2",
+        "@dx_crates//:tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",
     ],

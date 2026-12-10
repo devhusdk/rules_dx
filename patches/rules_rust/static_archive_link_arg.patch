@@ -1,7 +1,9 @@
-Upstream: bazelbuild/rules_rust#3993
+Upstream: hermeticbuild/rules_rust#135
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index a7550ee..82bc794 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -2927,7 +2927,8 @@
+@@ -3635,7 +3635,8 @@ def portable_link_flags(
          ambiguous_libs,
          get_lib_name,
          for_darwin = False,
@@ -11,7 +13,7 @@ Upstream: bazelbuild/rules_rust#3993
      """_summary_
  
      Args:
-@@ -2937,6 +2938,7 @@
+@@ -3645,6 +3646,7 @@ def portable_link_flags(
          get_lib_name (_type_): _description_
          for_darwin (bool, optional): _description_. Defaults to False.
          flavor_msvc (bool, optional): _description_. Defaults to False.
@@ -19,7 +21,7 @@ Upstream: bazelbuild/rules_rust#3993
  
      Returns:
          _type_: _description_
-@@ -2985,6 +2987,11 @@
+@@ -3693,6 +3695,11 @@ def portable_link_flags(
                  "-lstatic=%s" % get_lib_name(artifact),
                  "-Clink-arg={}".format(artifact.basename),
              ]
@@ -31,21 +33,21 @@ Upstream: bazelbuild/rules_rust#3993
          else:
              return [
                  "-lstatic=%s" % get_lib_name(artifact),
-@@ -3043,7 +3050,7 @@
+@@ -3763,7 +3770,7 @@ def _make_link_flags_darwin(make_link_flags_args, use_direct_driver):
                  ("-Clink-arg=%s%s" % (prefix, get_preferred_artifact(lib, use_pic).path)),
              ])
          elif include_link_flags:
 -            ret.extend(portable_link_flags(lib, use_pic, ambiguous_libs, get_lib_name_default, for_darwin = True))
 +            ret.extend(portable_link_flags(lib, use_pic, ambiguous_libs, get_lib_name_default, for_darwin = True, link_static_library_by_path = True))
      _add_user_link_flags(ret, linker_input)
-     return ret
+     return _link_arg_compatible_link_flags(ret, link_libraries_as_link_args)
  
-@@ -3059,7 +3066,7 @@
+@@ -3779,7 +3786,7 @@ def _make_link_flags_default(make_link_flags_args, use_direct_driver):
                  ("-Clink-arg=%s--no-whole-archive" % prefix),
              ])
          elif include_link_flags:
 -            ret.extend(portable_link_flags(lib, use_pic, ambiguous_libs, get_lib_name_default))
 +            ret.extend(portable_link_flags(lib, use_pic, ambiguous_libs, get_lib_name_default, link_static_library_by_path = True))
      _add_user_link_flags(ret, linker_input)
-     return ret
+     return _link_arg_compatible_link_flags(ret, link_libraries_as_link_args)
  

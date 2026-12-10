@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,10 +11,7 @@ _LINUX = ["@platforms//os:linux"]
 rust_library(
     name = "appimage_packer_lib",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "appimage/private/tools/appimage_packer",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "appimage_packer",
     crate_root = "src/lib.rs",
     target_compatible_with = select({
@@ -26,7 +23,6 @@ rust_library(
         "//cli/cli:__pkg__",
     ],
     deps = all_crate_deps(
-        package_name = "appimage/private/tools/appimage_packer",
         normal = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -49,16 +45,11 @@ rust_binary(
 
 rust_test(
     name = "appimage_packer_test",
-    aliases = aliases(
-        package_name = "appimage/private/tools/appimage_packer",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":appimage_packer_lib",
     env = {"RUST_TEST_THREADS": "1"},
     target_compatible_with = _LINUX,
     deps = all_crate_deps(
-        package_name = "appimage/private/tools/appimage_packer",
         normal = True,
         normal_dev = True,
     ),

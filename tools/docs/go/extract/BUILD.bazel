@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -18,19 +18,15 @@ exports_files(
 rust_library(
     name = "dx_docs_go_extract",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/go/go_extract",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_docs_go_extract",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(
-        package_name = "tools/docs/go/go_extract",
         normal = True,
     ) + [
         "//tools/docs/ir/ir:documentation_ir",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -50,22 +46,17 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/docs/go/go_extract",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_docs_go_extract",
     crate_name = "dx_docs_go_extract",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "tools/docs/go/go_extract",
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

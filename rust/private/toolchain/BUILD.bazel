@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_rust//extensions/wasm_bindgen:defs.bzl", "rust_wasm_bindgen_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -14,16 +15,50 @@ string_flag(
     visibility = ["//visibility:public"],
 )
 
-toolchain(
-    name = "default_wasm_bindgen",
-    toolchain = "@rules_rust_wasm_bindgen//:default_wasm_bindgen_toolchain_impl",
-    toolchain_type = "//rust/toolchain:wasm_bindgen",
+[
+    config_setting(
+        name = "test_browser_" + browser,
+        flag_values = {":test_browser": browser},
+    )
+    for browser in [
+        "chrome",
+        "firefox",
+        "safari",
+    ]
+]
+
+rust_wasm_bindgen_toolchain(
+    name = "default_wasm_bindgen_impl",
+    browser = select({
+        ":test_browser_chrome": "@chrome",
+        ":test_browser_firefox": "@firefox",
+        ":test_browser_safari": None,
+    }),
+    browser_type = select({
+        ":test_browser_chrome": "chrome",
+        ":test_browser_firefox": "firefox",
+        ":test_browser_safari": "safari",
+    }),
+    wasm_bindgen_cli = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
+    wasm_bindgen_test = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
+    wasm_bindgen_test_runner = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
+    webdriver = select({
+        ":test_browser_chrome": "@chromedriver",
+        ":test_browser_firefox": "@geckodriver",
+        ":test_browser_safari": "@safaridriver",
+    }),
+    webdriver_args = select({
+        ":test_browser_chrome": ["--verbose"],
+        ":test_browser_firefox": [],
+        ":test_browser_safari": [],
+    }),
+    webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
 )
 
 toolchain(
-    name = "default_prost",
-    toolchain = "@rules_rust_prost//private:default_prost_toolchain_impl",
-    toolchain_type = "//rust/toolchain:prost",
+    name = "default_wasm_bindgen",
+    toolchain = ":default_wasm_bindgen_impl",
+    toolchain_type = "@rules_rust//extensions/wasm_bindgen:toolchain_type",
 )
 
 real_source_target(
@@ -31,9 +66,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "bindings.bzl",
-        "hub.bzl",
-        "rust_lld.bzl",
-        "tools.bzl",
+        "browsers.bzl",
     ],
     tags = ["corpus"],
 )

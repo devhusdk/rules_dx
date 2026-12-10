@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -12,30 +12,23 @@ rust_library(
         "src/resolve.rs",
         "src/rockspec.rs",
     ],
-    aliases = aliases(
-        package_name = "lua/private/tools/lua_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "lua_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = all_crate_deps(
-        package_name = "lua/private/tools/lua_lock",
         normal = True,
     ) + [
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
 rust_binary(
     name = "lua_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "lua/private/tools/lua_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "lua_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -52,11 +45,7 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(
-        package_name = "lua/private/tools/lua_lock",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [
@@ -78,7 +67,6 @@ rust_test(
     tags = ["block-network"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
-        package_name = "lua/private/tools/lua_lock",
         normal = True,
         normal_dev = True,
     ) + [

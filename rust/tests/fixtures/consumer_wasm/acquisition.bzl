@@ -1,6 +1,7 @@
 """Opt-in platform acquisition observations for the wasm consumer."""
 
 load("@rules_dx//core:canonical.bzl", "strip_canonical")
+load("@rules_dx//core/modules:versions.bzl", "RUST_VERSION")
 load("@rules_dx//core/private/testing:defs.bzl", "starlark_test")
 load("@rules_dx//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("@rules_dx//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
@@ -152,14 +153,9 @@ _HOSTS = {
     "windows_x86_64": ("windows", "x86_64", "windows_x86_64", "x86_64-pc-windows-msvc"),
 }
 
-def rust_owner(host_tools, triple):
-    """Returns the rules_rust toolchain repo that compiles for triple on host_tools, named as `dx_rust_tools` names it."""
-    repo = "rust_" + host_tools + "__" + triple + "__stable"
-    if triple.endswith("-pc-windows-msvc"):
-        repo = "rwm-" + str(abs(hash(repo)))
-    elif host_tools.startswith("windows"):
-        repo = "rw-" + str(abs(hash(repo)))
-    return "+dx_rust_tools+" + repo + "_tools//:rust_toolchain"
+def rust_owner(host_tools):
+    """Returns the rules_rs rustc toolchain that runs on host_tools, which compiles for every target triple."""
+    return "rules_rs++toolchains+dx_rust_toolchains//rustc:default_" + host_tools + "_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
 
 def host_select(name, render):
     """Declares one config_setting per host and selects render(host_tools, host_triple) on it."""
@@ -228,9 +224,9 @@ def consumer_acquisition_tests(name, lib, binary):
             ":" + name + "_lib_wasm",
         ],
         expected_observations = host_select(name + "_host", lambda tools, triple: "\n".join([
-            _expected_block(package, name + "_bin_host", rust_owner(tools, triple), triple),
-            _expected_block(package, name + "_bin_wasm", rust_owner(tools, _WASM_TRIPLE), _WASM_TRIPLE),
-            _expected_block(package, name + "_lib_host", rust_owner(tools, triple), triple),
-            _expected_block(package, name + "_lib_wasm", rust_owner(tools, _WASM_TRIPLE), _WASM_TRIPLE),
+            _expected_block(package, name + "_bin_host", rust_owner(tools), triple),
+            _expected_block(package, name + "_bin_wasm", rust_owner(tools), _WASM_TRIPLE),
+            _expected_block(package, name + "_lib_host", rust_owner(tools), triple),
+            _expected_block(package, name + "_lib_wasm", rust_owner(tools), _WASM_TRIPLE),
         ])),
     )

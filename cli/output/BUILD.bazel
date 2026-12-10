@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -25,10 +25,7 @@ rust_library(
         "src/severity.rs",
         "src/validation.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_output",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = ["schema/events.schema.json"],
     crate_name = "dx_output",
     crate_root = "src/lib.rs",
@@ -36,13 +33,10 @@ rust_library(
         "//tools/api:__pkg__",
         "//tools/testing/process_probe:__pkg__",
     ],
-    deps = all_crate_deps(
-        package_name = "cli/dx_output",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -61,25 +55,20 @@ rust_test(
         "src/severity.rs",
         "src/validation.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_output",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     compile_data = ["schema/events.schema.json"],
     coverage_lib = ":dx_output",
     crate_name = "dx_output",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "cli/dx_output",
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

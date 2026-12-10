@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,30 +17,19 @@ rust_library(
     srcs = [
         "src/lib.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/testing/dx_testing_exec_log",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_testing_exec_log",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "tools/testing/dx_testing_exec_log",
-        normal = True,
-    ),
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_testing_exec_log_test",
     size = "small",
-    aliases = aliases(
-        package_name = "tools/testing/dx_testing_exec_log",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     compile_data = [":fixtures"],
     crate = ":dx_testing_exec_log",
     deps = all_crate_deps(
-        package_name = "tools/testing/dx_testing_exec_log",
         normal = True,
         normal_dev = True,
     ) + ["//cli/digest:dx_digest"],

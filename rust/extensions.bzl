@@ -1,7 +1,7 @@
 """Public Rust module extensions."""
 
-load("@rules_rust//rust:extensions.bzl", _rust = "rust")
-load("//third_party/rules_rust/crate_universe:extensions.bzl", _crate = "crate")
+load("@rules_rs//rs:extensions.bzl", _crate = "crate")
+load("@rules_rs//rs:rules_rust_reexported_extensions.bzl", _rust = "rust")
 
 cargo = _crate
 rust = _rust

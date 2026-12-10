@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:archive.bzl", "archive_deploy")
@@ -40,11 +40,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["cross_archive_test.rs"],
-    aliases = aliases(
-        package_name = "deploy/tests/deploy_cross_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "cross_archive_test",
     crate_root = "cross_archive_test.rs",
     data = [":aarch64_release"],

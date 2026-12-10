@@ -1,0 +1,14 @@
+Upstream: pending (hermeticbuild/rules_rust)
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -807,8 +807,8 @@
+             allow_single_file = True,
+         ),
+         "linker_preference": attr.string(
+-            doc = "The preferred linker to use. If unspecified, `cc` is preferred and `rust` is used as a fallback whenever `linker` is provided.",
+-            values = ["cc", "rust"],
++            doc = "The preferred linker to use. If unspecified or empty, `cc` is preferred and `rust` is used as a fallback whenever `linker` is provided.",
++            values = ["", "cc", "rust"],
+         ),
+         "linker_type": attr.string(
+             doc = "The type of linker invocation: 'direct' (ld, rust-lld) or 'indirect' (via compiler like clang/gcc). If unset, defaults based on linker_preference.",

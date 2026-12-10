@@ -769,7 +769,7 @@ func TestLanguageMetadata(t *testing.T) {
 	if got := missingLoads(loads, map[string]string{
 		binaryKind:           "@renamed_dx//rust:defs.bzl",
 		scriptKind:           "@renamed_dx//rust:defs.bzl",
-		"all_crate_deps":     "@renamed_crates//:crates.bzl",
+		"all_crate_deps":     "@renamed_crates//:defs.bzl",
 		"real_source_target": "@renamed_dx//core/quality:fixtures.bzl",
 	}); len(got) != 0 {
 		t.Errorf("apparent loads miss %v", got)
@@ -866,19 +866,19 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 	}
 
 	file := rule.EmptyFile("BUILD.bazel", "")
-	other := rule.NewLoad("@crates//:crates.bzl")
+	other := rule.NewLoad("@crates//:defs.bzl")
 	other.Add("aliases")
 	other.Insert(file, 0)
 	l, result := generate("", file)
 	if len(l.errors) != 0 || len(result.Gen) == 0 {
 		t.Fatalf("errors = %v, gen = %d", l.errors, len(result.Gen))
 	}
-	if got := symbols(file); got["@hub//:crates.bzl"] != "aliases,all_crate_deps" || got["@crates//:crates.bzl"] != "aliases" {
+	if got := symbols(file); got["@hub//:defs.bzl"] != "aliases,all_crate_deps" || got["@crates//:defs.bzl"] != "aliases" {
 		t.Errorf("loads = %v", got)
 	}
 
 	generate("[package]\nname = \"app\"\nedition = \"2024\"\n", file)
-	if symbols(file)["@hub//:crates.bzl"] != "aliases" {
+	if symbols(file)["@hub//:defs.bzl"] != "aliases" {
 		t.Errorf("loads without external deps = %v", symbols(file))
 	}
 	if len(file.Loads) != 2 {

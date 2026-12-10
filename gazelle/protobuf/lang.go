@@ -21,7 +21,7 @@ const (
 	languageName = "protobuf"
 	rustKind     = "rust_prost_library"
 	rustSuffix   = "_rs"
-	rustModule   = "rules_rust_prost"
+	rustModule   = "rules_rs"
 	rustDefs     = "@rules_rust_prost//:defs.bzl"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"

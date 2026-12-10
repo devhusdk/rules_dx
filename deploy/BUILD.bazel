@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary")
 
@@ -19,10 +19,7 @@ exports_files(
 rust_binary(
     name = "bootstrap_offline",
     srcs = ["bootstrap_offline.rs"],
-    aliases = aliases(
-        package_name = "deploy_bootstrap_offline",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "bootstrap_offline",
     crate_root = "bootstrap_offline.rs",
     visibility = ["//visibility:public"],

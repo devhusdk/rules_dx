@@ -271,3 +271,34 @@ def select_analysis_tests(name, size):
         subjects = [":{}_{}".format(name, case[0]) for case in cases],
         expected_observations = "\n".join(observations),
     )
+
+def libc_analysis_tests(name, size):
+    """Checks each libc platform and its base platform match the rules_rs config_setting of their own Rust triple."""
+    cases = []
+    for base in sorted(TABLE):
+        row = TABLE[base]
+        for libc, variant in sorted(row["libc"].items()):
+            cases.append((base, row["rust"]))
+            cases.append((base + "_" + libc, variant["rust"]))
+    branches = {"@rules_rs//rs/platforms/config:" + triple: triple for _, triple in cases}
+    observations = []
+    for platform, triple in cases:
+        subject = "{}_{}".format(name, platform)
+        platform_subject(name = subject, platform = str(Label("//tools/platforms:" + platform)), value = select(branches))
+        label = "//platforms/tests:" + subject
+        observations += [
+            "subject " + label,
+            "field value=" + triple,
+            "aspect_field aspect_seen=True",
+            "aspect_field field_count=1",
+            "aspect_field has_subject=True",
+            "aspect_field subject_label=" + label,
+            "aspect_field transitive_count=0",
+        ]
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "analysis",
+        subjects = [":{}_{}".format(name, platform) for platform, _ in cases],
+        expected_observations = "\n".join(observations),
+    )

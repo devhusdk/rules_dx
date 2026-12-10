@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
@@ -40,11 +40,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["roslyn_aggregation_test.rs"],
-    aliases = aliases(
-        package_name = "csharp/tests/fixtures/csharp_roslyn_fixture",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "roslyn_aggregation_test",
     crate_root = "roslyn_aggregation_test.rs",
     data = [

@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,18 +10,12 @@ rust_library(
     name = "ci_workflow",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_workflow",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "ci_workflow",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "tools/ci/ci_workflow",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

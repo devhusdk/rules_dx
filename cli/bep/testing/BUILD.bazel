@@ -18,8 +18,8 @@ rust_library(
     deps = [
         "//rust:prost",
         "//rust:prost_types",
-        "@crates//:chrono",
-        "@crates//:serde_json",
+        "@dx_crates//:chrono",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -40,8 +40,8 @@ rust_test(
         "//cli/bep/proto:build_event_stream_rs",
         "//rust:prost",
         "//rust:prost_types",
-        "@crates//:chrono",
-        "@crates//:serde_json",
+        "@dx_crates//:chrono",
+        "@dx_crates//:serde_json",
     ],
 )
 

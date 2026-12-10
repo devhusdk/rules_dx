@@ -1,19 +1,9 @@
-Upstream: bazelbuild/rules_rust#4422
-diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
---- a/rust/settings/settings.bzl
-+++ b/rust/settings/settings.bzl
-@@ -294,6 +294,7 @@
-     """
-     string_flag(
-         name = "toolchain_linker_preference",
-+        scope = "universal",
-         build_setting_default = "none",
-         values = ["rust", "cc", "none"],
-     )
+Upstream: hermeticbuild/rules_rust#129
 diff --git a/cargo/settings/settings.bzl b/cargo/settings/settings.bzl
+index 951adda..051c119 100644
 --- a/cargo/settings/settings.bzl
 +++ b/cargo/settings/settings.bzl
-@@ -40,6 +40,7 @@
+@@ -40,7 +40,8 @@ def use_default_shell_env():
      """
      bool_flag(
          name = "use_default_shell_env",
@@ -22,3 +12,16 @@ diff --git a/cargo/settings/settings.bzl b/cargo/settings/settings.bzl
 +        build_setting_default = False,
      )
  
+ def use_cc_toolchain():
+diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+index f160cfc..3c40efc 100644
+--- a/rust/settings/settings.bzl
++++ b/rust/settings/settings.bzl
+@@ -288,6 +288,7 @@ def toolchain_linker_preference():
+     """
+     string_flag(
+         name = "toolchain_linker_preference",
++        scope = "universal",
+         build_setting_default = "none",
+         values = ["rust", "cc", "none"],
+     )

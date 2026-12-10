@@ -1,0 +1,30 @@
+Upstream: pending (hermeticbuild/rules_rust)
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -123,7 +123,8 @@
+         clippy_diagnostics_file = None,
+         captured_exit_code_file = None,
+         rust_toolchain = None,
+-        clippy_toolchain = None):
++        clippy_toolchain = None,
++        process_wrapper = None):
+     """Run clippy with the specified parameters.
+ 
+     Clippy comes from `clippy_executable` when set, run from the `rust_toolchain`'s
+@@ -147,6 +148,7 @@
+         captured_exit_code_file (File): File to write clippy's exit code to. If set, the process wrapper exits successfully even when clippy fails.
+         rust_toolchain (ToolchainInfo, optional): The compiler toolchain for the crate.
+         clippy_toolchain (ToolchainInfo, optional): The Clippy driver, sysroot and flags.
++        process_wrapper (File, optional): Overrides the `rust_toolchain`'s process wrapper, which is the bootstrap wrapper on a bootstrapping toolchain and cannot capture output.
+ 
+     Returns:
+         None
+@@ -278,7 +280,7 @@
+     compile_inputs = depset([config], transitive = [compile_inputs])
+ 
+     ctx.actions.run(
+-        executable = rust_toolchain.process_wrapper,
++        executable = process_wrapper or rust_toolchain.process_wrapper,
+         inputs = compile_inputs,
+         outputs = outputs + [x for x in [clippy_diagnostics_file] if x],
+         env = env,

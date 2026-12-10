@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -19,17 +19,13 @@ rust_library(
         "src/signal_unix.rs",
         "src/signal_windows.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/testing/dx_nested",
-        normal = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "dx_nested",
     crate_root = "src/lib.rs",
     rustc_env_files = [":sh_rustc_env"],
     visibility = VIS_TOOLS_PUBLIC,
     deps = all_crate_deps(
-        package_name = "tools/testing/dx_nested",
         normal = True,
     ) + [
         "//cli/adopt:dx_adopt",
@@ -41,7 +37,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -62,11 +58,7 @@ rust_binary(
 rust_test(
     name = "dx_nested_test",
     size = "small",
-    aliases = aliases(
-        package_name = "tools/testing/dx_nested",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     crate = ":dx_nested",
     data = [
@@ -80,7 +72,6 @@ rust_test(
         "DX_TEST_ROOT_BAZELRC": "$(rlocationpath //:.bazelrc)",
     },
     deps = all_crate_deps(
-        package_name = "tools/testing/dx_nested",
         normal = True,
         normal_dev = True,
     ) + [
@@ -95,7 +86,7 @@ rust_test(
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

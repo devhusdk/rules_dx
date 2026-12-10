@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -114,37 +114,27 @@ rust_library(
         "src/severity.rs",
         "src/zig_guard.rs",
     ],
-    aliases = aliases(
-        package_name = "core/quality/quality_adapter",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = [":severity_gen"],
     crate_name = "quality_adapter",
     crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
     },
-    deps = all_crate_deps(
-        package_name = "core/quality/quality_adapter",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/path:dx_path",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
-        "@crates//:serde",
-        "@crates//:serde_json",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "quality_adapter_test",
     size = "small",
-    aliases = aliases(
-        package_name = "core/quality/quality_adapter",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     compile_data = [":severity_gen"],
     crate = ":quality_adapter",
     data = [
@@ -160,7 +150,6 @@ rust_test(
     },
     shard_count = 4,
     deps = all_crate_deps(
-        package_name = "core/quality/quality_adapter",
         normal = True,
         normal_dev = True,
     ) + [
@@ -170,8 +159,8 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
-        "@crates//:serde",
-        "@crates//:serde_json",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -179,11 +168,7 @@ rust_test(
     name = "parsers_test",
     size = "small",
     srcs = ["tests/parsers_test.rs"],
-    aliases = aliases(
-        package_name = "core/quality/quality_adapter",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "parsers_test",
     crate_root = "tests/parsers_test.rs",
     deps = [

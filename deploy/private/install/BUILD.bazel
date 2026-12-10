@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -9,10 +9,7 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "dx_install_tools",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_install_tools",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_install_tools",
     crate_root = "src/lib.rs",
     deps = [
@@ -28,14 +25,10 @@ rust_library(
 rust_binary(
     name = "dx_verify",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_install_tools",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_verify",
     crate_root = "src/main.rs",
     deps = all_crate_deps(
-        package_name = "deploy/private/dx_install_tools",
         normal = True,
     ) + [":dx_install_tools"],
 )
@@ -43,15 +36,10 @@ rust_binary(
 rust_test(
     name = "dx_install_tools_test",
     size = "small",
-    aliases = aliases(
-        package_name = "deploy/private/dx_install_tools",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     crate = ":dx_install_tools",
     deps = all_crate_deps(
-        package_name = "deploy/private/dx_install_tools",
         normal = True,
         normal_dev = True,
     ),
@@ -61,11 +49,7 @@ rust_test(
     name = "cosign_real_test",
     size = "small",
     srcs = ["tests/cosign_real.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/dx_install_tools",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "cosign_real_test",
     crate_root = "tests/cosign_real.rs",
     data = [

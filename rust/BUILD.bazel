@@ -8,7 +8,6 @@ exports_files([
     "extensions.bzl",
     "lang.json",
     "pins.json",
-    "toolchains.bzl",
     "wasm_bindgen.bzl",
 ])
 
@@ -25,31 +24,31 @@ alias(
 
 alias(
     name = "prost",
-    actual = "@rules_rust_prost//private/3rdparty/crates:prost",
+    actual = "@rules_rs//rs/private/prost:prost",
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "prost_types",
-    actual = "@rules_rust_prost//private/3rdparty/crates:prost-types",
+    actual = "@rules_rs//rs/private/prost:prost-types",
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "tonic",
-    actual = "@rules_rust_prost//private/3rdparty/crates:tonic",
+    actual = "@rules_rs//rs/private/prost:tonic",
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "tokio",
-    actual = "@rules_rust_prost//private/3rdparty/crates:tokio",
+    actual = "@rules_rs//rs/private/prost:tokio",
     visibility = ["//visibility:public"],
 )
 
 alias(
     name = "tokio_stream",
-    actual = "@rules_rust_prost//private/3rdparty/crates:tokio-stream",
+    actual = "@rules_rs//rs/private/prost:tokio-stream",
     visibility = ["//visibility:public"],
 )
 
@@ -75,7 +74,6 @@ filegroup(
         "extensions.bzl",
         "lang.json",
         "pins.json",
-        "toolchains.bzl",
         "wasm_bindgen.bzl",
     ],
     visibility = ["//:__subpackages__"],
@@ -93,7 +91,6 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "toolchains.bzl",
         "wasm_bindgen.bzl",
     ],
     tags = ["corpus"],

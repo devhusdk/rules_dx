@@ -20,7 +20,7 @@ bazel test @shared_consumer//... \
 ```
 
 `//tools/testing/hermetic:rust_wasi` builds the core from a fresh module
-whose `rust.toolchain` adds `wasm32-wasip1` and the flag
+whose rules_rs `toolchains.toolchain` adds the flag
 `--cfg=consumer_toolchain`.
 
 The `Pending` items: a recorded emulator run in CI, multi-ABI install, and

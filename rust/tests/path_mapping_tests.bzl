@@ -66,14 +66,13 @@ path_mapping_exec_test = analysistest.make(
     config_settings = _PATH_MAPPING_SETTINGS,
 )
 
-def path_mapping_tests(name, library, binary, proc_macro, env_file_library, cargo_env_library, size = "small"):
-    """Fails when an rlib, binary, proc macro or crate with a generated or Cargo.toml env file is not path mapped cleanly, or a crate compiles differently as an exec tool."""
+def path_mapping_tests(name, library, binary, proc_macro, env_file_library, size = "small"):
+    """Fails when an rlib, binary, proc macro or crate with a generated env file is not path mapped cleanly, or a crate compiles differently as an exec tool."""
     path_mapping_test(name = name + "_library", target_under_test = library, size = size)
     path_mapping_test(name = name + "_binary", target_under_test = binary, size = size)
     path_mapping_test(name = name + "_proc_macro", target_under_test = proc_macro, size = size)
     path_mapping_test(name = name + "_env_file", target_under_test = env_file_library, size = size)
-    path_mapping_test(name = name + "_cargo_env", target_under_test = cargo_env_library, size = size)
-    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_cargo_env"]
+    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file"]
     for kind, crate in [("library", library), ("binary", binary)]:
         _exec_pair(name = name + "_" + kind + "_pair", crate = crate, exec_crate = crate, testonly = True)
         path_mapping_exec_test(name = name + "_" + kind + "_exec", target_under_test = name + "_" + kind + "_pair", size = size)

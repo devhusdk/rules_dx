@@ -1,7 +1,7 @@
 # gazelle:exclude fixtures
 # gazelle:ignore
 
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -97,11 +97,7 @@ rust_test(
     name = "opa_test_run_test",
     testonly = True,
     srcs = ["opa_test_run_test.rs"],
-    aliases = aliases(
-        package_name = "rego/rego_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "opa_test_run_test",
     crate_root = "opa_test_run_test.rs",
     data = [

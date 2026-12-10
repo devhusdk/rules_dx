@@ -11,8 +11,8 @@ load(":js_parity.bzl", "synthetic_bindgen", "wasm_js_parity_subject", "wasm_js_p
 load(":raw_transition.bzl", "raw_wasm_proxy")
 
 # gazelle:dx_ignore_import typescript wasm_nodejs_types
-# gazelle:resolve rust wasm_bindgen @rules_rust_wasm_bindgen//3rdparty:wasm_bindgen
-# gazelle:resolve rust wasm_bindgen_test @rules_rust_wasm_bindgen//3rdparty:wasm_bindgen_test
+# gazelle:resolve rust wasm_bindgen @rules_rs//rs/private/wasm_bindgen:wasm_bindgen
+# gazelle:resolve rust wasm_bindgen_test @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test
 
 package(
     default_testonly = True,
@@ -26,7 +26,7 @@ rust_library(
     crate_name = "wasm_hello",
     crate_root = "src/lib.rs",
     edition = "2021",
-    deps = ["@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen"],
+    deps = ["@rules_rs//rs/private/wasm_bindgen"],
 )
 
 # keep
@@ -182,11 +182,11 @@ rust_wasm_bindgen_toolchain(
     name = "wasm_hello_custom_toolchain",
     browser = "@firefox//:firefox",
     browser_type = "firefox",
-    wasm_bindgen_cli = "@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen_cli",
-    wasm_bindgen_test = "@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen_test",
-    wasm_bindgen_test_runner = "@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen_test_runner",
+    wasm_bindgen_cli = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_cli",
+    wasm_bindgen_test = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test",
+    wasm_bindgen_test_runner = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner",
     webdriver = "@geckodriver//:geckodriver",
-    webdriver_json = "@rules_rust_wasm_bindgen//:webdriver.json",
+    webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
 )
 
 toolchain(
@@ -285,7 +285,7 @@ rust_library(
     crate_root = "src/stale_lib.rs",
     edition = "2021",
     tags = ["manual"],
-    deps = ["@crates//:wasm-bindgen-0.2.130"],
+    deps = ["@dx_crates//:wasm-bindgen-0.2.130"],
 )
 
 # keep

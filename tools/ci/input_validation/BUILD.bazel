@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,10 +17,7 @@ exports_files(
 rust_library(
     name = "input_validation",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_input_validation",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = ["hosts.txt"],
     crate_name = "input_validation",
     crate_root = "src/lib.rs",
@@ -30,10 +27,7 @@ rust_library(
 rust_binary(
     name = "input_validation_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_input_validation",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "input_validation_bin",
     crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,

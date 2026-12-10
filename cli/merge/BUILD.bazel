@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -25,37 +25,26 @@ rust_library(
         "src/merge3.rs",
         "src/yaml_scalar.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_merge",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_merge",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_merge",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/error:dx_error",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "dx_merge_test",
     size = "small",
-    aliases = aliases(
-        package_name = "cli/dx_merge",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_merge",
     deps = all_crate_deps(
-        package_name = "cli/dx_merge",
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/error:dx_error",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -63,11 +52,7 @@ rust_test(
     name = "lock_merge_script_test",
     size = "small",
     srcs = ["tests/lock_merge_script.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_merge",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "lock_merge_script_test",
     crate_root = "tests/lock_merge_script.rs",
     data = ["//tools:lock-merge"],

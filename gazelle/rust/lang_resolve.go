@@ -2,7 +2,6 @@ package rust
 
 import (
 	"fmt"
-	"path"
 	"sort"
 	"strings"
 
@@ -42,7 +41,7 @@ const (
 	builtinRunfilesImport = "runfiles"
 	builtinRunfilesLabel  = "@rules_rust//rust/runfiles"
 	rulesDxModule         = "rules_dx"
-	rustProstModule       = "rules_rust_prost"
+	rustProstModule       = "rules_rs"
 )
 
 var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true}
@@ -393,23 +392,21 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 	return result
 }
 
-func setCargoAttrs(r *rule.Rule, packagePath string, manifest *cargoManifest, includeDev bool, used map[string]bool) bool {
-	packageName := crateUniversePackage(packagePath, manifest)
+func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used map[string]bool) bool {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
 	unused := !usesExternal(manifest.normalDeps, used) && !(includeDev && usesExternal(manifest.devDeps, used))
-	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", packageName, includeDev), external: external, unused: unused})
-	r.SetAttr("aliases", cargoCall("aliases", packageName, includeDev))
+	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: unused})
+	r.SetAttr("aliases", cargoCall("aliases", includeDev))
 	return external
 }
 
-func setScriptAttrs(r *rule.Rule, packagePath string, manifest *cargoManifest) {
-	packageName := crateUniversePackage(packagePath, manifest)
+func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 	if hasExternal(manifest.buildDeps) {
-		call := cargoBuildCall(packageName)
+		call := cargoBuildCall()
 		call.name = "all_crate_deps"
 		r.SetAttr("deps", crateDepsCall{call: call, external: true})
 	}
-	r.SetAttr("aliases", cargoBuildCall(packageName))
+	r.SetAttr("aliases", cargoBuildCall())
 }
 
 func usesExternal(deps map[string]cargoDependency, used map[string]bool) bool {
@@ -428,16 +425,6 @@ func hasExternal(deps map[string]cargoDependency) bool {
 		}
 	}
 	return false
-}
-
-func crateUniversePackage(packagePath string, manifest *cargoManifest) string {
-	if manifest == nil || manifest.packageName == "" {
-		return packagePath
-	}
-	if dir := path.Dir(packagePath); dir != "." && dir != "" {
-		return dir + "/" + manifest.packageName
-	}
-	return manifest.packageName
 }
 
 func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {

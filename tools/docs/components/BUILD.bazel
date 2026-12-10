@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -19,11 +19,7 @@ rust_test(
     name = "extract_test",
     size = "small",
     srcs = ["extract_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/docs_components",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [
@@ -68,11 +64,7 @@ rust_test(
     name = "site_test",
     size = "small",
     srcs = ["site_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/docs_components",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "site_test",
     crate_root = "site_test.rs",
     data = [
@@ -101,11 +93,7 @@ rust_test(
     name = "isolation_test",
     size = "small",
     srcs = ["isolation_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/docs_components",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "isolation_test",
     crate_root = "isolation_test.rs",
     data = [

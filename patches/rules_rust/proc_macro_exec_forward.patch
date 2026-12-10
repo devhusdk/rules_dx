@@ -216,7 +216,7 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
  
 +def _rust_proc_macro_exec_impl(ctx):
 +    actual = ctx.attr.actual
-+    providers = [actual[CrateInfo], actual[DepInfo], actual[DefaultInfo], ProcMacroExecInfo(target_crate = ctx.attr.target_actual)]
++    providers = [actual[CrateInfo], actual[DepInfo], actual[DefaultInfo], ctx.attr.target_actual[InstrumentedFilesInfo], ProcMacroExecInfo(target_crate = ctx.attr.target_actual)]
 +    if OutputGroupInfo in actual:
 +        providers.append(actual[OutputGroupInfo])
 +    return providers

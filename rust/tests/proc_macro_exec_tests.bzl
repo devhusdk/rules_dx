@@ -70,6 +70,10 @@ def _check_upstream_lint(env, _ctx, target):
     for group in ["clippy_checks", "rustfmt_checks"]:
         asserts.true(env, hasattr(groups, group) and len(getattr(groups, group).to_list()) > 0, "no {} for {}".format(group, target.label))
 
+def _check_instrumented(env, _ctx, target):
+    """A proc macro forwarder carries InstrumentedFilesInfo, which wrappers and coverage expect of every crate."""
+    asserts.true(env, InstrumentedFilesInfo in target, "{} has no InstrumentedFilesInfo".format(target.label))
+
 def _check_fails(env, ctx, _target):
     """Analysis fails with the hint the user needs."""
     asserts.expect_failure(env, ctx.attr.message)
@@ -82,6 +86,7 @@ _CHECKS = {
     "clippy": _check_clippy,
     "crates": _check_crates,
     "fails": _check_fails,
+    "instrumented": _check_instrumented,
     "renamed": _check_renamed,
     "rust_analyzer": _check_rust_analyzer,
     "rust_analyzer_dylib": _check_rust_analyzer_dylib,
@@ -131,7 +136,7 @@ _CASES = [
     struct(name = "test_of_upstream_macro", target = "upstream_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
-    struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
+    struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
     struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),
     struct(name = "renamed", target = "upstream_macro__proc_macro", kind = "renamed", checks = ["renamed"], forwarder = "upstream_macro"),
 ]

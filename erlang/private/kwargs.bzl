@@ -42,14 +42,6 @@ _PREBUILT_ATTRS = ("beam_files", "hdrs", "srcs", "priv", "license_files")
 def _without_werror(opts):
     return [opt for opt in opts if opt not in _WERROR]
 
-def erlang_default_erlc_opts(defaults):
-    """Returns the default erlc options without -Werror, dropping +deterministic in debug builds."""
-    opts = _without_werror(defaults)
-    return select({
-        Label("@rules_erlang//:debug_build"): [opt for opt in opts if opt != "+deterministic"],
-        "//conditions:default": opts,
-    })
-
 def erlang_erlc_kwargs(kwargs, defaults, test = False):
     """Returns erlang_kwargs with the strict erlc flags on erlc_opts following warnings_as_errors."""
     if any([kwargs.get(attr) != None for attr in _PREBUILT_ATTRS]):
@@ -57,7 +49,7 @@ def erlang_erlc_kwargs(kwargs, defaults, test = False):
     rest, flag = dx_warnings_as_errors(kwargs, erlc_warning_flags(test))
     opts = rest.get("erlc_opts")
     if opts == None:
-        opts = erlang_default_erlc_opts(defaults)
+        opts = _without_werror(defaults)
     elif type(opts) == "list":
         opts = _without_werror(opts)
     rest["erlc_opts"] = opts + flag

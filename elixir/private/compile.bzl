@@ -1,8 +1,8 @@
 """Compiles Elixir sources into an Erlang application."""
 
-load("@rules_erlang//:app_file2.bzl", "app_file")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
+load("//erlang/private:app.bzl", "app_file")
 load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 

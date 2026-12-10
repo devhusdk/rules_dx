@@ -8,6 +8,8 @@ package(default_visibility = [
 ])
 
 exports_files([
+    "app.bzl",
+    "compile.bzl",
     "defs.bzl",
     "beam.bzl",
     "dialyzer.bzl",
@@ -15,6 +17,7 @@ exports_files([
     "erl_libs.bzl",
     "elvis_core.BUILD.bazel",
     "erlang_getopt.BUILD.bazel",
+    "erlc.escript",
     "erlfmt.BUILD.bazel",
     "katana_code.BUILD.bazel",
     "kwargs.bzl",
@@ -23,12 +26,15 @@ exports_files([
     "providers.bzl",
     "rules_erlang.BUILD.bazel",
     "rules_erlang_private.BUILD.bazel",
+    "xrl_yrl.bzl",
 ])
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "app.bzl",
+        "compile.bzl",
         "defs.bzl",
         "beam.bzl",
         "dialyzer.bzl",
@@ -42,6 +48,7 @@ real_source_target(
         "katana_code.BUILD.bazel",
         "rules_erlang.BUILD.bazel",
         "rules_erlang_private.BUILD.bazel",
+        "xrl_yrl.bzl",
     ],
     tags = ["corpus"],
 )

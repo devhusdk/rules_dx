@@ -6,7 +6,7 @@ def path_join(*parts):
     """Joins the non-empty parts with `/`."""
     return "/".join([part for part in parts if part != ""])
 
-def _relative_to_package(label, f):
+def relative_to_package(label, f):
     """Returns the path of `f` below the package of `label`."""
     root = label.workspace_root.replace("external/", "../", 1) if label.workspace_root else ""
     base = path_join(root, label.package)
@@ -29,7 +29,7 @@ def erl_libs_contents(ctx, deps, dir, headers = False):
         app_dir = path_join(dir, info.app_name)
         if headers:
             for header in info.include:
-                files.append(_link(ctx, header, path_join(app_dir, _relative_to_package(dep.label, header))))
+                files.append(_link(ctx, header, path_join(app_dir, relative_to_package(dep.label, header))))
         for beam in info.beam:
             if beam.is_directory:
                 if len(info.beam) != 1:
@@ -41,5 +41,5 @@ def erl_libs_contents(ctx, deps, dir, headers = False):
             if priv.is_directory:
                 files.append(_link(ctx, priv, path_join(app_dir, "priv")))
             else:
-                files.append(_link(ctx, priv, path_join(app_dir, _relative_to_package(dep.label, priv))))
+                files.append(_link(ctx, priv, path_join(app_dir, relative_to_package(dep.label, priv))))
     return files

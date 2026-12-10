@@ -9430,14 +9430,12 @@
           },
           {
             "attrs": [
-              "app_file_tool",
               "app_name",
               "app_version",
               "deps",
               "extra_apps",
               "modules",
               "out",
-              "private_stamp_detect",
               "tags",
               "target_compatible_with",
               "testonly"
@@ -9719,29 +9717,6 @@
           },
           {
             "attrs": [
-              "app_description",
-              "app_env",
-              "app_extra_keys",
-              "app_file_tool",
-              "app_module",
-              "app_name",
-              "app_registered",
-              "app_src",
-              "app_version",
-              "deps",
-              "extra_apps",
-              "modules",
-              "out",
-              "private_stamp_detect",
-              "stamp",
-              "tags",
-              "target_compatible_with",
-              "testonly"
-            ],
-            "kind": "app_file"
-          },
-          {
-            "attrs": [
               "app",
               "app_name",
               "beam",
@@ -9756,22 +9731,50 @@
               "testonly",
               "visibility"
             ],
-            "kind": "erlang_app_info"
+            "kind": "_erlang_app_info"
           },
           {
             "attrs": [
               "app_name",
-              "compile_first",
               "deps",
-              "dest",
               "erlc_opts",
               "hdrs",
+              "outs",
               "srcs",
               "tags",
               "target_compatible_with",
               "testonly"
             ],
-            "kind": "erlang_bytecode"
+            "kind": "_erlang_bytecode"
+          },
+          {
+            "attrs": [
+              "app_description",
+              "app_env",
+              "app_extra_keys",
+              "app_module",
+              "app_name",
+              "app_registered",
+              "app_version",
+              "deps",
+              "extra_apps",
+              "modules",
+              "out",
+              "tags",
+              "target_compatible_with",
+              "testonly"
+            ],
+            "kind": "app_file"
+          },
+          {
+            "attrs": [
+              "tags",
+              "target_compatible_with",
+              "testonly",
+              "values",
+              "visibility"
+            ],
+            "kind": "erlc_opts"
           }
         ],
         "name": "erlang_app",
@@ -9833,6 +9836,19 @@
         "forwards": [
           {
             "attrs": [
+              "deps",
+              "erlc_opts",
+              "outs",
+              "srcs",
+              "tags",
+              "target_compatible_with",
+              "testonly",
+              "visibility"
+            ],
+            "kind": "_erlang_bytecode"
+          },
+          {
+            "attrs": [
               "srcs",
               "tags",
               "target_compatible_with",
@@ -9850,19 +9866,6 @@
               "visibility"
             ],
             "kind": "_warning_erlc_opts"
-          },
-          {
-            "attrs": [
-              "deps",
-              "erlc_opts",
-              "outs",
-              "srcs",
-              "tags",
-              "target_compatible_with",
-              "testonly",
-              "visibility"
-            ],
-            "kind": "erlang_bytecode"
           }
         ],
         "name": "erlang_bytecode",
@@ -9934,24 +9937,6 @@
             "mandatory": false,
             "name": "package"
           },
-          {
-            "default": "",
-            "mandatory": false,
-            "name": "kwargs"
-          }
-        ]
-      },
-      {
-        "forwards": [
-          {
-            "attrs": [
-              "values"
-            ],
-            "kind": "erlc_opts"
-          }
-        ],
-        "name": "erlang_erlc_opts",
-        "params": [
           {
             "default": "",
             "mandatory": false,
@@ -10096,22 +10081,31 @@
               "testonly",
               "visibility"
             ],
-            "kind": "erlang_app_info"
+            "kind": "_erlang_app_info"
           },
           {
             "attrs": [
               "app_name",
-              "compile_first",
               "deps",
-              "dest",
               "erlc_opts",
               "hdrs",
+              "outs",
               "srcs",
               "tags",
               "target_compatible_with",
               "testonly"
             ],
-            "kind": "erlang_bytecode"
+            "kind": "_erlang_bytecode"
+          },
+          {
+            "attrs": [
+              "tags",
+              "target_compatible_with",
+              "testonly",
+              "values",
+              "visibility"
+            ],
+            "kind": "erlc_opts"
           }
         ],
         "name": "erlang_test_app",
@@ -10126,17 +10120,6 @@
             "mandatory": false,
             "name": "visibility"
           },
-          {
-            "default": "",
-            "mandatory": false,
-            "name": "kwargs"
-          }
-        ]
-      },
-      {
-        "forwards": [],
-        "name": "erlang_xrl_yrl",
-        "params": [
           {
             "default": "",
             "mandatory": false,
@@ -10169,6 +10152,25 @@
           {
             "default": "",
             "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          },
+          {
+            "default": "[]",
+            "mandatory": false,
+            "name": "values",
+            "type": "STRING_LIST"
+          }
+        ],
+        "executable": false,
+        "name": "erlang_erlc_opts",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
+            "default": "",
+            "mandatory": true,
             "name": "apps",
             "type": "LABEL_LIST"
           },
@@ -10181,6 +10183,31 @@
         ],
         "executable": false,
         "name": "erlang_release",
+        "test": false
+      },
+      {
+        "attrs": [
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "name",
+            "type": "NAME"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "outs",
+            "type": "OUTPUT_LIST"
+          },
+          {
+            "default": "",
+            "mandatory": true,
+            "name": "srcs",
+            "type": "LABEL_LIST"
+          }
+        ],
+        "executable": false,
+        "name": "erlang_xrl_yrl",
         "test": false
       }
     ]

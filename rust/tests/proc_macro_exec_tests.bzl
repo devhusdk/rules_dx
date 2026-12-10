@@ -1,7 +1,7 @@
 """Analysis tests of proc macros built in the exec configuration without an exec copy of their users' deps."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_common")
+load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect", "rust_common", "rustfmt_aspect")
 load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerInfo")
 load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
 load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
@@ -56,6 +56,20 @@ def _check_clippy(env, _ctx, target):
     """The dx clippy aspect lints a forwarded proc macro."""
     asserts.true(env, len(target[DxClippyInfo].diagnostics) > 0, "no clippy diagnostics for " + str(target.label))
 
+def _check_test_crate(env, ctx, target):
+    """A test of a proc macro forwarder builds the proc macro and its deps for the target platform."""
+    crate = target[rust_common.crate_info] if rust_common.crate_info in target else target[rust_common.test_crate_info].crate
+    deps = {dep.crate_info.name: dep.crate_info.output for dep in crate.deps.to_list()}
+    asserts.equals(env, sorted(ctx.attr.crates), sorted(deps.keys()))
+    for name, output in deps.items():
+        asserts.false(env, "-exec" in output.root.path, "{} is built in {}".format(name, output.root.path))
+
+def _check_upstream_lint(env, _ctx, target):
+    """The rules_rust clippy and rustfmt aspects check a proc macro through its forwarder."""
+    groups = target[OutputGroupInfo]
+    for group in ["clippy_checks", "rustfmt_checks"]:
+        asserts.true(env, hasattr(groups, group) and len(getattr(groups, group).to_list()) > 0, "no {} for {}".format(group, target.label))
+
 def _check_fails(env, ctx, _target):
     """Analysis fails with the hint the user needs."""
     asserts.expect_failure(env, ctx.attr.message)
@@ -72,6 +86,8 @@ _CHECKS = {
     "rust_analyzer": _check_rust_analyzer,
     "rust_analyzer_dylib": _check_rust_analyzer_dylib,
     "sbom": _check_sbom,
+    "test_crate": _check_test_crate,
+    "upstream_lint": _check_upstream_lint,
 }
 
 def _impl(ctx):
@@ -92,7 +108,7 @@ _ATTRS = {
 _observe_test = analysistest.make(
     _impl,
     attrs = _ATTRS,
-    extra_target_under_test_aspects = [_exec_deps_aspect, dx_sbom_aspect, rust_analyzer_aspect, dx_clippy_aspect],
+    extra_target_under_test_aspects = [_exec_deps_aspect, dx_sbom_aspect, rust_analyzer_aspect, dx_clippy_aspect, rust_clippy_aspect, rustfmt_aspect],
 )
 
 _failure_test = analysistest.make(_impl, attrs = _ATTRS, expect_failure = True)
@@ -112,11 +128,11 @@ _KINDS = {
 _CASES = [
     struct(name = "user", target = "user", kind = "observe", checks = ["crates", "sbom"], crates = _MACROS + ["proc_macro_exec_plain"], mnemonic = "Rustc"),
     struct(name = "doc_test", target = "user_doc_test", kind = "observe", checks = ["crates"], crates = _MACROS + ["proc_macro_exec_plain", "proc_macro_exec_user"], mnemonic = "RustdocTest"),
-    struct(name = "test_of_impl", target = "macro_test", kind = "observe", checks = ["crates"], crates = ["proc_macro_exec_macro_only"], mnemonic = "Rustc"),
+    struct(name = "test_of_upstream_macro", target = "upstream_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
+    struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
-    struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "rust_analyzer", "rust_analyzer_dylib"]),
+    struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
     struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),
-    struct(name = "test_of_forwarder", target = "forwarder_test", kind = "failure", checks = ["fails"], message = "upstream_macro__proc_macro to build it for the target platform"),
     struct(name = "renamed", target = "upstream_macro__proc_macro", kind = "renamed", checks = ["renamed"], forwarder = "upstream_macro"),
 ]
 

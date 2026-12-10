@@ -1,4 +1,4 @@
-load("@rules_dx//rust:defs.bzl", "rust_proc_macro")
+load("@rules_dx//rust:defs.bzl", "rust_proc_macro", dx_rust_test = "rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test", upstream_rust_proc_macro = "rust_proc_macro")
 load("@rules_rust//rust/private:rust.bzl", raw_rust_proc_macro = "rust_proc_macro")
 
@@ -59,15 +59,16 @@ rust_doc_test(
 )
 
 rust_test(
-    name = "macro_test",
-    crate = ":upstream_macro__proc_macro",
+    name = "upstream_macro_test",
+    crate = ":upstream_macro",
     edition = "2024",
     tags = ["manual"],
 )
 
-rust_test(
-    name = "forwarder_test",
-    crate = ":upstream_macro",
+dx_rust_test(
+    name = "dx_macro_test",
+    size = "small",
+    crate = ":dx_macro",
     edition = "2024",
     tags = ["manual"],
 )

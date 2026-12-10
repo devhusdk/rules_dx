@@ -194,10 +194,10 @@ _rust_proc_macro_exec = rule(
     )),
 )
 
-def _rust_proc_macro_exec_providers(ctx, _upstream):
-    """Returns the crate built in the exec configuration, marked so filter_deps takes it from deps."""
+def _rust_proc_macro_exec_providers(ctx, upstream):
+    """Returns the crate built in the exec configuration, marked so filter_deps takes it from deps and crate takes upstream."""
     built = ctx.attr.actual
-    return [built[_rust_common.crate_info], built[_rust_common.dep_info], ProcMacroExecInfo()]
+    return [built[_rust_common.crate_info], built[_rust_common.dep_info], ProcMacroExecInfo(target_crate = upstream)]
 
 _rust_proc_macro_forward = dx_library_forward_rule(
     _RUST,

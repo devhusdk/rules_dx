@@ -15,11 +15,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "e2e_scope",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_binary(

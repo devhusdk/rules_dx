@@ -12,12 +12,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "evidence_inputs",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
-        "//tools/ci/input_validation",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(normal = True) + ["//tools/ci/input_validation"],
 )
 
 real_source_target(

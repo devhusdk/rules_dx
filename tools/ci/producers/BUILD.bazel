@@ -1,4 +1,4 @@
-load("@dx_crates//ci_producers:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_producers:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -19,9 +19,7 @@ rust_binary(
     aliases = aliases(),
     crate_name = "producers_bin",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = [
         "//cli/bep:dx_bep",
         "//cli/process_core:dx_process_core",
         "//tools/ci/evidence_inputs",

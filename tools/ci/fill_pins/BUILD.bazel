@@ -67,7 +67,6 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
         "@dx_crates//yaml_serde",
     ],
 )

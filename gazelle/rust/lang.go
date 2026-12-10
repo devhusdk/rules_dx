@@ -85,6 +85,7 @@ type rustLang struct {
 	ignores        []*common.IgnoreEntry
 	generated      common.GeneratedRels
 	workspaceRoots map[string]*cargoManifest
+	cargoLocks     map[string]*cargoLock
 }
 
 type rustConfig struct {
@@ -107,6 +108,7 @@ type targetImports struct {
 	deferred      map[string]bool
 	libNames      map[string]bool
 	crateLabels   map[string]string
+	cargoDeps     cargoDeps
 	inheritedDeps []string
 }
 
@@ -118,6 +120,7 @@ func (l *rustLang) Before(context.Context) {
 	l.generated = common.GeneratedRels{}
 	common.Errors.Reset()
 	l.workspaceRoots = nil
+	l.cargoLocks = nil
 }
 
 func (*rustLang) DoneGeneratingRules() {}
@@ -396,7 +399,7 @@ func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateRe
 	for i, r := range result.Gen {
 		if labels := inherited[r]; len(labels) > 0 && i < len(result.Imports) {
 			if current, ok := result.Imports[i].(targetImports); ok {
-				current.inheritedDeps = labels
+				current.inheritedDeps = current.cargoDeps.owned.without(labels)
 				result.Imports[i] = current
 			}
 		}

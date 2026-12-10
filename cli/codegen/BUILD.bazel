@@ -19,7 +19,6 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/roots:dx_roots",
-        "@dx_crates//serde",
     ],
 )
 
@@ -44,7 +43,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/roots:dx_roots",
-        "@dx_crates//serde",
     ],
 )
 

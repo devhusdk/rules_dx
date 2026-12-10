@@ -1,4 +1,4 @@
-load("@dx_crates//dx_js_launcher:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_js_launcher:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -26,9 +26,7 @@ rust_binary(
     aliases = aliases(),
     crate_name = "js_launcher",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [":dx_js_launcher"],
+    deps = [":dx_js_launcher"],
 )
 
 real_source_target(

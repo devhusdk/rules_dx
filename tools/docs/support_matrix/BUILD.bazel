@@ -41,13 +41,8 @@ rust_library(
     aliases = aliases(),
     crate_name = "support_matrix",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//yaml_serde",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -76,8 +71,6 @@ rust_test(
         normal_dev = True,
     ) + [
         ":support_matrix",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -94,8 +87,6 @@ rust_binary(
     deps = all_crate_deps(normal = True) + [
         ":support_matrix",
         "//cli/atomic_fs:dx_atomic_fs",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -109,7 +100,6 @@ rust_binary(
     deps = all_crate_deps(normal = True) + [
         ":support_matrix",
         "//cli/atomic_fs:dx_atomic_fs",
-        "@dx_crates//serde_json",
     ],
 )
 

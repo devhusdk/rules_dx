@@ -861,3 +861,38 @@ fn dollar() { m!($crate::f(), ::lead::g()); }
 		t.Errorf("path refs = %v, want %v", got, want)
 	}
 }
+
+func TestParseAttributePathRefsFollowItemCfgTest(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", `
+#[cfg(test)]
+#[derive(test_only::Fake)]
+struct T;
+#[derive(serde::Deserialize)]
+struct C {
+    #[serde(with = "humantime_serde")]
+    a: u8,
+    #[serde(deserialize_with = "de_crate::f", default = "util::d::e")]
+    b: u8,
+    #[serde(rename = "not_a_crate", default = "local_fn", with = "has space")]
+    c: u8,
+}
+#[cfg(test)]
+#[serde(with = "test_serde")]
+struct D;
+`)
+	var got []string
+	for _, ref := range facts.PathRefs {
+		got = append(got, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
+	}
+	want := []string{
+		"test_only:true",
+		"serde:false",
+		"humantime_serde:false",
+		"de_crate:false",
+		"util:false",
+		"test_serde:true",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("path refs = %v, want %v", got, want)
+	}
+}

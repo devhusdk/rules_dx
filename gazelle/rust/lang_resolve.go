@@ -393,11 +393,69 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 	return result
 }
 
-func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, exact bool) {
+type hubCrates struct {
+	hub      string
+	packages map[string]bool
+}
+
+func manifestHubCrates(hub string, manifest *cargoManifest) hubCrates {
+	packages := make(map[string]bool)
+	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
+		for _, dep := range deps {
+			if dep.external {
+				packages[dep.label] = true
+			}
+		}
+	}
+	return hubCrates{hub: hub, packages: packages}
+}
+
+func (h hubCrates) owns(dep string) bool {
+	rest, ok := strings.CutPrefix(dep, "@"+h.hub+"//")
+	if !ok {
+		return false
+	}
+	rest = strings.TrimPrefix(rest, ":")
+	if h.packages[rest] {
+		return true
+	}
+	for i := range len(rest) {
+		if rest[i] == '-' && h.packages[rest[:i]] && isLockVersion(rest[i+1:]) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h hubCrates) without(labels []string) []string {
+	var out []string
+	for _, dep := range labels {
+		if !h.owns(dep) {
+			out = append(out, dep)
+		}
+	}
+	return out
+}
+
+func isLockVersion(s string) bool {
+	core, _, _ := strings.Cut(s, "+")
+	core, _, _ = strings.Cut(core, "-")
+	parts := strings.Split(core, ".")
+	return len(parts) == 3 && parseSemver(core)[0] >= 0
+}
+
+type cargoDeps struct {
+	owned    hubCrates
+	dropCall bool
+}
+
+func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, owned hubCrates, exact bool) cargoDeps {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
 	picked, _, _ := externalDepsUsed(manifest, includeDev, used, libNames)
-	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact})
+	deps := crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact, owned: owned}
+	r.SetAttr("deps", deps)
 	r.SetAttr("aliases", cargoCall("aliases", includeDev))
+	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall()}
 }
 
 func externalDepsUsed(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool) (picked map[string]cargoDependency, all, targeted bool) {
@@ -423,18 +481,22 @@ func externalDepsUsed(manifest *cargoManifest, includeDev bool, used, libNames m
 	return picked, len(picked) == len(scope), targeted
 }
 
-func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, hub string, follow bool) map[string]string {
+func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, hub string, locked lockedCrates, follow bool) map[string]string {
 	picked, all, targeted := externalDepsUsed(manifest, includeDev, used, libNames)
 	if len(picked) == 0 || targeted || (all && !follow) {
 		return nil
 	}
 	labels := make(map[string]string, len(picked))
 	for name, dep := range picked {
+		label, ok := locked.label(hub, dep)
+		if !ok {
+			return nil
+		}
 		alias := ""
 		if dep.renamed {
 			alias = name
 		}
-		labels["@"+hub+"//"+dep.label] = alias
+		labels[label] = alias
 	}
 	return labels
 }
@@ -650,15 +712,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 {
 		return
 	}
-	exact := len(imports.crateLabels) > 0
+	policy := imports.cargoDeps
 	if len(android) > 0 || len(platform) > 0 {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:
-			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, exact: exact})
+			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, policy: policy})
 		case *bzl.ListExpr:
-			r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, exact: exact})
+			r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
 		default:
-			r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, android: android, platform: platform})
+			r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, android: android, platform: platform, policy: policy})
 		}
 		return
 	}
@@ -666,9 +728,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	case nil:
 		r.SetAttr("deps", labels)
 	case *bzl.ListExpr:
-		r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), exact: exact})
+		r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), policy: policy})
 	default:
-		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels})
+		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
 }
 

@@ -13,9 +13,7 @@ rust_library(
     crate_name = "hex_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = [
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
     ],

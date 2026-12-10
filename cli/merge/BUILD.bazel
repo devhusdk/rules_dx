@@ -28,10 +28,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_merge",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + [
-        "//cli/error:dx_error",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(normal = True) + ["//cli/error:dx_error"],
 )
 
 rust_test(
@@ -42,10 +39,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [
-        "//cli/error:dx_error",
-        "@dx_crates//serde_json",
-    ],
+    ) + ["//cli/error:dx_error"],
 )
 
 rust_test(

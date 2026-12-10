@@ -21,7 +21,6 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/fingerprint:dx_fingerprint",
         "//cli/output:dx_output",
-        "@dx_crates//serde",
     ],
 )
 
@@ -64,7 +63,6 @@ rust_test(
     ) + [
         "//cli/fingerprint:dx_fingerprint",
         "//cli/output:dx_output",
-        "@dx_crates//serde",
     ],
 )
 

@@ -37,11 +37,7 @@ rust_library(
         "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
     },
     visibility = VIS_CLI + ["//tools/api:__pkg__"],
-    deps = all_crate_deps(normal = True) + [
-        "//cli/path:dx_path",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(normal = True) + ["//cli/path:dx_path"],
 )
 
 rust_test(
@@ -72,8 +68,6 @@ rust_test(
     ) + [
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
     ],
 )
 

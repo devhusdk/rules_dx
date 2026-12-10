@@ -891,7 +891,8 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 		t.Errorf("renamed package loads = %v", got)
 	}
 
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\n")
+	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nanyhow = \"1\"\nserde = \"1\"\n")
+	writeFixture(t, root, "Cargo.lock", "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.0.0\"\ndependencies = [\"anyhow\", \"serde\"]\n")
 	_, result = generate("", rule.EmptyFile("BUILD.bazel", ""))
 	text := "load(\"@hub//app:data.bzl\", \"aliases\", \"all_crate_deps\")\n"
 	for _, r := range result.Gen {
@@ -903,7 +904,7 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 	}
 	generate("", kept)
 	if got := symbols(kept); len(got) != 0 {
-		t.Errorf("kept aliases and listed crates loads = %v, want none", got)
+		t.Errorf("kept aliases and exact crates loads = %v, want none", got)
 	}
 
 	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"renamed-app\"\nedition = \"2024\"\n")

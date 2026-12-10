@@ -19,7 +19,6 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -76,7 +75,6 @@ rust_test(
         "//cli/lock:dx_lock",
         "//cli/lock:dx_lock_testing",
         "//tools/testing:dx_testing",
-        "@dx_crates//tempfile",
     ],
 )
 

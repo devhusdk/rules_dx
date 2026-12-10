@@ -25,9 +25,7 @@ rust_library(
     crate_root = "src/lib.rs",
     rustc_env_files = [":sh_rustc_env"],
     visibility = VIS_TOOLS_PUBLIC,
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -37,7 +35,6 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -86,7 +83,6 @@ rust_test(
         "//cli/test_wait:dx_test_wait",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 

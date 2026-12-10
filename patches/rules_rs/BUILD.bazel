@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "metadata_link_deps.patch",
+    "miri_proc_macro_exec.patch",
     "msvc_stdlib_ntdll.patch",
     "rust_lld_linker.patch",
     "stale_lock_fails.patch",

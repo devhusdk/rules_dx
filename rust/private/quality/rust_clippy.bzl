@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_action", "rust_common")
 load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
+load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 load("//core/quality:sources.bzl", "forwarded_upstream", "single_target")
@@ -54,11 +55,13 @@ def _package_clippy_config(crate_info, label, default):
             return f
     return default
 
-def forwarded_info(attrs, provider):
-    """Returns provider from the upstream or wasm_file target this wrapper forwards, else None."""
+def forwarded_info(target, attrs, provider):
+    """Returns provider from the upstream, exec proc macro or wasm_file target this wrapper forwards, else None."""
     upstream = forwarded_upstream(attrs, provider)
     if upstream != None:
         return upstream[provider]
+    if ProcMacroExecInfo in target and provider in single_target(attrs.actual):
+        return single_target(attrs.actual)[provider]
     if hasattr(attrs, "wasm_file"):
         wasm = single_target(attrs.wasm_file)
         if provider in wasm:
@@ -66,7 +69,7 @@ def forwarded_info(attrs, provider):
     return None
 
 def _dx_clippy_aspect_impl(target, ctx):
-    forwarded = forwarded_info(ctx.rule.attr, DxClippyInfo)
+    forwarded = forwarded_info(target, ctx.rule.attr, DxClippyInfo)
     if forwarded != None:
         return [forwarded]
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):
@@ -102,7 +105,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
-    attr_aspects = ["upstream", "wasm_file"],
+    attr_aspects = ["actual", "upstream", "wasm_file"],
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics.",
     fragments = ["cpp"],
     attrs = {

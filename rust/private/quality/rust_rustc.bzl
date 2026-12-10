@@ -89,7 +89,7 @@ def _metadata_action(ctx, crate_info):
     return diagnostics
 
 def _dx_rustc_aspect_impl(target, ctx):
-    forwarded = forwarded_info(ctx.rule.attr, DxRustcInfo)
+    forwarded = forwarded_info(target, ctx.rule.attr, DxRustcInfo)
     if forwarded != None:
         return [forwarded]
     if OutputGroupInfo not in target:

@@ -18,6 +18,7 @@ single_version_override(
         "//patches/rules_rs:workspace_member_outside_root.patch",
         "//patches/rules_rs:wasm_bindgen_ring_clang_cl.patch",
         "//patches/rules_rs:metadata_link_deps.patch",
+        "//patches/rules_rs:miri_proc_macro_exec.patch",
     ],
     version = "0.2.6",
 )
@@ -43,6 +44,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_process_wrapper.patch",
         "//patches/rules_rust:metadata_emit_obj.patch",
         "//patches/rules_rust:prost_metadata_subdir.patch",
+        "//patches/rules_rust:proc_macro_exec_forward.patch",
     ],
     strip = 1,
 )

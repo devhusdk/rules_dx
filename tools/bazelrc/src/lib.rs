@@ -284,8 +284,8 @@ const RESOURCE_FLAGS: [Flag; 21] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --repo_contents_cache_gc_max_size=70G",
-        "Keep the repository contents cache under 70 GB, so that it and the repository cache downloads share 100 GB.",
+        "common --repo_contents_cache_gc_max_size=52G",
+        "Keep the repository contents cache under 52 GB of file contents, which its many small files make about 70 GB on disk, so that it and the repository cache downloads share 100 GB.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
@@ -816,11 +816,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("--{flag} is not rendered"));
             line.strip_suffix('G').unwrap().parse().unwrap()
         };
-        assert_eq!(
-            gigabytes("experimental_repository_cache_gc_max_size")
-                + gigabytes("repo_contents_cache_gc_max_size"),
-            100
-        );
+        let on_disk = 3 * gigabytes("experimental_repository_cache_gc_max_size")
+            + 4 * gigabytes("repo_contents_cache_gc_max_size");
+        assert!(on_disk <= 300, "{on_disk}");
     }
 
     #[test]

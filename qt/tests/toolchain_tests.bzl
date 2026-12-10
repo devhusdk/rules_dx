@@ -32,6 +32,7 @@ load(
     "consumer_cells",
     "default_request",
     "effective_cells",
+    "hub_build",
     "hub_targets",
     "module_repository_name",
     "no_match_error",
@@ -429,7 +430,11 @@ def _build_checks():
     macos_full = cell_build("macos_arm64", "qtdeclarative", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     blocked_cells = dict(CELLS, windows_arm64 = struct(**dict({field: getattr(CELLS["windows_arm64"], field) for field in dir(CELLS["windows_arm64"])}, blocker = "pending")))
     windows = cell_build("windows_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
+    hub = hub_build({cell: cell_repository_name(cell) for cell in qualified_cells()}, "//qt/private:defs.bzl")
     return [
+        expect_contains("a host with no cell gets an unavailable qmllint", hub, '        ":macos_x86_64": ":qmllint_unavailable",'),
+        expect_contains("the unavailable qmllint names its tool", hub, 'dx_unavailable_tool(\n    name = "qmllint_unavailable",\n    tool = "qmllint",\n)'),
+        expect_contains("a cell routes qmllint_tool to its qmllint", hub, '        ":linux_x86_64": "@dx_qt_linux_x86_64_qtdeclarative//:qmllint",'),
         expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": ["@platforms//os:macos", "@platforms//cpu:x86_64"]}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
         expect_equal("hub name", HUB_NAME, "dx_qt"),
         expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),

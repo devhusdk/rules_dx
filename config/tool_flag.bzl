@@ -9,7 +9,7 @@ TOOL_FALLBACKS = {
     "tool_dart": "//dart/private/tools:dart",
     "tool_julia_format": "//julia/private/tools:julia_format",
     "tool_perltidy": "//perl/private/tools:perltidy",
-    "tool_qmlformat": "@dx_qt//:qmlformat",
+    "tool_qmlformat": "@dx_qt//:qmlformat_tool",
     "tool_swift_format": "//swift/private/tools:swift_format",
     "tool_swift_lint": "//swift/private/tools:swift_format",
     "tool_zig_ast_check": "//zig/private/tools:zig",

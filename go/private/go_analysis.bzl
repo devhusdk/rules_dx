@@ -97,7 +97,7 @@ def _go_analysis_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
         upstream = single_target(attrs.upstream)
-        if GoAnalysisInfo not in upstream:
+        if upstream == None or GoAnalysisInfo not in upstream:
             return []
         info = upstream[GoAnalysisInfo]
         return [info, OutputGroupInfo(**{"dx_" + tool: depset([report]) for tool, report in info.reports.items()})]

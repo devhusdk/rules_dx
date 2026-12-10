@@ -152,7 +152,7 @@ def _main_class_aspect_impl(_target, ctx):
     upstream = getattr(ctx.rule.attr, "upstream", None)
     if upstream != None:
         upstream = single_target(upstream)
-        if MainClassInfo in upstream:
+        if upstream != None and MainClassInfo in upstream:
             return [upstream[MainClassInfo]]
     return [MainClassInfo(main_class = "")]
 

@@ -234,8 +234,10 @@ def quality_sources_info(classes, what):
     return QualitySourcesInfo(direct_sources = direct_sources)
 
 def single_target(value):
-    """Returns the one target of an attribute that a transition may wrap in a list."""
-    return value[0] if type(value) == "list" else value
+    """Returns the one target of an attribute that a transition may wrap in a list, or None when unset."""
+    if type(value) == "list":
+        return value[0] if len(value) > 0 else None
+    return value
 
 _INERT_NATIVE_KINDS = {kind: True for kind in [
     "config_setting",
@@ -296,4 +298,4 @@ def forwarded_upstream(attrs, provider):
     if not hasattr(attrs, "upstream"):
         return None
     upstream = single_target(attrs.upstream)
-    return upstream if provider in upstream else None
+    return upstream if upstream != None and provider in upstream else None

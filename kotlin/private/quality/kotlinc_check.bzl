@@ -133,7 +133,7 @@ def _kotlinc_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
         upstream = single_target(attrs.upstream)
-        if JvmCheckInfo not in upstream:
+        if upstream == None or JvmCheckInfo not in upstream:
             return []
         return [upstream[JvmCheckInfo]]
     if KtJvmInfo not in target:

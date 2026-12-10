@@ -27,6 +27,8 @@ VCRUNTIME_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "ms
 # buildifier: disable=attr-licenses
 SHARED_TARGETS = {"licenses": "qttools", "needs": "qtbase", "runtime": "qttools", "sbom": "qttools"}
 
+QUALITY_TOOLS = ["qmlformat", "qmllint"]
+
 TOOLS = {
     "lrelease": struct(data = [], path = "bin/lrelease"),
     "moc": struct(data = [], path = "libexec/moc"),
@@ -567,6 +569,25 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         lines.append(render_config_settings({host: platform_constraints(host) for host in unsupported}, visibility = ["//visibility:public"]))
         lines.append("")
         lines.append(render_unsupported_target())
+        lines.append("")
+        lines.insert(0, 'load("%s", "dx_unavailable_tool")' % Label("//core/quality:unavailable_tool.bzl"))
+        for tool in QUALITY_TOOLS:
+            lines.append("dx_unavailable_tool(")
+            lines.append('    name = "%s_unavailable",' % tool)
+            lines.append('    tool = "%s",' % tool)
+            lines.append(")")
+            lines.append("")
+    for tool in QUALITY_TOOLS:
+        lines.append("alias(")
+        lines.append('    name = "%s_tool",' % tool)
+        lines.append("    actual = select({")
+        for cell in sorted(cells.keys()):
+            lines.append('        ":%s": "@%s_%s//:%s",' % (cell, cells[cell], target_module(tool), tool))
+        for host in unsupported:
+            lines.append('        ":%s": ":%s_unavailable",' % (host, tool))
+        lines.append("    }, no_match_error = \"%s\")," % no_match)
+        lines.append('    visibility = ["//visibility:public"],')
+        lines.append(")")
         lines.append("")
     for target in hub_targets():
         lines.append("alias(")

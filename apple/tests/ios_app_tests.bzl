@@ -19,7 +19,7 @@ load(
     "ios_xcframework_header_name_errors",
     "ios_xcframework_resource_errors",
 )
-load("//apple/private/ios:cell.bzl", "apple_build_host")
+load("//apple/private/ios:cell.bzl", "apple_build_host", "ios_host_simulator")
 load("//apple/private/ios:simulator.bzl", "simulator_errors")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 
@@ -81,6 +81,16 @@ def _app_checks():
         "linux build host makes Apple targets incompatible",
         [str(label) for label in apple_build_host(["@platforms//cpu:x86_64", "@platforms//os:linux"])],
         [str(Label("@platforms//:incompatible"))],
+    ))
+    checks.append(expect_equal(
+        "arm64 mac host runs the arm64 simulator",
+        str(ios_host_simulator(["@platforms//cpu:aarch64", "@platforms//os:osx"])),
+        str(Label("@apple_support//platforms:ios_sim_arm64")),
+    ))
+    checks.append(expect_equal(
+        "x86_64 mac host runs the x86_64 simulator",
+        str(ios_host_simulator(["@platforms//cpu:x86_64", "@platforms//os:osx"])),
+        str(Label("@apple_support//platforms:ios_x86_64")),
     ))
     checks.append(expect_equal("empty app bundle id fails", bundle_id_errors("apple_app", ""), ["apple_app: bundle_id must not be empty"]))
     checks.append(expect_equal(

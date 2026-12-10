@@ -1,40 +1,47 @@
-"""Analysis tests for the shared libraries the NDK linker loads."""
+"""Analysis tests for the shared libraries the NDK tools load."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_RUNTIME_LIBS", "NDK_TOOL_SUFFIX")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
-def _ld_lld_host(path):
+_NDK_TOOLS = ["clang", "ld.lld", "llvm-ar", "llvm-strip"]
+
+def _ndk_tool_host(path):
     for host in sorted(NDK_PREBUILT.keys()):
-        if path.endswith("/" + NDK_PREBUILT[host] + "/bin/ld.lld" + NDK_TOOL_SUFFIX[host]):
-            return host
+        for tool in _NDK_TOOLS:
+            if path.endswith("/" + NDK_PREBUILT[host] + "/bin/" + tool + NDK_TOOL_SUFFIX[host]):
+                return host
     return None
 
-def _ld_lld_runtime_libs_impl(ctx):
+def _ndk_runtime_libs_impl(ctx):
     env = analysistest.begin(ctx)
-    links = []
+    runs = []
     for action in analysistest.target_actions(env):
-        hosts = [_ld_lld_host(f.path) for f in action.inputs.to_list()]
+        hosts = [_ndk_tool_host(f.path) for f in action.inputs.to_list()]
         hosts = [host for host in hosts if host != None]
         if hosts:
-            links.append((action, hosts[0]))
-    asserts.true(env, len(links) > 0, "no action stages ld.lld")
-    for action, host in links:
+            runs.append((action, hosts[0]))
+    asserts.true(env, len(runs) > 0, "no action stages an NDK tool")
+    mnemonics = [action.mnemonic for action, _ in runs]
+    for mnemonic in ctx.attr.mnemonics:
+        asserts.true(env, mnemonic in mnemonics, "no %s action stages an NDK tool" % mnemonic)
+    for action, host in runs:
         staged = [f.path for f in action.inputs.to_list()]
         for lib in NDK_RUNTIME_LIBS[host]:
             want = "/" + NDK_PREBUILT[host] + "/" + lib
             found = [path for path in staged if path.endswith(want)]
-            asserts.true(env, len(found) > 0, "%s stages the %s ld.lld without %s" % (action.mnemonic, host, lib))
+            asserts.true(env, len(found) > 0, "%s stages a %s NDK tool without %s" % (action.mnemonic, host, lib))
     return analysistest.end(env)
 
-_ld_lld_runtime_libs_test = platform_analysistest(
-    _ld_lld_runtime_libs_impl,
+_ndk_runtime_libs_test = platform_analysistest(
+    _ndk_runtime_libs_impl,
+    attrs = {"mnemonics": attr.string_list(doc = "Action mnemonics that must run an NDK tool.")},
     config_settings = {
         "//command_line_option:platforms": [str(Label("//android:android_device"))],
     },
 )
 
-def ndk_link_stages_runtime_libs_test(name, target_under_test):
-    """Asserts every action that stages the NDK ld.lld also stages the libraries it loads."""
-    _ld_lld_runtime_libs_test(name = name, size = "small", target_under_test = target_under_test, target_compatible_with = SDK_COMPATIBLE_WITH)
+def ndk_stages_runtime_libs_test(name, target_under_test, mnemonics):
+    """Asserts every action that stages an NDK tool also stages the libraries the tools load."""
+    _ndk_runtime_libs_test(name = name, size = "small", target_under_test = target_under_test, mnemonics = mnemonics, target_compatible_with = SDK_COMPATIBLE_WITH)

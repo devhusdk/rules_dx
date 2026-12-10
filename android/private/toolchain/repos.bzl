@@ -21,7 +21,7 @@ _ANDROID_UNSUPPORTED = str(unsupported_constraint("android"))
 _TUPLE_BUILD = """
 filegroup(
     name = "compiler_files_{tuple}_{host}",
-    srcs = ["{ndk}:clang", "{ndk}:compiler_files", ":native_tools_{host}"],
+    srcs = ["{ndk}:clang", "{ndk}:runtime_libs", "{ndk}:compiler_files", ":native_tools_{host}"],
 )
 
 filegroup(
@@ -84,7 +84,7 @@ filegroup(name = "native_tools_{host}", srcs = [])
 
 filegroup(
     name = "ar_files_{host}",
-    srcs = ["{ndk}:llvm_ar", ":native_tools_{host}"],
+    srcs = ["{ndk}:llvm_ar", "{ndk}:runtime_libs", ":native_tools_{host}"],
 )
 
 config_setting(
@@ -94,7 +94,7 @@ config_setting(
 
 filegroup(
     name = "strip_files_{host}",
-    srcs = ["{ndk}:llvm_strip", ":native_tools_{host}"],
+    srcs = ["{ndk}:llvm_strip", "{ndk}:runtime_libs", ":native_tools_{host}"],
 )
 """
 

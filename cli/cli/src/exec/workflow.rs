@@ -1,26 +1,3 @@
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "build_failure_launcher_tests.rs"]
-mod build_failure_launcher_tests;
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "build_slots_launcher_tests.rs"]
-mod build_slots_launcher_tests;
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "error_boundary_launcher_tests.rs"]
-mod error_boundary_launcher_tests;
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "stream_probe_tests.rs"]
-mod stream_probe_tests;
-#[cfg(test)]
-#[cfg(unix)]
-#[path = "test_case_launcher_tests.rs"]
-mod test_case_launcher_tests;
-#[cfg(test)]
-#[path = "workflow_delivery_tests.rs"]
-mod workflow_delivery_tests;
 use super::profile_report;
 use super::run::execute_run;
 use crate::exec::test_filter;

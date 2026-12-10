@@ -1,37 +1,13 @@
 mod affected;
-#[cfg(test)]
-mod audit_consumer_tests;
-#[cfg(test)]
-mod audit_live_tests;
-#[cfg(test)]
-mod audit_reports_tests;
 mod auto_sync;
 #[cfg(test)]
-mod bench_tests;
-#[cfg(test)]
-mod build_failures_tests;
-#[cfg(test)]
 mod changed_coverage_tests;
-#[cfg(test)]
-mod check_build_tests;
 mod clean;
-#[cfg(test)]
-mod delivery_sink;
-#[cfg(test)]
-mod deploy_tests;
-#[cfg(test)]
-mod docs_tests;
-#[cfg(test)]
-mod failure_reports_tests;
 
 pub mod first_run;
 mod fuzz;
 mod generate;
-#[cfg(test)]
-mod help_launcher_tests;
 pub(crate) mod ide_refresh;
-#[cfg(test)]
-mod link_check_tests;
 mod lock;
 mod lock_tools;
 mod managed;
@@ -41,49 +17,15 @@ mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
 mod profile_report;
-#[cfg(test)]
-mod quality_build_tests;
-#[cfg(test)]
-mod quality_convergence_tests;
-#[cfg(test)]
-mod quality_delivery_tests;
-#[cfg(test)]
-mod quality_edits_tests;
-#[cfg(test)]
-mod quality_json_tests;
-#[cfg(test)]
-mod quality_modes_tests;
-#[cfg(test)]
-mod quality_platforms_tests;
-#[cfg(test)]
-mod quality_reporting_tests;
-#[cfg(test)]
-mod quality_shared_tests;
 pub mod remote_cache;
 mod run;
 mod security_verify;
-#[cfg(test)]
-mod startup_defaults_launcher_tests;
 mod sync_fingerprint;
 mod sync_prune;
 mod test_filter;
 #[cfg(test)]
-mod test_reports_tests;
-#[cfg(test)]
 pub(crate) mod test_support;
-#[cfg(test)]
-mod text_output_tests;
 mod umbrella;
-#[cfg(test)]
-mod update_check_tests;
-#[cfg(test)]
-mod update_consumer_tests;
-#[cfg(test)]
-mod update_live;
-#[cfg(test)]
-mod update_version_add_tests;
-#[cfg(test)]
-mod update_version_tests;
 mod workflow;
 #[cfg(test)]
 mod worktree_tests;
@@ -453,7 +395,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::delivery_sink::{Fault, Sink};
+    use super::test_support::{Fault, Sink};
     use super::test_support::{Harness, invocation};
     use super::{hold_slot, lease_refusal_for};
     use core::time::Duration;

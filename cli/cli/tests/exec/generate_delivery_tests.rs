@@ -1,5 +1,4 @@
-use super::super::delivery_sink::{Fault, Sink};
-use super::super::test_support::*;
+use super::test_support::*;
 use std::fs;
 use std::io;
 
@@ -27,7 +26,7 @@ fn source(harness: &Harness) -> Vec<u8> {
 #[test]
 fn a_failed_start_event_starts_no_child() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("xyz\n", "g-start-fails");
+        let harness = Harness::generate_witness("xyz\n", "g-start-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), 1);
         let code = run(
             &harness,
@@ -44,7 +43,7 @@ fn a_failed_start_event_starts_no_child() {
 #[test]
 fn a_failed_text_summary_starts_no_child() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("xyz\n", "g-summary-fails");
+        let harness = Harness::generate_witness("xyz\n", "g-summary-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), 1);
         let code = run(
             &harness,
@@ -59,7 +58,7 @@ fn a_failed_text_summary_starts_no_child() {
 #[test]
 fn a_failed_change_record_ends_the_stream_without_a_terminal_event() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("xyz\n", "g-change-fails");
+        let harness = Harness::generate_witness("xyz\n", "g-change-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), 2);
         let code = run(
             &harness,
@@ -74,7 +73,7 @@ fn a_failed_change_record_ends_the_stream_without_a_terminal_event() {
 
 #[test]
 fn a_failure_on_the_last_event_never_returns_success() {
-    let harness = generate_witness("xyz\n", "g-last-count");
+    let harness = Harness::generate_witness("xyz\n", "g-last-count");
     let mut full = Sink::new(Fault::None, 0);
     assert_eq!(
         run(
@@ -90,7 +89,7 @@ fn a_failure_on_the_last_event_never_returns_success() {
         Some("command_finished")
     );
     for (kind, want) in KINDS {
-        let h_3 = generate_witness("xyz\n", "g-last-fails");
+        let h_3 = Harness::generate_witness("xyz\n", "g-last-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), total);
         let code = run(&h_3, &["generate", "--apply", "--output=json"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
@@ -102,7 +101,7 @@ fn a_failure_on_the_last_event_never_returns_success() {
 #[test]
 fn a_flush_failure_never_returns_success() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("xyz\n", "g-flush-fails");
+        let harness = Harness::generate_witness("xyz\n", "g-flush-fails");
         let mut sink = Sink::new(Fault::FlushFails(kind), 0);
         let code = run(
             &harness,
@@ -120,7 +119,7 @@ fn a_flush_failure_never_returns_success() {
 #[test]
 fn a_failed_text_line_never_returns_success() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("xyz\n", "g-text-fails");
+        let harness = Harness::generate_witness("xyz\n", "g-text-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), 3);
         let code = run(
             &harness,
@@ -134,7 +133,7 @@ fn a_failed_text_line_never_returns_success() {
 #[test]
 fn a_failed_diff_never_returns_success() {
     for (kind, want) in KINDS {
-        let harness = generate_witness("abc\n", "g-diff-fails");
+        let harness = Harness::generate_witness("abc\n", "g-diff-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), 1);
         let code = run(&harness, &["generate", "--apply", "--diff"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
@@ -144,7 +143,7 @@ fn a_failed_diff_never_returns_success() {
 
 #[test]
 fn partial_writes_deliver_every_event_whole() {
-    let harness = generate_witness("xyz\n", "g-partial");
+    let harness = Harness::generate_witness("xyz\n", "g-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let code = run(
         &harness,
@@ -160,10 +159,10 @@ fn partial_writes_deliver_every_event_whole() {
 
 #[test]
 fn partial_writes_deliver_the_whole_diff() {
-    let harness = generate_witness("abc\n", "g-partial-diff");
+    let harness = Harness::generate_witness("abc\n", "g-partial-diff");
     let mut whole = Sink::new(Fault::None, 0);
     let want = run(&harness, &["generate", "--apply", "--diff"], &mut whole);
-    let h_2 = generate_witness("abc\n", "g-partial-diff-bytes");
+    let h_2 = Harness::generate_witness("abc\n", "g-partial-diff-bytes");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let code = run(&h_2, &["generate", "--apply", "--diff"], &mut sink);
     assert_eq!(code, want);
@@ -173,7 +172,7 @@ fn partial_writes_deliver_the_whole_diff() {
 
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
-    let mut harness = generate_witness("xyz\n", "g-child-fails");
+    let mut harness = Harness::generate_witness("xyz\n", "g-child-fails");
     harness.bazel_code = 2i32;
     let mut sink = Sink::new(Fault::None, 0);
     let code = run(
@@ -191,7 +190,7 @@ fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_also_fails() {
     for (kind, _) in KINDS {
-        let mut harness = generate_witness("xyz\n", "g-child-and-delivery");
+        let mut harness = Harness::generate_witness("xyz\n", "g-child-and-delivery");
         harness.bazel_code = 2i32;
         let mut sink = Sink::new(Fault::WriteFails(kind), 3);
         let mut err = Vec::new();
@@ -207,7 +206,7 @@ fn a_child_failure_keeps_its_status_when_delivery_also_fails() {
 #[cfg(any(unix, windows))]
 fn closed_pipe_starts_nothing() {
     let mut writer = closed_pipe();
-    let harness = generate_witness("xyz\n", "g-closed-pipe");
+    let harness = Harness::generate_witness("xyz\n", "g-closed-pipe");
     let inv = invocation(&["generate", "--apply", "--output=json"]);
     let runner = harness.runner();
     let code = harness.run_streams(&inv, &runner, &mut writer, &mut Vec::new());

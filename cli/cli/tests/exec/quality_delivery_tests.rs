@@ -1,4 +1,3 @@
-use super::delivery_sink::{Fault, Sink};
 use super::test_support::*;
 use std::fs;
 use std::io;

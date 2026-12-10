@@ -1,4 +1,4 @@
-use super::super::test_support::{Harness, closed_pipe, encode_bep, hang_up, printf_octal};
+use super::test_support::{Harness, closed_pipe, encode_bep, hang_up, printf_octal};
 use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};

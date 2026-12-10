@@ -1,14 +1,15 @@
 use std::io::{self, Write};
 
-#[derive(Clone, Copy)]
-pub(crate) enum Fault {
+#[derive(Clone, Copy, Debug)]
+pub enum Fault {
     FlushFails(io::ErrorKind),
     None,
     OneByteWrites,
     WriteFails(io::ErrorKind),
 }
 
-pub(crate) struct Sink {
+#[derive(Debug)]
+pub struct Sink {
     bytes: Vec<u8>,
     fail_from_write: usize,
     fault: Fault,
@@ -16,11 +17,13 @@ pub(crate) struct Sink {
 }
 
 impl Sink {
-    pub(crate) fn bytes(&self) -> &[u8] {
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
-    pub(crate) fn names(&self) -> Vec<String> {
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
         self.text()
             .lines()
             .map(|line| {
@@ -30,7 +33,8 @@ impl Sink {
             .collect()
     }
 
-    pub(crate) fn new(fault: Fault, fail_from_write: usize) -> Self {
+    #[must_use]
+    pub fn new(fault: Fault, fail_from_write: usize) -> Self {
         Self {
             bytes: Vec::new(),
             fail_from_write,
@@ -39,11 +43,13 @@ impl Sink {
         }
     }
 
-    pub(crate) fn text(&self) -> String {
+    #[must_use]
+    pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.bytes).into_owned()
     }
 
-    pub(crate) fn writes(&self) -> usize {
+    #[must_use]
+    pub fn writes(&self) -> usize {
         self.writes
     }
 }

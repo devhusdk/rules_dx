@@ -3,7 +3,7 @@ use super::super::test_support::{
     SeenEnv, TYPECHECK_ASPECT, aspect_events, build_metrics_line, encode_bep, event,
     events_of_kind, failed_action, failed_target, finished_actions, graph_rule, intended_modify,
     intended_witness, intended_witness_failed, invocation, json_events, stderr_file, temp_dir,
-    test_result_full_line, umbrella_clean, umbrella_findings, write_bep_artifact,
+    test_result_full_line, write_bep_artifact,
 };
 use super::*;
 use alloc::collections::BTreeMap;
@@ -510,7 +510,7 @@ fn merged_runs(harness: &Harness) -> Vec<Value> {
 
 #[test]
 fn check_rejects_build_output_and_names_the_file() {
-    let harness = umbrella_clean("umbrella-check-build-output");
+    let harness = Harness::umbrella_clean("umbrella-check-build-output");
     let git = |args: &[&str]| {
         drop(
             dx_process_core::capture::run_checked(
@@ -530,7 +530,7 @@ fn check_rejects_build_output_and_names_the_file() {
 }
 
 fn dirty_build_output(name: &str) -> Harness {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     drop(
         dx_process_core::capture::run_checked(
             dx_process_core::capture::git(&harness.workspace).args(["init", "-q"]),
@@ -592,7 +592,7 @@ fn check_json_reports_build_output_before_finishing() {
 
 #[test]
 fn check_ignores_source_named_target_committed_on_main() {
-    let harness = umbrella_clean("umbrella-check-source-target");
+    let harness = Harness::umbrella_clean("umbrella-check-source-target");
     let root = harness.workspace.clone();
     let git = |args: &[&str]| {
         drop(dx_test_scratch::git(&root, &root, args).unwrap());
@@ -608,7 +608,7 @@ fn check_ignores_source_named_target_committed_on_main() {
 
 #[test]
 fn check_reports_a_git_failure_from_the_build_output_check() {
-    let harness = umbrella_clean("umbrella-check-git-failed");
+    let harness = Harness::umbrella_clean("umbrella-check-git-failed");
     let git = |args: &[&str]| {
         drop(
             dx_process_core::capture::run_checked(
@@ -628,7 +628,7 @@ fn check_reports_a_git_failure_from_the_build_output_check() {
 
 #[test]
 fn check_clean_runs_every_phase_in_order() {
-    let harness = umbrella_clean("umbrella-check-clean");
+    let harness = Harness::umbrella_clean("umbrella-check-clean");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let phases = ["generate", "format", "lint", "typecheck"];
@@ -654,7 +654,7 @@ fn check_clean_runs_every_phase_in_order() {
 
 #[test]
 fn check_json_counts_the_shared_quality_build_once() {
-    let mut harness = umbrella_clean("umbrella-check-actions");
+    let mut harness = Harness::umbrella_clean("umbrella-check-actions");
     harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -671,7 +671,7 @@ fn check_json_counts_the_shared_quality_build_once() {
 }
 
 fn bes_harness(name: &str) -> Harness {
-    let mut harness = umbrella_clean(name);
+    let mut harness = Harness::umbrella_clean(name);
     harness.build_metrics = Some(format!(
         "{BES_EVENTS}\n{}",
         build_metrics_line(10, 9, 2, 3, 5)
@@ -731,7 +731,7 @@ fn check_quiet_hides_the_phase_lines_and_the_bes_url() {
 
 #[test]
 fn check_without_bes_prints_no_url() {
-    let harness = umbrella_clean("umbrella-check-no-bes");
+    let harness = Harness::umbrella_clean("umbrella-check-no-bes");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!err.contains("BES results"), "{err}");
@@ -765,7 +765,7 @@ fn check_json_carries_the_bes_url_and_phase_times() {
 
 #[test]
 fn check_json_brackets_phase_lifecycles() {
-    let harness = umbrella_clean("umbrella-check-json");
+    let harness = Harness::umbrella_clean("umbrella-check-json");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
@@ -822,7 +822,7 @@ fn check_json_brackets_phase_lifecycles() {
 }
 
 fn generate_failed_harness(name: &str) -> Harness {
-    let mut harness = umbrella_findings(name);
+    let mut harness = Harness::umbrella_findings(name);
     harness.bazel_code = 1i32;
     harness.intended = Some(intended_witness_failed(
         "check",
@@ -860,7 +860,7 @@ fn check_json_marks_phases_skipped_after_generate_failure() {
 
 #[test]
 fn check_runs_every_phase_after_ordinary_findings() {
-    let harness = umbrella_findings("umbrella-continue");
+    let harness = Harness::umbrella_findings("umbrella-continue");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(out.contains("Running format analysis for //..."), "{out}");
@@ -890,7 +890,7 @@ fn check_runs_every_phase_after_ordinary_findings() {
 
 #[test]
 fn check_json_reports_every_phase_after_findings() {
-    let harness = umbrella_findings("umbrella-continue-json");
+    let harness = Harness::umbrella_findings("umbrella-continue-json");
     let (code, out, _) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     let events = json_events(&out);
@@ -1072,7 +1072,7 @@ fn check_apply_workspace_config_scope_keeps_the_write_limit() {
 
 #[test]
 fn fix_apply_clean_runs_no_verification() {
-    let mut harness = umbrella_clean("umbrella-fix-clean-no-verify");
+    let mut harness = Harness::umbrella_clean("umbrella-fix-clean-no-verify");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let (code, out, err) = harness.run(&["check", "--apply", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1091,7 +1091,7 @@ fn fix_apply_clean_runs_no_verification() {
 
 #[test]
 fn fix_apply_json_clean_emits_no_verify_events() {
-    let mut harness = umbrella_clean("umbrella-fix-clean-no-verify-json");
+    let mut harness = Harness::umbrella_clean("umbrella-fix-clean-no-verify-json");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let (code, out, err) = harness.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1111,7 +1111,7 @@ fn fix_apply_json_clean_emits_no_verify_events() {
 
 #[test]
 fn check_apply_unsafe_reaches_the_quality_phases() {
-    let mut harness = umbrella_clean("umbrella-unsafe");
+    let mut harness = Harness::umbrella_clean("umbrella-unsafe");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let (code, out, err) = harness.run(&["check", "--apply", "--unsafe", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1147,7 +1147,7 @@ fn whole_repo_check_discards_the_analysis_state_between_phases() {
         .map(|flag| argv.iter().any(|arg| arg == flag))
         .collect::<Vec<bool>>()
     };
-    let mut whole = umbrella_clean("umbrella-whole-repo-discard");
+    let mut whole = Harness::umbrella_clean("umbrella-whole-repo-discard");
     whole.intended = Some(intended_witness("default", true, "", ""));
     let (code, out, err) = whole.run(&["check", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -1156,7 +1156,7 @@ fn whole_repo_check_discards_the_analysis_state_between_phases() {
     for argv in builds.iter() {
         assert_eq!(discards(argv), [true, true, true], "{argv:?}");
     }
-    let scoped = umbrella_findings("umbrella-scoped-keeps-analysis");
+    let scoped = Harness::umbrella_findings("umbrella-scoped-keeps-analysis");
     let (_, out_2, err_2) = scoped.run(&["check", "//test:corpus", "--output=text"]);
     let scoped_builds = scoped.build_argv.borrow();
     assert!(!scoped_builds.is_empty(), "{out_2}{err_2}");
@@ -1458,7 +1458,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
 
 #[test]
 fn fix_keeps_going_when_a_later_phase_goes_stale() {
-    let harness = umbrella_findings("umbrella-stale");
+    let harness = Harness::umbrella_findings("umbrella-stale");
     let (code, out, _) = harness.run(&["check", "--apply", "--output=text"]);
     assert_eq!(code, 1i32, "{out}");
     assert!(out.contains("Running format analysis for //..."), "{out}");
@@ -1547,7 +1547,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
 
 #[test]
 fn fix_runs_every_phase_after_a_tool_failure() {
-    let harness = umbrella_clean("umbrella-fix-tool-failure");
+    let harness = Harness::umbrella_clean("umbrella-fix-tool-failure");
     let runner = fail_shared_build_under(&harness, FORMAT_ASPECT, 1);
     let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
@@ -1743,7 +1743,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
 
 #[test]
 fn check_runs_every_phase_after_a_tool_failure() {
-    let harness = umbrella_clean("umbrella-check-tool-failure");
+    let harness = Harness::umbrella_clean("umbrella-check-tool-failure");
     let runner = fail_shared_build_under(&harness, LINT_ASPECT, 1);
     let inv = umbrella_invocation(&harness, &["check", "--output=text"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
@@ -1770,7 +1770,7 @@ fn check_runs_every_phase_after_a_tool_failure() {
 
 #[test]
 fn check_runs_every_phase_after_a_lint_compile_error() {
-    let harness = umbrella_clean("umbrella-check-compile");
+    let harness = Harness::umbrella_clean("umbrella-check-compile");
     let mut runner = compile_fail_at_lint(&harness);
     runner.at = 1;
     runner.bep_line = format!(
@@ -1813,7 +1813,7 @@ fn check_runs_every_phase_after_a_lint_compile_error() {
 
 #[test]
 fn fix_stops_after_a_lint_compile_error() {
-    let harness = umbrella_clean("umbrella-fix-compile");
+    let harness = Harness::umbrella_clean("umbrella-fix-compile");
     let runner = compile_fail_at_lint(&harness);
     let inv = umbrella_invocation(&harness, &["check", "--apply", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
@@ -1891,7 +1891,7 @@ fn a_silent_text_selection_stop_writes_a_stderr_line() {
 
 #[test]
 fn umbrella_stdout_report_is_rejected_pre_exec() {
-    let harness = umbrella_clean("umbrella-stdout-report");
+    let harness = Harness::umbrella_clean("umbrella-stdout-report");
     let (code, _, err) = harness.run(&["check", "--report=sarif=-", "--output=text"]);
     assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("share one stdout document"), "{err}");
@@ -1900,7 +1900,7 @@ fn umbrella_stdout_report_is_rejected_pre_exec() {
 
 #[test]
 fn umbrella_unknown_report_is_rejected_pre_exec() {
-    let harness = umbrella_clean("umbrella-unknown-report");
+    let harness = Harness::umbrella_clean("umbrella-unknown-report");
     let (code, _, err) = harness.run(&["check", "--report=junit=out.xml"]);
     assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("unsupported report format"), "{err}");
@@ -1909,7 +1909,7 @@ fn umbrella_unknown_report_is_rejected_pre_exec() {
 
 #[test]
 fn umbrella_sarif_merges_executed_phases_in_order() {
-    let harness = umbrella_clean("umbrella-sarif");
+    let harness = Harness::umbrella_clean("umbrella-sarif");
     let (code, out, err) = harness.run(&["check", "--output=json", "--report=sarif=out.sarif"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
@@ -1950,7 +1950,7 @@ fn umbrella_sarif_merges_executed_phases_in_order() {
 
 #[test]
 fn fix_sarif_covers_only_executed_phases() {
-    let mut harness = umbrella_findings("umbrella-sarif-stop");
+    let mut harness = Harness::umbrella_findings("umbrella-sarif-stop");
     harness.free_disk_bytes = Some(1 << 20i32);
     let run = |output: &str| {
         let runner = FailFrom {
@@ -2001,7 +2001,7 @@ fn fix_sarif_covers_only_executed_phases() {
 
 #[test]
 fn umbrella_sarif_skips_phase_that_could_not_render() {
-    let harness = umbrella_findings("umbrella-sarif-unrendered");
+    let harness = Harness::umbrella_findings("umbrella-sarif-unrendered");
     let (code, out, err) = harness.run(&[
         "check",
         "--apply",
@@ -2028,7 +2028,7 @@ fn umbrella_sarif_skips_phase_that_could_not_render() {
 
 #[test]
 fn umbrella_report_write_failure_fails() {
-    let harness = umbrella_clean("umbrella-report-fail");
+    let harness = Harness::umbrella_clean("umbrella-report-fail");
     let (code, _, err) = harness.run(&[
         "check",
         "--output=text",
@@ -2048,7 +2048,7 @@ fn umbrella_report_write_failure_fails() {
 
 #[test]
 fn umbrella_report_into_a_directory_ends_with_one_finished() {
-    let harness = umbrella_clean("umbrella-report-dir");
+    let harness = Harness::umbrella_clean("umbrella-report-dir");
     fs::create_dir_all(harness.workspace.join("out.sarif")).expect("directory");
     let (code, out, _) = harness.run(&["check", "--output=json", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32, "{out}");
@@ -2071,7 +2071,7 @@ fn umbrella_report_into_a_directory_ends_with_one_finished() {
 
 #[test]
 fn umbrella_failed_phase_and_failed_report_still_fails() {
-    let harness = umbrella_findings("umbrella-report-fail-stop");
+    let harness = Harness::umbrella_findings("umbrella-report-fail-stop");
     let (code, _, err) = harness.run(&[
         "check",
         "--output=text",
@@ -2083,7 +2083,7 @@ fn umbrella_failed_phase_and_failed_report_still_fails() {
 
 #[test]
 fn fix_json_reports_umbrella_lifecycle() {
-    let harness = umbrella_clean("umbrella-fix-json");
+    let harness = Harness::umbrella_clean("umbrella-fix-json");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
@@ -2098,7 +2098,7 @@ fn fix_json_reports_umbrella_lifecycle() {
 
 #[test]
 fn umbrella_diff_renders_every_phase_patch() {
-    let harness = umbrella_findings("umbrella-diff");
+    let harness = Harness::umbrella_findings("umbrella-diff");
     let (code, out, _) = harness.run(&["check", "--diff"]);
     assert_eq!(code, 1i32, "{out}");
     assert!(out.contains("src/a.py"), "{out}");
@@ -2111,7 +2111,7 @@ fn umbrella_diff_renders_every_phase_patch() {
 
 #[test]
 fn check_json_correlates_one_phase_start_per_phase() {
-    let harness = umbrella_clean("umbrella-phase-events");
+    let harness = Harness::umbrella_clean("umbrella-phase-events");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let events = json_events(&out);
@@ -2158,7 +2158,7 @@ fn check_json_correlates_one_phase_start_per_phase() {
 
 #[test]
 fn check_skips_the_later_phases_after_bazel_runs_out_of_memory() {
-    let harness = umbrella_clean("umbrella-out-of-memory");
+    let harness = Harness::umbrella_clean("umbrella-out-of-memory");
     let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     let runner = FailFrom {
         inner: harness.runner(),
@@ -2182,7 +2182,7 @@ fn check_skips_the_later_phases_after_bazel_runs_out_of_memory() {
 
 #[test]
 fn check_reports_a_full_disk_once_and_skips_the_later_phases() {
-    let mut harness = umbrella_clean("umbrella-disk-full");
+    let mut harness = Harness::umbrella_clean("umbrella-disk-full");
     harness.free_disk_bytes = Some(1 << 20i32);
     let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     let runner = FailFrom {
@@ -2218,7 +2218,7 @@ fn check_reports_a_full_disk_once_and_skips_the_later_phases() {
 
 #[test]
 fn check_json_names_every_skipped_phase() {
-    let mut harness = umbrella_clean("umbrella-skip-events");
+    let mut harness = Harness::umbrella_clean("umbrella-skip-events");
     harness.free_disk_bytes = Some(1 << 20i32);
     let runner = FailFrom {
         inner: harness.runner(),
@@ -2285,7 +2285,7 @@ fn check_json_names_every_skipped_phase() {
 #[test]
 fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
-        umbrella_clean("umbrella-missing-capture"),
+        Harness::umbrella_clean("umbrella-missing-capture"),
         Rewrite::Remove,
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
@@ -2321,7 +2321,7 @@ fn check_missing_capture_fails_the_run_and_keeps_valid_partial_runs() {
 #[test]
 fn check_missing_capture_reports_an_incomplete_json_document() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
-        umbrella_clean("umbrella-missing-capture-json"),
+        Harness::umbrella_clean("umbrella-missing-capture-json"),
         Rewrite::Remove,
         &["check", "--output=json", "--report=sarif=out.sarif"],
     );
@@ -2352,7 +2352,7 @@ fn check_missing_capture_reports_an_incomplete_json_document() {
 #[test]
 fn check_unreadable_capture_fails_the_run() {
     let (harness, code, out, err) = umbrella_with_broken_capture(
-        umbrella_clean("umbrella-unreadable-capture"),
+        Harness::umbrella_clean("umbrella-unreadable-capture"),
         Rewrite::Block,
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
@@ -2371,7 +2371,7 @@ fn check_unreadable_capture_fails_the_run() {
 
 #[test]
 fn fix_apply_mode_shares_the_same_capture_collector() {
-    let mut harness = umbrella_clean("umbrella-fix-missing-capture");
+    let mut harness = Harness::umbrella_clean("umbrella-fix-missing-capture");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let staged = harness.staged_artifacts();
     let runner = staged_runner(
@@ -2439,7 +2439,7 @@ fn check_malformed_capture_fails_the_run() {
         ("a bare JSON array", &b"[]"[..]),
     ] {
         let (harness, code, out, err) = umbrella_with_broken_capture(
-            umbrella_clean(&format!("umbrella-malformed-{name}")),
+            Harness::umbrella_clean(&format!("umbrella-malformed-{name}")),
             Rewrite::Bytes(payload),
             &["check", "--output=text", "--report=sarif=out.sarif"],
         );
@@ -2456,7 +2456,7 @@ fn check_malformed_capture_fails_the_run() {
 #[test]
 fn check_merged_document_is_deterministic() {
     let (harness, code, _, err) = umbrella_with_broken_capture(
-        umbrella_clean("umbrella-deterministic"),
+        Harness::umbrella_clean("umbrella-deterministic"),
         Rewrite::Bytes(br#"{"version":"2.1.0","runs":[{"nope":1}]}"#),
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
@@ -2471,7 +2471,7 @@ fn check_merged_document_is_deterministic() {
 
 #[test]
 fn umbrella_broken_pipe_stdout_fails_with_141() {
-    let harness = umbrella_clean("umbrella-broken-pipe");
+    let harness = Harness::umbrella_clean("umbrella-broken-pipe");
     let inv = umbrella_invocation(
         &harness,
         &["check", "--output=text", "--report=sarif=out.sarif"],
@@ -2512,7 +2512,7 @@ fn umbrella_stdout_write_failure_is_operational() {
         }
     }
 
-    let harness = umbrella_clean("umbrella-stdout-failure");
+    let harness = Harness::umbrella_clean("umbrella-stdout-failure");
     let inv = umbrella_invocation(&harness, &["check", "--output=json"]);
     let runner = harness.runner();
     let mut out = FailAfterOne { seen: 0 };
@@ -2803,7 +2803,7 @@ fn phase_reports_full_disk_as_host() {
 }
 
 fn check_with_failing_lint(name: &str, words: &[&str]) -> (Harness, i32, String, String) {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     let (artifact, _) = harness
         .staged_artifacts()
         .into_iter()
@@ -2826,7 +2826,7 @@ fn check_with_failing_lint(name: &str, words: &[&str]) -> (Harness, i32, String,
 
 #[test]
 fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
-    let harness = umbrella_findings("umbrella-affected-hint");
+    let harness = Harness::umbrella_findings("umbrella-affected-hint");
     harness.write_source("test/BUILD.bazel", "");
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
@@ -2850,7 +2850,7 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
 }
 
 fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocation) {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_scratch::git(&root, &root, args).unwrap();
     drop(git(&["init", "-q"]));
@@ -2907,7 +2907,7 @@ fn check_affected_skips_the_commits_phase_without_the_key() {
 }
 
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_scratch::git(&root, &root, args).unwrap();
     drop(git(&["init", "-q"]));
@@ -2990,7 +2990,7 @@ fn check_affected_warns_when_the_upstream_check_cannot_run() {
 
 #[test]
 fn check_affected_generate_runs_on_affected_packages() {
-    let harness = umbrella_clean("umbrella-affected-generate");
+    let harness = Harness::umbrella_clean("umbrella-affected-generate");
     harness.write_source("test/BUILD.bazel", "");
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
@@ -3029,7 +3029,7 @@ fn check_affected_generate_runs_on_affected_packages() {
 
 #[test]
 fn check_affected_skips_format_and_lint_when_their_scope_is_empty() {
-    let harness = umbrella_clean("umbrella-affected-empty-lint");
+    let harness = Harness::umbrella_clean("umbrella-affected-empty-lint");
     harness.write_source("test/BUILD.bazel", "");
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
@@ -3053,7 +3053,7 @@ fn check_affected_skips_format_and_lint_when_their_scope_is_empty() {
 
 #[test]
 fn check_target_hints_name_dx_check_apply_with_the_user_patterns() {
-    let harness = umbrella_findings("umbrella-target-hint");
+    let harness = Harness::umbrella_findings("umbrella-target-hint");
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
@@ -3173,7 +3173,7 @@ fn collector_ignores_a_capture_a_failed_phase_never_owed() {
 
 #[test]
 fn check_failure_after_findings_keeps_both_facts() {
-    let harness = umbrella_findings("umbrella-failure-after-findings");
+    let harness = Harness::umbrella_findings("umbrella-failure-after-findings");
     let runner = fail_shared_build_under(&harness, TYPECHECK_ASPECT, 1);
     let inv = umbrella_invocation(
         &harness,
@@ -3205,7 +3205,7 @@ fn check_failure_after_findings_keeps_both_facts() {
 
 #[test]
 fn check_later_clean_phases_never_clear_earlier_findings() {
-    let harness = umbrella_clean("umbrella-later-clean");
+    let harness = Harness::umbrella_clean("umbrella-later-clean");
     let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
     events.extend(aspect_events(&harness, LINT_ASPECT, "", true));
     events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
@@ -3233,7 +3233,7 @@ fn check_later_clean_phases_never_clear_earlier_findings() {
 
 #[test]
 fn check_below_threshold_findings_keep_every_phase_clean() {
-    let mut harness = umbrella_clean("umbrella-below-threshold");
+    let mut harness = Harness::umbrella_clean("umbrella-below-threshold");
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![]),
@@ -3250,7 +3250,7 @@ fn check_below_threshold_findings_keep_every_phase_clean() {
 
 #[test]
 fn check_stops_on_a_rejected_scope_before_any_later_phase() {
-    let harness = umbrella_findings("umbrella-bad-scope");
+    let harness = Harness::umbrella_findings("umbrella-bad-scope");
     let (code, out, err) = harness.run(&["check", "--output=text", "no/such/dir"]);
     assert_eq!(code, 2i32, "{out}{err}");
     assert!(
@@ -3262,7 +3262,7 @@ fn check_stops_on_a_rejected_scope_before_any_later_phase() {
 
 #[test]
 fn check_reports_a_generate_exit_without_changes_as_a_tool_failure() {
-    let mut harness = umbrella_clean("umbrella-generate-tool-failure");
+    let mut harness = Harness::umbrella_clean("umbrella-generate-tool-failure");
     harness.generate_code = Some(1i32);
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -3274,7 +3274,7 @@ fn check_reports_a_generate_exit_without_changes_as_a_tool_failure() {
 
 #[test]
 fn check_reports_a_generate_exit_with_changes_but_no_patch_as_a_tool_failure() {
-    let mut harness = umbrella_clean("umbrella-generate-no-patch");
+    let mut harness = Harness::umbrella_clean("umbrella-generate-no-patch");
     harness.generate_code = Some(1i32);
     harness.intended = Some(intended_witness(
         "check",
@@ -3292,7 +3292,7 @@ fn check_reports_a_generate_exit_with_changes_but_no_patch_as_a_tool_failure() {
 
 #[test]
 fn check_reports_generate_drift_first_and_runs_every_phase() {
-    let mut harness = umbrella_clean("umbrella-generate-drift");
+    let mut harness = Harness::umbrella_clean("umbrella-generate-drift");
     harness.generate_code = Some(1i32);
     harness.patch = Some(b"--- a\n+++ b\n".to_vec());
     harness.intended = Some(intended_witness(
@@ -3363,7 +3363,7 @@ fn intended_paths(harness: &Harness) -> Vec<String> {
 
 #[test]
 fn fix_apply_generates_srcs_before_quality_builds_a_new_source() {
-    let mut harness = umbrella_clean("umbrella-fix-new-source");
+    let mut harness = Harness::umbrella_clean("umbrella-fix-new-source");
     let stale = b"rust_library(srcs = [\"lib.rs\"])\n";
     let fixed = b"rust_library(srcs = [\"foo.rs\", \"lib.rs\"])\n".to_vec();
     harness.write_source("src/foo.rs", "pub fn foo() {}\n");
@@ -3448,11 +3448,11 @@ fn fix_apply_reruns_generate_only_after_a_quality_write() {
 
 #[test]
 fn fix_apply_without_a_write_runs_generate_once() {
-    let mut clean = umbrella_clean("umbrella-no-rerun-clean");
+    let mut clean = Harness::umbrella_clean("umbrella-no-rerun-clean");
     clean.intended = Some(intended_witness("default", true, "", ""));
     let refused = refused_format("umbrella-no-rerun-refused");
-    let findings = umbrella_findings("umbrella-no-rerun-fix");
-    let checked = umbrella_findings("umbrella-no-rerun-check");
+    let findings = Harness::umbrella_findings("umbrella-no-rerun-fix");
+    let checked = Harness::umbrella_findings("umbrella-no-rerun-check");
     for (harness, words) in [
         (&clean, &["check", "--apply", "--output=json"][..]),
         (&refused, &["check", "--apply", "--output=json"][..]),
@@ -3665,7 +3665,7 @@ fn graph_calls(harness: &Harness) -> usize {
 }
 
 fn pkg_harness(name: &str) -> Harness {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     harness.write_source("pkg/BUILD.bazel", "");
     harness.write_source("pkg/a.py", "x = 1\n");
     harness

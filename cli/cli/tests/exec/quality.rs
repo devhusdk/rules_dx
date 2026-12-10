@@ -1,0 +1,9 @@
+mod quality_build_tests;
+mod quality_convergence_tests;
+mod quality_edits_tests;
+mod quality_json_tests;
+mod quality_modes_tests;
+mod quality_platforms_tests;
+mod quality_reporting_tests;
+mod quality_shared_tests;
+mod test_support;

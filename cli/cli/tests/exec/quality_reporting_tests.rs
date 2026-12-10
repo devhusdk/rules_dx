@@ -1,4 +1,4 @@
-use super::test_support::{Harness, event, events_of_kind, json_events, umbrella_findings};
+use super::test_support::{Harness, event, events_of_kind, json_events};
 use dx_digest::blake3 as digest;
 use quality_result::assert_all_equal;
 use quality_result::proto;
@@ -171,7 +171,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
             .filter(|event| event["event"] == serde_json::json!("change"))
             .collect()
     }
-    let check = umbrella_findings("json-change-check");
+    let check = Harness::umbrella_findings("json-change-check");
     let (check_code, check_out, _) = check.run(&["lint", "--output=json", "--include-edits"]);
     assert_eq!(check_code, 1i32);
     assert_eq!(
@@ -180,7 +180,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     );
     let check_changes = changes(&check_out);
     assert_eq!(check_changes.len(), 1);
-    let default = umbrella_findings("json-change-default");
+    let default = Harness::umbrella_findings("json-change-default");
     let (default_code, default_out, _) = default.run(&["lint", "--output=json", "--include-edits"]);
     assert_eq!(default_code, 1i32);
     assert_eq!(
@@ -189,7 +189,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     );
     let default_changes = changes(&default_out);
     assert_eq!(default_changes, check_changes);
-    let applied = umbrella_findings("json-change-apply");
+    let applied = Harness::umbrella_findings("json-change-apply");
     let (apply_code, apply_out, _) =
         applied.run(&["lint", "--apply", "--output=json", "--include-edits"]);
     assert_eq!(apply_code, 0i32);
@@ -224,7 +224,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
 
 #[test]
 fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
-    let check = umbrella_findings("diff-patch-check");
+    let check = Harness::umbrella_findings("diff-patch-check");
     let (check_code, check_out, _) = check.run(&["lint", "--diff"]);
     assert_eq!(check_code, 1i32);
     assert_eq!(
@@ -236,7 +236,7 @@ fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
         1,
         "diff check must launch Bazel exactly once, no rerun"
     );
-    let default = umbrella_findings("diff-patch-default");
+    let default = Harness::umbrella_findings("diff-patch-default");
     let (default_code, default_out, _) = default.run(&["lint", "--diff"]);
     assert_eq!(default_code, 1i32);
     assert_eq!(

@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn generate_runs_repo_wide_and_preserves_bazel_status() {
-        let harness = generate_witness("xyz\n", "generate-text");
+        let harness = Harness::generate_witness("xyz\n", "generate-text");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
         assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("Running generate for //..."), "{out}");
@@ -58,7 +58,7 @@ mod tests {
             "repo-wide generate issues no ownership queries"
         );
 
-        let mut failing = generate_witness("xyz\n", "generate-fails");
+        let mut failing = Harness::generate_witness("xyz\n", "generate-fails");
         failing.bazel_code = 2i32;
         let (code_9, _, _) = failing.run(&["generate", "--apply", "--output=text"]);
         assert_eq!(code_9, 2i32);
@@ -1249,7 +1249,7 @@ mod tests {
 
     #[test]
     fn generate_partial_default_reports_attempted_prefix() {
-        let mut harness = generate_witness("xyz\n", "generate-partial");
+        let mut harness = Harness::generate_witness("xyz\n", "generate-partial");
         harness.bazel_code = 2i32;
         let (code, out, _) = harness.run(&["generate", "--apply", "--output=json"]);
         assert_eq!(code, 2i32, "{out}");
@@ -1274,7 +1274,7 @@ mod tests {
 
     #[test]
     fn generate_partial_default_text_lists_written_files() {
-        let mut harness = generate_witness("xyz\n", "generate-partial-text");
+        let mut harness = Harness::generate_witness("xyz\n", "generate-partial-text");
         harness.bazel_code = 2i32;
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
         assert_eq!(code, 2i32, "{out}{err}");
@@ -1286,7 +1286,7 @@ mod tests {
 
     #[test]
     fn generate_not_applied_text_reports_refused_on_stderr() {
-        let harness = generate_witness("stale\n", "generate-not-applied-text");
+        let harness = Harness::generate_witness("stale\n", "generate-not-applied-text");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=text"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(!out.contains("Modified"), "{out}");
@@ -1298,7 +1298,7 @@ mod tests {
 
     #[test]
     fn generate_not_applied_mutation_fails() {
-        let harness = generate_witness("stale\n", "generate-not-applied");
+        let harness = Harness::generate_witness("stale\n", "generate-not-applied");
         let (code, out, err) = harness.run(&["generate", "--apply", "--output=json"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(out.contains("\"effect\":\"refused\""), "{out}");
@@ -1491,7 +1491,7 @@ mod tests {
 
     #[test]
     fn generate_diff_renders_validated_patch_only() {
-        let harness = generate_witness("xyz\n", "generate-diff");
+        let harness = Harness::generate_witness("xyz\n", "generate-diff");
         let (code, out, err) = harness.run(&["generate", "--apply", "--diff"]);
         assert_eq!(code, 0i32, "{err}");
         assert!(
@@ -1545,7 +1545,7 @@ mod tests {
 
     #[test]
     fn generate_dispatch_env_carries_scope_mode_and_witness() {
-        let harness = generate_witness("xyz\n", "generate-dispatch");
+        let harness = Harness::generate_witness("xyz\n", "generate-dispatch");
         let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
         assert_eq!(code, 0i32, "{out}{err}");
         let seen = harness.seen_env.borrow();
@@ -1601,7 +1601,7 @@ mod tests {
 
     #[test]
     fn generate_scoped_run_resolves_labels_without_queries() {
-        let harness = generate_witness("xyz\n", "generate-scoped");
+        let harness = Harness::generate_witness("xyz\n", "generate-scoped");
         let (code, out, err) = harness.run(&["generate", "--apply", "//a:one", "--output=text"]);
         assert_eq!(code, 0i32, "{err}");
         assert!(out.contains("Running generate for //a:one"), "{out}");
@@ -1705,7 +1705,7 @@ mod tests {
 
     #[test]
     fn generate_apply_phase_reports_its_modify_as_touched() {
-        let harness = generate_witness("xyz\n", "generate-phase-effects");
+        let harness = Harness::generate_witness("xyz\n", "generate-phase-effects");
         let run = generate_phase(&harness, &["generate", "--apply", "--output=text"]);
         assert_eq!(run.code, 0i32);
         assert_eq!(run.effects.changes, 1);
@@ -1737,7 +1737,7 @@ mod tests {
 
     #[test]
     fn generate_apply_phase_with_no_changes_is_untouched() {
-        let mut harness = generate_witness("xyz\n", "generate-phase-untouched");
+        let mut harness = Harness::generate_witness("xyz\n", "generate-phase-untouched");
         harness.intended = Some(intended_witness("default", true, "", ""));
         let run = generate_phase(&harness, &["generate", "--apply", "--output=text"]);
         assert_eq!(run.code, 0i32);
@@ -1775,9 +1775,6 @@ mod tests {
         );
     }
 }
-#[cfg(test)]
-#[path = "generate_delivery_tests.rs"]
-mod generate_delivery_tests;
 
 use core::cell::RefCell;
 use core::ops::Range;

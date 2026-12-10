@@ -396,8 +396,8 @@
     "https://bcr.bazel.build/modules/re2/2025-11-05/MODULE.bazel": "d97e240364f132017500a3af816493af7efd4be40aab2bb403ed449cc96f70a3",
     "https://bcr.bazel.build/modules/rules_android/0.8.2/MODULE.bazel": "56806209c0995aebc213fcf9e312bbf43188f1540b92b362d2e9d923ec0405c7",
     "https://bcr.bazel.build/modules/rules_android/0.8.2/source.json": "afa0dc505b35603b052db2215b5ad23ec89f6c85cc0cea14b8930645f9717aee",
-    "https://bcr.bazel.build/modules/rules_apple/5.4.0/MODULE.bazel": "35332c590fdb8e03f208e200b6077856b2504ef8fd52aebca729d1a4e2ced010",
-    "https://bcr.bazel.build/modules/rules_apple/5.4.0/source.json": "7dd022593cf2800dc16c7e581a0fc45743f0e6c7ea52bbf125bc42f0295657ba",
+    "https://bcr.bazel.build/modules/rules_apple/5.5.0/MODULE.bazel": "489a5a906d3bcf125ceeb19235b4812040ce06dc2a393d0804a5d9162589cb1c",
+    "https://bcr.bazel.build/modules/rules_apple/5.5.0/source.json": "ff4eb79becb51d4420b2b709e4d6ccd7e7304ca34713ba4aff9c32ddd44778f8",
     "https://bcr.bazel.build/modules/rules_batch/0.1.1/MODULE.bazel": "d86a3773a3aed23878baaf7263917ea7dd71d2100934e989d2f303246389fdcb",
     "https://bcr.bazel.build/modules/rules_batch/0.1.1/source.json": "7280584357144d887d386f436ea0e8f9629a68d6396458f65f5fb4e49d8a185d",
     "https://bcr.bazel.build/modules/rules_cc/0.2.29/MODULE.bazel": "181fc347b772916b7e93a5e9bdf1a5e6d76040d24d3a56a117009771b63dd589",
@@ -937,7 +937,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "Lf9gl8qI/KzNxWvyimPA+OG7fK1MJGmaSAxZJ7Udtn8=",
+        "bzlTransitiveDigest": "UnQ5ATKVBTK6OtAcydPjy/CEoLEaGS1sOau+rMAk/5w=",
         "usagesDigest": "GCk8jYj1+2cxcM+Pb3YxYgFQNCHQuzMLfrrfetPXbpw=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",

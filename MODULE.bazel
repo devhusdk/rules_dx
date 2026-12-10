@@ -319,16 +319,15 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "rules_apple", version = "5.4.0")
+bazel_dep(name = "rules_apple", version = "5.5.0")
 single_version_override(
     module_name = "rules_apple",
     patch_strip = 1,
     patches = [
         "//patches/rules_apple:llvm_coverage_map.patch",
         "//patches/rules_apple:registered_toolchains_lazy.patch",
-        "//patches/rules_apple:rules_cc_bzl_library.patch",
     ],
-    version = "5.4.0",
+    version = "5.5.0",
 )
 
 gazelle_go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")

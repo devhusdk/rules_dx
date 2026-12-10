@@ -3048,10 +3048,9 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
         "CARGO_FEATURE_PREFER_INTRINSICS": "1",
     },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
     crate = "blake3",
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
@@ -3068,10 +3067,9 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
     },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
     crate = "blake3",
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
@@ -3084,14 +3082,10 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
-        "CC_aarch64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:clang_cl)",
+        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
+        "CC_aarch64_pc_windows_msvc": "$(DX_BS_CLANG_CL)",
         "CFLAGS_aarch64_pc_windows_msvc": "/WX-",
     },
-    build_script_tools = [
-        "@@//rust/private/tools/msvc_paths:clang_cl",
-        "@@//rust/private/tools/msvc_paths:msvc_lib",
-    ],
     crate = "ring",
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
@@ -3099,9 +3093,8 @@ crate.annotation_select(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
     },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
     crate = "ring",
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
@@ -3163,18 +3156,16 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
     },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
     crate = "tree-sitter",
     repositories = ["dx_quality_crates"],
     triples = ["x86_64-pc-windows-msvc"],
 )
 crate.annotation_select(
     build_script_env = {
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
+        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
     },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
     crate = "tree-sitter-ocaml",
     repositories = ["dx_quality_crates"],
     triples = ["x86_64-pc-windows-msvc"],

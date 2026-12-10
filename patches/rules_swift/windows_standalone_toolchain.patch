@@ -752,7 +752,7 @@ diff --git a/swift/internal/extensions/toolchains.bzl b/swift/internal/extension
 diff --git a/swift/internal/extensions/windows_toolchain.BUILD b/swift/internal/extensions/windows_toolchain.BUILD
 --- /dev/null
 +++ b/swift/internal/extensions/windows_toolchain.BUILD
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,89 @@
 +# The swift.org Windows toolchain, unpacked from its installer by
 +# extract_windows_installer.ps1:
 +#
@@ -836,6 +836,7 @@ diff --git a/swift/internal/extensions/windows_toolchain.BUILD b/swift/internal/
 +    os = "windows",
 +    parsed_version = "{swift_version}",
 +    sdkroot = "{root}/Platforms/Windows.platform/Developer/SDKs/Windows.sdk",
++    swift_testing_version = "{swift_testing_version}",
 +    swift_tools = ":tools",
 +    tool_executable_suffix = ".exe",
 +    version_file = ".swift-version",

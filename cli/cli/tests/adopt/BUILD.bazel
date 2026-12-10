@@ -29,7 +29,6 @@ rust_test(
         "DX_POLYGLOT_PNPM_LOCK_YAML": "$(rootpath //javascript/tests/fixtures/adopt_js_ts:pnpm-lock.yaml)",
         "DX_POLYGLOT_PYPROJECT_TOML": "$(rootpath //python/tests/fixtures/adopt_python:pyproject.toml)",
         "DX_POLYGLOT_UV_LOCK": "$(rootpath //python/tests/fixtures/adopt_python:uv.lock)",
-        "RUST_TEST_THREADS": "1",
     },
     # keep
     deps = select({

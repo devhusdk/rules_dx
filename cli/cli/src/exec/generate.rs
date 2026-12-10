@@ -2271,8 +2271,16 @@ fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring:
     for note in &plan.notes {
         wiring.info(err, note.clone());
     }
-    for edit in &plan.edits {
-        if !apply {
+    if apply {
+        if let Err(error) = dx_adopt::write_edits_or_create(workspace, &plan.edits) {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        }
+        for edit in &plan.edits {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    } else {
+        for edit in &plan.edits {
             wiring.pending(
                 err,
                 format!(
@@ -2280,11 +2288,6 @@ fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring:
                     edit.path
                 ),
             );
-        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
-            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
-            return;
-        } else {
-            wiring.info(err, format!("wrote {}", edit.path));
         }
     }
     for path in &plan.removals {

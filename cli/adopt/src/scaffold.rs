@@ -2,6 +2,7 @@ use super::AdoptError;
 use crate::DX_VERSION;
 use crate::Ownership;
 use crate::families;
+use alloc::borrow::Cow;
 use alloc::collections::BTreeSet;
 use dx_error::DxError;
 use dx_merge::jsonc;
@@ -951,6 +952,7 @@ fn apply_files(
     for file in files {
         staged.push(scaffold_dest_within_root(root, &file.path)?);
     }
+    let mut writes: Vec<(&Path, Cow<'_, str>)> = Vec::new();
     for (file, dest) in files.iter().zip(staged.iter()) {
         if dest.exists() {
             if file.kind == FileKind::WriteOnce {
@@ -959,7 +961,14 @@ fn apply_files(
                 }
                 continue;
             }
-            merge_existing(file, dest, applied)?;
+            match merge_existing(file, dest)? {
+                Merge::Same => {}
+                Merge::Changed(merged) => {
+                    writes.push((dest, Cow::Owned(merged)));
+                    applied.wrote.push(file.path.clone());
+                }
+                Merge::Refused => applied.refused.push(file.path.clone()),
+            }
             continue;
         }
         if !create_missing {
@@ -971,36 +980,34 @@ fn apply_files(
                 parent: parent.display().to_string(),
             })?;
         }
-        write_file(dest, &file.content)?;
+        writes.push((dest, Cow::Borrowed(&file.content)));
         applied.wrote.push(file.path.clone());
     }
-    Ok(())
+    let batch: Vec<(&Path, &[u8])> = writes
+        .iter()
+        .map(|(dest, content)| (*dest, content.as_bytes()))
+        .collect();
+    dx_atomic_fs::write_atomic_all(&batch).map_err(|(path, error)| AdoptError::WriteFile {
+        detail: error.to_string(),
+        path: path.display().to_string(),
+    })
 }
 
-fn merge_existing(
-    file: &ScaffoldFile,
-    dest: &Path,
-    applied: &mut Applied,
-) -> Result<(), AdoptError> {
+enum Merge {
+    Changed(String),
+    Refused,
+    Same,
+}
+
+fn merge_existing(file: &ScaffoldFile, dest: &Path) -> Result<Merge, AdoptError> {
     let existing = fs::read_to_string(dest).map_err(|error| AdoptError::ReadFile {
         detail: error.to_string(),
         path: dest.display().to_string(),
     })?;
-    match merge_owned(file.kind, &existing, &file.content) {
-        Ok(merged) if merged == existing => {}
-        Ok(merged) => {
-            write_file(dest, &merged)?;
-            applied.wrote.push(file.path.clone());
-        }
-        Err(_) => applied.refused.push(file.path.clone()),
-    }
-    Ok(())
-}
-
-fn write_file(dest: &Path, content: &str) -> Result<(), AdoptError> {
-    dx_atomic_fs::write_atomic(dest, content.as_ref()).map_err(|error| AdoptError::WriteFile {
-        detail: error.to_string(),
-        path: dest.display().to_string(),
+    Ok(match merge_owned(file.kind, &existing, &file.content) {
+        Ok(merged) if merged == existing => Merge::Same,
+        Ok(merged) => Merge::Changed(merged),
+        Err(_) => Merge::Refused,
     })
 }
 

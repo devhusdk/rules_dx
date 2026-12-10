@@ -4,6 +4,8 @@ pub mod managed;
 pub mod path_io;
 
 use core::time::Duration;
+#[cfg(unix)]
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -32,6 +34,8 @@ const STAGING_NAME_MAX: usize = 200;
 const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
 
 pub const LOCK_POLL: Duration = Duration::from_millis(50);
+
+const SYNC_WORKERS: usize = 32;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Durability {
@@ -209,7 +213,54 @@ pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
 }
 
+#[inline]
+pub fn write_atomic_all(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
+    let mut staged = Vec::with_capacity(files.len());
+    for &(path, content) in files {
+        staged.push((path, stage(path, content).map_err(blame(path))?));
+    }
+    sync_staged(&staged)?;
+    for (path, staging) in staged {
+        persist(staging, path, Durability::Unsynced).map_err(blame(path))?;
+    }
+    #[cfg(unix)]
+    {
+        let dirs: BTreeSet<&Path> = files.iter().map(|&(path, _)| parent_dir(path)).collect();
+        for dir in dirs {
+            sync_dir(dir).map_err(blame(dir))?;
+        }
+    }
+    Ok(())
+}
+
+fn blame(path: &Path) -> impl FnOnce(io::Error) -> (PathBuf, io::Error) + '_ {
+    move |error| (path.to_owned(), error)
+}
+
+fn sync_staged(staged: &[(&Path, tempfile::NamedTempFile)]) -> Result<(), (PathBuf, io::Error)> {
+    let per_worker = staged.len().div_ceil(SYNC_WORKERS).max(1);
+    thread::scope(|scope| {
+        let mut workers = Vec::with_capacity(SYNC_WORKERS);
+        for chunk in staged.chunks(per_worker) {
+            workers.push(scope.spawn(move || {
+                chunk.iter().try_for_each(|(path, staging)| {
+                    sync_outcome(staging.as_file().sync_all()).map_err(blame(path))
+                })
+            }));
+        }
+        workers.into_iter().try_for_each(|worker| {
+            worker
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        })
+    })
+}
+
 fn write_staged(path: &Path, content: &[u8], durability: Durability) -> io::Result<()> {
+    persist(stage(path, content)?, path, durability)
+}
+
+fn stage(path: &Path, content: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     use std::io::Write as _;
     let mut staging = staging_for(path)?;
     #[cfg(unix)]
@@ -222,7 +273,7 @@ fn write_staged(path: &Path, content: &[u8], durability: Durability) -> io::Resu
             .set_permissions(fs::Permissions::from_mode(mode))?;
     }
     staging.write_all(content)?;
-    persist(staging, path, durability)
+    Ok(staging)
 }
 
 fn persist(
@@ -273,12 +324,20 @@ fn cannot_sync(error: &io::Error) -> bool {
 }
 
 #[cfg(unix)]
-fn sync_parent(path: &Path) -> io::Result<()> {
-    let parent = path
-        .parent()
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
         .filter(|candidate| !candidate.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    match File::open(parent) {
+        .unwrap_or_else(|| Path::new("."))
+}
+
+#[cfg(unix)]
+fn sync_parent(path: &Path) -> io::Result<()> {
+    sync_dir(parent_dir(path))
+}
+
+#[cfg(unix)]
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    match File::open(dir) {
         Ok(dir) => dir_sync_outcome(dir.sync_all()),
         Err(_) => Ok(()),
     }
@@ -397,6 +456,50 @@ mod tests {
             assert!(error.to_string().contains("tree"), "{error}");
         }
         assert!(!dest.exists());
+    }
+
+    #[test]
+    fn write_atomic_all_writes_every_file_and_leaves_no_staging() {
+        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let root = scratch.path();
+        fs::write(root.join("old.txt"), "before").expect("seed");
+        let names: Vec<PathBuf> = (0..40)
+            .map(|index| {
+                root.join(format!("d{}", index % 3))
+                    .join(format!("{index}.txt"))
+            })
+            .chain([root.join("old.txt")])
+            .collect();
+        let files: Vec<(&Path, &[u8])> = names
+            .iter()
+            .map(|path| (path.as_path(), path.as_os_str().as_encoded_bytes()))
+            .collect();
+        write_atomic_all(&files).expect("write all");
+        for &(path, content) in &files {
+            assert_eq!(fs::read(path).expect("read"), content);
+        }
+        for dir in ["d0", "d1", "d2"] {
+            assert!(
+                dir_entries(&root.join(dir))
+                    .iter()
+                    .all(|name| !name.ends_with(STAGING_SUFFIX)),
+                "{dir}"
+            );
+        }
+        write_atomic_all(&[]).expect("nothing to write");
+    }
+
+    #[test]
+    fn write_atomic_all_names_the_file_it_cannot_write() {
+        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let blocker = scratch.path().join("file");
+        fs::write(&blocker, "x").expect("seed");
+        let bad = blocker.join("under");
+        let good = scratch.path().join("good");
+        let (path, _error) =
+            write_atomic_all(&[(&good, b"g"), (&bad, b"b")]).expect_err("parent is a file");
+        assert_eq!(path, bad);
+        assert!(!good.exists(), "nothing lands when staging fails");
     }
 
     #[test]

@@ -23,6 +23,7 @@ load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
+load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
 load("//core/quality:wrapper_owners.bzl", "wrapper_unit_tests")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -177,6 +178,11 @@ coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
 
+unset_upstream_analysis_tests(
+    name = "unset_upstream_analysis",
+    size = "small",
+)
+
 fixtures_unit_tests(name = "fixtures_unit")
 
 genquery(
@@ -227,6 +233,7 @@ test_suite(
         ":sources_registry",
         ":tools_gen_unit",
         ":tools_unit",
+        ":unset_upstream_analysis",
         ":wrapper_owners_unit",
     ],
 )

@@ -1,7 +1,7 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_in_main_repo", "real_make_aspect", "real_member")
@@ -119,13 +119,15 @@ def _clang_info(target, what):
         fail(what + ": clang_syntax and clang_tidy need a cc_*, objc_* or cuda_* target with compile actions or workspace headers")
     return target[ClangSyntaxInfo]
 
-def _clang_tidy_hook(target, _ctx, resolved, _capability, what, _shared):
+def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     info = _clang_info(target, what)
     if info == None:
         return without(resolved, "clang_tidy")
     if info.tidy_error:
         fail(info.tidy_error)
-    return real_context(upstream = info.tidy_diagnostics, late_inputs = info.tidy_diagnostics)
+    staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
+    logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
+    return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
     info = _clang_info(target, what)

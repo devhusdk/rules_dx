@@ -66,6 +66,20 @@ _stops_at_external_test = analysistest.make(
     extra_target_under_test_aspects = [cc_header_language_aspect, _seen_aspect],
 )
 
+def _extensionless_cpp_impl(ctx):
+    """Checks that an extensionless header makes a library and its header-only dependents C++."""
+    env = analysistest.begin(ctx)
+    seen = _seen(env)
+    asserts.equals(env, True, _lookup(seen, ":" + ctx.attr.dep), "an extensionless header is a C++ header")
+    asserts.equals(env, True, _lookup(seen, ":" + ctx.attr.subject), "the header-only library inherits C++ from its dep")
+    return analysistest.end(env)
+
+_extensionless_cpp_test = analysistest.make(
+    _extensionless_cpp_impl,
+    attrs = {"dep": attr.string(), "subject": attr.string()},
+    extra_target_under_test_aspects = [cc_header_language_aspect, _seen_aspect],
+)
+
 def header_language_analysis_tests(name, **kwargs):
     """Instantiates the header language aspect analysis tests."""
     write_file(
@@ -102,5 +116,29 @@ def header_language_analysis_tests(name, **kwargs):
         name = name + "_stops_at_external_test",
         target_under_test = ":" + name + "_mixed",
         local_dep = name + "_local_dep",
+        **kwargs
+    )
+    write_file(
+        name = name + "_extensionless_header",
+        out = name + "/Widget",
+        content = ["#pragma once", ""],
+        testonly = True,
+    )
+    cc_library(
+        name = name + "_extensionless",
+        testonly = True,
+        hdrs = [":" + name + "_extensionless_header"],
+    )
+    cc_library(
+        name = name + "_extensionless_user",
+        testonly = True,
+        hdrs = [":" + name + "_header"],
+        deps = [":" + name + "_extensionless"],
+    )
+    _extensionless_cpp_test(
+        name = name + "_extensionless_cpp_test",
+        target_under_test = ":" + name + "_extensionless_user",
+        dep = name + "_extensionless",
+        subject = name + "_extensionless_user",
         **kwargs
     )

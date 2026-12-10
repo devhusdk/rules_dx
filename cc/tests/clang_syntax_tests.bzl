@@ -1,6 +1,6 @@
 """Unit tests for the clang_syntax argv rewrite."""
 
-load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv")
+load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv", "staged_tidy_diagnostics")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
@@ -27,6 +27,15 @@ def clang_syntax_unit_tests(name, **kwargs):
         name = name,
         mode = "unit",
         checks = [
+            expect_equal(
+                "clang-tidy logs of owned sources outside the lint stage are dropped",
+                staged_tidy_diagnostics(
+                    struct(tidy_diagnostics = ["m.log", "mm.log", "h.log", "gen.log"], tidy_sources = ["p/a.m", "p/b.mm", "p/a.h", "bazel-out/p/moc.cpp"]),
+                    ["p/a.h"],
+                    {"p/a.m": True, "p/b.mm": True, "p/a.h": True},
+                ),
+                ["h.log", "gen.log"],
+            ),
             expect_equal(
                 "CUDA: nvcc flags are translated to clang -x cuda with the toolkit root",
                 cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Iinc", "-DX=1", "-Xcompiler", "-fPIC,-isystem/x", "-gencode", "arch=compute_80,code=sm_80", "-rdc=true", "-std=c++17", "-c", "a.cu", "-o", "a.o"], "a.cu").argv,

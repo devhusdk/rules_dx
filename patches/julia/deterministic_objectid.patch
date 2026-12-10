@@ -1,4 +1,4 @@
-Upstream: JuliaLang/julia#65344
+Upstream: none (rules_dx only: the ids are exact only while the collector is off)
 --- a/src/builtins.c
 +++ b/src/builtins.c
 @@ -320,6 +320,35 @@

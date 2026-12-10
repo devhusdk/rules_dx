@@ -1,4 +1,4 @@
-Upstream: tweag/rules_haskell#2534
+Upstream: tweag/rules_haskell#2536
 diff --git a/haskell/cc.bzl b/haskell/cc.bzl
 --- a/haskell/cc.bzl
 +++ b/haskell/cc.bzl

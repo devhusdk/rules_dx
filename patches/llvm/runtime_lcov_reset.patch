@@ -1,4 +1,5 @@
-Upstream: waits on bazelbuild/bazel#33253 (transitions on --experimental_generate_llvm_lcov), then hermeticbuild/hermetic-llvm#1000
+Upstream: bazelbuild/bazel#33253, hermeticbuild/hermetic-llvm#1000
+bazelbuild/bazel#33253 (transitions on --experimental_generate_llvm_lcov) lands first, then hermeticbuild/hermetic-llvm#1000.
 
 diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
 index b6be716..a4d5467 100644

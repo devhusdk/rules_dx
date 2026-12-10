@@ -1,4 +1,4 @@
-Upstream: bazelbuild/rules_swift#2054
+Upstream: bazelbuild/rules_swift#2055
 diff --git a/mixed_language/BUILD b/mixed_language/BUILD
 --- a/mixed_language/BUILD
 +++ b/mixed_language/BUILD

@@ -29,7 +29,7 @@ struct Machine {
 }
 
 impl Machine {
-    fn contents_policy(&self) -> BazelRcPolicy {
+    fn policy(&self) -> BazelRcPolicy {
         let mut policy = BazelRcPolicy::from_env(
             &|name| self.env.get(name).cloned(),
             Path::new("/ws"),
@@ -57,12 +57,6 @@ impl Machine {
             env,
             files: HashMap::new(),
         }
-    }
-
-    fn policy(&self) -> BazelRcPolicy {
-        let mut policy = self.contents_policy();
-        policy.gc.contents = false;
-        policy
     }
 }
 
@@ -380,10 +374,7 @@ fn configure_real_under_bazel_test_stays_hermetic() {
 fn local_policy() -> BazelRcPolicy {
     BazelRcPolicy {
         bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
-        gc: CacheGc {
-            contents: false,
-            disk: true,
-        },
+        gc: CacheGc { disk: true },
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
         gc_idle_delay_secs: None,
         local_cpu: VerbMask::ALL,
@@ -681,6 +672,77 @@ fn the_vendored_preset_bounds_the_repository_cache() {
         "--experimental_repository_cache_gc_max_age=30d",
     ] {
         assert!(options.iter().any(|option| option == flag), "{flag}");
+    }
+}
+
+#[test]
+fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
+    let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
+    let preset_value = |name: &str| {
+        let prefix = format!("common {name}=");
+        dx_preset::rendered_flag_lines(&preset)
+            .iter()
+            .find_map(|line| line.strip_prefix(&prefix).map(str::to_owned))
+    };
+    let timeout = preset_value("--remote_timeout").expect("preset remote_timeout");
+    let file = dx_preset::PRESET_FILE;
+    let cases: [(&str, &[&str], &str, &str); 5] = [
+        ("", &[], timeout.as_str(), "--remote_cache_compression"),
+        (
+            "",
+            &["--config=ci"],
+            timeout.as_str(),
+            "--remote_cache_compression",
+        ),
+        (
+            "common --remote_timeout=10m\n",
+            &[],
+            "10m",
+            "--remote_cache_compression",
+        ),
+        (
+            "build --remote_timeout=5m\n",
+            &["--config=ci"],
+            "5m",
+            "--remote_cache_compression",
+        ),
+        (
+            "common --noremote_cache_compression\n",
+            &[],
+            timeout.as_str(),
+            "--noremote_cache_compression",
+        ),
+    ];
+    for (home, args, want_timeout, want_compression) in cases {
+        let machine = Machine::local()
+            .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
+            .file(&format!("/ws/{file}"), &preset)
+            .file("/home/u/.bazelrc", home);
+        let lines = sections::load_rc(
+            &|name| machine.env.get(name).cloned(),
+            Path::new("/ws"),
+            &|path| machine.files.get(path).cloned(),
+            true,
+            &[],
+        );
+        let options = sections::effective_options(&lines, "build", &strings(args));
+        let last = |names: &[&str]| {
+            options
+                .iter()
+                .rev()
+                .find(|option| names.iter().any(|name| sets_flag(option, name)))
+                .cloned()
+        };
+        assert_eq!(
+            last(&["--remote_timeout"]),
+            Some(format!("--remote_timeout={want_timeout}")),
+            "{home:?} {args:?}"
+        );
+        assert_eq!(
+            last(&["--remote_cache_compression", "--noremote_cache_compression"]),
+            Some(want_compression.to_owned()),
+            "{home:?} {args:?}"
+        );
     }
 }
 
@@ -1745,52 +1807,6 @@ fn the_user_worker_limit_is_the_largest_one_any_build_verb_gets() {
     assert_eq!(limit(config, &["--config=mem"]), Some(2048));
 }
 
-fn contents_flag() -> String {
-    format!("--repo_contents_cache_gc_max_age={CONTENTS_CACHE_GC_MAX_AGE}")
-}
-
-#[test]
-fn a_local_run_collects_the_contents_cache() {
-    let policy = Machine::local().contents_policy();
-    assert!(policy.gc.contents);
-    let options = policy.verb_options("build", None, &[]);
-    assert_eq!(options[options.len() - 1], contents_flag());
-    assert_eq!(
-        policy.verb_options("query", None, &[]),
-        <[String; 0]>::default(),
-        "only build verbs take the flag"
-    );
-}
-
-#[test]
-fn ci_and_hermetic_runs_leave_the_contents_cache_flag_alone() {
-    let ci = Machine::local().env("CI", "true").contents_policy();
-    assert!(!ci.gc.contents);
-    assert!(!BazelRcPolicy::hermetic().gc.contents);
-    assert_eq!(
-        ci.verb_options("build", None, &[]),
-        <[String; 0]>::default()
-    );
-}
-
-#[test]
-fn an_rc_or_argument_flag_wins_over_the_contents_cache_default() {
-    let rc = Machine::local()
-        .file(
-            "/ws/.bazelrc",
-            "common --repo_contents_cache_gc_max_age=60d\n",
-        )
-        .contents_policy();
-    assert!(!rc.gc.contents);
-    let policy = Machine::local().contents_policy();
-    let user = ["--repo_contents_cache_gc_max_age=9d".to_owned()];
-    assert!(
-        !policy
-            .verb_options("build", None, &user)
-            .contains(&contents_flag())
-    );
-}
-
 fn shm_choice(machine: &Machine, linux: bool, ci: bool, free: Option<u64>) -> Option<String> {
     let lines = sections::load_rc(
         &|name| machine.env.get(name).cloned(),
@@ -2167,6 +2183,22 @@ fn coverage_read_only_and_user_download_modes_shape_the_flags() {
     assert!(!minimal.contains(&"--remote_download_toplevel".to_owned()));
     let uploads = remote_flags(&policy, "build", &["--remote_upload_local_results"]);
     assert!(!uploads.contains(&"--noremote_upload_local_results".to_owned()));
+}
+
+#[test]
+fn an_rc_or_argument_compression_setting_wins_over_the_injected_one() {
+    let compression = "--remote_cache_compression".to_owned();
+    let policy = Machine::local().key_file().remote_policy("/ws", true);
+    assert!(remote_flags(&policy, "build", &[]).contains(&compression));
+    let argument = remote_flags(&policy, "build", &["--noremote_cache_compression"]);
+    assert!(!argument.contains(&compression), "{argument:?}");
+    let rc = Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", "common --noremote_cache_compression\n")
+        .remote_policy("/ws", true);
+    let from_rc = remote_flags(&rc, "build", &[]);
+    assert!(!from_rc.contains(&compression), "{from_rc:?}");
 }
 
 #[test]

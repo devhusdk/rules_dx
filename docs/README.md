@@ -40,6 +40,7 @@ Read these in order:
 - [Support matrix](support-matrix.md)
 - [Supported surface](supported-surface.md)
 - [Quality configs](quality-configs.md)
+- [Bazel preset](bazel-preset.md)
 - [Command reference](cli/commands/README.md)
 - [Scope defaults](cli/commands/scope-defaults.md)
 - [Build, test, coverage](cli/commands/build-test-coverage.md)

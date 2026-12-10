@@ -348,6 +348,7 @@ they are) and `try-import %workspace%/user.bazelrc` at the bottom when no line
 names `user.bazelrc`. `.dx/bazelrc` is gitignored. Before each command, dx writes
 it when it is missing or out of date, so a fresh clone needs no extra step.
 Plain `bazel` skips the import while the file does not exist.
+[Bazel preset](../../bazel-preset.md) lists every line it writes.
 
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or

@@ -1,6 +1,6 @@
 load("@dx_crates//dx_preset:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_CLI_TEST")
@@ -28,6 +28,23 @@ rust_test(
     ],
     crate = ":dx_preset",
     deps = [],
+)
+
+rust_binary(
+    name = "preset_page",
+    srcs = ["src/page.rs"],
+    aliases = aliases(),
+    crate_name = "preset_page",
+    crate_root = "src/page.rs",
+    deps = [":dx_preset"],
+)
+
+genrule(
+    name = "page",
+    outs = ["page.md"],
+    cmd = "$(execpath :preset_page) $@",
+    tools = [":preset_page"],
+    visibility = ["//docs:__pkg__"],
 )
 
 nested_bazel_test(

@@ -40,6 +40,7 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 - The local disk cache stays on. Bazel uses both.
 - Without a key, dx builds without the cache and prints one line that says how to fix it. With `--output=json`, the same message is a `remote_cache_off` notice whose `path` is the key file.
 - When a `.bazelrc` line or your command line sets a different `--remote_cache`, dx leaves the cache to it.
+- The `.dx/bazelrc` preset sets `--remote_cache_compression` and `--remote_timeout=60s`. To turn compression off, add `common --noremote_cache_compression` to `user.bazelrc`.
 
 ## Settings
 

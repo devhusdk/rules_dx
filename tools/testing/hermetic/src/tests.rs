@@ -1211,10 +1211,6 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
         "--experimental_disk_cache_gc_max_age={}",
         dx_process::rc::DISK_CACHE_GC_MAX_AGE
     );
-    let contents_age = format!(
-        "--repo_contents_cache_gc_max_age={}",
-        dx_process::rc::CONTENTS_CACHE_GC_MAX_AGE
-    );
     let position = |flag: &str| {
         argv.iter()
             .position(|arg| arg == flag)
@@ -1225,7 +1221,7 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
     assert!(position("test") < position("--repository_cache=/q/repos"));
     assert!(position("--sandbox_default_allow_network=false") < position("--"));
     assert!(position("--disk_cache=/q/cold_cache/dx/disk-cache") < position("--"));
-    for flag in [gc_size, gc_age, contents_age] {
+    for flag in [gc_size, gc_age] {
         assert!(position(&flag) < position("--"), "{flag}");
     }
     assert_eq!(argv[position("--") + 1..], ["//..."]);

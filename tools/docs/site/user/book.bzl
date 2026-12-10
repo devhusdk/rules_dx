@@ -80,6 +80,7 @@ USER_BOOK = [
         "//docs:cli/commands/sync.md",
     ),
     mdbook_page("Init", "docs/cli/commands/init.md", "//docs:cli/commands/init.md"),
+    mdbook_page("Bazel Preset", "docs/bazel-preset.md", "//docs:bazel-preset.md"),
     mdbook_page("Upgrade", "docs/cli/commands/upgrade.md", "//docs:cli/commands/upgrade.md"),
     mdbook_page("Bench", "docs/cli/commands/bench.md", "//docs:cli/commands/bench.md"),
     mdbook_page("Fuzz", "docs/cli/commands/fuzz.md", "//docs:cli/commands/fuzz.md"),

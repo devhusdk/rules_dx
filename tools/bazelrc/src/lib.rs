@@ -44,7 +44,7 @@ const TOOLCHAIN_FLAGS: [Flag; 4] = [
     ),
     (
         "build --features=external_include_paths",
-        "Include headers from external repositories as system headers, so their warnings do not fail your targets.",
+        "Include headers from external repositories as system headers.",
     ),
     (
         "build --host_features=external_include_paths",
@@ -64,7 +64,7 @@ const MODULE_FLAGS: [Flag; 2] = [
     ),
     (
         "common --incompatible_exclude_starlark_flags_from_exec_config",
-        "Keep target-only Starlark settings out of the exec configuration, so tools build once.",
+        "Keep target-only Starlark settings out of the exec configuration.",
     ),
 ];
 
@@ -117,7 +117,7 @@ const LINUX_FLAGS: [Flag; 3] = [
 const BUILD_PROFILES: [Flag; 6] = [
     (
         "build --host_compilation_mode=fastbuild",
-        "Build host tools without optimization so builds finish sooner.",
+        "Build host tools without optimization.",
     ),
     (
         "build:dx_build_debug --compilation_mode=dbg",
@@ -153,7 +153,7 @@ const WINDOWS_FLAGS: [Flag; 5] = [
     ),
     (
         "common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host",
-        "On Windows, build host tools on the MSVC-ABI host so rustc and clang-cl agree on the ABI.",
+        "On Windows, build host tools on the MSVC-ABI host.",
     ),
     (
         "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host",
@@ -172,7 +172,7 @@ const WINDOWS_FLAGS: [Flag; 5] = [
 const MACOS_FLAGS: [Flag; 5] = [
     (
         "common:macos --macos_minimum_os=14.0",
-        "On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.",
+        "On macOS, target macOS 14.0.",
     ),
     (
         "common:macos --host_macos_minimum_os=14.0",
@@ -180,7 +180,7 @@ const MACOS_FLAGS: [Flag; 5] = [
     ),
     (
         "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target so cc-rs matches the toolchain.",
+        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target.",
     ),
     (
         "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
@@ -218,7 +218,7 @@ const WORKER_FLAGS: [Flag; 2] = [
     ),
     (
         "build:macos --worker_sandboxing",
-        "On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.",
+        "On macOS, run persistent workers in a sandbox too.",
     ),
 ];
 
@@ -242,7 +242,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 21] = [
+const RESOURCE_FLAGS: [Flag; 20] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -284,10 +284,6 @@ const RESOURCE_FLAGS: [Flag; 21] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --repo_contents_cache_gc_max_age=14d",
-        "Drop repository contents cache entries unused for 14 days.",
-    ),
-    (
         "common --repo_contents_cache_gc_max_size=100G",
         "Keep the repository contents cache under 100 GB.",
     ),
@@ -317,7 +313,7 @@ const RESOURCE_FLAGS: [Flag; 21] = [
     ),
     (
         "build --worker_max_instances=JavacCheck=2",
-        "Run at most two javac check workers, since each holds its own JVM.",
+        "Run at most two javac check workers.",
     ),
     (
         "build --worker_max_instances=KotlincCheck=2",
@@ -340,33 +336,36 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     ),
     (
         "build:ci --noexperimental_inmemory_sandbox_stashes",
-        "Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.",
+        "Under --config=ci, keep sandboxes on disk.",
     ),
 ];
 
 const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     (
         "common:linux --experimental_output_paths=strip",
-        "On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.",
+        "On Linux, drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:macos --experimental_output_paths=strip",
-        "On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.",
+        "On macOS, drop the configuration from output paths too.",
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
+const REMOTE_CACHE_FLAGS: [Flag; 2] = [
+    (
+        "common --remote_cache_compression",
+        "Compress remote cache transfers with zstd.",
+    ),
+    (
+        "common --remote_timeout=60s",
+        "Give up on a remote cache call after 60 seconds.",
+    ),
+];
+
+const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
     (
         "common:ci --jobs=64",
-        "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
-    ),
-    (
-        "common:ci --remote_cache_compression",
-        "Under --config=ci, compress remote cache transfers.",
-    ),
-    (
-        "common:ci --remote_timeout=10m",
-        "Under --config=ci, allow a remote cache call 10 minutes.",
+        "Under --config=ci, run 64 actions at once.",
     ),
     (
         "common:ci --remote_local_fallback",
@@ -378,11 +377,11 @@ const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
     ),
     (
         "common:ci --loading_phase_threads=32",
-        "Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.",
+        "Under --config=ci, look up 32 repositories at once.",
     ),
     (
         "common:ci --remote_max_connections=200",
-        "Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.",
+        "Under --config=ci, open up to 200 remote connections.",
     ),
     (
         "common:ci --remote_download_toplevel",
@@ -417,7 +416,7 @@ const CI_RESOURCE_FLAGS: [Flag; 3] = [
     ),
     (
         "common:ci --disk_cache=",
-        "Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.",
+        "Under --config=ci, keep no local disk cache.",
     ),
     (
         "common:ci --repo_contents_cache_gc_max_age=60d",
@@ -451,6 +450,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &BUILD_PROFILES,
             &SANDBOX_FLAGS,
             &OUTPUT_PATH_FLAGS,
+            &REMOTE_CACHE_FLAGS,
             &CI_PERFORMANCE_FLAGS,
         ],
     ),
@@ -538,6 +538,37 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     }
     if let Some(on) = warnings_as_errors {
         writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
+    }
+    out
+}
+
+const PAGE_INTRO: &str = "# Bazel preset\n\n\
+`dx init --apply` writes these lines to `.dx/bazelrc`, and each dx command keeps the file up to date. \
+Set a flag again in `user.bazelrc` or `~/.bazelrc` to change its value. \
+Lines that depend on `dx.toml` are listed in [Init](cli/commands/init.md).\n";
+
+#[must_use]
+#[inline]
+pub fn page() -> String {
+    let mut out = String::from(PAGE_INTRO);
+    for (title, groups) in SECTIONS {
+        let (name, rest) = title.split_once(": ").unwrap_or((title, ""));
+        let mut chars = rest.chars();
+        let summary: String = chars
+            .next()
+            .map(|first| first.to_ascii_uppercase())
+            .into_iter()
+            .chain(chars)
+            .collect();
+        writeln!(
+            out,
+            "\n## {name}\n\n{summary}\n\n| Line | What it does |\n| --- | --- |"
+        )
+        .unwrap_or_default();
+        for entry in groups.iter().flat_map(|group| group.iter()) {
+            let (flag, comment) = (&entry.0, &entry.1);
+            writeln!(out, "| `{flag}` | {comment} |").unwrap_or_default();
+        }
     }
     out
 }
@@ -692,6 +723,7 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     let exempt = [
         &TELEMETRY_FLAGS[..],
         &JVM_FLAGS,
+        &REMOTE_CACHE_FLAGS,
         &CI_CORRECTNESS_FLAGS,
         &CI_PERFORMANCE_FLAGS,
         &CI_RESOURCE_FLAGS,
@@ -741,8 +773,18 @@ mod tests {
     fn consumer_preset_keeps_server_and_toolchains_warm() {
         let rendered = render("my_dx");
         assert!(!rendered.contains("--max_idle_secs"));
-        assert!(rendered.contains("common --repo_contents_cache_gc_max_age=14d"));
-        assert!(!rendered.contains("--repo_contents_cache_gc_max_age=8h"));
+    }
+
+    #[test]
+    fn the_page_lists_every_preset_line_once() {
+        let page = page();
+        let rows: Vec<&str> = page
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `"))
+            .filter_map(|row| row.split_once("` |"))
+            .map(|(flag, _)| flag)
+            .collect();
+        assert_eq!(rows, flag_sequence(&render(DEFAULT_REPO)));
     }
 
     #[test]
@@ -1129,6 +1171,7 @@ mod tests {
             "common --repo_env=DO_NOT_TRACK=1\n",
             "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --java_language_version=17\nbuild --tool_java_language_version=17\n",
             "common:ci --remote_cache=grpcs://remote.buildbuddy.io\ncommon:ci --remote_cache_compression\ncommon:ci --remote_timeout=10m\ncommon:ci --remote_local_fallback\ncommon:ci --remote_retries=5\ncommon:ci-pr --noremote_upload_local_results\n",
+            "common --remote_cache_compression\ncommon --remote_timeout=60s\n",
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),

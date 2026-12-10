@@ -29,9 +29,6 @@ pub const DISK_CACHE_GC_MAX_SIZE: &str = "40G";
 
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 
-pub const CONTENTS_CACHE_GC_MAX_AGE: &str = "14d";
-
-const CONTENTS_MAX_AGE_FLAG: &str = "--repo_contents_cache_gc_max_age";
 const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
@@ -63,10 +60,7 @@ const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
 static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     bazel_disk_cache: None,
-    gc: CacheGc {
-        contents: false,
-        disk: false,
-    },
+    gc: CacheGc { disk: false },
     disk_cache: None,
     gc_idle_delay_secs: None,
     local_cpu: VerbMask::ALL,
@@ -224,7 +218,6 @@ impl BazelRcColor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CacheGc {
-    pub contents: bool,
     pub disk: bool,
 }
 
@@ -429,7 +422,6 @@ impl BazelRcPolicy {
                 )
             };
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
-        let contents_cache_gc = !ci && !sections::any_line_sets(&lines, &[CONTENTS_MAX_AGE_FLAG]);
         let active = lane.filter(|slot| slot.idle_secs > 0 && !ci);
         let active_idle_secs = active.map(|slot| slot.idle_secs);
         let rc_idle = rc_min_max_idle_secs(&lines);
@@ -445,7 +437,6 @@ impl BazelRcPolicy {
         Self {
             bazel_disk_cache,
             gc: CacheGc {
-                contents: contents_cache_gc,
                 disk: disk_cache_gc,
             },
             disk_cache,
@@ -556,11 +547,6 @@ impl BazelRcPolicy {
                 options.push(format!("{GC_MAX_SIZE_FLAG}={DISK_CACHE_GC_MAX_SIZE}"));
                 options.push(format!("{GC_MAX_AGE_FLAG}={DISK_CACHE_GC_MAX_AGE}"));
             }
-        }
-        if self.gc.contents && !user_sets_flag(CONTENTS_MAX_AGE_FLAG) {
-            options.push(format!(
-                "{CONTENTS_MAX_AGE_FLAG}={CONTENTS_CACHE_GC_MAX_AGE}"
-            ));
         }
         if let Some(limit) = self.slot_worker_mb
             && !user_sets_flag(WORKER_LIMIT_FLAG)

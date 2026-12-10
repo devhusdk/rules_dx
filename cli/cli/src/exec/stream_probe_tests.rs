@@ -913,29 +913,6 @@ fn a_stop_after_bazel_exits_reaps_the_descendant_holding_stdout() {
 }
 
 #[test]
-fn a_descendant_holding_stdout_does_not_hold_dx() {
-    let mut run = Run::start(
-        "dx-stream-held-",
-        &["build", "//...", "--output=json"],
-        &|dir| {
-            format!(
-                "--stdout-text=early --detached-descendant --descendant-sleep-ms=30000 --descendant-alive-lock={} --descendant-marker={}",
-                dir.join("descendant.alive").display(),
-                dir.join("descendant").display()
-            )
-        },
-    );
-    let build = run.build_pid();
-    let status = run.exit();
-    let finished = run.dir().join("descendant").exists();
-    kill_group(build);
-    assert_eq!(status.code(), Some(0i32), "{}", run.context());
-    assert!(!finished, "dx waited for the descendant holding stdout");
-    assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
-    assert_eq!(finished_exit(&json_events(&run.stdout())), Some(0));
-}
-
-#[test]
 fn stopping_one_worktree_leaves_another_running() {
     let mut stopped = Run::start("dx-stream-one-", &["build", "//..."], &|dir| {
         format!("--sleep-ms=30000 --marker={}", dir.join("build").display())

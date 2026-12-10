@@ -15,6 +15,7 @@ static VERSION_STOPPED: AtomicI32 = AtomicI32::new(0);
 
 fn runner() -> BinaryLauncher {
     BinaryLauncher {
+        cleanup: STREAM_CLEANUP,
         inherit_stdout: false,
         on_stop: |_| {}, // LCOV_EXCL_LINE - reason: the stop hook is never called by these tests, issue: 8104
         stop: || None,
@@ -23,6 +24,7 @@ fn runner() -> BinaryLauncher {
 
 fn cancelling() -> BinaryLauncher {
     BinaryLauncher {
+        cleanup: STREAM_CLEANUP,
         inherit_stdout: false,
         on_stop: |signo| STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
@@ -226,6 +228,7 @@ fn a_stopped_version_probe_reports_through_on_stop() {
     let _fork = dx_testing::forking();
     let tool = PathBuf::from(&probe_argv(&[])[0]);
     let stopping = BinaryLauncher {
+        cleanup: STREAM_CLEANUP,
         inherit_stdout: false,
         on_stop: |signo| VERSION_STOPPED.store(signo, Ordering::SeqCst),
         stop: || Some(15i32),
@@ -248,6 +251,35 @@ fn detached_descendant_argv() -> Vec<String> {
         "--descendant-own-group",
         "--descendant-sleep-ms=3000",
     ])
+}
+
+#[cfg(unix)]
+#[test]
+fn run_returns_while_a_descendant_keeps_stdout() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::scratch("dx-runner-held-stdout").unwrap();
+    let cwd = scratch.path();
+    let alive = cwd.join("descendant.alive");
+    let finished = cwd.join("descendant.finished");
+    let argv = probe_argv(&[
+        "--stdout-text=early",
+        "--detached-descendant",
+        "--descendant-sleep-ms=30000",
+        &format!("--descendant-alive-lock={}", alive.display()),
+        &format!("--descendant-marker={}", finished.display()),
+    ]);
+    let tight = BinaryLauncher {
+        cleanup: CleanupBudget::new(
+            Duration::from_millis(400),
+            Duration::from_millis(300),
+            Duration::from_millis(300),
+        ),
+        ..runner()
+    };
+    let status = tight.run(&argv, cwd, &[]).expect("run");
+    assert_eq!(status.code, Some(0i32));
+    dx_testing::assert_alive_lock_released(&alive);
+    assert!(!finished.exists(), "the run waited for the descendant");
 }
 
 #[cfg(unix)]

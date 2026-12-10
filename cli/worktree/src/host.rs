@@ -801,25 +801,83 @@ pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
     servers
 }
 
+fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
+    let text = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")).ok()?;
+    let workspace = text.trim();
+    (!workspace.is_empty()).then(|| OutputBase {
+        workspace: PathBuf::from(workspace),
+        dir,
+    })
+}
+
+fn push_new(bases: &mut Vec<OutputBase>, base: OutputBase) {
+    if !bases.iter().any(|known| known.dir == base.dir) {
+        bases.push(base);
+    }
+}
+
 pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     let mut bases: Vec<OutputBase> = Vec::new();
     for root in roots {
         let Ok(entries) = fs::read_dir(root) else {
             continue;
         };
+        for base in entries
+            .flatten()
+            .filter_map(|entry| read_output_base(entry.path()))
+        {
+            push_new(&mut bases, base);
+        }
+    }
+    bases.sort_by(|left, right| left.dir.cmp(&right.dir));
+    bases
+}
+
+pub(crate) fn find_output_bases(roots: &[PathBuf], depth: usize) -> Vec<OutputBase> {
+    let mut bases: Vec<OutputBase> = Vec::new();
+    let mut pending: Vec<(PathBuf, usize)> = roots.iter().map(|root| (root.clone(), 1)).collect();
+    while let Some((dir, level)) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
-            let dir = entry.path();
-            let Ok(text) = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")) else {
-                continue;
-            };
-            let workspace = text.trim();
-            if workspace.is_empty() || bases.iter().any(|base| base.dir == dir) {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
-            bases.push(OutputBase {
-                dir,
-                workspace: PathBuf::from(workspace),
-            });
+            let path = entry.path();
+            match read_output_base(path.clone()) {
+                Some(base) => push_new(&mut bases, base),
+                None if level < depth => pending.push((path, level.saturating_add(1))),
+                None => {}
+            }
+        }
+    }
+    bases.sort_by(|left, right| left.dir.cmp(&right.dir));
+    bases
+}
+
+pub(crate) fn linked_output_bases(workspaces: &[PathBuf]) -> Vec<OutputBase> {
+    let mut bases: Vec<OutputBase> = Vec::new();
+    for workspace in workspaces {
+        let Ok(entries) = fs::read_dir(workspace) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let linked = entry.file_name().to_string_lossy().starts_with("bazel-")
+                && entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            let Some(target) = linked.then(|| fs::read_link(entry.path()).ok()).flatten() else {
+                continue;
+            };
+            let target = workspace.join(target);
+            let base = target
+                .ancestors()
+                .find(|dir| dir.file_name().is_some_and(|name| name == "execroot"))
+                .and_then(Path::parent)
+                .filter(|dir| fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir()))
+                .and_then(|dir| read_output_base(dir.to_path_buf()));
+            if let Some(found) = base {
+                push_new(&mut bases, found);
+            }
         }
     }
     bases.sort_by(|left, right| left.dir.cmp(&right.dir));

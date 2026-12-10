@@ -240,10 +240,11 @@ Text prints these lines:
 - `prune`: one line per item, then `dx worktree: <size> to reclaim; run dx worktree prune --apply`.
   With `--apply`: `dx worktree: pruned <size>` or `dx worktree: nothing to prune`.
 
-When the disk is low, `add`, `release` and `hook create` drop orphaned output
-bases, output bases under a slot's `.tmp` that no Bazel server uses and that
-were last used 30 or more days ago, old downloads and free slots' output bases
-(including those under the slot's `.tmp`), then
+When the disk is low, `add`, `release` and `hook create` look for output bases
+up to two levels inside Bazel's output root and each slot, and behind each
+slot's `bazel-*` links. They drop the ones no Bazel server uses: orphaned output bases,
+output bases inside a slot last used 30 or more days ago, and free slots' output
+bases. They also drop old downloads, then
 print `dx worktree: low disk at <path>: <free> free; removed <what>; <free> free now`.
 If the disk stays full, `add` refuses with `disk_full`. Run
 `dx worktree prune --apply --bases`.

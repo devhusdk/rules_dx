@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//openapi_codegen_preflight:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")

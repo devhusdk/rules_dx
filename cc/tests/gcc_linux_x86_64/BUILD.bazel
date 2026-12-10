@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//cc_tests_gcc_linux_x86_64:data.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")

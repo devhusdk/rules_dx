@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//perl_extract:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -26,7 +26,7 @@ rust_library(
         normal = True,
     ) + [
         "//tools/docs/ir/ir:documentation_ir",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -55,7 +55,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//tools/docs/ir/ir:documentation_ir",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

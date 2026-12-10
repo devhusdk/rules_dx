@@ -25,7 +25,7 @@ rust_library(
     deps = [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
-        "@dx_crates//:tempfile",
+        "@dx_crates//tempfile",
     ],
 )
 

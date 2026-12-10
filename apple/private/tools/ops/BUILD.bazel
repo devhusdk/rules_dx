@@ -41,9 +41,9 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "@dx_crates//:libc",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:tempfile",
+        "@dx_crates//libc",
+        "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
     ],
 )
 
@@ -93,7 +93,7 @@ rust_test(
         "//cli/archive:dx_archive_testing",
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

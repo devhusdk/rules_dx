@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_commands:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -24,8 +24,8 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//core/quality/exec:quality_exec_lib",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -66,8 +66,8 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//core/quality/exec:quality_exec_lib",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
     ],
 )
 

@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//dx_cli:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -97,14 +97,14 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
-        "@dx_crates//:base64",
-        "@dx_crates//:clap",
-        "@dx_crates//:flate2",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde-sarif",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:sevenz-rust2",
-        "@dx_crates//:tracing",
+        "@dx_crates//base64",
+        "@dx_crates//clap",
+        "@dx_crates//flate2",
+        "@dx_crates//serde",
+        "@dx_crates//serde-sarif",
+        "@dx_crates//serde_json",
+        "@dx_crates//sevenz-rust2",
+        "@dx_crates//tracing",
     ],
 )
 
@@ -198,7 +198,7 @@ rust_binary(
         "//tools/docs/typescript/extract:dx_docs_typescript_extract",
         "//tools/docs/zig/extract:dx_docs_zig_extract",
         "//zig/private/tools/lock:zig_lock_lib",
-        "@dx_crates//:tracing",
+        "@dx_crates//tracing",
     ] + select({
         "@platforms//os:windows": [],
         "//conditions:default": [
@@ -246,7 +246,7 @@ rust_binary(
         "//cli/error:dx_error",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
-        "@dx_crates//:tracing",
+        "@dx_crates//tracing",
     ],
 )
 
@@ -441,17 +441,17 @@ rust_test(
         "//cli/worktree:dx_worktree",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
-        "@dx_crates//:assert_cmd",
-        "@dx_crates//:base64",
-        "@dx_crates//:clap",
-        "@dx_crates//:flate2",
-        "@dx_crates//:predicates",
-        "@dx_crates//:serde",
-        "@dx_crates//:serde-sarif",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:sevenz-rust2",
-        "@dx_crates//:tempfile",
-        "@dx_crates//:tracing",
+        "@dx_crates//assert_cmd",
+        "@dx_crates//base64",
+        "@dx_crates//clap",
+        "@dx_crates//flate2",
+        "@dx_crates//predicates",
+        "@dx_crates//serde",
+        "@dx_crates//serde-sarif",
+        "@dx_crates//serde_json",
+        "@dx_crates//sevenz-rust2",
+        "@dx_crates//tempfile",
+        "@dx_crates//tracing",
     ] + select({
         "@platforms//os:windows": [],
         "//conditions:default": ["//cli/os_sys:dx_os_sys"],

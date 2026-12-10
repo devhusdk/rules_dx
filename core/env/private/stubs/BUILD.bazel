@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//env_stubs:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//rust:defs.bzl", "rust_binary")

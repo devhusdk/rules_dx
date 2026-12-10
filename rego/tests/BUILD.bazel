@@ -1,7 +1,7 @@
 # gazelle:exclude fixtures
 # gazelle:ignore
 
-load("@dx_crates//:defs.bzl", "aliases")
+load("@dx_crates//rego_tests:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")

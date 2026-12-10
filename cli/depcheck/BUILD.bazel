@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_depcheck:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -54,13 +54,13 @@ rust_library(
         "//cli/gomod:dx_gomod",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
-        "@dx_crates//:pep440_rs",
-        "@dx_crates//:regex",
-        "@dx_crates//:semver",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:thiserror",
-        "@dx_crates//:toml",
-        "@dx_crates//:yaml_serde",
+        "@dx_crates//pep440_rs",
+        "@dx_crates//regex",
+        "@dx_crates//semver",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
+        "@dx_crates//toml",
+        "@dx_crates//yaml_serde",
     ],
 )
 
@@ -75,7 +75,7 @@ rust_binary(
         ":depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "@dx_crates//:clap",
+        "@dx_crates//clap",
     ],
 )
 
@@ -159,14 +159,14 @@ rust_test(
         "//cli/gomod:dx_gomod",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
-        "@dx_crates//:pep440_rs",
-        "@dx_crates//:regex",
-        "@dx_crates//:semver",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:tempfile",
-        "@dx_crates//:thiserror",
-        "@dx_crates//:toml",
-        "@dx_crates//:yaml_serde",
+        "@dx_crates//pep440_rs",
+        "@dx_crates//regex",
+        "@dx_crates//semver",
+        "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
+        "@dx_crates//thiserror",
+        "@dx_crates//toml",
+        "@dx_crates//yaml_serde",
     ],
 )
 

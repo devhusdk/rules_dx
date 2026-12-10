@@ -12,11 +12,11 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust stardoc_output_proto //tools/api/stardoc:stardoc_output_proto_rs
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
-# gazelle:resolve rust chrono @dx_crates//:chrono
-# gazelle:resolve rust serde @dx_crates//:serde
-# gazelle:resolve rust serde_json @dx_crates//:serde_json
-# gazelle:resolve rust similar @dx_crates//:similar
-# gazelle:resolve rust tempfile @dx_crates//:tempfile
+# gazelle:resolve rust chrono @dx_crates//chrono
+# gazelle:resolve rust serde @dx_crates//serde
+# gazelle:resolve rust serde_json @dx_crates//serde_json
+# gazelle:resolve rust similar @dx_crates//similar
+# gazelle:resolve rust tempfile @dx_crates//tempfile
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:dx_rust_corpus true
 # gazelle:dx_external maven third_party/jvm/maven_install.json maven

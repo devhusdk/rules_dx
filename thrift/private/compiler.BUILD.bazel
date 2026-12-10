@@ -127,11 +127,11 @@ rust_library(
     rustc_flags = ["--cap-lints=allow"],
     visibility = ["//visibility:public"],
     deps = [
-        "@dx_thrift_crates//:byteorder",
-        "@dx_thrift_crates//:log",
-        "@dx_thrift_crates//:ordered-float",
-        "@dx_thrift_crates//:threadpool",
-        "@dx_thrift_crates//:uuid",
-        "@dx_thrift_crates//:varint-rs",
+        "@dx_thrift_crates//byteorder",
+        "@dx_thrift_crates//log",
+        "@dx_thrift_crates//ordered-float",
+        "@dx_thrift_crates//threadpool",
+        "@dx_thrift_crates//uuid",
+        "@dx_thrift_crates//varint-rs",
     ],
 )

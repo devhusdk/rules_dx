@@ -69,7 +69,7 @@ ide_acquisition_test(
 raw_build_script_coverage_env_test(
     name = "crate_build_script_coverage_env_test",
     size = "small",
-    target_under_test = "@dx_crates//:anyhow-1.0.104",
+    target_under_test = "@dx_crates//anyhow-1.0.104",
 )
 
 raw_build_script_coverage_env_test(
@@ -217,7 +217,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

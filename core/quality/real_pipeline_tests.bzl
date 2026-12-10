@@ -147,7 +147,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "quality aspects propagate into main repository targets and stop at external ones",
-                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@dx_crates//:anyhow-1.0.104"]],
+                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@dx_crates//anyhow-1.0.104"]],
                 [True, False, False],
             ),
             expect_equal(

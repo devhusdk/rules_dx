@@ -185,9 +185,9 @@ rust_test(
     },
     deps = [
         "//tools/testing:dx_testing",
-        "@dx_crates//:quick-xml",
-        "@dx_crates//:yaml_serde",
-        "@dx_crates//:zip",
+        "@dx_crates//quick-xml",
+        "@dx_crates//yaml_serde",
+        "@dx_crates//zip",
     ],
 )
 

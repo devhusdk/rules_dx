@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//qt_rust_bridge:data.bzl", "aliases", "all_crate_deps")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -28,17 +28,17 @@ rust_binary(
 
 alias(
     name = "cxx",
-    actual = "@dx_crates//:cxx",
+    actual = "@dx_crates//cxx",
 )
 
 alias(
     name = "cxx_qt",
-    actual = "@dx_crates//:cxx-qt",
+    actual = "@dx_crates//cxx-qt",
 )
 
 alias(
     name = "cxx_qt_runtime_files",
-    actual = "@dx_crates//:cxx_qt_runtime_files",
+    actual = "@dx_crates//cxx_qt_runtime_files",
 )
 
 qt_corpus(

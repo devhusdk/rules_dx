@@ -17,8 +17,8 @@ _DEPS = [
     "//cli/plan:dx_plan",
     "//rust:prost",
     "//tools/api/stardoc:stardoc_output_proto_rs",
-    "@dx_crates//:serde",
-    "@dx_crates//:serde_json",
+    "@dx_crates//serde",
+    "@dx_crates//serde_json",
 ]
 
 _SNAPSHOT_SRCS = [

@@ -2,7 +2,7 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//modules_tests:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -57,7 +57,7 @@ rust_test(
     ) + [
         "//cli/module_bazel:dx_module_bazel",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -82,7 +82,7 @@ rust_test(
     ) + [
         ":dx_platforms",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -121,7 +121,7 @@ rust_test(
     ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -129,7 +129,7 @@ rust_binary(
     name = "lang_projections",
     srcs = ["lang_projections.rs"],
     visibility = ["//visibility:private"],
-    deps = ["@dx_crates//:serde_json"],
+    deps = ["@dx_crates//serde_json"],
 )
 
 # keep
@@ -311,7 +311,7 @@ rust_binary(
     visibility = ["//visibility:private"],
     deps = [
         "//cli/module_bazel:dx_module_bazel",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 

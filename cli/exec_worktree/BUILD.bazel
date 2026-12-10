@@ -19,7 +19,7 @@ rust_library(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/worktree:dx_worktree",
-        "@dx_crates//:serde_json",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -37,8 +37,8 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/worktree:dx_worktree",
         "//tools/testing:dx_testing",
-        "@dx_crates//:serde_json",
-        "@dx_crates//:tempfile",
+        "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
     ],
 )
 

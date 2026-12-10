@@ -1,4 +1,4 @@
-load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//site_browser:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -39,8 +39,8 @@ rust_library(
         normal = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "@dx_crates//:notify",
-        "@dx_crates//:serde_json",
+        "@dx_crates//notify",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -62,8 +62,8 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//:notify",
-        "@dx_crates//:serde_json",
+        "@dx_crates//notify",
+        "@dx_crates//serde_json",
     ],
 )
 

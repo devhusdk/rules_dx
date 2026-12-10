@@ -3175,6 +3175,8 @@ crate.from_cargo(
     name = "dx_crates",
     cargo_lock = "//:Cargo.lock",
     cargo_toml = "//:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
         "aarch64-apple-ios",
@@ -3222,6 +3224,8 @@ crate.from_cargo(
     name = "dx_quality_crates",
     cargo_lock = "//rust/private/quality/tools:Cargo.lock",
     cargo_toml = "//rust/private/quality/tools:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
         "aarch64-apple-ios",
@@ -3246,6 +3250,8 @@ crate.from_cargo(
     name = "dx_thrift_crates",
     cargo_lock = "//thrift/private/crates:Cargo.lock",
     cargo_toml = "//thrift/private/crates:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
         "aarch64-apple-ios",
@@ -3291,6 +3297,8 @@ crate_fixtures.from_cargo(
     name = "dx_rust_fixture_crates",
     cargo_lock = "//rust/tests/fixtures/hello:Cargo.lock",
     cargo_toml = "//rust/tests/fixtures/hello:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
         "aarch64-apple-ios",

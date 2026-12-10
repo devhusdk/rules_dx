@@ -1,4 +1,4 @@
-load("@dx_rust_fixture_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_rust_fixture_crates//hello:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//deploy:defs.bzl", "archive_deploy")
@@ -245,8 +245,8 @@ rust_test(
     },
     tags = ["no-coverage"],
     deps = [
-        "@dx_crates//:flate2",
-        "@dx_crates//:tar",
+        "@dx_crates//flate2",
+        "@dx_crates//tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",
     ],

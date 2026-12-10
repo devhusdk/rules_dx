@@ -41,8 +41,11 @@ def _check_sbom(env, _ctx, target):
     asserts.true(env, line in target[DxSbomInfo].lines.to_list(), "SBOM misses " + line)
 
 def _check_rust_analyzer(env, _ctx, target):
-    """rust-analyzer discovery describes a forwarded proc macro as its crate."""
-    asserts.equals(env, target[rust_common.crate_info].name, target[RustAnalyzerInfo].crate.name)
+    """rust-analyzer discovery describes a forwarded proc macro as its crate, with the crate's deps."""
+    crate = target[rust_common.crate_info]
+    info = target[RustAnalyzerInfo]
+    asserts.equals(env, crate.name, info.crate.name)
+    asserts.equals(env, sorted([dep.crate_info.name for dep in crate.deps.to_list()]), sorted([dep.crate.name for dep in info.deps]))
 
 def _check_rust_analyzer_dylib(env, _ctx, target):
     """rust-analyzer discovery gets the exec-built dylib of a forwarded proc macro."""

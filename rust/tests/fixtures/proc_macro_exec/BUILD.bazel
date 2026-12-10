@@ -29,6 +29,7 @@ rust_proc_macro(
     crate_name = "proc_macro_exec_dx",
     crate_root = "dx_macro.rs",
     edition = "2024",
+    deps = [":macro_only"],
 )
 
 upstream_rust_proc_macro(

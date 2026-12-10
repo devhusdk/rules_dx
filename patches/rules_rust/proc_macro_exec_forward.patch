@@ -102,7 +102,7 @@ diff --git a/rust/private/lint_test.bzl b/rust/private/lint_test.bzl
  
  def rlocationpath(file, workspace_name):
      """Compute the runfile rlocationpath for a `File`.
-@@ -90,14 +90,15 @@ def lint_test_aspect_impl(target, ctx, info_provider, output_group_names):
+@@ -90,14 +90,17 @@ def lint_test_aspect_impl(target, ctx, info_provider, output_group_names):
  
      transitive = [direct]
      for dep in getattr(ctx.rule.attr, "deps", []):
@@ -117,6 +117,8 @@ diff --git a/rust/private/lint_test.bzl b/rust/private/lint_test.bzl
 -        transitive.append(crate_dep[info_provider].checks)
 +    for attr in ["crate", "actual"]:
 +        single = getattr(ctx.rule.attr, attr, None)
++        if type(single) == "list":
++            single = single[0]
 +        if single and info_provider in single:
 +            transitive.append(single[info_provider].checks)
  
@@ -125,14 +127,15 @@ diff --git a/rust/private/lint_test.bzl b/rust/private/lint_test.bzl
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl
-@@ -206,6 +206,15 @@ RustAnalyzerGroupInfo = provider(
+@@ -206,6 +206,16 @@ RustAnalyzerGroupInfo = provider(
      },
  )
  
 +ProcMacroExecInfo = provider(
 +    doc = (
 +        "Marks a target that forwards a proc macro built in the exec configuration. " +
-+        "The target names that proc macro in its `actual` attribute, which aspects follow. " +
++        "The target names that proc macro in its `actual` attribute, which aspects follow; " +
++        "the attribute holds one target, or a one-element list when it carries a Starlark transition. " +
 +        "`filter_deps` takes such a target from `deps`, so a consumer needs no exec-configured copy of its other deps."
 +    ),
 +    fields = {},
@@ -252,6 +255,40 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
              **kwargs
          )
          tests.append(test_name)
+diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
+--- a/rust/private/rust_analyzer.bzl
++++ b/rust/private/rust_analyzer.bzl
+@@ -21,7 +21,7 @@ to Cargo.toml files.
+ """
+ 
+ load("//rust/platform:triple_mappings.bzl", "system_to_dylib_ext")
+-load("//rust/private:providers.bzl", "CrateGroupInfo", "CrateInfo", "DepVariantInfo", "RustAnalyzerGroupInfo", "RustAnalyzerInfo", "TestCrateInfo")
++load("//rust/private:providers.bzl", "CrateGroupInfo", "CrateInfo", "DepVariantInfo", "ProcMacroExecInfo", "RustAnalyzerGroupInfo", "RustAnalyzerInfo", "TestCrateInfo")
+ load("//rust/private:rustc.bzl", "BuildInfo")
+ load(
+     "//rust/private:utils.bzl",
+@@ -97,6 +97,21 @@ def _rust_analyzer_aspect_impl(target, ctx):
+     if RustAnalyzerInfo in target or RustAnalyzerGroupInfo in target:
+         return []
+ 
++    if ProcMacroExecInfo in target:
++        actual = ctx.rule.attr.actual
++        if type(actual) == "list":
++            actual = actual[0]
++        info = actual[RustAnalyzerInfo]
++        return [
++            info,
++            OutputGroupInfo(
++                rust_analyzer_crate_spec = info.crate_specs,
++                rust_analyzer_proc_macro_dylib = info.proc_macro_dylibs,
++                rust_analyzer_src = info.build_info_out_dirs,
++                rust_generated_srcs = actual[OutputGroupInfo].rust_generated_srcs,
++            ),
++        ]
++
+     toolchain = find_toolchain(ctx)
+ 
+     # Always add `test` & `debug_assertions`. See rust-analyzer source code:
 diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
 --- a/rust/private/rustdoc.bzl
 +++ b/rust/private/rustdoc.bzl

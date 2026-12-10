@@ -9,18 +9,20 @@ Upstream: pending (hermeticbuild/rules_rs)
      "TestCrateInfo",
  )
  load("@rules_rust//rust/private:rustc.bzl", "rustc_compile")
-@@ -357,6 +358,10 @@
+@@ -357,6 +358,12 @@
      )
  
  def _miri_compile_aspect_impl(target, ctx):
 +    if ProcMacroExecInfo in target:
 +        actual = ctx.rule.attr.actual
++        if type(actual) == "list":
++            actual = actual[0]
 +        return [actual[MiriCrateInfo]] if MiriCrateInfo in actual else []
 +
      crate = _crate_provider(target)
      if not crate:
          return []
-@@ -422,7 +427,7 @@
+@@ -422,7 +429,7 @@
  
  miri_compile_aspect = aspect(
      implementation = _miri_compile_aspect_impl,

@@ -180,12 +180,12 @@ def _rust_proc_macro_upstream(name, deps = [], proc_macro_deps = [], **kwargs):
 
 def _rust_proc_macro_exec_impl(ctx):
     actual = single_target(ctx.attr.actual)
-    return [actual[_rust_common.crate_info], actual[_rust_common.dep_info], actual[DefaultInfo]]
+    return [actual[_rust_common.crate_info], actual[_rust_common.dep_info], actual[DefaultInfo], ProcMacroExecInfo()]
 
 _rust_proc_macro_exec = rule(
     implementation = _rust_proc_macro_exec_impl,
     doc = "Forwards a rust_proc_macro upstream through the C++ runtime transition.",
-    provides = [_rust_common.crate_info, _rust_common.dep_info],
+    provides = [_rust_common.crate_info, _rust_common.dep_info, ProcMacroExecInfo],
     attrs = dict(RUST_LIBSTDCXX_ATTRS, actual = attr.label(
         doc = "The rust_proc_macro upstream.",
         cfg = _cpp_runtime_transition,

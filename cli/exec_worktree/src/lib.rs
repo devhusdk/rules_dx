@@ -590,6 +590,13 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
                 size(base.bytes),
                 base.dir.display()
             )
+        } else if base.owner == ops::BaseOwner::Source {
+            format!(
+                "dx source build of {}, {}: {}",
+                base.workspace.display(),
+                size(base.bytes),
+                base.dir.display()
+            )
         } else {
             format!(
                 "output base of removed {}, {}: {}",
@@ -647,6 +654,13 @@ fn skipped_lines(
                 base.reason,
                 base.dir.display()
             )
+        } else if base.owner == ops::BaseOwner::Source {
+            format!(
+                "skipped dx source build of {} ({}): {}",
+                base.workspace.display(),
+                base.reason,
+                base.dir.display()
+            )
         } else {
             format!(
                 "skipped output base of removed {} ({}): {}",
@@ -668,8 +682,13 @@ fn skipped_lines(
 }
 
 fn kept_base_line(base: &ops::PruneKeptBase) -> String {
+    let owner = if base.owner == ops::BaseOwner::Source {
+        "dx source build of"
+    } else {
+        "output base of removed"
+    };
     format!(
-        "kept output base of removed {} ({}): {}",
+        "kept {owner} {} ({}): {}",
         base.workspace.display(),
         base.reason,
         base.dir.display()
@@ -746,6 +765,8 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
             "free"
         } else if base.owner == ops::BaseOwner::Install {
             "unused"
+        } else if base.owner == ops::BaseOwner::Source {
+            "source"
         } else {
             "orphaned"
         };

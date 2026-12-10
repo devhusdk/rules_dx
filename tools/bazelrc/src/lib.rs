@@ -242,7 +242,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 21] = [
+const RESOURCE_FLAGS: [Flag; 20] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -282,10 +282,6 @@ const RESOURCE_FLAGS: [Flag; 21] = [
     (
         "common --experimental_repository_cache_gc_max_age=30d",
         "Drop repository cache downloads unused for 30 days.",
-    ),
-    (
-        "common --repo_contents_cache_gc_max_age=14d",
-        "Drop repository contents cache entries unused for 14 days.",
     ),
     (
         "common --repo_contents_cache_gc_max_size=100G",
@@ -355,18 +351,21 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 13] = [
+const REMOTE_CACHE_FLAGS: [Flag; 2] = [
+    (
+        "common --remote_cache_compression",
+        "Compress remote cache transfers with zstd.",
+    ),
+    (
+        "common --remote_timeout=60s",
+        "Give up on a remote cache call after 60 seconds.",
+    ),
+];
+
+const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
     (
         "common:ci --jobs=64",
         "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
-    ),
-    (
-        "common:ci --remote_cache_compression",
-        "Under --config=ci, compress remote cache transfers.",
-    ),
-    (
-        "common:ci --remote_timeout=10m",
-        "Under --config=ci, allow a remote cache call 10 minutes.",
     ),
     (
         "common:ci --remote_local_fallback",
@@ -451,6 +450,7 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &BUILD_PROFILES,
             &SANDBOX_FLAGS,
             &OUTPUT_PATH_FLAGS,
+            &REMOTE_CACHE_FLAGS,
             &CI_PERFORMANCE_FLAGS,
         ],
     ),
@@ -538,6 +538,37 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     }
     if let Some(on) = warnings_as_errors {
         writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
+    }
+    out
+}
+
+const PAGE_INTRO: &str = "# Bazel preset\n\n\
+`dx init --apply` writes these lines to `.dx/bazelrc`, and each dx command keeps the file up to date. \
+Set a flag again in `user.bazelrc` or `~/.bazelrc` to change its value. \
+Lines that depend on `dx.toml` are listed in [Init](cli/commands/init.md).\n";
+
+#[must_use]
+#[inline]
+pub fn page() -> String {
+    let mut out = String::from(PAGE_INTRO);
+    for (title, groups) in SECTIONS {
+        let (name, rest) = title.split_once(": ").unwrap_or((title, ""));
+        let mut chars = rest.chars();
+        let summary: String = chars
+            .next()
+            .map(|first| first.to_ascii_uppercase())
+            .into_iter()
+            .chain(chars)
+            .collect();
+        writeln!(
+            out,
+            "\n## {name}\n\n{summary}\n\n| Line | What it does |\n| --- | --- |"
+        )
+        .unwrap_or_default();
+        for entry in groups.iter().flat_map(|group| group.iter()) {
+            let (flag, comment) = (&entry.0, &entry.1);
+            writeln!(out, "| `{flag}` | {comment} |").unwrap_or_default();
+        }
     }
     out
 }
@@ -692,6 +723,7 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     let exempt = [
         &TELEMETRY_FLAGS[..],
         &JVM_FLAGS,
+        &REMOTE_CACHE_FLAGS,
         &CI_CORRECTNESS_FLAGS,
         &CI_PERFORMANCE_FLAGS,
         &CI_RESOURCE_FLAGS,
@@ -741,8 +773,18 @@ mod tests {
     fn consumer_preset_keeps_server_and_toolchains_warm() {
         let rendered = render("my_dx");
         assert!(!rendered.contains("--max_idle_secs"));
-        assert!(rendered.contains("common --repo_contents_cache_gc_max_age=14d"));
-        assert!(!rendered.contains("--repo_contents_cache_gc_max_age=8h"));
+    }
+
+    #[test]
+    fn the_page_lists_every_preset_line_once() {
+        let page = page();
+        let rows: Vec<&str> = page
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `"))
+            .filter_map(|row| row.split_once("` |"))
+            .map(|(flag, _)| flag)
+            .collect();
+        assert_eq!(rows, flag_sequence(&render(DEFAULT_REPO)));
     }
 
     #[test]
@@ -1129,6 +1171,7 @@ mod tests {
             "common --repo_env=DO_NOT_TRACK=1\n",
             "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --java_language_version=17\nbuild --tool_java_language_version=17\n",
             "common:ci --remote_cache=grpcs://remote.buildbuddy.io\ncommon:ci --remote_cache_compression\ncommon:ci --remote_timeout=10m\ncommon:ci --remote_local_fallback\ncommon:ci --remote_retries=5\ncommon:ci-pr --noremote_upload_local_results\n",
+            "common --remote_cache_compression\ncommon --remote_timeout=60s\n",
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),

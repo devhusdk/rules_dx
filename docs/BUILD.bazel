@@ -33,6 +33,7 @@ real_source_target(
     name = "corpus_markdown",
     testonly = True,
     markdown_siblings = [
+        "bazel-preset.md",
         "quality-configs.md",
         "support-matrix.md",
         "supported-surface.md",
@@ -122,6 +123,12 @@ genrule(
     outs = ["support-matrix.md"],
     cmd = "$(execpath //tools/docs/support_matrix:update) --matrix $@",
     tools = ["//tools/docs/support_matrix:update"],
+)
+
+copy_file(
+    name = "bazel_preset",
+    src = "//tools/bazelrc:page.md",
+    out = "bazel-preset.md",
 )
 
 copy_file(

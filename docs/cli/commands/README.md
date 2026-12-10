@@ -247,11 +247,9 @@ going. Set `DX_DISK_WARN_BELOW_BYTES` to change the threshold. Free space with:
 dx worktree prune --apply
 ```
 
-Local runs of `build`, `test`, `coverage` and `run` also pass
-`--repo_contents_cache_gc_max_age=14d`, so Bazel drops repository contents cache
-entries unused for 14 days. dx skips it under `CI=true` and when an rc file sets
-it. The `.dx/bazelrc` preset of `dx init` writes the same flag, and sets 60d under
-`--config=ci`. The preset also bounds the repository cache downloads with
+Under `--config=ci`, the `.dx/bazelrc` preset of `dx init` drops repository
+contents cache entries unused for 60 days. The preset also bounds the repository
+cache downloads with
 `--experimental_repository_cache_gc_max_size=40G` and
 `--experimental_repository_cache_gc_max_age=30d`. It also sets
 `--repo_contents_cache_gc_idle_delay=2m`. `dx` passes the repository cache flags for its own

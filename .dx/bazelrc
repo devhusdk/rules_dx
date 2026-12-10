@@ -164,14 +164,14 @@ common:linux --experimental_output_paths=strip
 # On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.
 common:macos --experimental_output_paths=strip
 
+# Compress remote cache transfers with zstd.
+common --remote_cache_compression
+
+# Give up on a remote cache call after 60 seconds.
+common --remote_timeout=60s
+
 # Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
 common:ci --jobs=64
-
-# Under --config=ci, compress remote cache transfers.
-common:ci --remote_cache_compression
-
-# Under --config=ci, allow a remote cache call 10 minutes.
-common:ci --remote_timeout=10m
 
 # Under --config=ci, build locally when the remote cache fails.
 common:ci --remote_local_fallback
@@ -234,9 +234,6 @@ common --experimental_repository_cache_gc_max_size=40G
 
 # Drop repository cache downloads unused for 30 days.
 common --experimental_repository_cache_gc_max_age=30d
-
-# Drop repository contents cache entries unused for 14 days.
-common --repo_contents_cache_gc_max_age=14d
 
 # Keep the repository contents cache under 100 GB.
 common --repo_contents_cache_gc_max_size=100G

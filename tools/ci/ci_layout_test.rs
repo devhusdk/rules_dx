@@ -177,6 +177,94 @@ mod tests {
         );
     }
 
+    fn level(value: &Value) -> u8 {
+        match value.as_str().map(|text| text.trim_end_matches("-all")) {
+            Some("write") => 2,
+            Some("read") => 1,
+            _ => 0,
+        }
+    }
+
+    fn granted<'doc>(document: &'doc Value, job: &'doc Value) -> &'doc Value {
+        job.get("permissions")
+            .or_else(|| document.get("permissions"))
+            .unwrap_or(&Value::Null)
+    }
+
+    fn missing_grants(grants: &Value, workflow: &Value) -> Vec<String> {
+        let mut missing = Vec::new();
+        for (job, body) in ci_workflow::jobs_of(workflow) {
+            let Some(asked) = granted(workflow, body).as_object() else {
+                continue;
+            };
+            for (scope, wanted) in asked {
+                let has = if grants.is_string() {
+                    level(grants)
+                } else {
+                    level(&grants[scope.as_str()])
+                };
+                if has < level(wanted) {
+                    missing.push(format!(
+                        "{job} needs {scope}: {}",
+                        wanted.as_str().unwrap_or("")
+                    ));
+                }
+            }
+        }
+        missing
+    }
+
+    #[test]
+    fn a_caller_that_grants_less_than_a_called_job_asks_fails_to_start() {
+        let parse = |yaml: &str| ci_workflow::parse("in-memory workflow", yaml).expect("parses");
+        let workflow = parse(
+            "jobs:\n  check:\n    permissions: {contents: read}\n  publish:\n    permissions: {contents: read, pages: write}",
+        );
+        for (grants, expected) in [
+            ("{contents: read, pages: write}", vec![]),
+            ("write-all", vec![]),
+            (
+                "{contents: read, pages: read}",
+                vec!["publish needs pages: write"],
+            ),
+            ("{contents: read}", vec!["publish needs pages: write"]),
+            ("read-all", vec!["publish needs pages: write"]),
+        ] {
+            assert_eq!(
+                missing_grants(&parse(grants), &workflow),
+                expected,
+                "{grants}"
+            );
+        }
+    }
+
+    #[test]
+    fn local_callers_grant_every_permission_the_called_jobs_ask_for() {
+        let workflows = ci_workflow::all().expect("workflows parse");
+        let mut missing = Vec::new();
+        for (path, document) in &workflows {
+            for (job, body) in ci_workflow::jobs_of(document) {
+                let Some(target) = body
+                    .get("uses")
+                    .and_then(Value::as_str)
+                    .and_then(|uses| uses.strip_prefix("./"))
+                else {
+                    continue;
+                };
+                let (_, called) = workflows
+                    .iter()
+                    .find(|(candidate, _)| candidate == target)
+                    .unwrap_or_else(|| {
+                        panic!("{path}:{job} calls {target}, which is not a workflow")
+                    });
+                for gap in missing_grants(granted(document, body), called) {
+                    missing.push(format!("{path}:{job} -> {target}: {gap}"));
+                }
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
+    }
+
     fn may_run_on_windows(job: &Value) -> bool {
         job.get("runs-on")
             .and_then(Value::as_str)

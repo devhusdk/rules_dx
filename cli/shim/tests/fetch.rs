@@ -213,7 +213,9 @@ mod tests {
         let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
         let err = ensure(&url, &dest(&cache)).expect_err("refused");
         assert!(
-            err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}.sha256: ")),
+            err.starts_with(&format!(
+                "dx: download failed for dx {VERSION}: {url}.sha256: "
+            )),
             "{err}"
         );
         assert!(

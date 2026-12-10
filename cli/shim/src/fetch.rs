@@ -264,11 +264,9 @@ fn fetch_message(request: &Request<'_>, staged: Option<&Path>, error: HttpError)
         HttpError::Transport { url, message } => {
             download_failed_message(request.version, &url, &message)
         }
-        HttpError::TooLarge { url, limit } => download_failed_message(
-            request.version,
-            &url,
-            &format!("larger than {limit} bytes"),
-        ),
+        HttpError::TooLarge { url, limit } => {
+            download_failed_message(request.version, &url, &format!("larger than {limit} bytes"))
+        }
         HttpError::Write { message, url: _url } => match staged {
             Some(path) => format!("cannot write {}: {message}", path.display()),
             None => message,

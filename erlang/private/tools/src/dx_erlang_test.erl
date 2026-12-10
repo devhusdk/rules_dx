@@ -1,0 +1,226 @@
+-module(dx_erlang_test).
+
+-export([main/1]).
+
+main([Mode | Argv]) ->
+    ok = io:setopts(standard_io, [{encoding, latin1}]),
+    Flags = [flag(Arg) || Arg <- Argv],
+    Root = filename:join(os:getenv("TEST_SRCDIR"), os:getenv("TEST_WORKSPACE")),
+    setup(Mode, Root, Flags),
+    halt(run(Mode, Root, Flags)).
+
+flag("--" ++ Flag) ->
+    case string:split(Flag, "=", leading) of
+        [Key, Value] -> {Key, Value};
+        [Key] -> {Key, true}
+    end.
+
+value(Key, Flags) ->
+    proplists:get_value(Key, Flags).
+
+values(Key, Flags) ->
+    [V || {K, V} <- Flags, K =:= Key].
+
+setup(Mode, Root, Flags) ->
+    case os:type() of
+        {win32, _} -> ok;
+        _ -> os:putenv("HOME", os:getenv("TEST_TMPDIR"))
+    end,
+    case value("erl_libs", Flags) of
+        undefined -> ok;
+        Libs -> os:putenv("ERL_LIBS", filename:nativename(filename:join(Root, Libs)))
+    end,
+    lists:foreach(
+        fun(Env) ->
+            [Name, Value] = string:split(Env, "=", leading),
+            os:putenv(Name, expand(Value))
+        end,
+        values("env", Flags)
+    ),
+    case {os:type(), os:getenv("LLVM_PROFILE_FILE", "")} of
+        {{unix, linux}, Profile} when Profile =/= "" ->
+            os:putenv("LLVM_PROFILE_FILE", string:replace(Profile, "%m", "%b-%m", all));
+        _ ->
+            ok
+    end,
+    case {Mode, os:getenv("TEST_SHARD_STATUS_FILE")} of
+        {"ct", Status} when Status =/= false -> ok = file:write_file(Status, <<>>);
+        _ -> ok
+    end.
+
+expand(Text) ->
+    lists:flatten(expand_chars(Text)).
+
+expand_chars([]) ->
+    [];
+expand_chars("${" ++ Rest) ->
+    {Name, [$} | Tail]} = lists:splitwith(fun(C) -> C =/= $} end, Rest),
+    [os:getenv(Name, "") | expand_chars(Tail)];
+expand_chars([$$ | Rest]) ->
+    case lists:splitwith(fun is_name_char/1, Rest) of
+        {[], Tail} -> [$$ | expand_chars(Tail)];
+        {Name, Tail} -> [os:getenv(Name, "") | expand_chars(Tail)]
+    end;
+expand_chars([C | Rest]) ->
+    [C | expand_chars(Rest)].
+
+is_name_char(C) ->
+    (C >= $a andalso C =< $z) orelse (C >= $A andalso C =< $Z) orelse
+        (C >= $0 andalso C =< $9) orelse C =:= $_.
+
+package_dir(Root, Flags) ->
+    case value("package", Flags) of
+        undefined -> Root;
+        Package -> filename:join(Root, Package)
+    end.
+
+covering(Flags) ->
+    value("coverage", Flags) =:= true andalso os:getenv("COVERAGE", "") =/= "".
+
+cover_dirs(Root, Flags) ->
+    [filename:join(Root, Dir) || Dir <- values("cover_dir", Flags)].
+
+pa_args(Flags) ->
+    lists:append([["-pa", Dir] || Dir <- values("pa", Flags)]).
+
+run("ct", Root, Flags) ->
+    Suite = value("suite", Flags),
+    case filter(Root, Suite, Flags) of
+        skip ->
+            0;
+        Filter ->
+            Logdir = os:getenv("TEST_UNDECLARED_OUTPUTS_DIR"),
+            ok = filelib:ensure_path(Logdir),
+            with_logdir(Logdir, fun(Dir) -> ct_run(Root, Filter, Dir, Flags) end)
+    end;
+run("eunit", Root, Flags) ->
+    Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
+    Run = ["case eunit:test([", Mods, "],[", value("opts", Flags), "]) of ok -> ok; error -> halt(2) end, "],
+    Out = os:getenv("COVERAGE_OUTPUT_FILE"),
+    Expr = case covering(Flags) of
+        true ->
+            Dirs = lists:join(",", [io_lib:write_string(D) || D <- cover_dirs(Root, Flags)]),
+            [
+                "[case cover:compile_beam_directory(D) of {error, _} -> halt(1); _ -> ok end || D <- [",
+                Dirs,
+                "]], ",
+                Run,
+                "cover:export(",
+                io_lib:write_string(Out),
+                "), halt()."
+            ];
+        false ->
+            [Run, "halt()."]
+    end,
+    Args = ["+A1", "-noinput", "-boot", "no_dot_erlang"] ++ pa_args(Flags) ++
+        values("arg", Flags) ++ ["-eval", lists:flatten(Expr)],
+    finish(spawn_tool("erl", package_dir(Root, Flags), Args), Flags).
+
+filter(Root, Suite, Flags) ->
+    Sharding = os:getenv("TEST_SHARD_STATUS_FILE") =/= false,
+    Index = list_to_integer(os:getenv("TEST_SHARD_INDEX", "0")),
+    case os:getenv("FOCUS") of
+        false when Sharding ->
+            true = code:add_path(filename:join(package_dir(Root, Flags), "test")),
+            Total = list_to_integer(os:getenv("TEST_TOTAL_SHARDS")),
+            Method = list_to_atom(value("sharding", Flags)),
+            case shard_suite:filter(Method, list_to_atom(Suite), Index, Total) of
+                {ok, Args} ->
+                    Args;
+                {error, Reason} ->
+                    io:format(standard_error, "cannot shard ~s: ~p~n", [Suite, Reason]),
+                    halt(1)
+            end;
+        false ->
+            ["-suite", Suite];
+        Focus when Sharding andalso Index =/= 0 ->
+            io:format("Skipping shard ~B as FOCUS is set: ~s~n", [Index, Focus]),
+            skip;
+        Focus ->
+            ["-suite", Suite | string:lexemes(Focus, " \t")]
+    end.
+
+with_logdir(Logdir, Fun) ->
+    case os:type() of
+        {win32, _} ->
+            Drive = subst_drive(filename:nativename(Logdir), "BHIJKLMNOPQRSTUVWXYZ"),
+            try
+                Fun([Drive, $:])
+            after
+                system_tool("subst", [[Drive, $:], "/d"])
+            end;
+        _ ->
+            Fun(Logdir)
+    end.
+
+subst_drive(_, []) ->
+    io:format(standard_error, "no free drive letter for the ct log directory~n", []),
+    halt(1);
+subst_drive(Logdir, [Drive | Rest]) ->
+    case system_tool("subst", [[Drive, $:], Logdir]) of
+        0 -> Drive;
+        _ -> subst_drive(Logdir, Rest)
+    end.
+
+system_tool(Name, Args) ->
+    Exe = filename:join([os:getenv("SystemRoot", "C:/Windows"), "System32", Name ++ ".exe"]),
+    Port = open_port({spawn_executable, Exe}, [{args, Args}, exit_status, hide, stderr_to_stdout]),
+    collect(Port, false).
+
+ct_run(Root, Filter, Logdir, Flags) ->
+    App = value("cover_app", Flags),
+    Cover = case covering(Flags) of
+        true ->
+            Spec = filename:join(os:getenv("TEST_UNDECLARED_OUTPUTS_DIR"), "ct.cover.spec"),
+            Terms = [
+                {incl_app, list_to_atom(App), details},
+                {incl_dirs, cover_dirs(Root, Flags)},
+                {export, filename:join([os:getenv("COVERAGE_OUTPUT_FILE")])}
+            ],
+            ok = file:write_file(Spec, [io_lib:format("~tp.~n", [T]) || T <- Terms]),
+            ["-cover", Spec];
+        false ->
+            []
+    end,
+    Node = case value("sname", Flags) of
+        undefined -> [];
+        Sname -> ["-hidden", "-sname", Sname]
+    end,
+    Args = ["-no_auto_compile", "-noinput"] ++ Filter ++ ["-dir", "test"] ++ pa_args(Flags) ++
+        ["-logdir", Logdir] ++ Node ++ Cover ++ values("arg", Flags),
+    finish(spawn_tool("ct_run", package_dir(Root, Flags), Args), Flags).
+
+finish(0, Flags) ->
+    case covering(Flags) of
+        true ->
+            Out = os:getenv("COVERAGE_OUTPUT_FILE"),
+            coverdata_to_lcov:convert(Out, Out),
+            0;
+        false ->
+            0
+    end;
+finish(Status, _) ->
+    Status.
+
+spawn_tool(Name, Dir, Args) ->
+    Exe = case os:type() of
+        {win32, _} -> Name ++ ".exe";
+        _ -> Name
+    end,
+    Path = filename:join([code:root_dir(), "bin", Exe]),
+    io:format("+ ~ts~n", [lists:join(" ", [Name | Args])]),
+    Port = open_port({spawn_executable, Path}, [
+        {args, Args}, {cd, Dir}, binary, exit_status, hide, stderr_to_stdout
+    ]),
+    collect(Port, true).
+
+collect(Port, Echo) ->
+    receive
+        {Port, {data, Data}} when Echo ->
+            ok = file:write(standard_io, Data),
+            collect(Port, Echo);
+        {Port, {data, _}} ->
+            collect(Port, Echo);
+        {Port, {exit_status, Status}} ->
+            Status
+    end.

@@ -1,7 +1,6 @@
 """Wrapper conformance tests for Erlang."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_erlang//tools:erlang_toolchain.bzl", "windows_tree_home_commands")
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -22,7 +21,6 @@ def erlang_wrapper_contract_tests(name, size):
         size = size,
         file_classes = ["erlang"],
         extra_checks = [
-            expect_equal("windows tree tests set the otp home from runfiles", windows_tree_home_commands("+erlang+dx_erlang_toolchains__windows_x86_64"), 'set "RULES_ERLANG_HOME=%TEST_SRCDIR%/+erlang+dx_erlang_toolchains__windows_x86_64"\nset "RULES_ERLANG_HOME=%RULES_ERLANG_HOME:/=\\%"\n'),
             expect_equal("erlang guard is a select by default", type(erlang_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("erlang guard stays with a user list", type(erlang_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
             expect_equal("warnings_as_errors adds -Werror once with the strict app warnings", erlang_erlc_kwargs({"warnings_as_errors": True, "erlc_opts": ["-Werror", "+debug_info"]}, [])["erlc_opts"], ["+debug_info", "-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_all"]),
@@ -70,6 +68,7 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("tools run from the real exe path", otp_launch_descriptor("+otp+root", "erl", None, True), "program=+otp+root/bin/erl.exe\nenv_default=PATH\t/dx_no_path\n"),
             expect_equal("a native launcher reads the descriptor beside it", native_launch_descriptor_path("bin/dialyzer.exe"), "bin/dialyzer.launch"),
             expect_equal("escripts pass the archive as the path", otp_launch_descriptor("+otp+root", "escript", "_main/x.escript", True), "program=+otp+root/bin/escript.exe\npath=_main/x.escript\nenv_default=PATH\t/dx_no_path\n"),
+            expect_equal("the test runner gets its mode and flags after the archive", otp_launch_descriptor("+otp+root", "escript", "_main/r", False, "+otp+root/OTP_VERSION", ["ct", "--suite=s"]), "program=+otp+root/bin/escript\npath=_main/r\narg=ct\narg=--suite=s\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
             expect_equal("unix tools get the OTP root and a HOME default", otp_launch_descriptor("+otp+root", "erl", None, False, "+otp+root/OTP_VERSION"), "program=+otp+root/bin/erl\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
             expect_equal("default apps own the globs", app_sources({}, _glob), [",".join(ERLANG_SOURCE_GLOBS) + "!"]),
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.erl"], "hdrs": ["lib/a.hrl"]}, _glob), ["lib/a.erl", "lib/a.hrl"]),

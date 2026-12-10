@@ -1,0 +1,80 @@
+"""Native launcher descriptors for OTP programs and the test runner behind ct and eunit."""
+
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
+load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
+load(":erl_libs.bzl", "path_join")
+load(":providers.bzl", "ErlangAppInfo")
+
+visibility(["//erlang/..."])
+
+_RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
+
+def otp_launch_descriptor(root, tool, archive_key = None, windows = False, version_key = None, args = []):
+    """Returns the native launcher descriptor that runs `bin/<tool>` of the OTP tree at `root`."""
+    lines = ["program=" + root + "/bin/" + tool + (".exe" if windows else "")]
+    if archive_key:
+        lines.append("path=" + archive_key)
+    lines.extend(["arg=" + arg for arg in args])
+    if windows:
+        lines.append("env_default=PATH\t/dx_no_path")
+    else:
+        if version_key:
+            lines.append("env_dir=ERL_ROOTDIR\t" + version_key)
+        lines.append("env_default=HOME\t/tmp")
+    return "\n".join(lines) + "\n"
+
+def package_relative_dirnames(package, files):
+    """Returns the directories of `files` relative to `package`, in first-seen order."""
+    up = "/".join([".." for _ in package.split("/")]) if package else ""
+    dirs = []
+    for f in files:
+        short = f.short_path if f.is_directory else f.short_path.rpartition("/")[0]
+        rel = short.removeprefix(package + "/") if package and short.startswith(package + "/") else path_join(up, short)
+        if rel not in dirs:
+            dirs.append(rel)
+    return dirs
+
+def expand_test_env(ctx):
+    """Returns `--env=NAME=VALUE` runner flags with locations expanded to runfiles paths."""
+    flags = []
+    for name, value in ctx.attr.test_env.items():
+        expanded = ctx.expand_location(value, [])
+        if expanded != value:
+            expanded = expanded.replace(ctx.bin_dir.path, "${TEST_SRCDIR}/${TEST_WORKSPACE}")
+        flags.append("--env={}={}".format(name, expanded))
+    return flags
+
+def cover_dir_flags(ctx, apps, erl_libs_dir):
+    """Returns the runner flags that cover-compile the ebin directories of main repository `apps`."""
+    if not ctx.configuration.coverage_enabled:
+        return []
+    flags = ["--coverage"]
+    for app in apps:
+        if app.label.repo_name == "":
+            flags.append("--cover_dir=" + path_join(ctx.label.package, erl_libs_dir, app[ErlangAppInfo].app_name, "ebin"))
+    return flags
+
+def erlang_test_launcher(ctx, mode, flags, files, runfiles = []):
+    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags`."""
+    for flag in flags:
+        if "\n" in flag:
+            fail("{}: test arguments cannot hold a newline: {}".format(ctx.label, repr(flag)))
+    otp = ctx.toolchains[_RUNTIME_TOOLCHAIN_TYPE].otpinfo
+    version_key = runfiles_path(ctx.workspace_name, otp.version_file.short_path)
+    runner = ctx.executable._runner
+    descriptor = otp_launch_descriptor(version_key.rpartition("/")[0], "escript", rlocation_path(ctx, runner), target_is_windows(ctx), version_key, [mode] + flags)
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, descriptor)
+    merged = launcher_runfiles.merge(ctx.runfiles(
+        files = [runner] + files,
+        transitive_files = depset([otp.version_file], transitive = [otp.tree]),
+    )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools] + runfiles)
+    return DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = merged)
+
+ERLANG_TEST_ATTRS = dict(NATIVE_LAUNCHER_ATTRS, **{
+    "compiled_suites": attr.label_list(allow_files = [".beam"], doc = "Compiled test modules; their directories go on the code path."),
+    "data": attr.label_list(allow_files = True, doc = "Files the tests read at run time."),
+    "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load from ERL_LIBS."),
+    "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),
+    "test_env": attr.string_dict(doc = "Environment for the tests; $(location) expands to runfiles paths and $VAR to the test environment."),
+    "_runner": attr.label(default = Label("//erlang/private/tools:test_runner"), executable = True, cfg = "target", doc = "The escript that runs ct_run or eunit."),
+})

@@ -81,7 +81,8 @@ fn fresh_home() -> Result<PathBuf, String> {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
     let home = env::temp_dir().join(format!("dx-cargo-home-{}-{nanos}", process::id()));
-    fs::create_dir_all(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
+    fs::create_dir_all(&home)
+        .map_err(|error| format!("cannot create {}: {error}", home.display()))?;
     Ok(home)
 }
 

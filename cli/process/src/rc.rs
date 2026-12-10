@@ -58,7 +58,12 @@ const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
-const TEST_CONFIG_LISTS: [&str; 4] = ["default_test_resources", "runs_per_test", "test_arg", "test_env"];
+const TEST_CONFIG_LISTS: [&str; 4] = [
+    "default_test_resources",
+    "runs_per_test",
+    "test_arg",
+    "test_env",
+];
 
 const TEST_CONFIG_VALUE_OPTIONS: [&str; 11] = [
     "coverage_output_generator",
@@ -820,7 +825,11 @@ fn test_config_option(token: &str) -> Option<(&str, &'static str)> {
     TEST_CONFIG_VALUE_OPTIONS
         .into_iter()
         .find(|name| *name == bare)
-        .or_else(|| TEST_CONFIG_SWITCHES.into_iter().find(|name| *name == switch))
+        .or_else(|| {
+            TEST_CONFIG_SWITCHES
+                .into_iter()
+                .find(|name| *name == switch)
+        })
         .map(|canonical| (written, canonical))
 }
 
@@ -828,8 +837,7 @@ fn test_config_settings<'opts>(options: &'opts [String], canonical: &str) -> Vec
     let takes_value = TEST_CONFIG_VALUE_OPTIONS.contains(&canonical);
     let mut settings = Vec::new();
     for (index, token) in options.iter().enumerate() {
-        let Some((written, _)) =
-            test_config_option(token).filter(|(_, found)| *found == canonical)
+        let Some((written, _)) = test_config_option(token).filter(|(_, found)| *found == canonical)
         else {
             continue;
         };

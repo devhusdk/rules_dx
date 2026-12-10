@@ -1,7 +1,7 @@
 Upstream: pending (hermeticbuild/rules_rs)
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -183,13 +183,11 @@
+@@ -183,14 +183,12 @@
              }),
              llvm_cov = "@llvm//tools:llvm-cov",
              llvm_profdata = "@llvm//tools:llvm-profdata",
@@ -21,3 +21,4 @@ Upstream: pending (hermeticbuild/rules_rs)
 +                "//conditions:default": "",
              }),
              linker_type = "direct",
+             rust_objcopy = _component(rust_objcopy, triple, rustc_repo_label + "rust-objcopy"),

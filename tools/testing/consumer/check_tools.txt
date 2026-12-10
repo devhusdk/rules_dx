@@ -46,7 +46,7 @@ python: pydoclint ruff ty
 qt: clang_format clang_syntax clang_tidy nvcc_syntax qmlformat qmllint
 rego: opa regal
 ruby: rubocop sorbet
-rust: clippy rustc rustfmt toolchain:@@rules_rust+//rust/clippy:toolchain_type toolchain:@@rules_rust+//rust/rustfmt:toolchain_type toolchain:@@rules_rust+//rust:toolchain_type
+rust: clippy rustc rustfmt toolchain:@@rules_rs++rules_rust+rules_rust//rust/clippy:toolchain_type toolchain:@@rules_rs++rules_rust+rules_rust//rust/rustfmt:toolchain_type toolchain:@@rules_rs++rules_rust+rules_rust//rust:toolchain_type
 scala: scalac scalafix scalafmt
 sql: sqlfluff
 svelte: eslint gplint graphql_eslint prettier redocly remark stylelint tsc

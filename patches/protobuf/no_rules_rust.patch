@@ -1,0 +1,57 @@
+Upstream: none (rules_dx only: rules_rs owns rules_rust, and nothing loads the protobuf Rust rules)
+
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -37,7 +37,6 @@
+ bazel_dep(name = "rules_license", version = "1.0.0")
+ bazel_dep(name = "rules_pkg", version = "1.0.1")
+ bazel_dep(name = "rules_python", version = "2.3.0")
+-bazel_dep(name = "rules_rust", version = "0.69.0")
+ 
+ bazel_dep(name = "rules_ruby", version = "0.20.1", dev_dependency = True)
+ 
+@@ -172,44 +171,6 @@
+     dev_dependency = True,
+ )
+ 
+-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust", dev_dependency = True)
+-
+-# As of October 2025, our minimum supported Rust version is 1.79. However, we
+-# use 1.85.0 here so that we can get some test coverage with Rust edition 2024.
+-# Cargo and our Bazel WORKSPACE build are both still on Rust edition 2021.
+-rust.toolchain(
+-    edition = "2024",
+-    versions = ["1.85.0"],
+-)
+-
+-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+-crate.spec(
+-    package = "googletest",
+-    version = "0.14.2",
+-)
+-crate.spec(
+-    package = "linkme",
+-    version = "0.3.35",
+-)
+-crate.spec(
+-    package = "paste",
+-    version = "1.0.15",
+-)
+-crate.spec(
+-    package = "quote",
+-    version = "1.0.38",
+-)
+-crate.spec(
+-    features = ["full"],
+-    package = "syn",
+-    version = ">=2, <3",
+-)
+-crate.from_specs(
+-    cargo_lockfile = "//rust:Cargo.lock",
+-    lockfile = "//rust:Cargo.Bazel.lock",
+-)
+-use_repo(crate, crate_index = "crates")
+-
+ # Keep this list minimal; these dependencies will be part of the common `maven` install and could affect end-user projects.
+ PROTOBUF_MAVEN_ARTIFACTS = [
+     "com.google.code.findbugs:jsr305:3.0.2",

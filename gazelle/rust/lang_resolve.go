@@ -41,7 +41,7 @@ const (
 	builtinRunfilesImport = "runfiles"
 	builtinRunfilesLabel  = "@rules_rust//rust/runfiles"
 	rulesDxModule         = "rules_dx"
-	rustProstModule       = "rules_rs"
+	rustProstRepo         = "rules_rust_prost"
 )
 
 var builtinProstCrates = map[string]bool{"prost": true, "prost_types": true, "tonic": true}
@@ -50,7 +50,7 @@ func builtinCrate(c *config.Config, name string) bool {
 	if name == builtinRunfilesImport {
 		return true
 	}
-	return builtinProstCrates[name] && c != nil && c.RepoRoot != "" && common.ModuleDeps(c.RepoRoot)[rustProstModule]
+	return builtinProstCrates[name] && c != nil && c.RepoRoot != "" && common.ModuleRepos(c.RepoRoot)[rustProstRepo]
 }
 
 func builtinLabel(c *config.Config, from label.Label, name string) string {

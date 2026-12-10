@@ -461,6 +461,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/protobuf:registered_toolchains_lazy.patch",
+        "//patches/protobuf:no_rules_rust.patch",
     ],
     version = "37.0-rc3",
 )

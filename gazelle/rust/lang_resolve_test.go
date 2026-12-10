@@ -524,8 +524,7 @@ func TestDepsMergePreservesHandLabels(t *testing.T) {
 		extra: []string{":dx_env"},
 	})
 	dst := rule.NewRule("rust_binary", "env")
-	dst.SetAttr("deps", allCrateDepsFileExpr(":dx_env", "@rules_rust//tools/runfiles:runfiles",
-	))
+	dst.SetAttr("deps", allCrateDepsFileExpr(":dx_env", "@rules_rust//tools/runfiles:runfiles"))
 	rule.MergeRules(src, dst, map[string]bool{"deps": true}, "BUILD.bazel")
 	got := tailStrings(t, dst.Attr("deps"))
 	want := []string{":dx_env", "@rules_rust//tools/runfiles:runfiles"}
@@ -1009,6 +1008,8 @@ func TestBuiltinProstImports(t *testing.T) {
 	}
 	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
 bazel_dep(name = "rules_rs", version = "0.2.6")
+rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
+use_repo(rules_rust_prost, "rules_rust_prost")
 `
 	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
@@ -1059,9 +1060,9 @@ bazel_dep(name = "rules_rs", version = "0.2.6")
 	})
 	t.Run("no dependency", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, `bazel_dep(name = "rules_dx", version = "1.0.0")`+"\n"), "", nil, nil)
+		c := newCfg(t, moduleRoot(t, "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\nbazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n"), "", nil, nil)
 		if builtinImport(c, bare, "prost") || !undeclaredImport(c, bare, "prost") {
-			t.Error("prost took the built-in without rules_rs")
+			t.Error("prost took the built-in without a visible rules_rust_prost repo")
 		}
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "" || len(l.errors) != 1 {
 			t.Errorf("deps = %q errors = %v, want one unresolved error", got, l.errors)

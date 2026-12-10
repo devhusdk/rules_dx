@@ -21,7 +21,7 @@ const (
 	languageName = "protobuf"
 	rustKind     = "rust_prost_library"
 	rustSuffix   = "_rs"
-	rustModule   = "rules_rs"
+	rustRepo     = "rules_rust_prost"
 	rustDefs     = "@rules_rust_prost//:defs.bzl"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
@@ -223,11 +223,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func addRustLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return addProtoRefs(args, result, rustModule, rustKind, rustSuffix)
+	return addProtoRefs(args, result, common.ModuleRepos(args.Config.RepoRoot)[rustRepo], rustKind, rustSuffix)
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return addProtoRefs(args, result, tsModule, tsKind, tsSuffix)
+	return addProtoRefs(args, result, common.ModuleDeps(args.Config.RepoRoot)[tsModule], tsKind, tsSuffix)
 }
 
 func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
@@ -235,11 +235,11 @@ func addCSharpLibraries(args language.GenerateArgs, result language.GenerateResu
 	if err != nil || !strings.Contains(string(data), `"`+common.HubName("nuget")+`"`) {
 		return result
 	}
-	return addProtoRefs(args, result, csModule, csKind, csSuffix)
+	return addProtoRefs(args, result, common.ModuleDeps(args.Config.RepoRoot)[csModule], csKind, csSuffix)
 }
 
-func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, module, kind, suffix string) language.GenerateResult {
-	if !common.ModuleDeps(args.Config.RepoRoot)[module] {
+func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, enabled bool, kind, suffix string) language.GenerateResult {
+	if !enabled {
 		return result
 	}
 	var refs []*rule.Rule

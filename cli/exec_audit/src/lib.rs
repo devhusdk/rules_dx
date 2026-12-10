@@ -40,7 +40,7 @@ use dx_exec_core::audit_policy::{PolicyError, read_policy_text};
 
 pub use advisory_live::load_advisories;
 use audit_accept::{Acceptance, LicenseCandidate, VulnCandidate, accept_license, accept_security};
-use audit_license::run_license;
+use audit_license::{CrateLicenseBuild, run_license};
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::DependencySet;
@@ -1611,6 +1611,15 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
         audit.effective,
         invocation.fail_on,
         audit.today,
+        &CrateLicenseBuild {
+            bazel_options: invocation.raw_bazel_options(),
+            nonce: audit.nonce,
+            offline: invocation.offline,
+            pid: audit.pid,
+            runner: audit.runner,
+            startup: &invocation.bazel_startup_options,
+            temp_dir: audit.temp_dir,
+        },
     );
     if let Some((specs, reason, expires)) = accept_request(invocation) {
         run.accepted = Some(accept_license(

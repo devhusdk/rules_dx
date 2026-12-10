@@ -1,0 +1,2 @@
+Generation failed:
+rust: //:lib_name_typo: unresolved import "md55"; undeclared import: declare it in the crate manifest, add a local rust_library with crate_name "md55", or an exact # gazelle:resolve; or add "# gazelle:dx_ignore_import rust md55" to BUILD.bazel

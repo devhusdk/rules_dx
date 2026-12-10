@@ -2,7 +2,7 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use core::time::Duration;
     use std::env;
     use std::fs;
@@ -15,6 +15,8 @@ mod tests {
     const ADVISORIES_SWITCH: &str = "DX_CARGO_DENY_ADVISORIES";
 
     const LIMIT: Duration = Duration::from_secs(600);
+
+    type Licenses = BTreeMap<(String, String), Value>;
 
     struct Package {
         dependencies: Vec<String>,
@@ -68,7 +70,6 @@ mod tests {
         )
     }
 
-    /// Resolves a Cargo.lock dependency entry: `name`, `name version` or `name version (source)`.
     fn resolve<'lock>(packages: &'lock [Package], entry: &str) -> &'lock Package {
         let mut parts = entry.splitn(3, ' ');
         let name = parts.next().unwrap_or_default();
@@ -86,7 +87,40 @@ mod tests {
             .unwrap_or_else(|| panic!("Cargo.lock dependency {entry} names no package"))
     }
 
-    fn metadata(packages: &[Package], root: &Path) -> Value {
+    fn crate_licenses() -> Licenses {
+        let path = dx_testing::env_file("DX_CRATE_LICENSES");
+        let entries: Value =
+            serde_json::from_str(&fs::read_to_string(&path).expect("crate licenses"))
+                .expect("crate licenses parse");
+        entries
+            .as_array()
+            .expect("crate licenses is an array")
+            .iter()
+            .map(|entry| {
+                (
+                    (text(entry, "name"), text(entry, "version")),
+                    entry["license"].clone(),
+                )
+            })
+            .collect()
+    }
+
+    fn license(licenses: &Licenses, package: &Package) -> Value {
+        if package.source.is_none() {
+            return Value::Null;
+        }
+        licenses
+            .get(&(package.name.clone(), package.version.clone()))
+            .cloned()
+            .unwrap_or_else(|| {
+                panic!(
+                    "{} {} has no entry in the crate licenses",
+                    package.name, package.version
+                )
+            })
+    }
+
+    fn metadata(packages: &[Package], licenses: &Licenses, root: &Path) -> Value {
         let mut listed = Vec::new();
         let mut nodes = Vec::new();
         for package in packages {
@@ -111,7 +145,7 @@ mod tests {
                 "version": package.version,
                 "id": package_id(package),
                 "source": package.source,
-                "license": null,
+                "license": license(licenses, package),
                 "license_file": null,
                 "dependencies": deps.iter().map(|dep| json!({
                     "name": dep.name,
@@ -172,6 +206,8 @@ mod tests {
             || !matches!(
                 code,
                 "advisory-not-detected"
+                    | "license-not-encountered"
+                    | "license-exception-not-encountered"
             )
         {
             return None;
@@ -227,7 +263,7 @@ mod tests {
         env::var_os(ADVISORIES_SWITCH).is_some_and(|value| !value.is_empty())
     }
 
-    fn deny(packages: &[Package], online: bool) -> Outcome {
+    fn deny(packages: &[Package], licenses: &Licenses, online: bool) -> Outcome {
         let scratch = dx_test_scratch::scratch("cargo-deny").expect("scratch");
         let root = scratch.path();
         let home = root.join("cargo-home");
@@ -242,7 +278,8 @@ mod tests {
             fs::write(member.join("Cargo.toml"), "[package]\n").expect("member manifest");
         }
         let metadata_path = root.join("metadata.json");
-        dx_testing::write_json(&metadata_path, &metadata(packages, root)).expect("metadata");
+        dx_testing::write_json(&metadata_path, &metadata(packages, licenses, root))
+            .expect("metadata");
         let config = dx_testing::env_file("DX_DENY_TOML");
         let mut args = vec![
             "--manifest-path".to_owned(),
@@ -263,7 +300,7 @@ mod tests {
         let checks: &[&str] = if online {
             &["advisories"]
         } else {
-            &["bans", "sources"]
+            &["licenses", "bans", "sources"]
         };
         args.extend(checks.iter().map(|check| (*check).to_owned()));
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -300,10 +337,11 @@ mod tests {
 
     #[test]
     fn dx_crates_pass_cargo_deny() {
+        let licenses = crate_licenses();
         let mut unused: Option<BTreeSet<String>> = None;
         for lock_path in LOCKS {
             let lock = fs::read_to_string(dx_testing::resolve_runfiles(lock_path)).expect("lock");
-            let outcome = deny(&packages(&lock), advisories_requested());
+            let outcome = deny(&packages(&lock), &licenses, advisories_requested());
             assert!(
                 outcome.passed && outcome.findings.is_empty(),
                 "cargo-deny reports for {lock_path}:\n{}",
@@ -322,13 +360,18 @@ mod tests {
     }
 
     #[test]
-    fn foreign_sources_and_banned_crates_fail() {
+    fn foreign_sources_banned_crates_and_copyleft_licenses_fail() {
         let lock = r#"version = 4
 
 [[package]]
 name = "app"
 version = "0.0.0"
-dependencies = ["forked", "mirrored", "openssl-sys"]
+dependencies = ["copyleft", "forked", "mirrored", "openssl-sys"]
+
+[[package]]
+name = "copyleft"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
 name = "forked"
@@ -345,9 +388,18 @@ name = "openssl-sys"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 "#;
+        let licenses: Licenses = [
+            ("copyleft", "1.0.0", "GPL-3.0-only"),
+            ("forked", "1.0.0", "MIT"),
+            ("mirrored", "1.0.0", "MIT"),
+            ("openssl-sys", "0.9.0", "MIT"),
+        ]
+        .into_iter()
+        .map(|(name, version, license)| ((name.to_owned(), version.to_owned()), json!(license)))
+        .collect();
         let Outcome {
             passed, findings, ..
-        } = deny(&packages(lock), false);
+        } = deny(&packages(lock), &licenses, false);
         let codes: Vec<&str> = findings
             .iter()
             .filter_map(|finding| {
@@ -359,5 +411,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         assert!(!passed, "cargo-deny passes:\n{}", findings.join("\n"));
         assert!(codes.contains(&"banned"), "{findings:?}");
         assert!(codes.contains(&"source-not-allowed"), "{findings:?}");
+        assert!(codes.contains(&"rejected"), "{findings:?}");
     }
 }

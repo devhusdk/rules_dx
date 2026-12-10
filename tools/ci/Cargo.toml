@@ -33,6 +33,10 @@ name = "config_consistency_test"
 path = "config_consistency_test.rs"
 
 [[test]]
+name = "crate_platform_pins_test"
+path = "crate_platform_pins_test.rs"
+
+[[test]]
 name = "docs_scope_test"
 path = "docs_scope_test.rs"
 

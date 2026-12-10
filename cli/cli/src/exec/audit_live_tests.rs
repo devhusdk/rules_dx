@@ -27,6 +27,7 @@ pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"gi
 const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
 pub(super) struct AuditRunner {
+    pub bep: Option<Vec<u8>>,
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
     pub code: Option<i32>,
     pub envs: SeenEnv,
@@ -37,6 +38,7 @@ pub(super) struct AuditRunner {
 impl AuditRunner {
     pub(super) fn clean() -> Self {
         Self {
+            bep: None,
             calls: Rc::new(RefCell::new(Vec::new())),
             code: Some(0),
             envs: Rc::new(RefCell::new(Vec::new())),
@@ -47,6 +49,7 @@ impl AuditRunner {
 
     pub(super) fn with_sarif(code: Option<i32>, sarif: &str) -> Self {
         Self {
+            bep: None,
             calls: Rc::new(RefCell::new(Vec::new())),
             code,
             envs: Rc::new(RefCell::new(Vec::new())),
@@ -74,6 +77,13 @@ impl Runner for AuditRunner {
                 .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
+        if let Some(bep) = self.bep.as_ref()
+            && let Some(path) = argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
+        {
+            fs::write(path, bep).expect("write the fake build events");
+        }
         if let Some(sarif) = self.sarif.as_ref() {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--report-path"

@@ -941,6 +941,21 @@ fn go_mod_incomplete_require_and_replace_lines_fail_closed() {
 }
 
 #[test]
+fn cargo_env_license_reads_the_resolved_crate_license() {
+    let env = "CARGO_PKG_VERSION=1.0.229\nCARGO_PKG_VERSION_MAJOR=1\nCARGO_PKG_NAME=serde\nCARGO_PKG_LICENSE=MIT OR Apache-2.0\nCARGO_PKG_LICENSE_FILE=\n";
+    assert_eq!(
+        cargo_env_license(env),
+        Some((
+            ("serde".to_owned(), "1.0.229".to_owned()),
+            "MIT OR Apache-2.0".to_owned()
+        ))
+    );
+    let file_only = "CARGO_PKG_NAME=ring\nCARGO_PKG_VERSION=0.17.0\nCARGO_PKG_LICENSE=\nCARGO_PKG_LICENSE_FILE=LICENSE\n";
+    assert_eq!(cargo_env_license(file_only), None);
+    assert_eq!(cargo_env_license("CARGO_PKG_LICENSE=MIT\n"), None);
+}
+
+#[test]
 fn cargo_cached_license_reads_the_crate_manifest() {
     let cache = tempfile::tempdir().expect("tempdir");
     let mut tar = dx_archive::TarWriter::new();
@@ -965,8 +980,14 @@ fn cargo_cached_license_reads_the_crate_manifest() {
         cargo_cached_license(&caches, checksum, "serde", "1.0.100").as_deref(),
         Some("MIT OR Apache-2.0")
     );
-    assert_eq!(cargo_cached_license(&caches, checksum, "serde", "1.0.101"), None);
-    assert_eq!(cargo_cached_license(&caches, "cd34", "serde", "1.0.100"), None);
+    assert_eq!(
+        cargo_cached_license(&caches, checksum, "serde", "1.0.101"),
+        None
+    );
+    assert_eq!(
+        cargo_cached_license(&caches, "cd34", "serde", "1.0.100"),
+        None
+    );
 }
 
 #[test]

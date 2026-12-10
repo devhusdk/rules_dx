@@ -3312,6 +3312,19 @@ crate_fixtures.from_cargo(
 )
 use_repo(crate_fixtures, "dx_rust_fixture_crates")
 
+crate_licenses_repo = use_repo_rule("//rust/private:crate_licenses_repo.bzl", "crate_licenses_repo")
+
+crate_licenses_repo(
+    name = "dx_crate_licenses",
+    dev_dependency = True,
+    locks = {
+        "//:Cargo.lock": "dx_crates",
+        "//rust/private/quality/tools:Cargo.lock": "dx_quality_crates",
+        "//rust/tests/fixtures/hello:Cargo.lock": "dx_rust_fixture_crates",
+        "//thrift/private/crates:Cargo.lock": "dx_thrift_crates",
+    },
+)
+
 _fixture_repo(
     name = "dx_docs_consumer",
     dev_dependency = True,

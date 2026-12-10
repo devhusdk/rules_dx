@@ -410,15 +410,18 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 	r.SetAttr("aliases", cargoBuildCall())
 }
 
-// libNameImports returns undeclared imports that may be the library name of an external
-// dependency whose package name differs (md5 from md-5). It is empty when every external
-// dependency in scope is already imported under its own name.
 func libNameImports(c *config.Config, manifest *cargoManifest, used map[string]bool, includeDev bool) map[string]bool {
-	if !unimportedExternal(manifest.normalDeps, used) && !(includeDev && unimportedExternal(manifest.devDeps, used)) {
-		return nil
+	candidates := unimportedLibNames(manifest.normalDeps, used)
+	if includeDev {
+		for name := range unimportedLibNames(manifest.devDeps, used) {
+			candidates[name] = true
+		}
 	}
 	names := make(map[string]bool)
 	for name := range used {
+		if !candidates[name] {
+			continue
+		}
 		if _, mapped := lookupOverride(c, name); mapped || common.MatchingIgnore(c, languageName, name) != nil {
 			continue
 		}
@@ -426,16 +429,21 @@ func libNameImports(c *config.Config, manifest *cargoManifest, used map[string]b
 			names[name] = true
 		}
 	}
+	if len(names) == 0 {
+		return nil
+	}
 	return names
 }
 
-func unimportedExternal(deps map[string]cargoDependency, used map[string]bool) bool {
+func unimportedLibNames(deps map[string]cargoDependency, used map[string]bool) map[string]bool {
+	names := make(map[string]bool)
 	for name, dep := range deps {
 		if dep.external && !used[name] {
-			return true
+			names[strings.ReplaceAll(dep.label, "-", "_")] = true
+			names[strings.ReplaceAll(dep.label, "-", "")] = true
 		}
 	}
-	return false
+	return names
 }
 
 func usesExternal(deps map[string]cargoDependency, used map[string]bool) bool {

@@ -2,6 +2,7 @@
 mod tests {
     use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
     use super::super::test_support::Harness;
+    use super::super::test_support::{LAST_EVENT, encode_bep, write_bep_artifact};
     use super::super::test_support::{event_kinds, json_events};
     use dx_adopt::dependency_sets;
     use dx_adopt::dependency_sets::Ecosystem;
@@ -1055,6 +1056,46 @@ source = { registry = "https://pypi.org/simple" }
         let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
         assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
         assert!(!out.contains("UNKNOWN"), "{out}");
+    }
+
+    #[test]
+    fn consumer_cargo_license_is_built_through_bazel_without_a_cached_crate() {
+        let harness = cargo_harness("cargo-built-license");
+        let env = write_bep_artifact(
+            &harness,
+            "cargo_toml_env_vars.env",
+            b"CARGO_PKG_NAME=smallvec\nCARGO_PKG_VERSION=1.6.0\nCARGO_PKG_LICENSE=MIT OR Apache-2.0\n",
+        );
+        let events = [
+            serde_json::json!({"id": {"namedSet": {"id": "env"}}, "namedSetOfFiles": {"files": [{"name": "cargo_toml_env_vars.env", "uri": env}]}}),
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": "@crates//smallvec-1.6.0:smallvec-1.6.0"}},
+                "completed": {"success": true, "outputGroup": [
+                    {"name": "dx_crate_licenses", "fileSets": [{"id": "env"}]},
+                ]},
+            }),
+        ]
+        .map(|event| event.to_string());
+        let runner = AuditRunner {
+            bep: Some(
+                encode_bep(&[events.join("\n"), LAST_EVENT.to_owned()].join("\n"))
+                    .expect("build events"),
+            ),
+            ..clean_runner()
+        };
+        let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
+        assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
+        assert!(!out.contains("UNKNOWN"), "{out}");
+        assert!(!out.contains("failed to read crate licenses"), "{out}");
+        let builds = runner.calls.borrow();
+        let build = builds
+            .iter()
+            .find(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+            .expect("crate license build");
+        assert!(
+            build.contains(&"@crates//smallvec-1.6.0".to_owned()),
+            "{build:?}"
+        );
     }
 
     fn pub_module() -> String {

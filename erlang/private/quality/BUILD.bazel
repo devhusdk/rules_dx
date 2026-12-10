@@ -12,7 +12,6 @@ exports_files([
     "beam_tools.bzl",
     "elixirc.bzl",
     "erlc.bzl",
-    "erlc_replay.escript",
 ])
 
 real_source_target(
@@ -29,9 +28,6 @@ real_source_target(
 
 filegroup(
     name = "module_srcs",
-    srcs = glob([
-        "*.bzl",
-        "*.escript",
-    ]) + ["BUILD.bazel"],
+    srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
     visibility = ["//:__subpackages__"],
 )

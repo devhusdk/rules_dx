@@ -1,10 +1,7 @@
-"""Thin Erlang/OTP wrappers over rules_erlang."""
+"""Erlang/OTP rules: applications, bytecode, NIFs, releases, escripts and tests."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
-load("@rules_erlang//:ct.bzl", _ct_suite = "ct_suite")
-load("@rules_erlang//:erlang_app.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
-load("@rules_erlang//:erlang_bytecode2.bzl", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
-load("@rules_erlang//:erlang_xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
+load("@rules_erlang//:ct.bzl", _ct_suite_variant = "ct_suite_variant")
 load("@rules_erlang//:escript.bzl", _escript_archive = "escript_archive")
 load("@rules_erlang//:eunit2.bzl", _eunit = "eunit")
 load("//cc:defs.bzl", _cc_library = "cc_library")
@@ -21,7 +18,10 @@ load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "erlang_dirs")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
+load(":app.bzl", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
+load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
@@ -454,11 +454,11 @@ erlang_release = rule(
 )
 
 def erlang_app(name = "erlang_app", visibility = None, testonly = False, **kwargs):
-    """Thin wrapper over the rules_erlang erlang_app macro."""
+    """Compiles one Erlang application from src/ and include/ and writes its .app file."""
     _app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
 
 def erlang_test_app(name = "test_erlang_app", visibility = None, **kwargs):
-    """Thin wrapper over the rules_erlang test_erlang_app macro."""
+    """Compiles one Erlang application with the test erlc options, for its tests."""
     _app(_test_erlang_app, _DEFAULT_TEST_ERLC_OPTS, name, True, visibility, kwargs)
 
 def _warning_erlc_opts_impl(ctx):
@@ -476,7 +476,7 @@ _warning_erlc_opts = rule(
 )
 
 def erlang_bytecode(name, srcs, visibility = None, **kwargs):
-    """Thin wrapper over rules_erlang erlang_bytecode."""
+    """Compiles Erlang sources to .beam files with erlc."""
     kwargs, base, flag = erlang_bytecode_kwargs(kwargs)
     _warning_erlc_opts(
         name = name + "_erlc_opts",
@@ -523,14 +523,31 @@ def ct_run_args(extra_args):
         return extra_args
     return LOCAL_NODE_ARGS + extra_args
 
+def _ct_suite_bytecode(suite, kwargs):
+    """Compiles test/<suite>.erl, popping the compile attributes from kwargs."""
+    bytecode = suite + "_beam_files"
+    common = {"target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True}
+    _erlc_opts(name = bytecode + "_erlc_opts", values = kwargs.pop("erlc_opts"), visibility = ["//visibility:private"], **common)
+    _erlang_bytecode(
+        name = bytecode,
+        srcs = [ct_suite_source(suite)] + kwargs.pop("additional_srcs", []),
+        hdrs = native.glob(["include/*.hrl", "src/*.hrl"] + kwargs.pop("additional_hdrs", []), allow_empty = True),
+        erlc_opts = ":" + bytecode + "_erlc_opts",
+        dest = "test",
+        deps = [":test_erlang_app"] + (kwargs.get("deps") or []),
+        **common
+    )
+
 def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
-    """Thin wrapper over the rules_erlang ct_suite macro."""
+    """Compiles test/<suite_name>.erl and runs it as a Common Test suite."""
     kwargs = erlang_erlc_kwargs(kwargs, _DEFAULT_TEST_ERLC_OPTS, test = True)
     suite = suite_name if suite_name != "" else name
     kwargs["ct_run_extra_args"] = ct_run_args(kwargs.get("ct_run_extra_args", []))
 
     kwargs = dx_setdefaults(kwargs, {"auto_sname": False})
-    _ct_suite(name = name + "_upstream", suite_name = suite, **dx_test_upstream_kwargs(kwargs))
+    upstream = dx_test_upstream_kwargs(kwargs)
+    _ct_suite_bytecode(suite, upstream)
+    _ct_suite_variant(name = name + "_upstream", suite_name = suite, **upstream)
     _erlang_forward_test(
         name = name,
         testonly = True,

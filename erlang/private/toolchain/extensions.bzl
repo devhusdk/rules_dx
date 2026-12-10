@@ -7,6 +7,8 @@ load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build",
 
 HEX_DEPS = {"dx_erlperf": ["@dx_erlang_argparse//:erlang_app"]}
 
+HEX_EXTRA_APPS = {"dx_erlperf": ["compiler"]}
+
 def _erlang_impl(mctx):
     for cell in sorted(CELLS.keys()):
         otp_repo(name = cell_repository_name(cell), cell = cell)
@@ -14,7 +16,7 @@ def _erlang_impl(mctx):
     for name, hex in sorted(HEX_SOURCES.items()):
         hex_package(
             name = name,
-            build_file_content = HEX_BUILD.format(app = hex.package, version = hex.version, deps = repr(HEX_DEPS.get(name, []))),
+            build_file_content = HEX_BUILD.format(app = hex.package, version = hex.version, extra_apps = repr(HEX_EXTRA_APPS.get(name, [])), deps = repr(HEX_DEPS.get(name, []))),
             package = hex.package,
             sha256 = hex.sha256,
             version = hex.version,

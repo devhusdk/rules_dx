@@ -34,6 +34,8 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 
 - `srcs` lists `src/**/*.erl`, `src/**/*.hrl` and `include/**/*.hrl`.
 - The name, `vsn`, `description` and `mod` come from the `.app.src`.
+  The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
+  keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
   other `erlang_app` rules.
 - OTP applications other than kernel and stdlib go to `extra_apps`.

@@ -616,14 +616,12 @@
   },
   {
     "attrs": [
-      "app_file_tool",
       "app_name",
       "app_version",
       "deps",
       "extra_apps",
       "modules",
       "out",
-      "private_stamp_detect",
       "tags",
       "target_compatible_with",
       "testonly"
@@ -677,7 +675,6 @@
       "app_description",
       "app_env",
       "app_extra_keys",
-      "app_file_tool",
       "app_module",
       "app_name",
       "app_registered",
@@ -687,8 +684,6 @@
       "extra_apps",
       "modules",
       "out",
-      "private_stamp_detect",
-      "stamp",
       "tags",
       "target_compatible_with",
       "testonly"
@@ -700,19 +695,30 @@
   {
     "attrs": [
       "app_name",
-      "compile_first",
       "deps",
-      "dest",
       "erlc_opts",
       "hdrs",
+      "outs",
       "srcs",
       "tags",
       "target_compatible_with",
       "testonly"
     ],
     "function": "erlang_app",
-    "kind": "erlang_bytecode",
+    "kind": "_erlang_bytecode",
     "label": "//erlang/tests/consumer:beam_files"
+  },
+  {
+    "attrs": [
+      "tags",
+      "target_compatible_with",
+      "testonly",
+      "values",
+      "visibility"
+    ],
+    "function": "erlang_app",
+    "kind": "erlc_opts",
+    "label": "//erlang/tests/consumer:beam_files_erlc_opts"
   },
   {
     "attrs": [
@@ -743,7 +749,7 @@
       "visibility"
     ],
     "function": "erlang_app",
-    "kind": "erlang_app_info",
+    "kind": "_erlang_app_info",
     "label": "//erlang/tests/consumer:erlang_app_upstream"
   },
   {
@@ -778,19 +784,30 @@
   {
     "attrs": [
       "app_name",
-      "compile_first",
       "deps",
-      "dest",
       "erlc_opts",
       "hdrs",
+      "outs",
       "srcs",
       "tags",
       "target_compatible_with",
       "testonly"
     ],
     "function": "erlang_test_app",
-    "kind": "erlang_bytecode",
+    "kind": "_erlang_bytecode",
     "label": "//erlang/tests/consumer:test_beam_files"
+  },
+  {
+    "attrs": [
+      "tags",
+      "target_compatible_with",
+      "testonly",
+      "values",
+      "visibility"
+    ],
+    "function": "erlang_test_app",
+    "kind": "erlc_opts",
+    "label": "//erlang/tests/consumer:test_beam_files_erlc_opts"
   },
   {
     "attrs": [
@@ -821,16 +838,8 @@
       "visibility"
     ],
     "function": "erlang_test_app",
-    "kind": "erlang_app_info",
+    "kind": "_erlang_app_info",
     "label": "//erlang/tests/consumer:test_erlang_app_upstream"
-  },
-  {
-    "attrs": [
-      "values"
-    ],
-    "function": "erlc_opts",
-    "kind": "erlc_opts",
-    "label": "//erlang/tests/consumer:test_erlc_opts"
   },
   {
     "attrs": [
@@ -868,7 +877,7 @@
       "visibility"
     ],
     "function": "erlang_bytecode",
-    "kind": "erlang_bytecode",
+    "kind": "_erlang_bytecode",
     "label": "//erlang/tests/consumer:test_modules_upstream"
   },
   {

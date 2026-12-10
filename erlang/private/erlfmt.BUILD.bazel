@@ -1,6 +1,6 @@
+load("@rules_dx//erlang/private:app.bzl", "erlang_app")
 load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
-load("@rules_erlang//:erlang_app.bzl", "erlang_app")
-load("@rules_erlang//:erlang_xrl_yrl.bzl", "erlang_xrl_yrl")
+load("@rules_dx//erlang/private:xrl_yrl.bzl", "erlang_xrl_yrl")
 
 package(default_visibility = ["//visibility:public"])
 

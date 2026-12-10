@@ -209,18 +209,17 @@ pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
 fn hubs_module() -> String {
     format!(
         r#"
-bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "rules_rs", version = "0.2.6")
 bazel_dep(name = "gazelle", version = "0.54.0")
 bazel_dep(name = "rules_jvm_external", version = "7.1")
 bazel_dep(name = "aspect_rules_js", version = "2.0.0")
 bazel_dep(name = "rules_py", version = "2.0.0-alpha.11")
 
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.from_cargo(
     name = "cargo",
-    cargo_lockfile = "//cc/private/tools/context:{cargo_lock}",
-    lockfile = "//:cargo-bazel-lock.json",
-    manifests = ["//cc/private/tools/context:{cargo_manifest}"],
+    cargo_lock = "//cc/private/tools/context:{cargo_lock}",
+    cargo_toml = "//cc/private/tools/context:{cargo_manifest}",
 )
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
@@ -280,8 +279,7 @@ fn run_on(
 
 pub(super) fn clean_workspace(harness: &Harness) {
     write_all_lock_families(harness);
-    write_cargo_license_lock(harness);
-    write_mit_licenses(harness);
+    write_cargo_inventory_licenses(harness);
 }
 
 pub(super) fn clean_workspace_with_advisories(harness: &Harness) {
@@ -311,12 +309,10 @@ pub(super) fn write_all_lock_families_with_advisories(harness: &Harness) {
 
 pub(super) fn write_cargo_license_set(harness: &Harness) {
     write_cargo_lock(harness);
-    write_cargo_license_lock(harness);
     write_cargo_inventory_licenses(harness);
 }
 
 pub(super) fn write_cargo_lock(harness: &Harness) {
-    harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
     harness.write_source(
         &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
         "[[package]]\nname = \"serde\"\nversion = \"1.0.100\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
@@ -325,17 +321,9 @@ pub(super) fn write_cargo_lock(harness: &Harness) {
 }
 
 fn write_empty_cargo_lock(harness: &Harness) {
-    harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
     harness.write_source(
         &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
         "[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\n",
-    );
-}
-
-pub(super) fn write_cargo_license_lock(harness: &Harness) {
-    harness.write_source(
-        "cargo-bazel-lock.json",
-        r#"{"packages": {"serde 1.0.100": {"license": "MIT"}}}"#,
     );
 }
 
@@ -714,7 +702,6 @@ pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
 pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_with(&["security"], &runner, &|harness| {
-        harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
         harness.write_source(
             &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
             "[[package]]\nname = \"git-dep\"\nversion = \"0.1.0\"\nsource = \"git+https://github.com/example/git-dep#abc123\"\n",
@@ -1294,7 +1281,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_gets_a_hub_example() {
     assert_ne!(code, 0i32, "{out}{err}");
     let text = format!("{out}{err}");
     assert!(text.contains("no dependency sets"), "{text}");
-    assert!(text.contains("crate.from_cargo"), "{text}");
+    assert!(text.contains("cargo.from_cargo"), "{text}");
     assert!(!text.contains("rust/tests/fixtures"), "{text}");
     assert!(runner.calls.borrow().is_empty());
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -211,7 +212,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	}
 	var result language.GenerateResult
-	crateDeps := false
 	owners := make(map[string]sourceOwner)
 	publicLibs := common.ShouldSetVisibility(args)
 	for _, target := range manifest.targets {
@@ -253,9 +253,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		}
 		used := importedCrates(imports, includeDev)
 		dropListedCrates(used, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
-		if setCargoAttrs(r, manifest, includeDev, used) {
-			crateDeps = true
-		}
+		setCargoAttrs(r, manifest, includeDev, used)
 		var resultImports targetImports
 		if target.kind == exampleKind || target.kind == benchKind {
 			resultImports = localCargoExampleImports(args.Config, manifest, imports)
@@ -283,9 +281,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			if setCargoAttrs(t, manifest, true, importedCrates(imports, true)) {
-				crateDeps = true
-			}
+			setCargoAttrs(t, manifest, true, importedCrates(imports, true))
 			var testImports targetImports
 			if splitTests {
 				if manifest.edition != rulesDxEdition {
@@ -303,41 +299,141 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 	}
 	if manifest.build != nil && !manifest.build.disabled {
 		l.emitBuildScript(args, manifestPath, manifest, existsSet, read, owners, &result)
-		if hasExternal(manifest.buildDeps) {
-			crateDeps = true
-		}
 	}
 	if len(l.errors) > 0 {
 		return language.GenerateResult{}
 	}
-	if hub := cratesHub(args.Config); hub != "" && len(result.Gen) > 0 {
+	if len(result.Gen) > 0 {
+		hub := hubForPackage(args.Config, args.File)
 		if args.File == nil {
-			l.fail(common.InPackage(args.Rel), "rust: //%s: %s needs an existing BUILD.bazel", args.Rel, cratesHubDirective)
+			// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
+			l.fail(common.InPackage(args.Rel), "rust: //%s: loading @%s//%s:data.bzl needs an existing BUILD.bazel; create an empty one", args.Rel, hub, manifest.packageName)
 			return language.GenerateResult{}
 		}
-		loadCratesHub(args.File, hub, crateDeps)
+		loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen))
 	}
 	return l.finish(args, result)
 }
 
-func loadCratesHub(f *rule.File, hub string, crateDeps bool) {
-	name := "@" + hub + "//:defs.bzl"
+// hubForPackage prefers the directive, then the hub the file already loads crate data from.
+func hubForPackage(c *config.Config, f *rule.File) string {
+	if hub := cratesHub(c); hub != "" {
+		return hub
+	}
+	if f != nil {
+		for _, load := range f.Loads {
+			if hub, ok := crateDataHub(load); ok {
+				return hub
+			}
+		}
+	}
+	hub := common.HubName("cargo")
+	if c != nil && c.ModuleToApparentName != nil {
+		if apparent := c.ModuleToApparentName(hub); apparent != "" {
+			return apparent
+		}
+	}
+	return hub
+}
+
+// crateDataHub reports the hub of a per-package data.bzl load or a legacy root defs.bzl load.
+func crateDataHub(load *rule.Load) (string, bool) {
+	repo, rest, ok := strings.Cut(strings.TrimPrefix(load.Name(), "@"), "//")
+	if !ok || repo == "" || !strings.HasPrefix(load.Name(), "@") || !slices.Contains(load.Symbols(), "aliases") {
+		return "", false
+	}
+	if rest == ":defs.bzl" || (strings.HasSuffix(rest, ":data.bzl") && !strings.HasPrefix(rest, ":")) {
+		return repo, true
+	}
+	return "", false
+}
+
+// crateDataUse over-approximates the hub data.bzl symbols the file calls once gen is merged into it.
+func crateDataUse(f *rule.File, gen []*rule.Rule) map[string]bool {
+	use := make(map[string]bool)
+	var old []*rule.Rule
+	if f != nil {
+		old = f.Rules
+	}
+	for _, r := range old {
+		for _, key := range r.AttrKeys() {
+			markHubCalls(r.Attr(key), use)
+		}
+	}
+	for _, r := range gen {
+		prior := matchingRule(old, r)
+		for _, key := range []string{"aliases", "deps"} {
+			if prior == nil || !(prior.ShouldKeep() || keptAttr(prior, key)) {
+				markHubCalls(r.Attr(key), use)
+			}
+		}
+	}
+	return use
+}
+
+// matchingRule mirrors gazelle's match: same name, else same kind and crate_root.
+func matchingRule(old []*rule.Rule, r *rule.Rule) *rule.Rule {
+	for _, prior := range old {
+		if prior.Name() == r.Name() {
+			return prior
+		}
+	}
+	root := r.AttrString("crate_root")
+	for _, prior := range old {
+		if root != "" && prior.Kind() == r.Kind() && prior.AttrString("crate_root") == root {
+			return prior
+		}
+	}
+	return nil
+}
+
+// keptAttr matches gazelle's merge, which reads # keep from the attribute assignment.
+func keptAttr(r *rule.Rule, key string) bool {
+	comments := r.AttrComments(key)
+	return comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
+}
+
+func markHubCalls(e bzl.Expr, use map[string]bool) {
+	if e == nil {
+		return
+	}
+	bzl.Walk(e, func(x bzl.Expr, _ []bzl.Expr) {
+		if call, ok := x.(*bzl.CallExpr); ok {
+			if id, ok := call.X.(*bzl.Ident); ok && (id.Name == "aliases" || id.Name == "all_crate_deps") {
+				use[id.Name] = true
+			}
+		}
+	})
+}
+
+func loadCratesHub(f *rule.File, hub, packageName string, use map[string]bool) {
+	name := "@" + hub + "//" + packageName + ":data.bzl"
 	var load *rule.Load
 	for _, existing := range f.Loads {
 		if existing.Name() == name {
 			load = existing
-			break
+			continue
 		}
+		if _, ok := crateDataHub(existing); ok {
+			existing.Delete()
+		}
+	}
+	if len(use) == 0 {
+		if load != nil {
+			load.Delete()
+		}
+		return
 	}
 	if load == nil {
 		load = rule.NewLoad(name)
 		load.Insert(f, 0)
 	}
-	load.Add("aliases")
-	if crateDeps {
-		load.Add("all_crate_deps")
-	} else {
-		load.Remove("all_crate_deps")
+	for _, symbol := range []string{"aliases", "all_crate_deps"} {
+		if use[symbol] {
+			load.Add(symbol)
+		} else {
+			load.Remove(symbol)
+		}
 	}
 }
 
@@ -1067,8 +1163,9 @@ func existingDeps(file *rule.File, kind, root string) bzl.Expr {
 func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest) {
 	listed := make(map[string]bool)
 	for _, dep := range unmanagedDepsLabels(deps, nil) {
-		if i := strings.LastIndex(dep, ":"); strings.HasPrefix(dep, "@") && i >= 0 {
-			listed[dep[i+1:]] = true
+		if strings.HasPrefix(dep, "@") {
+			// Hub crates are @hub//name; legacy hubs used @hub//:name.
+			listed[dep[strings.LastIndexAny(dep, ":/")+1:]] = true
 		}
 	}
 	for name := range used {

@@ -83,8 +83,8 @@ impl Collected {
         };
         let licensed = match set.ecosystem {
             Ecosystem::Npm => configured_npm_licenses(&locks, &locked, &policy.inventory),
-            Ecosystem::Cargo => configured_cargo_licenses(&locks, &locked, &policy.inventory),
-            Ecosystem::Uv
+            Ecosystem::Cargo
+            | Ecosystem::Uv
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell
@@ -439,35 +439,6 @@ pub(super) fn run_license(
         licensed: collected.licensed_all,
         status,
     }
-}
-
-fn configured_cargo_licenses(
-    locks: &[(String, String)],
-    locked: &[LockedPackage],
-    inventory: &[LicenseInventory],
-) -> Vec<LicensedPackage> {
-    let bazel_text = locks
-        .iter()
-        .find(|entry| {
-            Path::new(&entry.0)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-        })
-        .map_or("", |entry| entry.1.as_str());
-    let mut licensed = locks::cargo_licenses(bazel_text, locked);
-    let inventoried: BTreeMap<(String, String), String> =
-        locks::inventory_licenses(locked, inventory, "cargo")
-            .into_iter()
-            .map(|entry| ((entry.name, entry.version), entry.license))
-            .collect();
-    for entry in &mut licensed {
-        if let Some(license) = inventoried.get(&(entry.name.clone(), entry.version.clone()))
-            && license != "UNKNOWN"
-        {
-            entry.license.clone_from(license);
-        }
-    }
-    licensed
 }
 
 fn configured_npm_licenses(

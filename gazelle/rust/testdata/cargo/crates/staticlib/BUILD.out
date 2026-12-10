@@ -1,4 +1,4 @@
-load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@crates//flavors-staticlib:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
 rust_static_library(

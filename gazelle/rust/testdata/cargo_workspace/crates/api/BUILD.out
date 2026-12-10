@@ -1,4 +1,4 @@
-load("@crates//:defs.bzl", "aliases")
+load("@crates//api:data.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 rust_library(

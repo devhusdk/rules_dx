@@ -1782,7 +1782,6 @@ pub fn resolve_affected(
                 let (hub, change) = (&entry.0, &entry.1);
                 let LockChange {
                     ref crates,
-                    ref aliases,
                     ref pip,
                     ref maven,
                     ref go,
@@ -1829,10 +1828,8 @@ pub fn resolve_affected(
                     loaded.external_inputs(),
                     hub,
                     crates,
-                    aliases,
                 ));
-                repos.extend(crates.keys().map(|name| format!("@{hub}//:{name}")));
-                repos.extend(aliases.iter().map(|name| format!("@{hub}//:{name}")));
+                repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
             }
             users.widen_repo_users(
                 &seeds,
@@ -1964,7 +1961,7 @@ mod tests {
     const ROOT_BUILD: &str = "package(default_visibility = [\"//visibility:public\"])\n\
 filegroup(name = \"a\", srcs = [\"a.txt\"])\n\
 filegroup(name = \"b\", srcs = [\"b.txt\"])\n";
-    const RULES_RUST: (&str, &str) = ("rules_rust", "module(name = \"rules_rust\")\n");
+    const RULES_RS: (&str, &str) = ("rules_rs", "module(name = \"rules_rs\")\n");
 
     const LEAF_1_0: &str = "https://bcr.bazel.build/modules/leaf/1.0/MODULE.bazel";
 
@@ -2871,7 +2868,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         write(
             workspace,
             "MODULE.bazel",
-            "module(name = \"demo\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.annotation(crate = \"serde\", patches = [\"//third_party:serde.patch\"], additive_build_file = \"//third_party:serde.BUILD\")\n",
+            "module(name = \"demo\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.annotation(crate = \"serde\", patches = [\"//third_party:serde.patch\"], additive_build_file = \"//third_party:serde.BUILD\")\n",
         ).unwrap();
         write(workspace, "third_party/serde.patch", "x\n").unwrap();
         write(workspace, "third_party/serde.BUILD", "x\n").unwrap();
@@ -2888,7 +2885,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             workspace,
             "MODULE.bazel",
             &format!(
-                "module(name = \"demo\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"//:{}\", manifests = [\"//a:{}\"])\n",
+                "module(name = \"demo\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lock = \"//:{}\", cargo_toml = \"//a:{}\")\n",
                 Ecosystem::Cargo.lockfile(),
                 manifest_of(Ecosystem::Cargo)
             ),
@@ -2953,7 +2950,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
 
     fn crate_module() -> String {
         format!(
-            "bazel_dep(name = \"rules_rust\", version = \"1.0\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    cargo_lockfile = \"//:{}\",\n    lockfile = \"//:cargo-bazel-lock.json\",\n)\n",
+            "bazel_dep(name = \"rules_rs\", version = \"1.0\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    cargo_lock = \"//:{}\",\n    cargo_toml = \"//:Cargo.toml\",\n)\n",
             Ecosystem::Cargo.lockfile()
         )
     }
@@ -2978,7 +2975,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         write(workspace, "deps/rust.MODULE.bazel", &crate_module()).unwrap();
         let (hubs, _) = module_inputs_of(workspace);
         assert_ne!(
-            lock_inputs::classify("cargo-bazel-lock.json", &hubs),
+            lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
             LockKind::Unknown
         );
     }
@@ -2990,20 +2987,20 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         write(
             workspace,
             "MODULE.bazel",
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ninclude(\"//deps:rust.MODULE.bazel\")\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ninclude(\"//deps:rust.MODULE.bazel\")\n",
         ).unwrap();
         write(workspace, "deps/BUILD.bazel", "").unwrap();
         write(
             workspace,
             "deps/rust.MODULE.bazel",
             &format!(
-                "crate.from_cargo(cargo_lockfile = \"//:{}\", lockfile = \"//:cargo-bazel-lock.json\")\n",
+                "crate.from_cargo(cargo_lock = \"//:{}\")\n",
                 Ecosystem::Cargo.lockfile()
             ),
         ).unwrap();
         let (hubs, _) = module_inputs_of(workspace);
         assert_eq!(
-            lock_inputs::classify("cargo-bazel-lock.json", &hubs),
+            lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),
             LockKind::Unknown
         );
     }
@@ -3015,17 +3012,17 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         write(workspace, "a/BUILD.bazel", "").unwrap();
         write(workspace, "b/BUILD.bazel", "").unwrap();
         write(workspace, Ecosystem::Cargo.lockfile(), &cargo_lock("1.0.2")).unwrap();
-        write_registry(workspace, &[RULES_RUST]);
+        write_registry(workspace, &[RULES_RS]);
         scratch
     }
 
     fn crate_graph() -> QueryResult {
         graph(&[
-            ("//a:lib", &["@@rules_rust++crate+crates//:serde"]),
+            ("//a:lib", &["@@rules_rs++crate+crates//serde:serde"]),
             ("//a:t", &["//a:lib"]),
             (
                 "//b:lib",
-                &["@@rules_rust++crate+crates//:itoa", "//b:b.rs"],
+                &["@@rules_rs++crate+crates//itoa:itoa", "//b:b.rs"],
             ),
         ])
     }
@@ -3055,7 +3052,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         assert_eq!(selection.targets, strings(&["//..."]));
         assert_eq!(
             selection.widened[0].reason,
-            "changed @@rules_rust++crate+* belongs to module rules_rust, which has no registry MODULE.bazel"
+            "changed @@rules_rs++crate+* belongs to module rules_rs, which has no registry MODULE.bazel"
         );
     }
 
@@ -3078,14 +3075,14 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         .expect("lock narrows");
         assert_eq!(
             selection.targets,
-            strings(&["@@rules_rust++crate+crates//:serde"])
+            strings(&["@@rules_rs++crate+crates//serde:serde"])
         );
         assert_eq!(
             selection.widened,
             [WidenedScope {
-                scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                scope: format!("rdeps(//..., {})", hub_label("cargo", "//serde")),
                 reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
-                repos: vec![hub_label("cargo", "//:serde")],
+                repos: vec![hub_label("cargo", "//serde")],
             }]
         );
         let graph = selection.graph.as_ref().expect("graph");
@@ -3675,11 +3672,11 @@ go_sdk.download(version = \"1.25.0\")\n"
     #[test]
     fn repo_passed_to_another_tag_widens() {
         let base = format!(
-            "{GO_MODULE}bazel_dep(name = \"rules_rust\", version = \"1.0\")\n\
+            "{GO_MODULE}bazel_dep(name = \"rules_rs\", version = \"1.0\")\n\
 http_file = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_file\")\n\
 http_file(name = \"protoc_bin\", sha256 = \"a\", urls = [\"https://example.com/protoc\"])\n\
 http_file(name = \"plain_bin\", sha256 = \"a\", urls = [\"https://example.com/plain\"])\n\
-crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\n\
+crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n\
 crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//file\"])\n"
         );
         let head = base.replace(
@@ -3690,7 +3687,7 @@ crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//fi
             "dx-changed-passed-repo-",
             &base,
             &head,
-            &[GAZELLE, RULES_RUST],
+            &[GAZELLE, RULES_RS],
         );
         assert_eq!(selection.targets, strings(&["//..."]));
         assert_eq!(
@@ -3711,7 +3708,7 @@ crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//fi
             "dx-changed-passed-var-",
             &through_variable(&base),
             &through_variable(&head),
-            &[GAZELLE, RULES_RUST],
+            &[GAZELLE, RULES_RS],
         );
         assert_eq!(var_selection.targets, strings(&["//..."]));
         assert_eq!(
@@ -3726,7 +3723,7 @@ crate.annotation(crate = \"prost-build\", build_script_data = [\"@protoc_bin//fi
             "dx-changed-plain-repo-",
             &base,
             &plain_head,
-            &[GAZELLE, RULES_RUST],
+            &[GAZELLE, RULES_RS],
         );
         assert_eq!(plain_selection.targets, Vec::<String>::new());
     }
@@ -4019,7 +4016,7 @@ use_repo(pip, \"pypi\")\n"
                 (
                     "//tc:prost_impl",
                     "rust_library",
-                    &["@@rules_rust++crate+crates//:serde"],
+                    &["@@rules_rs++crate+crates//serde:serde"],
                 ),
                 ("//tc:prost", "toolchain", &["//tc:prost_impl"]),
                 ("//a:lib", "rust_library", &[]),
@@ -4049,9 +4046,9 @@ use_repo(pip, \"pypi\")\n"
                     repos: Vec::new(),
                 },
                 WidenedScope {
-                    scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                    scope: format!("rdeps(//..., {})", hub_label("cargo", "//serde")),
                     reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
-                    repos: vec![hub_label("cargo", "//:serde")],
+                    repos: vec![hub_label("cargo", "//serde")],
                 },
             ]
         );
@@ -4126,7 +4123,7 @@ use_repo(pip, \"pypi\")\n"
         let workspace = scratch.path();
         let query = FakeQuery::new(vec![
             FakeQuery::ok(&cargo_lock("1.0.1")),
-            graph(&[("//b:lib", &["@@rules_rust++crate+crates//:itoa"])]),
+            graph(&[("//b:lib", &["@@rules_rs++crate+crates//itoa:itoa"])]),
         ]);
         let selection = resolve_affected(
             &[change(
@@ -4144,53 +4141,10 @@ use_repo(pip, \"pypi\")\n"
         assert_eq!(
             selection.widened,
             [WidenedScope {
-                scope: format!("rdeps(//..., {})", hub_label("cargo", "//:serde")),
+                scope: format!("rdeps(//..., {})", hub_label("cargo", "//serde")),
                 reason: format!("changed crates in {}", Ecosystem::Cargo.lockfile()),
-                repos: vec![hub_label("cargo", "//:serde")],
+                repos: vec![hub_label("cargo", "//serde")],
             }]
-        );
-    }
-
-    #[test]
-    fn cargo_bazel_lock_json_update_selects_only_its_users() {
-        let scratch = crate_workspace("dx-changed-bazel-lock-");
-        let workspace = scratch.path();
-        let lock = |serde: &str| {
-            serde_json::json!({
-                "checksum": serde,
-                "crates": {
-                    format!("serde {serde}"): {},
-                    "itoa 1.0.0": {},
-                    "app 0.1.0": {"common_attrs": {"deps": [{"id": format!("serde {serde}"), "target": "serde"}]}},
-                },
-                "conditions": {},
-                "direct_deps": [format!("serde {serde}")],
-                "direct_dev_deps": [],
-                "workspace_members": {"app 0.1.0": "app"},
-            })
-            .to_string()
-        };
-        write(workspace, "cargo-bazel-lock.json", &lock("1.0.2")).unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&lock("1.0.1")), crate_graph()]);
-        let selection = resolve_affected(
-            &[change(
-                "cargo-bazel-lock.json",
-                dx_adopt::ChangeKind::Modified,
-            )],
-            workspace,
-            &query,
-            &[],
-            &[],
-            Some(base()),
-        )
-        .expect("lock narrows");
-        assert_eq!(
-            selection.targets,
-            strings(&["@@rules_rust++crate+crates//:serde"])
-        );
-        assert_eq!(
-            selection.widened[0].repos,
-            vec![hub_label("cargo", "//:serde")]
         );
     }
 
@@ -4300,7 +4254,7 @@ use_repo(pip, \"pypi\")\n"
                     "//:vendor",
                     &[&format!("//:{}", Ecosystem::Cargo.lockfile())],
                 ),
-                ("//a:lib", &["@@rules_rust++crate+crates//:serde"]),
+                ("//a:lib", &["@@rules_rs++crate+crates//serde:serde"]),
                 ("//b:lib", &["//b:b.rs"]),
             ]),
         ]);
@@ -4318,7 +4272,7 @@ use_repo(pip, \"pypi\")\n"
         .expect("owned lock narrows");
         assert_eq!(
             selection.targets,
-            strings(&["//:vendor", "@@rules_rust++crate+crates//:serde"])
+            strings(&["//:vendor", "@@rules_rs++crate+crates//serde:serde"])
         );
         assert_eq!(selection.widened.len(), 1);
         assert_eq!(query.calls().len(), 2, "one git show and one graph query");

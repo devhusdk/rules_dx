@@ -1,4 +1,4 @@
-load("@crates//:defs.bzl", "aliases")
+load("@crates//excluded_src:data.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 
 # gazelle:exclude tools

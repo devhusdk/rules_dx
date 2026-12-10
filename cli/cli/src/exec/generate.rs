@@ -7,7 +7,6 @@ mod tests {
     use dx_adopt::preflight::RULES_DX_DEPS;
     use dx_adopt::user_patches;
     use dx_plan::resolve::QueryResult;
-    use dx_process::root_lock::CRATE_DIGEST_CHECK;
     use dx_testing::cli;
     use std::collections::HashMap;
 
@@ -299,20 +298,9 @@ mod tests {
 
     #[test]
     fn generate_check_fails_a_stale_module_lock_without_writing_it() {
-        const DIGEST: &str = CRATE_DIGEST_CHECK;
         for (name, recorded, want, steps) in [
-            (
-                "stale",
-                "fresh\n",
-                1i32,
-                vec![vec!["deps", DIGEST], vec!["deps"]],
-            ),
-            (
-                "current",
-                "kept\n",
-                0i32,
-                vec![vec!["deps", DIGEST], vec!["tidy"]],
-            ),
+            ("stale", "fresh\n", 1i32, vec![vec!["deps"]]),
+            ("current", "kept\n", 0i32, vec![vec!["deps"], vec!["tidy"]]),
         ] {
             let harness =
                 module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
@@ -352,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_apply_below_the_root_refreshes_the_lock_without_tidying_or_digests() {
+    fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
         for (name, scope, root_steps) in [("narrow", "//sub:all", false), ("root", "//...", true)] {
             let harness = module_lock_workspace(
                 &format!("generate-module-lock-apply-{name}"),
@@ -377,21 +365,15 @@ mod tests {
                 root_steps,
                 "{name}: {mods:?}"
             );
-            assert_eq!(
-                mods.iter()
-                    .any(|argv| argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)),
-                root_steps,
-                "{name}: {mods:?}"
-            );
         }
     }
 
     #[test]
-    fn generate_digest_checks_crates_when_the_scope_reaches_a_crate_input() {
-        let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//sub:Cargo.lock\", manifests = [\"//sub:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n";
-        for (name, scope, apply, digests) in [
+    fn generate_checks_the_module_lock_when_the_scope_reaches_a_crate_input() {
+        let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//sub:Cargo.lock\", cargo_toml = \"//sub:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
+        for (name, scope, apply, checked) in [
             ("crate package", "//sub:all", false, true),
-            ("crate package applied", "//sub:all", true, true),
+            ("crate package applied", "//sub:all", true, false),
             ("other package", "//other:all", false, false),
             ("other package applied", "//other:all", true, false),
         ] {
@@ -418,8 +400,14 @@ mod tests {
                 .collect();
             assert_eq!(
                 mods.iter()
-                    .any(|argv| argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)),
-                digests,
+                    .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=error")),
+                checked,
+                "{name}: {mods:?}"
+            );
+            assert_eq!(
+                mods.iter()
+                    .any(|argv| argv.iter().any(|arg| arg == "--lockfile_mode=update")),
+                apply,
                 "{name}: {mods:?}"
             );
             assert!(
@@ -438,39 +426,41 @@ mod tests {
         harness
     }
 
-    fn cargo_hub() -> &'static str {
-        dx_families::hub("cargo")
-            .expect("setup.hubs entry cargo")
-            .hub
-            .as_str()
-    }
-
     #[test]
-    fn generate_apply_seeds_cargo_lock_and_repins_crates() {
+    fn generate_apply_seeds_cargo_lock_with_the_hermetic_cargo() {
         let harness = cargo_workspace("generate-seed-cargo", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 1i32, "{out}{err}");
         let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!(
-                "cargo_lockfile = \"//:{}\"",
+                "cargo_lock = \"//:{}\"",
                 Ecosystem::Cargo.lockfile()
             )),
             "{module}"
         );
-        let repo = format!("--repo=@{}", cargo_hub());
         let builds = harness.build_argv.borrow();
-        let fetch = builds
+        let run = builds
             .iter()
-            .position(|argv| argv.contains(&repo))
-            .expect("crate repin");
-        assert!(builds[fetch].iter().any(|arg| arg == "fetch"), "{builds:?}");
-        let env = &harness.seen_env.borrow()[fetch];
-        assert!(env.contains(&("CARGO_BAZEL_REPIN".to_owned(), "workspace".to_owned())));
-        assert!(env.contains(&("CARGO_BAZEL_REPIN_ONLY".to_owned(), cargo_hub().to_owned())));
+            .position(|argv| argv.iter().any(|arg| arg == backend::CARGO_LABEL))
+            .expect("cargo run");
+        let manifest = harness
+            .workspace
+            .join(manifest_of(Ecosystem::Cargo))
+            .display()
+            .to_string();
+        assert!(
+            builds[run].ends_with(&[
+                "generate-lockfile".to_owned(),
+                "--manifest-path".to_owned(),
+                manifest
+            ]),
+            "{builds:?}"
+        );
+        assert_eq!(harness.seen_env.borrow()[run], backend::cargo_env());
         assert!(
             err.contains(&format!(
-                "dx: {} is still empty after bazel fetch; run dx generate --apply again",
+                "dx: {} is still empty after cargo generate-lockfile; run dx generate --apply again",
                 Ecosystem::Cargo.lockfile()
             )),
             "{err}"
@@ -956,14 +946,53 @@ mod tests {
             out_4.contains(&format!("would create {}", Ecosystem::Cargo.lockfile())),
             "{out_4}"
         );
-        let repo = format!("--repo=@{}", cargo_hub());
         assert!(
             !harness
                 .build_argv
                 .borrow()
                 .iter()
-                .any(|argv| argv.contains(&repo))
+                .any(|argv| argv.iter().any(|arg| arg == backend::CARGO_LABEL))
         );
+    }
+
+    #[test]
+    fn generate_seeds_a_build_file_for_each_new_cargo_member() {
+        for (mode, apply) in [("check", false), ("default", true)] {
+            let mut harness = Harness::new(&format!("generate-seed-member-build-{mode}"));
+            harness.write_source(
+                "MODULE.bazel",
+                "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(crate, \"crates\")\n",
+            );
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source(
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"new\", \"built\", \"virtual\"]\n",
+            );
+            harness.write_source("Cargo.lock", "version = 4\n");
+            harness.write_source("new/Cargo.toml", "[package]\nname = \"new\"\n");
+            harness.write_source("built/Cargo.toml", "[package]\nname = \"built\"\n");
+            harness.write_source("built/BUILD", "");
+            harness.write_source("virtual/Cargo.toml", "[workspace]\n");
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let mut args = vec!["generate"];
+            if apply {
+                args.push("--apply");
+            }
+            let (_, out, err) = harness.run(&args);
+            let note = if apply {
+                "dx: wrote new/BUILD.bazel"
+            } else {
+                "dx: would create new/BUILD.bazel; run dx generate --apply"
+            };
+            assert!(err.contains(note), "{mode}: {out}{err}");
+            assert_eq!(
+                harness.workspace.join("new/BUILD.bazel").exists(),
+                apply,
+                "{mode}"
+            );
+            assert!(!err.contains("built/BUILD.bazel"), "{mode}: {err}");
+            assert!(!err.contains("virtual/BUILD.bazel"), "{mode}: {err}");
+        }
     }
 
     #[test]
@@ -1917,12 +1946,33 @@ fn wire_module(
         "stanzas for the lock files at the root",
         hubs,
     );
+    seed_cargo_builds(workspace, apply, env.err, &mut wiring);
     wire_pnpm_settings(workspace, apply, env.err, &mut wiring);
     wire_avro_cpp(workspace, apply, env.err, &mut wiring);
     if seeded_cargo {
         fill_cargo_lock(request, env, &mut wiring);
     }
     (wiring, Some(unlocked))
+}
+
+/// Gazelle loads `@<hub>//<package>:data.bzl` only into an existing BUILD file, so new Cargo packages get an empty one.
+fn seed_cargo_builds(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
+    for dir in dependency_sets::unbuilt_cargo_packages(workspace) {
+        if dir == "." {
+            continue;
+        }
+        let build = format!("{dir}/BUILD.bazel");
+        if !apply {
+            wiring.pending(
+                err,
+                format!("would create {build}; run dx generate --apply"),
+            );
+        } else if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(&build), b"") {
+            wiring.failed(err, format!("{build} not created: {error}"));
+        } else {
+            wiring.info(err, format!("wrote {build}"));
+        }
+    }
 }
 
 fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
@@ -1945,17 +1995,13 @@ fn root_lock(
     env: &mut Env<'_>,
     wiring: &mut Wiring,
     at_root: bool,
-    crate_inputs: bool,
 ) {
-    use dx_process::root_lock::{
-        self, CRATE_DIGEST_CHECK, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness, crate_digests,
-    };
+    use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness};
     let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {
         return;
     }
     let apply = request.applies();
-    let digests_due = at_root || crate_inputs;
     let scan = RefCell::new(None);
     let cache = |variant: &str| {
         let mut slot = scan.borrow_mut();
@@ -1964,14 +2010,7 @@ fn root_lock(
         });
         module_fresh(scanned, &head, variant)
     };
-    let check_digests = || {
-        fresh_unless_cached(&cache("digests"), || {
-            crate_digests(env.runner, env.workspace, &head)
-        })
-    };
-    let early_digests = (!apply && digests_due).then(check_digests);
-    let digests_current = matches!(early_digests, Some(Ok(Freshness::Current)));
-    if !apply && !digests_current {
+    if !apply {
         let checked = fresh_unless_cached(&cache("check"), || {
             root_lock::check(env.runner, env.workspace, &head)
         });
@@ -2027,22 +2066,8 @@ fn root_lock(
             Ok(_) => {}
             Err(error) => {
                 wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
-                return;
             }
         }
-    }
-    if !digests_due {
-        return;
-    }
-    match early_digests.unwrap_or_else(check_digests) {
-        Ok(Freshness::Stale { code }) => wiring.failed(
-            env.err,
-            format!(
-                "a cargo-bazel-lock.json is stale: bazel mod deps --lockfile_mode=error {CRATE_DIGEST_CHECK} exited {code}; repin it with CARGO_BAZEL_REPIN=1"
-            ),
-        ),
-        Ok(_) => {}
-        Err(error) => wiring.failed(env.err, format!("crate lockfiles not checked: {error}")),
     }
 }
 
@@ -2410,13 +2435,13 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
 }
 
 fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
-    let argv = backend::configured_fetch_argv(
+    let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
+    let argv = backend::cargo_run_argv(
         &super::lock_tools::keep_analysis_state(request.bazel_head()),
-        hub,
-        false,
+        &manifest.display().to_string(),
+        &["generate-lockfile"],
     );
-    let vars = backend::cargo_env("workspace", hub);
+    let vars = backend::cargo_env();
     let pairs: Vec<(&str, &str)> = vars
         .iter()
         .map(|pair| (pair.0.as_str(), pair.1.as_str()))
@@ -2426,7 +2451,7 @@ fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wi
         env.err,
         wiring,
         Ecosystem::Cargo.lockfile(),
-        "bazel fetch",
+        "cargo generate-lockfile",
         env.runner.run(&argv, env.workspace, &pairs),
     );
 }
@@ -2603,7 +2628,7 @@ fn run_generate_request(
     let at_root = generate_scope_visits(&resolved, ".");
     let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
     if apply || ((at_root || crate_inputs) && !unchanged) {
-        root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
+        root_lock(request, &mut env, &mut wiring, at_root);
     }
     let mut code = projected.exit_code(match gazelle {
         GazelleStatus::Failed(failed) => failed,

@@ -4,7 +4,6 @@ use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
 use dx_error::DxError;
 use dx_plan::resolve::QueryRunner;
-use dx_update::backend;
 use dx_update::discover::{Fetch, cargo, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
 use std::fs;
@@ -168,14 +167,7 @@ pub(super) fn add_named(
     let mut items = Vec::new();
     for target in resolved {
         if let Selection::Packages(ref names) = target.request {
-            let cargo = target.set.ecosystem == Ecosystem::Cargo;
-            if cargo && names.len() > 1 {
-                continue;
-            }
             for name in names {
-                if cargo && backend::cargo_reserved_repin(name) {
-                    continue;
-                }
                 items.push(Missing {
                     set: target.set.name.clone(),
                     name: name.clone(),

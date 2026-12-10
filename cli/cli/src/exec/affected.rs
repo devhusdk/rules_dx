@@ -353,7 +353,7 @@ mod tests {
             root,
             "MODULE.bazel",
             &format!(
-                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"fx\", cargo_lockfile = \"//fixtures/native:{lock}\", manifests = [\"//fixtures/native:{manifest}\"])\n",
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"fx\", cargo_lock = \"//fixtures/native:{lock}\", cargo_toml = \"//fixtures/native:{manifest}\")\n",
                 e = hub.ecosystem,
                 x = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
@@ -1705,15 +1705,15 @@ mod tests {
             root,
             "MODULE.bazel",
             &format!(
-                "bazel_dep(name = \"rules_rust\", version = \"1.0\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"//:{lock}\")\n"
+                "bazel_dep(name = \"rules_rs\", version = \"1.0\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lock = \"//:{lock}\")\n"
             ),
         ).unwrap();
-        let rules_rust = "module(name = \"rules_rust\")\n";
-        let hash = dx_digest::sha256_hex(rules_rust.as_bytes());
+        let rules_rs = "module(name = \"rules_rs\")\n";
+        let hash = dx_digest::sha256_hex(rules_rs.as_bytes());
         write(
             root,
             &format!("cache/content_addressable/sha256/{hash}/file"),
-            rules_rust,
+            rules_rs,
         )
         .unwrap();
         write(
@@ -1725,7 +1725,7 @@ mod tests {
         write(
             root,
             "MODULE.bazel.lock",
-            &json!({"registryFileHashes": {"https://bcr.bazel.build/modules/rules_rust/1.0/MODULE.bazel": hash}}).to_string(),
+            &json!({"registryFileHashes": {"https://bcr.bazel.build/modules/rules_rs/1.0/MODULE.bazel": hash}}).to_string(),
         )
         .unwrap();
         write(root, lock, &cargo_lock("1.0.1")).unwrap();
@@ -1741,7 +1741,7 @@ mod tests {
         let (dir, lock) = bumped_cargo_lock();
         let root = dir.path();
         let graph = [
-            json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rust++crate+crates//:serde"]}),
+            json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rs++crate+crates//serde:serde"]}),
             json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
         ]
         .iter()
@@ -1752,7 +1752,7 @@ mod tests {
         assert_eq!(plan.changed_files, [lock]);
         assert_eq!(plan.targets, ["//a:serde_user"]);
         let serde = format!(
-            "@{}//:serde",
+            "@{}//serde",
             dx_families::hub("cargo")
                 .expect("setup.hubs entry cargo")
                 .hub
@@ -1781,7 +1781,7 @@ mod tests {
         let root = dir.path();
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = rules_graph(&[
-            json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rust++crate+crates//:serde"]}),
+            json!({"name": "//a:serde_user", "ruleInput": ["@@rules_rs++crate+crates//serde:serde"]}),
             json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
         ]);
         let (plan, _) = run(root, Command::Check, &[&graph]);

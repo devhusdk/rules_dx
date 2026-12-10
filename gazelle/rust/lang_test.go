@@ -2,6 +2,8 @@ package rust
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -571,7 +573,7 @@ func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	writeFixture(t, root, "src/main.rs", "use app as _;\n#[cfg(test)] mod main_tests;\nfn main() {}\n")
 	writeFixture(t, root, "src/main_tests.rs", "#[test]\nfn t() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -630,7 +632,7 @@ func TestGenerateCargoProcMacroKeepsCrateWrapper(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "#[cfg(test)] mod tests;\n")
 	writeFixture(t, root, "src/tests.rs", "#[test]\nfn t() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -761,15 +763,11 @@ func TestLanguageMetadata(t *testing.T) {
 		if name == "rules_dx" {
 			return "renamed_dx"
 		}
-		if name == "crates" {
-			return "renamed_crates"
-		}
 		return ""
 	})
 	if got := missingLoads(loads, map[string]string{
 		binaryKind:           "@renamed_dx//rust:defs.bzl",
 		scriptKind:           "@renamed_dx//rust:defs.bzl",
-		"all_crate_deps":     "@renamed_crates//:defs.bzl",
 		"real_source_target": "@renamed_dx//core/quality:fixtures.bzl",
 	}); len(got) != 0 {
 		t.Errorf("apparent loads miss %v", got)
@@ -845,7 +843,7 @@ func TestConfigureCratesHub(t *testing.T) {
 func TestGenerateCargoCratesHub(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\n")
-	writeFixture(t, root, "src/main.rs", "fn main() {}\n")
+	writeFixture(t, root, "src/main.rs", "use serde::Serialize;\nfn main() {}\n")
 	generate := func(manifest string, file *rule.File) (*rustLang, language.GenerateResult) {
 		if manifest != "" {
 			writeFixture(t, root, "Cargo.toml", manifest)
@@ -858,6 +856,7 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 		return l, l.GenerateRules(withSubdirs(language.GenerateArgs{Config: cfg, Dir: root, File: file, RegularFiles: []string{"Cargo.toml"}}))
 	}
 	symbols := func(f *rule.File) map[string]string {
+		f.Sync()
 		got := map[string]string{}
 		for _, load := range f.Loads {
 			got[load.Name()] = strings.Join(load.Symbols(), ",")
@@ -866,28 +865,76 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 	}
 
 	file := rule.EmptyFile("BUILD.bazel", "")
-	other := rule.NewLoad("@crates//:defs.bzl")
-	other.Add("aliases")
-	other.Insert(file, 0)
+	legacy := rule.NewLoad("@crates//:defs.bzl")
+	legacy.Add("aliases")
+	legacy.Insert(file, 0)
+	unrelated := rule.NewLoad("@crates//:other.bzl")
+	unrelated.Add("aliases")
+	unrelated.Insert(file, 1)
 	l, result := generate("", file)
 	if len(l.errors) != 0 || len(result.Gen) == 0 {
 		t.Fatalf("errors = %v, gen = %d", l.errors, len(result.Gen))
 	}
-	if got := symbols(file); got["@hub//:defs.bzl"] != "aliases,all_crate_deps" || got["@crates//:defs.bzl"] != "aliases" {
-		t.Errorf("loads = %v", got)
+	want := map[string]string{"@hub//app:data.bzl": "aliases,all_crate_deps", "@crates//:other.bzl": "aliases"}
+	if got := symbols(file); !maps.Equal(got, want) {
+		t.Errorf("loads = %v, want %v", got, want)
 	}
 
 	generate("[package]\nname = \"app\"\nedition = \"2024\"\n", file)
-	if symbols(file)["@hub//:defs.bzl"] != "aliases" {
-		t.Errorf("loads without external deps = %v", symbols(file))
-	}
-	if len(file.Loads) != 2 {
-		t.Errorf("hub load duplicated: %v", symbols(file))
+	want["@hub//app:data.bzl"] = "aliases"
+	if got := symbols(file); !maps.Equal(got, want) {
+		t.Errorf("loads without external deps = %v, want %v", got, want)
 	}
 
+	generate("[package]\nname = \"renamed-app\"\nedition = \"2024\"\n", file)
+	if got := symbols(file); got["@hub//renamed-app:data.bzl"] != "aliases" || len(got) != 2 {
+		t.Errorf("renamed package loads = %v", got)
+	}
+
+	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nserde = \"1\"\n")
+	_, result = generate("", rule.EmptyFile("BUILD.bazel", ""))
+	text := "load(\"@hub//app:data.bzl\", \"aliases\", \"all_crate_deps\")\n"
+	for _, r := range result.Gen {
+		text += fmt.Sprintf("%s(\n    name = %q,\n    aliases = {},  # keep\n    crate_root = %q,\n    deps = [\"@hub//serde\"],\n)\n", r.Kind(), r.Name(), r.AttrString("crate_root"))
+	}
+	kept, err := rule.LoadData("BUILD.bazel", "", []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	generate("", kept)
+	if got := symbols(kept); len(got) != 0 {
+		t.Errorf("kept aliases and listed crates loads = %v, want none", got)
+	}
+
+	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"renamed-app\"\nedition = \"2024\"\n")
 	l, result = generate("", nil)
-	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: dx_rust_crates_hub needs an existing BUILD.bazel" {
+	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: loading @hub//renamed-app:data.bzl needs an existing BUILD.bazel; create an empty one" {
 		t.Errorf("nil file: gen = %d, errors = %+v", len(result.Gen), l.errors)
+	}
+}
+
+func TestHubForPackage(t *testing.T) {
+	cfg := config.New()
+	if got := hubForPackage(cfg, nil); got != common.HubName("cargo") {
+		t.Errorf("default hub = %q", got)
+	}
+	cfg.ModuleToApparentName = func(m string) string {
+		if m == common.HubName("cargo") {
+			return "renamed_crates"
+		}
+		return ""
+	}
+	if got := hubForPackage(cfg, nil); got != "renamed_crates" {
+		t.Errorf("apparent hub = %q", got)
+	}
+	file := rule.EmptyFile("BUILD.bazel", "")
+	for _, name := range []string{"//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"} {
+		load := rule.NewLoad(name)
+		load.Add("aliases")
+		load.Insert(file, len(file.Loads))
+	}
+	if got := hubForPackage(cfg, file); got != "z" {
+		t.Errorf("hub from existing data.bzl load = %q", got)
 	}
 }
 
@@ -898,11 +945,11 @@ func TestGenerateCargoOmitsDefaultEdition(t *testing.T) {
 	writeFixture(t, root, "src/main.rs", "fn main() {}\n")
 	writeFixture(t, root, "tests/it.rs", "#[test] fn t() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          root,
 		RegularFiles: []string{"Cargo.toml"},
-	}))
+	})))
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
@@ -935,12 +982,12 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	writeFixture(t, root, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nserde_json = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n[lib]\npath = \"src/lib.rs\"\n")
 	writeFixture(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root, Exts: map[string]interface{}{languageName: &rustConfig{corpus: true}}},
 		Dir:          filepath.Join(root, "crates/app"),
 		Rel:          "crates/app",
 		RegularFiles: []string{"Cargo.toml"},
-	}))
+	})))
 	if len(l.errors) != 0 || len(result.Gen) != 4 {
 		t.Fatalf("cargo generation errors=%v result=%+v", l.errors, result)
 	}
@@ -1022,7 +1069,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	writeFixture(t, selfRoot, "Cargo.toml", "[workspace]\n[workspace.dependencies]\nserde = \"1\"\n[package]\nname = \"app\"\n[dependencies]\nserde.workspace = true\n")
 	writeFixture(t, selfRoot, "src/lib.rs", "use serde::Serialize;\n")
 	selfLang := &rustLang{}
-	selfResult := selfLang.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: selfRoot}, Dir: selfRoot, RegularFiles: []string{"Cargo.toml", "src/lib.rs"}}))
+	selfResult := selfLang.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: selfRoot}, Dir: selfRoot, RegularFiles: []string{"Cargo.toml", "src/lib.rs"}})))
 	if len(selfLang.errors) != 0 || len(selfResult.Gen) == 0 {
 		t.Fatalf("self root errors = %v result = %+v", selfLang.errors, selfResult)
 	}
@@ -1036,7 +1083,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	writeFixture(t, override, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nworkspace = \"../../other\"\nversion.workspace = true\nedition.workspace = true\n[dependencies]\nserde.workspace = true\n[lib]\npath = \"src/lib.rs\"\n")
 	writeFixture(t, override, "crates/app/src/lib.rs", "use serde::Serialize;\n")
 	overrideLang := &rustLang{}
-	overrideResult := overrideLang.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: override}, Dir: filepath.Join(override, "crates/app"), Rel: "crates/app", RegularFiles: []string{"Cargo.toml"}}))
+	overrideResult := overrideLang.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: override}, Dir: filepath.Join(override, "crates/app"), Rel: "crates/app", RegularFiles: []string{"Cargo.toml"}})))
 	if len(overrideLang.errors) != 0 || len(overrideResult.Gen) == 0 || overrideResult.Gen[0].AttrString("edition") != "2018" {
 		t.Errorf("package.workspace override errors = %v rules = %+v", overrideLang.errors, overrideResult.Gen)
 	}
@@ -1136,7 +1183,7 @@ func TestGenerateCargoSharedTestModules(t *testing.T) {
 	writeFixture(t, root, "tests/common/mod.rs", "")
 	writeFixture(t, root, "examples/demo.rs", "#[path = \"../tests/common/mod.rs\"] mod common;\nfn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
@@ -1161,7 +1208,7 @@ func TestGenerateCargoCustomHarness(t *testing.T) {
 	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[[test]]\nname = \"custom\"\npath = \"tests/custom.rs\"\nharness = false\n")
 	writeFixture(t, root, "tests/custom.rs", "fn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 || len(result.Gen) != 1 || result.Gen[0].Attr("use_libtest_harness") == nil {
 		t.Errorf("custom harness generation errors=%v result=%+v", l.errors, result.Gen)
 	}
@@ -1173,7 +1220,7 @@ func TestGenerateCargoLibBinTakeover(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "#[test]\nfn probe() {}\n")
 	writeFixture(t, root, "src/main.rs", "use demo as _;\nfn main() {}\n#[test]\nfn bint() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -1211,7 +1258,7 @@ func TestGenerateCargoBinSkipsUnusedSiblingAndCrates(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "use serde_json as _;\n")
 	writeFixture(t, root, "probe.rs", "fn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -1236,7 +1283,7 @@ func TestGenerateCargoTestLinksSiblingAndMirror(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "#[test]\nfn probe() {}\n")
 	writeFixture(t, root, "tests/smoke.rs", "use app as _;\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -1592,6 +1639,11 @@ func TestCorpusCoversNewBuildFileFromOtherLanguage(t *testing.T) {
 		!reflect.DeepEqual(plan.gen[0].AttrStrings("starlark_srcs"), []string{"BUILD.bazel"}) {
 		t.Errorf("generated %v with errors %v, want corpus_starlark over BUILD.bazel", plan.gen, plan.errs)
 	}
+}
+
+func withBuildFile(args language.GenerateArgs) language.GenerateArgs {
+	args.File = rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+	return args
 }
 
 func withSubdirs(args language.GenerateArgs) language.GenerateArgs {

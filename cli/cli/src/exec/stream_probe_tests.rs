@@ -1281,7 +1281,7 @@ fn write_dependency_sets(base: &Path) {
     fs::write(workspace.join("app/cargo-bazel-lock.json"), "{}\n").expect("bazel lock");
     fs::write(
         workspace.join("MODULE.bazel"),
-        format!("{MODULE}crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//app:Cargo.lock\", lockfile = \"//app:cargo-bazel-lock.json\", manifests = [\"//app:Cargo.toml\"])\nuse_repo(crate, \"crates\")\n"),
+        format!("{MODULE}crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//app:Cargo.lock\", cargo_toml = \"//app:Cargo.toml\")\nuse_repo(crate, \"crates\")\n"),
     )
     .expect("module");
 }

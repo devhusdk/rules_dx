@@ -59,7 +59,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
             ),
         )?;
     }
-    if env::var("CARGO_BAZEL_REPIN").is_ok_and(|value| !value.is_empty()) {
+    if args.iter().any(|arg| arg == "generate-lockfile") {
         write("Cargo.lock", "# lock\n")?;
     }
     let joined = format!(" {} ", args.join(" "));

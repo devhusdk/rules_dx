@@ -1,4 +1,4 @@
-load("@dx_quality_crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@dx_quality_crates//hub_tool:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 
 rust_binary(

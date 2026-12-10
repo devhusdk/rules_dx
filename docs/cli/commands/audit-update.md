@@ -69,7 +69,7 @@ A scope is a dependency set name, a package or a target. A target is something B
 
 - A scope selects sets by path. A set's paths are the directories of its manifests and locks, except `MODULE.bazel`.
 - A `...` scope selects the nearest set above it plus every set under it. A package selects its path's set.
-- A path that names a manifest or lock, such as `//:cargo-bazel-lock.json`, selects only its owner.
+- A path that names a manifest or lock, such as `//apps/rs:Cargo.lock`, selects only its owner.
 - The root package belongs to sets whose path is `.`. `//:x` and `//:` select them; `//pkg:x` and `//pkg/...` never do.
 - Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
 - Each set reads its whole lock file.
@@ -218,7 +218,7 @@ text_present = true
 - An internal run fails only on `blocked`. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text, or the finding is `license/missing-notice-text`.
 - `[[inventory]]` needs `package`, `set`, `license` and `versions`. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
-- Inventory overrides licenses read from `cargo-bazel-lock.json` and `package-lock.json`. For other sets it is the only source; a package with no entry is `UNKNOWN`.
+- Inventory overrides licenses read from `package-lock.json`. For other sets it is the only source; a package with no entry is `UNKNOWN`.
 - `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set` and `license` match. Expiry and unmatched entries fail as in `security.toml`.
 
 Add `#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
@@ -592,7 +592,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 
 | Hub | Set name | Manifests | Locks |
 |---|---|---|---|
-| `crate.from_cargo` with `cargo_lockfile` | `name` | `manifests` | `cargo_lockfile`, `lockfile` |
+| `crate.from_cargo` of `@rules_rs//rs:extensions.bzl` with `cargo_lock` | `name` | `cargo_toml` and its workspace members | `cargo_lock` |
 | `maven.install` with `lock_file` | `name`, default `maven` | `MODULE.bazel` | `lock_file` |
 | `npm.npm_translate_lock` with `pnpm_lock` | `name` | `package.json` beside the lock | `pnpm_lock` |
 | `uv.project` | `<hub_name>-<pyproject directory name>`, or `<hub_name>` at the workspace root | `pyproject` | `lock` |
@@ -640,24 +640,22 @@ use_repo(pnpm, "pnpm")
 ### cargo
 
 ```starlark
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.from_cargo(
     name = "crates",
-    cargo_lockfile = "//apps/rs:Cargo.lock",
-    lockfile = "//apps/rs:cargo-bazel-lock.json",
-    manifests = ["//apps/rs:Cargo.toml"],
+    cargo_lock = "//apps/rs:Cargo.lock",
+    cargo_toml = "//apps/rs:Cargo.toml",
 )
 use_repo(crate, "crates")
 ```
 
-- Each tag with a literal `cargo_lockfile` is one set. dx ships no cargo; it uses your workspace's rules_rust.
-- Set `lockfile` and list it in `locks`. Without it, the hub always repins and the check ends in `check_wrote`.
-- One `Cargo.toml` must sit beside `Cargo.lock`. The tag must be imported with `use_repo`, renamed or not, or the set is unsupported (exit `1`).
-- `--apply` runs `bazel fetch --repo=@<visible hub name>` with `CARGO_BAZEL_REPIN=workspace`, `REPIN=workspace`, `CARGO_BAZEL_REPIN_ONLY=<hub name>` and `CARGO_BAZEL_ISOLATED=true`.
-- A check sets no repin variable. A shell `REPIN` that rewrites a lock during a check is restored and fails with `check_wrote`. A check sets `CARGO_BAZEL_DIGEST_CHECK=1` so crate_universe verifies `cargo-bazel-lock.json` against its inputs. A stale lock fails with `updater exited <code>`.
-- `--apply <set>:<crate>` repins one crate. Select one crate per cargo set per run. Repin-mode names (`all`, `workspace`, `false`, `0`, `off`) are refused. A crate with several locked versions fails with `updater exited <code>`. A check with a package is unsupported.
-- Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check and update of every cargo set. Update the stale set first.
-- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads licenses from the declared `*.json` lock; `[[inventory]]` with `set = "cargo"` overrides them.
+- Each tag with literal `cargo_lock` and `cargo_toml` is one set. Its manifests are `cargo_toml` and the members its `[workspace]` lists.
+- `Cargo.toml` must sit beside `Cargo.lock`. The tag must be imported with `use_repo`, renamed or not, or the set is unsupported (exit `1`).
+- `--apply` runs `bazel run @rules_dx//rust:cargo -- update --manifest-path <set directory>/Cargo.toml` and writes that `Cargo.lock`. With `set:package` it runs `update -p <package>` for each package.
+- A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `updater exited <code>`. A check with a package is unsupported.
+- `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
+- Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
+- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "cargo"`.
 
 ### maven
 

@@ -67,8 +67,8 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "web", pnpm_lock = "//apps/web:pnpm-lock.yaml")
 ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
 ruby.lock(name = "gems", lock = "//apps/rb:ruby.lock.json")
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
-crate.from_cargo(name = "crates", cargo_lockfile = "//apps/rs:Cargo.lock", manifests = ["//apps/rs:Cargo.toml"])
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(name = "crates", cargo_lock = "//apps/rs:Cargo.lock", cargo_toml = "//apps/rs:Cargo.toml")
 cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
 cpan.lock(name = "cpan_deps", lock = "//perl:cpan.lock.json")
 swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")
@@ -198,7 +198,7 @@ if "$$public" update crates:serde 2.0.0 --workspace "$$ok" > "$(execpath edit_ca
 fi
 grep -q 'update pending: crates:serde 2.0.0 is not declared in apps/rs/Cargo.toml' "$(execpath edit_cargo.txt)"
 if "$$public" update --workspace "$$ok" crates >> "$(execpath edit_cargo.txt)" 2>&1; then
-  echo "update checked a cargo set without its crate_universe hub" >&2
+  echo "update checked a cargo set without its crate hub" >&2
   exit 1
 fi
 grep -q 'cannot resolve cargo hub "crates": MODULE.bazel must list "crates" in use_repo' "$(execpath edit_cargo.txt)"

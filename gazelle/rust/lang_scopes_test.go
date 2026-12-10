@@ -323,11 +323,11 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	writeFixture(t, root, "source/lib.rs", "use serde_json::Value;\npub fn value() -> Value {\n    Value::Null\n}\n")
 	writeFixture(t, root, "build/script.rs", "use cc::Build;\nfn main() {\n    let _ = Build::new();\n}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          root,
 		RegularFiles: []string{"Cargo.toml", "source/lib.rs", "build/script.rs"},
-	}))
+	})))
 	if len(l.errors) != 0 {
 		t.Fatalf("script generation errors = %v", l.errors)
 	}
@@ -381,11 +381,11 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 	writeFixture(t, root, "source/lib.rs", "pub fn value() {}\n")
 	writeFixture(t, root, "build/script.rs", "fn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          root,
 		RegularFiles: []string{"Cargo.toml", "source/lib.rs", "build/script.rs"},
-	}))
+	})))
 	if len(l.errors) != 0 {
 		t.Fatalf("script generation errors = %v", l.errors)
 	}
@@ -489,7 +489,7 @@ func TestGenerateCargoExampleScopes(t *testing.T) {
 	writeFixture(t, root, "helpers/src/lib.rs", "")
 	writeFixture(t, root, "examples/demo.rs", "use helper::thing;\nfn main() {}\n#[test]\nfn demo_runs() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("example generation errors = %v", l.errors)
 	}

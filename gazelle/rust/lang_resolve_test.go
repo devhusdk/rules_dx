@@ -75,7 +75,7 @@ func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	writeFixture(t, root, "src/lib.rs", "")
 	writeFixture(t, root, "src/main.rs", "fn main() {}\n")
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
+	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
 		t.Fatalf("generation errors = %v", l.errors)
 	}
@@ -1200,5 +1200,9 @@ func TestDropListedCrates(t *testing.T) {
 	dropListedCrates(used, nil, manifest)
 	if len(used) != 2 {
 		t.Errorf("used = %v, want no change without deps", sortedKeys(used))
+	}
+	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest)
+	if strings.Join(sortedKeys(used), ",") != "dx_testing" {
+		t.Errorf("used = %v, want the package-form hub label dropped", sortedKeys(used))
 	}
 }

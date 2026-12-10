@@ -2001,25 +2001,28 @@ fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet {
         ecosystem: Ecosystem::Cargo,
         dir: dir.to_owned(),
         manifests: vec![at("Cargo.toml")],
-        locks: vec![at("Cargo.lock"), at("cargo-bazel-lock.json")],
+        locks: vec![at("Cargo.lock")],
         repository: Some(repository.to_owned()),
     }
 }
 
-fn cargo_env_expected(repin: &str, repository: &str) -> Vec<(String, String)> {
-    let isolated = ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned());
-    if repin == "false" {
-        return vec![
-            isolated,
-            ("CARGO_BAZEL_DIGEST_CHECK".to_owned(), "1".to_owned()),
-        ];
-    }
-    vec![
-        isolated,
-        ("CARGO_BAZEL_REPIN".to_owned(), repin.to_owned()),
-        ("CARGO_BAZEL_REPIN_ONLY".to_owned(), repository.to_owned()),
-        ("REPIN".to_owned(), repin.to_owned()),
+fn cargo_env_expected() -> Vec<(String, String)> {
+    vec![(
+        "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
+        "allow".to_owned(),
+    )]
+}
+
+fn cargo_run(head: &BazelHead, dir: &str, command: &[&str]) -> Vec<String> {
+    let dir = if dir == "." { ws_arg() } else { dir_arg(dir) };
+    let manifest = format!("{dir}/Cargo.toml");
+    [
+        head.argv("run"),
+        strings(&["@rules_dx//rust:cargo", "--"]),
+        strings(command),
+        strings(&["--manifest-path", &manifest]),
     ]
+    .concat()
 }
 
 fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
@@ -2027,15 +2030,15 @@ fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn configured_cargo_update_repins_only_its_crate_universe_repository() {
+fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
     let head = BazelHead::new(
         vec!["--config=dx_build_dev".to_owned()],
         vec![],
         vec!["--output_base=/ob".to_owned()],
     );
-    for set in [
-        cargo_set("crates", "apps/rs", "crates"),
-        cargo_set("root", ".", "crates"),
+    for (set, dir) in [
+        (cargo_set("crates", "apps/rs", "crates"), "apps/rs"),
+        (cargo_set("root", ".", "crates"), "."),
     ] {
         let planned = plan_configured(
             ws(),
@@ -2050,8 +2053,8 @@ fn configured_cargo_update_repins_only_its_crate_universe_repository() {
         assert_eq!(
             planned,
             BackendPlan::Run {
-                argv: cargo_fetch(&head, &["--repo=@crates"]),
-                env: cargo_env_expected("workspace", "crates"),
+                argv: cargo_run(&head, dir, &["update"]),
+                env: cargo_env_expected(),
             },
             "{}",
             set.name
@@ -2060,17 +2063,16 @@ fn configured_cargo_update_repins_only_its_crate_universe_repository() {
             panic!("cargo update runs bazel");
         };
         assert!(runs_bazel(&argv));
-        let verb = argv.iter().position(|arg| arg == "fetch").expect("verb");
+        let verb = argv.iter().position(|arg| arg == "run").expect("verb");
         assert!(
             argv.iter().position(|arg| arg == "--output_base=/ob") < Some(verb),
             "{argv:?}"
         );
-        assert_eq!(argv.last().map(String::as_str), Some("--repo=@crates"));
     }
 }
 
 #[test]
-fn configured_cargo_check_forces_repin_off() {
+fn configured_cargo_check_fetches_the_hub() {
     let set = cargo_set("tools", "tools/rs", "tool_crates");
     for frozen in [false, true] {
         assert_eq!(
@@ -2086,7 +2088,7 @@ fn configured_cargo_check_forces_repin_off() {
             .expect("cargo check"),
             CheckPlan::Run {
                 argv: cargo_fetch(&no_head(), &["--repo=@tool_crates"]),
-                env: cargo_env_expected("false", "tool_crates"),
+                env: Vec::new(),
             },
             "frozen {frozen}"
         );
@@ -2107,7 +2109,7 @@ fn configured_cargo_check_forces_repin_off() {
                 &no_head(),
                 &["--repository_disable_download", "--repo=@tool_crates"]
             ),
-            env: cargo_env_expected("false", "tool_crates"),
+            env: Vec::new(),
         }
     );
 }
@@ -2845,13 +2847,13 @@ fn maven_host_env_refusal_truth_table() {
 }
 
 #[test]
-fn configured_cargo_package_update_repins_one_crate() {
+fn configured_cargo_package_update_names_each_crate() {
     let set = cargo_set("crates", "apps/rs", "crates");
     assert_eq!(
         plan_configured(
             ws(),
             &set,
-            &Selection::Packages(vec!["serde".to_owned()]),
+            &Selection::Packages(vec!["serde".to_owned(), "full".to_owned()]),
             false,
             false,
             &no_head(),
@@ -2859,8 +2861,12 @@ fn configured_cargo_package_update_repins_one_crate() {
         )
         .expect("cargo package plan"),
         BackendPlan::Run {
-            argv: cargo_fetch(&no_head(), &["--repo=@crates"]),
-            env: cargo_env_expected("serde", "crates"),
+            argv: cargo_run(
+                &no_head(),
+                "apps/rs",
+                &["update", "-p", "serde", "-p", "full"]
+            ),
+            env: cargo_env_expected(),
         }
     );
 }

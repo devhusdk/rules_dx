@@ -11,8 +11,6 @@ pub const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
 pub const ROOT_MODULE: &str = "MODULE.bazel";
 
-pub const CRATE_DIGEST_CHECK: &str = "--repo_env=CARGO_BAZEL_DIGEST_CHECK=1";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RootLock {
@@ -113,17 +111,6 @@ pub fn check(
     head: &BazelHead,
 ) -> Result<Freshness, RefreshError> {
     freshness(runner, workspace, &mod_deps(head, "error"))
-}
-
-#[inline]
-pub fn crate_digests(
-    runner: &dyn Runner,
-    workspace: &Path,
-    head: &BazelHead,
-) -> Result<Freshness, RefreshError> {
-    let mut argv = mod_deps(head, "error");
-    argv.push(CRATE_DIGEST_CHECK.to_owned());
-    freshness(runner, workspace, &argv)
 }
 
 fn freshness(

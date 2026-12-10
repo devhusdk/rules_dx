@@ -109,9 +109,13 @@ fn write_demo_license(harness: &Harness, license: &str) {
         "[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
     harness.write_source(
-        "cargo-bazel-lock.json",
-        &serde_json::json!({"packages": {"demo 1.0.0": {"license": license}}}).to_string(),
+        "license.toml",
+        &format!("schema_version = 1\n{}", demo_inventory(license)),
     );
+}
+
+fn demo_inventory(license: &str) -> String {
+    format!("[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\n")
 }
 
 #[test]
@@ -227,7 +231,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, license);
-                harness.write_source("license.toml", policy);
+                harness.write_source("license.toml", &format!("{policy}{}", demo_inventory(license)));
             },
         );
         assert_eq!(code_seen, code, "{license} when internal: {out}{err}");
@@ -247,7 +251,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, license);
-                harness.write_source("license.toml", policy);
+                harness.write_source("license.toml", &format!("{policy}{}", demo_inventory(license)));
             },
         );
         assert_eq!(code, 1i32, "{license} when distributed: {out}{err}");
@@ -271,7 +275,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
                 &AuditRunner::clean(),
                 &|harness| {
                     write_demo_license(harness, license);
-                    harness.write_source("license.toml", policy);
+                    harness.write_source("license.toml", &format!("{policy}{}", demo_inventory(license)));
                 },
             );
             assert_eq!(code_seen, code, "{license} under {scope}: {out}{err}");
@@ -340,7 +344,6 @@ fn license_exceptions_only_approve_matching_current_findings() {
         &["license", "//cc/private/tools/context:demo"],
         &AuditRunner::clean(),
         &|harness| {
-            harness.write_source("cargo-bazel-lock.json", "{}");
             harness.write_source(
                 &format!(
                     "cc/private/tools/context/{}",
@@ -796,8 +799,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
     let runner = AuditRunner::with_sarif(Some(1i32), sarif);
     let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
-        write_cargo_license_lock(harness);
-        write_mit_licenses(harness);
+        write_cargo_inventory_licenses(harness);
     });
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("audit_failed"), "{err}");

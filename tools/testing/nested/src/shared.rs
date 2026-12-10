@@ -401,6 +401,7 @@ mod tests {
         let repo = entry(root, "repo-contents/v2/ro", 100, DAY);
         let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
         fs::create_dir_all(repo.join("sub")).expect("mkdir");
+        backdate(&repo.join("sub"), DAY);
         for (path, mode) in [
             (repo.join("f"), 0o444),
             (repo.join("sub"), 0o555),

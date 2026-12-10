@@ -5,8 +5,9 @@ const files = ["**/*.jsx", "**/*.tsx"];
 
 export default [
 	{
-		...react.configs["recommended-typescript"],
 		files,
+		plugins: { "@eslint-react": react },
+		languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
 		rules: {
 			"@eslint-react/dom-no-dangerously-set-innerhtml": "error",
 			"@eslint-react/dom-no-dangerously-set-innerhtml-with-children": "error",

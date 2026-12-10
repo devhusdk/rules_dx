@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rs)
+Upstream: pending (hermeticbuild/rules_rs, after hermeticbuild/rules_rust#147)
 --- a/rs/experimental/miri/private/compile.bzl
 +++ b/rs/experimental/miri/private/compile.bzl
 @@ -10,6 +10,7 @@

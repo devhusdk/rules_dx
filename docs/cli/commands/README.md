@@ -250,8 +250,10 @@ dx worktree prune --apply
 Under `--config=ci`, the `.dx/bazelrc` preset of `dx init` drops repository
 contents cache entries unused for 60 days. The preset also bounds the repository
 cache downloads with
-`--experimental_repository_cache_gc_max_size=40G` and
-`--experimental_repository_cache_gc_max_age=30d`. It also sets
+`--experimental_repository_cache_gc_max_size=30G` and
+`--experimental_repository_cache_gc_max_age=30d`, and the repository contents
+cache with `--repo_contents_cache_gc_max_size=70G`, so that the two share
+100 GB of the repository cache directory. It also sets
 `--repo_contents_cache_gc_idle_delay=2m`. With
 `--experimental_repo_contents_cache_read_only`, a fetched repository becomes
 read-only when it enters the repository contents cache, so a build cannot edit

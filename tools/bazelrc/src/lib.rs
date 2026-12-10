@@ -276,16 +276,16 @@ const RESOURCE_FLAGS: [Flag; 21] = [
         "Keep the disk cache under 40 GB.",
     ),
     (
-        "common --experimental_repository_cache_gc_max_size=40G",
-        "Keep the repository cache downloads under 40 GB.",
+        "common --experimental_repository_cache_gc_max_size=30G",
+        "Keep the repository cache downloads under 30 GB, so that they and the repository contents cache share 100 GB.",
     ),
     (
         "common --experimental_repository_cache_gc_max_age=30d",
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --repo_contents_cache_gc_max_size=100G",
-        "Keep the repository contents cache under 100 GB.",
+        "common --repo_contents_cache_gc_max_size=70G",
+        "Keep the repository contents cache under 70 GB, so that it and the repository cache downloads share 100 GB.",
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
@@ -807,8 +807,20 @@ mod tests {
     }
 
     #[test]
-    fn repo_contents_cache_is_capped_by_size() {
-        assert!(render("my_dx").contains("common --repo_contents_cache_gc_max_size=100G"));
+    fn repository_cache_downloads_and_contents_share_100_gb() {
+        let rendered = render("my_dx");
+        let gigabytes = |flag: &str| -> u32 {
+            let line = rendered
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("common --{flag}=")))
+                .unwrap_or_else(|| panic!("--{flag} is not rendered"));
+            line.strip_suffix('G').unwrap().parse().unwrap()
+        };
+        assert_eq!(
+            gigabytes("experimental_repository_cache_gc_max_size")
+                + gigabytes("repo_contents_cache_gc_max_size"),
+            100
+        );
     }
 
     #[test]

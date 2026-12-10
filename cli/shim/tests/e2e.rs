@@ -296,6 +296,97 @@ mod tests {
     }
 
     #[cfg(unix)]
+    fn git(root: &Path, args: &[&str]) {
+        let output = Command::new("git")
+            .args([
+                "-c",
+                "user.name=dx",
+                "-c",
+                "user.email=dx@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .expect("git");
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn worktree_in_the_main_checkout_runs_dx_built_from_head_elsewhere() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let bin = tempfile::tempdir().expect("bin");
+        let log = bin.path().join("calls");
+        let script = format!(
+            "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
+            log.display()
+        );
+        dx_testing::executable_script(&bin.path().join("bazel"), &script);
+        let mut path = bin.path().as_os_str().to_owned();
+        path.push(":");
+        path.push(env::var_os("PATH").unwrap_or_default());
+        let run = |args: &[&str]| {
+            let output = fixture
+                .command(root, args)
+                .env("PATH", &path)
+                .output()
+                .expect("run launcher");
+            assert!(output.status.success(), "{}", stderr(&output));
+            stdout(&output)
+        };
+        fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
+        fs::write(root.join("marker"), "one").expect("marker");
+        git(root, &["init", "-q"]);
+        git(root, &["add", "."]);
+        git(root, &["commit", "-q", "-m", "one"]);
+        fs::write(root.join("dirty"), "uncommitted").expect("dirty");
+
+        let here = fs::canonicalize(root).expect("canonical");
+        let expected = format!("shim=1 cwd={} worktree list\n", here.display());
+        assert_eq!(run(&["worktree", "list"]), expected);
+        assert_eq!(run(&["worktree", "list"]), expected);
+        let sources = fs::read_dir(fixture.cache.path().join("source"))
+            .expect("source")
+            .map(|entry| entry.expect("entry").path().join("src"))
+            .collect::<Vec<_>>();
+        let [src] = sources.as_slice() else {
+            panic!("one build dir: {sources:?}");
+        };
+        let built = format!(
+            "{} build //cli/cli:dx\n",
+            fs::canonicalize(src).expect("src").display()
+        );
+        assert_eq!(fs::read_to_string(&log).expect("log"), built);
+        assert_eq!(
+            fs::read_to_string(src.join("marker")).expect("marker"),
+            "one"
+        );
+        assert!(!src.join("dirty").exists());
+
+        git(root, &["rm", "-q", "marker"]);
+        fs::write(root.join("other"), "two").expect("other");
+        git(root, &["add", "other"]);
+        git(root, &["commit", "-q", "-m", "two"]);
+        assert_eq!(run(&["worktree", "list"]), expected);
+        assert_eq!(fs::read_to_string(&log).expect("log"), built.repeat(2));
+        assert!(!src.join("marker").exists());
+        assert_eq!(fs::read_to_string(src.join("other")).expect("other"), "two");
+
+        assert_eq!(run(&["check"]), "");
+        let calls = fs::read_to_string(&log).expect("log");
+        assert_eq!(
+            calls,
+            format!(
+                "{built}{built}{} run //cli/cli:dx -- check\n",
+                here.display()
+            )
+        );
+    }
+
+    #[cfg(unix)]
     #[test]
     fn a_multi_line_dep_runs_bazel() {
         let fixture = Fixture::new();

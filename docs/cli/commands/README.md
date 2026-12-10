@@ -306,8 +306,12 @@ How it picks and runs dx:
    `local_path_override`, `git_override` or `archive_override` exists, or
    there is no `bazel_dep` line, the dep spans several lines or is not a
    literal, or there is no `MODULE.bazel`. In the rules_dx repo itself it
-   runs `bazel run //cli/cli:dx -- ...` for every command. This repo never
-   uses a prebuilt dx.
+   runs `bazel run //cli/cli:dx -- ...` for every command. The one exception
+   is `dx worktree ...` in the main checkout, where `.git` is a directory:
+   the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
+   runs `bazel build //cli/cli:dx` there and runs that binary. It rebuilds
+   whenever `HEAD` changes. Bazel never runs in the main checkout itself.
+   This repo never uses a prebuilt dx.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 

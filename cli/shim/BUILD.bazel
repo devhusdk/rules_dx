@@ -10,6 +10,7 @@ rust_library(
     name = "dx_shim",
     srcs = [
         "src/fetch.rs",
+        "src/head.rs",
         "src/lib.rs",
         "src/protocol.rs",
         "src/run.rs",
@@ -44,6 +45,7 @@ rust_test(
     size = "small",
     srcs = [
         "src/fetch.rs",
+        "src/head.rs",
         "src/lib.rs",
         "src/protocol.rs",
         "src/protocol_tests.rs",

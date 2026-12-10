@@ -355,7 +355,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const REMOTE_CACHE_FLAGS: [Flag; 2] = [
+const REMOTE_CACHE_FLAGS: [Flag; 3] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
@@ -364,13 +364,13 @@ const REMOTE_CACHE_FLAGS: [Flag; 2] = [
         "common --remote_timeout=60s",
         "Give up on a remote cache call after 60 seconds.",
     ),
+    (
+        "common --jobs=64",
+        "Check up to 64 actions against the remote cache at once. Local actions still wait for a free CPU.",
+    ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
-    (
-        "common:ci --jobs=64",
-        "Under --config=ci, run 64 actions at once.",
-    ),
+const CI_PERFORMANCE_FLAGS: [Flag; 10] = [
     (
         "common:ci --remote_local_fallback",
         "Under --config=ci, build locally when the remote cache fails.",

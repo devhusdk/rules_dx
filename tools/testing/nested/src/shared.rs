@@ -231,7 +231,7 @@ fn repository_sizes(root: &Path) -> HashMap<PathBuf, u64> {
                 }
                 _ => usage(&path),
             };
-            sizes.insert(path, size);
+            let _previous = sizes.insert(path, size);
         }
     }
     let staged = root.join(format!("{SIZES}.new"));

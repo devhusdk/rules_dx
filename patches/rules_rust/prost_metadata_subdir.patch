@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#143
 --- a/extensions/prost/private/prost.bzl
 +++ b/extensions/prost/private/prost.bzl
 @@ -24,6 +24,7 @@ load(

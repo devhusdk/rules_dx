@@ -10,7 +10,7 @@ py_binary(
 genrule(
     name = "version",
     outs = ["version.c"],
-    cmd = "echo 'const char *kcov_version = \"43\";' > $@",
+    cmd = "echo 'const char *kcov_version = \"44\";' > $@",
 )
 
 genrule(

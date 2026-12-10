@@ -1,11 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-exports_files([
-    "aslr.patch",
-    "elf_checksum_lock.patch",
-    "no_curl.patch",
-])
+exports_files(["elf_checksum_lock.patch"])
 
 real_source_target(
     name = "corpus_starlark",

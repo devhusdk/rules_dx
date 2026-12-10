@@ -111,7 +111,7 @@ reachable from the root module, and never checks a `zig_library` on its own.
 
 ## Coverage
 
-`bazel coverage` and `dx coverage` run each Zig test under kcov v43, which
+`bazel coverage` and `dx coverage` run each Zig test under kcov v44, which
 rules_dx builds from source, and turn its Cobertura report into LCOV. Under
 coverage, the test builds with LLVM and keeps its debug info so kcov can read
 it. Coverage counts the sources of libraries in `deps`. The test's own sources

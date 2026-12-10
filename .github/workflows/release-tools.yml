@@ -119,7 +119,7 @@ jobs:
               ;;
           esac
           if [ "$host" = linux-x86_64 ]; then
-            kcov_version="43"
+            kcov_version="44"
             kcov_sha256="$(sed -n 's/^ *"sha256": "\(.*\)",$/\1/p' tools/coverage/kcov/pins.json)"
             test -n "$kcov_sha256" || { echo "no kcov sha256 in pins.json" >&2; exit 1; }
             external="$(mktemp -d)"

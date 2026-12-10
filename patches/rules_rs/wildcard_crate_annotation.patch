@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#414
 diff --git a/rs/private/annotations.bzl b/rs/private/annotations.bzl
 index 374fb01..7cc76ec 100644
 --- a/rs/private/annotations.bzl

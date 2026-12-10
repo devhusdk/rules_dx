@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#412
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl
 @@ -424,7 +424,7 @@

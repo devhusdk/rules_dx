@@ -235,8 +235,8 @@ common --experimental_repository_cache_gc_max_size=30G
 # Drop repository cache downloads unused for 30 days.
 common --experimental_repository_cache_gc_max_age=30d
 
-# Keep the repository contents cache under 70 GB, so that it and the repository cache downloads share 100 GB.
-common --repo_contents_cache_gc_max_size=70G
+# Keep the repository contents cache under 52 GB of file contents, which its many small files make about 70 GB on disk, so that it and the repository cache downloads share 100 GB.
+common --repo_contents_cache_gc_max_size=52G
 
 # Collect the repository contents cache once the server has idled for 2 minutes.
 common --repo_contents_cache_gc_idle_delay=2m

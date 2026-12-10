@@ -47,7 +47,7 @@ diff --git a/private/erlang_build.bzl b/private/erlang_build.bzl
  load(
      "@bazel_skylib//rules:common_settings.bzl",
      "BuildSettingInfo",
-@@ -14,30 +15,7 @@
+@@ -14,30 +15,7 @@ load(
      "path_join",
  )
  
@@ -82,9 +82,7 @@ diff --git a/private/erlang_build.bzl b/private/erlang_build.bzl
 diff --git a/tools/erlang_toolchain.bzl b/tools/erlang_toolchain.bzl
 --- a/tools/erlang_toolchain.bzl
 +++ b/tools/erlang_toolchain.bzl
-@@ -3,13 +3,17 @@
-     "windows_path",
- )
+@@ -1,11 +1,15 @@
  load(
 -    "//private:erlang_build.bzl",
 -    "OtpInfo",
@@ -105,7 +103,7 @@ diff --git a/tools/erlang_toolchain.bzl b/tools/erlang_toolchain.bzl
  
  def _tree(info):
      return getattr(info, "tree", None)
-@@ -20,60 +24,9 @@
+@@ -16,60 +20,9 @@ def template_erlang_home(otpinfo):
          return otpinfo.version_file.dirname
      return otpinfo.erlang_home
  

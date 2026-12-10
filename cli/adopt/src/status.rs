@@ -206,8 +206,8 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
     }
 }
 
-fn shim_check(shim: Option<OsString>) -> StatusCheck {
-    if shim.is_some() {
+fn shim_check(through_shim: bool) -> StatusCheck {
+    if through_shim {
         return check(
             "shim",
             "ok",
@@ -635,7 +635,7 @@ pub fn observed_status_checks(
         exec_tools_check(root),
         tools,
         pin_check(pinned),
-        shim_check(var_os("DX_SHIM")),
+        shim_check(var_os("DX_SHIM").is_some()),
     ]);
     checks.extend(ide_check(root));
     checks
@@ -933,14 +933,14 @@ node.toolchain(node_version = pinned)
 
     #[test]
     fn shim_check_warns_when_dx_runs_directly() {
-        let direct = super::shim_check(None);
+        let direct = super::shim_check(false);
         assert_eq!(direct.status, "warn");
         assert_eq!(
             direct.detail,
             "DX_SHIM is unset: this dx runs directly, not through the dx shim"
         );
         assert_eq!(direct.hint, "put the dx shim on PATH as dx");
-        assert_eq!(super::shim_check(Some("1".into())).status, "ok");
+        assert_eq!(super::shim_check(true).status, "ok");
     }
 
     #[test]

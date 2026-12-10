@@ -256,6 +256,22 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn kinds_reading(&self, reads: impl Fn(&str) -> bool) -> BTreeSet<String> {
+        self.rules_reading(&reads)
+            .filter_map(|rule| self.kinds.get(rule).cloned())
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn file_owners_and_direct_users(&self, reads: impl Fn(&str) -> bool) -> Vec<String> {
+        let readers = self.rules_reading(&reads).collect();
+        self.with_direct_users(self.owned_from(readers))
+    }
+
+    fn rules_reading<'a>(
+        &'a self,
+        reads: &'a impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = &'a str> {
         self.inputs
             .iter()
             .filter(|entry| {
@@ -266,8 +282,7 @@ impl RuleGraph {
                         .filter_map(|input| local_label(input))
                         .any(|input| reads(input.name.rsplit('/').next().unwrap_or(input.name)))
             })
-            .filter_map(|(rule, _)| self.kinds.get(rule).cloned())
-            .collect()
+            .map(|(rule, _)| rule.as_str())
     }
 
     fn link_back_into_main_repo(&mut self, name: &str, inputs: &[String]) {
@@ -420,7 +435,10 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
-        let owned = self.owned(scopes);
+        self.with_direct_users(self.owned(scopes))
+    }
+
+    fn with_direct_users<'a>(&'a self, owned: HashSet<&'a str>) -> Vec<String> {
         let mut pending: Vec<&str> = owned
             .iter()
             .filter_map(|rule| self.users.get(*rule))
@@ -445,12 +463,16 @@ impl RuleGraph {
     }
 
     fn owned<'a>(&'a self, scopes: &[String]) -> HashSet<&'a str> {
-        let mut pending: Vec<&str> = self
-            .inputs
-            .keys()
-            .map(String::as_str)
-            .filter(|rule| in_scopes(scopes, rule))
-            .collect();
+        self.owned_from(
+            self.inputs
+                .keys()
+                .map(String::as_str)
+                .filter(|rule| in_scopes(scopes, rule))
+                .collect(),
+        )
+    }
+
+    fn owned_from<'a>(&'a self, mut pending: Vec<&'a str>) -> HashSet<&'a str> {
         let mut seen: HashSet<&str> = HashSet::new();
         while let Some(rule) = pending.pop() {
             if !seen.insert(rule) {
@@ -1885,6 +1907,48 @@ mod tests {
         assert_eq!(
             graph.own_sources_and_direct_users(&strings(&["//b:app"])),
             ["//b:app"]
+        );
+    }
+
+    #[test]
+    fn file_owners_and_direct_users_start_at_every_rule_reading_a_matching_file() {
+        let graph = graph(&[
+            rule("//web:lib", &["//web:app.vue", "//web:notes.txt"], &[]),
+            rule("//web:page_test", &["//web:lib"], &[]),
+            rule("//web:suite", &["//web:page_test"], &[]),
+            graph_rule_of_kind("//web:files", "filegroup", &["//web:util.js"], &[]),
+            rule("//web:bundle", &["//web:files"], &[]),
+            rule("//web:upstream", &["//web:widget.vue"], &["manual"]),
+            rule_reading(
+                "//web:widget",
+                &["//web:upstream"],
+                &serde_json::json!({"name": "upstream", "stringValue": "//web:upstream"}),
+            ),
+            rule("//web:held", &["//web:held.js"], &["manual"]),
+            rule("//rs:lib", &["//rs:lib.rs"], &[]),
+            rule("//rs:lib_test", &["//rs:lib"], &[]),
+        ]);
+        let web = |name: &str| {
+            matches!(
+                Path::new(name)
+                    .extension()
+                    .and_then(|extension| extension.to_str()),
+                Some("vue" | "js")
+            )
+        };
+        assert_eq!(
+            graph.file_owners_and_direct_users(web),
+            [
+                "//web:bundle",
+                "//web:files",
+                "//web:lib",
+                "//web:page_test",
+                "//web:widget",
+            ]
+        );
+        assert_eq!(
+            graph.file_owners_and_direct_users(|_| false),
+            Vec::<String>::new()
         );
     }
 

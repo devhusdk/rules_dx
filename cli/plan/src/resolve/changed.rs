@@ -28,9 +28,16 @@ pub struct WidenedScope {
     pub scope: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AspectInput {
+    Code,
+    Tool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AspectWidening {
     pub aspects: BTreeSet<String>,
+    pub input: AspectInput,
     pub reason: String,
 }
 
@@ -132,6 +139,7 @@ impl Users<'_> {
             push_aspect_widened(
                 aspect_widened,
                 format!("{what} reach {used}, which aspects use"),
+                AspectInput::Tool,
                 reached
                     .iter()
                     .filter_map(|label| implicit.aspect_tools.get(label.as_str()))
@@ -1388,15 +1396,17 @@ fn push_widened(widened: &mut Vec<WidenedScope>, scope: String, reason: String) 
 fn push_aspect_widened(
     widened: &mut Vec<AspectWidening>,
     reason: String,
+    input: AspectInput,
     aspects: impl IntoIterator<Item = String>,
 ) {
     match widened
         .iter_mut()
-        .find(|existing| existing.reason == reason)
+        .find(|existing| existing.reason == reason && existing.input == input)
     {
         Some(existing) => existing.aspects.extend(aspects),
         None => widened.push(AspectWidening {
             reason,
+            input,
             aspects: aspects.into_iter().collect(),
         }),
     }
@@ -1438,7 +1448,12 @@ fn widen_impact(
                 ref names,
                 ref packages,
             } => {
-                push_aspect_widened(aspect_widened, reason.clone(), aspects.iter().cloned());
+                push_aspect_widened(
+                    aspect_widened,
+                    reason.clone(),
+                    AspectInput::Code,
+                    aspects.iter().cloned(),
+                );
                 (Some(names), packages)
             }
         };
@@ -4673,6 +4688,7 @@ use_repo(pip, \"pypi\")\n"
             selection.aspect_widened,
             aspect_widened(
                 "aspect input tools/defs.bzl",
+                AspectInput::Code,
                 "@demo//core/quality:aspects.bzl%lint_aspect"
             )
         );
@@ -4723,6 +4739,7 @@ use_repo(pip, \"pypi\")\n"
                 selection.aspect_widened,
                 [AspectWidening {
                     reason: format!("aspect input {core}"),
+                    input: AspectInput::Code,
                     aspects: BTreeSet::from([
                         "@demo//core/quality:families/python.bzl%lint".to_owned(),
                         "@demo//core/quality:families/rust.bzl%lint".to_owned(),
@@ -4733,9 +4750,10 @@ use_repo(pip, \"pypi\")\n"
         }
     }
 
-    fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {
+    fn aspect_widened(reason: &str, input: AspectInput, aspect: &str) -> Vec<AspectWidening> {
         vec![AspectWidening {
             reason: reason.to_owned(),
+            input,
             aspects: BTreeSet::from([aspect.to_owned()]),
         }]
     }
@@ -4788,6 +4806,7 @@ use_repo(pip, \"pypi\")\n"
             selection.aspect_widened,
             aspect_widened(
                 "changed files reach //runner:runner, which aspects use",
+                AspectInput::Tool,
                 "@demo//core/quality:aspects.bzl%lint_aspect"
             )
         );

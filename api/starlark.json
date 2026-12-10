@@ -9446,11 +9446,25 @@
           },
           {
             "attrs": [
+              "app_name",
+              "beam",
+              "deps",
+              "extra_apps",
+              "license_files",
+              "priv",
+              "srcs",
+              "tags",
+              "target_compatible_with",
+              "testonly"
+            ],
+            "kind": "elixir_app_info"
+          },
+          {
+            "attrs": [
               "data",
               "deps",
               "dest",
               "elixirc_opts",
-              "ez_deps",
               "srcs",
               "tags",
               "target_compatible_with",
@@ -9472,30 +9486,12 @@
           {
             "attrs": [
               "dest",
-              "src",
               "tags",
               "target_compatible_with",
               "testonly",
               "without"
             ],
-            "kind": "erlang_app_filter_module_conflicts"
-          },
-          {
-            "attrs": [
-              "app_name",
-              "beam",
-              "deps",
-              "extra_apps",
-              "hdrs",
-              "license_files",
-              "priv",
-              "srcs",
-              "tags",
-              "target_compatible_with",
-              "testonly",
-              "visibility"
-            ],
-            "kind": "erlang_app_info"
+            "kind": "elixir_stdlib"
           }
         ],
         "name": "elixir_app",
@@ -9628,7 +9624,6 @@
             "attrs": [
               "deps",
               "elixir_opts",
-              "is_windows",
               "size",
               "srcs",
               "tags",

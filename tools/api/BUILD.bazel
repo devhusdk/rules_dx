@@ -178,7 +178,6 @@ _UPSTREAM_BZL = [
     "@rules_dart//dart/pub:pub_lock_package",
     "@rules_dart//dart/pub:yaml_parser",
     "@rules_dotnet//dotnet:defs",
-    "@rules_elixir//:dx_bzl_srcs",
     "@rules_flutter//flutter:android",
     "@rules_flutter//flutter:defs",
     "@rules_flutter//flutter:extensions",

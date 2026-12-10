@@ -36,8 +36,4 @@ COVER_LOAD = "if path = System.get_env(~s(DX_ELIXIR_COVER_SCRIPT)), do: Code.req
 
 def elixir_cover_opts(opts):
     """Returns the elixir options that load the coverage script when a coverage run names one."""
-    load_script = select({
-        "@platforms//os:windows": ["-e", '"' + COVER_LOAD + '"'],
-        "//conditions:default": ["-e", COVER_LOAD],
-    })
-    return load_script + (opts or [])
+    return ["-e", COVER_LOAD] + (opts or [])

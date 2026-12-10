@@ -8,14 +8,6 @@
       "urls": [
         "https://builds.hex.pm/builds/elixir/v1.20.5-otp-29.zip"
       ]
-    },
-    "rules_elixir": {
-      "version": "8e13ada66e2abcea001256346acaeb06f97f1eb5",
-      "sha256": "eae82d40b892603a5d6243b83a6f6096d8da023ed2b7f450e2648b36d9105b4d",
-      "strip_prefix": "rules_elixir-8e13ada66e2abcea001256346acaeb06f97f1eb5",
-      "urls": [
-        "https://github.com/bazelverse/rules_elixir/archive/8e13ada66e2abcea001256346acaeb06f97f1eb5.tar.gz"
-      ]
     }
   },
   "hex": {

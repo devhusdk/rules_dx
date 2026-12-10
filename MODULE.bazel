@@ -1374,29 +1374,6 @@ dx_pins.archive(
     pins = "//haskell:pins.json",
 )
 dx_pins.archive(
-    name = "rules_elixir",
-    bzl_srcs = True,
-    dropped = [
-        ".bazelignore",
-        ".bazelrc",
-        ".bazelversion",
-        "MODULE.bazel",
-        "examples",
-        "test",
-    ],
-    patches = [
-        "//patches/rules_elixir:elixir_app_name.patch",
-        "//patches/rules_elixir:elixir_app_deps.patch",
-        "//patches/rules_elixir:warnings_as_errors.patch",
-        "//patches/rules_elixir:relocatable_tree.patch",
-        "//patches/rules_elixir:windows_ex_unit_test.patch",
-        "//patches/rules_elixir:toolchain_type_alias.patch",
-        "//patches/rules_elixir:relative_beam_paths.patch",
-        "//patches/rules_elixir:dx_providers.patch",
-    ],
-    pins = "//elixir:pins.json",
-)
-dx_pins.archive(
     name = "rules_erlang",
     build = "//erlang/private:rules_erlang.BUILD.bazel",
     bzl_srcs = True,
@@ -1955,7 +1932,6 @@ use_repo(
     "rules_cuda",
     "rules_d",
     "rules_dotnet",
-    "rules_elixir",
     "rules_erlang",
     "rules_fortran",
     "rules_haskell",

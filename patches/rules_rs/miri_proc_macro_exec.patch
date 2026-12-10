@@ -1,4 +1,5 @@
-Upstream: pending (hermeticbuild/rules_rs, after hermeticbuild/rules_rust#147)
+Upstream: hermeticbuild/rules_rs#418
+The rules_rs PR follows once rules_rs pins a rules_rust with hermeticbuild/rules_rust#147, which adds ProcMacroExecInfo.
 --- a/rs/experimental/miri/private/compile.bzl
 +++ b/rs/experimental/miri/private/compile.bzl
 @@ -10,6 +10,7 @@

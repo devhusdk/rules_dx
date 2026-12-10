@@ -1,4 +1,5 @@
-Upstream: lukasoyen/bazel_linux_packages#260, merged (symlink relink only; {arch} from architecture stays rules_dx only)
+Upstream: lukasoyen/bazel_linux_packages#260
+#260 (merged) covers the symlink relink only; taking {arch} from the architecture stays rules_dx only.
 --- a/apt/extensions.bzl
 +++ b/apt/extensions.bzl
 @@ -181,7 +181,7 @@ INSTALL_ATTR = {

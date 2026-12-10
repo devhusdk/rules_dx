@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#916, hermeticbuild/hermetic-llvm#1044
+Upstream: hermeticbuild/hermetic-llvm#1044
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 +++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel

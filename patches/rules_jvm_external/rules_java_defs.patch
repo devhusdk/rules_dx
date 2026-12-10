@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_jvm_external#1665, bazel-contrib/rules_jvm_external#1666
+Upstream: bazel-contrib/rules_jvm_external#1666
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

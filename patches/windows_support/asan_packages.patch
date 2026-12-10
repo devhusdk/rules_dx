@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/windows_support#31, hermeticbuild/windows_support#32
+Upstream: hermeticbuild/windows_support#32
 diff --git a/windows/private/extensions/msvc_asan.BUILD.bazel b/windows/private/extensions/msvc_asan.BUILD.bazel
 new file mode 100644
 --- /dev/null

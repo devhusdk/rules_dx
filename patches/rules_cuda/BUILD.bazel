@@ -5,6 +5,7 @@ exports_files([
     "bazel_tools_bzl_srcs.patch",
     "coverage_keep.patch",
     "dlink_external_includes.patch",
+    "msvc_external_include_paths.patch",
     "toolchain_type_alias.patch",
 ])
 

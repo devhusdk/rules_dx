@@ -587,7 +587,6 @@
     "attrs": [
       "deps",
       "elixir_opts",
-      "is_windows",
       "size",
       "srcs",
       "tags",
@@ -604,17 +603,15 @@
       "beam",
       "deps",
       "extra_apps",
-      "hdrs",
       "license_files",
       "priv",
       "srcs",
       "tags",
       "target_compatible_with",
-      "testonly",
-      "visibility"
+      "testonly"
     ],
     "function": "elixir_app",
-    "kind": "erlang_app_info",
+    "kind": "elixir_app_info",
     "label": "//elixir/tests/consumer:my_project_upstream"
   },
   {
@@ -641,7 +638,6 @@
       "deps",
       "dest",
       "elixirc_opts",
-      "ez_deps",
       "srcs",
       "tags",
       "target_compatible_with",
@@ -667,14 +663,13 @@
   {
     "attrs": [
       "dest",
-      "src",
       "tags",
       "target_compatible_with",
       "testonly",
       "without"
     ],
     "function": "elixir_app",
-    "kind": "erlang_app_filter_module_conflicts",
+    "kind": "elixir_stdlib",
     "label": "//elixir/tests/consumer:my_project_upstream_elixir_without_app_overlap"
   },
   {

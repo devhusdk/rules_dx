@@ -25,8 +25,8 @@ def launcher_key(ctx, version_file):
     """Returns the runfiles key of one toolchain version file."""
     return runfiles_path(ctx.workspace_name, version_file.short_path)
 
-def elixir_descriptor(otp_key, elixir, ebins, script, windows, script_args = [], caller_homes = False):
-    """Returns the native launcher descriptor that runs `script` on the pinned Elixir with erl."""
+def erl_descriptor_lines(otp_key, elixir, ebins, script, windows, script_lines):
+    """Returns the descriptor lines that start erl on the pinned Elixir and run `script` with the `script_lines` items."""
     otp = otp_key.rpartition("/")[0]
     program = otp + "/bin/erl" + (".exe" if windows else "")
     lines = [
@@ -42,12 +42,16 @@ def elixir_descriptor(otp_key, elixir, ebins, script, windows, script_args = [],
     lines += ["arg=+pc", "arg=unicode"]
     if not windows:
         lines += ["arg=+fnu", "arg=-kernel", "arg=standard_io_encoding", "arg=unicode"]
-    lines += ["arg=-s", "arg=elixir", "arg=start_cli", "arg=-extra", "path=" + script]
-    lines += ["arg=" + arg for arg in script_args]
+    lines += ["arg=-s", "arg=elixir", "arg=start_cli", "arg=-extra", "path=" + script] + script_lines
     if windows:
         lines.append("env_dir=PATH\t" + program)
     else:
         lines.append("env_dir=ERL_ROOTDIR\t" + otp_key)
+    return lines
+
+def elixir_descriptor(otp_key, elixir, ebins, script, windows, script_args = [], caller_homes = False):
+    """Returns the native launcher descriptor that runs `script` on the pinned Elixir with erl."""
+    lines = erl_descriptor_lines(otp_key, elixir, ebins, script, windows, ["arg=" + arg for arg in script_args])
     env = _mix_env(WINDOWS_MIX_HOME if windows else MIX_HOME)
     if caller_homes:
         homes = {key: env.pop(key) for key in _CALLER_HOMES}

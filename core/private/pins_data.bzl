@@ -1523,14 +1523,6 @@ ARCHIVES = {
         ],
         "version": "0.23.0",
     },
-    "rules_elixir": {
-        "sha256": "eae82d40b892603a5d6243b83a6f6096d8da023ed2b7f450e2648b36d9105b4d",
-        "strip_prefix": "rules_elixir-8e13ada66e2abcea001256346acaeb06f97f1eb5",
-        "urls": [
-            "https://github.com/bazelverse/rules_elixir/archive/8e13ada66e2abcea001256346acaeb06f97f1eb5.tar.gz",
-        ],
-        "version": "8e13ada66e2abcea001256346acaeb06f97f1eb5",
-    },
     "rules_erlang": {
         "sha256": "830823cc562431cb61d7787bc716f3fa8101ef3afe57350c40f92379f262fde9",
         "strip_prefix": "rules_erlang-13977b3309fd0b0d6795f322cffd86a8c161be64",

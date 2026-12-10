@@ -1,17 +1,25 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH", "ELIXIR_DIALYZER_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
-load(":credo.bzl", "credo")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load(":driver.bzl", "elixir_driver")
 load(":mix_format.bzl", "mix_format")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "elixir_driver.exs",
     "launcher.bzl",
     "mix_format.bzl",
 ])
 
 exports_files(["credo_driver.exs"])
+
+elixir_driver(
+    name = "elixir_driver",
+    driver = "elixir_driver.exs",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
 
 mix_format(
     name = "mix_format",
@@ -25,7 +33,7 @@ mix_format(
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
-credo(
+elixir_driver(
     name = "credo",
     apps = ["@dx_credo//credo:erlang_app"],
     driver = "credo_driver.exs",
@@ -55,9 +63,15 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "credo.bzl",
+        "driver.bzl",
         "launcher.bzl",
         "mix_format.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
 )

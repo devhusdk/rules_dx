@@ -201,6 +201,7 @@
 //config:toolchains bool_flag False
 //config:toolchains_gate alias "<computed at line 64>"
 //config:toolchains_gate_open bool_flag True
+//config:transitive_srcs_in_inputs alias "@rules_rust//rust/settings:transitive_srcs_in_inputs"
 //config:warnings_as_errors bool_flag True
 //config:workspace label_flag ":default_workspace_policy"
 //:dx alias

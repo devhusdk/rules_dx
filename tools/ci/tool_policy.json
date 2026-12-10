@@ -194,7 +194,6 @@
     ],
     "elixir/pins.json": [
       "archives/elixir",
-      "archives/rules_elixir",
       "hex/bunt",
       "hex/credo",
       "hex/file_system",

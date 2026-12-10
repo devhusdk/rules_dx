@@ -1,7 +1,5 @@
-"""Thin Elixir wrappers over rules_elixir."""
+"""Elixir rules: applications, tests, benchmarks and escripts."""
 
-load("@rules_elixir//:elixir_app.bzl", _elixir_app = "elixir_app")
-load("@rules_elixir//:ex_unit_test.bzl", _ex_unit_test = "ex_unit_test")
 load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -11,6 +9,8 @@ load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", OTP_CELLS = "CELLS")
+load(":compile.bzl", _elixir_app = "elixir_app")
+load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _COVER_LOAD = "COVER_LOAD", _ELIXIR_CELLS = "ELIXIR_CELLS", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 
 COVER_LOAD = _COVER_LOAD
@@ -130,7 +130,7 @@ def nif_priv(kwargs, nifs, glob = None):
     return glob(["priv/**/*"], exclude = excluded, allow_empty = True) + extra + list(nifs)
 
 def elixir_app(name, visibility = None, testonly = False, **kwargs):
-    """Thin wrapper over the rules_elixir elixir_app macro."""
+    """Compiles one Elixir application and its public forwarder."""
     kwargs = elixir_kwargs(kwargs)
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
@@ -162,7 +162,7 @@ def helper_first(srcs):
     return helpers + [src for src in srcs if src not in helpers]
 
 def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Thin wrapper over the rules_elixir ex_unit_test rule."""
+    """Runs ExUnit test scripts against the apps in deps."""
     if srcs == None:
         fail("elixir_test //" + native.package_name() + ":" + name + " needs srcs")
     kwargs = elixir_kwargs(kwargs)

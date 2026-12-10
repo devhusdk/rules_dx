@@ -1,11 +1,11 @@
-"""Credo on the pinned Elixir and OTP runtimes."""
+"""Elixir driver scripts on the pinned Elixir and OTP runtimes."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load(":launcher.bzl", "elixir_descriptor", "launcher_key")
 
-def _credo_impl(ctx):
+def _elixir_driver_impl(ctx):
     otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
     elixir = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo
     apps = {}
@@ -32,11 +32,11 @@ def _credo_impl(ctx):
     ))
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]
 
-credo = rule(
-    implementation = _credo_impl,
-    doc = "Runs the pinned Credo through its driver with no user home.",
+elixir_driver = rule(
+    implementation = _elixir_driver_impl,
+    doc = "Runs one driver script, with apps on its code path, with no user home.",
     attrs = dict({
-        "apps": attr.label_list(providers = [ErlangAppInfo], doc = "Credo and its dependencies."),
+        "apps": attr.label_list(providers = [ErlangAppInfo], doc = "Apps on the code path of the driver, with their dependencies."),
         "driver": attr.label(allow_single_file = [".exs"], mandatory = True, doc = "Driver script."),
     }, **NATIVE_LAUNCHER_ATTRS),
     executable = True,

@@ -42,3 +42,8 @@ elixir_toolchain = rule(
     },
     provides = [platform_common.ToolchainInfo],
 )
+
+def elixir_dirs(ctx):
+    """Returns the Elixir home of the resolved Elixir toolchain and the runfiles of its tree."""
+    info = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo
+    return info.version_file.dirname, ctx.runfiles(transitive_files = info.tree)

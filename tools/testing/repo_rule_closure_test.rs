@@ -214,6 +214,7 @@ mod tests {
             "ruby/private/gems_repo.bzl",
             &["core/fetch.bzl", "core/private/pins/dx_ruby.bzl"],
         ),
+        ("rust/private/crate_licenses_repo.bzl", &[]),
         (
             "scala/private/toolchain/config_extension.bzl",
             &[

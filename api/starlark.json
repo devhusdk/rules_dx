@@ -9755,6 +9755,7 @@
               "app_module",
               "app_name",
               "app_registered",
+              "app_src",
               "app_version",
               "deps",
               "extra_apps",

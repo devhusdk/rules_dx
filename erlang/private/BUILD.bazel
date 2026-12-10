@@ -9,6 +9,7 @@ package(default_visibility = [
 
 exports_files([
     "app.bzl",
+    "app_file.escript",
     "compile.bzl",
     "defs.bzl",
     "beam.bzl",

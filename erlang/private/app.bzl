@@ -5,6 +5,8 @@ load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility("public")
 
+_EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
+
 def _atom(name):
     return "'" + name.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
@@ -15,7 +17,11 @@ def _list(atoms):
     return "[" + ",".join([_atom(a) for a in atoms]) + "]"
 
 def _module(f):
-    return _atom(f.basename.removesuffix(".beam")) if f.basename.endswith(".beam") else None
+    return "--module=" + f.basename.removesuffix(".beam") if f.basename.endswith(".beam") else None
+
+def _terms(args, *terms):
+    for term in terms:
+        args.add("--terms=" + term)
 
 def _app_file_impl(ctx):
     app_module = ctx.attr.app_module or ctx.attr.app_name + "_app"
@@ -23,37 +29,60 @@ def _app_file_impl(ctx):
         has_mod = ctx.attr.app_module != ""
     else:
         has_mod = app_module in [f.basename.removesuffix(".beam") for f in ctx.files.modules]
-    if ctx.attr.app_registered and not has_mod:
-        fail(str(ctx.label) + ": app_registered needs the application module " + app_module)
-    content = ctx.actions.args()
-    content.set_param_file_format("multiline")
-    content.add("{application," + _atom(ctx.attr.app_name) + ",[")
-    content.add("{registered," + _list([ctx.attr.app_name + "_sup"] + ctx.attr.app_registered if has_mod else []) + "},")
-    content.add("{env," + (ctx.attr.app_env or "[]") + "},")
-    if ctx.attr.app_description:
-        content.add("{description," + _string(ctx.attr.app_description) + "},")
-    if ctx.attr.app_version:
-        content.add("{vsn," + _string(ctx.attr.app_version) + "},")
-    content.add_joined(ctx.files.modules, map_each = _module, join_with = ",", format_joined = "{modules,[%s]},", omit_if_empty = False)
     applications = ["kernel", "stdlib"] + ctx.attr.extra_apps + [dep[ErlangAppInfo].app_name for dep in ctx.attr.deps]
-    keys = [
-        "{applications," + _list(applications) + "}",
-        "{optional_applications,[]}",
-    ]
-    if has_mod:
-        keys.append("{mod,{" + _atom(app_module) + ",[]}}")
+    args = ctx.actions.args()
+    args.add(ctx.file._driver)
+    args.add(ctx.outputs.out, format = "--out=%s")
+    args.add("--name=" + ctx.attr.app_name)
+    args.add_all(ctx.files.modules, map_each = _module)
+    if ctx.file.app_src:
+        args.add(ctx.file.app_src, format = "--src=%s")
+    else:
+        if ctx.attr.app_registered and not has_mod:
+            fail(str(ctx.label) + ": app_registered needs the application module " + app_module)
+        _terms(
+            args,
+            "{registered," + _list([ctx.attr.app_name + "_sup"] + ctx.attr.app_registered if has_mod else []) + "}",
+            "{env," + (ctx.attr.app_env or "[]") + "}",
+        )
+    if ctx.attr.app_description:
+        _terms(args, "{description," + _string(ctx.attr.app_description) + "}")
+    if ctx.attr.app_version:
+        _terms(args, "{vsn," + _string(ctx.attr.app_version) + "}")
+    args.add("--modules")
+    _terms(args, "{applications," + _list(applications) + "}")
+    if ctx.file.app_src:
+        if ctx.attr.app_registered:
+            _terms(args, "{registered," + _list(ctx.attr.app_registered) + "}")
+        if ctx.attr.app_env:
+            _terms(args, "{env," + ctx.attr.app_env + "}")
+        if ctx.attr.app_module:
+            _terms(args, "{mod,{" + _atom(app_module) + ",[]}}")
+    else:
+        _terms(args, "{optional_applications,[]}")
+        if has_mod:
+            _terms(args, "{mod,{" + _atom(app_module) + ",[]}}")
     if ctx.attr.app_extra_keys.strip():
-        keys.append(ctx.attr.app_extra_keys.strip())
-    content.add(",\n".join(keys))
-    content.add("]}.")
-    ctx.actions.write(ctx.outputs.out, content)
+        _terms(args, ctx.attr.app_extra_keys.strip())
+    escript = ctx.attr._escript[DefaultInfo].files_to_run
+    ctx.actions.run(
+        mnemonic = "ErlangAppFile",
+        progress_message = "Writing %{output}",
+        executable = escript,
+        arguments = [args],
+        inputs = [ctx.file._driver] + ctx.files.app_src + [f for f in ctx.files.modules if f.is_directory],
+        outputs = [ctx.outputs.out],
+        tools = [escript],
+        toolchain = _EXEC_TOOLCHAIN_TYPE,
+    )
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 
 app_file = rule(
     implementation = _app_file_impl,
-    doc = "Writes the .app resource file of one application.",
+    doc = "Writes the .app resource file of one application from its .app.src and attributes.",
     attrs = {
         "app_name": attr.string(mandatory = True, doc = "The application name."),
+        "app_src": attr.label(allow_single_file = [".app.src"], doc = "The .app.src file whose keys the .app keeps."),
         "app_version": attr.string(doc = "The vsn key."),
         "app_description": attr.string(doc = "The description key."),
         "app_module": attr.string(doc = "The application callback module; defaults to <app_name>_app when that module is compiled."),
@@ -64,7 +93,10 @@ app_file = rule(
         "modules": attr.label_list(allow_files = True, doc = "The compiled .beam files or directories of them."),
         "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications listed after extra_apps."),
         "out": attr.output(mandatory = True, doc = "The .app file."),
+        "_driver": attr.label(default = Label("//erlang/private:app_file.escript"), allow_single_file = True, doc = "Writes the .app file."),
+        "_escript": attr.label(default = Label("//erlang/private/tools:escript_bin"), cfg = "exec", executable = True, doc = "Runs escripts on the exec OTP."),
     },
+    toolchains = [_EXEC_TOOLCHAIN_TYPE],
     provides = [DefaultInfo],
 )
 
@@ -190,6 +222,7 @@ def _app(
         beam_files = [":" + bytecode]
 
     app_path = "ebin/" + app_name + ".app"
+    app_srcs = native.glob(["src/" + app_name + ".app.src"], allow_empty = True)
     if native.glob([app_path], allow_empty = True):
         app = app_path
     else:
@@ -197,6 +230,7 @@ def _app(
             app_file(
                 name = "app_file",
                 app_name = app_name,
+                app_src = app_srcs[0] if app_srcs else None,
                 app_version = app_version,
                 app_description = app_description,
                 app_module = app_module,

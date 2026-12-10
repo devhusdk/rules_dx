@@ -171,6 +171,9 @@ fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchErr
         .map_err(|_raw| LaunchError::usage(format!("{name} must be valid UTF-8")))
 }
 
+pub(crate) const NO_MODULE: &str =
+    "no MODULE.bazel in this directory or above; set DX_VERSION=<v> to run dx init";
+
 pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, LaunchError> {
     if let Some(value) = utf8_env(env_get, "DX_VERSION")? {
         if !version_is_valid(&value) {
@@ -181,7 +184,7 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
         return Ok(Route::Env(value));
     }
     let Some(module) = find_module_file(cwd) else {
-        return Ok(Route::Bazel { own: false });
+        return Err(LaunchError::usage(NO_MODULE));
     };
     let text = read_optional(&module)?.unwrap_or_default();
     if let Some(own) = module_source(&text) {

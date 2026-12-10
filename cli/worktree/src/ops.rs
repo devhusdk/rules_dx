@@ -3,6 +3,7 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -16,7 +17,8 @@ use super::cache;
 use super::git;
 use super::host::{
     DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
-    same_path, scan_downloads, scan_install_bases, scan_output_bases,
+    find_output_bases, linked_output_bases, path_key, same_path, scan_downloads,
+    scan_install_bases, scan_output_bases,
 };
 use super::keep::{Keep, keep, keep_on_reuse, touched_within};
 use super::pool::{Health, Pool, Record, Who};
@@ -27,7 +29,7 @@ pub(crate) const RELEASE_IDLE_SECS: u64 = 8 * 60 * 60;
 pub(crate) const RELEASE_LIVE_IDLE_SECS: u64 = 24 * 60 * 60;
 pub(crate) const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
-const SLOT_SCRATCH: &str = ".tmp";
+const BASE_DEPTH: usize = 2;
 
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
@@ -3111,8 +3113,17 @@ fn reclaim_host_wide(
 ) -> Reclaim {
     let servers = host.servers();
     let roots = host.output_roots(&servers);
-    let bases = scan_output_bases(&roots);
-    let scratch = slots_of.map_or_else(Vec::new, |(pool, _)| scratch_bases(pool, host, &bases));
+    let mut bases = scan_output_bases(&roots);
+    let checked = host.servers_checked();
+    let pool_of = slots_of.map(|(pool, _)| pool);
+    let scratch = match (pool_of, checked.as_deref()) {
+        (Some(pool), Some(listed)) => scratch_bases(pool, listed, &bases),
+        _ => Vec::new(),
+    };
+    if let Some(listed) = checked.as_deref() {
+        let hidden = hidden_bases(pool_of, listed, &roots, &bases, &scratch);
+        bases.extend(hidden);
+    }
     let now = host.now();
     let mut orphans = 0usize;
     let mut stale_scratch = 0usize;
@@ -3185,7 +3196,7 @@ fn reclaim_host_wide(
     }
     if stale_scratch > 0 {
         removed.push(format!(
-            "{stale_scratch} stale output base(s) under a slot's .tmp"
+            "{stale_scratch} stale output base(s) inside a slot"
         ));
     }
     if downloads > 0 {
@@ -3228,29 +3239,45 @@ fn reclaim_host_wide(
     }
 }
 
-fn scratch_bases(pool: &Pool, host: &dyn Host, scanned: &[OutputBase]) -> Vec<(u32, OutputBase)> {
-    let Some(servers) = host.servers_checked() else {
-        return Vec::new();
-    };
-    let real_dir = |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+fn scratch_bases(
+    pool: &Pool,
+    servers: &[Server],
+    scanned: &[OutputBase],
+) -> Vec<(u32, OutputBase)> {
+    let known: HashSet<String> = scanned.iter().map(|base| path_key(&base.dir)).collect();
     pool.records()
         .into_iter()
         .flat_map(|record| {
-            let root = pool.slot_path(record.slot).join(SLOT_SCRATCH);
-            let found = if real_dir(&root) {
-                scan_output_bases(&[root])
-            } else {
-                Vec::new()
-            };
-            found
+            find_output_bases(&[pool.slot_path(record.slot)], BASE_DEPTH)
                 .into_iter()
-                .filter(|base| {
-                    real_dir(&base.dir)
-                        && !base_in_use(&servers, base)
-                        && !scanned.iter().any(|other| same_path(&other.dir, &base.dir))
-                })
+                .filter(|base| !base_in_use(servers, base) && !known.contains(&path_key(&base.dir)))
                 .map(move |base| (record.slot, base))
         })
+        .collect()
+}
+
+fn hidden_bases(
+    pool: Option<&Pool>,
+    servers: &[Server],
+    roots: &[PathBuf],
+    scanned: &[OutputBase],
+    scratch: &[(u32, OutputBase)],
+) -> Vec<OutputBase> {
+    let slots: Vec<PathBuf> = pool.map_or_else(Vec::new, |pool| {
+        pool.records()
+            .iter()
+            .map(|record| pool.slot_path(record.slot))
+            .collect()
+    });
+    let mut known: HashSet<String> = scanned
+        .iter()
+        .chain(scratch.iter().map(|(_, base)| base))
+        .map(|base| path_key(&base.dir))
+        .collect();
+    find_output_bases(roots, BASE_DEPTH)
+        .into_iter()
+        .chain(linked_output_bases(&slots))
+        .filter(|base| !base_in_use(servers, base) && known.insert(path_key(&base.dir)))
         .collect()
 }
 

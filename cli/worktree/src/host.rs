@@ -24,7 +24,7 @@ use std::io;
 use std::io::ErrorKind;
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process;
 use std::thread;
@@ -620,7 +620,11 @@ fn is_windows_home(part: &str) -> bool {
 #[must_use]
 #[inline]
 pub fn same_path(left: &Path, right: &Path) -> bool {
-    normalize(&resolved(left)) == normalize(&resolved(right))
+    path_key(left) == path_key(right)
+}
+
+pub(crate) fn path_key(path: &Path) -> String {
+    normalize(&resolved(path))
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
@@ -801,29 +805,119 @@ pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
     servers
 }
 
+fn real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+}
+
+fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
+    // The Bazel client creates `lock` before the server writes the marker.
+    let shaped = dir.join("lock").is_file() || real_dir(&dir.join("execroot"));
+    if !shaped {
+        return None;
+    }
+    let text = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")).ok()?;
+    let workspace = text.trim();
+    (!workspace.is_empty()).then(|| OutputBase {
+        workspace: PathBuf::from(workspace),
+        dir,
+    })
+}
+
+fn push_new(bases: &mut Vec<OutputBase>, base: OutputBase) {
+    if !bases.iter().any(|known| known.dir == base.dir) {
+        bases.push(base);
+    }
+}
+
 pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
     let mut bases: Vec<OutputBase> = Vec::new();
     for root in roots {
         let Ok(entries) = fs::read_dir(root) else {
             continue;
         };
-        for entry in entries.flatten() {
-            let dir = entry.path();
-            let Ok(text) = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")) else {
-                continue;
-            };
-            let workspace = text.trim();
-            if workspace.is_empty() || bases.iter().any(|base| base.dir == dir) {
-                continue;
-            }
-            bases.push(OutputBase {
-                dir,
-                workspace: PathBuf::from(workspace),
-            });
+        for base in entries
+            .flatten()
+            .filter_map(|entry| read_output_base(entry.path()))
+        {
+            push_new(&mut bases, base);
         }
     }
     bases.sort_by(|left, right| left.dir.cmp(&right.dir));
     bases
+}
+
+pub(crate) fn find_output_bases(roots: &[PathBuf], depth: usize) -> Vec<OutputBase> {
+    let mut bases: Vec<OutputBase> = Vec::new();
+    let mut pending: Vec<(PathBuf, usize)> = roots.iter().map(|root| (root.clone(), 1)).collect();
+    while let Some((dir, level)) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            match read_output_base(path.clone()) {
+                Some(base) => push_new(&mut bases, base),
+                None if level < depth => pending.push((path, level.saturating_add(1))),
+                None => {}
+            }
+        }
+    }
+    bases.sort_by(|left, right| left.dir.cmp(&right.dir));
+    bases
+}
+
+pub(crate) fn linked_output_bases(workspaces: &[PathBuf]) -> Vec<OutputBase> {
+    let mut bases: Vec<OutputBase> = Vec::new();
+    for workspace in workspaces {
+        let Ok(entries) = fs::read_dir(workspace) else {
+            continue;
+        };
+        let physical = fs::canonicalize(workspace).ok();
+        let tops: Vec<&Path> = iter::once(workspace.as_path())
+            .chain(physical.as_deref())
+            .collect();
+        for entry in entries.flatten() {
+            let linked = entry.file_name().to_string_lossy().starts_with("bazel-")
+                && entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            let Some(target) = linked.then(|| fs::read_link(entry.path()).ok()).flatten() else {
+                continue;
+            };
+            let target = workspace.join(target);
+            if target.components().any(|part| part == Component::ParentDir) {
+                continue;
+            }
+            let base = target
+                .ancestors()
+                .find(|dir| dir.file_name().is_some_and(|name| name == "execroot"))
+                .and_then(Path::parent)
+                .filter(|dir| real_dirs_below(&tops, dir))
+                .and_then(|dir| read_output_base(dir.to_path_buf()));
+            if let Some(found) = base {
+                push_new(&mut bases, found);
+            }
+        }
+    }
+    bases.sort_by(|left, right| left.dir.cmp(&right.dir));
+    bases
+}
+
+fn real_dirs_below(tops: &[&Path], dir: &Path) -> bool {
+    // Like the walk, a base inside the slot must not sit below a symlink such as a linked `.tmp`.
+    let stop = tops
+        .iter()
+        .copied()
+        .find(|top| dir.starts_with(top))
+        .or_else(|| dir.parent());
+    stop.is_some_and(|stop| {
+        dir != stop
+            && dir
+                .ancestors()
+                .take_while(|step| *step != stop)
+                .all(real_dir)
+    })
 }
 
 pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
@@ -2551,6 +2645,7 @@ mod tests {
         fs::create_dir_all(root.join("install")).expect("install");
         fs::create_dir_all(root.join("aaa")).expect("base");
         fs::write(root.join("aaa").join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
+        fs::write(root.join("aaa").join("lock"), "").expect("lock");
         let bases = scan_output_bases(&[root.clone(), root.clone(), scratch.path().join("none")]);
         assert_eq!(
             bases,
@@ -2559,6 +2654,22 @@ mod tests {
                 workspace: PathBuf::from("/gone/ws"),
             }]
         );
+    }
+
+    #[test]
+    fn a_marker_without_lock_or_execroot_is_not_an_output_base() {
+        let scratch = dx_test_scratch::scratch("dx-wt-shape-").unwrap();
+        let root = scratch.path().join("root");
+        for name in ["bare", "built"] {
+            fs::create_dir_all(root.join(name)).expect("dir");
+            fs::write(root.join(name).join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
+        }
+        fs::create_dir_all(root.join("built").join("execroot")).expect("execroot");
+        let found: Vec<PathBuf> = find_output_bases(slice::from_ref(&root), 2)
+            .into_iter()
+            .map(|base| base.dir)
+            .collect();
+        assert_eq!(found, vec![root.join("built")]);
     }
 
     #[test]

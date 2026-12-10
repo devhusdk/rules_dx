@@ -113,7 +113,11 @@ mod tests {
         assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
     }
 
-    fn shard_runs(shards: u32, shard: u32) -> Vec<Vec<String>> {
+    fn run_shard(
+        shards: u32,
+        shard: u32,
+        env: &[(&str, &std::ffi::OsStr)],
+    ) -> std::process::Output {
         let dir = dx_test_scratch::scratch("check-shards").unwrap();
         let root = dir.path();
         dx_testing::write(&root.join("BUILD.bazel"), "");
@@ -144,7 +148,7 @@ mod tests {
                 String::from_utf8_lossy(&done.stderr)
             );
         }
-        let done = Command::new("bash")
+        Command::new("bash")
             .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
             .current_dir(root)
             .env_clear()
@@ -153,8 +157,13 @@ mod tests {
             .env("CHECK_SHARDS", shards.to_string())
             .env("CHECK_SHARD", shard.to_string())
             .env("DX_CHECK_BIN", "echo")
+            .envs(env.iter().copied())
             .run_output()
-            .expect("run check.sh");
+            .expect("run check.sh")
+    }
+
+    fn shard_runs(shards: u32, shard: u32) -> Vec<Vec<String>> {
+        let done = run_shard(shards, shard, &[]);
         assert!(
             done.status.success(),
             "{}",
@@ -186,6 +195,41 @@ mod tests {
             let commands: Vec<&str> = runs.iter().map(|run| run[0].as_str()).collect();
             assert_eq!(commands, ["check", "test"], "shard {shard}");
             assert_eq!(runs[0][1..], runs[1][1..], "shard {shard}");
+        }
+    }
+
+    #[test]
+    fn a_sharded_run_reports_the_first_failure_after_both_phases() {
+        let dir = dx_test_scratch::scratch("check-exit").unwrap();
+        let fake = dir.path().join("dx");
+        dx_testing::write(
+            &fake,
+            "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$DX_RECORD\"\ncase \"$1\" in\n  check) exit \"$CHECK_EXIT\" ;;\n  test) exit \"$TEST_EXIT\" ;;\nesac\n",
+        );
+        fs::set_permissions(&fake, Permissions::from_mode(0o755)).unwrap();
+        for (check, test, expected) in [("0", "0", 0), ("0", "3", 3), ("5", "3", 5), ("5", "0", 5)]
+        {
+            let record = dir.path().join(format!("record-{check}-{test}"));
+            let done = run_shard(
+                4,
+                0,
+                &[
+                    ("DX_CHECK_BIN", fake.as_os_str()),
+                    ("DX_RECORD", record.as_os_str()),
+                    ("CHECK_EXIT", check.as_ref()),
+                    ("TEST_EXIT", test.as_ref()),
+                ],
+            );
+            assert_eq!(
+                done.status.code(),
+                Some(expected),
+                "check {check} test {test}"
+            );
+            assert_eq!(
+                fs::read_to_string(&record).unwrap(),
+                "check\ntest\n",
+                "check {check} test {test}"
+            );
         }
     }
 

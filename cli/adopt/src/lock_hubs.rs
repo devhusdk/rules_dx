@@ -10,7 +10,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
+const BUILD_SCRIPT_CC_ENV: [&str; 11] = [
+    "CC_PREFER_CLANG_CL_OVER_MSVC",
     "CFLAGS",
     "CXXFLAGS",
     "HOST_AR",
@@ -1286,7 +1287,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("cargo.annotation(\n    build_script_env = {\n        \"CFLAGS\": \"$(DX_BS_CFLAGS)\",\n        \"CXXFLAGS\": \"$(DX_BS_CXXFLAGS)\",\n        \"HOST_AR\""),
+            text.contains("cargo.annotation(\n    build_script_env = {\n        \"CC_PREFER_CLANG_CL_OVER_MSVC\": \"$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)\",\n        \"CFLAGS\": \"$(DX_BS_CFLAGS)\",\n        \"CXXFLAGS\": \"$(DX_BS_CXXFLAGS)\",\n        \"HOST_AR\""),
             "{text}"
         );
         assert!(

@@ -29,6 +29,7 @@ http_archive(
 cargo = use_extension("@my_dx//rust:extensions.bzl", "cargo")
 cargo.annotation(
     build_script_env = {
+        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
         "HOST_AR": "$(DX_BS_HOST_AR)",

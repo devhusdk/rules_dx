@@ -43,6 +43,7 @@ rules_rust.patch(
         "//patches/rules_rust:linker_preference_unset.patch",
         "//patches/rules_rust:clippy_process_wrapper.patch",
         "//patches/rules_rust:metadata_emit_obj.patch",
+        "//patches/rules_rust:prost_metadata_subdir.patch",
     ],
     strip = 1,
 )
@@ -3060,6 +3061,7 @@ use_repo(
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
     build_script_env = {
+        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
         "HOST_AR": "$(DX_BS_HOST_AR)",
@@ -3113,9 +3115,9 @@ crate.annotation_select(
 )
 crate.annotation(
     crate = "libz-sys",
-    deps = ["@zlib"],
     gen_build_script = "off",
     repositories = ["dx_crates"],
+    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {

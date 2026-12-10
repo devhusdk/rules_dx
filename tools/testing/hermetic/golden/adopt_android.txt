@@ -26,4 +26,4 @@ file android/tests/fixtures/adopt_android/native/summary_test.cc
 bazel_dep platforms
 bazel_dep rules_shell
 bazel_dep rules_android
-bazel_dep rules_rust
+bazel_dep rules_rs

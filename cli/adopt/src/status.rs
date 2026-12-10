@@ -206,6 +206,23 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
     }
 }
 
+fn shim_check(through_shim: bool) -> StatusCheck {
+    if through_shim {
+        return check(
+            "shim",
+            "ok",
+            "dx runs through the dx shim".to_owned(),
+            "dx shim where",
+        );
+    }
+    check(
+        "shim",
+        "warn",
+        "DX_SHIM is unset: this dx runs directly, not through the dx shim".to_owned(),
+        "put the dx shim on PATH as dx",
+    )
+}
+
 fn module_check(root: &Path) -> StatusCheck {
     if !root.join("MODULE.bazel").is_file() {
         return check(
@@ -618,6 +635,7 @@ pub fn observed_status_checks(
         exec_tools_check(root),
         tools,
         pin_check(pinned),
+        shim_check(var_os("DX_SHIM").is_some()),
     ]);
     checks.extend(ide_check(root));
     checks
@@ -914,6 +932,18 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
+    fn shim_check_warns_when_dx_runs_directly() {
+        let direct = super::shim_check(false);
+        assert_eq!(direct.status, "warn");
+        assert_eq!(
+            direct.detail,
+            "DX_SHIM is unset: this dx runs directly, not through the dx shim"
+        );
+        assert_eq!(direct.hint, "put the dx shim on PATH as dx");
+        assert_eq!(super::shim_check(true).status, "ok");
+    }
+
+    #[test]
     fn pin_check_hints_the_write_for_an_empty_pin() {
         let check = pin_check(Ok(String::new()));
         assert_eq!(check.status, "warn");
@@ -1078,7 +1108,8 @@ node.toolchain(node_version = pinned)
                 "host",
                 "exec_tools",
                 "tools",
-                "pin"
+                "pin",
+                "shim"
             ]
         );
         assert_eq!(checks[6], tools);

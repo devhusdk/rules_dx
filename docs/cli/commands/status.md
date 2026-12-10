@@ -47,6 +47,7 @@ None. A scope is a usage error.
 | `exec_tools` | `warn` when `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`. |
 | `tools` | Tools selected by `dx sync`. `warn` when none; `error` when a link or `values.json` is missing or corrupt. |
 | `pin` | The `rules_dx` version in `MODULE.bazel` against the `dx` version. `warn` when missing, empty or another version: run `dx upgrade` or `dx init --apply`. |
+| `shim` | `warn` when `DX_SHIM` is unset: dx ran directly, not through the [global shim](README.md#global-shim). |
 | `init` | Files `dx init` writes that are missing or out of date. |
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |

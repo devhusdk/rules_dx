@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::SystemTime;
 
-pub const DEFAULT_LIMIT: u64 = 6 << 30i32;
+pub const DEFAULT_LIMIT: u64 = 20 << 30i32;
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
 const LEASES: &str = "leases";
@@ -251,7 +251,8 @@ pub fn remove(path: &Path) {
 }
 
 fn entries(root: &Path) -> Vec<PathBuf> {
-    let mut parents = vec![root.join(crate::INSTALL), root.join(crate::REPO_CONTENTS)];
+    let mut parents = vec![root.join(crate::INSTALL)];
+    parents.extend(dirs(&root.join(crate::REPO_CONTENTS)));
     parents.extend(dirs(
         &root
             .join(crate::REPOSITORY_CACHE)
@@ -351,14 +352,14 @@ mod tests {
     fn eviction_drops_the_least_recently_used_entries_and_keeps_the_disk_cache() {
         let dir = tempfile::tempdir().expect("scratch");
         let root = dir.path();
-        let oldest = entry(root, "repo-contents/old", 100, DAY * 3);
+        let oldest = entry(root, "repo-contents/v2/old", 100, DAY * 3);
         let older = entry(
             root,
             "repository-cache/content_addressable/sha256/d",
             100,
             DAY * 2,
         );
-        let fresh = entry(root, "repo-contents/new", 100, Duration::ZERO);
+        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
         let install = entry(root, "install/k", 10, Duration::ZERO);
         let disk = entry(root, "disk-cache/ac", 50, DAY * 9);
         assert_eq!(usage(root), 360);
@@ -385,7 +386,7 @@ mod tests {
             .expect("mtime");
         drop(file);
         backdate(&install, DAY * 3);
-        let fresh = entry(root, "repo-contents/new", 100, Duration::ZERO);
+        let fresh = entry(root, "repo-contents/v2/new", 100, Duration::ZERO);
         evict(root, 100, &[], "t");
         assert!(!install.exists() && fresh.exists());
     }
@@ -394,8 +395,8 @@ mod tests {
     fn a_repository_ages_by_its_files_not_its_directory() {
         let dir = tempfile::tempdir().expect("scratch");
         let root = dir.path();
-        let recent = entry(root, "repo-contents/recent", 100, DAY);
-        let stale = root.join("repo-contents/stale");
+        let recent = entry(root, "repo-contents/v2/recent", 100, DAY);
+        let stale = root.join("repo-contents/v2/stale");
         fs::create_dir_all(&stale).expect("mkdir");
         let file = File::create(stale.join("f")).expect("create");
         file.set_len(100).expect("size");
@@ -417,10 +418,10 @@ mod tests {
             100,
             DAY * 3,
         );
-        let unused = entry(root, "repo-contents/unused", 100, DAY * 3);
-        let other = entry(root, "repo-contents/other", 100, DAY * 2);
+        let unused = entry(root, "repo-contents/v2/unused", 100, DAY * 3);
+        let other = entry(root, "repo-contents/v2/other", 100, DAY * 2);
         let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
-        let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
+        let used = entry(root, "repo-contents/v2/used", 100, Duration::ZERO);
         let second = lease(root, 0, &holds(root, "b", "")).expect("second lease");
         assert!(install.exists() && download.exists() && used.exists());
         assert!(!unused.exists() && !other.exists());
@@ -441,7 +442,7 @@ mod tests {
             100,
             Duration::ZERO,
         );
-        let used = entry(root, "repo-contents/used", 100, Duration::ZERO);
+        let used = entry(root, "repo-contents/v2/used", 100, Duration::ZERO);
         let leases_dir = root.join(LEASES);
         fs::create_dir_all(&leases_dir).expect("mkdir");
         drop(File::create(leases_dir.join("1-1.lock")).expect("lock file"));
@@ -464,7 +465,7 @@ mod tests {
         let first = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
         let live = entry(root, "out/a", 10_000, Duration::ZERO);
         let dead = entry(root, "out/dead", 10_000, Duration::ZERO);
-        let repository = entry(root, "repo-contents/r", 10_000, DAY);
+        let repository = entry(root, "repo-contents/v2/r", 10_000, DAY);
         let second = lease(root, 15_000, &holds(root, "b", "")).expect("second lease");
         assert!(live.exists() && !dead.exists() && repository.exists());
         drop((first, second));
@@ -475,9 +476,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("scratch");
         let root = dir.path();
         let half = entry(root, "_trash/1-2-0/half", 100, DAY);
-        let bazel_trash = entry(root, "repo-contents/_trash/x", 100, DAY * 9);
-        let repository = entry(root, "repo-contents/r", 100, DAY);
-        assert!(!entries(root).contains(&root.join("repo-contents/_trash")));
+        let bazel_trash = entry(root, "repo-contents/v2/_trash/x", 100, DAY * 9);
+        let repository = entry(root, "repo-contents/v2/r", 100, DAY);
+        assert!(!entries(root).contains(&root.join("repo-contents/v2/_trash")));
         let _lease = lease(root, u64::MAX, &holds(root, "a", "")).expect("lease");
         assert!(!half.exists() && bazel_trash.exists() && repository.exists());
     }

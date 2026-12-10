@@ -1,9 +1,10 @@
 use core::fmt::Display;
+use core::slice;
 use std::fs::{create_dir_all, read_to_string};
 use std::io::Error as IoError;
 use std::path::Path;
 
-use dx_atomic_fs::write_atomic;
+use dx_atomic_fs::{write_atomic, write_atomic_all};
 use dx_error::DxError;
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 
@@ -113,33 +114,61 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
-    let current = read_to_string(&full).map_err(|error| AdoptError::ReadFile {
-        path: edit.path.clone(),
-        detail: error.to_string(),
-    })?;
-    if current != edit.old {
-        return Err(refuse(&edit.path, "changed since the edit was planned"));
-    }
-    write_atomic(&full, edit.new.as_bytes()).map_err(|error| AdoptError::WriteFile {
-        path: edit.path.clone(),
-        detail: error.to_string(),
-    })
+    unchanged(&full, edit)?;
+    write_atomic(&full, edit.new.as_bytes()).map_err(write_error(edit))
 }
 
 #[inline]
 pub fn write_edit_or_create(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let full = root.join(&edit.path);
-    if !edit.old.is_empty() || full.exists() {
-        return write_module_edit(root, edit);
+    write_edits_or_create(root, slice::from_ref(edit))
+}
+
+#[inline]
+pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), AdoptError> {
+    let mut fulls = Vec::with_capacity(edits.len());
+    for edit in edits {
+        let full = root.join(&edit.path);
+        if !edit.old.is_empty() || full.exists() {
+            unchanged(&full, edit)?;
+        } else if let Some(parent) = full.parent() {
+            create_dir_all(parent).map_err(write_error(edit))?;
+        }
+        fulls.push(full);
     }
-    let write_error = |error: IoError| AdoptError::WriteFile {
+    let files: Vec<(&Path, &[u8])> = fulls
+        .iter()
+        .zip(edits)
+        .map(|(full, edit)| (full.as_path(), edit.new.as_bytes()))
+        .collect();
+    write_atomic_all(&files).map_err(|(path, error)| {
+        let failed = fulls
+            .iter()
+            .position(|full| *full == path)
+            .and_then(|index| edits.get(index));
+        AdoptError::WriteFile {
+            path: failed.map_or_else(|| path.display().to_string(), |edit| edit.path.clone()),
+            detail: error.to_string(),
+        }
+    })
+}
+
+fn unchanged(full: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
+    let current = read_to_string(full).map_err(|error| AdoptError::ReadFile {
         path: edit.path.clone(),
         detail: error.to_string(),
-    };
-    if let Some(parent) = full.parent() {
-        create_dir_all(parent).map_err(write_error)?;
+    })?;
+    if current == edit.old {
+        Ok(())
+    } else {
+        Err(refuse(&edit.path, "changed since the edit was planned"))
     }
-    write_atomic(&full, edit.new.as_bytes()).map_err(write_error)
+}
+
+fn write_error(edit: &ModuleEdit) -> impl Fn(IoError) -> AdoptError + '_ {
+    move |error| AdoptError::WriteFile {
+        path: edit.path.clone(),
+        detail: error.to_string(),
+    }
 }
 
 #[cfg(test)]

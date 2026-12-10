@@ -63,7 +63,10 @@ pub use lock_hubs::{
     plan_pnpm_tool, resolver_sets, unlocked_manifests,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
-pub use module_pin::{ModuleEdit, plan_rules_dx_version, write_edit_or_create, write_module_edit};
+pub use module_pin::{
+    ModuleEdit, plan_rules_dx_version, write_edit_or_create, write_edits_or_create,
+    write_module_edit,
+};
 pub use ownership::Ownership;
 pub use preflight::{Finding, Preflight, preflight, render_plan_text, workspace_finding};
 pub use preset::{

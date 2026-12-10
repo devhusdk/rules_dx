@@ -96,11 +96,8 @@ pub fn without_include(text: &str) -> String {
 
 #[inline]
 pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
-    let mut wrote = Vec::new();
-    for edit in &plan.edits {
-        module_pin::write_edit_or_create(root, edit)?;
-        wrote.push(edit.path.clone());
-    }
+    module_pin::write_edits_or_create(root, &plan.edits)?;
+    let mut wrote: Vec<String> = plan.edits.iter().map(|edit| edit.path.clone()).collect();
     for path in &plan.removals {
         fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
             path: path.clone(),

@@ -22,5 +22,4 @@ bazel_dep rules_go
 bazel_dep gazelle
 bazel_dep rules_java
 bazel_dep rules_python
-bazel_dep rules_proto
 bazel_dep protobuf

@@ -24,7 +24,6 @@ TESTED_APPLE_SUPPORT = "2.13.0"
 TESTED_RULES_APPLE = "5.5.0"
 PLATFORMS_VERSION = "1.1.0"
 BAZEL_SKYLIB_VERSION = "1.9.2"
-RULES_PROTO_VERSION = "7.1.0"
 TESTED_PROTOBUF = "37.0-rc3"
 GO_SDK_VERSION = "1.27.4"
 GO_LANGUAGE_FLOOR = "1.26.0"
@@ -105,7 +104,6 @@ CONSUMER_BAZEL_DEPS = {
     "rules_apple": struct(floor = TESTED_RULES_APPLE, tested = TESTED_RULES_APPLE),
     "platforms": struct(floor = PLATFORMS_VERSION, tested = PLATFORMS_VERSION),
     "bazel_skylib": struct(floor = BAZEL_SKYLIB_VERSION, tested = BAZEL_SKYLIB_VERSION),
-    "rules_proto": struct(floor = RULES_PROTO_VERSION, tested = RULES_PROTO_VERSION),
     "protobuf": struct(floor = TESTED_PROTOBUF, tested = TESTED_PROTOBUF),
     "rules_java": struct(floor = RULES_JAVA_VERSION, tested = RULES_JAVA_VERSION),
     "rules_android": struct(floor = RULES_ANDROID_VERSION, tested = RULES_ANDROID_VERSION),

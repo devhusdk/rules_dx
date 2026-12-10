@@ -2,7 +2,7 @@
 
 load("//tools/bazelisk:release.bzl", "bazel_release")
 
-_BUILD = """load("@rules_proto//proto:defs.bzl", "proto_library")
+_BUILD = """load("@protobuf//bazel:proto_library.bzl", "proto_library")
 
 proto_library(
     name = "stardoc_output_proto",

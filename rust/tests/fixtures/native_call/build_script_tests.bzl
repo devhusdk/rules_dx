@@ -103,9 +103,12 @@ def _llvm_impl(ctx):
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
         asserts.true(env, "llvm_toolchain" in value, "{} is not the LLVM toolchain: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
+    clang_cl = "1" if action.env.get("TARGET", "").endswith("-windows-msvc") else ""
+    asserts.equals(env, clang_cl, action.env.get(_PREFER_CLANG_CL), "cc-rs gives clang-cl the env of a host cl.exe unless it prefers clang-cl")
     return analysistest.end(env)
 
 _UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
+_PREFER_CLANG_CL = "CC_PREFER_CLANG_CL_OVER_MSVC"
 _FILE_PREFIX_MAP = "-ffile-prefix-map=${pwd}=."
 _PREFIX_MAPS = [_FILE_PREFIX_MAP, "/clang:" + _FILE_PREFIX_MAP]
 _C_FLAGS = ["CFLAGS"]
@@ -129,6 +132,7 @@ def _provisioned(path):
 def _msvc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
+    asserts.equals(env, "", action.env.get(_PREFER_CLANG_CL), "cc-rs prefers clang-cl under cl.exe")
     inputs = {f.path.lower(): True for f in action.inputs.to_list()}
     for name, tool in [("CC", "cl.exe"), ("CXX", "cl.exe"), ("AR", "lib.exe"), ("TARGET_CC", "cl.exe"), ("TARGET_CXX", "cl.exe"), ("TARGET_AR", "lib.exe")]:
         value = _relative(action.env.get(name, ""))

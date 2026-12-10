@@ -3060,6 +3060,7 @@ use_repo(
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
     build_script_env = {
+        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
         "HOST_AR": "$(DX_BS_HOST_AR)",

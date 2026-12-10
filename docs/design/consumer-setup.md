@@ -33,6 +33,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 ```starlark
 cargo.annotation(
     build_script_env = {
+        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
         "CFLAGS": "$(DX_BS_CFLAGS)",
         "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
         "HOST_AR": "$(DX_BS_HOST_AR)",
@@ -50,6 +51,7 @@ cargo.annotation(
 ```
 
 - `dx init` writes this annotation with every `cargo.from_cargo` hub it writes.
+- `CC_PREFER_CLANG_CL_OVER_MSVC` is `1` when the target cc tool is clang-cl for an MSVC triple, and empty otherwise. cc-rs then looks for `clang-cl.exe` rather than `cl.exe`, so it does not give the hermetic clang-cl the `LIB`, `INCLUDE` and `PATH` of a Visual Studio installed on the host, or print that installation's `atlmfc` lib dir as a link search path, which the build script runner rejects.
 
 ## Patched dependencies
 

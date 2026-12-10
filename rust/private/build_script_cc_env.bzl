@@ -7,6 +7,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
 BUILD_SCRIPT_CC_ENV = {
+    "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
     "CFLAGS": "$(DX_BS_CFLAGS)",
     "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
     "HOST_AR": "$(DX_BS_HOST_AR)",
@@ -146,7 +147,9 @@ def _build_script_cc_env_impl(ctx):
         host_cflags = ""
         host_cxxflags = ""
     msvc = rust.target_triple.str.endswith("-windows-msvc")
+    clang_cl = msvc and paths.basename(target_tools["CC"]).startswith("clang-cl")
     variables = {
+        "DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC": "1" if clang_cl else "",
         "DX_BS_CFLAGS": _UNDEF_ISO_STDIO if coverage and msvc else "",
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,

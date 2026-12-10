@@ -5,7 +5,7 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_rust_apk", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_static_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load(":adapter_tests.bzl", "adapter_case")
 load(":starlark_platforms.bzl", "starlark_platforms")
@@ -76,6 +76,11 @@ android_adb_install(
     name = "install",
     apk = ":app_apk_file",
     serial = "emulator-5554",
+)
+
+rust_binary(
+    name = "fake_adb",
+    srcs = ["fake_adb.rs"],
 )
 
 android_adb_install(
@@ -668,11 +673,11 @@ sh_test(
     args = [
         "install-multiple",
         "$(rootpath :install_set_probe)",
-        "$(rootpath :fake_adb.sh)",
+        "$(rootpath :fake_adb)",
         "$(rootpath :test_bundle_set)",
     ],
     data = [
-        ":fake_adb.sh",
+        ":fake_adb",
         ":install_set_probe",
         ":test_bundle_set",
     ],
@@ -685,11 +690,11 @@ sh_test(
     args = [
         "install-multiple",
         "$(rootpath :install_set_probe)",
-        "$(rootpath :fake_adb.sh)",
+        "$(rootpath :fake_adb)",
         "$(rootpath :test_bundle_set)",
     ],
     data = [
-        ":fake_adb.sh",
+        ":fake_adb",
         ":install_set_probe",
         ":test_bundle_set",
     ],
@@ -765,7 +770,6 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "device_run.sh",
-        "fake_adb.sh",
     ],
     tags = [
         "corpus",

@@ -695,6 +695,7 @@ def ndk_toolchain_build(root, host):
             "filegroup(",
             '    name = "%s",' % name,
             '    srcs = ["%s/bin/%s%s"],' % (prebuilt, tool, suffix),
+            '    data = [":runtime_libs"],',
             '    visibility = ["//visibility:public"],',
             ")",
             "",

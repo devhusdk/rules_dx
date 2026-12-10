@@ -40,7 +40,6 @@ rules_rust.patch(
         "//patches/rules_rust:cargo_build_script_apple_deployment_target.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:supports_path_mapping.patch",
-        "//patches/rules_rust:legacy_macro_wrappers.patch",
         "//patches/rules_rust:clippy_process_wrapper.patch",
         "//patches/rules_rust:metadata_emit_obj.patch",
         "//patches/rules_rust:prost_metadata_subdir.patch",

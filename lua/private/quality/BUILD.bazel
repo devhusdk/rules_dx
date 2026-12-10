@@ -4,10 +4,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(
-    [
-        "lua54.yml",
-        "selene.toml",
-    ],
+    ["lua54.yml"],
+    visibility = ["//visibility:public"],
+)
+
+exports_files(
+    ["selene.toml"],
     visibility = ["//:__subpackages__"],
 )
 

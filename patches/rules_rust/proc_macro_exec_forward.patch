@@ -2,7 +2,7 @@ Upstream: hermeticbuild/rules_rust#147, hermeticbuild/rules_rust#146
 diff --git a/rust/defs.bzl b/rust/defs.bzl
 --- a/rust/defs.bzl
 +++ b/rust/defs.bzl
-@@ -80,6 +80,7 @@ load(
+@@ -81,6 +81,7 @@
      _rust_library = "rust_library",
      _rust_library_group = "rust_library_group",
      _rust_proc_macro = "rust_proc_macro",
@@ -10,7 +10,7 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
      _rust_static_library = "rust_static_library",
      _rust_test = "rust_test",
  )
-@@ -104,13 +105,39 @@ def _rule_wrapper(rule):
+@@ -105,8 +106,7 @@
          rule(
              name = name,
              deps = deps + proc_macro_deps,
@@ -20,7 +20,19 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
              **kwargs
          )
  
-     return _wrapped
+@@ -118,8 +118,7 @@
+             name = name,
+             visibility = visibility,
+             deps = deps + proc_macro_deps,
+-            # TODO(zbarsky): This attribute would ideally be called `exec_configured_deps` or similar.
+-            proc_macro_deps = deps + proc_macro_deps,
++            proc_macro_deps = proc_macro_deps,
+             **kwargs
+         )
+ 
+@@ -132,6 +131,33 @@
+         },
+     )
  
 +def _rust_proc_macro_wrapper(
 +        name,
@@ -49,10 +61,10 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
 +        target_compatible_with = target_compatible_with,
 +    )
 +
- rust_library = _rule_wrapper(_rust_library)
+ rust_library = _symbolic_rule_wrapper(_rust_library, bazel_features.globals.macro) if bazel_features.globals.macro else _rule_wrapper(_rust_library)
  # See @rules_rust//rust/private:rust.bzl for a complete description.
  
-@@ -123,7 +150,7 @@ rust_dylib_library = _rule_wrapper(_rust_dylib_library)
+@@ -144,7 +170,7 @@
  rust_shared_library = _rule_wrapper(_rust_cdylib_library)
  # See @rules_rust//rust/private:rust.bzl for a complete description.
  
@@ -60,7 +72,7 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
 +rust_proc_macro = _rust_proc_macro_wrapper
  # See @rules_rust//rust/private:rust.bzl for a complete description.
  
- rust_binary = _rule_wrapper(_rust_binary)
+ rust_binary = _symbolic_rule_wrapper(_rust_binary, bazel_features.globals.macro) if bazel_features.globals.macro else _rule_wrapper(_rust_binary)
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl

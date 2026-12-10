@@ -28,6 +28,7 @@
     "com.google.auto.value:auto-value-annotations": -1101276935,
     "com.google.auto:auto-common": -832702775,
     "com.google.code.findbugs:jsr305": 495355163,
+    "com.google.code.gson:gson": -1136023703,
     "com.google.errorprone:error_prone_annotations": -442228676,
     "com.google.errorprone:error_prone_check_api": -462382627,
     "com.google.errorprone:error_prone_core": -40568825,

@@ -5,7 +5,7 @@ flutter_pub.from_lock(
 )
 use_repo(flutter_pub, "dx_flutter_app_deps")
 
-bazel_dep(name = "rules_android", version = "0.8.1")
+bazel_dep(name = "rules_android", version = "0.8.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")

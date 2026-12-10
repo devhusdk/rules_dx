@@ -90,6 +90,7 @@ Test | Passes when
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail instead of pass.
 
 - A subject test is a fixture declared with the suite's `subject_rule`: a `lang.json` `entry_points` name that declares a test target. Outside the suite's transition it is incompatible.
+- `tools/testing/conformance/subject/PROJECT.scl` lists the subject package and each suite's `tests/conformance` directory. The subject flag is reset to `False` on targets outside them.
 - A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.

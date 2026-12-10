@@ -6,6 +6,7 @@ package(default_visibility = ["//:__subpackages__"])
 bool_flag(
     name = "subject",
     build_setting_default = False,
+    scope = "project",
 )
 
 config_setting(
@@ -15,7 +16,10 @@ config_setting(
 
 filegroup(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "PROJECT.scl",
+    ],
     visibility = ["//:__pkg__"],
 )
 

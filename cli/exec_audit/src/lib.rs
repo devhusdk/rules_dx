@@ -505,8 +505,8 @@ fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError
 fn no_dependency_sets() -> String {
     let cargo = Ecosystem::Cargo;
     let triples: String = dx_platforms::RUST_TRIPLES
-        .iter()
-        .map(|triple| format!("        \"{triple}\",\n"))
+        .into_iter()
+        .flat_map(|triple| ["        \"", triple, "\",\n"])
         .collect();
     format!(
         "no dependency sets: this workspace declares no hubs in MODULE.bazel. Add one, for example:\n\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:{}\",\n    cargo_toml = \"//:{}\",\n    incompatible_no_root_alias_targets = True,\n    incompatible_no_root_crate_data = True,\n    platform_triples = [\n{triples}    ],\n)\nuse_repo(cargo, \"crates\")",

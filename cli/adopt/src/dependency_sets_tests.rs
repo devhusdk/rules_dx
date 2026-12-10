@@ -278,7 +278,7 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     }
     assert_eq!(unbuilt_cargo_packages(root), ["new"]);
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
-    assert!(unbuilt_cargo_packages(root).is_empty());
+    assert_eq!(unbuilt_cargo_packages(root), Vec::<String>::new());
 }
 
 #[test]

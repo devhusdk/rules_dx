@@ -1,5 +1,6 @@
 //! The cargo wrapper ignores host cargo config and writes the same lock every run.
 
+use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,7 +56,7 @@ fn lock(dir: &Path, host: &Path) -> String {
         .env("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS", "not-a-mode")
         .env("RUSTC", host.join("no-rustc"))
         .env("RUSTC_WRAPPER", host.join("no-wrapper"))
-        .output()
+        .run_output()
         .expect("run the wrapper");
     assert!(
         output.status.success(),

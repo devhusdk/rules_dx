@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from typing import cast
 from unittest import mock
 
 MARKER = "__EXECROOT__"
+EXECROOT = "/exec/root"
 WORKTREE_ROOT_SLACK = 20
 WHEEL_ONE = "bazel-out/a/bin/one.whl"
 WHEEL_TWO = "bazel-out/a/bin/two.whl"
@@ -180,12 +182,46 @@ def check_worktree_root(helper: ModuleType) -> None:
         assert root != other
 
 
+def remap_rust_paths(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
+    """Have the helper wrap env's RUSTC to map EXECROOT out of embedded paths."""
+    function = helper_function(helper, "remap_rust_paths")
+    function(env, tmp, EXECROOT)
+
+
+def check_rustc_remap(helper: ModuleType) -> None:
+    """Check that rustc gets the remap flag, through rustflags on Windows."""
+    echo = shutil.which("echo")
+    assert echo is not None
+    flag = f"--remap-path-prefix={EXECROOT}=."
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"RUSTC": echo}
+        remap_rust_paths(helper, env, tmp)
+        result = subprocess.run(
+            [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
+        )
+        assert result.stdout == f"{flag} lib.rs\n", result
+
+        cases = [
+            ({}, None),
+            ({"RUSTFLAGS": " --sysroot=s  -Cx "}, f"--sysroot=s\x1f-Cx\x1f{flag}"),
+            ({"RUSTFLAGS": ""}, flag),
+            ({"CARGO_ENCODED_RUSTFLAGS": "a b", "RUSTFLAGS": "c"}, f"a b\x1f{flag}"),
+        ]
+        with mock.patch.object(helper.os, "name", "nt"):
+            for flags, expected in cases:
+                env = {"RUSTC": echo, **flags}
+                remap_rust_paths(helper, env, tmp)
+                assert env["RUSTC"] == echo, env
+                assert env.get("CARGO_ENCODED_RUSTFLAGS") == expected, env
+
+
 def main() -> None:
     """Run every build helper check."""
     helper = load_helper()
     check_msvc_env(helper)
     check_worktree_root(helper)
     check_clang_cl(helper)
+    check_rustc_remap(helper)
 
 
 def clang_cl_inputs() -> dict[str, str]:
@@ -197,6 +233,7 @@ def clang_cl_inputs() -> dict[str, str]:
         "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
         "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
         "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib "
+        "/clang:-Xlinker /clang:/DLL "
         "/clang:-fuse-ld=lld -resource-dir=" + str(Path("resource").absolute()),
     }
 
@@ -213,7 +250,7 @@ def check_clang_cl_site(site: dict[str, object], llvm_bin: Path) -> None:
 
 
 def check_clang_cl_flags(env: dict[str, str]) -> None:
-    """Check that CL and _LINK_ carry the rewritten clang-cl flags."""
+    """Check that CL and _LINK_ carry the rewritten clang-cl flags, without /DLL."""
     ucrt = Path("sdk/ucrt").absolute()
     libcxx = Path("libcxx").absolute()
     expected_cl = (
@@ -225,6 +262,13 @@ def check_clang_cl_flags(env: dict[str, str]) -> None:
     resource_lib = Path("resource/lib/windows").absolute()
     expected_link = f'"/LIBPATH:{sdk_lib}" /LIBPATH:{resource_lib}'
     assert env["_LINK_"] == expected_link, env["_LINK_"]
+
+
+def check_cargo_linker(env: dict[str, str], llvm_bin: Path) -> None:
+    """Check that cargo links with the toolchain's lld-link, not Visual Studio's link.exe."""
+    for arch in ("X86_64", "AARCH64"):
+        key = f"CARGO_TARGET_{arch}_PC_WINDOWS_MSVC_LINKER"
+        assert env[key] == str(llvm_bin / "lld-link.exe"), env.get(key)
 
 
 def check_clang_cl(helper: ModuleType) -> None:
@@ -259,6 +303,7 @@ def check_clang_cl(helper: ModuleType) -> None:
             ]
             check_clang_cl_site(site, Path("llvm/bin").absolute())
             check_clang_cl_flags(env)
+            check_cargo_linker(env, Path("llvm/bin").absolute())
         finally:
             os.chdir(cwd)
 

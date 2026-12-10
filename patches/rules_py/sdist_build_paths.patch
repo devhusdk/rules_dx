@@ -26,36 +26,28 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  
  try:
      tomllib = importlib.import_module("tomllib")
-@@ -1035,10 +1040,27 @@ _RUSTC_WRAPPER = """#!/usr/bin/env python3
+@@ -1035,10 +1040,19 @@ _RUSTC_WRAPPER = """#!/usr/bin/env python3
  import os
-+import subprocess
  import sys
  
 -os.execv({rustc!r}, [{rustc!r}, "--sysroot", {sysroot!r}] + sys.argv[1:])
-+args = [{rustc!r}] + {args!r} + sys.argv[1:]
-+if os.name == "nt":
-+    sys.exit(subprocess.call(args))
-+os.execv(args[0], args)
++os.execv({rustc!r}, [{rustc!r}] + {args!r} + sys.argv[1:])
  """
  
  
 +def _wrap_rustc(env: dict[str, str], wrapper_dir: str, args: list[str]) -> None:
 +    """Point RUSTC at a wrapper that passes args before the caller's."""
-+    wrapper = _write_generated_file(
++    env["RUSTC"] = _write_generated_file(
 +        path.join(wrapper_dir, "rustc"),
 +        _RUSTC_WRAPPER.format(rustc=env["RUSTC"], args=args),
 +        executable=True,
 +    )
-+    if os.name == "nt":
-+        # Windows ignores the shebang, and cargo starts a .cmd through cmd.exe.
-+        wrapper = _write_generated_file(wrapper + ".cmd", '@"{}" "{}" %*\n'.format(sys.executable, wrapper))
-+    env["RUSTC"] = wrapper
 +
 +
  def _merge_rust_sysroot(tmpdir: str, target_rustc: str, host_sysroot: str) -> str:
      """Symlink-merge the target toolchain's sysroot with the host's rust-std.
  
-@@ -1099,11 +1121,7 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+@@ -1099,11 +1113,7 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
      host_sysroot = build_env.get("RULES_PY_RUST_HOST_SYSROOT")
      if host_sysroot:
          merged_sysroot = _merge_rust_sysroot(tmpdir, build_env["RUSTC"], host_sysroot)
@@ -68,16 +60,26 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  
      # In cross mode maturin name-parses its -i interpreter argument for a
      # "pythonX.Y"-shaped basename instead of executing it; our venv's
-@@ -1116,6 +1134,67 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+@@ -1116,6 +1126,77 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
      build_env["MATURIN_PEP517_ARGS"] = (interpreter_arg + " " + existing).strip()
  
  
 +def _remap_rust_paths(env: dict[str, str], tmpdir: str, execroot: str) -> None:
 +    """Map the per-action execroot out of the paths rustc embeds."""
++    flag = "--remap-path-prefix=" + execroot + "=."
++    if os.name == "nt":
++        # Windows can't run the script wrapper. A rustflags variable the build
++        # sets has already replaced the package's own rustflags, so extend it.
++        rustflags = env.get("CARGO_ENCODED_RUSTFLAGS")
++        if rustflags is None and "RUSTFLAGS" in env:
++            rustflags = "\x1f".join(env["RUSTFLAGS"].split())
++        if rustflags is not None:
++            env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(f for f in (rustflags, flag) if f)
++        return
 +    # A wrapper rather than a rustflags variable, which would replace the
 +    # package's own rustflags.
 +    if env.get("RUSTC"):
-+        _wrap_rustc(env, path.join(tmpdir, ".rules_py_rustc_remap"), ["--remap-path-prefix=" + execroot + "=."])
++        _wrap_rustc(env, path.join(tmpdir, ".rules_py_rustc_remap"), [flag])
 +
 +
 +def _sbom_source_url(source_root: str) -> str:
@@ -136,18 +138,17 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
      """The [build-system].build-backend value, or None when undeclared."""
      build_system = (pyproject_data or {}).get("build-system", {})
-@@ -1399,6 +1478,10 @@ def main() -> None:
+@@ -1399,6 +1480,9 @@ def main() -> None:
          print("Error: Unable to detect build command! Neither pyproject.toml nor setup.py found!", file=sys.stderr)
          raise SystemExit(1)
  
 +    # After the cross setup, which finds the toolchain sysroot from RUSTC.
-+    # Under the short root on Windows, where cmd.exe runs the wrapper.
-+    _remap_rust_paths(build_env, msvc_root or tmp_root, os.getcwd())
++    _remap_rust_paths(build_env, tmp_root, os.getcwd())
 +
      with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as build_log:
          try:
              if opts.monitor_memory:
-@@ -1440,7 +1523,9 @@ def main() -> None:
+@@ -1440,7 +1524,9 @@ def main() -> None:
          print("{}\nSee {} for the sandbox".format(tag_error, t), file=sys.stderr)
          exit(1)
  

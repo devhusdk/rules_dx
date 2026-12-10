@@ -189,24 +189,30 @@ def remap_rust_paths(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
 
 
 def check_rustc_remap(helper: ModuleType) -> None:
-    """Check that rustc gets the remap flag, through a .cmd shim on Windows."""
+    """Check that rustc gets the remap flag, through rustflags on Windows."""
     echo = shutil.which("echo")
     assert echo is not None
+    flag = f"--remap-path-prefix={EXECROOT}=."
     with tempfile.TemporaryDirectory() as tmp:
         env = {"RUSTC": echo}
         remap_rust_paths(helper, env, tmp)
         result = subprocess.run(
             [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
         )
-        assert result.stdout == f"--remap-path-prefix={EXECROOT}=. lib.rs\n", result
+        assert result.stdout == f"{flag} lib.rs\n", result
 
+        cases = [
+            ({}, None),
+            ({"RUSTFLAGS": " --sysroot=s  -Cx "}, f"--sysroot=s\x1f-Cx\x1f{flag}"),
+            ({"RUSTFLAGS": ""}, flag),
+            ({"CARGO_ENCODED_RUSTFLAGS": "a b", "RUSTFLAGS": "c"}, f"a b\x1f{flag}"),
+        ]
         with mock.patch.object(helper.os, "name", "nt"):
-            env = {"RUSTC": echo}
-            remap_rust_paths(helper, env, tmp)
-        script = Path(tmp, ".rules_py_rustc_remap", "rustc")
-        assert env["RUSTC"] == f"{script}.cmd", env["RUSTC"]
-        shim = Path(env["RUSTC"]).read_text(encoding="utf-8")
-        assert shim == f'@"{sys.executable}" "{script}" %*\n', shim
+            for flags, expected in cases:
+                env = {"RUSTC": echo, **flags}
+                remap_rust_paths(helper, env, tmp)
+                assert env["RUSTC"] == echo, env
+                assert env.get("CARGO_ENCODED_RUSTFLAGS") == expected, env
 
 
 def main() -> None:

@@ -4,6 +4,9 @@ extern crate alloc;
 pub mod bazel;
 pub mod bazelisk;
 mod cache;
+mod configs;
+#[cfg(test)]
+mod configs_tests;
 pub mod disk;
 mod git;
 pub mod hook;

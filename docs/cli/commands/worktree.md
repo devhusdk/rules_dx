@@ -258,6 +258,15 @@ macOS and `%LOCALAPPDATA%` on Windows. Bazelisk downloads a deleted version
 again when a checkout asks for it. With `--apply` it checks the names again and
 skips a version that a checkout names now as `pinned`.
 
+`prune` also lists stale config directories, such as
+`bazel-out/k8-fastbuild-ST-<hash>`, in the output base of every slot, held or
+free, whose Bazel server is not running. A config directory is stale when no
+file or directory in it changed in the last 3 days and no link in the slot,
+such as `bazel-bin` or `bazel-testlogs`, points into it. With `--apply` it
+checks the server and the age again and skips the directory as `server`,
+`recent`, or `busy` while a `dx` command runs in the slot or the delete fails. The next build
+in the slot rebuilds a deleted output or fetches it from the cache.
+
 dx remembers where a Bazel server it sees keeps an output base outside Bazel's
 output root, for example after `--output_base=/var/tmp/x`, in
 `~/.cache/dx/output-roots`. `prune`, `release` and the low-disk cleanup look
@@ -279,7 +288,8 @@ Text prints these lines:
 When the disk is low, `add`, `release` and `hook create` look for output bases
 up to two levels inside Bazel's output root and each slot, and behind each
 slot's `bazel-*` links. They drop the ones no Bazel server uses: orphaned output bases,
-output bases inside a slot last used 30 or more days ago, and free slots' output
+output bases inside a slot last used 30 or more days ago, the stale config
+directories `prune` lists, except in the slot that builds, and free slots' output
 bases. They also drop old downloads and the Bazel versions `prune` lists, then
 print `dx worktree: low disk at <path>: <free> free; removed <what>; <free> free now`.
 If the disk stays full, `add` refuses with `disk_full`. Run
@@ -293,7 +303,7 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 `prune_base`, `prune_cache`, `prune_downloads`), `path`, `state`, `server`, and
 optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `busy` and `prunable`. `state` is `held`, `free`, `reclaimable`, `external`, `removed`,
-`kept`, `orphaned`, `release`, `skipped`, `source`, `stale` or `unpinned`, a Bazel version no checkout names. A `prune` event with
+`kept`, `orphaned`, `release`, `skipped`, `source`, `stale`, `config`, a stale config directory, or `unpinned`, a Bazel version no checkout names. A `prune` event with
 `state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
 the output bases the release deletes. `summary` fields: `slots`,
 `servers`, `servers_rss_bytes`, `server_rss` (one `pid`, `rss_bytes` and

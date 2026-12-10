@@ -15,6 +15,7 @@ use std::thread;
 use super::WorktreeError;
 use super::bazelisk::{self, Binary, Pin};
 use super::cache;
+use super::configs::{base_of, stale_configs, still_stale};
 use super::git;
 use super::host::{
     DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
@@ -300,6 +301,7 @@ pub struct PruneRelease {
 #[non_exhaustive]
 pub enum BaseOwner {
     Bazel,
+    Config(u32),
     Install,
     #[default]
     Orphan,
@@ -312,7 +314,7 @@ impl BaseOwner {
     #[inline]
     pub const fn slot(self) -> Option<u32> {
         match self {
-            Self::Slot(slot) => Some(slot),
+            Self::Slot(slot) | Self::Config(slot) => Some(slot),
             Self::Bazel | Self::Orphan | Self::Install | Self::Source => None,
         }
     }
@@ -2943,6 +2945,8 @@ fn plan_with_age(
     kept_bases.extend(kept_sources);
     let downloads = stale_downloads(host, &roots, now, download_age)?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
+    let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
+    base_rows.extend(configs);
     base_rows.extend(plan_bazel(pool, host)?);
     let caches = plan_caches(pool, host, trigger, &slots)?;
     Ok(PrunePlan {
@@ -2955,6 +2959,67 @@ fn plan_with_age(
         releases,
         slots,
     })
+}
+
+fn plan_configs(
+    pool: &Pool,
+    host: &dyn Host,
+    bases: &[OutputBase],
+    listed: &[PruneBase],
+    slots: &[PruneSlot],
+    releases: &[PruneRelease],
+) -> Result<Vec<PruneBase>, WorktreeError> {
+    let Some(servers) = host.servers_checked() else {
+        return Ok(Vec::new());
+    };
+    let now = host.now();
+    let mut rows = Vec::new();
+    for record in pool.records() {
+        let gone = slots.iter().any(|slot| slot.slot == record.slot)
+            || releases.iter().any(|slot| slot.slot == record.slot);
+        let path = pool.slot_path(record.slot);
+        if gone || server_in(&servers, &path) {
+            continue;
+        }
+        for base in bases_of(bases, &path) {
+            if base_in_use(&servers, base) || listed.iter().any(|row| row.dir == base.dir) {
+                continue;
+            }
+            for dir in stale_configs(base, now) {
+                rows.push(PruneBase {
+                    bytes: measure(host, &dir)?,
+                    dir,
+                    owner: BaseOwner::Config(record.slot),
+                    workspace: base.workspace.clone(),
+                });
+            }
+        }
+    }
+    Ok(rows)
+}
+
+/// Deletes the stale config dir `dir` of `base` in `slot` and returns why it stays, if it does.
+fn drop_config(
+    pool: &Pool,
+    host: &dyn Host,
+    slot: u32,
+    base: &OutputBase,
+    dir: &Path,
+) -> Option<&'static str> {
+    pool.while_quiet(slot, || {
+        let path = pool.slot_path(slot);
+        if host
+            .servers_checked()
+            .is_none_or(|servers| server_in(&servers, &path) || base_in_use(&servers, base))
+        {
+            Some("server")
+        } else if !still_stale(base, dir, host.now()) {
+            Some("recent")
+        } else {
+            (!host.remove_tree(dir)).then_some("busy")
+        }
+    })
+    .unwrap_or(Some("busy"))
 }
 
 fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
@@ -3106,6 +3171,13 @@ fn apply_bases(
             reason,
             workspace: base.workspace.clone(),
         };
+        if let BaseOwner::Config(slot) = base.owner {
+            let reason = base_of(&base.dir, &base.workspace).map_or(Some("busy"), |owner| {
+                drop_config(pool, host, slot, &owner, &base.dir)
+            });
+            skipped.extend(reason.map(skip));
+            continue;
+        }
         if let Some(slot) = base.owner.slot() {
             let reason = if leased_or_gone(pool, slot) {
                 Some("held")
@@ -3420,6 +3492,24 @@ fn reclaim_host_wide(
             downloads = downloads.saturating_add(1);
         }
     }
+    let mut configs = 0usize;
+    if let Some((pool, keep)) = slots_of {
+        for record in pool.records() {
+            if Some(record.slot) == keep {
+                continue;
+            }
+            for base in bases_of(&bases, &pool.slot_path(record.slot)) {
+                for dir in stale_configs(base, now) {
+                    if host.interrupted().is_none()
+                        && disk_low(host, &dir)
+                        && drop_config(pool, host, record.slot, base, &dir).is_none()
+                    {
+                        configs = configs.saturating_add(1);
+                    }
+                }
+            }
+        }
+    }
     let mut versions = 0usize;
     for binary in pool_of
         .map(|pool| unpinned_bazel(pool, host))
@@ -3469,6 +3559,9 @@ fn reclaim_host_wide(
     }
     if installs > 0 {
         removed.push(format!("{installs} unused install base(s)"));
+    }
+    if configs > 0 {
+        removed.push(format!("{configs} stale config dir(s) inside a slot"));
     }
     if downloads > 0 {
         removed.push(format!("{downloads} repository cache download(s)"));

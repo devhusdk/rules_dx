@@ -286,7 +286,7 @@ def _tidy_capture(log):
 
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
-    fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file or selects a C++ standard."},
+    fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header or a C++ standard."},
 )
 
 _CPP_EXTENSIONS = ["C", "H", "c++", "cc", "cpp", "cu", "cuh", "cxx", "h++", "hh", "hpp", "hxx", "ipp", "tcc"]
@@ -303,6 +303,8 @@ def _holds_cpp(rule):
     for name in ["srcs", "hdrs", "textual_hdrs"]:
         for f in getattr(rule.files, name, []):
             if f.extension in _CPP_EXTENSIONS:
+                return True
+            if name != "srcs" and f.extension == "" and not f.is_directory:
                 return True
     return len(_cpp_std_copts(rule)) > 0
 

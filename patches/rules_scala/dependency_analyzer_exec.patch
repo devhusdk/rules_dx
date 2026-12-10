@@ -1,4 +1,4 @@
-Upstream: none (upstream proposal drafted, not yet filed: the dependency analyzer plugin runs inside scalac, so it builds in the exec configuration)
+Upstream: bazel-contrib/rules_scala#2068, bazel-contrib/rules_scala#2069
 diff --git a/scala/private/common_attributes.bzl b/scala/private/common_attributes.bzl
 index 52138be..67646f8 100644
 --- a/scala/private/common_attributes.bzl

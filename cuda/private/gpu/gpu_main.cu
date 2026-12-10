@@ -1,6 +1,7 @@
 #include <cuda_runtime_api.h>
 #include <driver_types.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -38,45 +39,73 @@ bool Failed(cudaError_t status, const char *call, dx_gpu::Probe *probe) {
 
 constexpr int kFaultCodeDigits = 8;
 
+enum class ProbeCall : std::uint8_t {
+  kProbeStart,
+  kRuntimeGetVersion,
+  kDriverGetVersion,
+  kGetDeviceCount,
+};
+
+const char *CallName(ProbeCall call) {
+  switch (call) {
+  case ProbeCall::kRuntimeGetVersion:
+    return "cudaRuntimeGetVersion";
+  case ProbeCall::kDriverGetVersion:
+    return "cudaDriverGetVersion";
+  case ProbeCall::kGetDeviceCount:
+    return "cudaGetDeviceCount";
+  case ProbeCall::kProbeStart:
+    break;
+  }
+  return "gpu probe";
+}
+
+// Crosses the probe pipe, so it holds only plain integers.
 struct Versions {
-  const char *call;
-  cudaError_t status;
+  ProbeCall call;
+  int status;
   int runtime;
   int driver;
   int device_count;
 };
 
-void ReadVersions(void *ctx) {
-  auto *versions = static_cast<Versions *>(ctx);
-  versions->call = "cudaRuntimeGetVersion";
-  const cudaError_t runtime_status = cudaRuntimeGetVersion(&versions->runtime);
-  versions->runtime = dx_gpu::LinkedRuntime(runtime_status == cudaSuccess,
-                                            versions->runtime, CUDART_VERSION);
-  versions->call = "cudaDriverGetVersion";
-  versions->status = cudaDriverGetVersion(&versions->driver);
-  if (versions->status != cudaSuccess) {
-    return;
+// Runs in the probe child. Each record is sent before the call it names, so
+// after a crash the parent knows which call was reached.
+void ReadVersions(const dx_gpu_probe_sink *sink, unsigned /*selector*/) {
+  Versions versions{ProbeCall::kRuntimeGetVersion, cudaSuccess, 0, 0, 0};
+  dx_gpu_probe_write(sink, &versions, sizeof(versions));
+  int runtime = 0;
+  const cudaError_t runtime_status = cudaRuntimeGetVersion(&runtime);
+  versions.runtime = dx_gpu::LinkedRuntime(runtime_status == cudaSuccess,
+                                           runtime, CUDART_VERSION);
+  versions.call = ProbeCall::kDriverGetVersion;
+  dx_gpu_probe_write(sink, &versions, sizeof(versions));
+  versions.status = cudaDriverGetVersion(&versions.driver);
+  if (versions.status == cudaSuccess) {
+    versions.call = ProbeCall::kGetDeviceCount;
+    dx_gpu_probe_write(sink, &versions, sizeof(versions));
+    versions.status = cudaGetDeviceCount(&versions.device_count);
   }
-  versions->call = "cudaGetDeviceCount";
-  versions->status = cudaGetDeviceCount(&versions->device_count);
+  dx_gpu_probe_write(sink, &versions, sizeof(versions));
 }
 
 void ProbeDevice(dx_gpu::Probe *probe) {
-  Versions versions{
-      "", cudaSuccess, probe->runtime, probe->driver, probe->device_count,
-  };
-  const unsigned long code = dx_gpu_guarded(&ReadVersions, &versions);
+  Versions versions{ProbeCall::kProbeStart, cudaSuccess, probe->runtime,
+                    probe->driver, probe->device_count};
+  const unsigned long code =
+      dx_gpu_probe(0, &ReadVersions, &versions, sizeof(versions));
   probe->runtime = versions.runtime;
   probe->driver = versions.driver;
   probe->device_count = versions.device_count;
+  const char *const call = CallName(versions.call);
   if (code != 0) {
     std::ostringstream raised;
-    raised << versions.call << ": raised 0x" << std::hex << std::uppercase
+    raised << call << ": raised 0x" << std::hex << std::uppercase
            << std::setfill('0') << std::setw(kFaultCodeDigits) << code;
     probe->error = raised.str();
     return;
   }
-  if (Failed(versions.status, versions.call, probe) ||
+  if (Failed(static_cast<cudaError_t>(versions.status), call, probe) ||
       probe->device_count <= 0) {
     return;
   }
@@ -117,8 +146,11 @@ extern "C" bool dx_gpu_check(const char *name, const float *want,
   return check.ok;
 }
 
-int main() {
+int main(int argc, char **argv) {
   try {
+    if (dx_gpu_probe_child(argc, argv, &ReadVersions) != 0) {
+      return 0;
+    }
     dx_gpu_install_fault_handler();
     const dx_gpu::Declared declared{
         Env("DX_GPU_MIN_CC"),   Env("DX_GPU_MIN_DRIVER"),

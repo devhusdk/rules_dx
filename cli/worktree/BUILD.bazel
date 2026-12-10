@@ -15,6 +15,7 @@ rust_library(
     name = "dx_worktree",
     srcs = [
         "src/bazel.rs",
+        "src/bazelisk.rs",
         "src/cache.rs",
         "src/disk.rs",
         "src/git.rs",
@@ -54,6 +55,7 @@ rust_test(
     size = "small",
     srcs = [
         "src/bazel.rs",
+        "src/bazelisk.rs",
         "src/cache.rs",
         "src/disk.rs",
         "src/git.rs",

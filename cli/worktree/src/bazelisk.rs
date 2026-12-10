@@ -1,0 +1,402 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+const RECENT_SECS: u64 = 24 * 60 * 60;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Bazelisk {
+    pub home: PathBuf,
+    pub pinned: Option<String>,
+}
+
+impl Bazelisk {
+    #[must_use]
+    #[inline]
+    pub const fn new(home: PathBuf, pinned: Option<String>) -> Self {
+        Self { home, pinned }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Binary {
+    pub dir: PathBuf,
+    pub metadata: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Pin {
+    fork: String,
+    newest: bool,
+    version: String,
+}
+
+struct Entry {
+    fork: String,
+    hash: String,
+    keep: bool,
+    path: PathBuf,
+    version: String,
+}
+
+pub(crate) fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Option<Bazelisk> {
+    let set = |name: &str| env_get(name).filter(|value| !value.is_empty());
+    let home = if let Some(dir) = set("BAZELISK_HOME") {
+        PathBuf::from(dir)
+    } else if cfg!(windows) {
+        PathBuf::from(set("LOCALAPPDATA")?).join("bazelisk")
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(set("HOME")?)
+            .join("Library")
+            .join("Caches")
+            .join("bazelisk")
+    } else {
+        set("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .filter(|cache| cache.is_absolute())
+            .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?
+            .join("bazelisk")
+    };
+    Some(Bazelisk::new(home, set("USE_BAZEL_VERSION")))
+}
+
+pub(crate) fn pin(value: &str) -> Option<Pin> {
+    let value = value.trim();
+    let (fork, version) = value.split_once('/').unwrap_or(("bazelbuild", value));
+    let make = |wanted: String, newest| {
+        Some(Pin {
+            fork: fork.to_owned(),
+            newest,
+            version: wanted,
+        })
+    };
+    if fork.is_empty() || fork.contains(['/', '\\']) {
+        return None;
+    }
+    if version.is_empty() || version == "latest" {
+        return make(String::new(), true);
+    }
+    if let Some(prefix) = version
+        .strip_suffix(".x")
+        .or_else(|| version.strip_suffix(".*"))
+    {
+        return if release(prefix) {
+            make(format!("{prefix}."), true)
+        } else {
+            None
+        };
+    }
+    let fixed = version.starts_with(|first: char| first.is_ascii_digit())
+        && !version
+            .split(['.', '-'])
+            .any(|part| part == "x" || part == "*");
+    let commit = version.len() == 40 && version.chars().all(|c| c.is_ascii_hexdigit());
+    if fixed || commit {
+        make(version.to_owned(), false)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
+    let rc = fs::read_to_string(checkout.join(".bazeliskrc")).unwrap_or_default();
+    let from_rc = rc.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("USE_BAZEL_VERSION=")
+            .map(str::to_owned)
+    });
+    let value = from_rc.unwrap_or_else(|| {
+        fs::read_to_string(checkout.join(".bazelversion"))
+            .unwrap_or_default()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    });
+    pin(&value)
+}
+
+pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
+    let downloads = home.join("downloads");
+    let mut entries = Vec::new();
+    for fork in read_dir(&downloads.join("metadata")) {
+        let Some(fork_name) = file_name(&fork) else {
+            continue;
+        };
+        for path in read_dir(&fork) {
+            let Some(version) = file_name(&path).as_deref().and_then(version_of) else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            entries.push(Entry {
+                fork: fork_name.clone(),
+                hash: text.trim().to_owned(),
+                keep: now.saturating_sub(modified(&path)) < RECENT_SECS,
+                path,
+                version,
+            });
+        }
+    }
+    for pin in pins {
+        if pin.newest {
+            let newest = entries
+                .iter_mut()
+                .filter(|entry| {
+                    entry.fork == pin.fork
+                        && release(&entry.version)
+                        && entry.version.starts_with(&pin.version)
+                })
+                .max_by_key(|entry| numbers(&entry.version));
+            if let Some(entry) = newest {
+                entry.keep = true;
+            }
+        } else {
+            for entry in &mut entries {
+                entry.keep |= entry.fork == pin.fork && entry.version == pin.version;
+            }
+        }
+    }
+    let mut binaries: Vec<Binary> = Vec::new();
+    for entry in entries.iter().filter(|entry| !entry.keep) {
+        let valid = !entry.hash.is_empty() && entry.hash.chars().all(|c| c.is_ascii_hexdigit());
+        let shared = entries
+            .iter()
+            .any(|other| other.keep && other.hash == entry.hash);
+        let dir = downloads.join("sha256").join(&entry.hash);
+        if !valid || shared || !dir.is_dir() {
+            continue;
+        }
+        match binaries.iter_mut().find(|binary| binary.dir == dir) {
+            Some(binary) => binary.metadata.push(entry.path.clone()),
+            None => binaries.push(Binary {
+                dir,
+                metadata: vec![entry.path.clone()],
+            }),
+        }
+    }
+    binaries.sort_by(|left, right| left.dir.cmp(&right.dir));
+    binaries
+}
+
+fn version_of(name: &str) -> Option<String> {
+    let mut parts = name.strip_prefix("bazel-")?.rsplitn(3, '-');
+    let (_arch, _os, version) = (parts.next()?, parts.next()?, parts.next()?);
+    (!version.is_empty()).then(|| version.to_owned())
+}
+
+fn release(version: &str) -> bool {
+    !version.is_empty()
+        && version
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn numbers(version: &str) -> Vec<u64> {
+    version
+        .split('.')
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
+}
+
+fn read_dir(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn file_name(path: &Path) -> Option<String> {
+    path.file_name()?.to_str().map(str::to_owned)
+}
+
+fn modified(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: u64 = 24 * 60 * 60;
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let owned: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        move |name| {
+            owned
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        }
+    }
+
+    fn install(home: &Path, fork: &str, name: &str, hash: &str, secs: u64) -> PathBuf {
+        let downloads = home.join("downloads");
+        let metadata = downloads.join("metadata").join(fork).join(name);
+        dx_test_scratch::write(&downloads, &format!("metadata/{fork}/{name}"), hash).unwrap();
+        dx_test_scratch::write(&downloads, &format!("sha256/{hash}/bin/bazel"), "bin").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&metadata)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + core::time::Duration::from_secs(secs))
+            .unwrap();
+        downloads.join("sha256").join(hash)
+    }
+
+    #[test]
+    fn home_follows_bazelisk_lookup_order() {
+        let explicit = from_env(&env(&[("BAZELISK_HOME", "/b"), ("HOME", "/h")])).unwrap();
+        assert_eq!(explicit.home, PathBuf::from("/b"));
+        let pinned = from_env(&env(&[("HOME", "/h"), ("USE_BAZEL_VERSION", "8.1.0")])).unwrap();
+        assert_eq!(pinned.pinned.as_deref(), Some("8.1.0"));
+        if cfg!(windows) {
+            let local = from_env(&env(&[("LOCALAPPDATA", "C:/l")])).unwrap();
+            assert_eq!(local.home, PathBuf::from("C:/l").join("bazelisk"));
+        } else if cfg!(target_os = "macos") {
+            let mac = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")])).unwrap();
+            assert_eq!(mac.home, PathBuf::from("/h/Library/Caches/bazelisk"));
+        } else {
+            let xdg = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")])).unwrap();
+            assert_eq!(xdg.home, PathBuf::from("/x/bazelisk"));
+            let relative = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "x")])).unwrap();
+            assert_eq!(relative.home, PathBuf::from("/h/.cache/bazelisk"));
+            assert!(from_env(&env(&[])).is_none());
+        }
+    }
+
+    #[test]
+    fn versions_pin_exactly_or_to_the_newest_release() {
+        for (value, want) in [
+            ("9.4.0", Some(("bazelbuild", "9.4.0", false))),
+            (
+                "devhusdk/9.4.0-dx14\n",
+                Some(("devhusdk", "9.4.0-dx14", false)),
+            ),
+            ("9.0.0rc3", Some(("bazelbuild", "9.0.0rc3", false))),
+            (
+                "0086084cb0ecdf744c824cffb3dedf28c914132d",
+                Some((
+                    "bazelbuild",
+                    "0086084cb0ecdf744c824cffb3dedf28c914132d",
+                    false,
+                )),
+            ),
+            ("", Some(("bazelbuild", "", true))),
+            ("latest", Some(("bazelbuild", "", true))),
+            ("fork/latest", Some(("fork", "", true))),
+            ("8.x", Some(("bazelbuild", "8.", true))),
+            ("8.1.*", Some(("bazelbuild", "8.1.", true))),
+            ("latest-1", None),
+            ("last_green", None),
+            ("rolling", None),
+            ("x.x", None),
+        ] {
+            let got = pin(value);
+            assert_eq!(
+                got.as_ref()
+                    .map(|pin| (pin.fork.as_str(), pin.version.as_str(), pin.newest)),
+                want,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_checkout_pins_its_bazeliskrc_over_its_bazelversion() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        assert_eq!(checkout_pin(root), pin("latest"));
+        dx_test_scratch::write(root, ".bazelversion", "8.1.0\n").unwrap();
+        assert_eq!(checkout_pin(root), pin("8.1.0"));
+        dx_test_scratch::write(root, ".bazeliskrc", "USE_BAZEL_VERSION=last_green\n").unwrap();
+        assert_eq!(checkout_pin(root), None);
+        dx_test_scratch::write(root, ".bazeliskrc", "BAZELISK_BASE_URL=x\n").unwrap();
+        assert_eq!(checkout_pin(root), pin("8.1.0"));
+    }
+
+    #[test]
+    fn a_floating_pin_keeps_the_newest_matching_release() {
+        let scratch = tempfile::tempdir().unwrap();
+        let home = scratch.path();
+        let now = 100 * DAY;
+        let eight = install(home, "bazelbuild", "bazel-8.10.0-linux-x86_64", "a1", 0);
+        let older_eight = install(home, "bazelbuild", "bazel-8.9.0-linux-x86_64", "a2", 0);
+        let nine = install(home, "bazelbuild", "bazel-9.1.0-linux-x86_64", "a3", 0);
+        let candidate = install(home, "bazelbuild", "bazel-10.0.0rc1-linux-x86_64", "a4", 0);
+        let dirs = |pins: &[Pin]| -> Vec<PathBuf> {
+            unpinned(home, pins, now)
+                .into_iter()
+                .map(|binary| binary.dir)
+                .collect()
+        };
+        assert_eq!(
+            dirs(&[pin("latest").unwrap()]),
+            [eight, older_eight.clone(), candidate.clone()]
+        );
+        assert_eq!(dirs(&[pin("8.x").unwrap()]), [older_eight, nine, candidate]);
+        assert_eq!(dirs(&[pin("fork/latest").unwrap()]).len(), 4);
+    }
+
+    #[test]
+    fn unpinned_lists_old_versions_no_pin_names() {
+        let scratch = tempfile::tempdir().unwrap();
+        let home = scratch.path();
+        let now = 100 * DAY;
+        let kept = install(home, "devhusdk", "bazel-9.4.0-dx14-linux-x86_64", "aa", 0);
+        let older = install(home, "devhusdk", "bazel-9.4.0-dx1-linux-x86_64", "bb", 0);
+        let other_fork = install(home, "bazelbuild", "bazel-9.4.0-dx14-linux-x86_64", "cc", 0);
+        let prefix = install(
+            home,
+            "devhusdk",
+            "bazel-9.4.0-dx14-rc1-linux-x86_64",
+            "dd",
+            0,
+        );
+        let fresh = install(
+            home,
+            "bazelbuild",
+            "bazel-8.0.0-linux-x86_64",
+            "ee",
+            now - 60,
+        );
+        let _unused1 = install(home, "bazelbuild", "bazel-7.0.0-linux-x86_64", "aa", 0);
+        dx_test_scratch::write(
+            home,
+            "downloads/metadata/bazelbuild/bazel-6.0.0-linux-x86_64",
+            "../x",
+        )
+        .unwrap();
+        let pins = vec![pin("devhusdk/9.4.0-dx14").unwrap()];
+        let found = unpinned(home, &pins, now);
+        let dirs: Vec<PathBuf> = found.iter().map(|binary| binary.dir.clone()).collect();
+        let mut want = vec![older, other_fork, prefix];
+        want.sort();
+        assert_eq!(dirs, want);
+        assert!(
+            !dirs.contains(&kept),
+            "a pinned binary stays, with every name for it"
+        );
+        assert!(
+            !dirs.contains(&fresh),
+            "a binary fetched in the last day stays"
+        );
+        assert_eq!(
+            found[0].metadata,
+            vec![home.join("downloads/metadata/devhusdk/bazel-9.4.0-dx1-linux-x86_64")]
+        );
+    }
+}

@@ -2,6 +2,7 @@
 extern crate alloc;
 
 pub mod bazel;
+pub mod bazelisk;
 mod cache;
 pub mod disk;
 mod git;

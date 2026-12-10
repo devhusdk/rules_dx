@@ -72,6 +72,9 @@ Rust keeps its rule names. Only the load label changes:
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 ```
 
+Crates from the rules_rust crate_universe hub move to the rules_dx crate hub, as
+in [Migrate from crate_universe](https://github.com/devhusdk/rules_dx/blob/main/rust/README.md#migrate-from-crate_universe).
+
 Python changes rule names. `py_library` becomes `python_library` and
 `py_test` becomes `python_test`:
 

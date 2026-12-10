@@ -1,0 +1,45 @@
+load("@rules_dx//rust:defs.bzl", "rust_proc_macro")
+load("@rules_rust//rust:defs.bzl", upstream_rust_proc_macro = "rust_proc_macro", "rust_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests:__pkg__"],
+)
+
+rust_library(
+    name = "plain",
+    srcs = ["plain.rs"],
+    crate_name = "proc_macro_exec_plain",
+    crate_root = "plain.rs",
+    edition = "2024",
+)
+
+rust_proc_macro(
+    name = "dx_macro",
+    srcs = ["dx_macro.rs"],
+    crate_name = "proc_macro_exec_dx",
+    crate_root = "dx_macro.rs",
+    edition = "2024",
+)
+
+upstream_rust_proc_macro(
+    name = "upstream_macro",
+    srcs = ["upstream_macro.rs"],
+    crate_name = "proc_macro_exec_upstream",
+    crate_root = "upstream_macro.rs",
+    edition = "2024",
+    deps = [":plain"],
+)
+
+rust_library(
+    name = "user",
+    srcs = ["user.rs"],
+    crate_name = "proc_macro_exec_user",
+    crate_root = "user.rs",
+    edition = "2024",
+    deps = [
+        ":dx_macro",
+        ":plain",
+        ":upstream_macro",
+    ],
+)

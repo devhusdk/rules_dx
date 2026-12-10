@@ -3,15 +3,16 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//cargo:defs.bzl", _cargo_build_script = "cargo_build_script")
-load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common", _rust_library = "rust_library", _rust_proc_macro = "rust_proc_macro", _rust_shared_library = "rust_shared_library", _rust_static_library = "rust_static_library", _rust_test = "rust_test")
-load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
+load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = "rust_common", _rust_library = "rust_library", _rust_shared_library = "rust_shared_library", _rust_static_library = "rust_static_library", _rust_test = "rust_test")
+load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
+load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_crt_static_settings")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -165,6 +166,53 @@ _rust_forward = dx_library_forward_rule(
         extra_attrs = RUST_LIBSTDCXX_ATTRS,
         quiet_providers = [LintsInfo],
         upstream_cfg = _cpp_runtime_transition,
+    ),
+)
+
+def _rust_proc_macro_upstream(name, deps = [], proc_macro_deps = [], **kwargs):
+    """Declares the plain rust_proc_macro under a forwarder, with deps in the target configuration as the rules_rust macros pass them."""
+    _rust_proc_macro_rule(
+        name = name,
+        deps = deps + proc_macro_deps,
+        proc_macro_deps = proc_macro_deps,
+        skip_deps_verification = True,
+        **kwargs
+    )
+
+def _rust_proc_macro_exec_impl(ctx):
+    upstream = dx_upstream(ctx)
+    return [upstream[_rust_common.crate_info], upstream[_rust_common.dep_info], upstream[DefaultInfo]]
+
+_rust_proc_macro_exec = rule(
+    implementation = _rust_proc_macro_exec_impl,
+    doc = "Forwards a rust_proc_macro upstream through the C++ runtime transition.",
+    attrs = dict(RUST_LIBSTDCXX_ATTRS, upstream = attr.label(
+        doc = "The rust_proc_macro upstream.",
+        cfg = _cpp_runtime_transition,
+        mandatory = True,
+        providers = [_rust_common.crate_info],
+    )),
+)
+
+def _rust_proc_macro_exec_providers(ctx, _upstream):
+    """Returns the crate built in the exec configuration, marked so filter_deps takes it from deps."""
+    built = ctx.attr.exec
+    return [built[_rust_common.crate_info], built[_rust_common.dep_info], ProcMacroExecInfo()]
+
+_rust_proc_macro_forward = dx_library_forward_rule(
+    _RUST,
+    dx_forward_spec(
+        provides = _DX_FORWARD_PROVIDES + [ProcMacroExecInfo],
+        upstream_providers = [[_rust_common.crate_info]],
+        extra_attrs = dict(RUST_LIBSTDCXX_ATTRS, exec = attr.label(
+            doc = "The proc macro built in the exec configuration.",
+            cfg = "exec",
+            mandatory = True,
+            providers = [_rust_common.crate_info],
+        )),
+        quiet_providers = [LintsInfo],
+        upstream_cfg = _cpp_runtime_transition,
+        extra_providers = _rust_proc_macro_exec_providers,
     ),
 )
 
@@ -447,14 +495,23 @@ def rust_proc_macro(
     """Minimal wrapper over rust_proc_macro. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_proc_macro", name, kwargs, allow_unsafe_code))
     rust_target_lint(name, kwargs.get("tags"))
+    libstdcxx = _libstdcxx_forward(kwargs.get("rustc_flags"))
+    _rust_proc_macro_exec(
+        name = name + "_exec",
+        upstream = name + "_upstream",
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        testonly = kwargs.get("testonly"),
+        visibility = ["//visibility:private"],
+        **libstdcxx
+    )
     dx_wrap(
         name,
-        _rust_proc_macro,
-        _rust_forward,
+        _rust_proc_macro_upstream,
+        _rust_proc_macro_forward,
         srcs,
         visibility = visibility,
         upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
-        extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")),
+        extra_forward_kwargs = dict(libstdcxx, exec = name + "_exec"),
         **kwargs
     )
 

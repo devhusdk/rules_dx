@@ -13,6 +13,7 @@ exports_files([
     "legacy_macro_wrappers.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
+    "proc_macro_exec_forward.patch",
     "prost_metadata_subdir.patch",
     "rust_analyzer_rustc_lib.patch",
     "rustc_output_diagnostics_universal.patch",

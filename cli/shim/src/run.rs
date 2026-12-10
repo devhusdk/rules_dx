@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_error::stdio::write_line;
 
 use crate::fetch::{self, ChecksumSource, Request};
+use crate::head;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use std::env;
@@ -15,7 +16,6 @@ use std::process::Command;
 
 const DX: &str = "@rules_dx//:dx";
 const OWN_DX: &str = "//cli/cli:dx";
-const FAST_BIN: &str = "bazel-bin/cli/cli/dx";
 
 pub(crate) enum Launch {
     Bazel { own: bool },
@@ -57,14 +57,7 @@ pub(crate) fn resolve_on(
     let Some(platform) = protocol::platform(os, arch) else {
         return Err(protocol::unsupported_platform(&version, os, arch));
     };
-    let windows = platform.os == "windows";
-    let root = protocol::cache_root(env_get, windows)?.ok_or_else(|| {
-        LaunchError::failure(if windows {
-            "USERPROFILE is not set; set DX_CACHE_DIR"
-        } else {
-            "HOME is not set; set DX_CACHE_DIR"
-        })
-    })?;
+    let root = cache_dir(env_get, platform.os == "windows")?;
     let bin = protocol::bin_path(&root, &version, platform);
     Ok(Launch::Release(Resolved {
         bin,
@@ -73,6 +66,16 @@ pub(crate) fn resolve_on(
         source,
         version,
     }))
+}
+
+fn cache_dir(env_get: protocol::EnvGet<'_>, windows: bool) -> Result<PathBuf, LaunchError> {
+    protocol::cache_root(env_get, windows)?.ok_or_else(|| {
+        LaunchError::failure(if windows {
+            "USERPROFILE is not set; set DX_CACHE_DIR"
+        } else {
+            "HOME is not set; set DX_CACHE_DIR"
+        })
+    })
 }
 
 pub(crate) fn fetch(
@@ -120,7 +123,18 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
         LaunchError::failure(format!("cannot read the current directory: {error}"))
     })?;
     match resolve(&env_get, &cwd)? {
-        Launch::Bazel { own } => from_source(&cwd, own, args),
+        Launch::Bazel { own } => {
+            if let Some(root) = protocol::find_module_file(&cwd)
+                .as_deref()
+                .and_then(Path::parent)
+                && head::runs_from_head(own, root, &args)
+            {
+                let cache = cache_dir(&env_get, cfg!(windows))?;
+                let bin = head::dx_from_head(root, &head::build_dir(&cache, root))?;
+                return exec(&bin, args);
+            }
+            from_source(own, args)
+        }
         Launch::Release(resolved) => {
             let bin = fetch(&env_get, &resolved)?;
             exec(&bin, args)
@@ -192,30 +206,7 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
     }
 }
 
-fn is_bare_fast_command(args: &[OsString]) -> bool {
-    let word = |index: usize| -> Option<&str> { args.get(index)?.to_str() };
-    match word(0) {
-        Some("--help" | "-h" | "version" | "--version") => args.len() == 1,
-        Some("worktree") => matches!(word(1), Some("hook" | "add" | "release")),
-        Some(_) => args
-            .iter()
-            .skip(1)
-            .any(|arg| arg == "--help" || arg == "-h"),
-        None => false,
-    }
-}
-
-fn from_source(cwd: &Path, own: bool, args: Vec<OsString>) -> Result<i32, LaunchError> {
-    if own
-        && is_bare_fast_command(&args)
-        && let Some(root) = protocol::find_module_file(cwd)
-            .and_then(|module| module.parent().map(Path::to_path_buf))
-    {
-        let built = root.join(FAST_BIN);
-        if built.is_file() {
-            return exec(&built, args);
-        }
-    }
+fn from_source(own: bool, args: Vec<OsString>) -> Result<i32, LaunchError> {
     let target = if own { OWN_DX } else { DX };
     let mut full: Vec<OsString> = vec!["run".into(), target.into(), "--".into()];
     full.extend(args);
@@ -266,29 +257,6 @@ mod tests {
     fn bazel_runs_the_root_dx_alias_or_the_own_binary() {
         assert_eq!(DX, "@rules_dx//:dx");
         assert_eq!(OWN_DX, "//cli/cli:dx");
-    }
-
-    #[test]
-    fn fast_commands_need_no_build() {
-        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
-        for words in [
-            &["--help"][..],
-            &["version"],
-            &["check", "--help"],
-            &["worktree", "hook", "bazel"],
-            &["worktree", "add", "x"],
-            &["worktree", "release", "/p"],
-        ] {
-            assert!(is_bare_fast_command(&args(words)), "{words:?}");
-        }
-        for words in [
-            &["check"][..],
-            &["worktree", "list"],
-            &["version", "x"],
-            &[],
-        ] {
-            assert!(!is_bare_fast_command(&args(words)), "{words:?}");
-        }
     }
 
     #[test]

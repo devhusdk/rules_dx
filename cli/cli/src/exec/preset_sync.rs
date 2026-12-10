@@ -115,6 +115,24 @@ mod tests {
     }
 
     #[test]
+    fn worktree_add_hook_and_release_never_sync() {
+        for argv in [
+            &["worktree", "add", "branch"][..],
+            &["worktree", "release", "/slot"],
+            &["worktree", "hook", "guard"],
+            &["worktree", "hook", "bazel"],
+        ] {
+            let scratch = workspace(true);
+            let invocation = args::parse(argv).expect("parse");
+            let mut err = Vec::new();
+            sync_preset(&invocation, scratch.path(), &mut err);
+            assert!(err.is_empty(), "{argv:?}");
+            assert!(!scratch.path().join(".dx").exists(), "{argv:?}");
+        }
+        assert!(crate::exec::hook_kind(&["worktree", "hook", "guard"]).is_some());
+    }
+
+    #[test]
     fn no_module_does_not_write() {
         let scratch = workspace(false);
         drop(run("build", scratch.path()));

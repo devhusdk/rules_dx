@@ -51,7 +51,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 ## Compilers and lint flags
 
 - `//cc:compiler` has one entry per compiler that has a case.
-- The rules_rust lint flags have one value. It is part of `shared`.
+- The rules_rust lint flags are empty in every entry. Only `tool_overrides` sets `clippy_flag`, to `CLIPPY_FLAGS`.
 - Output-diagnostics flags have the same value in every entry.
 
 ## Platforms

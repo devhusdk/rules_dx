@@ -16,15 +16,10 @@ done <"${found}"
 defined="${TEST_TMPDIR:-/tmp}/defined.txt"
 undefined="${TEST_TMPDIR:-/tmp}/undefined.txt"
 listing="${TEST_TMPDIR:-/tmp}/listing.txt"
-: >"${defined}"
-: >"${undefined}"
-for image in "${images[@]}"; do
-	echo "== ${image}"
-	"${nm}" --defined-only "${image}" >"${listing}" || exit 1
-	{ grep 'cxxbridge1\$' "${listing}" || true; } | tee -a "${defined}"
-	"${nm}" --undefined-only "${image}" >"${listing}" || exit 1
-	{ grep 'cxxbridge1\$' "${listing}" || true; } | tee -a "${undefined}"
-done
+"${nm}" --defined-only "${images[@]}" >"${listing}"
+{ grep 'cxxbridge1\$' "${listing}" || true; } | tee "${defined}"
+"${nm}" --undefined-only "${images[@]}" >"${listing}"
+{ grep 'cxxbridge1\$' "${listing}" || true; } | tee "${undefined}"
 
 defined_names="${TEST_TMPDIR:-/tmp}/defined_names.txt"
 undefined_names="${TEST_TMPDIR:-/tmp}/undefined_names.txt"

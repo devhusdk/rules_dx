@@ -33,7 +33,7 @@ def _resolution_test(target):
         },
     )
 
-_musl_test = _resolution_test("//tools/platforms:linux_x86_64_musl")
+_musl_test = _resolution_test("//haskell/tests:linux_x86_64_musl_target")
 
 _glibc_test = _resolution_test("//tools/platforms:linux_x86_64")
 

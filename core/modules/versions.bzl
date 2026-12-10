@@ -96,7 +96,6 @@ FMT_VERSION = "12.2.0.bcr.1"
 CONSUMER_BAZEL_DEPS = {
     "rules_rust": struct(floor = RULES_RUST_VERSION, tested = RULES_RUST_VERSION),
     "rules_rust_wasm_bindgen": struct(floor = RULES_RUST_WASM_BINDGEN_VERSION, tested = RULES_RUST_WASM_BINDGEN_VERSION),
-    "rules_rs": struct(floor = "0.2.6", tested = "0.2.6"),
     "rules_cc": struct(floor = RULES_CC_VERSION, tested = RULES_CC_VERSION),
     "rules_cc_autoconf": struct(floor = "0.39.0", tested = "0.39.0"),
     "llvm": struct(floor = LLVM_VERSION, tested = LLVM_VERSION),

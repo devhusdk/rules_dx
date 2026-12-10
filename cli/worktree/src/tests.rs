@@ -3154,6 +3154,44 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
 }
 
 #[test]
+fn low_disk_reclaim_drops_install_bases_no_server_uses() {
+    let fixture = Fixture::new();
+    let host = FakeHost::new();
+    let roots = fixture
+        .main
+        .parent()
+        .expect("parent")
+        .join("unpooled-roots");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let stale = install_base(&roots, "stale");
+    let used = install_base(&roots, "used");
+    let fresh = roots.join("install/fresh");
+    fs::create_dir_all(&fresh).expect("fresh");
+    host.servers.lock().expect("servers").push(Server {
+        pid: 7,
+        rss_bytes: 0,
+        workspace: None,
+        output_base: None,
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base: Some(used.clone()),
+    });
+    host.script_space(&[LOW, LOW, OK]);
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains("removed 1 unused install base(s)"),
+        "{message}"
+    );
+    assert!(!stale.exists());
+    assert!(used.exists());
+    assert!(
+        fresh.exists(),
+        "an install base touched within the hour stays"
+    );
+}
+
+#[test]
 fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
     let fixture = Fixture::new();
     let host = FakeHost::new();

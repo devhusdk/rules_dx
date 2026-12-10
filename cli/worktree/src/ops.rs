@@ -3248,6 +3248,12 @@ fn reclaim_host_wide(
             orphans = orphans.saturating_add(1);
         }
     }
+    let mut installs = 0usize;
+    for dir in unused_install_bases(&servers, &roots) {
+        if disk_low(host, &dir) && host.remove_tree(&dir) {
+            installs = installs.saturating_add(1);
+        }
+    }
     for (_, base) in &scratch {
         if !base_stale(host, base, now) || !disk_low(host, &base.dir) {
             continue;
@@ -3306,6 +3312,9 @@ fn reclaim_host_wide(
         removed.push(format!(
             "{stale_scratch} stale output base(s) inside a slot"
         ));
+    }
+    if installs > 0 {
+        removed.push(format!("{installs} unused install base(s)"));
     }
     if downloads > 0 {
         removed.push(format!("{downloads} repository cache download(s)"));

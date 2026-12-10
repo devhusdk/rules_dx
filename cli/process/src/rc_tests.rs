@@ -2186,6 +2186,22 @@ fn coverage_read_only_and_user_download_modes_shape_the_flags() {
 }
 
 #[test]
+fn an_rc_or_argument_compression_setting_wins_over_the_injected_one() {
+    let compression = "--remote_cache_compression".to_owned();
+    let policy = Machine::local().key_file().remote_policy("/ws", true);
+    assert!(remote_flags(&policy, "build", &[]).contains(&compression));
+    let argument = remote_flags(&policy, "build", &["--noremote_cache_compression"]);
+    assert!(!argument.contains(&compression), "{argument:?}");
+    let rc = Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", "common --noremote_cache_compression\n")
+        .remote_policy("/ws", true);
+    let from_rc = remote_flags(&rc, "build", &[]);
+    assert!(!from_rc.contains(&compression), "{from_rc:?}");
+}
+
+#[test]
 fn nested_bazel_tests_never_use_the_remote_cache() {
     let policy = Machine::local()
         .key_file()

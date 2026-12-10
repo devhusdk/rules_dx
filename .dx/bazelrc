@@ -18,7 +18,7 @@ test --test_verbose_timeout_warnings
 # Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
 common --check_direct_dependencies=error
 
-# Keep target-only Starlark settings out of the exec configuration, so tools build once.
+# Keep target-only Starlark settings out of the exec configuration.
 common --incompatible_exclude_starlark_flags_from_exec_config
 
 # Resolve the toolchains rules_dx registers for shared toolchain types.
@@ -27,7 +27,7 @@ common --@rules_dx//config:toolchains=true
 # Resolve those toolchains for tools built in the exec configuration.
 common --experimental_propagate_custom_flag=@rules_dx//config:toolchains
 
-# Include headers from external repositories as system headers, so their warnings do not fail your targets.
+# Include headers from external repositories as system headers.
 build --features=external_include_paths
 
 # Do the same for tools built in the exec configuration.
@@ -72,7 +72,7 @@ build:windows --nobuild_runfile_links
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles
 
-# On Windows, build host tools on the MSVC-ABI host so rustc and clang-cl agree on the ABI.
+# On Windows, build host tools on the MSVC-ABI host.
 common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host
 
 # On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.
@@ -84,13 +84,13 @@ common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platfo
 # On Windows, turn off gcov coverage maps.
 build:windows --features=-gcc_coverage_map_format
 
-# On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.
+# On macOS, target macOS 14.0.
 common:macos --macos_minimum_os=14.0
 
 # On macOS, build host tools for macOS 14.0 too.
 common:macos --host_macos_minimum_os=14.0
 
-# On macOS, give Cargo build scripts the same macOS 14.0 deployment target so cc-rs matches the toolchain.
+# On macOS, give Cargo build scripts the same macOS 14.0 deployment target.
 common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0
 
 # On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.
@@ -114,7 +114,7 @@ build --tool_java_language_version=17
 # On Linux, run persistent workers, such as the JVM checks, in a sandbox like other local actions.
 build:linux --worker_sandboxing
 
-# On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.
+# On macOS, run persistent workers in a sandbox too.
 build:macos --worker_sandboxing
 
 # Opt out of aspect_tools_telemetry usage reports.
@@ -131,7 +131,7 @@ common:ci --nobuild_runfile_links
 
 # Performance: build speed and the dx compilation configs.
 
-# Build host tools without optimization so builds finish sooner.
+# Build host tools without optimization.
 build --host_compilation_mode=fastbuild
 
 # The dx_build_debug config builds with debug symbols.
@@ -155,13 +155,13 @@ build:linux --experimental_inmemory_sandbox_stashes
 # On macOS, keep reusable sandboxes in server memory instead of on disk.
 build:macos --experimental_inmemory_sandbox_stashes
 
-# Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.
+# Under --config=ci, keep sandboxes on disk.
 build:ci --noexperimental_inmemory_sandbox_stashes
 
-# On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.
+# On Linux, drop the configuration from output paths of actions that support it.
 common:linux --experimental_output_paths=strip
 
-# On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.
+# On macOS, drop the configuration from output paths too.
 common:macos --experimental_output_paths=strip
 
 # Compress remote cache transfers with zstd.
@@ -170,7 +170,7 @@ common --remote_cache_compression
 # Give up on a remote cache call after 60 seconds.
 common --remote_timeout=60s
 
-# Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.
+# Under --config=ci, run 64 actions at once.
 common:ci --jobs=64
 
 # Under --config=ci, build locally when the remote cache fails.
@@ -179,10 +179,10 @@ common:ci --remote_local_fallback
 # Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.
 common:ci --incompatible_remote_local_fallback_for_remote_cache
 
-# Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.
+# Under --config=ci, look up 32 repositories at once.
 common:ci --loading_phase_threads=32
 
-# Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.
+# Under --config=ci, open up to 200 remote connections.
 common:ci --remote_max_connections=200
 
 # Under --config=ci, download only the outputs the command names, not every cached intermediate.
@@ -256,7 +256,7 @@ build:linux --experimental_worker_multiplex_sandboxing
 # On macOS, run sandboxed Javac actions in one multiplex worker JVM instead of one JVM each.
 build:macos --experimental_worker_multiplex_sandboxing
 
-# Run at most two javac check workers, since each holds its own JVM.
+# Run at most two javac check workers.
 build --worker_max_instances=JavacCheck=2
 
 # Run at most two kotlinc check workers.
@@ -268,7 +268,7 @@ build --worker_max_instances=ScalacCheck=2
 # Under --config=ci, schedule local actions on every CPU.
 common:ci --local_resources=cpu=HOST_CPUS
 
-# Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.
+# Under --config=ci, keep no local disk cache.
 common:ci --disk_cache=
 
 # Under --config=ci, drop repository contents cache entries unused for 60 days.

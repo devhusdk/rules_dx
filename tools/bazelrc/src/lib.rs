@@ -44,7 +44,7 @@ const TOOLCHAIN_FLAGS: [Flag; 4] = [
     ),
     (
         "build --features=external_include_paths",
-        "Include headers from external repositories as system headers, so their warnings do not fail your targets.",
+        "Include headers from external repositories as system headers.",
     ),
     (
         "build --host_features=external_include_paths",
@@ -64,7 +64,7 @@ const MODULE_FLAGS: [Flag; 2] = [
     ),
     (
         "common --incompatible_exclude_starlark_flags_from_exec_config",
-        "Keep target-only Starlark settings out of the exec configuration, so tools build once.",
+        "Keep target-only Starlark settings out of the exec configuration.",
     ),
 ];
 
@@ -117,7 +117,7 @@ const LINUX_FLAGS: [Flag; 3] = [
 const BUILD_PROFILES: [Flag; 6] = [
     (
         "build --host_compilation_mode=fastbuild",
-        "Build host tools without optimization so builds finish sooner.",
+        "Build host tools without optimization.",
     ),
     (
         "build:dx_build_debug --compilation_mode=dbg",
@@ -153,7 +153,7 @@ const WINDOWS_FLAGS: [Flag; 5] = [
     ),
     (
         "common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host",
-        "On Windows, build host tools on the MSVC-ABI host so rustc and clang-cl agree on the ABI.",
+        "On Windows, build host tools on the MSVC-ABI host.",
     ),
     (
         "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host",
@@ -172,7 +172,7 @@ const WINDOWS_FLAGS: [Flag; 5] = [
 const MACOS_FLAGS: [Flag; 5] = [
     (
         "common:macos --macos_minimum_os=14.0",
-        "On macOS, target macOS 14.0 so Xcode, LLVM and rustc agree on a deployment target that does not depend on the host's Xcode.",
+        "On macOS, target macOS 14.0.",
     ),
     (
         "common:macos --host_macos_minimum_os=14.0",
@@ -180,7 +180,7 @@ const MACOS_FLAGS: [Flag; 5] = [
     ),
     (
         "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target so cc-rs matches the toolchain.",
+        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target.",
     ),
     (
         "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
@@ -218,7 +218,7 @@ const WORKER_FLAGS: [Flag; 2] = [
     ),
     (
         "build:macos --worker_sandboxing",
-        "On macOS, run persistent workers in a sandbox too. Windows runs them unsandboxed, since a JVM worker cannot load its JDK from a Windows worker sandbox.",
+        "On macOS, run persistent workers in a sandbox too.",
     ),
 ];
 
@@ -313,7 +313,7 @@ const RESOURCE_FLAGS: [Flag; 20] = [
     ),
     (
         "build --worker_max_instances=JavacCheck=2",
-        "Run at most two javac check workers, since each holds its own JVM.",
+        "Run at most two javac check workers.",
     ),
     (
         "build --worker_max_instances=KotlincCheck=2",
@@ -336,18 +336,18 @@ const SANDBOX_FLAGS: [Flag; 3] = [
     ),
     (
         "build:ci --noexperimental_inmemory_sandbox_stashes",
-        "Under --config=ci, keep sandboxes on disk, since a macOS runner has 7 GB of memory.",
+        "Under --config=ci, keep sandboxes on disk.",
     ),
 ];
 
 const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     (
         "common:linux --experimental_output_paths=strip",
-        "On Linux, drop the configuration from output paths of actions that support it, so the same action shares a cache entry across configurations.",
+        "On Linux, drop the configuration from output paths of actions that support it.",
     ),
     (
         "common:macos --experimental_output_paths=strip",
-        "On macOS, drop the configuration from output paths too. Windows has no local sandbox, so mapped actions would find no usable strategy there.",
+        "On macOS, drop the configuration from output paths too.",
     ),
 ];
 
@@ -365,7 +365,7 @@ const REMOTE_CACHE_FLAGS: [Flag; 2] = [
 const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
     (
         "common:ci --jobs=64",
-        "Under --config=ci, run 64 actions at once, since remote cache hits hold job slots.",
+        "Under --config=ci, run 64 actions at once.",
     ),
     (
         "common:ci --remote_local_fallback",
@@ -377,11 +377,11 @@ const CI_PERFORMANCE_FLAGS: [Flag; 11] = [
     ),
     (
         "common:ci --loading_phase_threads=32",
-        "Under --config=ci, look up 32 repositories at once, since each remote contents cache lookup waits on the network.",
+        "Under --config=ci, look up 32 repositories at once.",
     ),
     (
         "common:ci --remote_max_connections=200",
-        "Under --config=ci, open up to 200 remote connections, since cache checks queue behind the default 100.",
+        "Under --config=ci, open up to 200 remote connections.",
     ),
     (
         "common:ci --remote_download_toplevel",
@@ -416,7 +416,7 @@ const CI_RESOURCE_FLAGS: [Flag; 3] = [
     ),
     (
         "common:ci --disk_cache=",
-        "Under --config=ci, keep no local disk cache, since the runner disk is small and the remote cache serves hits.",
+        "Under --config=ci, keep no local disk cache.",
     ),
     (
         "common:ci --repo_contents_cache_gc_max_age=60d",

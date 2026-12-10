@@ -25,6 +25,7 @@ const UPLOAD_FLAGS: [&str; 2] = [
     "--remote_upload_local_results",
     "--noremote_upload_local_results",
 ];
+const COMPRESSION_FLAGS: [&str; 2] = ["--remote_cache_compression", "--noremote_cache_compression"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -137,12 +138,14 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn options(&self, bazel_command: &str, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
-        let mut options = vec![
-            format!("--remote_cache={}", self.cache.url),
-            "--remote_cache_compression".to_owned(),
+        let mut options = vec![format!("--remote_cache={}", self.cache.url)];
+        if !COMPRESSION_FLAGS.into_iter().any(user_sets) {
+            options.push("--remote_cache_compression".to_owned());
+        }
+        options.extend([
             "--remote_local_fallback".to_owned(),
             "--incompatible_remote_local_fallback_for_remote_cache".to_owned(),
-        ];
+        ]);
         if !DOWNLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_download_toplevel".to_owned());
         }

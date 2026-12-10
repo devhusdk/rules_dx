@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "bundle_keystore_properties.patch",
+    "create_system_jar_extract.patch",
     "public_bzl_library.patch",
     "java8_dex_runfiles.patch",
     "r8_globals_deterministic.patch",

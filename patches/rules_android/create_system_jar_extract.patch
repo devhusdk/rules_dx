@@ -1,0 +1,79 @@
+Upstream: bazelbuild/rules_android#541
+--- a/tools/jdk/BUILD
++++ b/tools/jdk/BUILD
+@@ -39,9 +39,6 @@
+ sh_binary(
+     name = "create_system",
+     srcs = ["create_system.sh"],
+-    # Required on Windows to avoid "LAUNCHER ERROR: Rlocation failed", because providing it via
+-    # the "tools" parameter of ctx.actions.run() doesn't seem to be enough.
+-    data = ["//tools/android:unzip"],
+     visibility = ["//visibility:public"],
+ )
+ 
+--- a/tools/jdk/create_system.sh
++++ b/tools/jdk/create_system.sh
+@@ -28,11 +28,6 @@
+       shift
+     elif [[ "$1" =~ "--output=" ]]; then
+       FLAGS_output=$(echo $1 | cut -d= -f2)
+-    elif [[ "$1" == "--unzip" ]]; then
+-      FLAGS_unzip="$2"
+-      shift
+-    elif [[ "$1" =~ "--unzip=" ]]; then
+-      FLAGS_unzip=$(echo $1 | cut -d= -f2)
+     elif [[ "$1" == "--java_home" ]]; then
+       FLAGS_java_home="$2"
+       shift
+@@ -50,7 +45,6 @@
+ 
+ FLAGS_input=undefined
+ FLAGS_output=undefined
+-FLAGS_unzip=undefined
+ FLAGS_java_home=undefined
+ FLAGS_module_info=undefined
+ ParseArgs "$@"
+@@ -59,7 +53,11 @@
+ 
+ mkdir -p "${DIR}/jmod" "${DIR}/classes"
+ 
+-"${FLAGS_unzip}" -o -q -d "${DIR}/classes" "${FLAGS_input}"
++JAR="${FLAGS_java_home}/bin/jar"
++[[ "${JAR}" == /* || "${JAR}" =~ ^[A-Za-z]: ]] || JAR="${PWD}/${JAR}"
++INPUT="${FLAGS_input}"
++[[ "${INPUT}" == /* || "${INPUT}" =~ ^[A-Za-z]: ]] || INPUT="${PWD}/${INPUT}"
++(cd "${DIR}/classes" && "${JAR}" xf "${INPUT}")
+ chmod -R a+rx "${DIR}/classes"
+ 
+ rm -rf "${FLAGS_output}"
+--- a/tools/jdk/system.bzl
++++ b/tools/jdk/system.bzl
+@@ -89,7 +89,6 @@
+     args = ctx.actions.args()
+     args.add("--input", core_jar)
+     args.add("--output", system.path)
+-    args.add("--unzip", ctx.executable._unzip)
+     args.add("--java_home", java_runtime.java_home)
+     args.add("--module_info", module_info)
+     ctx.actions.run(
+@@ -100,7 +99,6 @@
+             ],
+             transitive = [java_runtime.files],
+         ),
+-        tools = [ctx.executable._unzip],
+         outputs = [system],
+         arguments = [args],
+         executable = ctx.executable.create_system,
+@@ -127,12 +125,6 @@
+         "_java_toolchain": attr.label(
+             default = Label("//tools/jdk:current_java_toolchain"),
+         ),
+-        "_unzip": attr.label(
+-            executable = True,
+-            cfg = "exec",
+-            default = Label("//tools/android:unzip"),
+-            allow_files = True,
+-        ),
+         "_jar_to_module_info": attr.label(
+             executable = True,
+             cfg = "exec",

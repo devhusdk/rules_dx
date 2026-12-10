@@ -10,7 +10,7 @@ use quality_manifest::rendered::{RenderedFile, join_rel};
 
 use super::check::ToolDef;
 use super::explicit_steps::{Explicit, Gate};
-use super::kubeconform::{DOCS_REL, preflight_finding};
+use super::kubeconform::{docs_dir, preflight_finding};
 use super::split::{CheckInput, tokenized};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 use quality_exec::schema::{FILES, Rendered};
@@ -450,7 +450,7 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         root,
         input.scratch_root.join(RENDERED_REL).as_os_str(),
     )?;
-    let docs = tokenized(TOOL, root, input.scratch_root.join(DOCS_REL).as_os_str())?;
+    let docs = tokenized(TOOL, root, docs_dir(TOOL, input.scratch)?.as_os_str())?;
     let mut documents_of_template = Rendered::default();
     documents_of_template.chart_root = context.chart_root;
     documents_of_template.docs = docs;

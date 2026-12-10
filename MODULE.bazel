@@ -1392,6 +1392,7 @@ dx_pins.archive(
         "//patches/rules_elixir:windows_ex_unit_test.patch",
         "//patches/rules_elixir:toolchain_type_alias.patch",
         "//patches/rules_elixir:relative_beam_paths.patch",
+        "//patches/rules_elixir:dx_providers.patch",
     ],
     pins = "//elixir:pins.json",
 )
@@ -1416,6 +1417,7 @@ dx_pins.archive(
         "//patches/rules_erlang:08_nif_profile_per_library.patch",
         "//patches/rules_erlang:09_deterministic_escript.patch",
         "//patches/rules_erlang:toolchain_type_alias.patch",
+        "//patches/rules_erlang:10_dx_providers.patch",
     ],
     pins = "//erlang:pins.json",
 )

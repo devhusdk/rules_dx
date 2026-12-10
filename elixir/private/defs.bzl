@@ -2,7 +2,6 @@
 
 load("@rules_elixir//:elixir_app.bzl", _elixir_app = "elixir_app")
 load("@rules_elixir//:ex_unit_test.bzl", _ex_unit_test = "ex_unit_test")
-load("@rules_erlang//:erlang_app_info.bzl", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -10,7 +9,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
-load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo")
+load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", OTP_CELLS = "CELLS")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _COVER_LOAD = "COVER_LOAD", _ELIXIR_CELLS = "ELIXIR_CELLS", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 

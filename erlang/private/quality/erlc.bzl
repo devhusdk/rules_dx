@@ -1,14 +1,14 @@
 """Replays the erlc compilation of a target and records the compiler warnings."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("@rules_erlang//:util.bzl", "path_join")
 load("@rules_erlang//private:util.bzl", "erl_libs_contents")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/quality:sources.bzl", "helper_admits")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 
 visibility(["//erlang/..."])
 
-_TOOLCHAIN = "@rules_erlang//tools:toolchain_type"
+_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 
 ErlcInfo = provider(
     doc = "erlc output from compiling the sources of one erlang_bytecode target.",

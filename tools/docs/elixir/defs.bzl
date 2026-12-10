@@ -1,7 +1,7 @@
 """Elixir API reference shards read by the pinned Code.fetch_docs on the pinned Elixir on the registered Elixir and OTP toolchain."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load("//tools/docs/beam:shard.bzl", "ELIXIR_DUMP_TOOL", "beam_dirs", "beam_shard_action", "beam_sources")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 

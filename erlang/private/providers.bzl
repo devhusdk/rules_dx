@@ -1,4 +1,4 @@
-"""Providers the Erlang wrappers export for quality tools. No external loads."""
+"""Providers of the Erlang rules, the OTP toolchain and the quality tools. No external loads."""
 
 BeamInfo = provider(
     doc = "The compiled beams of one erlang_app and of everything it depends on.",
@@ -34,5 +34,47 @@ OtpToolInfo = provider(
     doc = "One OTP program an action runs through its launcher.",
     fields = {
         "files": "depset of the OTP tree.",
+    },
+)
+
+ErlangAppInfo = provider(
+    doc = "One compiled Erlang application and the applications it needs at run time.",
+    fields = {
+        "app_name": "The application name.",
+        "extra_apps": "OTP application names the .app file lists on top of deps.",
+        "include": "Public header files.",
+        "beam": "The compiled .beam and .appup files, or one ebin directory.",
+        "priv": "Files of the priv directory.",
+        "license_files": "License files.",
+        "srcs": "Source files.",
+        "deps": "Every application target this one needs, one per application name.",
+    },
+)
+
+def _app_name(target):
+    return target[ErlangAppInfo].app_name
+
+def flat_deps(apps):
+    """Returns `apps` and their deps, keeping the first target of each application name."""
+    seen = {}
+    result = []
+    for app in apps:
+        if _app_name(app) in seen:
+            continue
+        for target in [app] + app[ErlangAppInfo].deps:
+            if _app_name(target) not in seen:
+                seen[_app_name(target)] = True
+                result.append(target)
+    return result
+
+OtpInfo = provider(
+    doc = "One relocatable Erlang/OTP installation.",
+    fields = {
+        "version": "The OTP version.",
+        "version_file": "The file at the root of the OTP tree.",
+        "tree": "depset of every file of the OTP tree.",
+        "erlang_home": "The OTP home as a shell expression that resolves the tree at run time.",
+        "release_dir_tar": "Always None.",
+        "install_path": "Always None.",
     },
 )

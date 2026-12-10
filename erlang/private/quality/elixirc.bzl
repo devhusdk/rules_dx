@@ -1,17 +1,17 @@
 """Replays the elixirc compilation of a target and records the compiler warnings."""
 
 load("@rules_elixir//private:elixir_toolchain.bzl", "elixir_dirs", "erlang_dirs")
-load("@rules_erlang//:erlang_app_info.bzl", "flat_deps")
 load("@rules_erlang//:util.bzl", "path_join")
 load("@rules_erlang//private:util.bzl", "erl_libs_contents")
-load("@rules_erlang//tools:erlang_toolchain.bzl", "TREE_ERLANG_HOME")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 load("//core/quality:sources.bzl", "helper_admits")
+load("//erlang/private:providers.bzl", "flat_deps")
+load("//erlang/private/toolchain:otp.bzl", "TREE_ERLANG_HOME")
 
 visibility(["//erlang/..."])
 
-_TOOLCHAIN = Label("@rules_elixir//:toolchain_type")
+_TOOLCHAIN = Label("//elixir:toolchain_type")
 
 ElixircInfo = provider(
     doc = "elixirc output from compiling the sources of one elixir_bytecode target.",

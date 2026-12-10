@@ -1,13 +1,13 @@
 """Credo on the pinned Elixir and OTP runtimes."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
 load("//core:rlocation.bzl", "runfiles_path")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load(":launcher.bzl", "elixir_descriptor", "launcher_key")
 
 def _credo_impl(ctx):
-    otp = ctx.toolchains["@rules_erlang//tools:toolchain_type"].otpinfo
-    elixir = ctx.toolchains["@rules_elixir//:toolchain_type"].elixirinfo
+    otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
+    elixir = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo
     apps = {}
     for app in ctx.attr.apps:
         apps[app[ErlangAppInfo].app_name] = app[ErlangAppInfo]
@@ -41,7 +41,7 @@ credo = rule(
     }, **NATIVE_LAUNCHER_ATTRS),
     executable = True,
     toolchains = [
-        "@rules_elixir//:toolchain_type",
-        "@rules_erlang//tools:toolchain_type",
+        Label("//elixir:toolchain_type"),
+        Label("//erlang:exec_toolchain_type"),
     ],
 )

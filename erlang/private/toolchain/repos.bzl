@@ -27,8 +27,7 @@ BIN_TOOLS = ["ct_run", "dialyzer", "erl_call", "erlc", "escript", "typer"]
 BOOT_FILES = ["no_dot_erlang.boot", "start_clean.boot", "start_sasl.boot"]
 
 _OTP_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_library")
-load("@rules_dx//erlang/private/toolchain:otp.bzl", "dx_otp")
-load("@rules_erlang//tools:erlang_toolchain.bzl", "erlang_toolchain")
+load("@rules_dx//erlang/private/toolchain:otp.bzl", "dx_otp", "erlang_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 

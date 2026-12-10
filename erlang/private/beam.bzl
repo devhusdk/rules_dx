@@ -1,7 +1,6 @@
 """The BeamInfo every BEAM language's app rule exports for dialyzer."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
-load(":providers.bzl", "BeamInfo")
+load(":providers.bzl", "BeamInfo", "ErlangAppInfo")
 
 def _beams(info):
     """The beams of one ErlangAppInfo: listed .beam files and ebin directories."""

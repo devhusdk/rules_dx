@@ -1,12 +1,15 @@
-"""Pinned Elixir tree exposed through the rules_elixir ElixirInfo provider."""
+"""The pinned Elixir tree and the Elixir toolchain on the resolved OTP."""
 
-load("@rules_elixir//private:elixir_build.bzl", "ElixirInfo")
+load("//elixir/private:providers.bzl", "ElixirInfo")
+load("//erlang/private:providers.bzl", "OtpInfo")
+
+_ERLANG_EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 def _dx_elixir_impl(ctx):
     tree = depset(ctx.files.srcs + [ctx.file.root])
     return [
         DefaultInfo(files = tree),
-        ctx.toolchains["@rules_erlang//tools:toolchain_type"].otpinfo,
+        ctx.toolchains[_ERLANG_EXEC_TOOLCHAIN_TYPE].otpinfo,
         ElixirInfo(
             release_dir = None,
             elixir_home = None,
@@ -22,5 +25,20 @@ dx_elixir = rule(
         "root": attr.label(allow_single_file = True, mandatory = True, doc = "Version file at the Elixir root."),
         "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Every file of the Elixir tree."),
     },
-    toolchains = ["@rules_erlang//tools:toolchain_type"],
+    toolchains = [_ERLANG_EXEC_TOOLCHAIN_TYPE],
+)
+
+def _elixir_toolchain_impl(ctx):
+    return [platform_common.ToolchainInfo(
+        otpinfo = ctx.attr.elixir[OtpInfo],
+        elixirinfo = ctx.attr.elixir[ElixirInfo],
+    )]
+
+elixir_toolchain = rule(
+    implementation = _elixir_toolchain_impl,
+    doc = "Offers one Elixir installation and its OTP as the Elixir toolchain.",
+    attrs = {
+        "elixir": attr.label(mandatory = True, providers = [OtpInfo, ElixirInfo], doc = "The dx_elixir target."),
+    },
+    provides = [platform_common.ToolchainInfo],
 )

@@ -1,8 +1,8 @@
 """Analysis tests of proc macros built in the exec configuration without an exec copy of their users' deps."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect", "rust_common", "rustfmt_aspect")
-load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerInfo")
+load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect", "rust_common", "rust_unpretty_aspect", "rustfmt_aspect")
+load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo", "RustAnalyzerInfo")
 load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
 load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
@@ -77,6 +77,20 @@ def _check_upstream_lint(env, _ctx, target):
     for group in ["clippy_checks", "rustfmt_checks"]:
         asserts.true(env, hasattr(groups, group) and len(getattr(groups, group).to_list()) > 0, "no {} for {}".format(group, target.label))
 
+def _check_rustfmt(env, _ctx, target):
+    """The rustfmt aspect checks the sources of a proc macro crate that also has generated sources."""
+    groups = target[OutputGroupInfo]
+    asserts.true(env, hasattr(groups, "rustfmt_checks") and len(groups.rustfmt_checks.to_list()) > 0, "no rustfmt_checks for " + str(target.label))
+
+def _check_unpretty(env, _ctx, target):
+    """The unpretty aspect expands the proc macro built in the target configuration, where rust_unpretty selects the nightly toolchain."""
+    crate = target[ProcMacroExecInfo].target_crate
+    outputs = target[OutputGroupInfo].rust_unpretty.to_list() if hasattr(target[OutputGroupInfo], "rust_unpretty") else []
+    asserts.true(env, len(outputs) > 0, "no unpretty output for " + str(target.label))
+    for f in outputs:
+        asserts.equals(env, crate.label, f.owner, "unpretty expands " + str(f.owner))
+        asserts.equals(env, crate[rust_common.crate_info].output.dirname, f.dirname)
+
 def _check_instrumented(env, _ctx, target):
     """A proc macro forwarder carries InstrumentedFilesInfo, which wrappers and coverage expect of every crate."""
     asserts.true(env, InstrumentedFilesInfo in target, "{} has no InstrumentedFilesInfo".format(target.label))
@@ -97,9 +111,11 @@ _CHECKS = {
     "renamed": _check_renamed,
     "rust_analyzer": _check_rust_analyzer,
     "rust_analyzer_dylib": _check_rust_analyzer_dylib,
+    "rustfmt": _check_rustfmt,
     "sbom": _check_sbom,
     "test_crate": _check_test_crate,
     "test_runfiles": _check_test_runfiles,
+    "unpretty": _check_unpretty,
     "upstream_lint": _check_upstream_lint,
 }
 
@@ -132,10 +148,18 @@ _renamed_test = analysistest.make(
     config_settings = {str(Label("@rules_rust//rust/settings:rename_first_party_crates")): True},
 )
 
+_unpretty_test = analysistest.make(
+    _impl,
+    attrs = _ATTRS,
+    config_settings = {str(Label("@rules_rust//rust/settings:unpretty")): ["expanded"]},
+    extra_target_under_test_aspects = [rust_unpretty_aspect],
+)
+
 _KINDS = {
     "failure": _failure_test,
     "observe": _observe_test,
     "renamed": _renamed_test,
+    "unpretty": _unpretty_test,
 }
 
 _CASES = [
@@ -145,6 +169,8 @@ _CASES = [
     struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
     struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
+    struct(name = "generated_macro", target = "generated_macro", kind = "observe", checks = ["rustfmt"]),
+    struct(name = "unpretty", target = "upstream_macro", kind = "unpretty", checks = ["unpretty"]),
     struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),
     struct(name = "renamed", target = "upstream_macro__proc_macro", kind = "renamed", checks = ["renamed"], forwarder = "upstream_macro"),
 ]

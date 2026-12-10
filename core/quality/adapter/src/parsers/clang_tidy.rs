@@ -22,6 +22,15 @@ fn is_count_trailer(line: &str) -> bool {
         })
 }
 
+fn is_escalation_trailer(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    matches!(
+        words.as_slice(),
+        [count, "warning", "treated", "as", "error"] | [count, "warnings", "treated", "as", "errors"]
+            if count.parse::<u64>().is_ok()
+    )
+}
+
 fn is_driver_warning(line: &str) -> bool {
     let (escalated, body) = match (line.strip_prefix("warning: "), line.strip_prefix("error: ")) {
         (Some(body), _) => (false, body),
@@ -139,6 +148,7 @@ pub fn parse_clang_tidy(
             continue;
         }
         if is_count_trailer(line)
+            || is_escalation_trailer(line)
             || is_driver_warning(line)
             || line.starts_with("Suppressed ")
             || line.starts_with("Use -header-filter=")
@@ -168,7 +178,7 @@ mod tests {
 
     #[test]
     fn a_driver_warning_escalated_to_an_error_is_not_a_finding() {
-        let driver = b"error: no such include directory: 'x' [clang-diagnostic-missing-include-dirs]\nerror: argument unused during compilation: '/std:c++17' [clang-diagnostic-unused-command-line-argument,-warnings-as-errors]\n";
+        let driver = b"2 warnings generated.\nerror: no such include directory: 'x' [clang-diagnostic-missing-include-dirs]\nerror: argument unused during compilation: '/std:c++17' [clang-diagnostic-unused-command-line-argument,-warnings-as-errors]\nSuppressed 1 warnings (1 in non-user code).\n1 warning treated as error\n";
         assert_eq!(
             parse_clang_tidy(driver, Some(0i32), &["a.cc"]).expect("parsed"),
             Vec::new()
@@ -365,6 +375,9 @@ mod tests {
         ));
         assert!(!is_count_trailer("1 warning and generated."));
         assert!(!is_count_trailer("many warnings generated."));
+        assert!(is_escalation_trailer("94 warnings treated as errors"));
+        assert!(!is_escalation_trailer("1 warning treated as errors"));
+        assert!(!is_escalation_trailer("some warnings treated as errors"));
     }
 
     #[test]

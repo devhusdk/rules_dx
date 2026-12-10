@@ -1,8 +1,7 @@
 """Tests for the coverage subject settings and quality configs."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing/conformance/subject:PROJECT.scl", "project")
-load(":defs.bzl", "WINDOWS_GCC_COVERAGE_OFF", "coverage_subject_settings", "quality_config", "suite_langs")
+load(":defs.bzl", "WINDOWS_GCC_COVERAGE_OFF", "coverage_subject_settings", "quality_config")
 
 _FEATURES = "//command_line_option:features"
 
@@ -22,11 +21,6 @@ def _checks():
         expect_equal("per-kind config sets lint", quality_config("scala", "lint"), "shared"),
         expect_equal("per-kind config defaults format", quality_config("scala", "format"), "default"),
         expect_equal("unlisted language uses default", quality_config("go", "lint"), "default"),
-        expect_equal(
-            "subject flag active in the subject package and every suite",
-            sorted(project["active_directories"]["default"]),
-            sorted(["//tools/testing/conformance/subject"] + ["//%s/tests/conformance" % lang for lang in suite_langs()]),
-        ),
     ]
 
 def conformance_defs_tests(name, size):

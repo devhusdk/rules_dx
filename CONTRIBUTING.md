@@ -228,4 +228,4 @@ Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+
 
 ## The dx you run here
 
-In this repository the [global shim](docs/cli/commands/README.md#global-shim) runs `bazel run //cli/cli:dx -- ...`, so a `dx` command rebuilds dx first when its source changed. When `bazel-bin/cli/cli/dx` exists, `dx --help`, `dx <command> --help`, `dx version` and `dx worktree add`, `release` and `hook` run it without a build, so they never wait on Bazel.
+Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim runs `bazel run //cli/cli:dx -- ...` for every command, so each `dx` command runs dx built from the current checkout.

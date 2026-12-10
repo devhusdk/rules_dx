@@ -42,7 +42,10 @@ const SLOT_UNCLEAN: &str = "slot_unclean";
 const IN_USE: &str = "in use";
 
 pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
-const USER_BAZELRC_LIMIT: u64 = 1 << 20;
+pub(crate) const USER_BAZELRC_LIMIT: u64 = 1 << 20;
+pub(crate) const WORKTREE_INCLUDE: &str = ".worktreeinclude";
+const SLOT_RC_BEGIN: &str = "# dx: worktree slot settings begin";
+const SLOT_RC_END: &str = "# dx: worktree slot settings end";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -1574,12 +1577,17 @@ fn switch_slot(
             ],
         )?,
     };
-    let _unused8 = copy_includes(&pool.main, &path)?;
+    let _unused8 = copy_includes(host, &pool.main, &path)?;
     Ok(())
 }
 
-pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeError> {
-    if !main.join(".worktreeinclude").is_file() {
+pub(crate) fn copy_includes(
+    host: &dyn Host,
+    main: &Path,
+    dest: &Path,
+) -> Result<usize, WorktreeError> {
+    let patterns = main.join(WORKTREE_INCLUDE);
+    if !patterns.is_file() {
         return Ok(0);
     }
     let matched = git::run(
@@ -1592,11 +1600,11 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
             "--exclude-from=.worktreeinclude",
         ],
     )?;
-    if matched.is_empty() {
-        return Ok(0);
-    }
-    let ignored =
-        git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?;
+    let ignored = if matched.is_empty() {
+        String::new()
+    } else {
+        git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?
+    };
     let mut copied = 0usize;
     for relative in ignored.split('\0').filter(|name| !name.is_empty()) {
         let from = main.join(relative);
@@ -1608,14 +1616,68 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
             fs::create_dir_all(parent).map_err(WorktreeError::from)?;
         }
         if relative == USER_BAZELRC {
-            let bytes = user_bazelrc(&from).map_err(WorktreeError::from)?;
-            dx_atomic_fs::write_atomic(&to, &bytes).map_err(WorktreeError::from)?;
+            let user = user_bazelrc(&from).map_err(WorktreeError::from)?;
+            let _written = write_slot_bazelrc(host, dest, &user)?;
         } else {
             let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
         }
         copied = copied.saturating_add(1);
     }
+    let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
+        .is_err_and(|error| error.kind() == ErrorKind::NotFound);
+    if main_rc_absent {
+        let to = dest.join(USER_BAZELRC);
+        dx_atomic_fs::write_atomic(&to, b"").map_err(WorktreeError::from)?;
+        if slot_takes_user_bazelrc(dest, &patterns) && write_slot_bazelrc(host, dest, "")? {
+            copied = copied.saturating_add(1);
+        } else {
+            fs::remove_file(&to).map_err(WorktreeError::from)?;
+        }
+    }
     Ok(copied)
+}
+
+fn write_slot_bazelrc(host: &dyn Host, dest: &Path, user: &str) -> Result<bool, WorktreeError> {
+    let to = dest.join(USER_BAZELRC);
+    dx_atomic_fs::write_atomic(&to, user.as_bytes()).map_err(WorktreeError::from)?;
+    let block = host.slot_rc(dest);
+    if block.is_empty() {
+        return Ok(false);
+    }
+    dx_atomic_fs::write_atomic(&to, with_slot_block(&block, user).as_bytes())
+        .map_err(WorktreeError::from)?;
+    Ok(true)
+}
+
+fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
+    git::included(dest, patterns).is_ok_and(|names| names.iter().any(|name| name == USER_BAZELRC))
+        && git::run(dest, &["check-ignore", "--quiet", USER_BAZELRC]).is_ok()
+}
+
+fn with_slot_block(block: &[String], user: &str) -> String {
+    let mut text = format!("{SLOT_RC_BEGIN}\n");
+    for line in block {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text.push_str(SLOT_RC_END);
+    text.push('\n');
+    text.push_str(user);
+    text
+}
+
+pub(crate) fn without_slot_block(text: &str) -> String {
+    let mut inside = false;
+    let mut kept = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        match line.trim_end() {
+            SLOT_RC_BEGIN => inside = true,
+            SLOT_RC_END if inside => inside = false,
+            _ if !inside => kept.push_str(line),
+            _ => {}
+        }
+    }
+    if inside { text.to_owned() } else { kept }
 }
 
 pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
@@ -1636,28 +1698,30 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
     Ok((file, meta.len()))
 }
 
-pub(crate) fn user_bazelrc(from: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn user_bazelrc(from: &Path) -> io::Result<String> {
+    let text = read_bounded(from, USER_BAZELRC_LIMIT)?;
+    Ok(without_output_base(&without_slot_block(&text)))
+}
+
+pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<String> {
     let too_large = || {
         io::Error::new(
             ErrorKind::InvalidData,
-            format!(
-                "{} is larger than {USER_BAZELRC_LIMIT} bytes",
-                from.display()
-            ),
+            format!("{} is larger than {limit} bytes", path.display()),
         )
     };
-    let (file, len) = open_regular(from)?;
-    if len > USER_BAZELRC_LIMIT {
+    let (file, len) = open_regular(path)?;
+    if len > limit {
         return Err(too_large());
     }
     let mut text = String::new();
     let _read = file
-        .take(USER_BAZELRC_LIMIT.saturating_add(1))
+        .take(limit.saturating_add(1))
         .read_to_string(&mut text)?;
-    if u64::try_from(text.len()).map_or(true, |read| read > USER_BAZELRC_LIMIT) {
+    if u64::try_from(text.len()).map_or(true, |read| read > limit) {
         return Err(too_large());
     }
-    Ok(without_output_base(&text).into_bytes())
+    Ok(text)
 }
 
 fn without_output_base(text: &str) -> String {

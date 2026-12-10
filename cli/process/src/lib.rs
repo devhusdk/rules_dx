@@ -833,10 +833,7 @@ fn launcher_head(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<Stri
     for opt in opts {
         argv.push((*opt).to_owned());
     }
-    if let Some(secs) = policy.slot_idle_secs {
-        argv.push(format!("--max_idle_secs={secs}"));
-    }
-    argv.extend(policy.slot_heap_args.iter().cloned());
+    argv.extend(policy.slot_startup_options());
     argv.extend(startup_options.iter().cloned());
     argv
 }

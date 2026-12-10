@@ -60,7 +60,14 @@ None. `dx worktree` takes a subcommand and its arguments. It writes no reports.
 slot is. Files matched by `.worktreeinclude` in the main checkout are copied
 in, following links in the main checkout; the copy of `user.bazelrc` leaves out
 `startup` lines that set `--output_base`, and `add` fails when that file is
-larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
+larger than 1 MiB. A `user.bazelrc` that is not a regular file is not copied.
+When `.worktreeinclude` copies `user.bazelrc`, the slot's copy starts with the
+slot's Bazel settings between two `# dx: worktree slot settings` lines, so plain
+`bazel` in the slot runs with the same settings as `dx`. They are the server's
+idle timeout and heap, the disk cache and its cleanup, the remote cache from
+`dx.toml` and the worker memory limit. Your own lines follow and win. A setting
+your lines already make is left out. Each `add` writes the settings again, and
+writes a `user.bazelrc` with only them when the main checkout has none. Without `--create`, it uses the local `<branch>`, then `origin/<branch>`,
 then starts `<branch>` from `origin/HEAD`, `origin/main` or `origin/master`.
 It refuses a branch checked out by another holder, except in
 [bypass mode](#bypass-mode), or outside the pool. It
@@ -196,7 +203,8 @@ has uncommitted changes, a commit is on no remote (a detached `HEAD` included),
 or `git status --ignored` shows an ignored file other than `bazel-*` links,
 state in `.dx/local/` that dx rebuilds (what `dx clean` removes and its locks; `fuzz/`, `bench/`, `advisory/`, `timings/` and anything else
 there is kept), and files `.worktreeinclude` copies from the main checkout that
-still match the main checkout's file. `add` checks every free slot this way
+still match the main checkout's file, apart from the slot settings in
+`user.bazelrc`. `add` checks every free slot this way
 before it reuses it. `add` checks the oldest few slots and checks
 each again under the pool lock before it deletes it.
 

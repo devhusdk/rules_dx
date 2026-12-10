@@ -219,6 +219,15 @@ impl RemoteState {
     }
 }
 
+#[must_use]
+#[inline]
+pub fn configured(workspace: &Path) -> Option<RemoteCache> {
+    let cache = dx_config::load(workspace).ok().flatten()?.cache;
+    cache
+        .remote
+        .map(|url| RemoteCache::new(url, cache.header, cache.upload))
+}
+
 /// The host and port a cache URL names.
 #[must_use]
 #[inline]

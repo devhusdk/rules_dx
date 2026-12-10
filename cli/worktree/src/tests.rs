@@ -68,6 +68,8 @@ pub(crate) const MAIN_BAZELRC: &str = "common --config=bb-ro\nstartup --output_b
 pub(crate) const SLOT_BAZELRC: &str =
     "common --config=bb-ro\nstartup --host_jvm_args=-Xmx2g\n# startup --output_base=/kept\n";
 
+pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=1800";
+
 pub(crate) const STALE: u64 = 1_000_000;
 
 pub(crate) struct FakeHost {
@@ -86,6 +88,8 @@ pub(crate) struct FakeHost {
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
     pub max_slots: AtomicUsize,
     pub memory: Mutex<(Option<u64>, Option<u64>)>,
+    pub slot_rc: Mutex<Vec<String>>,
+    pub slot_rc_reads: Mutex<Vec<String>>,
     pub occupied: Arc<Mutex<Vec<PathBuf>>>,
     pub on_remove: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub on_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -174,6 +178,8 @@ impl FakeHost {
             on_shutdown: Mutex::new(None),
             max_slots: AtomicUsize::new(24),
             memory: Mutex::new((None, None)),
+            slot_rc: Mutex::new(vec![SLOT_RC_LINE.to_owned()]),
+            slot_rc_reads: Mutex::new(Vec::new()),
         }
     }
 
@@ -468,6 +474,12 @@ impl Host for FakeHost {
             .retain(|other| other.pid != server.pid);
         let _unused11 = self.alive.lock().expect("alive").remove(&server.pid);
         true
+    }
+
+    fn slot_rc(&self, checkout: &Path) -> Vec<String> {
+        let read = fs::read_to_string(checkout.join("user.bazelrc")).unwrap_or_default();
+        self.slot_rc_reads.lock().expect("reads").push(read);
+        self.slot_rc.lock().expect("slot rc").clone()
     }
 }
 
@@ -3847,19 +3859,34 @@ pub(crate) fn include_files(fixture: &Fixture, names: &str) {
     .unwrap();
 }
 
+pub(crate) fn with_slot_settings(user: &str) -> String {
+    format!(
+        "# dx: worktree slot settings begin\n{SLOT_RC_LINE}\n# dx: worktree slot settings end\n{user}"
+    )
+}
+
 #[test]
-fn a_new_slot_gets_user_bazelrc_without_its_output_base() {
-    let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
-    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    assert!(!added.reused);
-    assert_eq!(
-        fs::read_to_string(added.path.join("user.bazelrc")).expect("copied"),
-        SLOT_BAZELRC
-    );
+fn a_new_slot_gets_user_bazelrc_after_its_slot_settings_without_its_output_base() {
+    let stale = "# dx: worktree slot settings begin\nstartup --max_idle_secs=7\n# dx: worktree slot settings end\n";
+    for main_rc in [MAIN_BAZELRC.to_owned(), format!("{stale}{MAIN_BAZELRC}")] {
+        let fixture = Fixture::new();
+        include_user_bazelrc(&fixture);
+        fs::write(fixture.main.join("user.bazelrc"), &main_rc).expect("bazelrc");
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+        assert!(!added.reused);
+        assert_eq!(
+            fs::read_to_string(added.path.join("user.bazelrc")).expect("copied"),
+            with_slot_settings(SLOT_BAZELRC),
+            "{main_rc}"
+        );
+        assert_eq!(
+            *host.slot_rc_reads.lock().expect("reads"),
+            [SLOT_BAZELRC],
+            "the slot settings come from the user's own lines"
+        );
+    }
 }
 
 #[test]
@@ -3883,18 +3910,41 @@ fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
     assert_eq!(second.path, first.path);
     assert_eq!(
         fs::read_to_string(second.path.join("user.bazelrc")).expect("copied"),
-        SLOT_BAZELRC
+        with_slot_settings(SLOT_BAZELRC)
     );
 }
 
 #[test]
-fn a_main_checkout_without_user_bazelrc_gives_a_slot_without_one() {
-    let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    assert!(!added.path.join("user.bazelrc").exists());
+fn a_main_checkout_without_user_bazelrc_gives_a_slot_only_its_slot_settings() {
+    for (included, settings, want) in [
+        (
+            true,
+            vec![SLOT_RC_LINE.to_owned()],
+            Some(with_slot_settings("")),
+        ),
+        (true, Vec::new(), None),
+        (false, vec![SLOT_RC_LINE.to_owned()], None),
+    ] {
+        let fixture = Fixture::new();
+        if included {
+            include_user_bazelrc(&fixture);
+        } else {
+            include_files(&fixture, ".env\n");
+        }
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        *host.slot_rc.lock().expect("slot rc") = settings;
+        let me = who("s1", 10);
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let copy = added.path.join("user.bazelrc");
+        assert_eq!(fs::read_to_string(&copy).ok(), want, "included: {included}");
+        let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        assert_eq!(
+            keep(&host, &pool.main, &added.path),
+            None,
+            "included: {included}"
+        );
+    }
 }
 
 #[test]

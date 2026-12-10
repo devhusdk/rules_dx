@@ -5,7 +5,7 @@ use dx_exec_core::notice_codes::CODE_REMOTE_CACHE_OFF;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::{RemoteCache, RemoteStatus};
+use dx_process::remote_cache::RemoteStatus;
 use serde_json::{Value, json};
 use std::fs;
 
@@ -29,16 +29,6 @@ impl LastRun {
             .saturating_add(self.local)
             .saturating_add(self.remote)
     }
-}
-
-/// The remote cache dx.toml names, if any.
-#[must_use]
-#[inline]
-pub fn configured(workspace: &Path) -> Option<RemoteCache> {
-    let cache = dx_config::load(workspace).ok().flatten()?.cache;
-    cache
-        .remote
-        .map(|url| RemoteCache::new(url, cache.header, cache.upload))
 }
 
 /// Says once per run when dx.toml names a remote cache that this run cannot use.
@@ -120,7 +110,7 @@ pub fn last_run(workspace: &Path) -> Option<LastRun> {
 mod tests {
     use super::*;
     use crate::test_support::parsed;
-    use dx_process::remote_cache::RemoteState;
+    use dx_process::remote_cache::{RemoteCache, RemoteState};
 
     const KEY_FILE: &str = "/home/u/.config/dx/remote-cache/remote.buildbuddy.io";
 

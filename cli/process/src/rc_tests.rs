@@ -2043,7 +2043,7 @@ fn a_machine_key_file_turns_the_cache_on_in_every_checkout_and_slot() {
         assert!(
             matches!(
                 policy.remote.as_ref().map(|state| &state.status),
-                Some(remote_cache::RemoteStatus::Active(remote_cache::Credential::File(path)))
+                Some(RemoteStatus::Active(remote_cache::Credential::File(path)))
                     if *path == buildbuddy_key_file()
             ),
             "{workspace}"
@@ -2063,9 +2063,9 @@ fn the_key_variable_turns_the_cache_on_without_a_key_file() {
     assert!(remote_flags(&policy, "test", &[]).contains(&format!("--remote_cache={BUILDBUDDY}")));
     assert!(matches!(
         policy.remote.as_ref().map(|state| &state.status),
-        Some(remote_cache::RemoteStatus::Active(
-            remote_cache::Credential::Env("DX_REMOTE_CACHE_KEY")
-        ))
+        Some(RemoteStatus::Active(remote_cache::Credential::Env(
+            "DX_REMOTE_CACHE_KEY"
+        )))
     ));
 }
 
@@ -2176,4 +2176,104 @@ fn nested_bazel_tests_never_use_the_remote_cache() {
         .env("BAZEL_TEST", "1")
         .remote_policy("/ws", true);
     assert_eq!(policy.remote, None);
+}
+
+fn slot_machine(user: &str) -> Machine {
+    Machine::local()
+        .key_file()
+        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
+        .file("/ws/user.bazelrc", user)
+}
+
+impl Machine {
+    fn slot_policy(&self) -> BazelRcPolicy {
+        let env_get = |name: &str| self.env.get(name).cloned();
+        let read = |path: &Path| self.files.get(path).cloned();
+        let mut policy = BazelRcPolicy::from_env_in(&env_get, Path::new("/ws"), &read, Some(LANE));
+        let cache = RemoteCache::new(
+            BUILDBUDDY.to_owned(),
+            Some("x-buildbuddy-api-key".to_owned()),
+            true,
+        );
+        policy.use_remote_cache(Some(cache), &env_get, &read);
+        if let Some(state) = policy.remote.as_mut() {
+            state.helper = Some(PathBuf::from("/xdg/helper.sh"));
+        }
+        policy.sandbox_base = None;
+        policy
+    }
+}
+
+fn sorted(mut options: Vec<String>) -> Vec<String> {
+    options.sort();
+    options
+}
+
+#[test]
+fn the_slot_rc_holds_exactly_the_flags_a_slot_injects() {
+    for user in [
+        "",
+        "startup --max_idle_secs=120\nbuild --disk_cache=/mine\n",
+        "startup --host_jvm_args=-Xmx3g\nbuild --experimental_total_worker_memory_limit_mb=512\n",
+    ] {
+        let injected = slot_machine(user).slot_policy();
+        let rc = injected.slot_rc();
+        assert!(!rc.is_empty(), "{user:?}");
+        let block = slot_machine(&format!("{}\n", rc.join("\n"))).slot_policy();
+        let startup: Vec<String> = block
+            .rc_lines
+            .iter()
+            .filter(|line| line.is_startup_any())
+            .flat_map(|line| line.tokens().to_vec())
+            .collect();
+        assert_eq!(
+            sorted(startup),
+            sorted(startup_argv_with(&injected, &[]).split_off(1)),
+            "{user:?}"
+        );
+        let settled = slot_machine(&format!("{}\n{user}", rc.join("\n"))).slot_policy();
+        assert_eq!(startup_argv_with(&settled, &[]), ["bazel"], "{user:?}");
+        for verb in RESOURCE_VERBS {
+            assert_eq!(
+                sorted(sections::effective_options(&block.rc_lines, verb, &[])),
+                sorted(injected.verb_options(verb, None, &[])),
+                "{user:?} {verb}"
+            );
+            assert_eq!(
+                settled.verb_options(verb, None, &[]),
+                Vec::<String>::new(),
+                "{user:?} {verb}"
+            );
+        }
+    }
+}
+
+#[test]
+fn turning_the_remote_cache_off_clears_only_the_dx_toml_cache_an_rc_names() {
+    for (rc, switch, want) in [
+        (
+            format!("build --remote_cache={BUILDBUDDY}/\n"),
+            "off",
+            vec!["--remote_cache="],
+        ),
+        (format!("build --remote_cache={BUILDBUDDY}\n"), "on", vec![]),
+        (
+            "build --remote_cache=grpcs://other.example\n".to_owned(),
+            "off",
+            vec![],
+        ),
+        (String::new(), "off", vec![]),
+    ] {
+        let policy = Machine::local()
+            .key_file()
+            .env("DX_REMOTE_CACHE", switch)
+            .file("/ws/.bazelrc", &rc)
+            .remote_policy("/ws", true);
+        let cleared: Vec<String> = policy
+            .verb_options("build", None, &[])
+            .into_iter()
+            .filter(|option| option == "--remote_cache=")
+            .collect();
+        assert_eq!(cleared, want, "{rc:?} {switch}");
+    }
 }

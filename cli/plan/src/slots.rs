@@ -34,6 +34,7 @@ pub use dx_process::slot_pool::{
     lock_slot, parse_cgroup_limit, parse_meminfo, slot_budget, slot_count, slot_heap_gib,
     slot_path, slots_dir, usable_memory,
 };
+use dx_process::slot_pool::{slot_bytes, worktree_lane};
 use dx_worktree::host::{self, Host as _, SYSTEM, Server};
 use dx_worktree::pool::lease_for_dir;
 use dx_worktree::reap;
@@ -48,10 +49,6 @@ pub const BUILD_SLOT_SKIPPED_CODE: &str = "build_slot_skipped";
 pub const SLOTS_BUSY_CODE: &str = "slots_busy";
 pub const BUILD_SLOTS_DISABLED_CODE: &str = "build_slots_disabled";
 pub const DISK_LOW_CODE: &str = "disk_low";
-
-pub(crate) const SLOT_MAX_IDLE_SECS: u64 = 1800;
-
-pub(crate) const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
 
 pub const SLOT_ENV_VAR: &str = "DX_BUILD_SLOT";
 
@@ -1190,7 +1187,7 @@ impl<W: Write> Write for AfterFirstLine<W> {
 #[must_use]
 #[inline]
 pub fn slot_lane(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> Option<Lane> {
-    lease_for_dir(workspace).map(|_| Lane::new(SLOT_MAX_IDLE_SECS, slot_bytes(env_get)))
+    lease_for_dir(workspace).map(|_| worktree_lane(env_get))
 }
 
 pub(crate) fn lane_heap(memory: u64, lane_bytes: u64) -> u64 {
@@ -1199,29 +1196,6 @@ pub(crate) fn lane_heap(memory: u64, lane_bytes: u64) -> u64 {
 
 pub(crate) fn lane_workers(memory: u64, lane_bytes: u64) -> u64 {
     slot_budget(Some(memory), lane_bytes).worker_bytes()
-}
-
-#[must_use]
-pub(crate) fn parse_slot_memory(value: &str) -> Option<u64> {
-    let value = value.trim().to_ascii_lowercase();
-    let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
-        (digits, 30i32)
-    } else if let Some(digits) = value.strip_suffix('m') {
-        (digits, 20i32)
-    } else {
-        (value.as_str(), 20i32)
-    };
-    if digits.is_empty() || !digits.bytes().all(|item| item.is_ascii_digit()) {
-        return None;
-    }
-    let bytes = digits.parse::<u64>().ok()?.checked_mul(1 << unit)?;
-    (bytes > 0).then_some(bytes)
-}
-
-pub(crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
-    env_get(SLOT_MEMORY_ENV)
-        .and_then(|value| parse_slot_memory(&value))
-        .unwrap_or(BYTES_PER_SLOT)
 }
 
 fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e str, &'e str)> {

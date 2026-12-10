@@ -382,7 +382,7 @@ fn remote_cache_check(
         name: "remote_cache".to_owned(),
         status: status.to_owned(),
     };
-    let Some(cache) = remote_cache::configured(workspace) else {
+    let Some(cache) = dx_process::remote_cache::configured(workspace) else {
         return check(
             "ok",
             "dx.toml names no remote cache".to_owned(),

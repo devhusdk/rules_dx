@@ -26,6 +26,7 @@ rust_library(
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
@@ -70,6 +71,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",

@@ -1,0 +1,12 @@
+Upstream: pending (hermeticbuild/rules_rust)
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -2373,7 +2373,7 @@
+ 
+     args_metadata = None
+     if build_metadata:
+-        metadata_emit = ["link"]
++        metadata_emit = ["link"] + ([("obj", output_o)] if output_o else [])
+         args_metadata, _ = construct_arguments(
+             ctx = ctx,
+             attr = attr,

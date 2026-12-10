@@ -12,6 +12,7 @@ exports_files([
     "exec_scope_universal.patch",
     "legacy_macro_wrappers.patch",
     "linker_preference_unset.patch",
+    "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
     "rust_analyzer_rustc_lib.patch",
     "rustc_output_diagnostics_universal.patch",

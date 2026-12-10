@@ -2291,13 +2291,21 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
     }
 }
 
+/// (rc path, rc text) pairs a test-only option case writes.
+type RcFiles<'a> = &'a [(&'a str, &'a str)];
+/// The (rc file, line, option) a test-only option warning names, if any.
+type ExpectedWarning<'a> = Option<(&'a Path, usize, &'a str)>;
+
 #[test]
 fn a_test_only_configuration_option_warns_once_with_its_line() {
     let ws_rc = Path::new("/ws").join(".bazelrc");
     let home_rc = Path::new("/home/u").join(".bazelrc");
-    let cases: [(&[(&str, &str)], Option<(&Path, usize, &str)>); 14] = [
+    let cases: [(RcFiles<'_>, ExpectedWarning<'_>); 14] = [
         (
-            &[("/ws/.bazelrc", "build --jobs=4\ntest --test_env=TOKEN=s3cret\n")],
+            &[(
+                "/ws/.bazelrc",
+                "build --jobs=4\ntest --test_env=TOKEN=s3cret\n",
+            )],
             Some((&ws_rc, 2, "--test_env")),
         ),
         (
@@ -2325,7 +2333,10 @@ fn a_test_only_configuration_option_warns_once_with_its_line() {
         ),
         (&[("/ws/.bazelrc", "common --test_env=A\n")], None),
         (
-            &[("/ws/.bazelrc", "common --test_timeout=60\ntest --test_timeout=60\n")],
+            &[(
+                "/ws/.bazelrc",
+                "common --test_timeout=60\ntest --test_timeout=60\n",
+            )],
             None,
         ),
         (

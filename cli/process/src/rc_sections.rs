@@ -86,7 +86,7 @@ fn logical_lines(text: &str) -> Vec<(usize, String)> {
     let mut joined = String::new();
     let mut start = None;
     for (index, chunk) in text.split_inclusive('\n').enumerate() {
-        let first = *start.get_or_insert(index.saturating_add(1));
+        let first = *start.get_or_insert_with(|| index.saturating_add(1));
         if let Some(head) = chunk
             .strip_suffix("\\\n")
             .or_else(|| chunk.strip_suffix("\\\r\n"))

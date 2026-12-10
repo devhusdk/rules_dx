@@ -14,6 +14,7 @@ const CODESIGN: &str = "codesign";
 const CONFIG: &str = "--config=dx_build_release";
 const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LAUNCHER: &str = "//cli/launcher:exec_launcher";
+const SHIM: &str = "//cli/shim:dx_shim_bin";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
 const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
     PCOV_LIBRARY,
@@ -298,6 +299,22 @@ fn tool_asset_name(tool: &str, cell: &str) -> String {
     format!("dx-{tool}-{}", cell.strip_prefix("dx-").unwrap_or(cell))
 }
 
+fn shim_asset_name(cell: &str) -> String {
+    let exe = if cell.starts_with("dx-windows-") {
+        ".exe"
+    } else {
+        ""
+    };
+    format!("{}{exe}", tool_asset_name("shim", cell))
+}
+
+fn host_binaries(cell: &str) -> [(&'static str, String); 2] {
+    [
+        (LAUNCHER, tool_asset_name("launcher", cell)),
+        (SHIM, shim_asset_name(cell)),
+    ]
+}
+
 fn cell_tools(cell: &str) -> Vec<&'static Tool> {
     let windows: &'static [Tool] = if cell.starts_with("dx-windows-") {
         &WINDOWS_TOOLS
@@ -379,7 +396,6 @@ fn rebuild_cell(
     symbols: Option<&str>,
     pdb: &str,
     gazelle_asset: &str,
-    launcher_asset: &str,
     archive_name: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
     let rebuild_base = env.temp.join("rebuild-base");
@@ -388,7 +404,11 @@ fn rebuild_cell(
         base: Some(rebuild_base),
     };
     let no_cache = ["--disk_cache=", "--remote_cache="];
-    let mut target_labels = vec![format!("{RELEASE}:dx_host_cell"), LAUNCHER.to_owned()];
+    let mut target_labels = vec![
+        format!("{RELEASE}:dx_host_cell"),
+        LAUNCHER.to_owned(),
+        SHIM.to_owned(),
+    ];
     target_labels.extend(
         cell_tools(&env.cell)
             .iter()
@@ -410,14 +430,16 @@ fn rebuild_cell(
         &rebuild.file(&rebuild_root, &[], &format!("{RELEASE}:dx_host_cell"))?,
         &rebuilt_archive,
     )?;
-    let rebuilt_launcher = env.temp.join(format!("rebuilt-{launcher_asset}"));
-    release_copy(
-        &env.cell,
-        &rebuild.file(&rebuild_root, &[], LAUNCHER)?,
-        &rebuilt_launcher,
-    )?;
-    if !same_bytes(&out.join(launcher_asset), &rebuilt_launcher)? {
-        return Err(format!("{launcher_asset} differs between two builds"));
+    for (label, asset) in host_binaries(&env.cell) {
+        let rebuilt_binary = env.temp.join(format!("rebuilt-{asset}"));
+        release_copy(
+            &env.cell,
+            &rebuild.file(&rebuild_root, &[], label)?,
+            &rebuilt_binary,
+        )?;
+        if !same_bytes(&out.join(&asset), &rebuilt_binary)? {
+            return Err(format!("{asset} differs between two builds"));
+        }
     }
     for tool in cell_tools(&env.cell) {
         let asset = tool_asset_name(tool.name, &env.cell);
@@ -505,7 +527,7 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         format!("{RELEASE}:dx_host_cell"),
         format!("{RELEASE}:dx_host_cell_sbom"),
     ];
-    let mut targets = vec!["//cli/cli:dx", LAUNCHER];
+    let mut targets = vec!["//cli/cli:dx", LAUNCHER, SHIM];
     targets.extend(cell_tools(&env.cell).iter().map(|tool| tool.label));
     targets.extend(libraries(&env.cell).iter().map(|library| library.label));
     targets.extend(release_targets.iter().map(String::as_str));
@@ -524,12 +546,9 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         &main.file(&root, &gazelle_flags, GAZELLE)?,
         &out.join(&gazelle_asset),
     )?;
-    let launcher_asset = tool_asset_name("launcher", &env.cell);
-    release_copy(
-        &env.cell,
-        &main.file(&root, &[], LAUNCHER)?,
-        &out.join(&launcher_asset),
-    )?;
+    for (label, asset) in host_binaries(&env.cell) {
+        release_copy(&env.cell, &main.file(&root, &[], label)?, &out.join(asset))?;
+    }
     copy_tools(&main, env, out, &root)?;
     let dx = main.file(&root, &[], "//cli/cli:dx")?;
     if is_macos(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
@@ -575,7 +594,6 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         symbols.as_deref(),
         &pdb,
         &gazelle_asset,
-        &launcher_asset,
         &archive_name,
     )?;
 
@@ -650,7 +668,8 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::{
         NATIVE_TOOLS, cell_tools, clear_dir, is_macos, libraries, library_asset_name,
-        library_licenses, native_licenses, source_file, symbols_name, tool_asset_name,
+        library_licenses, native_licenses, shim_asset_name, source_file, symbols_name,
+        tool_asset_name,
     };
     use std::fs;
     use std::path::Path;
@@ -783,6 +802,16 @@ mod tests {
         assert_eq!(
             tool_asset_name("ldoc-main", "dx-windows-arm64"),
             "dx-ldoc-main-windows-arm64"
+        );
+    }
+
+    #[test]
+    fn the_shim_ships_with_an_exe_suffix_on_windows_only() {
+        assert_eq!(shim_asset_name("dx-linux-arm64"), "dx-shim-linux-arm64");
+        assert_eq!(shim_asset_name("dx-macos-arm64"), "dx-shim-macos-arm64");
+        assert_eq!(
+            shim_asset_name("dx-windows-x86_64"),
+            "dx-shim-windows-x86_64.exe"
         );
     }
 

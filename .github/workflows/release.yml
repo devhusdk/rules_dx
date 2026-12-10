@@ -131,6 +131,11 @@ jobs:
             printf '%s  %s\n' "$(sha256sum "out/$launcher" | cut -d' ' -f1)" "$launcher" > "out/$launcher.sha256"
             cat "out/$launcher.sha256" >> sums.tmp
             files="$files $launcher $launcher.sha256"
+            shim="dx-shim-${asset#dx-}"
+            case "$asset" in dx-windows-*) shim="$shim.exe" ;; esac
+            test -s "out/$shim" || { echo "want a non-empty out/$shim" >&2; exit 1; }
+            printf '%s  %s\n' "$(sha256sum "out/$shim" | cut -d' ' -f1)" "$shim" > "out/$shim.sha256"
+            files="$files $shim $shim.sha256"
             for tool in capnp flatc go gopackagesdriver ldoc-main oapi-codegen runtime thrift; do
               native="dx-$tool-${asset#dx-}"
               test -s "out/$native" || { echo "want a non-empty out/$native" >&2; exit 1; }
@@ -270,7 +275,7 @@ jobs:
           done
           (
             cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
+            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
               case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
               cp "$file" "$SOURCE_DIR/"
             done

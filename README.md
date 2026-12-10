@@ -8,21 +8,23 @@ toolchain for you, so you install nothing per language.
 ## Quickstart
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`. Download
-`dx-<os>-<cpu>.tar.gz` (`.zip` on Windows) for your platform from the
-[latest release](https://github.com/devhusdk/rules_dx/releases/latest) and
-put the `dx` it holds on your `PATH` (`dx.exe` on Windows).
+`dx-shim-<os>-<cpu>` (`dx-shim-windows-<cpu>.exe` on Windows) for your platform
+from the [latest release](https://github.com/devhusdk/rules_dx/releases/latest)
+and put it on your `PATH` as `dx` (`dx.exe` on Windows). It fetches the `dx`
+your project pins, checks its sha256 and caches it.
 
-In an empty directory, set the project up and run its tests:
+In an empty directory, pick a release version, set the project up and run
+its tests:
 
 ```sh
-dx init --apply
+DX_VERSION=<version> dx init --apply
 dx test //...
 ```
 
 On Windows, set it up with the [Visual Studio Build Tools license](https://visualstudio.microsoft.com/license-terms/) accepted instead:
 
 ```sh
-dx init --apply --accept-license visual-studio-build-tools
+DX_VERSION=<version> dx init --apply --accept-license visual-studio-build-tools
 ```
 
 `dx init --apply` writes `MODULE.bazel`, which depends on `rules_dx`,

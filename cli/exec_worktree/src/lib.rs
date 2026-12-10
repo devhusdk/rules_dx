@@ -584,6 +584,12 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
                 size(base.bytes),
                 base.dir.display()
             )
+        } else if let ops::BaseOwner::Config(slot) = base.owner {
+            format!(
+                "stale config of slot {slot}, {}: {}",
+                size(base.bytes),
+                base.dir.display()
+            )
         } else if base.owner == ops::BaseOwner::Bazel {
             format!(
                 "Bazel {} named by no checkout, {}: {}",
@@ -652,6 +658,12 @@ fn skipped_lines(
         if let ops::BaseOwner::Slot(slot) = base.owner {
             format!(
                 "skipped output base of free slot {slot} ({}): {}",
+                base.reason,
+                base.dir.display()
+            )
+        } else if let ops::BaseOwner::Config(slot) = base.owner {
+            format!(
+                "skipped stale config of slot {slot} ({}): {}",
                 base.reason,
                 base.dir.display()
             )
@@ -784,6 +796,8 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     for base in &plan.bases {
         let state = if matches!(base.owner, ops::BaseOwner::Slot(_)) {
             "free"
+        } else if matches!(base.owner, ops::BaseOwner::Config(_)) {
+            "config"
         } else if base.owner == ops::BaseOwner::Install {
             "unused"
         } else if base.owner == ops::BaseOwner::Bazel {
@@ -1741,6 +1755,37 @@ mod tests {
         assert_eq!(
             skipped_lines(&[], &skipped, &[]),
             ["skipped Bazel bazel-8.1.0-linux-x86_64 (pinned): /bazelisk/downloads/sha256/abc"]
+        );
+    }
+
+    #[test]
+    fn stale_configs_print_slot_size_and_skip_reason() {
+        let config = PathBuf::from("/bazel/bbb/execroot/_main/bazel-out/k8-fastbuild-ST-1");
+        let plan = built(|item0: &mut PrunePlan| {
+            item0.bases = vec![ops::PruneBase::new(
+                1024,
+                config.clone(),
+                ops::BaseOwner::Config(2),
+                PathBuf::from("/cache/slots/2"),
+            )];
+        });
+        assert_eq!(
+            prune_lines(&plan),
+            [
+                "stale config of slot 2, 1.0 KiB: /bazel/bbb/execroot/_main/bazel-out/k8-fastbuild-ST-1"
+            ]
+        );
+        let skipped = [ops::PruneKeptBase::new(
+            config,
+            ops::BaseOwner::Config(2),
+            "server",
+            PathBuf::from("/cache/slots/2"),
+        )];
+        assert_eq!(
+            skipped_lines(&[], &skipped, &[]),
+            [
+                "skipped stale config of slot 2 (server): /bazel/bbb/execroot/_main/bazel-out/k8-fastbuild-ST-1"
+            ]
         );
     }
 

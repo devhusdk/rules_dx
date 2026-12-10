@@ -1,5 +1,5 @@
 {
-  "ui.diagnostic.staticcheck": true,
+  "ui.diagnostic.staticcheck": false,
   "ui.diagnostic.analyses": {
     "QF1004": true,
     "QF1009": true,

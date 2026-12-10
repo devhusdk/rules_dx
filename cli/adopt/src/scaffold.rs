@@ -1896,7 +1896,7 @@ mod tests {
         let go: BTreeSet<String> = [".go".to_owned()].into();
         let settings: Value =
             from_str(&render_editor_settings(&go, &EditorTools::default())).expect("json");
-        assert_eq!(settings["ui.diagnostic.staticcheck"], true);
+        assert_eq!(settings["ui.diagnostic.staticcheck"], false);
         assert_eq!(settings["ui.diagnostic.analyses"]["shadow"], true);
         assert!(settings.get("go.vetFlags").is_none());
         let none = render_editor_settings(&BTreeSet::new(), &EditorTools::default());

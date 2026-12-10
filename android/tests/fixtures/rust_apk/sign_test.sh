@@ -13,11 +13,18 @@ zipalign="$(here "$4")"
 jar="$(here "$5")"
 java="$(here "$6")"
 javabase="$(here "$7")"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+work="${TEST_TMPDIR:?}/sign"
+mkdir -p "${work}"
 export BUILD_WORKING_DIRECTORY="${work}"
-"${javabase}/bin/keytool" -genkeypair -keystore "${work}/test.jks" -storetype PKCS12 -alias dxtest -keyalg RSA -keysize 2048 \
-	-validity 2 -dname "CN=dx disposable test key" -storepass "dx-store-secret" >/dev/null 2>&1
+keygen() {
+	"${javabase}/bin/keytool" -genkeypair "$@" >"${work}/keytool.log" 2>&1 || {
+		echo "keytool -genkeypair failed"
+		cat "${work}/keytool.log"
+		exit 1
+	}
+}
+keygen -keystore "${work}/test.jks" -storetype PKCS12 -alias dxtest -keyalg RSA -keysize 2048 \
+	-validity 2 -dname "CN=dx disposable test key" -storepass "dx-store-secret"
 printf 'dx-store-secret\n' >"${work}/store.pass"
 printf 'wrong-secret\n' >"${work}/wrong.pass"
 export DX_SIGN_APK="${unsigned}"

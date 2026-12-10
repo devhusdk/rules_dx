@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use super::WorktreeError;
+use super::bazelisk::{self, Binary, Pin};
 use super::cache;
 use super::git;
 use super::host::{
@@ -298,6 +299,7 @@ pub struct PruneRelease {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BaseOwner {
+    Bazel,
     Install,
     #[default]
     Orphan,
@@ -311,7 +313,7 @@ impl BaseOwner {
     pub const fn slot(self) -> Option<u32> {
         match self {
             Self::Slot(slot) => Some(slot),
-            Self::Orphan | Self::Install | Self::Source => None,
+            Self::Bazel | Self::Orphan | Self::Install | Self::Source => None,
         }
     }
 }
@@ -2738,6 +2740,52 @@ fn plan_installs(
     Ok(installs)
 }
 
+fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>, WorktreeError> {
+    let mut rows = Vec::new();
+    for binary in unpinned_bazel(pool, host) {
+        rows.push(PruneBase {
+            bytes: measure(host, &binary.dir)?,
+            workspace: binary.metadata.first().cloned().unwrap_or_default(),
+            dir: binary.dir,
+            owner: BaseOwner::Bazel,
+        });
+    }
+    Ok(rows)
+}
+
+fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
+    let Some(tool) = host.bazelisk() else {
+        return Vec::new();
+    };
+    bazel_pins(pool, tool.pinned.as_deref())
+        .map(|pins| bazelisk::unpinned(&tool.home, &pins, host.now()))
+        .unwrap_or_default()
+}
+
+fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Option<Vec<Pin>> {
+    let mut pins = Vec::new();
+    if let Some(value) = pinned {
+        pins.push(bazelisk::pin(value)?);
+    }
+    for each in pool.pools() {
+        for checkout in each.checkouts().ok()? {
+            if !checkout.bare && checkout.path.is_dir() {
+                pins.push(bazelisk::checkout_pin(&checkout.path)?);
+            }
+        }
+    }
+    (!pins.is_empty()).then_some(pins)
+}
+
+fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
+    for file in &binary.metadata {
+        if fs::remove_file(file).is_err() && file.exists() {
+            return false;
+        }
+    }
+    host.remove_tree(&binary.dir)
+}
+
 fn plan_sources(
     pool: &Pool,
     host: &dyn Host,
@@ -2895,6 +2943,7 @@ fn plan_with_age(
     kept_bases.extend(kept_sources);
     let downloads = stale_downloads(host, &roots, now, download_age)?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
+    base_rows.extend(plan_bazel(pool, host)?);
     let caches = plan_caches(pool, host, trigger, &slots)?;
     Ok(PrunePlan {
         bases: base_rows,
@@ -3044,6 +3093,11 @@ fn apply_bases(
     plan: &PrunePlan,
     skipped: &mut Vec<PruneKeptBase>,
 ) -> Result<(), WorktreeError> {
+    let binaries = if plan.bases.iter().any(|base| base.owner == BaseOwner::Bazel) {
+        unpinned_bazel(pool, host)
+    } else {
+        Vec::new()
+    };
     for base in &plan.bases {
         stop_check(host)?;
         let skip = |reason| PruneKeptBase {
@@ -3068,6 +3122,14 @@ fn apply_bases(
                 .unwrap_or_else(|| Some(gate_busy_reason(pool, slot)))
             };
             skipped.extend(reason.map(skip));
+            continue;
+        }
+        if base.owner == BaseOwner::Bazel {
+            match binaries.iter().find(|binary| binary.dir == base.dir) {
+                None => skipped.push(skip("pinned")),
+                Some(binary) if !drop_binary(host, binary) => skipped.push(skip("busy")),
+                Some(_) => {}
+            }
             continue;
         }
         if base.owner == BaseOwner::Install
@@ -3358,6 +3420,16 @@ fn reclaim_host_wide(
             downloads = downloads.saturating_add(1);
         }
     }
+    let mut versions = 0usize;
+    for binary in pool_of
+        .map(|pool| unpinned_bazel(pool, host))
+        .unwrap_or_default()
+    {
+        if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, &binary)
+        {
+            versions = versions.saturating_add(1);
+        }
+    }
     if let Some((pool, keep)) = slots_of {
         let left: Vec<(u32, OutputBase)> = scratch
             .iter()
@@ -3400,6 +3472,9 @@ fn reclaim_host_wide(
     }
     if downloads > 0 {
         removed.push(format!("{downloads} repository cache download(s)"));
+    }
+    if versions > 0 {
+        removed.push(format!("{versions} Bazel version(s) no checkout names"));
     }
     if !slots.is_empty() {
         let numbers: Vec<String> = slots.iter().map(u32::to_string).collect();

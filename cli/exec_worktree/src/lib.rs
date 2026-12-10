@@ -584,6 +584,13 @@ fn prune_lines(plan: &PrunePlan) -> Vec<String> {
                 size(base.bytes),
                 base.dir.display()
             )
+        } else if base.owner == ops::BaseOwner::Bazel {
+            format!(
+                "Bazel {} named by no checkout, {}: {}",
+                bazel_name(&base.workspace),
+                size(base.bytes),
+                base.dir.display()
+            )
         } else if base.owner == ops::BaseOwner::Install {
             format!(
                 "install base used by no server, {}: {}",
@@ -648,6 +655,13 @@ fn skipped_lines(
                 base.reason,
                 base.dir.display()
             )
+        } else if base.owner == ops::BaseOwner::Bazel {
+            format!(
+                "skipped Bazel {} ({}): {}",
+                bazel_name(&base.workspace),
+                base.reason,
+                base.dir.display()
+            )
         } else if base.owner == ops::BaseOwner::Install {
             format!(
                 "skipped install base ({}): {}",
@@ -679,6 +693,13 @@ fn skipped_lines(
         )
     }));
     lines
+}
+
+fn bazel_name(metadata: &Path) -> String {
+    metadata.file_name().map_or_else(
+        || metadata.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 fn kept_base_line(base: &ops::PruneKeptBase) -> String {
@@ -765,6 +786,8 @@ fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
             "free"
         } else if base.owner == ops::BaseOwner::Install {
             "unused"
+        } else if base.owner == ops::BaseOwner::Bazel {
+            "unpinned"
         } else if base.owner == ops::BaseOwner::Source {
             "source"
         } else {
@@ -1690,6 +1713,34 @@ mod tests {
                 "output base of removed /gone, 2.0 KiB: /bazel/aaa",
                 "output base of free slot 2, 1.0 KiB: /bazel/bbb",
             ]
+        );
+    }
+
+    #[test]
+    fn prune_lines_name_unpinned_bazel_versions() {
+        let plan = built(|item0: &mut PrunePlan| {
+            item0.bases = vec![ops::PruneBase::new(
+                1024,
+                PathBuf::from("/bazelisk/downloads/sha256/abc"),
+                ops::BaseOwner::Bazel,
+                PathBuf::from("/bazelisk/downloads/metadata/bazelbuild/bazel-8.1.0-linux-x86_64"),
+            )];
+        });
+        assert_eq!(
+            prune_lines(&plan),
+            [
+                "Bazel bazel-8.1.0-linux-x86_64 named by no checkout, 1.0 KiB: /bazelisk/downloads/sha256/abc"
+            ]
+        );
+        let skipped = [ops::PruneKeptBase::new(
+            PathBuf::from("/bazelisk/downloads/sha256/abc"),
+            ops::BaseOwner::Bazel,
+            "pinned",
+            PathBuf::from("/bazelisk/downloads/metadata/bazelbuild/bazel-8.1.0-linux-x86_64"),
+        )];
+        assert_eq!(
+            skipped_lines(&[], &skipped, &[]),
+            ["skipped Bazel bazel-8.1.0-linux-x86_64 (pinned): /bazelisk/downloads/sha256/abc"]
         );
     }
 

@@ -1,3 +1,4 @@
+use super::bazelisk::Bazelisk;
 use core::cell::OnceCell;
 use core::iter;
 use core::mem;
@@ -54,6 +55,8 @@ pub const SYSTEM: System = System;
 
 const DEFAULT_RAM_PERCENT: u64 = 25;
 
+const ROOTS_FILE: &str = "output-roots";
+
 #[cfg(target_os = "linux")]
 const INIT_PID_NAMESPACE: &str = "pid:[4026531836]";
 
@@ -107,6 +110,7 @@ pub(crate) struct OutputBase {
 pub trait Host: Sync {
     fn base_last_used(&self, dir: &Path) -> Option<u64>;
     fn bazel_shutdown(&self, workspace: &Path) -> bool;
+    fn bazelisk(&self) -> Option<Bazelisk>;
     fn boot_id(&self) -> Option<String>;
 
     fn config_output_roots(&self) -> Vec<PathBuf>;
@@ -376,6 +380,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn bazelisk(&self) -> Option<Bazelisk> {
+        super::bazelisk::from_env(&|name| env::var(name).ok())
+    }
+
+    #[inline]
     fn boot_id(&self) -> Option<String> {
         procs::boot_id()
     }
@@ -459,6 +468,15 @@ impl Host for System {
                 && !roots.contains(&root)
             {
                 roots.push(root);
+            }
+        }
+        if let Some(cache) = rc::user_cache_dir(&|name| env::var(name).ok()) {
+            let file = cache.join("dx").join(ROOTS_FILE);
+            let nested = rc::current().nested_shared.as_deref();
+            for root in remember_roots(&file, &roots, servers, nested) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
             }
         }
         roots
@@ -1278,6 +1296,46 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
         .unwrap_or_default()
 }
 
+pub(crate) fn remember_roots(
+    file: &Path,
+    known: &[PathBuf],
+    servers: &[Server],
+    skip: Option<&Path>,
+) -> Vec<PathBuf> {
+    let text = fs::read_to_string(file).unwrap_or_default();
+    let listed: Vec<PathBuf> = text.lines().map(PathBuf::from).collect();
+    let mut remembered: Vec<PathBuf> = listed
+        .iter()
+        .filter(|root| root.is_dir())
+        .cloned()
+        .collect();
+    let seen = servers.iter().flat_map(|server| {
+        let parent = server
+            .output_base
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        server.output_user_root.clone().into_iter().chain(parent)
+    });
+    for root in seen {
+        let covered = known.contains(&root)
+            || remembered.contains(&root)
+            || skip.is_some_and(|dir| root.starts_with(dir));
+        if !covered && root.is_absolute() && root.parent().is_some() && root.is_dir() {
+            remembered.push(root);
+        }
+    }
+    if remembered != listed {
+        let mut lines = String::new();
+        for root in &remembered {
+            lines.push_str(&root.to_string_lossy());
+            lines.push('\n');
+        }
+        let _unused = dx_atomic_fs::write_atomic(file, lines.as_bytes());
+    }
+    remembered
+}
+
 #[inline]
 pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let user = user_name(env_get);
@@ -1770,6 +1828,45 @@ fn find_bazel() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remember_roots_keeps_custom_roots_until_they_are_gone() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dx_path::without_verbatim(&fs::canonicalize(dir.path()).expect("canonical"));
+        let file = root.join("roots");
+        let default = root.join("default");
+        let custom = root.join("custom");
+        let user_root = root.join("user");
+        let nested = root.join("nested");
+        for made in [&default, &custom, &user_root, &nested.join("out")] {
+            fs::create_dir_all(made).expect("root");
+        }
+        let servers = [
+            Server::new(1, 0, None, Some(default.join("abc")), None),
+            Server::new(2, 0, None, Some(custom.join("base")), None),
+            Server::new(
+                3,
+                0,
+                None,
+                Some(user_root.join("abc")),
+                Some(user_root.clone()),
+            ),
+            Server::new(4, 0, None, Some(nested.join("out").join("b")), None),
+        ];
+        let known = [default];
+        let found = remember_roots(&file, &known, &servers, Some(&nested));
+        assert_eq!(found, [custom.clone(), user_root.clone()]);
+        assert_eq!(remember_roots(&file, &known, &[], Some(&nested)), found);
+        fs::remove_dir(&custom).expect("gone");
+        assert_eq!(
+            remember_roots(&file, &known, &[], None),
+            std::slice::from_ref(&user_root)
+        );
+        assert_eq!(
+            fs::read_to_string(&file).expect("file"),
+            format!("{}\n", user_root.display())
+        );
+    }
     #[cfg(target_os = "linux")]
     use crate::tests::scan_own_namespace;
     use core::cell::Cell;

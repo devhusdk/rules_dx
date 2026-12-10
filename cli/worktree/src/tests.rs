@@ -1,3 +1,4 @@
+use super::bazelisk::Bazelisk;
 use super::host::{DiskSpace, Host, Processes, Seen, Server, resolved, same_path};
 use super::ops::{self, AddRequest, State};
 use super::pool::{BusyHold, Pool, Who, hold_busy_at};
@@ -75,6 +76,7 @@ pub(crate) const STALE: u64 = 1_000_000;
 pub(crate) struct FakeHost {
     pub alive: Mutex<BTreeSet<u32>>,
     pub base_used: Mutex<BTreeMap<PathBuf, u64>>,
+    pub bazelisk: Mutex<Option<Bazelisk>>,
     pub blind: AtomicBool,
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
@@ -144,6 +146,7 @@ impl FakeHost {
             clock: AtomicU64::new(1_000_000),
             alive: Mutex::new(BTreeSet::new()),
             base_used: Mutex::new(BTreeMap::new()),
+            bazelisk: Mutex::new(None),
             blind: AtomicBool::new(false),
             starts: Mutex::new(BTreeMap::new()),
             boot: Mutex::new(None),
@@ -294,6 +297,10 @@ impl Host for FakeHost {
                     .is_some_and(|dir| same_path(dir, workspace))
         });
         !self.shutdown_fails.load(Ordering::SeqCst)
+    }
+
+    fn bazelisk(&self) -> Option<Bazelisk> {
+        self.bazelisk.lock().expect("bazelisk").clone()
     }
 
     fn boot_id(&self) -> Option<String> {
@@ -7288,4 +7295,133 @@ fn current_branch_reads_head_without_starting_git() {
     assert_eq!(git::current_branch(&checkout).as_deref(), Some("feature/a"));
     fs::write(gitdir.join("HEAD"), format!("{}\n", "a".repeat(40))).expect("detach");
     assert_eq!(git::current_branch(&checkout), None);
+}
+
+pub(crate) fn bazelisk_host(fixture: &Fixture, pin: &str) -> (FakeHost, PathBuf) {
+    let host = FakeHost::new();
+    host.advance(40 * DAY);
+    let home = fixture.cache.with_file_name("bazelisk");
+    *host.bazelisk.lock().expect("bazelisk") = Some(Bazelisk::new(home.clone(), None));
+    fs::write(fixture.main.join(".bazelversion"), pin).expect("bazelversion");
+    (host, home)
+}
+
+pub(crate) fn bazel_binary(home: &Path, fork: &str, version: &str, hash: &str) -> PathBuf {
+    let downloads = home.join("downloads");
+    let name = format!("metadata/{fork}/bazel-{version}-linux-x86_64");
+    dx_test_scratch::write(&downloads, &name, hash).unwrap();
+    dx_test_scratch::write(&downloads, &format!("sha256/{hash}/bin/bazel"), "bin").unwrap();
+    set_time(&downloads.join(&name), STALE);
+    downloads.join("sha256").join(hash)
+}
+
+fn bazel_rows(plan: &ops::PrunePlan) -> Vec<PathBuf> {
+    plan.bases
+        .iter()
+        .filter(|base| base.owner == ops::BaseOwner::Bazel)
+        .map(|base| base.dir.clone())
+        .collect()
+}
+
+#[test]
+fn prune_drops_bazel_versions_no_checkout_names() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "fork/9.4.0-dx14\n");
+    let pinned = bazel_binary(&home, "fork", "9.4.0-dx14", "aa");
+    let old = bazel_binary(&home, "fork", "9.4.0-dx13", "bb");
+    let upstream = bazel_binary(&home, "bazelbuild", "8.1.0", "cc");
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(bazel_rows(&plan), vec![old.clone(), upstream.clone()]);
+    assert!(old.exists(), "a dry run deletes nothing");
+    let _unused1 = ops::prune(&pool, &host, true, false, None).expect("apply");
+    assert!(pinned.join("bin/bazel").exists());
+    assert!(!old.exists() && !upstream.exists());
+    assert!(
+        !home
+            .join("downloads/metadata/bazelbuild/bazel-8.1.0-linux-x86_64")
+            .exists(),
+        "bazelisk downloads a dropped version again"
+    );
+    assert_eq!(
+        bazel_rows(&ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan")),
+        Vec::<PathBuf>::new()
+    );
+}
+
+#[test]
+fn every_checkout_of_every_pool_keeps_its_bazel_version() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let me = who("s1", 10);
+    host.live(10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::write(slot.path.join(".bazelversion"), "9.2.0\n").expect("slot pin");
+    let main_pin = bazel_binary(&home, "bazelbuild", "9.1.0", "aa");
+    let slot_pin = bazel_binary(&home, "bazelbuild", "9.2.0", "bb");
+    let unnamed = bazel_binary(&home, "bazelbuild", "9.3.0", "cc");
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(bazel_rows(&plan), vec![unnamed]);
+    assert!(main_pin.exists() && slot_pin.exists());
+    fs::remove_file(slot.path.join(".bazelversion")).expect("unpin");
+    let latest = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(
+        bazel_rows(&latest),
+        vec![slot_pin],
+        "no .bazelversion keeps the newest release"
+    );
+    fs::write(slot.path.join(".bazelversion"), "last_green\n").expect("unknown pin");
+    let unknown = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert!(
+        bazel_rows(&unknown).is_empty(),
+        "a version dx cannot resolve keeps every binary"
+    );
+}
+
+#[test]
+fn prune_apply_keeps_a_bazel_version_pinned_after_the_plan() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(bazel_rows(&plan), vec![old.clone()]);
+    fs::write(fixture.main.join(".bazelversion"), "9.0.0\n").expect("repin");
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    assert_eq!(applied.skipped_bases.len(), 1);
+    assert_eq!(applied.skipped_bases[0].reason, "pinned");
+    assert!(old.join("bin/bazel").exists());
+}
+
+#[test]
+fn reclaim_drops_unpinned_bazel_versions_while_the_disk_is_low() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let pinned = bazel_binary(&home, "bazelbuild", "9.1.0", "aa");
+    let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+    host.script_space(&[OK]);
+    assert!(
+        ops::reclaim_if_low(&pool, &host, None)
+            .expect("reclaim")
+            .is_none()
+    );
+    assert!(old.exists());
+    host.script_space(&[LOW]);
+    let reclaimed = ops::reclaim_if_low(&pool, &host, None)
+        .expect("reclaim")
+        .expect("low");
+    assert!(reclaimed.removed);
+    assert!(!old.exists());
+    assert!(pinned.exists());
+    assert!(
+        reclaimed
+            .warning
+            .message
+            .contains("removed 1 Bazel version(s) no checkout names"),
+        "{}",
+        reclaimed.warning.message
+    );
 }

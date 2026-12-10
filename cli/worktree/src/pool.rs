@@ -368,6 +368,27 @@ impl Pool {
         })
     }
 
+    pub(crate) fn pools(&self) -> Vec<Self> {
+        let Some(cache_base) = self.base.parent() else {
+            return Vec::new();
+        };
+        let Ok(entries) = fs::read_dir(cache_base) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let base = entry.path();
+                let main = marker_path(&fs::read(state::dx_dir(&base).join("repo")).ok()?)?;
+                main.is_dir().then_some(Self {
+                    base,
+                    lock_wait: self.lock_wait,
+                    main,
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn record(&self, slot: u32) -> Option<Record> {
         self.records()
             .into_iter()

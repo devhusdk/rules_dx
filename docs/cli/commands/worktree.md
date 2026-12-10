@@ -246,6 +246,24 @@ is locked, unmerged, on a local branch, runs a Bazel server, or its last
 commit, reflog, index or a tracked file changed in the last 24 hours, and prints
 `kept external worktree <branch> (<reason>): <path>`.
 
+`prune` also lists the Bazel versions in the bazelisk cache that no checkout
+names. It reads the `.bazelversion`, or `USE_BAZEL_VERSION` in `.bazeliskrc`,
+of the main checkout, every slot and every external worktree of every pool, and
+`USE_BAZEL_VERSION`. A missing file or `latest` keeps the newest release in
+the cache, and `8.x` the newest 8 release. It lists nothing when one names a
+version it cannot resolve, such as `last_green` or `latest-1`. It keeps a
+version downloaded in the last 24 hours. The cache is at `$BAZELISK_HOME`, or `bazelisk` in the user cache
+directory: `~/.cache` (or `$XDG_CACHE_HOME`) on Linux, `~/Library/Caches` on
+macOS and `%LOCALAPPDATA%` on Windows. Bazelisk downloads a deleted version
+again when a checkout asks for it. With `--apply` it checks the names again and
+skips a version that a checkout names now as `pinned`.
+
+dx remembers where a Bazel server it sees keeps an output base outside Bazel's
+output root, for example after `--output_base=/var/tmp/x`, in
+`~/.cache/dx/output-roots`. `prune`, `release` and the low-disk cleanup look
+for output bases there too, so a released slot drops them and an output base
+of a removed checkout is listed. dx forgets a directory once it is gone.
+
 ## Output
 
 Text prints these lines:
@@ -262,7 +280,7 @@ When the disk is low, `add`, `release` and `hook create` look for output bases
 up to two levels inside Bazel's output root and each slot, and behind each
 slot's `bazel-*` links. They drop the ones no Bazel server uses: orphaned output bases,
 output bases inside a slot last used 30 or more days ago, and free slots' output
-bases. They also drop old downloads, then
+bases. They also drop old downloads and the Bazel versions `prune` lists, then
 print `dx worktree: low disk at <path>: <free> free; removed <what>; <free> free now`.
 If the disk stays full, `add` refuses with `disk_full`. Run
 `dx worktree prune --apply --bases`.
@@ -275,7 +293,7 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 `prune_base`, `prune_cache`, `prune_downloads`), `path`, `state`, `server`, and
 optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `busy` and `prunable`. `state` is `held`, `free`, `reclaimable`, `external`, `removed`,
-`kept`, `orphaned`, `release`, `skipped`, `source` or `stale`. A `prune` event with
+`kept`, `orphaned`, `release`, `skipped`, `source`, `stale` or `unpinned`, a Bazel version no checkout names. A `prune` event with
 `state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
 the output bases the release deletes. `summary` fields: `slots`,
 `servers`, `servers_rss_bytes`, `server_rss` (one `pid`, `rss_bytes` and

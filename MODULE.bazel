@@ -280,8 +280,8 @@ single_version_override(
     version = "0.3.1",
 )
 
-# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
+# floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4")
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.65.0")
@@ -3110,18 +3110,11 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
 )
-crate.annotation_select(
-    build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
-        "AR_x86_64_pc_windows_msvc": "$(execpath @@//rust/private/tools/msvc_paths:msvc_lib)",
-    },
-    build_script_tools = ["@@//rust/private/tools/msvc_paths:msvc_lib"],
+crate.annotation(
     crate = "libz-sys",
+    deps = ["@zlib"],
+    gen_build_script = "off",
     repositories = ["dx_crates"],
-    triples = [
-        "aarch64-pc-windows-msvc",
-        "x86_64-pc-windows-msvc",
-    ],
 )
 crate.annotation_select(
     build_script_env = {

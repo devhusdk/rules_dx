@@ -26,7 +26,7 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  
  try:
      tomllib = importlib.import_module("tomllib")
-@@ -1030,10 +1035,19 @@ _RUSTC_WRAPPER = """#!/usr/bin/env python3
+@@ -1035,10 +1040,19 @@ _RUSTC_WRAPPER = """#!/usr/bin/env python3
  import os
  import sys
  
@@ -47,7 +47,7 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  def _merge_rust_sysroot(tmpdir: str, target_rustc: str, host_sysroot: str) -> str:
      """Symlink-merge the target toolchain's sysroot with the host's rust-std.
  
-@@ -1094,11 +1108,7 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+@@ -1099,11 +1113,7 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
      host_sysroot = build_env.get("RULES_PY_RUST_HOST_SYSROOT")
      if host_sysroot:
          merged_sysroot = _merge_rust_sysroot(tmpdir, build_env["RUSTC"], host_sysroot)
@@ -60,7 +60,7 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  
      # In cross mode maturin name-parses its -i interpreter argument for a
      # "pythonX.Y"-shaped basename instead of executing it; our venv's
-@@ -1111,6 +1121,67 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+@@ -1116,6 +1126,67 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
      build_env["MATURIN_PEP517_ARGS"] = (interpreter_arg + " " + existing).strip()
  
  
@@ -128,7 +128,7 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
  def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
      """The [build-system].build-backend value, or None when undeclared."""
      build_system = (pyproject_data or {}).get("build-system", {})
-@@ -1394,6 +1465,9 @@ def main() -> None:
+@@ -1399,6 +1470,9 @@ def main() -> None:
          print("Error: Unable to detect build command! Neither pyproject.toml nor setup.py found!", file=sys.stderr)
          raise SystemExit(1)
  
@@ -138,7 +138,7 @@ diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl
      with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as build_log:
          try:
              if opts.monitor_memory:
-@@ -1435,7 +1509,9 @@ def main() -> None:
+@@ -1440,7 +1514,9 @@ def main() -> None:
          print("{}\nSee {} for the sandbox".format(tag_error, t), file=sys.stderr)
          exit(1)
  

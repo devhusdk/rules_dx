@@ -197,6 +197,7 @@ def clang_cl_inputs() -> dict[str, str]:
         "CFLAGS": "--target=x86_64-pc-windows-msvc /imsvcsdk/ucrt /MD -fPIC",
         "CXXFLAGS": "/clang:-isystem /clang:libcxx /std:c++17",
         "LDSHAREDFLAGS": "/clang:-Xlinker /clang:/LIBPATH:sdk/lib "
+        "/clang:-Xlinker /clang:/DLL "
         "/clang:-fuse-ld=lld -resource-dir=" + str(Path("resource").absolute()),
     }
 
@@ -213,7 +214,7 @@ def check_clang_cl_site(site: dict[str, object], llvm_bin: Path) -> None:
 
 
 def check_clang_cl_flags(env: dict[str, str]) -> None:
-    """Check that CL and _LINK_ carry the rewritten clang-cl flags."""
+    """Check that CL and _LINK_ carry the rewritten clang-cl flags, without /DLL."""
     ucrt = Path("sdk/ucrt").absolute()
     libcxx = Path("libcxx").absolute()
     expected_cl = (
@@ -225,6 +226,13 @@ def check_clang_cl_flags(env: dict[str, str]) -> None:
     resource_lib = Path("resource/lib/windows").absolute()
     expected_link = f'"/LIBPATH:{sdk_lib}" /LIBPATH:{resource_lib}'
     assert env["_LINK_"] == expected_link, env["_LINK_"]
+
+
+def check_cargo_linker(env: dict[str, str], llvm_bin: Path) -> None:
+    """Check that cargo links with the toolchain's lld-link, not Visual Studio's link.exe."""
+    for arch in ("X86_64", "AARCH64"):
+        key = f"CARGO_TARGET_{arch}_PC_WINDOWS_MSVC_LINKER"
+        assert env[key] == str(llvm_bin / "lld-link.exe"), env.get(key)
 
 
 def check_clang_cl(helper: ModuleType) -> None:
@@ -259,6 +267,7 @@ def check_clang_cl(helper: ModuleType) -> None:
             ]
             check_clang_cl_site(site, Path("llvm/bin").absolute())
             check_clang_cl_flags(env)
+            check_cargo_linker(env, Path("llvm/bin").absolute())
         finally:
             os.chdir(cwd)
 

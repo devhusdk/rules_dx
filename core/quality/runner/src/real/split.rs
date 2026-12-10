@@ -385,7 +385,7 @@ fn made_by_check(
         ));
     }
     if tool_id == "kubeconform" {
-        let docs = input.scratch_root.join(super::kubeconform::DOCS_REL);
+        let docs = super::kubeconform::docs_dir(tool_id, input.scratch)?;
         for (at, text) in input.documents.iter().enumerate() {
             made.files.push((
                 tokenized(tool_id, root, docs.join(format!("{at}.yaml")).as_os_str())?,

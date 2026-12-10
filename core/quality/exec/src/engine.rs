@@ -457,7 +457,7 @@ impl Engine<'_> {
         for batch in document_batches(&files, &rendered.chart_root, &owns) {
             let mut paths = Vec::with_capacity(batch.len());
             for (at, text) in batch.iter().enumerate() {
-                let path = format!("{docs}/{at}.yaml");
+                let path = path_text(&Path::new(&docs).join(format!("{at}.yaml")))?;
                 write_made(tool, &path, text.as_bytes())?;
                 paths.push(path);
             }

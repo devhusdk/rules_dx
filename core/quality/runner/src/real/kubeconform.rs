@@ -10,7 +10,13 @@ use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed};
 
-pub(super) const DOCS_REL: &str = "dx-kubeconform/docs";
+const DOCS_REL: &str = "dx-kubeconform/docs";
+
+pub(super) fn docs_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, RunnerError> {
+    scratch
+        .resolve(Path::new(DOCS_REL))
+        .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))
+}
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "kubeconform",
@@ -29,7 +35,7 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
         })?;
         let config = commands::kubeconform_config(config_path, bytes)
             .map_err(|err| execution("kubeconform", err))?;
-        let docs = input.scratch_root.join(DOCS_REL);
+        let docs = docs_dir("kubeconform", input.scratch)?;
         let written: Vec<PathBuf> = (0..input.documents.len())
             .map(|at| docs.join(format!("{at}.yaml")))
             .collect();
@@ -113,15 +119,13 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
         let config = commands::kubeconform_config(config_path, &config_bytes)
             .map_err(|err| execution(tool_id, err))?;
-        let docs_dir = scratch
-            .resolve(Path::new(DOCS_REL))
-            .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))?;
-        fs::create_dir_all(&docs_dir)
+        let docs = docs_dir(tool_id, scratch)?;
+        fs::create_dir_all(&docs)
             .map_err(|err| execution(tool_id, format!("scratch docs: {err}")))?;
         let mut written: Vec<(String, usize, usize)> = Vec::new();
         for (index, entry) in owned.iter().enumerate() {
             for (at, document) in entry.2.iter().enumerate() {
-                let path: PathBuf = docs_dir.join(format!("{}.yaml", written.len()));
+                let path: PathBuf = docs.join(format!("{}.yaml", written.len()));
                 fs::write(&path, &document.text)
                     .map_err(|err| execution(tool_id, format!("write document: {err}")))?;
                 written.push((path.to_string_lossy().into_owned(), index, at));

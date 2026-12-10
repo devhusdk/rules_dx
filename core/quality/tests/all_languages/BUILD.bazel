@@ -109,6 +109,7 @@ consumer_policy_tests(
             ],
             "config": "default",
             "subject": "//lua/tests/fixtures/lua_app/cli:units",
+            "windows_arm64_exec_skipped": ["units-real-lint-lua.pb"],
         },
         {
             "case": "default_powershell",
@@ -367,7 +368,7 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_ansible",
-            "windows_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
+            "windows_arm64_exec_skipped": ["clean_ansible-real-lint-ansible.pb"],
         },
         {
             "case": "cloudformation_linted",

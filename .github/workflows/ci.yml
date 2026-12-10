@@ -3,15 +3,24 @@ name: ci
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-  push:
-    branches: [main]
   merge_group:
     types: [checks_requested]
   workflow_call:
+    inputs:
+      mode:
+        description: "main checks //... in shards; full runs every check and test."
+        required: true
+        type: string
     secrets:
       BUILDBUDDY_API_KEY:
         required: false
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "main checks //... in shards; full runs every check and test."
+        default: full
+        type: choice
+        options: [full, main]
 
 permissions:
   contents: read
@@ -22,23 +31,23 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main-' || '' }}${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+  group: ci-${{ github.workflow }}-${{ inputs.mode == 'main' && format('main-{0}', github.sha) || inputs.mode == 'full' && format('full-{0}', github.ref) || github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    name: check (${{ matrix.platform }}${{ github.event_name == 'push' && format(', shard {0}', matrix.shard) || '' }})
+    name: check (${{ matrix.platform }}${{ inputs.mode == 'main' && format(', shard {0}', matrix.shard) || '' }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: ${{ github.event_name == 'push' && 120 || fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
+    timeout-minutes: ${{ inputs.mode == 'main' && 120 || fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 3 || github.event_name == 'push' && 10 || 20 }}
+      max-parallel: ${{ inputs.mode == 'full' && 3 || inputs.mode == 'main' && 10 || 20 }}
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
-        shard: ${{ fromJSON(github.event_name == 'push' && '[0,1,2,3]' || '[0]') }}
+        shard: ${{ fromJSON(inputs.mode == 'main' && '[0,1,2,3]' || '[0]') }}
         exclude:
           - { platform: macos_arm64, shard: 2 }
           - { platform: macos_arm64, shard: 3 }
@@ -50,9 +59,9 @@ jobs:
       contents: read
     env:
       CHECK_SHARD: ${{ matrix.shard }}
-      CHECK_SHARDS: ${{ github.event_name == 'push' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}
+      CHECK_SHARDS: ${{ inputs.mode == 'main' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
-      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
+      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || (inputs.mode == 'full' && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -65,7 +74,7 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         env:
-          SCOPE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (github.event_name == 'push' && '//...' || '--affected --base=HEAD^1') }}
+          SCOPE: ${{ inputs.mode == 'full' && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (inputs.mode == 'main' && '//...' || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
       - name: Save the dx rule graph even when the job failed
         if: ${{ always() }}

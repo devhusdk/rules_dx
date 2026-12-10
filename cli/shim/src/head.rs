@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_digest::sha256_hex;
-use dx_error::stdio;
 use dx_process_core::capture;
 use dx_process_core::lifecycle::{
     self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamOutput, StreamSpec,
@@ -17,6 +16,7 @@ use crate::protocol::LaunchError;
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const TARGET: &str = "//cli/cli:dx";
+const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
 
 pub(crate) fn runs_from_head(own: bool, root: &Path, args: &[OsString]) -> bool {
@@ -52,9 +52,7 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .env("GIT_INDEX_FILE", dir.join("index"))
         .arg(work_tree)
         .args(["read-tree", "--reset", "-u", &tree]))?;
-    let built = build(&src);
-    shutdown(&src);
-    built?;
+    build(&src)?;
     fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
     Ok(bin)
 }
@@ -67,7 +65,12 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
 
 fn build(src: &Path) -> Result<(), LaunchError> {
     let mut spec = StreamSpec::new(
-        vec!["bazel".into(), "build".into(), TARGET.into()],
+        vec![
+            "bazel".into(),
+            SERVER_IDLE.into(),
+            "build".into(),
+            TARGET.into(),
+        ],
         src.to_path_buf(),
         EnvPolicy::Inherited { extra: Vec::new() },
         lifecycle::stream_group(),
@@ -85,17 +88,6 @@ fn build(src: &Path) -> Result<(), LaunchError> {
             "bazel build {TARGET} ended with {outcome:?}"
         ))),
         Err(error) => Err(failed(error.to_string())),
-    }
-}
-
-fn shutdown(src: &Path) {
-    let mut command = Command::new("bazel");
-    let _configured = command.arg("shutdown").current_dir(src);
-    if let Err(error) = capture::run_checked(&mut command, TOOL_TIMEOUT) {
-        stdio::eprint_line(format_args!(
-            "dx: warning: cannot stop the Bazel server in {}: {error}",
-            src.display()
-        ));
     }
 }
 

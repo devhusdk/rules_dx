@@ -356,7 +356,10 @@ mod tests {
             panic!("one build dir: {sources:?}");
         };
         let src_dir = fs::canonicalize(src).expect("src");
-        let built = format!("{0} build //cli/cli:dx\n{0} shutdown\n", src_dir.display());
+        let built = format!(
+            "{} --max_idle_secs=600 build //cli/cli:dx\n",
+            src_dir.display()
+        );
         assert_eq!(fs::read_to_string(&log).expect("log"), built);
         let checkout = src.parent().expect("build dir").join("checkout");
         assert_eq!(

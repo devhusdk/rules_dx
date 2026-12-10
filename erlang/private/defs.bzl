@@ -3,12 +3,10 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("@rules_erlang//:ct.bzl", _ct_suite = "ct_suite")
 load("@rules_erlang//:erlang_app.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
-load("@rules_erlang//:erlang_app_info.bzl", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("@rules_erlang//:erlang_bytecode2.bzl", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
 load("@rules_erlang//:erlang_xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 load("@rules_erlang//:escript.bzl", _escript_archive = "escript_archive")
 load("@rules_erlang//:eunit2.bzl", _eunit = "eunit")
-load("@rules_erlang//tools:erlang_toolchain.bzl", "erlang_dirs")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
@@ -20,11 +18,14 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_setdefaults", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
-load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo")
+load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
+load("//erlang/private/toolchain:otp.bzl", "erlang_dirs")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
 load(":kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
+
+_EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 ERLANG_CELLS = _ERLANG_CELLS
 ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
@@ -97,7 +98,7 @@ def otp_launch_descriptor(root, tool, archive_key = None, windows = False, versi
 def otp_tool_binary_impl(ctx):
     """Implements `otp_tool_binary`: a launcher for one `bin/<tool>` of the resolved OTP tree."""
     (_, _, erlang_runfiles) = erlang_dirs(ctx)
-    root = ctx.toolchains["@rules_erlang//tools:toolchain_type"].otpinfo.version_file
+    root = ctx.toolchains[_EXEC_TOOLCHAIN_TYPE].otpinfo.version_file
     version_key = runfiles_path(ctx.workspace_name, root.short_path)
     otp_root = version_key.rpartition("/")[0]
     script = ctx.file.script

@@ -5,8 +5,8 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//elixir/private/tools:launcher.bzl", "elixir_descriptor", "launcher_key")
 
 def _elixir_dump_tool_impl(ctx):
-    otp = ctx.toolchains["@rules_erlang//tools:toolchain_type"].otpinfo
-    elixir = ctx.toolchains["@rules_elixir//:toolchain_type"].elixirinfo
+    otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
+    elixir = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo
     driver = ctx.file.driver
     elixir_root = launcher_key(ctx, elixir.version_file).rpartition("/")[0]
     driver_key = runfiles_path(ctx.workspace_name, driver.short_path)
@@ -26,7 +26,7 @@ elixir_dump_tool = rule(
     }, **NATIVE_LAUNCHER_ATTRS),
     executable = True,
     toolchains = [
-        "@rules_elixir//:toolchain_type",
-        "@rules_erlang//tools:toolchain_type",
+        Label("//elixir:toolchain_type"),
+        Label("//erlang:exec_toolchain_type"),
     ],
 )

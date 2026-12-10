@@ -1,7 +1,10 @@
-"""Relocatable OTP tree exposed through the rules_erlang OtpInfo provider."""
+"""The relocatable OTP tree, its toolchain and the helpers that read it."""
 
-load("@rules_erlang//private:erlang_build.bzl", "OtpInfo")
-load("@rules_erlang//tools:erlang_toolchain.bzl", "TREE_ERLANG_HOME")
+load("//erlang/private:providers.bzl", "OtpInfo")
+
+TREE_ERLANG_HOME = "${RULES_ERLANG_HOME}"
+
+_EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 def _dx_otp_impl(ctx):
     tree = depset(ctx.files.srcs + [ctx.file.root])
@@ -27,3 +30,20 @@ dx_otp = rule(
     },
     provides = [OtpInfo],
 )
+
+def _erlang_toolchain_impl(ctx):
+    return [platform_common.ToolchainInfo(otpinfo = ctx.attr.otp[OtpInfo])]
+
+erlang_toolchain = rule(
+    implementation = _erlang_toolchain_impl,
+    doc = "Offers one OTP installation as the Erlang toolchain.",
+    attrs = {
+        "otp": attr.label(mandatory = True, providers = [OtpInfo], doc = "The dx_otp target."),
+    },
+    provides = [platform_common.ToolchainInfo],
+)
+
+def erlang_dirs(ctx):
+    """Returns the OTP home for shell scripts, None in place of a release tar, and the runfiles of the OTP tree."""
+    otp = ctx.toolchains[_EXEC_TOOLCHAIN_TYPE].otpinfo
+    return (TREE_ERLANG_HOME, None, ctx.runfiles(transitive_files = depset([otp.version_file], transitive = [otp.tree])))

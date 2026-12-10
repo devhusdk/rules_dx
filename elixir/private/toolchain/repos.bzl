@@ -35,8 +35,7 @@ def elixir_bat(source):
         fail("bin/elixir.bat no longer passes ELIXIR_ERL_OPTIONS once")
     return source.replace(BAT_ERL_OPTIONS_MARKER, '  "%ERTS_BIN%erl.exe" ' + UNICODE_ERL_OPTIONS.strip() + " %ELIXIR_ERL_OPTIONS%")
 
-_DIST_BUILD = """load("@rules_dx//elixir/private/toolchain:elixir.bzl", "dx_elixir")
-load("@rules_elixir//:elixir_toolchain.bzl", "elixir_toolchain")
+_DIST_BUILD = """load("@rules_dx//elixir/private/toolchain:elixir.bzl", "dx_elixir", "elixir_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 

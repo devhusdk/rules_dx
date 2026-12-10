@@ -1,0 +1,35 @@
+Upstream: none (rules_dx only: ElixirInfo comes from rules_dx)
+diff --git a/private/elixir_build.bzl b/private/elixir_build.bzl
+--- a/private/elixir_build.bzl
++++ b/private/elixir_build.bzl
+@@ -7,28 +7,14 @@
+     "sha256",
+     "tools",
+ )
++load("@rules_dx//elixir/private:providers.bzl", _ElixirInfo = "ElixirInfo")
+ load(
+     "@rules_erlang//tools:erlang_toolchain.bzl",
+     "erlang_dirs",
+     "maybe_install_erlang",
+ )
+ 
+-ElixirInfo = provider(
+-    doc = "A Home directory of a built Elixir",
+-    fields = {
+-        "release_dir": "A directory holding the Elixir installation, or None",
+-        "elixir_home": "An absolute path to an external Elixir, or None",
+-        "version_file": """A file containing the version of this
+-elixir, used to correctly invalidate the cache when an
+-external elixir is used""",
+-        "tree": """Optional. A depset of every file of a relocatable
+-elixir installation whose root directory holds version_file. When set,
+-rules put these files in their inputs and runfiles and find the
+-installation next to version_file, so release_dir and elixir_home are
+-not used by the rules. Providers that do not set this field keep the
+-current behaviour.""",
+-    },
+-)
++ElixirInfo = _ElixirInfo
+ 
+ def _impl(ctx):
+     (_, _, filename) = ctx.attr.url.rpartition("/")

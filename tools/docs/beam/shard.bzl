@@ -1,12 +1,12 @@
 """Shared actions of the Elixir and Erlang API doc shards: the pinned runtime reads the docs, beam_extract writes DocIr."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/coreutils:defs.bzl", "coreutils")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
 
-OTP_TOOLCHAIN = "@rules_erlang//tools:toolchain_type"
-ELIXIR_TOOLCHAIN = "@rules_elixir//:toolchain_type"
+OTP_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
+ELIXIR_TOOLCHAIN = Label("//elixir:toolchain_type")
 
 ESCRIPT_TOOL = Label("//erlang/private/tools:escript_bin")
 ELIXIR_DUMP_TOOL = Label("//tools/docs/elixir:elixir_dump")

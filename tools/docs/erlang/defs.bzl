@@ -1,7 +1,7 @@
 """Erlang API reference shards read by the pinned edoc from the pinned OTP on the registered OTP toolchain."""
 
-load("@rules_erlang//:erlang_app_info.bzl", "ErlangAppInfo")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
+load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load("//tools/docs/beam:shard.bzl", "ESCRIPT_TOOL", "beam_shard_action", "beam_sources")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 

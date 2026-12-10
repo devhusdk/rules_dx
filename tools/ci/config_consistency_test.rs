@@ -911,18 +911,11 @@ mod tests {
     #[test]
     fn every_disabled_rule_in_a_shipped_config_names_its_reason_class() {
         let config = |path: &str| read_runfiles(&format!("core/quality/configs/{path}"));
-        let cases = [
-            (
-                "qmllint",
-                config("qmllint/config.qmllint.ini"),
-                ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),
-            ),
-            (
-                "vale",
-                config("vale/config.ini"),
-                ini_keys_set_to(&config("vale/config.ini"), "NO"),
-            ),
-        ];
+        let cases = [(
+            "qmllint",
+            config("qmllint/config.qmllint.ini"),
+            ini_keys_set_to(&config("qmllint/config.qmllint.ini"), "disable"),
+        )];
         for (tool, text, rules) in cases {
             assert!(!rules.is_empty(), "{tool} config disables nothing");
             let missing = undocumented(&text, &rules);

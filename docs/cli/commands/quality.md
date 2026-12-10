@@ -302,7 +302,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 
-`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = suggestion`, with `write-good.Passive` on, `write-good.E-Prime` off, and `Vale.Spelling` off. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings, and `write-good.So` is a suggestion.
+`vale` takes its config from `core/quality/configs/vale/`. It turns on 8 rules at `MinAlertLevel = suggestion` and bases on no style: `Vale.Repetition`, `write-good.Cliches`, `write-good.Passive`, `write-good.TooWordy`, `write-good.Weasel`, `Dx.Filler`, `Dx.Markers` and `Dx.Placeholders`. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.
 
 `typos` checks file names and contents in the default `en` locale, which accepts both US and UK spellings, includes hidden files, and skips lockfiles and generated files.
 

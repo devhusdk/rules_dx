@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_markdown_lint_profile_repetition
+capability LINT
+stages 1
+stage vale classes=markdown sources=matrix/vale_profile_repetition.md
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING vale Vale.Repetition matrix/vale_profile_repetition.md 22 29 fixable=false "'the' is repeated!"
+terminal 1
+terminal WARNING vale Vale.Repetition matrix/vale_profile_repetition.md 22 29 fixable=false "'the' is repeated!"
+replacements 0

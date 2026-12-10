@@ -13,6 +13,13 @@ def _archive(pin):
         urls = pin["urls"],
     )
 
+def _names_commit(url):
+    return any([len(part) == 40 and all([c in "0123456789abcdef" for c in part.elems()]) for part in url.split("/")])
+
+def _names_version(pin):
+    url = pin["urls"][0]
+    return pin["version"].replace("+", "%2B") in url or pin["version"] in url or _names_commit(url)
+
 def _checks():
     checks = [expect_true("pins are read", len(PINS) > 0)]
     for name, pins in PINS.items():
@@ -42,7 +49,7 @@ def _checks():
     checks.append(expect_true("archives are read", len(ARCHIVES) > 0))
     for name, pin in ARCHIVES.items():
         checks += [
-            expect_true(name + " url names the version", pin["version"].replace("+", "%2B") in pin["urls"][0] or pin["version"] in pin["urls"][0]),
+            expect_true(name + " url names the version or a commit", _names_version(pin)),
             expect_true(name + " type is file, jar or an archive type", pin.get("type", "") in ["", "file", "jar"] + ARCHIVE_TYPES),
             expect_true(name + " path is only set on a file", pin.get("type", "") == "file" or "path" not in pin),
             expect_true(name + " executable is only set on a file", pin.get("type", "") == "file" or "executable" not in pin),

@@ -67,6 +67,8 @@ cc_import(
 
 exports_files([
     "build_script_cc_env.bzl",
+    "crate_licenses.bzl",
+    "crate_licenses_repo.bzl",
     "defs.bzl",
     "selene.BUILD.bazel",
     "wasm_bindgen.bzl",
@@ -90,6 +92,8 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "build_script_cc_env.bzl",
+        "crate_licenses.bzl",
+        "crate_licenses_repo.bzl",
         "defs.bzl",
         "edition.bzl",
         "probe.bzl",

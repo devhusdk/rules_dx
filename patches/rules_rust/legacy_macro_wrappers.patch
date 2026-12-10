@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rust)
+Upstream: bazelbuild/bazel#33302
 diff --git a/rust/defs.bzl b/rust/defs.bzl
 --- a/rust/defs.bzl
 +++ b/rust/defs.bzl

@@ -43,6 +43,10 @@ pub(crate) const BEP_FLAG_NAME: &str = "build_event_binary_file";
 
 pub(crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_binary_file_path_conversion=false";
 
+const CRATE_LICENSES_ASPECT: &str = "rust/private:crate_licenses.bzl%crate_license_aspect";
+
+pub const CRATE_LICENSES_OUTPUT_GROUP: &str = "dx_crate_licenses";
+
 pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
 
 pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
@@ -193,6 +197,39 @@ fn bazel_argv_with_policy(
         user_options,
         &required,
         &guards,
+        labels,
+        startup_options,
+    )
+}
+
+#[inline]
+pub fn crate_licenses_argv(
+    labels: &[String],
+    bazel_options: &[String],
+    bep_path: &str,
+    offline: bool,
+    startup_options: &[String],
+) -> Result<Vec<String>, DxError> {
+    let mut required = vec![
+        format!("--aspects={}", rules_dx_label(CRATE_LICENSES_ASPECT)),
+        format!("--output_groups={CRATE_LICENSES_OUTPUT_GROUP}"),
+        KEEP_GOING_FLAG.to_owned(),
+        SKIP_INCOMPATIBLE_FLAG.to_owned(),
+    ];
+    if offline {
+        required.push("--repository_disable_download".to_owned());
+    }
+    required.extend(bep_options(bep_path));
+    let mut protected = vec![
+        ProtectedFlag::new(Vec::new(), "aspects".to_owned(), None),
+        ProtectedFlag::new(Vec::new(), "output_groups".to_owned(), None),
+    ];
+    protected.extend(bep_guards());
+    bazel_argv(
+        "build",
+        bazel_options,
+        &required,
+        &protected,
         labels,
         startup_options,
     )
@@ -396,6 +433,34 @@ mod tests {
             let text = fs::read_to_string(path).expect("pattern file");
             assert_eq!(text.lines().collect::<Vec<_>>(), labels);
         }
+    }
+
+    #[test]
+    fn crate_licenses_build_applies_the_license_aspect_to_every_crate() {
+        let labels = vec!["@crates//serde-1.0.0".to_owned()];
+        let user = vec!["--jobs=4".to_owned()];
+        let argv = super::crate_licenses_argv(&labels, &user, "/tmp/licenses.bep", true, &[])
+            .expect("plan");
+        for expected in [
+            format!("--aspects={}", rules_dx_label(super::CRATE_LICENSES_ASPECT)),
+            format!("--output_groups={}", super::CRATE_LICENSES_OUTPUT_GROUP),
+            "--build_event_binary_file=/tmp/licenses.bep".to_owned(),
+            "--repository_disable_download".to_owned(),
+            "--jobs=4".to_owned(),
+            "@crates//serde-1.0.0".to_owned(),
+        ] {
+            assert!(argv.contains(&expected), "{expected} {argv:?}");
+        }
+        let online = super::crate_licenses_argv(&labels, &[], "/tmp/licenses.bep", false, &[])
+            .expect("plan");
+        assert!(
+            !online.contains(&"--repository_disable_download".to_owned()),
+            "{online:?}"
+        );
+        let output_groups = vec!["--output_groups=mine".to_owned()];
+        let _conflict =
+            super::crate_licenses_argv(&labels, &output_groups, "/tmp/l.bep", false, &[])
+                .expect_err("a user output group conflicts with the license output group");
     }
 
     #[test]

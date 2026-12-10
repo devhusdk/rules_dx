@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rust)
+Upstream: bazelbuild/bazel#33304
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
 @@ -807,8 +807,8 @@

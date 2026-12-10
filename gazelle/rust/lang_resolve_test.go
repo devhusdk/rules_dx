@@ -294,6 +294,13 @@ func TestLibNameImportsNeedAnUnimportedExternalDep(t *testing.T) {
 	if got := libNameImports(cfg, manifest, map[string]bool{"md5": true, "md_5": true, "anyhow": true}, false); len(got) != 0 {
 		t.Errorf("all externals imported: lib-name imports = %v, want none", got)
 	}
+	if got := libNameImports(cfg, manifest, map[string]bool{"md55": true, "anyhow": true}, false); len(got) != 0 {
+		t.Errorf("typo: lib-name imports = %v, want none", got)
+	}
+	typo := localCargoImports(cfg, manifest, targetImports{production: []string{"md55"}}, false)
+	if !typo.deferred["md55"] || typo.libNames["md55"] {
+		t.Errorf("typo imports = %+v, want md55 deferred and not a lib name", typo)
+	}
 	r := rule.NewRule(binaryKind, "tool")
 	setCargoAttrs(r, manifest, false, map[string]bool{"md5": true}, map[string]bool{"md5": true})
 	if got := exprString(r.Attr("deps")); got != `all_crate_deps(normal = True)` {

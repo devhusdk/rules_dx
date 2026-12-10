@@ -24,7 +24,6 @@ pub struct LicensedPackage {
     pub version: String,
 }
 
-/// Reads `package.license` from a crate archive a Bazel repository cache holds under `checksum`.
 #[must_use]
 #[inline]
 pub fn cargo_cached_license(
@@ -42,7 +41,6 @@ pub fn cargo_cached_license(
             .join("file");
         let file = File::open(archive).ok()?;
         let mut license = None;
-        // The callback errors once the manifest is read so the walk skips the rest of the crate.
         let _stopped = dx_archive::visit(
             file,
             dx_archive::Format::TarGz,
@@ -59,6 +57,21 @@ pub fn cargo_cached_license(
         );
         license
     })
+}
+
+#[must_use]
+#[inline]
+pub fn cargo_env_license(env: &str) -> Option<((String, String), String)> {
+    let field = |key: &str| {
+        env.lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    };
+    let name = field("CARGO_PKG_NAME")?;
+    let version = field("CARGO_PKG_VERSION")?;
+    let license = field("CARGO_PKG_LICENSE")?;
+    Some(((name.to_owned(), version.to_owned()), license.to_owned()))
 }
 
 #[must_use]

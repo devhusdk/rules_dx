@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from typing import cast
 from unittest import mock
 
 MARKER = "__EXECROOT__"
+EXECROOT = "/exec/root"
 WORKTREE_ROOT_SLACK = 20
 WHEEL_ONE = "bazel-out/a/bin/one.whl"
 WHEEL_TWO = "bazel-out/a/bin/two.whl"
@@ -180,12 +182,40 @@ def check_worktree_root(helper: ModuleType) -> None:
         assert root != other
 
 
+def remap_rust_paths(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
+    """Have the helper wrap env's RUSTC to map EXECROOT out of embedded paths."""
+    function = helper_function(helper, "remap_rust_paths")
+    function(env, tmp, EXECROOT)
+
+
+def check_rustc_remap(helper: ModuleType) -> None:
+    """Check that rustc gets the remap flag, through a .cmd shim on Windows."""
+    echo = shutil.which("echo")
+    assert echo is not None
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {"RUSTC": echo}
+        remap_rust_paths(helper, env, tmp)
+        result = subprocess.run(
+            [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
+        )
+        assert result.stdout == f"--remap-path-prefix={EXECROOT}=. lib.rs\n", result
+
+        with mock.patch.object(helper.os, "name", "nt"):
+            env = {"RUSTC": echo}
+            remap_rust_paths(helper, env, tmp)
+        script = Path(tmp, ".rules_py_rustc_remap", "rustc")
+        assert env["RUSTC"] == f"{script}.cmd", env["RUSTC"]
+        shim = Path(env["RUSTC"]).read_text(encoding="utf-8")
+        assert shim == f'@"{sys.executable}" "{script}" %*\n', shim
+
+
 def main() -> None:
     """Run every build helper check."""
     helper = load_helper()
     check_msvc_env(helper)
     check_worktree_root(helper)
     check_clang_cl(helper)
+    check_rustc_remap(helper)
 
 
 def clang_cl_inputs() -> dict[str, str]:

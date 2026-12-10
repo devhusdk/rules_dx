@@ -2290,3 +2290,83 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
         }
     }
 }
+
+#[test]
+fn a_test_only_configuration_option_warns_once_with_its_line() {
+    let ws_rc = Path::new("/ws").join(".bazelrc");
+    let home_rc = Path::new("/home/u").join(".bazelrc");
+    let cases: [(&[(&str, &str)], Option<(&Path, usize, &str)>); 14] = [
+        (
+            &[("/ws/.bazelrc", "build --jobs=4\ntest --test_env=TOKEN=s3cret\n")],
+            Some((&ws_rc, 2, "--test_env")),
+        ),
+        (
+            &[("/ws/.bazelrc", "test --test_arg s3cret --test_env=A\n")],
+            Some((&ws_rc, 1, "--test_arg")),
+        ),
+        (
+            &[("/home/u/.bazelrc", "# runs\n\ntest --runs_per_test=3\n")],
+            Some((&home_rc, 3, "--runs_per_test")),
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --jobs=4 \\\n  --keep_going\ntest \\\n  --test_filter=Foo\n",
+            )],
+            Some((&ws_rc, 3, "--test_filter")),
+        ),
+        (
+            &[("/ws/.bazelrc", "test --notest_runner_fail_fast\n")],
+            Some((&ws_rc, 1, "--notest_runner_fail_fast")),
+        ),
+        (
+            &[("/ws/.bazelrc", "common --test_env=A\ntest --test_env=A\n")],
+            Some((&ws_rc, 2, "--test_env")),
+        ),
+        (&[("/ws/.bazelrc", "common --test_env=A\n")], None),
+        (
+            &[("/ws/.bazelrc", "common --test_timeout=60\ntest --test_timeout=60\n")],
+            None,
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --nocache_test_results\ntest --cache_test_results=false\n",
+            )],
+            None,
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "test --test_output=errors --test_tag_filters=-slow --keep_going\n",
+            )],
+            None,
+        ),
+        (&[("/ws/.bazelrc", "test:ci --test_env=A\n")], None),
+        (&[("/ws/.bazelrc", "test --test_environment=A\n")], None),
+        (
+            &[
+                ("/ws/.bazelrc", "try-import %workspace%/.dx/bazelrc\n"),
+                ("/ws/.dx/bazelrc", "test --test_env=A\n"),
+            ],
+            None,
+        ),
+        (&[], None),
+    ];
+    for (files, expected) in cases {
+        let policy = files
+            .iter()
+            .fold(Machine::local(), |machine, (path, text)| {
+                machine.file(path, text)
+            })
+            .policy();
+        let warning = policy.test_only_option_warning();
+        let wanted = expected.map(|(path, line, option)| {
+            format!(
+                "dx: warning: {}:{line}: `test {option}` makes build and test re-analyse each other; use `common {option}` or set it on the test target",
+                path.display()
+            )
+        });
+        assert_eq!(warning, wanted, "{files:?}");
+    }
+}

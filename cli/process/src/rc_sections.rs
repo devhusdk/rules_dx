@@ -1,4 +1,5 @@
 use alloc::collections::BTreeSet;
+use core::mem;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,9 @@ const PRESET_RC: &str = ".dx/bazelrc";
 pub struct Line {
     command: String,
     config: Option<String>,
+    number: usize,
     preset: bool,
+    source: PathBuf,
     tokens: Vec<String>,
 }
 
@@ -30,6 +33,20 @@ impl Line {
     }
     pub(super) fn tokens(&self) -> &[String] {
         &self.tokens
+    }
+
+    pub(super) fn is_user_test(&self) -> bool {
+        self.command == "test"
+            && !self.preset
+            && self.config.as_deref().is_none_or(|config| config == OS)
+    }
+
+    pub(super) fn source(&self) -> &Path {
+        &self.source
+    }
+
+    pub(super) const fn number(&self) -> usize {
+        self.number
     }
 }
 
@@ -64,28 +81,51 @@ fn levels(command: &str) -> &'static [&'static [&'static str]] {
     }
 }
 
-fn logical_lines(text: &str) -> Vec<String> {
-    let joined = text.replace("\\\r\n", "").replace("\\\n", "");
-    joined
-        .lines()
-        .map(|line| {
-            let mut quote: Option<char> = None;
-            let mut end = line.len();
-            for (at, ch) in line.char_indices() {
-                match quote {
-                    Some(open) if ch == open => quote = None,
-                    None if ch == '"' || ch == '\'' => quote = Some(ch),
-                    None if ch == '#' => {
-                        end = at;
-                        break;
-                    }
-                    Some(_) | None => {}
-                }
+fn logical_lines(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut joined = String::new();
+    let mut start = None;
+    for (index, chunk) in text.split_inclusive('\n').enumerate() {
+        let first = *start.get_or_insert(index.saturating_add(1));
+        if let Some(head) = chunk
+            .strip_suffix("\\\n")
+            .or_else(|| chunk.strip_suffix("\\\r\n"))
+        {
+            joined.push_str(head);
+            continue;
+        }
+        let body = chunk
+            .strip_suffix('\n')
+            .map_or(chunk, |line| line.strip_suffix('\r').unwrap_or(line));
+        joined.push_str(body);
+        let line = strip_comment(&mem::take(&mut joined));
+        start = None;
+        if !line.is_empty() {
+            out.push((first, line));
+        }
+    }
+    let line = strip_comment(&joined);
+    if let Some(first) = start.filter(|_| !line.is_empty()) {
+        out.push((first, line));
+    }
+    out
+}
+
+fn strip_comment(line: &str) -> String {
+    let mut quote: Option<char> = None;
+    let mut end = line.len();
+    for (at, ch) in line.char_indices() {
+        match quote {
+            Some(open) if ch == open => quote = None,
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == '#' => {
+                end = at;
+                break;
             }
-            line.get(..end).unwrap_or(line).trim().to_owned()
-        })
-        .filter(|line| !line.is_empty())
-        .collect()
+            Some(_) | None => {}
+        }
+    }
+    line.get(..end).unwrap_or(line).trim().to_owned()
 }
 
 /// Startup output paths.
@@ -325,7 +365,7 @@ fn load(
     let Some(text) = read_file(path) else {
         return;
     };
-    for logical in logical_lines(&text) {
+    for (number, logical) in logical_lines(&text) {
         let line = logical.as_str();
         let words = tokenize(line);
         let Some((head, tail)) = words.split_first() else {
@@ -353,7 +393,9 @@ fn load(
         lines.push(Line {
             command: command.to_owned(),
             config,
+            number,
             preset,
+            source: path.to_path_buf(),
             tokens: tail.to_vec(),
         });
     }

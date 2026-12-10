@@ -58,6 +58,36 @@ const BAZEL_GC_IDLE_DELAY_SECS: u64 = 300;
 
 const RESOURCE_VERBS: [&str; 4] = ["build", "test", "coverage", "run"];
 
+const TEST_CONFIG_LISTS: [&str; 4] = ["default_test_resources", "runs_per_test", "test_arg", "test_env"];
+
+const TEST_CONFIG_VALUE_OPTIONS: [&str; 11] = [
+    "coverage_output_generator",
+    "coverage_report_generator",
+    "coverage_support",
+    "default_test_resources",
+    "runs_per_test",
+    "test_arg",
+    "test_env",
+    "test_filter",
+    "test_result_expiration",
+    "test_sharding_strategy",
+    "test_timeout",
+];
+
+const TEST_CONFIG_SWITCHES: [&str; 11] = [
+    "allow_local_tests",
+    "cache_test_results",
+    "experimental_cancel_concurrent_tests",
+    "experimental_fetch_all_coverage_outputs",
+    "experimental_retain_test_configuration_across_testonly",
+    "experimental_split_coverage_postprocessing",
+    "incompatible_check_sharding_support",
+    "incompatible_exclusive_test_sandboxed",
+    "runs_per_test_detects_flakes",
+    "test_runner_fail_fast",
+    "trim_test_configuration",
+];
+
 static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     bazel_disk_cache: None,
     gc: CacheGc { disk: false },
@@ -363,6 +393,29 @@ impl BazelRcPolicy {
             return None;
         }
         state.gap()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn test_only_option_warning(&self) -> Option<String> {
+        let build = sections::effective_options(&self.rc_lines, "build", &[]);
+        let test = sections::effective_options(&self.rc_lines, "test", &[]);
+        self.rc_lines
+            .iter()
+            .filter(|line| line.is_user_test())
+            .find_map(|line| {
+                line.tokens().iter().find_map(|token| {
+                    let (written, canonical) = test_config_option(token)?;
+                    (test_config_settings(&build, canonical) != test_config_settings(&test, canonical))
+                        .then(|| {
+                            format!(
+                                "dx: warning: {}:{}: `test {written}` makes build and test re-analyse each other; use `common {written}` or set it on the test target",
+                                line.source().display(),
+                                line.number()
+                            )
+                        })
+                })
+            })
     }
 
     #[must_use]
@@ -758,6 +811,40 @@ fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool 
         .next_back();
     let ours = remote.map(|state| state.cache.url.trim_end_matches('/'));
     last.is_some_and(|url| Some(url.trim_end_matches('/')) != ours)
+}
+
+fn test_config_option(token: &str) -> Option<(&str, &'static str)> {
+    let written = token.split_once('=').map_or(token, |(name, _)| name);
+    let bare = written.strip_prefix("--")?;
+    let switch = bare.strip_prefix("no").unwrap_or(bare);
+    TEST_CONFIG_VALUE_OPTIONS
+        .into_iter()
+        .find(|name| *name == bare)
+        .or_else(|| TEST_CONFIG_SWITCHES.into_iter().find(|name| *name == switch))
+        .map(|canonical| (written, canonical))
+}
+
+fn test_config_settings<'opts>(options: &'opts [String], canonical: &str) -> Vec<&'opts str> {
+    let takes_value = TEST_CONFIG_VALUE_OPTIONS.contains(&canonical);
+    let mut settings = Vec::new();
+    for (index, token) in options.iter().enumerate() {
+        let Some((written, _)) =
+            test_config_option(token).filter(|(_, found)| *found == canonical)
+        else {
+            continue;
+        };
+        let value = match token.split_once('=') {
+            Some((_, value)) => Some(value),
+            None if takes_value => options.get(index.saturating_add(1)).map(String::as_str),
+            None if written.strip_prefix("--") == Some(canonical) => Some("true"),
+            None => Some("false"),
+        };
+        settings.extend(value);
+    }
+    if !TEST_CONFIG_LISTS.contains(&canonical) {
+        settings = settings.split_off(settings.len().saturating_sub(1));
+    }
+    settings
 }
 
 fn rc_line(command: &str, option: &str) -> String {

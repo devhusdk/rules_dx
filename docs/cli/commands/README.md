@@ -252,7 +252,12 @@ contents cache entries unused for 60 days. The preset also bounds the repository
 cache downloads with
 `--experimental_repository_cache_gc_max_size=40G` and
 `--experimental_repository_cache_gc_max_age=30d`. It also sets
-`--repo_contents_cache_gc_idle_delay=2m`. `dx` passes the repository cache flags for its own
+`--repo_contents_cache_gc_idle_delay=2m`. With
+`--experimental_repo_contents_cache_read_only`, a fetched repository becomes
+read-only when it enters the repository contents cache, so a build cannot edit
+the shared copy through `external/`. A build step that writes into an external
+repository fails with a permission error; copy the files into its output
+instead. This has no effect on Windows. `dx` passes the repository cache flags for its own
 build. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment

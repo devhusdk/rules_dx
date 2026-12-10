@@ -241,6 +241,9 @@ common --repo_contents_cache_gc_max_size=100G
 # Collect the repository contents cache once the server has idled for 2 minutes.
 common --repo_contents_cache_gc_idle_delay=2m
 
+# Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.
+common --experimental_repo_contents_cache_read_only
+
 # Drop action cache entries unused for 14 days.
 common --experimental_action_cache_gc_max_age=14d
 

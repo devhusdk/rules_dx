@@ -242,7 +242,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 20] = [
+const RESOURCE_FLAGS: [Flag; 21] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -290,6 +290,10 @@ const RESOURCE_FLAGS: [Flag; 20] = [
     (
         "common --repo_contents_cache_gc_idle_delay=2m",
         "Collect the repository contents cache once the server has idled for 2 minutes.",
+    ),
+    (
+        "common --experimental_repo_contents_cache_read_only",
+        "Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.",
     ),
     (
         "common --experimental_action_cache_gc_max_age=14d",
@@ -810,6 +814,11 @@ mod tests {
     #[test]
     fn repo_contents_cache_is_collected_after_a_short_idle() {
         assert!(render("my_dx").contains("common --repo_contents_cache_gc_idle_delay=2m"));
+    }
+
+    #[test]
+    fn repo_contents_cache_entries_are_read_only() {
+        assert!(render("my_dx").contains("common --experimental_repo_contents_cache_read_only\n"));
     }
 
     #[test]

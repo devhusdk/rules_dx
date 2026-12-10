@@ -94,7 +94,10 @@ cc_static_library(
             archive.display()
         );
         let rules = dx_testing::scratch_dir("rules_dx");
-        let source = dx_testing::must(dx_testing::rules_dx_source(), "find the checkout");
+        let source = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
         shadow(&source, &rules, Path::new(INDEX), &index);
 
         let case = Case::consumer_at("prebuilt_runtimes_consumer", &rules, USER_PATCHES);

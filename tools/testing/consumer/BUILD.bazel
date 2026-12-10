@@ -142,6 +142,7 @@ analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
     srcs = ["//:module_srcs"],
+    visibility = ["//patches/llvm/tests:__pkg__"],
 )
 
 filegroup(

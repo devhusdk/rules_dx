@@ -209,7 +209,7 @@ nested_bazel_test(
     name = "prebuilt_runtimes_consumer_test",
     srcs = ["prebuilt_runtimes_consumer_test.rs"],
     data = [
-        "//:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
         "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
     ],
     env = {"DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)"},

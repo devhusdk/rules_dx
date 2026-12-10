@@ -330,7 +330,7 @@ android_sdk_repository = use_extension("@rules_android//rules/android_sdk_reposi
 override_repo(android_sdk_repository, androidsdk = "dx_androidsdk")
 ```
 
-`rules_android` 0.8.1 or newer is needed. It needs build-tools 35.0.0 or
+`rules_android` 0.8.2 or newer is needed. It needs build-tools 35.0.0 or
 newer; the pinned ones are 35.0.0.
 
 If `dx init --apply` did not set up your repo, add these lines to its
@@ -458,7 +458,7 @@ module. `android.configure` is the one optional tag.
 
 ### Backend
 
-`android_rust_apk` builds on `android_binary` from `rules_android` 0.8.1.
+`android_rust_apk` builds on `android_binary` from `rules_android` 0.8.2.
 Manifest merge, resources, native ABI placement, DEX, and signing come
 from rules_android and the pinned SDK. App Bundles come from the
 rules_android `android_application` rule.

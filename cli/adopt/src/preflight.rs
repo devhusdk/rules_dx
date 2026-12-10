@@ -32,7 +32,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_proto", "7.1.0"),
     ("protobuf", "37.0-rc3"),
     ("rules_java", "10.0.0"),
-    ("rules_android", "0.8.1"),
+    ("rules_android", "0.8.2"),
     ("rules_kotlin", "2.4.21"),
     ("bazel_worker_api", "0.0.11"),
     ("bazel_lib", "3.9.0"),

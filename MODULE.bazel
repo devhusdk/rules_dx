@@ -512,7 +512,7 @@ single_version_override(
 bazel_dep(name = "grpc-java", version = "1.84.0", dev_dependency = True, repo_name = "grpc-java")
 
 # floor: equals tested; patched for key-rotation bundles
-bazel_dep(name = "rules_android", version = "0.8.1")
+bazel_dep(name = "rules_android", version = "0.8.2")
 single_version_override(
     module_name = "rules_android",
     patch_strip = 1,
@@ -524,7 +524,7 @@ single_version_override(
         "//patches/rules_android:r8_globals_deterministic.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
-    version = "0.8.1",
+    version = "0.8.2",
 )
 
 # floor: equals tested

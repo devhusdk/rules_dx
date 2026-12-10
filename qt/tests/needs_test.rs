@@ -104,12 +104,30 @@ mod tests {
         }
     }
 
+    /// Returns the `name` directory of the one runfiles repository that ships it.
+    fn tree(runfiles: &Path, name: &str) -> PathBuf {
+        let found: Vec<PathBuf> = fs::read_dir(runfiles)
+            .expect("runfiles")
+            .map(|entry| entry.expect("entry").path().join(name))
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(found.len(), 1, "{name} in {found:?}");
+        found.into_iter().next().expect("one tree")
+    }
+
     #[test]
     fn the_pinned_dependency_tables_match_the_shipped_libraries() {
-        let qmldir = fs::canonicalize(dx_testing::env_file("DX_QT_QMLDIR_PATH")).expect("qmldir");
-        let cell = qmldir.ancestors().nth(3).expect("cell root").to_path_buf();
+        let qmldir = dx_testing::env_file("DX_QT_QMLDIR_PATH");
+        let runfiles = qmldir
+            .ancestors()
+            .nth(4)
+            .expect("runfiles root")
+            .to_path_buf();
+        let lib = tree(&runfiles, "lib");
+        let qml = tree(&runfiles, "qml");
+        let plugins = tree(&runfiles, "plugins");
         let mut libraries = BTreeMap::new();
-        for entry in fs::read_dir(cell.join("lib")).expect("lib") {
+        for entry in fs::read_dir(&lib).expect("lib") {
             let path = entry.expect("entry").path();
             let name = file_name(&path.to_string_lossy()).to_owned();
             let suffix = name.rsplit_once(".so.").map(|(_, tail)| tail);
@@ -130,12 +148,12 @@ mod tests {
         assert_eq!(pinned_needs("library"), want);
 
         let mut files = Vec::new();
-        shared_objects(&cell.join("qml"), &mut files);
+        shared_objects(&qml, &mut files);
         let plugin_want: BTreeMap<String, BTreeSet<String>> = files
             .iter()
             .filter(|path| path.extension().is_some_and(|ext| ext == "so"))
             .map(|path| {
-                let relative = path.strip_prefix(cell.join("qml")).expect("below qml");
+                let relative = path.strip_prefix(&qml).expect("below qml");
                 (relative.to_string_lossy().into_owned(), known(path))
             })
             .collect();
@@ -159,7 +177,7 @@ mod tests {
             "xcbglintegrations/libqxcb-glx-integration.so",
         ]
         .into_iter()
-        .map(|name| (name.to_owned(), known(&cell.join("plugins").join(name))))
+        .map(|name| (name.to_owned(), known(&plugins.join(name))))
         .collect();
         assert_eq!(pinned_needs("runtime_plugin"), runtime_plugin_want);
     }

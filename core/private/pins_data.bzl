@@ -1556,12 +1556,12 @@ ARCHIVES = {
         "version": "8f780ff27c2433163a39dea72c48c9011d1e0fa4",
     },
     "rules_julia": {
-        "sha256": "4050fab7015fc985208943d53051106b7d23b0ce66d68399fe2b8447d6274fa2",
-        "strip_prefix": "rules_julia-0.9.0",
+        "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",
+        "strip_prefix": "rules_julia-0.10.0",
         "urls": [
-            "https://github.com/periareon/rules_julia/archive/0.9.0.tar.gz",
+            "https://github.com/periareon/rules_julia/archive/0.10.0.tar.gz",
         ],
-        "version": "0.9.0",
+        "version": "0.10.0",
     },
     "rules_ocaml": {
         "sha256": "a23ad90cff101aa9d0cea279462dad72dddf597fc23be7748fbb1bb63143705c",

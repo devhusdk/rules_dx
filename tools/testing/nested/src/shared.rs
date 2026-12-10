@@ -1,4 +1,6 @@
+use core::fmt::Write as _;
 use core::time::Duration;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::fs::Metadata;
 use std::fs::{File, TryLockError};
@@ -11,6 +13,7 @@ pub const DEFAULT_LIMIT: u64 = 20 << 30i32;
 pub const TRASH: &str = "_trash";
 const LOCK: &str = ".lock";
 const LEASES: &str = "leases";
+const SIZES: &str = ".sizes";
 const SLACK: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,11 +197,86 @@ fn sweep_outputs(root: &Path, held: &[Held], tag: &str) {
     }
 }
 
+/// Measures each cached repository again only after Bazel renamed something into or out of it.
+fn repository_sizes(root: &Path) -> HashMap<PathBuf, u64> {
+    let index = root.join(SIZES);
+    let text = fs::read_to_string(&index).unwrap_or_default();
+    let known: HashMap<&str, (&str, u64)> = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.splitn(3, ' ');
+            let stamp = fields.next()?;
+            let size = fields.next()?.parse().ok()?;
+            Some((fields.next()?, (stamp, size)))
+        })
+        .collect();
+    let mut sizes = HashMap::new();
+    let mut lines = String::new();
+    for parent in dirs(&root.join(crate::REPO_CONTENTS)) {
+        for path in dirs(&parent) {
+            let stamp = fs::symlink_metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|elapsed| elapsed.as_nanos().to_string());
+            let relative = path.strip_prefix(root).ok().and_then(Path::to_str);
+            let size = match (&stamp, relative) {
+                (Some(stamp), Some(relative)) => {
+                    let size = known
+                        .get(relative)
+                        .filter(|&&(seen, _)| seen == stamp)
+                        .map_or_else(|| usage(&path), |&(_, size)| size);
+                    writeln!(lines, "{stamp} {size} {relative}").unwrap_or_default();
+                    size
+                }
+                _ => usage(&path),
+            };
+            sizes.insert(path, size);
+        }
+    }
+    let staged = root.join(format!("{SIZES}.new"));
+    if let Err(error) = fs::write(&staged, lines).and_then(|()| fs::rename(&staged, &index)) {
+        warn(&format!(
+            "nested bazel: cannot write {}: {error}",
+            index.display()
+        ));
+    }
+    sizes
+}
+
+fn usage_without(root: &Path, skipped: &HashSet<PathBuf>) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if skipped.contains(&path) {
+                continue;
+            }
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => stack.push(path),
+                Ok(meta) => total = total.saturating_add(meta.len()),
+                Err(_) => {}
+            }
+        }
+    }
+    total
+}
+
 fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
     let trash = root.join(TRASH);
-    let mut total = usage(root)
-        .saturating_sub(usage(&trash))
-        .saturating_sub(usage(&root.join(crate::OUTPUT_ROOTS)));
+    let repositories = repository_sizes(root);
+    let mut skipped: HashSet<PathBuf> = repositories.keys().cloned().collect();
+    skipped.extend([
+        trash.clone(),
+        root.join(crate::OUTPUT_ROOTS),
+        root.join(SIZES),
+    ]);
+    let mut total = repositories
+        .values()
+        .fold(usage_without(root, &skipped), |sum, &size| {
+            sum.saturating_add(size)
+        });
     if total <= limit {
         return;
     }
@@ -220,7 +298,10 @@ fn evict(root: &Path, limit: u64, held: &[Held], tag: &str) {
         if total <= limit {
             break;
         }
-        let size = usage(&path);
+        let size = repositories
+            .get(&path)
+            .copied()
+            .unwrap_or_else(|| usage(&path));
         match move_entry(&path, &trash.join(format!("{tag}-{index}"))) {
             Ok(()) => total = total.saturating_sub(size),
             Err(error) => warn(&format!(
@@ -362,6 +443,11 @@ mod tests {
         }
     }
 
+    fn cached(root: &Path) -> u64 {
+        let index = fs::metadata(root.join(SIZES)).map_or(0, |meta| meta.len());
+        usage(root) - index
+    }
+
     fn leases(root: &Path) -> usize {
         fs::read_dir(root.join(LEASES)).expect("leases").count()
     }
@@ -389,7 +475,7 @@ mod tests {
         assert!(!older.exists());
         assert!(fresh.exists() && install.exists() && disk.exists());
         empty_trash(root);
-        assert_eq!(usage(root), 160);
+        assert_eq!(cached(root), 160);
     }
 
     #[cfg(unix)]
@@ -412,7 +498,7 @@ mod tests {
         assert!(!repo.exists() && fresh.exists());
         empty_trash(root);
         assert_eq!(dirs(&root.join(TRASH)), Vec::<PathBuf>::new());
-        assert_eq!(usage(root), 100);
+        assert_eq!(cached(root), 100);
     }
 
     #[test]
@@ -510,6 +596,33 @@ mod tests {
         let second = lease(root, 15_000, &holds(root, "b", "")).expect("second lease");
         assert!(live.exists() && !dead.exists() && repository.exists());
         drop((first, second));
+    }
+
+    #[test]
+    fn a_repository_that_gained_files_since_the_last_lease_is_measured_again() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let root = dir.path();
+        let grown = entry(root, "repo-contents/v2/grown", 100, DAY * 2);
+        let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
+        evict(root, u64::MAX, &[], "t");
+        let file = File::create(grown.join("g")).expect("create");
+        file.set_len(1000).expect("size");
+        file.set_modified(back(DAY)).expect("mtime");
+        drop(file);
+        backdate(&grown, DAY);
+        evict(root, 1000, &[], "u");
+        assert!(!grown.exists() && fresh.exists());
+    }
+
+    #[test]
+    fn an_unreadable_size_index_is_rebuilt() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let root = dir.path();
+        let old = entry(root, "repo-contents/v2/old", 100, DAY);
+        let fresh = entry(root, "repo-contents/v2/fresh", 100, Duration::ZERO);
+        fs::write(root.join(SIZES), "x 1 repo-contents/v2/old\n0 y\n\u{fffd}").expect("index");
+        evict(root, 150, &[], "t");
+        assert!(!old.exists() && fresh.exists());
     }
 
     #[test]

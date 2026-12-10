@@ -2,7 +2,7 @@ Upstream: bazelbuild/bazel#31151
 Passes the request's work directory to JacocoInstrumentationProcessor; goes with jacoco_processor_work_dir.patch.
 --- a/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java
 +++ b/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java
-@@ -219,7 +219,7 @@
+@@ -223,7 +223,7 @@
        switch (entry.getKey()) {
          case "jacoco":
            this.jacocoInstrumentationProcessor =

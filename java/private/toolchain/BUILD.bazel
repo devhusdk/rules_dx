@@ -3,9 +3,12 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
-load("//java/tests:java_toolchain_tests.bzl", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test")
+load("//core/private:pins_data.bzl", "ARCHIVES")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//java/tests:java_toolchain_tests.bzl", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":patched_jar.bzl", "patched_jar")
 
@@ -20,6 +23,13 @@ java_package_configuration(
     packages = [":own"],
 )
 
+_JAVA_RUNTIME = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR
+
+_JAVABUILDER_PINS = [
+    "dx_javabuilder_build_request",
+    "dx_javabuilder_jacoco_processor",
+]
+
 _VERSIONS = [
     "11",
     "17",
@@ -29,7 +39,7 @@ _VERSIONS = [
 [
     default_java_toolchain(
         name = "toolchain_jdk_%s" % version,
-        java_runtime = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR,
+        java_runtime = _JAVA_RUNTIME,
         javabuilder = ":JavaBuilder_deploy",
         javac_supports_worker_multiplex_sandboxing = True,
         package_configuration = [":warnings_as_errors"],
@@ -58,7 +68,6 @@ _VERSIONS = [
     for version in _VERSIONS
 ]
 
-# Upstream: bazelbuild/bazel#31151
 patched_jar(
     name = "JavaBuilder_deploy",
     srcs = [
@@ -67,6 +76,30 @@ patched_jar(
     ],
     jar = "@remote_java_tools//:JavaBuilder",
     release = "21",
+    runtime = _JAVA_RUNTIME,
+)
+
+starlark_test(
+    name = "javabuilder_pins_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            "the dx_javabuilder_* pins in java/pins.json are from the java_tools release of rules_java; re-pin them to its version and source_revision, re-apply patches/java_tools and run dx run //core/modules:update_pins_data",
+            {name: ARCHIVES[name]["version"] for name in _JAVABUILDER_PINS},
+            {name: JAVA_TOOLS_CONFIG["version"] for name in _JAVABUILDER_PINS},
+        ),
+        expect_true(
+            "the dx_javabuilder_* pins download from the source_revision of rules_java's java_tools; re-pin them in java/pins.json",
+            all([JAVA_TOOLS_CONFIG["source_revision"] in url for name in _JAVABUILDER_PINS for url in ARCHIVES[name]["urls"]]),
+        ),
+    ],
+    mode = "unit",
+)
+
+patched_jar_runtime_test(
+    name = "javabuilder_patch_runtime_test",
+    size = "small",
+    target_under_test = ":JavaBuilder_deploy",
 )
 
 [

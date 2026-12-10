@@ -7,7 +7,7 @@ _PATHS = [
     "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",
 ]
 
-_BUILD = """load("@rules_proto//proto:defs.bzl", "proto_library")
+_BUILD = """load("@protobuf//bazel:proto_library.bzl", "proto_library")
 
 package(default_visibility = ["//visibility:public"])
 

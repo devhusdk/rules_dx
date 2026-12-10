@@ -1,6 +1,5 @@
-Upstream: none (rules_dx only: rules_dx depends on protobuf under its module name)
+Upstream: none (rules_dx only: rules_dx depends on protobuf under its module name and loads the proto rules from protobuf, not rules_proto)
 diff --git a/protoc/BUILD b/protoc/BUILD
-index 776c714..bf6b146 100644
 --- a/protoc/BUILD
 +++ b/protoc/BUILD
 @@ -1,5 +1,5 @@
@@ -10,7 +9,7 @@ index 776c714..bf6b146 100644
      "proto_lang_toolchain",
  )
  
-@@ -31,7 +31,7 @@ proto_lang_toolchain(
+@@ -31,7 +31,7 @@
  # keeps it out of wildcard builds.
  alias(
      name = "prefer_prebuilt_protoc",
@@ -20,7 +19,6 @@ index 776c714..bf6b146 100644
      visibility = ["//visibility:public"],
  )
 diff --git a/protoc/private/protoc_toolchains.bzl b/protoc/private/protoc_toolchains.bzl
-index 12dc81a..f458703 100644
 --- a/protoc/private/protoc_toolchains.bzl
 +++ b/protoc/private/protoc_toolchains.bzl
 @@ -3,7 +3,7 @@
@@ -32,7 +30,7 @@ index 12dc81a..f458703 100644
  load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
  load(":private/protoc_integrity.bzl", "PROTOC_BUILDS", "PROTOC_DOWNLOAD_URL")
  load(
-@@ -132,7 +132,7 @@ scala_protoc_toolchains = repository_rule(
+@@ -132,7 +132,7 @@
  
  _PROTOC_TOOLCHAIN_BUILD = """load(":platforms.bzl", "PROTOC_PLATFORMS")
  load(
@@ -42,10 +40,39 @@ index 12dc81a..f458703 100644
  )
  
 diff --git a/protoc/private/toolchain_impl.bzl b/protoc/private/toolchain_impl.bzl
-index 53665b7..a6c987f 100644
 --- a/protoc/private/toolchain_impl.bzl
 +++ b/protoc/private/toolchain_impl.bzl
-@@ -51,7 +51,7 @@ def protoc_executable(ctx):
+@@ -5,22 +5,24 @@
+ https://github.com/protocolbuffers/protobuf/pull/19679
+ """
+ 
+-load("@rules_proto//proto:proto_common.bzl", "toolchains")
++load("@protobuf//bazel/common:proto_common.bzl", "proto_common")
+ 
+-PROTOC_TOOLCHAIN_ENABLED = not bool(toolchains.if_legacy_toolchain(True))
++PROTOC_TOOLCHAIN_ENABLED = proto_common.INCOMPATIBLE_ENABLE_PROTO_TOOLCHAIN_RESOLUTION
+ 
+ PROTOC_TOOLCHAIN_TYPE = Label("//protoc:toolchain_type")
+ PROTOC_FRAGMENTS = ["proto"]
+-PROTOC_ATTR = toolchains.if_legacy_toolchain({
++PROTOC_ATTR = {} if PROTOC_TOOLCHAIN_ENABLED else {
+     "_protoc": attr.label(
+         allow_files = True,
+         cfg = "exec",
+         default = configuration_field("proto", "proto_compiler"),
+         executable = True,
+     ),
+-})
++}
+ 
+-PROTOC_TOOLCHAINS = toolchains.use_toolchain(PROTOC_TOOLCHAIN_TYPE)
++PROTOC_TOOLCHAINS = [
++    config_common.toolchain_type(PROTOC_TOOLCHAIN_TYPE, mandatory = False),
++] if PROTOC_TOOLCHAIN_ENABLED else []
+ 
+ def protoc_executable(ctx):
+     """Returns `protoc` executable path for rules using `PROTOC_*` symbols.
+@@ -51,7 +53,7 @@
      toolchain = ctx.toolchains[PROTOC_TOOLCHAIN_TYPE]
      protoc = toolchain and toolchain.proto.proto_compiler.executable or None
  
@@ -55,10 +82,9 @@ index 53665b7..a6c987f 100644
              "Couldn't resolve prebuilt protocol compiler toolchain " +
              "for toolchain type: " + str(PROTOC_TOOLCHAIN_TYPE),
 diff --git a/scala_proto/default/default_deps.bzl b/scala_proto/default/default_deps.bzl
-index 830b0bc..fe88a3b 100644
 --- a/scala_proto/default/default_deps.bzl
 +++ b/scala_proto/default/default_deps.bzl
-@@ -22,7 +22,7 @@ def scala_proto_deps_providers(
+@@ -22,7 +22,7 @@
  
  DEFAULT_SCALAPB_COMPILE_DEPS = [
      Label("//scala/private/toolchain_deps:scala_library_classpath"),
@@ -67,7 +93,7 @@ index 830b0bc..fe88a3b 100644
      "@com_lihaoyi_fastparse",
      "@scala_proto_rules_scalapb_lenses",
      "@scala_proto_rules_scalapb_runtime",
-@@ -58,7 +58,7 @@ DEFAULT_SCALAPB_GRPC_DEPS = [
+@@ -58,7 +58,7 @@
  ]
  
  DEFAULT_SCALAPB_WORKER_DEPS = [
@@ -76,19 +102,46 @@ index 830b0bc..fe88a3b 100644
      "@scala_proto_rules_scalapb_compilerplugin",
      "@scala_proto_rules_scalapb_protoc_bridge",
  ] + select_for_scala_version(
+diff --git a/scala_proto/private/scala_proto_aspect.bzl b/scala_proto/private/scala_proto_aspect.bzl
+--- a/scala_proto/private/scala_proto_aspect.bzl
++++ b/scala_proto/private/scala_proto_aspect.bzl
+@@ -1,7 +1,7 @@
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@rules_java//java/common:java_common.bzl", "java_common")
+ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+-load("@rules_proto//proto:defs.bzl", "ProtoInfo")
++load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
+ load("//scala/private:common.bzl", "write_manifest_file")
+ load("//scala/private:dependency.bzl", "legacy_unclear_dependency_info_for_protobuf_scrooge")
+ load("//scala/private:phases/api.bzl", "extras_phases", "run_aspect_phases")
+diff --git a/scala_proto/private/scala_proto.bzl b/scala_proto/private/scala_proto.bzl
+--- a/scala_proto/private/scala_proto.bzl
++++ b/scala_proto/private/scala_proto.bzl
+@@ -1,7 +1,7 @@
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@rules_java//java/common:java_common.bzl", "java_common")
+ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+-load("@rules_proto//proto:defs.bzl", "ProtoInfo")
++load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
+ load(
+     "//scala/private:phases/api.bzl",
+     "extras_phases",
 diff --git a/src/java/io/bazel/rulesscala/scalac/reporter/BUILD b/src/java/io/bazel/rulesscala/scalac/reporter/BUILD
-index cbdb666..192774d 100644
 --- a/src/java/io/bazel/rulesscala/scalac/reporter/BUILD
 +++ b/src/java/io/bazel/rulesscala/scalac/reporter/BUILD
-@@ -1,5 +1,5 @@
+@@ -1,9 +1,9 @@
  load(
 -    "@com_google_protobuf//bazel:java_proto_library.bzl",
 +    "@protobuf//bazel:java_proto_library.bzl",
      "java_proto_library",
  )
  load("@rules_java//java:java_library.bzl", "java_library")
+-load("@rules_proto//proto:defs.bzl", "proto_library")
++load("@protobuf//bazel:proto_library.bzl", "proto_library")
+ load("//scala:scala_cross_version_select.bzl", "select_for_scala_version")
+ 
+ java_library(
 diff --git a/src/java/io/bazel/rulesscala/worker/BUILD b/src/java/io/bazel/rulesscala/worker/BUILD
-index 848f228..183fedb 100644
 --- a/src/java/io/bazel/rulesscala/worker/BUILD
 +++ b/src/java/io/bazel/rulesscala/worker/BUILD
 @@ -1,4 +1,4 @@
@@ -98,13 +151,16 @@ index 848f228..183fedb 100644
  
  java_library(
 diff --git a/src/protobuf/io/bazel/rules_scala/BUILD b/src/protobuf/io/bazel/rules_scala/BUILD
-index 4bd0438..747b174 100644
 --- a/src/protobuf/io/bazel/rules_scala/BUILD
 +++ b/src/protobuf/io/bazel/rules_scala/BUILD
-@@ -1,5 +1,5 @@
+@@ -1,8 +1,8 @@
  load(
 -    "@com_google_protobuf//bazel:java_proto_library.bzl",
 +    "@protobuf//bazel:java_proto_library.bzl",
      "java_proto_library",
  )
- load("@rules_proto//proto:defs.bzl", "proto_library")
+-load("@rules_proto//proto:defs.bzl", "proto_library")
++load("@protobuf//bazel:proto_library.bzl", "proto_library")
+ 
+ proto_library(
+     name = "diagnostics_proto",

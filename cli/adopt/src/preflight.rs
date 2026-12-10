@@ -29,7 +29,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_apple", "5.5.0"),
     ("platforms", "1.1.0"),
     ("bazel_skylib", "1.9.2"),
-    ("rules_proto", "7.1.0"),
     ("protobuf", "37.0-rc3"),
     ("rules_java", "10.0.0"),
     ("rules_android", "0.8.2"),

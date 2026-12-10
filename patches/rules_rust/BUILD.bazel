@@ -11,7 +11,6 @@ exports_files([
     "dep_srcs_inputs.patch",
     "exec_scope_universal.patch",
     "legacy_macro_wrappers.patch",
-    "linker_preference_unset.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
     "prost_metadata_subdir.patch",

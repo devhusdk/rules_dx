@@ -18,7 +18,7 @@ Upstream: pending (hermeticbuild/rules_rs)
 +            linker = lld_label,
 +            linker_preference = select({
 +                "@llvm//constraints/windows/abi:msvc": "rust",
-+                "//conditions:default": "",
++                "//conditions:default": None,
              }),
              linker_type = "direct",
              rust_objcopy = _component(rust_objcopy, triple, rustc_repo_label + "rust-objcopy"),

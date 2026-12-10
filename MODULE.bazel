@@ -1564,6 +1564,7 @@ dx_pins.archive(
         "tools",
     ],
     patches = [
+        "//patches/rules_scala:dependency_analyzer_exec.patch",
         "//patches/rules_scala:dx_bzl_srcs.patch",
         "//patches/rules_scala:manifest_only_wrapper.patch",
         "//patches/rules_scala:protobuf_repo_name.patch",

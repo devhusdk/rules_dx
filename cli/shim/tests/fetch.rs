@@ -185,7 +185,7 @@ mod tests {
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest, &ChecksumSource::Sidecar).expect_err("truncated");
         assert!(
-            err.starts_with(&format!("dx: download failed: {url}")),
+            err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}")),
             "{err}"
         );
         assert!(!dest.exists());
@@ -208,12 +208,16 @@ mod tests {
     }
 
     #[test]
-    fn network_failure_names_the_url() {
+    fn offline_names_the_version_url_and_no_fallback() {
         let cache = tempfile::tempdir().expect("tempdir");
         let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
         let err = ensure(&url, &dest(&cache)).expect_err("refused");
         assert!(
-            err.starts_with(&format!("dx: download failed: {url}.sha256: ")),
+            err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}.sha256: ")),
+            "{err}"
+        );
+        assert!(
+            err.contains("; no other dx version runs instead; check network and proxy settings"),
             "{err}"
         );
     }
@@ -278,7 +282,7 @@ mod tests {
         let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
         let err = ensure_pinned(&url, &dest, b"new").expect_err("old binary must not run");
         assert!(
-            err.starts_with(&format!("dx: download failed: {url}: ")),
+            err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}: ")),
             "{err}"
         );
         assert!(!fetch::cached(

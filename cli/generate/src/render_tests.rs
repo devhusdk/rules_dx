@@ -449,6 +449,7 @@ fn renders_no_dx_toml_setup_flags() {
     build:linux --@rules_dx//config:pipelined_compilation=true
     build:macos --@rules_dx//config:pipelined_compilation=true
     build:windows --@rules_dx//config:pipelined_compilation=true
+    build --@rules_dx//config:transitive_srcs_in_inputs=true
     build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
     build --@rules_dx//config:cc_common_supports_path_mapping=true

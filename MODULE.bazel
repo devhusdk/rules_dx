@@ -38,12 +38,12 @@ rules_rust.patch(
         "//patches/rules_rust:msvc_pdb_output.patch",
         "//patches/rules_rust:build_script_file_prefix_map.patch",
         "//patches/rules_rust:cargo_build_script_apple_deployment_target.patch",
-        "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:supports_path_mapping.patch",
         "//patches/rules_rust:clippy_process_wrapper.patch",
         "//patches/rules_rust:metadata_emit_obj.patch",
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
+        "//patches/rules_rust:dep_srcs_inputs.patch",
     ],
     strip = 1,
 )

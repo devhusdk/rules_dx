@@ -1453,8 +1453,16 @@ fn rust_names(name: &str, doc: &str, names: &[String]) -> Result<String, String>
 
 fn platforms_rs(table: &Value) -> Result<String, String> {
     let parsed = platform_table(table)?;
+    let mut triples = BTreeSet::new();
+    for (name, row) in &parsed.platforms {
+        let _new = triples.insert(str_at(&row["rust"], &format!("{name} rust"))?.to_owned());
+        for (libc, variant) in row["libc"].as_object().into_iter().flatten() {
+            let triple = str_at(&variant["rust"], &format!("{name} libc {libc} rust"))?;
+            let _new_libc = triples.insert(triple.to_owned());
+        }
+    }
     Ok(format!(
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}",
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}{}",
         rust_names(
             "HOST_PLATFORMS",
             "Platforms that can host the toolchain.",
@@ -1464,6 +1472,11 @@ fn platforms_rs(table: &Value) -> Result<String, String> {
             "SUPPORTED_PLATFORMS",
             "Platforms the rules support.",
             &parsed.supported
+        )?,
+        rust_names(
+            "RUST_TRIPLES",
+            "Rust target triples of every platform and libc variant, sorted.",
+            &triples.into_iter().collect::<Vec<_>>()
         )?
     ))
 }
@@ -2106,7 +2119,16 @@ mod tests {
         assert!(text.contains("visibility(\"public\")"), "{text}");
         assert_eq!(
             platforms_rs(&sample_platforms()).unwrap(),
-            "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n"
+            "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+        );
+    }
+
+    #[test]
+    fn rust_triples_include_libc_variants() {
+        let text = platforms_rs(&two_platforms()).unwrap();
+        assert!(
+            text.contains("pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"),
+            "{text}"
         );
     }
 

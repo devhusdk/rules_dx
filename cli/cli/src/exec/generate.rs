@@ -442,7 +442,7 @@ mod tests {
         let builds = harness.build_argv.borrow();
         let run = builds
             .iter()
-            .position(|argv| argv.iter().any(|arg| arg == backend::CARGO_LABEL))
+            .position(|argv| argv.contains(&backend::cargo_label("rules_dx")))
             .expect("cargo run");
         let manifest = harness
             .workspace
@@ -457,7 +457,7 @@ mod tests {
             ]),
             "{builds:?}"
         );
-        assert_eq!(harness.seen_env.borrow()[run], backend::cargo_env());
+        assert!(harness.seen_env.borrow()[run].is_empty());
         assert!(
             err.contains(&format!(
                 "dx: {} is still empty after cargo generate-lockfile; run dx generate --apply again",
@@ -951,7 +951,7 @@ mod tests {
                 .build_argv
                 .borrow()
                 .iter()
-                .any(|argv| argv.iter().any(|arg| arg == backend::CARGO_LABEL))
+                .any(|argv| argv.contains(&backend::cargo_label("rules_dx")))
         );
     }
 
@@ -2438,21 +2438,17 @@ fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wi
     let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
     let argv = backend::cargo_run_argv(
         &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        &dx_module_bazel::rules_dx_repo(env.workspace),
         &manifest.display().to_string(),
         &["generate-lockfile"],
     );
-    let vars = backend::cargo_env();
-    let pairs: Vec<(&str, &str)> = vars
-        .iter()
-        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
-        .collect();
     report_seed(
         env.workspace,
         env.err,
         wiring,
         Ecosystem::Cargo.lockfile(),
         "cargo generate-lockfile",
-        env.runner.run(&argv, env.workspace, &pairs),
+        env.runner.run(&argv, env.workspace, &[]),
     );
 }
 

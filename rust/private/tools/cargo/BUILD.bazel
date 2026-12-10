@@ -1,0 +1,45 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//:__subpackages__"])
+
+_TOOLS = {
+    "DX_CARGO": "@rules_rust//cargo:current_cargo_toolchain",
+    "DX_RUSTC": "@rules_rust//rust/toolchain:current_rustc_files",
+}
+
+rust_binary(
+    name = "cargo",
+    srcs = ["src/main.rs"],
+    crate_root = "src/main.rs",
+    data = _TOOLS.values(),
+    rustc_env = {
+        key: "$(rlocationpath {})".format(target)
+        for key, target in _TOOLS.items()
+    },
+    visibility = ["//rust:__pkg__"],
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+rust_test(
+    name = "cargo_test",
+    size = "small",
+    srcs = ["tests/isolation.rs"],
+    crate_root = "tests/isolation.rs",
+    data = [":cargo"],
+    env = {"DX_CARGO_WRAPPER": "$(rlocationpath :cargo)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

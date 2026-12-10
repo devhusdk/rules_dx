@@ -91,8 +91,6 @@ const MAVEN_ONE_PACKAGE: &str =
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
 
-pub const CARGO_LABEL: &str = "@rules_dx//rust:cargo";
-
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
 const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
@@ -416,22 +414,24 @@ fn npm_env() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Environment for the hermetic cargo.
+/// The hermetic cargo target in the rules_dx repo `repo`.
 #[must_use]
 #[inline]
-pub fn cargo_env() -> Vec<(String, String)> {
-    // The wrapper puts only cargo on PATH; this keeps the resolver from probing rustc for its version.
-    vec![(
-        "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
-        "allow".to_owned(),
-    )]
+pub fn cargo_label(repo: &str) -> String {
+    format!("@{repo}//rust:cargo")
 }
 
 /// `bazel run` argv for the hermetic cargo on one manifest.
 #[must_use]
 #[inline]
-pub fn cargo_run_argv(head: &dx_process::BazelHead, manifest: &str, command: &[&str]) -> Vec<String> {
-    let mut args = vec![CARGO_LABEL, "--"];
+pub fn cargo_run_argv(
+    head: &dx_process::BazelHead,
+    repo: &str,
+    manifest: &str,
+    command: &[&str],
+) -> Vec<String> {
+    let label = cargo_label(repo);
+    let mut args = vec![label.as_str(), "--"];
     args.extend_from_slice(command);
     args.extend(["--manifest-path", manifest]);
     bazel(head, "run", &args)

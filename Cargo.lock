@@ -1637,6 +1637,7 @@ dependencies = [
 name = "dx_adopt"
 version = "0.0.0"
 dependencies = [
+ "globset",
  "insta",
  "notify",
  "notify-debouncer-mini",

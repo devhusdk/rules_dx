@@ -32,17 +32,26 @@ cargo.from_cargo(
     incompatible_no_root_crate_data = True,
     platform_triples = [
         "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
     ],
 )
 use_repo(cargo, "crates")
 ```
 
-`platform_triples` lists every platform you build on or for. Add a triple such
-as `wasm32-wasip1` or `x86_64-unknown-linux-musl` when you build for it.
+`platform_triples` lists every platform that rules_dx supports.
 
 In a `BUILD.bazel` file, load the crate data of a Cargo package from
 `@crates//<name>:data.bzl`, where `<name>` is the `[package] name` in its

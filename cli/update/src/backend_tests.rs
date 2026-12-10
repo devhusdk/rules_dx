@@ -2006,13 +2006,6 @@ fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet {
     }
 }
 
-fn cargo_env_expected() -> Vec<(String, String)> {
-    vec![(
-        "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
-        "allow".to_owned(),
-    )]
-}
-
 fn cargo_run(head: &BazelHead, dir: &str, command: &[&str]) -> Vec<String> {
     let dir = if dir == "." { ws_arg() } else { dir_arg(dir) };
     let manifest = format!("{dir}/Cargo.toml");
@@ -2054,7 +2047,7 @@ fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
             planned,
             BackendPlan::Run {
                 argv: cargo_run(&head, dir, &["update"]),
-                env: cargo_env_expected(),
+                env: Vec::new(),
             },
             "{}",
             set.name
@@ -2069,6 +2062,35 @@ fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
             "{argv:?}"
         );
     }
+}
+
+#[test]
+fn configured_cargo_update_names_the_consumer_rules_dx_repo() {
+    let scratch = dx_test_scratch::scratch("cargo_backend").unwrap();
+    let workspace = scratch.path();
+    std::fs::write(
+        workspace.join("MODULE.bazel"),
+        "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"dx\")\n",
+    )
+    .expect("module");
+    let planned = plan_configured(
+        workspace,
+        &cargo_set("crates", ".", "crates"),
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure::default(),
+    )
+    .expect("cargo update");
+    let BackendPlan::Run { argv, .. } = planned else {
+        panic!("cargo update runs bazel");
+    };
+    assert!(argv.contains(&"@dx//rust:cargo".to_owned()), "{argv:?}");
+    assert!(
+        !argv.iter().any(|arg| arg.starts_with("@rules_dx//")),
+        "{argv:?}"
+    );
 }
 
 #[test]
@@ -2866,7 +2888,7 @@ fn configured_cargo_package_update_names_each_crate() {
                 "apps/rs",
                 &["update", "-p", "serde", "-p", "full"]
             ),
-            env: cargo_env_expected(),
+            env: Vec::new(),
         }
     );
 }

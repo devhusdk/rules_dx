@@ -5,6 +5,7 @@ use core::fmt;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
+use dx_platforms::RUST_TRIPLES;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
@@ -23,15 +24,6 @@ const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
 ];
 
 const BUILD_SCRIPT_CC_ENV_TOOLCHAIN: &str = "@rules_dx//rust:build_script_cc_env";
-
-/// Host and target triples a new crate hub resolves for; users add more as they need them.
-const CARGO_PLATFORM_TRIPLES: [&str; 5] = [
-    "aarch64-apple-darwin",
-    "aarch64-pc-windows-msvc",
-    "aarch64-unknown-linux-gnu",
-    "x86_64-pc-windows-msvc",
-    "x86_64-unknown-linux-gnu",
-];
 
 const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
@@ -137,7 +129,7 @@ impl Planner<'_> {
                     ("incompatible_no_root_crate_data", Arg::Bool(true)),
                     (
                         "platform_triples",
-                        Arg::List(CARGO_PLATFORM_TRIPLES.map(str::to_owned).to_vec()),
+                        Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
                     ),
                 ],
             ),
@@ -1317,6 +1309,21 @@ mod tests {
             .expect("README hub example")
             .0;
         assert!(text.contains(example), "{text}\n---\n{example}");
+    }
+
+    #[test]
+    fn rules_dx_crate_hub_resolves_every_rust_triple() {
+        let module = repo_text("MODULE.bazel");
+        let triples = module
+            .split_once("    name = \"dx_crates\",\n")
+            .and_then(|(_, rest)| rest.split_once("platform_triples = [\n"))
+            .and_then(|(_, rest)| rest.split_once("    ],\n"))
+            .expect("dx_crates platform_triples")
+            .0
+            .lines()
+            .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
+            .collect::<Vec<_>>();
+        assert_eq!(triples, RUST_TRIPLES);
     }
 
     #[test]

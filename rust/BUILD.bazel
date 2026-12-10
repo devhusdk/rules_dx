@@ -24,7 +24,7 @@ alias(
 
 alias(
     name = "cargo",
-    actual = "@rules_rust//tools/upstream_wrapper:cargo",
+    actual = "//rust/private/tools/cargo",
     visibility = ["//visibility:public"],
 )
 

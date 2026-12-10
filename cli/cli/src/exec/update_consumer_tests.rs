@@ -1078,7 +1078,7 @@ fn cargo_update(harness: &Harness, dir: &str, packages: &[&str]) -> Vec<String> 
     let mut argv = bazel_verb(&[], "run");
     argv.extend(dx_process::BAZEL_SETTINGS.map(str::to_owned));
     argv.extend([
-        backend::CARGO_LABEL.to_owned(),
+        backend::cargo_label("rules_dx"),
         "--".to_owned(),
         "update".to_owned(),
     ]);
@@ -1166,7 +1166,7 @@ fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
         vec![Launch {
             argv: cargo_update(&harness, "consumer-rs/crates", &[]),
             cwd: harness.workspace.clone(),
-            env: backend::cargo_env(),
+            env: Vec::new(),
             hermetic: false,
         }]
     );
@@ -1189,7 +1189,7 @@ fn consumer_cargo_apply_package_updates_one_crate() {
         vec![Launch {
             argv: cargo_update(&harness, "consumer-rs/crates", &["serde"]),
             cwd: harness.workspace,
-            env: backend::cargo_env(),
+            env: Vec::new(),
             hermetic: false,
         }]
     );
@@ -1211,12 +1211,12 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
         launches[0].argv,
         cargo_update(&harness, "consumer-rs/crates", &["serde"])
     );
-    assert_eq!(launches[0].env, backend::cargo_env());
+    assert!(launches[0].env.is_empty());
     assert_eq!(
         launches[1].argv,
         cargo_update(&harness, "consumer-rs/tools", &[])
     );
-    assert_eq!(launches[1].env, backend::cargo_env());
+    assert!(launches[1].env.is_empty());
 }
 
 #[test]

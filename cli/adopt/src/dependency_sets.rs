@@ -392,7 +392,7 @@ fn module_sets(
     read: &dyn Fn(&str) -> Result<String, String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    cargo_maven_sets(module, sets)?;
+    cargo_maven_sets(module, read, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, sets)?;
     fpm_dub_zig_luarocks_sets(module, read, sets)?;
@@ -406,33 +406,22 @@ const fn module_failure(detail: String) -> DependencySetsError {
 
 fn cargo_maven_sets(
     module: &dx_module_bazel::ModuleFile,
+    read: &dyn Fn(&str) -> Result<String, String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
     let hub = |error: dx_module_bazel::ModuleError| module_failure(error.to_string());
     for cargo in module.cargo_hubs().map_err(hub)? {
-        let Some(cargo_lock_label) = cargo.cargo_lockfile else {
+        let (Some(cargo_lock), Some(cargo_toml)) = (cargo.cargo_lock, cargo.cargo_toml) else {
             continue;
         };
-        let cargo_lock = path(cargo_lock_label)?;
-        let lock_dir = manifest_dir(slice::from_ref(&cargo_lock));
-        let mut manifests = cargo
-            .manifests
-            .iter()
-            .map(|manifest| path(&manifest.value))
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(at) = manifests
-            .iter()
-            .position(|manifest| manifest_dir(slice::from_ref(manifest)) == lock_dir)
-        {
-            let first = manifests.remove(at);
-            manifests.insert(0, first);
-        }
-        let mut locks = vec![cargo_lock];
-        if let Some(lockfile) = cargo.lockfile {
-            locks.push(path(lockfile)?);
-        }
-        sets.push(hub_set(cargo.name, Ecosystem::Cargo, manifests, locks)?);
+        let manifests = cargo_manifests(&path(cargo_toml)?, read);
+        sets.push(hub_set(
+            cargo.name,
+            Ecosystem::Cargo,
+            manifests,
+            vec![path(cargo_lock)?],
+        )?);
     }
     let from_tomls = module.maven_from_tomls();
     for install in module.maven_installs().map_err(hub)? {
@@ -697,6 +686,60 @@ fn julia_swiftpm_nuget_sets(
         )?);
     }
     Ok(())
+}
+
+/// The workspace `Cargo.toml` followed by the manifest of each literal workspace member.
+fn cargo_manifests(cargo_toml: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Vec<String> {
+    let dir = manifest_dir(&[cargo_toml.to_owned()]);
+    let parsed = read(cargo_toml)
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    let members = parsed
+        .as_ref()
+        .and_then(|table| table.get("workspace"))
+        .and_then(|workspace| workspace.get("members"))
+        .and_then(toml::Value::as_array);
+    let mut manifests = vec![cargo_toml.to_owned()];
+    for member in members.into_iter().flatten().filter_map(toml::Value::as_str) {
+        let rel = member.trim_matches('/').trim_start_matches("./");
+        if rel.is_empty() || rel == "." || rel.contains(['*', '?', '[']) {
+            continue;
+        }
+        let manifest = in_dir(&in_dir(&dir, rel), Ecosystem::Cargo.manifest_name());
+        if !manifests.contains(&manifest) && read(&manifest).is_ok() {
+            manifests.push(manifest);
+        }
+    }
+    manifests
+}
+
+/// Directories of crate hub Cargo packages that have no BUILD file for Gazelle to load crate data into.
+#[inline]
+#[must_use]
+pub fn unbuilt_cargo_packages(workspace: &Path) -> Vec<String> {
+    let Ok(Some(registry)) = load(workspace) else {
+        return Vec::new();
+    };
+    let mut dirs = Vec::new();
+    let manifests = registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
+        .flat_map(|set| &set.manifests);
+    for manifest in manifests {
+        let dir = manifest_dir(slice::from_ref(manifest));
+        let is_package = fs::read_to_string(workspace.join(manifest))
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+            .is_some_and(|table| table.contains_key("package"));
+        let built = ["BUILD.bazel", "BUILD"]
+            .iter()
+            .any(|name| workspace.join(in_dir(&dir, name)).exists());
+        if is_package && !built && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 fn beside(file: &str, name: &str) -> String {
@@ -1655,33 +1698,28 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
                 "{MODULE_BAZEL} must list {repository:?} in use_repo of the crate extension"
             ))
         })?;
-    let label = hub.cargo_lockfile.ok_or_else(|| {
-        unsupported("the crate.from_cargo tag needs a literal cargo_lockfile".to_owned())
+    let label = hub.cargo_lock.ok_or_else(|| {
+        unsupported("the crate.from_cargo tag needs a literal cargo_lock".to_owned())
     })?;
     let declared = dx_module_bazel::label_path(label).map_err(unsupported)?;
     if declared != in_dir(&set.dir, cargo_lock()?) {
         return Err(unsupported(format!(
-            "cargo_lockfile {label} is not the set's {} (want {declared})",
+            "cargo_lock {label} is not the set's {} (want {declared})",
             in_dir(&set.dir, cargo_lock()?)
         )));
     }
-    if let Some(lockfile) = hub.lockfile {
-        let lock = dx_module_bazel::label_path(lockfile).map_err(unsupported)?;
-        if !set.locks.contains(&lock) {
-            return Err(unsupported(format!(
-                "lockfile {lockfile} is not listed in the set's locks (want {lock})"
-            )));
-        }
-    }
-    let hub_manifests = hub
-        .manifests
-        .iter()
-        .map(|manifest| dx_module_bazel::label_path(&manifest.value).map_err(unsupported))
-        .collect::<Result<BTreeSet<_>, _>>()?;
+    let cargo_toml = hub.cargo_toml.ok_or_else(|| {
+        unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
+    })?;
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
+    let hub_manifests = cargo_manifests(
+        &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
+        &read,
+    );
     for manifest in &set.manifests {
         if !hub_manifests.contains(manifest) {
             return Err(unsupported(format!(
-                "{manifest} is not one of the manifests of crate.from_cargo({repository:?})"
+                "{manifest} is not a member of crate.from_cargo({repository:?}) cargo_toml"
             )));
         }
     }

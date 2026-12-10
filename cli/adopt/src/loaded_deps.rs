@@ -20,6 +20,8 @@ const TS_MODULE: &str = "aspect_rules_ts";
 const TS_COMPILER: &str = "npm_typescript";
 const TS_EXTENSION: &str = "typescript";
 const TS_BINDING: &str = "rules_ts";
+const RS_MODULE: &str = "rules_rs";
+const PROST_REPO: &str = "rules_rust_prost";
 
 fn refuse(detail: impl Display) -> AdoptError {
     AdoptError::ModulePin {
@@ -47,7 +49,9 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
     let mut new = text.clone();
     let mut notes = Vec::new();
     for &(name, version) in RULES_DX_DEPS {
-        let needed = loaded.contains(name) || (name == JS_MODULE && links_npm);
+        let needed = loaded.contains(name)
+            || (name == JS_MODULE && links_npm)
+            || (name == RS_MODULE && loaded.contains(PROST_REPO));
         if !needed || declared.contains(name) {
             continue;
         }
@@ -92,6 +96,23 @@ pub fn plan_loaded_deps(root: &Path) -> Result<LockHubs, AdoptError> {
             "BUILD files load TypeScript rules; {MODULE_FILE} needs use_repo {TS_COMPILER} from the {TS_MODULE} {TS_EXTENSION} extension"
         ));
     }
+    if loaded.contains(PROST_REPO) && !imports_prost(&modules) {
+        new = ModuleFile::parse(&new)
+            .and_then(|file| {
+                let rs_repo = file.repo_name(RS_MODULE).unwrap_or(RS_MODULE).to_owned();
+                file.insert_extension_block(
+                    PROST_REPO,
+                    &prost_extension(&rs_repo),
+                    PROST_REPO,
+                    &[],
+                    &[PROST_REPO],
+                )
+            })
+            .map_err(refuse)?;
+        notes.push(format!(
+            "BUILD files load from {PROST_REPO}; {MODULE_FILE} needs use_repo {PROST_REPO} from the {RS_MODULE} {PROST_REPO} extension"
+        ));
+    }
     let edit = (new != text).then(|| ModuleEdit {
         new,
         old: text,
@@ -120,6 +141,25 @@ fn imports_ts_compiler(modules: &[ModuleFile]) -> bool {
                     .use_repos(binding)
                     .iter()
                     .any(|&(repo, _)| repo == TS_COMPILER)
+            })
+    })
+}
+
+fn prost_extension(rs_repo: &str) -> String {
+    format!("@{rs_repo}//rs:{PROST_REPO}.bzl")
+}
+
+fn imports_prost(modules: &[ModuleFile]) -> bool {
+    modules.iter().any(|module| {
+        let extension = prost_extension(module.repo_name(RS_MODULE).unwrap_or(RS_MODULE));
+        module
+            .extension_bindings(&extension, PROST_REPO)
+            .iter()
+            .any(|&(binding, _)| {
+                module
+                    .use_repos(binding)
+                    .iter()
+                    .any(|&(repo, _)| repo == PROST_REPO)
             })
     })
 }
@@ -303,6 +343,38 @@ mod tests {
             ),
         ]);
         assert_eq!(hubs.edit, None);
+    }
+
+    const PROST_BLOCK: &str = "\nrules_rust_prost = use_extension(\"@rules_rs//rs:rules_rust_prost.bzl\", \"rules_rust_prost\")\nuse_repo(rules_rust_prost, \"rules_rust_prost\")\n";
+    const PROST_LOAD: &str =
+        "load(\"@rules_rust_prost//:defs.bzl\", \"rust_prost_library\")\n";
+
+    #[test]
+    fn prost_loads_get_rules_rs_and_the_compat_repo() {
+        let hubs = plan(&[("MODULE.bazel", MODULE), ("api/BUILD.bazel", PROST_LOAD)]);
+        let edit = hubs.edit.expect("edit");
+        assert_eq!(
+            edit.new,
+            format!(
+                "{MODULE}bazel_dep(name = \"rules_rs\", version = \"{}\")\n{PROST_BLOCK}",
+                version("rules_rs")
+            )
+        );
+        assert_eq!(hubs.notes.len(), 2, "{:?}", hubs.notes);
+    }
+
+    #[test]
+    fn an_imported_prost_repo_is_left_alone() {
+        let module = format!(
+            "{MODULE}bazel_dep(name = \"rules_rs\", version = \"{}\")\n{PROST_BLOCK}",
+            version("rules_rs")
+        );
+        let hubs = plan(&[
+            ("MODULE.bazel", module.as_str()),
+            ("api/BUILD.bazel", PROST_LOAD),
+        ]);
+        assert_eq!(hubs.edit, None);
+        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
     }
 
     #[test]

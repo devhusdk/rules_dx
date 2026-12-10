@@ -26,7 +26,8 @@ const CARGO_A: &str =
     "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
 const CARGO_B: &str =
     "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
-const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//rs/a:Cargo.lock\", manifests = [\"//rs/a:Cargo.toml\"])\ncrate.from_cargo(name = \"tools\", cargo_lockfile = \"//rs/b:Cargo.lock\", manifests = [\"//rs/b:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tools\")\n";
+const CARGO_MEMBER_C: &str = "[workspace]\nmembers = [\"c\"]\n";
+const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//rs/a:Cargo.lock\", cargo_toml = \"//rs/a:Cargo.toml\")\ncrate.from_cargo(name = \"tools\", cargo_lock = \"//rs/b:Cargo.lock\", cargo_toml = \"//rs/b:Cargo.toml\")\nuse_repo(crate, \"crates\", \"tools\")\n";
 const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nmaven.install(\n    name = \"other\",\n    artifacts = [\"junit:junit:4.12\"],\n)\nuse_repo(maven, \"maven\", \"other\")\n";
 const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
 const NPM_PACKAGE: &str =
@@ -110,27 +111,26 @@ impl dx_process::Runner for GoRunner {
     }
 }
 
-fn cargo_module(labels: &[&str]) -> String {
-    let manifests = labels
-        .iter()
-        .map(|label| format!("        \"{label}\",\n"))
-        .collect::<Vec<_>>()
-        .concat();
+fn cargo_module(dir: &str) -> String {
     format!(
-        "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    name = \"dx_crates\",\n    cargo_lockfile = \"//rust/tests/fixtures/hello:Cargo.lock\",\n    manifests = [\n{manifests}    ],\n)\n"
+        "bazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    name = \"dx_crates\",\n    cargo_lock = \"//{dir}:Cargo.lock\",\n    cargo_toml = \"//{dir}:Cargo.toml\",\n)\n"
     )
 }
 
+/// One manifest is the workspace root; several become members of a root virtual manifest.
 fn seed_cargo(harness: &Harness, manifests: &[(&str, &str)]) {
-    let labels: Vec<String> = manifests
-        .iter()
-        .map(|entry| {
-            let (package, file) = entry.0.rsplit_once('/').expect("package path");
-            format!("//{package}:{file}")
-        })
-        .collect();
-    let labels_2: Vec<&str> = labels.iter().map(String::as_str).collect();
-    harness.write_source("MODULE.bazel", &cargo_module(&labels_2));
+    if let [(path, _)] = *manifests {
+        let dir = path.strip_suffix("/Cargo.toml").expect("member manifest");
+        harness.write_source("MODULE.bazel", &cargo_module(dir));
+    } else {
+        let members = manifests
+            .iter()
+            .map(|entry| format!("\"{}\"", entry.0.strip_suffix("/Cargo.toml").expect("member")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        harness.write_source("MODULE.bazel", &cargo_module(""));
+        harness.write_source("Cargo.toml", &format!("[workspace]\nmembers = [{members}]\n"));
+    }
     for entry in manifests {
         harness.write_source(entry.0, entry.1);
     }
@@ -352,16 +352,25 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
-    assert!(runs[0].iter().any(|arg| arg == "fetch"), "{:?}", runs[0]);
     assert!(
-        runs[0].iter().any(|arg| arg == "--repo=@crates"),
+        runs[0].iter().any(|arg| arg == backend::CARGO_LABEL),
         "{:?}",
         runs[0]
     );
-    assert_eq!(
-        *harness.seen_env.borrow(),
-        vec![backend::cargo_env("workspace", "crates")]
+    assert!(
+        runs[0].ends_with(&[
+            "update".to_owned(),
+            "--manifest-path".to_owned(),
+            harness
+                .workspace
+                .join("rs/a/Cargo.toml")
+                .to_string_lossy()
+                .into_owned(),
+        ]),
+        "{:?}",
+        runs[0]
     );
+    assert_eq!(*harness.seen_env.borrow(), vec![backend::cargo_env()]);
     assert_eq!(*harness.seen_cwd.borrow(), vec![harness.workspace.clone()]);
 }
 
@@ -369,19 +378,19 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
 fn consumer_cargo_set_over_two_directories_widens_every_declaring_manifest_and_repins_once() {
     let harness = Harness::new("update-consumer-cargo-multi");
     seed_cargo_set(&harness);
-    harness.write_source("rs/c/Cargo.toml", CARGO_A);
-    harness.write_source(
-        "MODULE.bazel",
-        &CARGO_SET_MODULE.replace(
-            "[\"//rs/a:Cargo.toml\"]",
-            "[\"//rs/a:Cargo.toml\", \"//rs/c:Cargo.toml\"]",
-        ),
-    );
+    let root = format!("{CARGO_A}\n{CARGO_MEMBER_C}");
+    harness.write_source("rs/a/Cargo.toml", &root);
+    harness.write_source("rs/a/c/Cargo.toml", CARGO_A);
     let (code, out, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    let widened = CARGO_A.replace("\"1\"", "\"2.0.0\"");
-    assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened);
-    assert_eq!(read(&harness, "rs/c/Cargo.toml"), widened);
+    assert_eq!(
+        read(&harness, "rs/a/Cargo.toml"),
+        root.replace("\"1\"", "\"2.0.0\"")
+    );
+    assert_eq!(
+        read(&harness, "rs/a/c/Cargo.toml"),
+        CARGO_A.replace("\"1\"", "\"2.0.0\"")
+    );
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
     assert_eq!(harness.build_argv.borrow().len(), 1);
 }
@@ -405,23 +414,18 @@ fn consumer_cargo_set_missing_requirement_is_added_to_the_first_manifest_and_rep
 fn consumer_cargo_set_widens_only_the_manifests_that_declare_the_crate() {
     let harness = Harness::new("update-consumer-cargo-partial");
     seed_cargo_set(&harness);
-    harness.write_source("rs/c/Cargo.toml", CARGO_B);
-    harness.write_source(
-        "MODULE.bazel",
-        &CARGO_SET_MODULE.replace(
-            "[\"//rs/a:Cargo.toml\"]",
-            "[\"//rs/a:Cargo.toml\", \"//rs/c:Cargo.toml\"]",
-        ),
-    );
+    let root = format!("{CARGO_A}\n{CARGO_MEMBER_C}");
+    harness.write_source("rs/a/Cargo.toml", &root);
+    harness.write_source("rs/a/c/Cargo.toml", CARGO_B);
     let (code, out, err) = harness.run(&["update", "crates:serde", "2.0.0", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         read(&harness, "rs/a/Cargo.toml"),
-        CARGO_A.replace("\"1\"", "\"2.0.0\"")
+        root.replace("\"1\"", "\"2.0.0\"")
     );
     assert_unchanged(
         &harness,
-        &[("rs/b/Cargo.toml", CARGO_B), ("rs/c/Cargo.toml", CARGO_B)],
+        &[("rs/b/Cargo.toml", CARGO_B), ("rs/a/c/Cargo.toml", CARGO_B)],
     );
     assert_eq!(harness.build_argv.borrow().len(), 1);
 }
@@ -1695,7 +1699,7 @@ fn cargo_check_mode_reports_drift_across_manifests() {
     assert_eq!(code, 1i32, "{err}");
     assert!(
         err.contains(
-            "needs widening to 1.2.3 in rust/tests/fixtures/hello/Cargo.toml, cli/a/Cargo.toml"
+            "needs widening to 1.2.3 in cli/a/Cargo.toml, rust/tests/fixtures/hello/Cargo.toml"
         ),
         "{err}"
     );

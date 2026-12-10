@@ -89,12 +89,9 @@ const MAVEN_ONE_PACKAGE: &str =
     "maven pins are exact in MODULE.bazel; select the set without a package";
 
 const CARGO_CHECK_SELECTIVE: &str =
-    "crate_universe checks the whole lock file; select the set without a package";
+    "the crate extension checks the whole lock file; select the set without a package";
 
-const CARGO_ONE_PACKAGE: &str = "crate_universe repins one crate per run; select one package per cargo set, or the set without a package";
-
-const CARGO_RESERVED: &str =
-    "crate_universe reads this crate name as a repin mode; select the set without a package";
+pub const CARGO_LABEL: &str = "@rules_dx//rust:cargo";
 
 pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
 
@@ -419,22 +416,25 @@ fn npm_env() -> Vec<(String, String)> {
         .collect()
 }
 
+/// Environment for the hermetic cargo.
 #[must_use]
 #[inline]
-pub fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
-    let isolated = ("CARGO_BAZEL_ISOLATED".to_owned(), "true".to_owned());
-    if repin == "false" {
-        return vec![
-            isolated,
-            ("CARGO_BAZEL_DIGEST_CHECK".to_owned(), "1".to_owned()),
-        ];
-    }
-    vec![
-        isolated,
-        ("CARGO_BAZEL_REPIN".to_owned(), repin.to_owned()),
-        ("CARGO_BAZEL_REPIN_ONLY".to_owned(), repository.to_owned()),
-        ("REPIN".to_owned(), repin.to_owned()),
-    ]
+pub fn cargo_env() -> Vec<(String, String)> {
+    // The wrapper puts only cargo on PATH; this keeps the resolver from probing rustc for its version.
+    vec![(
+        "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
+        "allow".to_owned(),
+    )]
+}
+
+/// `bazel run` argv for the hermetic cargo on one manifest.
+#[must_use]
+#[inline]
+pub fn cargo_run_argv(head: &dx_process::BazelHead, manifest: &str, command: &[&str]) -> Vec<String> {
+    let mut args = vec![CARGO_LABEL, "--"];
+    args.extend_from_slice(command);
+    args.extend(["--manifest-path", manifest]);
+    bazel(head, "run", &args)
 }
 
 #[must_use]
@@ -518,7 +518,7 @@ fn set_repository<'input>(
 fn cargo_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
     set_repository(
         set,
-        "cargo sets must name their crate_universe repository hub in MODULE.bazel",
+        "cargo sets must name their crate repository hub in MODULE.bazel",
     )
 }
 
@@ -527,27 +527,6 @@ fn maven_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
         set,
         "maven sets must name their rules_jvm_external repository hub in MODULE.bazel",
     )
-}
-
-#[must_use]
-#[inline]
-pub fn cargo_reserved_repin(name: &str) -> bool {
-    const WORDS: [&str; 13] = [
-        "eager",
-        "full",
-        "all",
-        "1",
-        "yes",
-        "true",
-        "on",
-        "workspace",
-        "minimal",
-        "false",
-        "no",
-        "0",
-        "off",
-    ];
-    WORDS.iter().any(|word| word.eq_ignore_ascii_case(name))
 }
 
 fn configured_pnpm_argv(

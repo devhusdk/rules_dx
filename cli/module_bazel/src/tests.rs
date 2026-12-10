@@ -775,42 +775,18 @@ fn insert_maven_artifact_fails_closed_on_unclear_lists() {
     }
 }
 
-fn hub_view(hub: &CargoHub<'_>) -> (String, Option<String>, Vec<String>, usize) {
+fn hub_view(hub: &CargoHub<'_>) -> (String, Option<String>, Option<String>, usize) {
     (
         hub.name.to_owned(),
-        hub.cargo_lockfile.map(str::to_owned),
-        hub.manifests
-            .iter()
-            .map(|map_value| map_value.value.clone())
-            .collect(),
+        hub.cargo_lock.map(str::to_owned),
+        hub.cargo_toml.map(str::to_owned),
         hub.line,
     )
 }
 
 #[test]
 fn cargo_hubs_follow_the_rules_rs_crate_extension() {
-    let source = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n";
-    let file = parse(source);
-    let hubs: Vec<_> = file
-        .cargo_hubs()
-        .expect("hubs")
-        .iter()
-        .map(hub_view)
-        .collect();
-    assert_eq!(
-        hubs,
-        [(
-            "h".to_owned(),
-            Some("//:Cargo.lock".to_owned()),
-            vec!["//:Cargo.toml".to_owned()],
-            2
-        )]
-    );
-}
-
-#[test]
-fn cargo_hubs_follow_the_rules_rust_crate_extension() {
-    let source = "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.annotation(crate = \"blake3\")\ncrate.from_cargo(\n    name = \"dx_crates\",\n    cargo_lockfile = \"//rust/tests/fixtures/hello:Cargo.lock\",\n    manifests = [\n        \"//cli/bump:Cargo.toml\",\n        \"//:Cargo.toml\",\n    ],\n)\ncrate.from_cargo(name = \"other\", manifests = [\"//x:Cargo.toml\"])\nfake = use_extension(\"@fake//crate_universe:extensions.bzl\", \"crate\")\nfake.from_cargo(name = \"no\", manifests = [\"//no:Cargo.toml\"])\n";
+    let source = "bazel_dep(name = \"rules_rs\", version = \"0.2.6\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.annotation(crate = \"blake3\")\ncrate.from_cargo(\n    name = \"dx_crates\",\n    cargo_lock = \"//rust/tests/fixtures/hello:Cargo.lock\",\n    cargo_toml = \"//:Cargo.toml\",\n)\ncrate.from_cargo(name = \"other\", cargo_toml = \"//x:Cargo.toml\")\nfake = use_extension(\"@fake//rs:extensions.bzl\", \"crate\")\nfake.from_cargo(name = \"no\", cargo_toml = \"//no:Cargo.toml\")\nold = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\nold.from_cargo(name = \"no\", cargo_lockfile = \"//:Cargo.lock\")\n";
     let file = parse(source);
     let hubs: Vec<_> = file
         .cargo_hubs()
@@ -824,22 +800,19 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
             (
                 "dx_crates".to_owned(),
                 Some("//rust/tests/fixtures/hello:Cargo.lock".to_owned()),
-                vec![
-                    "//cli/bump:Cargo.toml".to_owned(),
-                    "//:Cargo.toml".to_owned()
-                ],
+                Some("//:Cargo.toml".to_owned()),
                 4,
             ),
             (
                 "other".to_owned(),
                 None,
-                vec!["//x:Cargo.toml".to_owned()],
-                12,
+                Some("//x:Cargo.toml".to_owned()),
+                9,
             ),
         ]
     );
     let aliased = parse(
-        "bazel_dep(name = \"rules_rust\", version = \"0.74.0\", repo_name = \"rr\")\nc = use_extension(extension_bzl_file = \"@rr//crate_universe:extensions.bzl\", extension_name = \"crate\")\nc.from_cargo(name = \"h\", cargo_lockfile = \"//:Cargo.lock\", manifests = [\"//:Cargo.toml\"])\n",
+        "bazel_dep(name = \"rules_rs\", version = \"0.2.6\", repo_name = \"rr\")\nc = use_extension(extension_bzl_file = \"@rr//rs:extensions.bzl\", extension_name = \"crate\")\nc.from_cargo(name = \"h\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n",
     );
     assert_eq!(
         aliased
@@ -851,33 +824,33 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
         [(
             "h".to_owned(),
             Some("//:Cargo.lock".to_owned()),
-            vec!["//:Cargo.toml".to_owned()],
+            Some("//:Cargo.toml".to_owned()),
             3,
         )]
     );
     assert_eq!(
-        parse("bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n").cargo_hubs(),
+        parse("bazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n").cargo_hubs(),
         Ok(Vec::new())
     );
     for (text, line) in [
         (
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", manifests = MANIFESTS)\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", cargo_toml = TOML)\n",
             2,
         ),
         (
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\n\ncrate.from_cargo(name = \"h\", manifests = [\"//\" + P])\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n\ncrate.from_cargo(name = \"h\", cargo_toml = \"//\" + P)\n",
             3,
         ),
         (
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", cargo_lockfile = LOCK, manifests = [])\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", cargo_lock = LOCK)\n",
             2,
         ),
         (
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME, manifests = [])\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME)\n",
             2,
         ),
         (
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(**KW)\n",
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(**KW)\n",
             2,
         ),
     ] {
@@ -890,15 +863,14 @@ fn cargo_hubs_follow_the_rules_rust_crate_extension() {
 }
 
 #[test]
-fn cargo_hub_lockfile_and_visible_name() {
-    let head = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\n";
+fn cargo_hub_visible_name() {
+    let head = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
     let hub = |import: &str| {
         let source = format!(
-            "{head}crate.from_cargo(name = \"dx_crates\", lockfile = \"//:cargo-bazel-lock.json\", manifests = [\"//:Cargo.toml\"])\n{import}"
+            "{head}crate.from_cargo(name = \"dx_crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n{import}"
         );
         let file = parse(&source);
         let hubs = file.cargo_hubs().expect("hubs");
-        assert_eq!(hubs[0].lockfile, Some("//:cargo-bazel-lock.json"));
         file.cargo_apparent(&hubs[0]).map(str::to_owned)
     };
     assert_eq!(
@@ -1296,13 +1268,13 @@ fn pub_locks_follow_the_rules_dart_rules_flutter_and_own_extensions() {
 #[test]
 fn hub_tags_follow_the_rules_dx_extensions() {
     let file = parse(
-        "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\ncargo = use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lockfile = \"//:Cargo.lock\", manifests = [\"//:Cargo.toml\"])\nuv = use_extension(\"@dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//:pyproject.toml\", lock = \"//:uv.lock\")\nnpm = use_extension(\"@dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\npub = use_extension(\"@dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(name = \"pub_deps\", lock = \"//:pubspec.lock\")\nown = use_extension(\"//rust:extensions.bzl\", \"cargo\")\nown.from_cargo(name = \"own\", manifests = [\"//:Cargo.toml\"])\nother = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\nother.from_cargo(name = \"no\", manifests = [\"//:Cargo.toml\"])\nrust = use_extension(\"@dx//rust:extensions.bzl\", \"crate\")\nrust.from_cargo(name = \"no\", manifests = [\"//:Cargo.toml\"])\n",
+        "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\ncargo = use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuv = use_extension(\"@dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//:pyproject.toml\", lock = \"//:uv.lock\")\nnpm = use_extension(\"@dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\npub = use_extension(\"@dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(name = \"pub_deps\", lock = \"//:pubspec.lock\")\nown = use_extension(\"//rust:extensions.bzl\", \"cargo\")\nown.from_cargo(name = \"own\", cargo_toml = \"//:Cargo.toml\")\nother = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\nother.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\nrust = use_extension(\"@dx//rust:extensions.bzl\", \"crate\")\nrust.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\n",
     );
     let cargo: Vec<_> = file
         .cargo_hubs()
         .expect("hubs")
         .iter()
-        .map(|hub| (hub.name, hub.cargo_lockfile))
+        .map(|hub| (hub.name, hub.cargo_lock))
         .collect();
     assert_eq!(cargo, [("crates", Some("//:Cargo.lock")), ("own", None)]);
     let uv: Vec<_> = file

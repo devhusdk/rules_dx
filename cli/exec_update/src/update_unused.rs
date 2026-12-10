@@ -710,7 +710,7 @@ mod tests {
             root,
             "MODULE.bazel",
             &format!(
-                "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lockfile = \"//rs:{}\", manifests = [\"//rs:{}\"])\nuse_repo(crate, {visible} = \"dx_crates\")\n",
+                "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lock = \"//rs:{}\", cargo_toml = \"//rs:{}\")\nuse_repo(crate, {visible} = \"dx_crates\")\n",
                 Ecosystem::Cargo.lockfile(),
                 manifest_of(Ecosystem::Cargo),
             ),
@@ -729,24 +729,24 @@ mod tests {
     fn crate_name_strips_a_trailing_version() {
         let name = |label: &str| crate_name(label).unwrap();
         assert_eq!(
-            name("@@rules_rust++crate+crates//serde-1.0.229:serde-1.0.229"),
+            name("@@rules_rs++crate+crates//serde-1.0.229:serde-1.0.229"),
             "serde"
         );
         assert_eq!(
-            name("@@rules_rust++crate+crates//x-0.3.0-alpha.1:x-0.3.0-alpha.1"),
+            name("@@rules_rs++crate+crates//x-0.3.0-alpha.1:x-0.3.0-alpha.1"),
             "x"
         );
-        assert_eq!(name("@@rules_rust++crate+crates//:cc"), "cc");
+        assert_eq!(name("@@rules_rs++crate+crates//cc:cc"), "cc");
         assert_eq!(
             name(&at_hub("cargo", "@{hub}//sha-1-0.10.1:sha-1-0.10.1")),
             "sha-1"
         );
-        assert_eq!(name(&at_hub("cargo", "@{hub}//:sha-1")), "sha-1");
-        assert_eq!(name(&at_hub("cargo", "@{hub}//:ripgrep__rg")), "ripgrep");
+        assert_eq!(name(&at_hub("cargo", "@{hub}//sha-1:sha-1")), "sha-1");
+        assert_eq!(name(&at_hub("cargo", "@{hub}//ripgrep__rg:ripgrep__rg")), "ripgrep");
         assert_eq!(
             name(&at_hub(
                 "cargo",
-                "@{hub}//ripgrep-14.1.0:ripgrep-14.1.0__rg"
+                "@{hub}//ripgrep-14.1.0__rg:ripgrep-14.1.0__rg"
             )),
             "ripgrep"
         );
@@ -760,7 +760,7 @@ mod tests {
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\ncc = \"1\"\nregex = \"1\"\n";
         let resolved = cargo_set(root, manifest);
         let query = Labels(
-            "@@rules_rust++crate+crates//serde-1.0.229:serde-1.0.229\n@@rules_rust++crate+crates//:cc\n",
+            "@@rules_rs++crate+crates//serde-1.0.229:serde-1.0.229\n@@rules_rs++crate+crates//cc:cc\n",
         );
         let found = find(root, &resolved, &query, &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
@@ -774,7 +774,7 @@ mod tests {
         let manifest =
             "[package]\nname = \"x\"\n\n[dependencies]\nripgrep = \"14\"\nregex = \"1\"\n";
         let resolved = cargo_set(root, manifest);
-        let query = Labels("@@rules_rust++crate+crates//:ripgrep__rg\n");
+        let query = Labels("@@rules_rs++crate+crates//ripgrep__rg:ripgrep__rg\n");
         let found = find(root, &resolved, &query, &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
@@ -789,7 +789,7 @@ mod tests {
             "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\n",
             "deps",
         );
-        let query = Recorded(Mutex::default(), "@@m++crate+dx_crates//:cc\n");
+        let query = Recorded(Mutex::default(), "@@rules_rs++crate+dx_crates//cc:cc\n");
         assert!(
             find(root, &resolved, &query, &[]).expect("hubs").is_empty(),
             "{:?}",
@@ -819,7 +819,7 @@ mod tests {
         let root = dir.path();
         let manifest = "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\nregex = \"1\"\n";
         let resolved = cargo_set(root, manifest);
-        let labels = at_hub("cargo", "@{hub}//:cc\n");
+        let labels = at_hub("cargo", "@{hub}//cc:cc\n");
         let query = Labels(&labels);
         let found = find(root, &resolved, &query, &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
@@ -1035,7 +1035,7 @@ mod tests {
             root,
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
         );
-        let labels = at_hub("cargo", "@{hub}//:serde\n@{hub}//:regex\n");
+        let labels = at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n");
         let query = HubAndUser(&labels, "//app:bin\n");
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
         let mut out = Vec::new();
@@ -1070,7 +1070,7 @@ mod tests {
         let by_import = find_missing(root, &resolved, &NoQuery, &[]).expect("hubs");
         assert_eq!(by_import.len(), 1);
         assert!(matches!(by_import[0].via, Via::Import { .. }));
-        let labels = at_hub("cargo", "@{hub}//:regex\n");
+        let labels = at_hub("cargo", "@{hub}//regex:regex\n");
         let query = Labels(&labels);
         let found = find_missing(root, &resolved, &query, &[]).expect("hubs");
         assert_eq!(found.len(), 1);

@@ -1561,7 +1561,7 @@ mod tests {
         fs::write(
             root.join("MODULE.bazel"),
             format!(
-                "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//:{}\", lockfile = \"//:cargo-bazel-lock.json\", manifests = [\"//:{}\"])\nuse_repo(crate, \"crates\")\n",
+                "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:{}\", cargo_toml = \"//:{}\")\nuse_repo(crate, \"crates\")\n",
                 Ecosystem::Cargo.lockfile(),
                 manifest_of(Ecosystem::Cargo)
             ),

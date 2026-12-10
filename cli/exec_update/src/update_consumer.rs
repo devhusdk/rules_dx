@@ -449,7 +449,7 @@ fn closure_for(ecosystem: Ecosystem, tools: &mut UvTools<'_>, rejected: bool) ->
 const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Cargo => {
-            "; declare `lockfile` in crate.from_cargo and list it in the set's locks"
+            "; refresh Cargo.lock with `dx update <set> --apply` instead"
         }
         Ecosystem::Maven => {
             "; the maven.install lock_file must be listed in the set's locks and MODULE.bazel must not change"

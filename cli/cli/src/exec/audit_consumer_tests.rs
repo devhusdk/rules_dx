@@ -949,7 +949,7 @@ source = { registry = "https://pypi.org/simple" }
         let v0 = Ecosystem::Cargo.lockfile();
         let v1 = manifest_of(Ecosystem::Cargo);
         format!(
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//apps/rs:{v0}\", lockfile = \"//apps/rs:cargo-bazel-lock.json\", manifests = [\"//apps/rs:{v1}\"])\nuse_repo(crate, \"crates\")\n"
+            "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//apps/rs:{v0}\", cargo_toml = \"//apps/rs:{v1}\")\nuse_repo(crate, \"crates\")\n"
         )
     }
 
@@ -964,10 +964,6 @@ source = { registry = "https://pypi.org/simple" }
             SMALLVEC_LOCK,
         );
         seed_yanked(&harness, "cargo", &["smallvec"]);
-        harness.write_source(
-            "apps/rs/cargo-bazel-lock.json",
-            "{\"crates\": {\"smallvec 1.6.0\": {\"name\": \"smallvec\", \"version\": \"1.6.0\", \"license\": \"MIT OR Apache-2.0\"}}}\n",
-        );
         harness
     }
 
@@ -1020,9 +1016,15 @@ source = { registry = "https://pypi.org/simple" }
     }
 
     #[test]
-    fn consumer_cargo_license_comes_from_the_declared_cargo_bazel_lock() {
+    fn consumer_cargo_license_comes_from_the_inventory() {
         let harness = cargo_harness("cargo-license");
         let runner = clean_runner();
+        let (_, unknown, _) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
+        assert!(unknown.contains("UNKNOWN"), "{unknown}");
+        harness.write_source(
+            "license.toml",
+            "schema_version = 1\n[[inventory]]\npackage = \"smallvec\"\nset = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
+        );
         let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
         assert!(out.contains("smallvec"), "{out}{err}");
         assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");

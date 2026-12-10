@@ -31,7 +31,6 @@ pub const FLOOR_MARKER: &str = "# floor: ";
 
 const MAVEN_MODULE: &str = "rules_jvm_external";
 
-const RUST_MODULE: &str = "rules_rust";
 const RS_MODULE: &str = "rules_rs";
 
 const JS_MODULE: &str = "aspect_rules_js";
@@ -185,7 +184,7 @@ pub enum ModuleError {
     Ambiguous { count: usize, name: String },
     #[error("maven artifacts at line {line} are not a list of string literals")]
     ComputedArtifacts { line: usize },
-    #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
+    #[error("crate.from_cargo at line {line} needs literal name, cargo_lock and cargo_toml")]
     ComputedCargoHub { line: usize },
     #[error("{tag} at line {line} needs literal arguments")]
     ComputedHub { line: usize, tag: &'static str },
@@ -223,6 +222,7 @@ pub enum ModuleError {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Arg {
+    Bool(bool),
     Dict(Vec<(String, String)>),
     List(Vec<String>),
     Str(String),
@@ -241,6 +241,7 @@ impl NewTag {
             let (key, arg) = (&pair.0, &pair.1);
             check_safe(key)?;
             match *arg {
+                Arg::Bool(_) => {}
                 Arg::Str(ref value) => check_safe(value)?,
                 Arg::List(ref values) => values
                     .iter()
@@ -259,6 +260,10 @@ impl NewTag {
         for pair in &self.args {
             let (key, arg) = (&pair.0, &pair.1);
             match *arg {
+                Arg::Bool(value) => {
+                    let value = if value { "True" } else { "False" };
+                    out.push_str(&["    ", key.as_str(), " = ", value, ",\n"].concat());
+                }
                 Arg::Str(ref value) => {
                     out.push_str(
                         &["    ", key.as_str(), " = \"", value.as_str(), "\",\n"].concat(),
@@ -302,10 +307,9 @@ impl NewTag {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CargoHub<'life_a> {
-    pub cargo_lockfile: Option<&'life_a str>,
+    pub cargo_lock: Option<&'life_a str>,
+    pub cargo_toml: Option<&'life_a str>,
     pub line: usize,
-    pub lockfile: Option<&'life_a str>,
-    pub manifests: Vec<&'life_a Str>,
     pub name: &'life_a str,
 }
 
@@ -603,43 +607,15 @@ impl ModuleFile {
             let Some(name) = call.arg("name").and_then(Value::as_str_literal) else {
                 return Err(computed);
             };
-            let cargo_lockfile = match call
-                .arg("cargo_lockfile")
-                .or_else(|| call.arg("cargo_lock"))
-                .map(Value::as_str_literal)
-            {
-                None => None,
-                Some(Some(literal)) => Some(literal.value.as_str()),
-                Some(None) => return Err(computed),
+            let label = |arg: &str| match call.arg(arg).map(Value::as_str_literal) {
+                None => Ok(None),
+                Some(Some(literal)) => Ok(Some(literal.value.as_str())),
+                Some(None) => Err(computed.clone()),
             };
-            let lockfile = match call.arg("lockfile").map(Value::as_str_literal) {
-                None => None,
-                Some(Some(literal)) => Some(literal.value.as_str()),
-                Some(None) => return Err(computed),
-            };
-            let mut manifests = Vec::new();
-            match call.arg("cargo_toml").map(Value::as_str_literal) {
-                None => {}
-                Some(Some(literal)) => manifests.push(literal),
-                Some(None) => return Err(computed),
-            }
-            match call.arg("manifests").map(Value::as_list) {
-                None => {}
-                Some(Some(items)) => {
-                    for item in items {
-                        match item.as_str_literal() {
-                            Some(literal) => manifests.push(literal),
-                            None => return Err(computed),
-                        }
-                    }
-                }
-                Some(None) => return Err(computed),
-            }
             hubs.push(CargoHub {
-                cargo_lockfile,
+                cargo_lock: label("cargo_lock")?,
+                cargo_toml: label("cargo_toml")?,
                 line: call.line,
-                lockfile,
-                manifests,
                 name: &name.value,
             });
         }
@@ -675,11 +651,9 @@ impl ModuleFile {
     }
 
     fn crate_proxies(&self) -> Vec<&str> {
-        let repo = self.repo_name(RUST_MODULE).unwrap_or(RUST_MODULE);
         let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
         let rs = self.repo_name(RS_MODULE).unwrap_or(RS_MODULE);
         let known = [
-            (format!("@{repo}//crate_universe:extensions.bzl"), "crate"),
             (format!("@{rs}//rs:extensions.bzl"), "crate"),
             (format!("@{dx}//rust:extensions.bzl"), "cargo"),
             ("//rust:extensions.bzl".to_owned(), "cargo"),
@@ -916,7 +890,7 @@ impl ModuleFile {
         let mut found = self.extension_bindings(&format!("@{dx}//{lang}:extensions.bzl"), name);
         found.extend(self.extension_bindings(&format!("//{lang}:extensions.bzl"), name));
         let upstream = match (lang, name) {
-            ("rust", "cargo") => Some((RUST_MODULE, "crate_universe:extensions.bzl", "crate")),
+            ("rust", "cargo") => Some((RS_MODULE, "rs:extensions.bzl", "crate")),
             ("python", "uv") => Some((PY_MODULE, "uv:extensions.bzl", "uv")),
             ("javascript", "npm" | "pnpm") => Some((JS_MODULE, "npm:extensions.bzl", name)),
             ("typescript", "typescript") => {

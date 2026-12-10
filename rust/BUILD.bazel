@@ -23,6 +23,12 @@ alias(
 )
 
 alias(
+    name = "cargo",
+    actual = "@rules_rust//tools/upstream_wrapper:cargo",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "prost",
     actual = "@rules_rs//rs/private/prost:prost",
     visibility = ["//visibility:public"],

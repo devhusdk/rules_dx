@@ -392,13 +392,13 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 	return result
 }
 
-func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used map[string]bool) bool {
+func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used map[string]bool) {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
 	unused := !usesExternal(manifest.normalDeps, used) && !(includeDev && usesExternal(manifest.devDeps, used))
 	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: unused})
 	r.SetAttr("aliases", cargoCall("aliases", includeDev))
-	return external
 }
+
 
 func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 	if hasExternal(manifest.buildDeps) {

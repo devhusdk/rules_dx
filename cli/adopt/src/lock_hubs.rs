@@ -24,6 +24,15 @@ const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
 
 const BUILD_SCRIPT_CC_ENV_TOOLCHAIN: &str = "@rules_dx//rust:build_script_cc_env";
 
+/// Host and target triples a new crate hub resolves for; users add more as they need them.
+const CARGO_PLATFORM_TRIPLES: [&str; 5] = [
+    "aarch64-apple-darwin",
+    "aarch64-pc-windows-msvc",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+];
+
 const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
 ];
@@ -103,8 +112,8 @@ impl Planner<'_> {
                 return Ok(());
             };
             for hub in hubs {
-                covered |= hub.cargo_lockfile == Some(lock.as_str());
-                if hub.name == cargo.hub && hub.cargo_lockfile != Some(lock.as_str()) {
+                covered |= hub.cargo_lock == Some(lock.as_str());
+                if hub.name == cargo.hub && hub.cargo_lock != Some(lock.as_str()) {
                     self.notes.push(format!(
                         "crate.from_cargo \"{}\" reads another lock; {} not wired",
                         hub.name,
@@ -117,50 +126,24 @@ impl Planner<'_> {
         if covered {
             return Ok(());
         }
-        let manifests = self.cargo_manifests()?;
         let tags = vec![
             tag(
                 "from_cargo",
                 vec![
                     ("name", string(&cargo.hub)),
-                    ("cargo_lockfile", string(&lock)),
-                    ("manifests", Arg::List(manifests)),
+                    ("cargo_lock", string(&lock)),
+                    ("cargo_toml", string(&root_label(manifest_of("cargo")?))),
+                    ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+                    ("incompatible_no_root_crate_data", Arg::Bool(true)),
+                    (
+                        "platform_triples",
+                        Arg::List(CARGO_PLATFORM_TRIPLES.map(str::to_owned).to_vec()),
+                    ),
                 ],
             ),
             build_script_cc_env_annotation(),
         ];
         self.add(cargo, &tags, &[cargo.hub.as_str()])
-    }
-
-    fn cargo_manifests(&mut self) -> Result<Vec<String>, AdoptError> {
-        let manifest = manifest_of("cargo")?;
-        let mut manifests = vec![root_label(manifest)];
-        let parsed = fs::read_to_string(self.root.join(manifest))
-            .ok()
-            .and_then(|text| text.parse::<toml::Table>().ok());
-        let members = parsed
-            .as_ref()
-            .and_then(|table| table.get("workspace"))
-            .and_then(|workspace| workspace.get("members"))
-            .and_then(|members| members.as_array());
-        for member in members
-            .into_iter()
-            .flatten()
-            .filter_map(|item| item.as_str())
-        {
-            let rel = clean_rel(member);
-            if rel.contains(['*', '?', '[']) {
-                self.notes.push(format!(
-                    "{manifest} member \"{rel}\" is a glob; add its {manifest} to crate.from_cargo manifests"
-                ));
-            } else if rel != "." && self.exists(&format!("{rel}/{manifest}")) {
-                manifests.push(format!("//{rel}:{manifest}"));
-            } else if rel != "." {
-                self.notes
-                    .push(format!("{manifest} member \"{rel}\" has no {manifest}"));
-            }
-        }
-        Ok(manifests)
     }
 
     fn declares_pnpm_builds(&self, manifest: &str) -> bool {
@@ -443,7 +426,7 @@ impl Planner<'_> {
             let named = self.files.iter().any(|file| {
                 file.cargo_hubs().is_ok_and(|hubs| {
                     hubs.iter()
-                        .any(|hub| hub.cargo_lockfile == Some(label.as_str()))
+                        .any(|hub| hub.cargo_lock == Some(label.as_str()))
                 })
             });
             if !dir.is_empty() && !named {
@@ -460,7 +443,7 @@ impl Planner<'_> {
         let mut labels: Vec<String> = Vec::new();
         for file in self.files {
             for hub in file.cargo_hubs().unwrap_or_default() {
-                labels.extend(hub.cargo_lockfile.map(str::to_owned));
+                labels.extend(hub.cargo_lock.map(str::to_owned));
             }
             for project in file.uv_projects().unwrap_or_default() {
                 labels.push(project.lock.to_owned());
@@ -863,6 +846,7 @@ fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::version::repo_text;
     use dx_test_scratch::{scratch, write};
 
     const MODULE: &str =
@@ -1289,12 +1273,12 @@ mod tests {
     }
 
     #[test]
-    fn cargo_lock_gets_a_crates_hub_with_workspace_members() {
+    fn cargo_lock_gets_a_crates_hub_on_the_workspace_manifest() {
         let hubs = plan(&[
             (expand("<cargo:lock>"), ""),
             (
                 expand("<cargo:manifest>"),
-                "[workspace]\nmembers = [\"app\", \"libs/*\", \"gone\"]\n",
+                "[workspace]\nmembers = [\"app\"]\n",
             ),
             (expand("app/<cargo:manifest>"), ""),
         ]);
@@ -1303,7 +1287,7 @@ mod tests {
         assert!(!text.contains("bazel_dep(name = \"rules_rust\""), "{text}");
         assert!(
             text.contains(
-                expand("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:<cargo:lock>\",\n    manifests = [\n        \"//:<cargo:manifest>\",\n        \"//app:<cargo:manifest>\",\n    ],\n)\ncargo.annotation(\n")
+                expand("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lock = \"//:<cargo:lock>\",\n    cargo_toml = \"//:<cargo:manifest>\",\n    incompatible_no_root_alias_targets = True,\n    incompatible_no_root_crate_data = True,\n    platform_triples = [\n        \"aarch64-apple-darwin\",\n")
             ),
             "{text}"
         );
@@ -1315,28 +1299,24 @@ mod tests {
             text.contains("        \"TARGET_CXX\": \"$(DX_BS_TARGET_CXX)\",\n    },\n    build_script_toolchains = [\"@rules_dx//rust:build_script_cc_env\"],\n    crate = \"*\",\n)\nuse_repo(cargo, \"crates\")\n"),
             "{text}"
         );
-        assert_eq!(hubs.notes.len(), 2, "{:?}", hubs.notes);
-        assert!(hubs.notes[0].contains("libs/*"), "{:?}", hubs.notes);
-        assert!(hubs.notes[1].contains("gone"), "{:?}", hubs.notes);
+        assert!(!text.contains("//app:"), "{text}");
+        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
     }
 
     #[test]
-    fn cargo_members_with_a_dot_slash_get_clean_labels() {
+    fn cargo_hub_matches_the_rust_readme_example() {
         let hubs = plan(&[
             (expand("<cargo:lock>"), ""),
-            (
-                expand("<cargo:manifest>"),
-                "[workspace]\nmembers = [\"./app\", \"./\"]\n",
-            ),
-            (expand("app/<cargo:manifest>"), ""),
+            (expand("<cargo:manifest>"), "[package]\nname = \"app\"\n"),
         ]);
         let text = new_text(&hubs);
-        assert!(
-            text.contains(expand("\"//app:<cargo:manifest>\"")),
-            "{text}"
-        );
-        assert!(!text.contains("//./"), "{text}");
-        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
+        let readme = repo_text("rust/README.md");
+        let example = readme
+            .split_once("cargo.from_cargo(\n")
+            .and_then(|(_, rest)| rest.split_once("\n)\n"))
+            .expect("README hub example")
+            .0;
+        assert!(text.contains(example), "{text}\n---\n{example}");
     }
 
     #[test]

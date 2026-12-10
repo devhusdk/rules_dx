@@ -47,11 +47,6 @@ impl Runner for FakeBazel {
             }
             return Ok(ChildStatus::exited(self.exit));
         }
-        if argv.iter().any(|arg| arg == CRATE_DIGEST_CHECK)
-            && fs::read_to_string(cwd.join("cargo-bazel-lock.json"))? != "digest of crates"
-        {
-            return Ok(ChildStatus::exited(41));
-        }
         if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
             let module = fs::read_to_string(cwd.join("MODULE.bazel"))?;
             let current = fs::read_to_string(cwd.join(ROOT_LOCK))? == format!("lock of {module}");
@@ -169,34 +164,6 @@ fn the_check_fails_a_stale_lock_without_writing_it() {
         check(&FakeBazel::exiting(0), &absent, &head()),
         Ok(Freshness::Absent)
     );
-}
-
-#[test]
-fn the_crate_digest_check_fails_a_stale_crate_lock() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-digest-").unwrap();
-    for (name, crates, outcome) in [
-        (
-            "stale",
-            "digest of old crates",
-            Freshness::Stale { code: 41i32 },
-        ),
-        ("current", "digest of crates", Freshness::Current),
-    ] {
-        let dir = scratch.path().join(name);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("MODULE.bazel"), "m").unwrap();
-        fs::write(dir.join(ROOT_LOCK), "lock of m").unwrap();
-        fs::write(dir.join("cargo-bazel-lock.json"), crates).unwrap();
-        let bazel = FakeBazel::exiting(0);
-        assert_eq!(crate_digests(&bazel, &dir, &head()), Ok(outcome), "{name}");
-        assert!(
-            ran(
-                &bazel,
-                &["mod", "deps", "--lockfile_mode=error", CRATE_DIGEST_CHECK]
-            ),
-            "{name}"
-        );
-    }
 }
 
 fn tidy_cases() -> [TidyCase; 8] {

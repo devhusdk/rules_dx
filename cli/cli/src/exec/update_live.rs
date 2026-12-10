@@ -56,6 +56,18 @@ impl ScriptRunner {
             .filter(|_| argv.contains(&"fetch".to_owned()))
         {
             format!("consumer-cargo:{repository}")
+        } else if let Some(manifest) = argv
+            .iter()
+            .skip_while(|arg| *arg != "--manifest-path")
+            .nth(1)
+            .filter(|_| argv.contains(&backend::CARGO_LABEL.to_owned()))
+        {
+            let dir = Path::new(manifest)
+                .parent()
+                .and_then(Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            format!("consumer-cargo:{dir}")
         } else if argv.contains(&"//rust/tests/fixtures/hello:hello".to_owned()) {
             "cargo".to_owned()
         } else if argv.contains(&backend::pnpm_label())

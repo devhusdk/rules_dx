@@ -1,4 +1,4 @@
-"""The sdist build tool names the missing backend when setuptools is not a dep."""
+"""The sdist build tool reports why a build failed."""
 
 import os
 import subprocess
@@ -16,16 +16,58 @@ name = "demo"
 version = "0.0.0"
 """
 
+IN_TREE_PYPROJECT = b"""[build-system]
+requires = []
+build-backend = "backend"
+backend-path = ["."]
 
-def main() -> None:
-    """Build an sdist without a backend and check the failure names it."""
+[project]
+name = "demo"
+version = "0.0.0"
+"""
+
+UNDECODABLE_BACKEND = b"""import sys
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    sys.stdout.flush()
+    sys.stdout.buffer.write(b"backend log \\xff\\n")
+    sys.stdout.buffer.flush()
+    raise SystemExit("demo backend failed")
+"""
+
+CASES = [
+    ("missing backend", {"pyproject.toml": PYPROJECT}, "setuptools.build_meta"),
+    (
+        "undecodable build log",
+        {"pyproject.toml": IN_TREE_PYPROJECT, "backend.py": UNDECODABLE_BACKEND},
+        "demo backend failed",
+    ),
+]
+
+
+def build_failure(files: dict[str, bytes]) -> subprocess.CompletedProcess[str]:
+    """Build an sdist holding files and return the build tool's result.
+
+    Parameters
+    ----------
+    files
+        The sdist's files by name, all under its top-level directory.
+
+    Returns
+    -------
+    subprocess.CompletedProcess[str]
+        The finished build tool process.
+
+    """
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         sdist = root / "demo-0.0.0.tar.gz"
-        (root / "pyproject.toml").write_bytes(PYPROJECT)
         with tarfile.open(sdist, "w:gz") as tar:
-            tar.add(root / "pyproject.toml", arcname="demo-0.0.0/pyproject.toml")
-        result = subprocess.run(
+            for name, content in files.items():
+                (root / name).write_bytes(content)
+                tar.add(root / name, arcname=f"demo-0.0.0/{name}")
+        return subprocess.run(
             [
                 Path(os.environ["BUILD_TOOL"]).resolve(),
                 str(sdist),
@@ -35,10 +77,18 @@ def main() -> None:
             text=True,
             check=False,
         )
-    if result.returncode != 1:
-        sys.exit(f"expected exit code 1, got {result.returncode}\n{result.stderr}")
-    if "setuptools.build_meta" not in result.stderr:
-        sys.exit(f"stderr does not name setuptools.build_meta:\n{result.stderr}")
+
+
+def main() -> None:
+    """Build failing sdists and check each failure names its cause."""
+    for name, files, expected in CASES:
+        result = build_failure(files)
+        if result.returncode != 1:
+            sys.exit(
+                f"{name}: expected exit code 1, got {result.returncode}\n{result.stderr}"
+            )
+        if expected not in result.stderr:
+            sys.exit(f"{name}: stderr does not name {expected}:\n{result.stderr}")
 
 
 if __name__ == "__main__":

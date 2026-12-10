@@ -2014,20 +2014,15 @@ ruby.lock(
 use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
 
 # floor: equals tested
-bazel_dep(name = "rules_swift", version = "4.3.0")
+bazel_dep(name = "rules_swift", version = "4.4.0")
 single_version_override(
     module_name = "rules_swift",
     patch_strip = 1,
     patches = [
-        "//patches/rules_swift:windows_absolute_sdk.patch",
-        "//patches/rules_swift:windows_swift_testing.patch",
-        "//patches/rules_swift:windows_linker_inputs.patch",
-        "//patches/rules_swift:windows_unknown_vendor.patch",
-        "//patches/rules_swift:xcode_select_absolute_path.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:rules_cc_bzl_library.patch",
     ],
-    version = "4.3.0",
+    version = "4.4.0",
 )
 
 # floor: equals tested

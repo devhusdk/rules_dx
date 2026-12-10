@@ -1,4 +1,4 @@
-Upstream: https://github.com/bazel-contrib/rules_scala/pull/2067 (issue https://github.com/bazel-contrib/rules_scala/issues/2066)
+Upstream: bazel-contrib/rules_scala#2066, bazel-contrib/rules_scala#2067
 diff --git a/third_party/repositories/scala_2_12.bzl b/third_party/repositories/scala_2_12.bzl
 --- a/third_party/repositories/scala_2_12.bzl
 +++ b/third_party/repositories/scala_2_12.bzl

@@ -1,12 +1,10 @@
 use super::test_support::{
-    Harness, coverage_harness, coverage_minimums, cut_off_bep, event, events_of_kind, graph_rule,
-    invocation, json_events, test_flaky_summary_line, test_result_full_line,
-    test_result_identity_line, test_result_line, test_summary_line, write_bep_artifact,
-    write_manifest_sources,
+    Harness, coverage_minimums, cut_off_bep, event, events_of_kind, graph_rule, json_events,
+    test_flaky_summary_line, test_result_full_line, test_result_identity_line, test_result_line,
+    test_summary_line, write_bep_artifact, write_manifest_sources,
 };
 use core::fmt::Write as _;
 use dx_plan::args;
-use dx_plan::args::AffectedHandoff;
 use dx_plan::args::ArgsError;
 use std::fs;
 
@@ -198,7 +196,7 @@ fn coverage_whitespace_only_tracefile_skipped() {
 
 #[test]
 fn coverage_min_coverage_passes_at_threshold() {
-    let harness = coverage_harness("cov-threshold-ok", MINIMAL_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-threshold-ok", MINIMAL_LCOV.as_bytes());
     let harness_107 = owning_a(harness);
     coverage_minimums(&harness_107, "min = 100");
     let (code, _, err) = harness_107.run(&["coverage", "--output=text"]);
@@ -209,7 +207,7 @@ fn coverage_min_coverage_passes_at_threshold() {
 #[test]
 fn coverage_merges_the_lcov_a_php_test_writes() {
     let lcov = "SF:php/tests/fixtures/hello/src/Hello/Greeter.php\nDA:13,1\nDA:17,1\nLF:2\nLH:2\nend_of_record\n";
-    let harness = coverage_harness("cov-php-pcov", lcov.as_bytes());
+    let harness = Harness::coverage("cov-php-pcov", lcov.as_bytes());
     let harness_106 = with_sources(
         harness,
         "v2 cell linux_x86_64\nprod source php/tests/fixtures/hello/src/Hello/Greeter.php\n",
@@ -224,7 +222,7 @@ fn coverage_merges_the_lcov_a_php_test_writes() {
 fn coverage_merges_the_lcov_a_julia_test_writes() {
     let lcov =
         "SF:julia/tests/fixtures/hello/src/Greet.jl\nDA:1,1\nDA:2,1\nLF:2\nLH:2\nend_of_record\n";
-    let harness = coverage_harness("cov-julia", lcov.as_bytes());
+    let harness = Harness::coverage("cov-julia", lcov.as_bytes());
     let harness_105 = with_sources(
         harness,
         "v2 cell linux_x86_64\nprod source julia/tests/fixtures/hello/src/Greet.jl\n",
@@ -238,7 +236,7 @@ fn coverage_merges_the_lcov_a_julia_test_writes() {
 #[test]
 fn coverage_merges_the_lcov_a_haskell_test_writes() {
     let lcov = "SF:haskell/private/coverage/fixture/Greeter.hs\nDA:4,1\nDA:7,0\nLF:2\nLH:1\nend_of_record\n";
-    let harness = coverage_harness("cov-haskell-hpc", lcov.as_bytes());
+    let harness = Harness::coverage("cov-haskell-hpc", lcov.as_bytes());
     let harness_104 = with_sources(
         harness,
         "v2 cell linux_x86_64\nprod source haskell/private/coverage/fixture/Greeter.hs\n",
@@ -255,7 +253,7 @@ fn coverage_merges_the_lcov_a_haskell_test_writes() {
 #[test]
 fn coverage_merges_the_lcov_an_ocaml_test_writes() {
     let lcov = "SF:ocaml/tests/runtime/greet.ml\nDA:1,1\nDA:3,0\nLF:2\nLH:1\nend_of_record\n";
-    let harness = coverage_harness("cov-ocaml-bisect", lcov.as_bytes());
+    let harness = Harness::coverage("cov-ocaml-bisect", lcov.as_bytes());
     let harness_103 = with_sources(
         harness,
         "v2 cell linux_x86_64\nprod source ocaml/tests/runtime/greet.ml\n",
@@ -271,7 +269,7 @@ fn coverage_merges_the_lcov_an_ocaml_test_writes() {
 
 #[test]
 fn coverage_minimum_comes_from_dx_toml() {
-    let harness = coverage_harness("cov-threshold-config", HALF_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-threshold-config", HALF_LCOV.as_bytes());
     let harness_102 = with_sources(harness, PY_SOURCES);
     harness_102.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
     let (code, _, err) = harness_102.run(&["coverage", "--output=text"]);
@@ -281,39 +279,8 @@ fn coverage_minimum_comes_from_dx_toml() {
 }
 
 #[test]
-fn check_coverage_phase_applies_the_dx_toml_minimum() {
-    let harness = coverage_harness("cov-threshold-config-check", HALF_LCOV.as_bytes());
-    let harness_101 = with_sources(harness, PY_SOURCES);
-    harness_101.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
-    let mut check = args::apply_here(
-        &invocation(&["check", "--affected", "--coverage", "--output=text"]),
-        &harness_101.workspace,
-        &harness_101.cwd,
-    )
-    .expect("resolve workspace");
-    check.affected_handoff = Some(AffectedHandoff {
-        coverage_tests: vec!["//a:t".to_owned()],
-        ..AffectedHandoff::default()
-    });
-    let phase = check
-        .umbrella_request()
-        .expect("umbrella")
-        .coverage
-        .expect("coverage phase");
-    let runner = harness_101.runner();
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let (code, _, _) = super::workflow::execute_workflow_phase(
-        &phase,
-        harness_101.env(&runner, &mut out, &mut err),
-    );
-    let err_2 = String::from_utf8(err).expect("stderr");
-    assert_eq!(code, 1i32, "{err_2}");
-    assert!(err_2.contains("coverage_below_minimum"), "{err_2}");
-}
-
-#[test]
 fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
-    let harness = coverage_harness("cov-threshold-config-bad", HALF_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-threshold-config-bad", HALF_LCOV.as_bytes());
     harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 101\n");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 2i32, "{err}");
@@ -322,7 +289,7 @@ fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
 
 #[test]
 fn coverage_min_coverage_fails_below_threshold() {
-    let harness = coverage_harness("cov-threshold-low", HALF_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-threshold-low", HALF_LCOV.as_bytes());
     let harness_100 = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness_100, "min = 80");
     let (code, _, err) = harness_100.run(&["coverage", "--output=text"]);
@@ -333,7 +300,7 @@ fn coverage_min_coverage_fails_below_threshold() {
 
 #[test]
 fn coverage_min_coverage_failure_reports_json_event() {
-    let harness = coverage_harness("cov-threshold-json", HALF_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-threshold-json", HALF_LCOV.as_bytes());
     let harness_99 = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness_99, "min = 80");
     let (code, out, _) = harness_99.run(&["coverage", "--output=json"]);
@@ -343,7 +310,7 @@ fn coverage_min_coverage_failure_reports_json_event() {
 
 #[test]
 fn coverage_min_coverage_fails_without_executable_lines() {
-    let harness = coverage_harness("cov-threshold-empty", b"SF:src/a.py\nend_of_record\n");
+    let harness = Harness::coverage("cov-threshold-empty", b"SF:src/a.py\nend_of_record\n");
     let harness_98 = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness_98, "min = 80");
     let (code, _, err) = harness_98.run(&["coverage", "--output=text"]);
@@ -632,7 +599,7 @@ fn coverage_zero_hit_line_fails_min_coverage() {
 
 #[test]
 fn coverage_report_without_manifests_fails_min_coverage() {
-    let harness = coverage_harness("cov-sources-none", MINIMAL_LCOV.as_bytes());
+    let harness = Harness::coverage("cov-sources-none", MINIMAL_LCOV.as_bytes());
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
@@ -1037,7 +1004,7 @@ fn cut_off_bep_with_bazel_success_is_operational() {
 
 #[test]
 fn coverage_missing_bep_keeps_bazel_code() {
-    let mut harness = coverage_harness("cov-nobep-failed", MINIMAL_LCOV.as_bytes());
+    let mut harness = Harness::coverage("cov-nobep-failed", MINIMAL_LCOV.as_bytes());
     harness.skip_bep = true;
     harness.bazel_code = 2i32;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
@@ -3963,7 +3930,7 @@ fn filtered_targets_print_a_stderr_line_in_text_mode() {
 
 #[test]
 fn coverage_reports_filtered_targets() {
-    let mut harness = coverage_harness("cov-filtered", MINIMAL_LCOV.as_bytes());
+    let mut harness = Harness::coverage("cov-filtered", MINIMAL_LCOV.as_bytes());
     let mut lines = filtered_target_lines();
     lines.extend(harness.raw_bep.take().expect("bep"));
     harness.raw_bep = Some(lines);
@@ -3980,7 +3947,7 @@ fn coverage_reports_filtered_targets() {
 
 #[test]
 fn coverage_without_bazels_last_event_is_incomplete() {
-    let mut harness = coverage_harness("cov-unterminated", MINIMAL_LCOV.as_bytes());
+    let mut harness = Harness::coverage("cov-unterminated", MINIMAL_LCOV.as_bytes());
     harness.unterminated_bep = true;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
@@ -4076,7 +4043,7 @@ fn coverage_skips_collectorless_tests_with_one_line_per_language() {
 
 #[test]
 fn coverage_ignores_collectorless_tests_without_results() {
-    let mut harness = coverage_harness("cov-no-collector-filtered", MINIMAL_LCOV.as_bytes());
+    let mut harness = Harness::coverage("cov-no-collector-filtered", MINIMAL_LCOV.as_bytes());
     let mut lines = vec![no_collector_configured("//z:skipped")];
     lines.extend(harness.raw_bep.take().expect("bep"));
     harness.raw_bep = Some(lines);

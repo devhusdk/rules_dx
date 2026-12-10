@@ -1,5 +1,4 @@
-use super::super::delivery_sink::{Fault, Sink};
-use super::super::test_support::*;
+use super::test_support::*;
 use std::io;
 
 fn run(name: &str, words: &[&str], codes: &[Option<i32>], sink: &mut Sink) -> (ProbeRun, String) {

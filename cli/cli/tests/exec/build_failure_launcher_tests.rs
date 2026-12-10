@@ -1,4 +1,4 @@
-use super::super::test_support::{encode_bep, printf_octal};
+use super::test_support::{encode_bep, printf_octal};
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
 use std::process::{Command, Stdio};

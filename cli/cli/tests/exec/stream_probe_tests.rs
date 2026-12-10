@@ -1,4 +1,4 @@
-use super::super::test_support::{closed_pipe, hang_up, reader_gone};
+use super::test_support::{closed_pipe, hang_up, reader_gone};
 use alloc::ffi::CString;
 use core::time::Duration;
 use dx_os_sys::process::{Presence, SIGHUP, SIGINT, SIGKILL, SIGTERM, group_of, probe, signal};

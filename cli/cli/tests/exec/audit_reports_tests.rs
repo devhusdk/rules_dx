@@ -1,6 +1,5 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
-use crate::exec::execute;
 use alloc::collections::BTreeMap;
 use core::iter;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
@@ -11,6 +10,7 @@ use dx_audit::secrets;
 use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_audit::secrets::IGNORED_QUERY;
 use dx_audit::secrets::TOOL_ENV_VAR;
+use dx_cli::exec::execute;
 use serde_sarif::sarif::Sarif;
 use std::fs;
 use std::io;

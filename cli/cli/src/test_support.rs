@@ -1,15 +1,9 @@
 use core::time::Duration;
-use dx_plan::args;
-use dx_plan::args::Invocation;
+pub(crate) use dx_cli_testing::invocation as parsed;
 use dx_plan::slots;
-use dx_testing::cli;
 use std::path::Path;
 
 const SETTLE_LIMIT: Duration = Duration::from_secs(1);
-
-pub(crate) fn parsed(words: &[&str]) -> Invocation {
-    args::parse(&cli::strings(words)).expect("parse")
-}
 
 pub(crate) fn slot_settles_free(dir: &Path, count: usize) -> bool {
     settles_within(dir, count, SETTLE_LIMIT)

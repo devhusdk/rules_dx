@@ -810,7 +810,3 @@ mod tests {
         );
     }
 }
-
-#[cfg(test)]
-#[path = "managed_delivery_tests.rs"]
-mod managed_delivery_tests;

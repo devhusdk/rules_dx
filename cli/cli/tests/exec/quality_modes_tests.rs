@@ -2,7 +2,7 @@
 use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, cut_off_bep, event, event_kinds, events_of_kind, failed_action,
-    graph_rule, json_events, stderr_file, two_file_replacements, umbrella_findings,
+    graph_rule, json_events, stderr_file,
 };
 use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
@@ -54,7 +54,7 @@ fn check_mode_fails_on_replacement_without_diagnostics() {
 #[test]
 fn default_reports_findings_without_writing() {
     for command in ["lint", "typecheck", "format"] {
-        let default = umbrella_findings(&format!("default-check-{command}"));
+        let default = Harness::umbrella_findings(&format!("default-check-{command}"));
         let (default_code, default_out, _) = default.run(&[command, "--output=text"]);
         assert_eq!(default_code, 1i32, "{command}");
         assert!(!default_out.contains("Applied"), "{command}");
@@ -83,7 +83,7 @@ fn default_reports_findings_without_writing() {
 #[test]
 fn apply_mode_applies_once_and_hides_fixed_findings() {
     for command in ["lint", "typecheck", "format"] {
-        let harness = umbrella_findings(&format!("apply-once-{command}"));
+        let harness = Harness::umbrella_findings(&format!("apply-once-{command}"));
         let (code, out, _) = harness.run(&[command, "--apply", "--output=text"]);
         assert_eq!(code, 0i32, "{command} apply must succeed");
         assert_eq!(
@@ -153,7 +153,7 @@ fn failed_target_prevents_mutation() {
 
 #[test]
 fn json_mode_emits_lifecycle_with_counts() {
-    let harness = umbrella_findings("json");
+    let harness = Harness::umbrella_findings("json");
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1i32);
     let events = json_events(&out);
@@ -183,7 +183,7 @@ fn json_mode_emits_lifecycle_with_counts() {
 
 #[test]
 fn diff_mode_emits_patch_only() {
-    let harness = umbrella_findings("diff");
+    let harness = Harness::umbrella_findings("diff");
     let (code, out, _) = harness.run(&["lint", "--diff"]);
     assert_eq!(code, 1i32);
     assert!(out.contains("--- a/src/a.py"));
@@ -435,7 +435,7 @@ fn undecodable_artifact_marks_collection_incomplete() {
 
 #[test]
 fn undecodable_sibling_blocks_valid_mutation() {
-    let mut harness = umbrella_findings("partial-undecodable");
+    let mut harness = Harness::umbrella_findings("partial-undecodable");
     drop(harness.results.insert(
         "//other:corpus".to_owned(),
         b"not-a-validated-result".to_vec(),
@@ -520,7 +520,7 @@ fn missing_bep_file_is_operational() {
 #[test]
 #[cfg(unix)]
 fn non_utf8_temp_path_is_operational() {
-    use crate::exec::execute;
+    use dx_cli::exec::execute;
     use std::os::unix::ffi::OsStringExt as _;
     use std::path::PathBuf;
     let harness = Harness::new("nonutf8-tmp");
@@ -775,7 +775,7 @@ fn stale_source_without_diagnostics_fails_every_quality_command() {
 
 #[test]
 fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
-    let mut harness = two_file_replacements("mixed-apply-no-diagnostics");
+    let mut harness = Harness::two_file_replacements("mixed-apply-no-diagnostics");
     let changes = vec![
         harness.replacement_in("src/a.py", b"y"),
         harness.replacement_in("src/b.py", b"b"),

@@ -1,5 +1,5 @@
-use super::super::delivery_sink::{Fault, Sink};
-use super::super::test_support::{Harness, closed_pipe, invocation};
+use super::test_support::{Fault, Sink};
+use super::test_support::{Harness, closed_pipe, invocation};
 use dx_setup::read_current_pair;
 use std::io;
 

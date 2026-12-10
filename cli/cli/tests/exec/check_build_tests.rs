@@ -18,7 +18,7 @@ const TYPECHECK_TARGET: &str = "//a:t";
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
-    let harness = umbrella_clean(name);
+    let harness = Harness::umbrella_clean(name);
     let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
     events.extend(aspect_events(
         &harness,
@@ -214,7 +214,7 @@ fn finding_messages(out: &str) -> Vec<String> {
 
 #[test]
 fn phases_with_different_targets_share_one_build_over_their_union() {
-    let harness = umbrella_clean("shared-affected-union");
+    let harness = Harness::umbrella_clean("shared-affected-union");
     let events = every_target_events(&harness, &[]);
     let (runs, builds) = both_ways_for(&harness, &events, &affected_scopes(&harness));
     let scopes: Vec<Vec<String>> = builds[0].iter().map(|argv| build_labels(argv)).collect();
@@ -246,7 +246,7 @@ fn phases_with_different_targets_share_one_build_over_their_union() {
 
 #[test]
 fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
-    let harness = umbrella_clean("shared-affected-lint-fails");
+    let harness = Harness::umbrella_clean("shared-affected-lint-fails");
     let failing = [
         (LINT_TARGET, LINT_ASPECT),
         (TYPECHECK_TARGET, FORMAT_ASPECT),
@@ -289,7 +289,7 @@ fn a_failure_on_a_target_only_lint_selected_fails_only_lint() {
 
 #[test]
 fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
-    let harness = umbrella_clean("shared-two-builds");
+    let harness = Harness::umbrella_clean("shared-two-builds");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
     let (code, out, err) = harness.run(&["check", "--output=json"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -369,7 +369,7 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
 
 #[test]
 fn the_shared_build_bundles_the_families_of_every_phase_scope() {
-    let harness = umbrella_clean("shared-union-families");
+    let harness = Harness::umbrella_clean("shared-union-families");
     harness.write_source("docs/BUILD.bazel", "");
     harness.write_source("docs/guide.md", "# Guide\n");
     harness.write_source("tool/BUILD.bazel", "");

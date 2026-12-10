@@ -1,5 +1,6 @@
 use super::test_support::*;
 use dx_exec_test_reports::changed_lines;
+use dx_plan::args::AffectedHandoff;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -320,6 +321,36 @@ fn run_phase(harness: &Harness, base: impl Fn(&mut Invocation)) -> (i32, String)
     let (code, _, _) =
         super::workflow::execute_workflow_phase(&phase, harness.env(&runner, &mut out, &mut err));
     (code, String::from_utf8(out).expect("stdout"))
+}
+
+#[test]
+fn check_coverage_phase_applies_the_dx_toml_minimum() {
+    let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
+    harness_101.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
+    let mut check = dx_plan::args::apply_here(
+        &invocation(&["check", "--affected", "--coverage", "--output=text"]),
+        &harness_101.workspace,
+        &harness_101.cwd,
+    )
+    .expect("resolve workspace");
+    check.affected_handoff = Some(AffectedHandoff {
+        coverage_tests: vec!["//a:t".to_owned()],
+        ..AffectedHandoff::default()
+    });
+    let phase = check
+        .umbrella_request()
+        .expect("umbrella")
+        .coverage
+        .expect("coverage phase");
+    let runner = harness_101.runner();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (code, _, _) = super::workflow::execute_workflow_phase(
+        &phase,
+        harness_101.env(&runner, &mut out, &mut err),
+    );
+    let err_2 = String::from_utf8(err).expect("stderr");
+    assert_eq!(code, 1i32, "{err_2}");
+    assert!(err_2.contains("coverage_below_minimum"), "{err_2}");
 }
 
 #[test]

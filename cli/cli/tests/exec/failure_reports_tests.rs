@@ -293,7 +293,7 @@ fn a_broken_stdout_keeps_bazels_code() {
 
 #[test]
 fn a_broken_stdout_fails_the_announcement_only_when_bazel_passed() {
-    use super::delivery_sink::{Fault, Sink};
+    use super::test_support::{Fault, Sink};
     for (bazel_code, expected) in [(0i32, dx_process::broken_pipe_code()), (5i32, 5i32)] {
         let lines = if bazel_code == 0i32 {
             Vec::new()

@@ -1,14 +1,11 @@
-use super::test_support::{
-    FailingWrites, Harness, event, events_of_kind, json_events, two_file_replacements,
-    umbrella_findings, unused_build_dep,
-};
+use super::test_support::{FailingWrites, Harness, event, events_of_kind, json_events};
 use dx_digest::blake3 as digest;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 
 #[test]
 fn json_mixed_applied_and_not_applied_fail_together() {
-    let harness = two_file_replacements("json-mixed-apply");
+    let harness = Harness::two_file_replacements("json-mixed-apply");
     let original_a = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
     let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
     harness.write_source("src/b.py", "z = 2\n");
@@ -56,7 +53,7 @@ fn json_mixed_applied_and_not_applied_fail_together() {
 
 #[test]
 fn json_changes_emit_in_sorted_path_order_despite_reversed_arrival() {
-    let mut harness = two_file_replacements("json-sorted-order");
+    let mut harness = Harness::two_file_replacements("json-sorted-order");
     let changes = vec![
         harness.replacement_in("src/b.py", b"b"),
         harness.replacement_in("src/a.py", b"y"),
@@ -196,7 +193,7 @@ fn non_utf8_source_is_invalid_in_apply_mode() {
 
 #[test]
 fn text_apply_names_each_written_file_in_path_order() {
-    let harness = two_file_replacements("text-apply-names");
+    let harness = Harness::two_file_replacements("text-apply-names");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 0i32);
     assert!(
@@ -494,7 +491,7 @@ fn json_apply_marks_not_applied_resolution() {
 
 #[test]
 fn json_apply_drops_applied_fixable_finding() {
-    let harness = umbrella_findings("fixed-dropped");
+    let harness = Harness::umbrella_findings("fixed-dropped");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
     assert_eq!(
@@ -587,7 +584,7 @@ fn diff_apply_write_failure_prints_the_patch_and_fails() {
 
 #[test]
 fn diff_apply_with_a_stale_file_prints_the_patch_for_the_rest() {
-    let harness = two_file_replacements("diff-stale-partial");
+    let harness = Harness::two_file_replacements("diff-stale-partial");
     harness.write_source("src/a.py", "z = 2\n");
     let (code, out, err) = harness.run(&["format", "--apply", "--diff"]);
     assert_eq!(code, 1i32, "{out}{err}");
@@ -637,7 +634,7 @@ fn write_failure_fails_text_and_json_apply() {
 
 #[test]
 fn write_failure_keeps_the_original_finding_in_sarif() {
-    let harness = two_file_replacements("sarif-write-failed");
+    let harness = Harness::two_file_replacements("sarif-write-failed");
     let fs = FailingWrites::new(&[harness.workspace.join("src/a.py")]);
     let (code, out, err) = harness.run_with_fs(
         &[
@@ -710,7 +707,7 @@ fn json_apply_removes_unused_build_deps() {
 
 #[test]
 fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
-    let harness = unused_build_dep("unused-dep-line");
+    let harness = Harness::unused_build_dep("unused-dep-line");
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     let finding = json_events(&out)

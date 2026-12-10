@@ -296,6 +296,26 @@ diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
      toolchain = find_toolchain(ctx)
  
      # Always add `test` & `debug_assertions`. See rust-analyzer source code:
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -41,6 +41,7 @@
+     "AllocatorLibrariesInfo",
+     "AlwaysEnableMetadataOutputGroupsInfo",
+     "LintsInfo",
++    "ProcMacroExecInfo",
+     "RustcOutputDiagnosticsInfo",
+     "UnstableRustFeaturesInfo",
+     _BuildInfo = "BuildInfo",
+@@ -2697,6 +2698,8 @@
+     )
+     transitive_runfiles = []
+     crate_attr = getattr(attr, "crate", None)
++    if crate_attr and ProcMacroExecInfo in crate_attr:
++        crate_attr = crate_attr[ProcMacroExecInfo].target_crate
+     for runfiles_attr in (
+         getattr(attr, "srcs", []),
+         getattr(attr, "deps", []),
 diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
 --- a/rust/private/rustdoc.bzl
 +++ b/rust/private/rustdoc.bzl

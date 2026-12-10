@@ -213,6 +213,7 @@ _rust_proc_macro_forward = dx_library_forward_rule(
         quiet_providers = [LintsInfo],
         upstream_cfg = _cpp_runtime_transition,
         extra_providers = _rust_proc_macro_exec_providers,
+        toolchains = ["@rules_rust//rust:toolchain_type"],
     ),
 )
 

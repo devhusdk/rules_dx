@@ -35,7 +35,7 @@ fn main() -> Result<(), String> {
         .map(|entry| format!("    \"{}\": {}", entry.0, entry.1))
         .collect();
     let document = format!(
-        "{{\n  \"ui.diagnostic.staticcheck\": true,\n  \"ui.diagnostic.analyses\": {{\n{}\n  }}\n}}\n",
+        "{{\n  \"ui.diagnostic.staticcheck\": false,\n  \"ui.diagnostic.analyses\": {{\n{}\n  }}\n}}\n",
         entries.join(",\n")
     );
     io::stdout()

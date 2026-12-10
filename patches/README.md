@@ -214,7 +214,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## kcov
 
-`MODULE.bazel` patches the kcov v43 archive for `//tools/coverage/kcov`: `aslr.patch` keeps running when ASLR cannot be disabled, `elf_checksum_lock.patch` loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later), and `no_curl.patch` drops the libcurl dependency.
+`MODULE.bazel` patches the kcov v44 archive for `//tools/coverage/kcov`: `elf_checksum_lock.patch` loads ELF sections before the checksum so elfutils built with locks does not deadlock (elfutils commit 4dca93a091 fixes it in 0.197, which bazelbuild/bazel-central-registry#12144 adds; drop when the BCR `elfutils` module has 0.197 or later).
 
 ## libfuzzer_dotnet
 

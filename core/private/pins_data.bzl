@@ -1384,12 +1384,12 @@ ARCHIVES = {
         "version": "1.5.7+1",
     },
     "kcov": {
-        "sha256": "4cbba86af11f72de0c7514e09d59c7927ed25df7cebdad087f6d3623213b95bf",
-        "strip_prefix": "kcov-43",
+        "sha256": "b3842b5d918699e2ce428be4c8e8232dc4083e2b28a16bf3ecb1d226e25fdb85",
+        "strip_prefix": "kcov-44",
         "urls": [
-            "https://github.com/SimonKagstrom/kcov/archive/refs/tags/v43.tar.gz",
+            "https://github.com/SimonKagstrom/kcov/archive/refs/tags/v44.tar.gz",
         ],
-        "version": "43",
+        "version": "44",
     },
     "lua_app_inspect": {
         "sha256": "43386a613f9916186af4919f36392d8b8dad8c4428a5f8c85ebac80acba71eeb",

@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#417 for the linker. The MSVC linker_preference stays rules_dx-only: it serves toolchain_linker_wrapper.patch and needs bazelbuild/bazel#33304.
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
 @@ -183,14 +183,12 @@

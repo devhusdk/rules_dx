@@ -1,4 +1,4 @@
-Upstream: pending (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#410
 --- a/rs/private/repository_utils.bzl
 +++ b/rs/private/repository_utils.bzl
 @@ -239,7 +239,7 @@

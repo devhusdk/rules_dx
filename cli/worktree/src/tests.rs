@@ -5804,6 +5804,50 @@ fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
 }
 
 #[test]
+fn prune_drops_source_builds_of_gone_checkouts_and_lists_live_ones_with_bases() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let sources = fixture.cache.parent().expect("root").join("source");
+    let build = |key: &str, checkout: &Path| {
+        let dir = sources.join(key);
+        fs::create_dir_all(dir.join("src")).expect("src");
+        fs::write(dir.join("checkout"), checkout.to_string_lossy().as_bytes()).expect("checkout");
+        let base = output_base(&roots, key, &dir.join("src"));
+        (dir, base)
+    };
+    let (live, live_base) = build("live", &fixture.main);
+    let gone_checkout = fixture.cache.join("gone");
+    let (stale, stale_base) = build("stale", &gone_checkout);
+    let (running, running_base) = build("running", &gone_checkout);
+    let lock = File::create(running.join("lock")).expect("lock");
+    lock.lock().expect("hold lock");
+
+    let low = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    let listed: Vec<(&Path, ops::BaseOwner)> = low
+        .bases
+        .iter()
+        .map(|base| (base.dir.as_path(), base.owner))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (stale_base.as_path(), ops::BaseOwner::Source),
+            (stale.as_path(), ops::BaseOwner::Source),
+        ]
+    );
+    let on_demand = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert!(on_demand.bases.iter().any(|base| base.dir == live_base));
+
+    let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+    assert!(!stale.exists() && !stale_base.exists());
+    assert!(live.exists() && live_base.exists());
+    assert!(running.exists() && running_base.exists());
+}
+
+#[test]
 fn prune_removes_install_bases_no_server_uses() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

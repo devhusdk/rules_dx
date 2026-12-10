@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_digest::sha256_hex;
+use dx_error::stdio;
 use dx_process_core::capture;
 use dx_process_core::lifecycle::{
     self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamOutput, StreamSpec,
@@ -14,8 +15,9 @@ use dx_process_core::lifecycle::{
 
 use crate::protocol::LaunchError;
 
-const GIT_TIMEOUT: Duration = Duration::from_secs(300);
+const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const TARGET: &str = "//cli/cli:dx";
+const CHECKOUT_FILE: &str = "checkout";
 
 pub(crate) fn runs_from_head(own: bool, root: &Path, args: &[OsString]) -> bool {
     own && args.first().is_some_and(|first| first == "worktree") && root.join(".git").is_dir()
@@ -33,6 +35,9 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
     let lock = File::create(&lock_path).map_err(|error| io_failure("open", &lock_path, &error))?;
     lock.lock()
         .map_err(|error| io_failure("lock", &lock_path, &error))?;
+    let checkout = dir.join(CHECKOUT_FILE);
+    fs::write(&checkout, root.to_string_lossy().as_bytes())
+        .map_err(|error| io_failure("write", &checkout, &error))?;
     let tree = git(capture::git_isolated(root).args(["rev-parse", "HEAD^{tree}"]))?;
     let stamp = dir.join("tree");
     let bin = src
@@ -47,13 +52,15 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
         .env("GIT_INDEX_FILE", dir.join("index"))
         .arg(work_tree)
         .args(["read-tree", "--reset", "-u", &tree]))?;
-    build(&src)?;
+    let built = build(&src);
+    shutdown(&src);
+    built?;
     fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
     Ok(bin)
 }
 
 fn git(command: &mut Command) -> Result<String, LaunchError> {
-    capture::run_checked(command, GIT_TIMEOUT)
+    capture::run_checked(command, TOOL_TIMEOUT)
         .map(|done| done.stdout_text().trim().to_owned())
         .map_err(|error| LaunchError::failure(format!("cannot copy HEAD for dx worktree: {error}")))
 }
@@ -78,6 +85,17 @@ fn build(src: &Path) -> Result<(), LaunchError> {
             "bazel build {TARGET} ended with {outcome:?}"
         ))),
         Err(error) => Err(failed(error.to_string())),
+    }
+}
+
+fn shutdown(src: &Path) {
+    let mut command = Command::new("bazel");
+    let _configured = command.arg("shutdown").current_dir(src);
+    if let Err(error) = capture::run_checked(&mut command, TOOL_TIMEOUT) {
+        stdio::eprint_line(format_args!(
+            "dx: warning: cannot stop the Bazel server in {}: {error}",
+            src.display()
+        ));
     }
 }
 

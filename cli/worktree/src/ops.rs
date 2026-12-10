@@ -40,6 +40,9 @@ const OLD_GIT_HOOK_MARK: &str = "# Written by dx worktree add, which rewrites it
 const SLOT_UNCLEAN: &str = "slot_unclean";
 
 const IN_USE: &str = "in use";
+const SOURCE_DIR: &str = "source";
+const SOURCE_CHECKOUT_FILE: &str = "checkout";
+const SOURCE_LOCK_FILE: &str = "lock";
 
 pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 const USER_BAZELRC_LIMIT: u64 = 1 << 20;
@@ -299,6 +302,7 @@ pub enum BaseOwner {
     #[default]
     Orphan,
     Slot(u32),
+    Source,
 }
 
 impl BaseOwner {
@@ -307,7 +311,7 @@ impl BaseOwner {
     pub const fn slot(self) -> Option<u32> {
         match self {
             Self::Slot(slot) => Some(slot),
-            Self::Orphan | Self::Install => None,
+            Self::Orphan | Self::Install | Self::Source => None,
         }
     }
 }
@@ -2734,6 +2738,81 @@ fn plan_installs(
     Ok(installs)
 }
 
+fn plan_sources(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    bases: &[OutputBase],
+    trigger: Trigger,
+) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
+    let mut rows = Vec::new();
+    let mut kept = Vec::new();
+    for (dir, checkout) in source_builds(pool) {
+        let live = checkout.is_absolute() && checkout.join(".git").is_dir();
+        if live && trigger == Trigger::LowDisk {
+            continue;
+        }
+        let src = dir.join("src");
+        let owned: Vec<&OutputBase> = bases
+            .iter()
+            .filter(|base| same_path(&base.workspace, &src))
+            .collect();
+        if owned.iter().any(|base| base_in_use(servers, base)) {
+            kept.extend(owned.iter().map(|base| PruneKeptBase {
+                dir: base.dir.clone(),
+                owner: BaseOwner::Source,
+                reason: "server",
+                workspace: checkout.clone(),
+            }));
+            continue;
+        }
+        for base in owned {
+            rows.push(PruneBase {
+                bytes: measure(host, &base.dir)?,
+                dir: base.dir.clone(),
+                owner: BaseOwner::Source,
+                workspace: checkout.clone(),
+            });
+        }
+        if !live {
+            rows.push(PruneBase {
+                bytes: measure(host, &dir)?,
+                dir,
+                owner: BaseOwner::Source,
+                workspace: checkout,
+            });
+        }
+    }
+    Ok((rows, kept))
+}
+
+fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
+    let Some(root) = pool.base.parent().and_then(Path::parent) else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(root.join(SOURCE_DIR)) else {
+        return Vec::new();
+    };
+    let mut builds: Vec<(PathBuf, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|dir| dir.is_dir() && !source_build_running(dir))
+        .map(|dir| {
+            let checkout = fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE))
+                .map(PathBuf::from)
+                .unwrap_or_default();
+            (dir, checkout)
+        })
+        .collect();
+    builds.sort();
+    builds
+}
+
+fn source_build_running(dir: &Path) -> bool {
+    File::open(dir.join(SOURCE_LOCK_FILE))
+        .is_ok_and(|lock| matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)))
+}
+
 fn plan_listed(
     pool: &Pool,
     host: &dyn Host,
@@ -2809,8 +2888,11 @@ fn plan_with_age(
     let releases = plan_releases(pool, host, &servers, &bases)?;
     let default = git::default_base(&pool.main).ok();
     let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
-    let (mut base_rows, kept_bases) = plan_orphans(host, &servers, &bases)?;
+    let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
     base_rows.extend(plan_installs(host, &servers, &roots)?);
+    let (sources, kept_sources) = plan_sources(pool, host, &servers, &bases, trigger)?;
+    base_rows.extend(sources);
+    kept_bases.extend(kept_sources);
     let downloads = stale_downloads(host, &roots, now, download_age)?;
     base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
     let caches = plan_caches(pool, host, trigger, &slots)?;

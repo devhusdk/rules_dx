@@ -355,11 +355,14 @@ mod tests {
         let [src] = sources.as_slice() else {
             panic!("one build dir: {sources:?}");
         };
-        let built = format!(
-            "{} build //cli/cli:dx\n",
-            fs::canonicalize(src).expect("src").display()
-        );
+        let src_dir = fs::canonicalize(src).expect("src");
+        let built = format!("{0} build //cli/cli:dx\n{0} shutdown\n", src_dir.display());
         assert_eq!(fs::read_to_string(&log).expect("log"), built);
+        let checkout = src.parent().expect("build dir").join("checkout");
+        assert_eq!(
+            fs::read_to_string(checkout).expect("checkout"),
+            here.to_string_lossy()
+        );
         assert_eq!(
             fs::read_to_string(src.join("marker")).expect("marker"),
             "one"

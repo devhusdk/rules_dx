@@ -311,8 +311,9 @@ How it picks and runs dx:
    runs `bazel run //cli/cli:dx -- ...` for every command. The one exception
    is `dx worktree ...` in the main checkout, where `.git` is a directory:
    the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,
-   runs `bazel build //cli/cli:dx` there and runs that binary. It rebuilds
-   whenever `HEAD` changes. Bazel never runs in the main checkout itself.
+   runs `bazel build //cli/cli:dx` and then `bazel shutdown` there, and runs
+   that binary. It rebuilds whenever `HEAD` changes. `dx worktree prune`
+   cleans these builds up. Bazel never runs in the main checkout itself.
    This repo never uses a prebuilt dx.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.

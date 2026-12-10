@@ -228,7 +228,14 @@ but was started by the current user, such as `sudo`, as one it cannot read, so
 while one runs it releases and deletes no slot. When `prune` cannot read any other process
 of the current user, including on Windows, it releases no held slots. With `--apply` it
 checks each slot again before it releases it. `--bases` also lists the output base of
-every free slot. Without `--apply` it deletes nothing and exits `1` when it
+every free slot.
+
+`prune` also lists the dx source builds that the shim keeps in
+`~/.cache/dx/source/<key>` (or `$XDG_CACHE_HOME/dx/source/<key>`), one per main
+checkout. When that checkout is gone, it lists the build and its output base.
+`--bases` also lists the output base of a build whose checkout still exists. It
+skips a build that the shim is running, and keeps an output base that a Bazel
+server still uses. Without `--apply` it deletes nothing and exits `1` when it
 found something. With `--apply` it deletes the items, keeps the branches, and
 exits `0`. Every delete, by `prune`, `release` or `add`, runs under the pool lock: it
 checks that no process works in the checkout and that dx would not keep it,
@@ -268,7 +275,7 @@ If the disk stays full, `add` refuses with `disk_full`. Run
 `prune_base`, `prune_cache`, `prune_downloads`), `path`, `state`, `server`, and
 optional `slot`, `branch`, `holder`, `reason`, `base`, `disk_bytes`, `entries`,
 `busy` and `prunable`. `state` is `held`, `free`, `reclaimable`, `external`, `removed`,
-`kept`, `orphaned`, `release`, `skipped` or `stale`. A `prune` event with
+`kept`, `orphaned`, `release`, `skipped`, `source` or `stale`. A `prune` event with
 `state` `release` is a held slot that `prune` releases; its `disk_bytes` counts
 the output bases the release deletes. `summary` fields: `slots`,
 `servers`, `servers_rss_bytes`, `server_rss` (one `pid`, `rss_bytes` and

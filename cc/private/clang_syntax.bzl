@@ -28,10 +28,20 @@ ClangSyntaxInfo = provider(
         "tidy_config": "string: path of the clang-tidy config the target runs on, empty when none is bound.",
         "tidy_diagnostics": "list of File: clang-tidy output, one per replayed action.",
         "tidy_inputs": "list of depset of File: the clang-tidy action inputs, one per clang-tidy action.",
+        "tidy_sources": "list of string: the source path of each tidy_diagnostics entry.",
         "tidy_disabled_checks": "list of string: checks turned off on top of the clang-tidy config.",
         "tidy_error": "string: why clang-tidy cannot run on this target, empty when a clang_tidy config is bound.",
     },
 )
+
+def staged_tidy_diagnostics(info, staged, owned):
+    """Returns the clang-tidy logs of the staged sources and of sources the target does not own."""
+    keep = {path: True for path in staged}
+    return [
+        info.tidy_diagnostics[i]
+        for i in range(len(info.tidy_diagnostics))
+        if info.tidy_sources[i] in keep or info.tidy_sources[i] not in owned
+    ]
 
 _SOURCE_EXTENSIONS = sorted([e for exts in UPSTREAM_CC_CLASS_EXTENSIONS.values() for e in exts])
 _MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
@@ -497,6 +507,7 @@ def _clang_syntax_impl(target, ctx):
     diagnostics = []
     statuses = []
     tidy_diagnostics = []
+    tidy_sources = []
     tidy_inputs = []
     drivers = []
     toolchain_env = _toolchain_compile_env(ctx) if identity.driver == "msvc" else {}
@@ -528,6 +539,7 @@ def _clang_syntax_impl(target, ctx):
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
                 tidy_diagnostics.append(tidy_log)
+                tidy_sources.append(src)
                 continue
             tidy_action_inputs = depset([tidy], transitive = [action.inputs, headers, cuda_headers, tidy_closure])
             tidy_inputs.append(tidy_action_inputs)
@@ -542,6 +554,7 @@ def _clang_syntax_impl(target, ctx):
                 resource_set = dx_syntax_resources,
             )
             tidy_diagnostics.append(tidy_log)
+            tidy_sources.append(src)
             continue
         src = clang_syntax_source(list(argv))
         rewritten = clang_syntax_argv(list(argv), src, identity)
@@ -592,6 +605,7 @@ def _clang_syntax_impl(target, ctx):
                     resource_set = dx_syntax_resources,
                 )
             tidy_diagnostics.append(tidy_log)
+            tidy_sources.append(src)
         argvs.append(list(argv))
         envs.append(base_env)
         inputs.append(all_inputs)
@@ -600,7 +614,7 @@ def _clang_syntax_impl(target, ctx):
         statuses.append(status)
         drivers.append(driver)
     return [
-        ClangSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
+        ClangSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_sources = tidy_sources, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
         OutputGroupInfo(clang_syntax = depset(diagnostics + statuses + drivers), clang_tidy = depset(tidy_diagnostics)),
     ]
 

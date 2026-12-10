@@ -14,6 +14,7 @@ exports_files([
     "linker_preference_unset.patch",
     "metadata_emit_obj.patch",
     "msvc_pdb_output.patch",
+    "prost_metadata_subdir.patch",
     "rust_analyzer_rustc_lib.patch",
     "rustc_output_diagnostics_universal.patch",
     "rustfmt_toolchain_optional_rust.patch",

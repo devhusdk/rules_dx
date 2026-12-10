@@ -10,7 +10,7 @@ filegroup(
 )
 
 toolchain(
-    name = "r95_linux_arm64_musl",
+    name = "r96_linux_arm64_musl",
     exec_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
@@ -19,7 +19,6 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
         "@llvm//constraints/libc:musl",
-        "@rules_rs//rs/platforms/constraints:musl",
     ],
     target_settings = [
         "@rules_dx//config:toolchains_on",
@@ -29,7 +28,7 @@ toolchain(
 )
 
 toolchain(
-    name = "r95_linux_x86_64_musl",
+    name = "r96_linux_x86_64_musl",
     exec_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
@@ -38,7 +37,6 @@ toolchain(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
         "@llvm//constraints/libc:musl",
-        "@rules_rs//rs/platforms/constraints:musl",
     ],
     target_settings = [
         "@rules_dx//config:toolchains_on",

@@ -3,7 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(
     ":platforms_tests.bzl",
     "hub_unit_tests",
-    "libc_analysis_tests",
     "names_unit_tests",
     "select_analysis_tests",
     "select_unit_tests",
@@ -39,11 +38,6 @@ transition_analysis_tests(
 
 select_analysis_tests(
     name = "select_analysis",
-    size = "small",
-)
-
-libc_analysis_tests(
-    name = "libc_analysis",
     size = "small",
 )
 

@@ -73,8 +73,5 @@ OtpInfo = provider(
         "version": "The OTP version.",
         "version_file": "The file at the root of the OTP tree.",
         "tree": "depset of every file of the OTP tree.",
-        "erlang_home": "The OTP home as a shell expression that resolves the tree at run time.",
-        "release_dir_tar": "Always None.",
-        "install_path": "Always None.",
     },
 )

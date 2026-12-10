@@ -1374,25 +1374,6 @@ dx_pins.archive(
     pins = "//haskell:pins.json",
 )
 dx_pins.archive(
-    name = "rules_erlang",
-    build = "//erlang/private:rules_erlang.BUILD.bazel",
-    bzl_srcs = True,
-    dropped = [
-        "MODULE.bazel",
-        "gazelle",
-        "test",
-    ],
-    files = {
-        "private/BUILD.bazel": "//erlang/private:rules_erlang_private.BUILD.bazel",
-    },
-    patches = [
-        "//patches/rules_erlang:04_otp_tree.patch",
-        "//patches/rules_erlang:toolchain_type_alias.patch",
-        "//patches/rules_erlang:10_dx_providers.patch",
-    ],
-    pins = "//erlang:pins.json",
-)
-dx_pins.archive(
     name = "dx_elvis",
     build = "//erlang/private:elvis.BUILD.bazel",
     dropped = ["src/elvis.app.src"],
@@ -1926,7 +1907,6 @@ use_repo(
     "rules_cuda",
     "rules_d",
     "rules_dotnet",
-    "rules_erlang",
     "rules_fortran",
     "rules_haskell",
     "rules_julia",

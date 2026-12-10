@@ -1,0 +1,29 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_suite_test", "erlang_test_app")
+
+erlang_app(
+    app_name = "dx_ct_hooks",
+    app_version = "1.0.0",
+)
+
+erlang_test_app(
+    app_name = "dx_ct_hooks",
+    app_version = "1.0.0",
+)
+
+erlang_ct_suite_test(
+    name = "hooks_SUITE",
+    size = "small",
+    app_name = "dx_ct_hooks",
+    ct_hooks = [
+        "dx_ct_hooks_cth [{tag,first}]",
+        "dx_ct_hooks_cth [{tag,second}]",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

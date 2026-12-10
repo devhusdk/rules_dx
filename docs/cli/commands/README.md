@@ -476,7 +476,9 @@ Quality config:
 dx names rules `<language>_<kind>`, so `py_library` is `python_library`,
 `ts_project` is `typescript_library` and `kt_jvm_library` is `kotlin_library`.
 This table maps each upstream rule to the dx rule that wraps it. Rows with an
-empty upstream column are dx's own rules.
+empty upstream column are dx's own rules. rules_dx implements the Erlang and
+Elixir rules itself, so those rows only map the old labels: you don't need the
+upstream modules in `MODULE.bazel`.
 
 | Upstream load | Upstream rule | dx load | dx rule |
 | --- | --- | --- | --- |
@@ -732,6 +734,17 @@ empty upstream column are dx's own rules.
 |  |  | `@rules_dx//vue:defs.bzl` | `vue_test` |
 |  |  | `@rules_dx//zig:defs.bzl` | `zig_bench` |
 |  |  | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` |
+
+These upstream Erlang attributes have no dx attribute of the same name:
+
+| Upstream rule | Attribute | Use instead |
+| --- | --- | --- |
+| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
+| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
+| `escript_archive` | `out` | The target name. The escript file is named after the target. |
+| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+| `ct_suite` | `additional_beam` | `additional_srcs`, which compiles more modules with the suite, or an `erlang_app` in `deps`. |
+| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
 
 ## Debuggers
 

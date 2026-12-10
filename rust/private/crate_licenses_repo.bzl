@@ -44,6 +44,7 @@ def _crate_licenses_repo_impl(rctx):
         for key in sorted(licenses.keys())
     ]) + "\n")
     rctx.file("BUILD.bazel", "exports_files([\"licenses.json\"])\n")
+    return rctx.repo_metadata(reproducible = True)
 
 crate_licenses_repo = repository_rule(
     implementation = _crate_licenses_repo_impl,

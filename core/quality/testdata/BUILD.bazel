@@ -851,6 +851,7 @@ js_tool_binary(
     name = "ambiguous_node_subject",
     entry_point = ":real_clean.js",
     js_binary = ":ambiguous_nodes",
+    tags = ["manual"],
 )
 
 windows_failure_test(

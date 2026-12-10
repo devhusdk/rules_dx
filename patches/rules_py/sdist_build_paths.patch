@@ -1,7 +1,8 @@
 Upstream: aspect-build/rules_py#1732
+diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
 --- a/uv/private/pep517_whl/tools/build_helper.py
 +++ b/uv/private/pep517_whl/tools/build_helper.py
-@@ -10,8 +10,11 @@
+@@ -10,8 +10,11 @@ from __future__ import annotations
  
  from argparse import ArgumentParser
  from collections.abc import Mapping
@@ -13,7 +14,7 @@ Upstream: aspect-build/rules_py#1732
  import os
  import platform as _platform
  import re
-@@ -19,9 +22,11 @@
+@@ -19,9 +22,11 @@ import shlex
  import shutil
  import sys
  import textwrap
@@ -25,23 +26,50 @@ Upstream: aspect-build/rules_py#1732
  
  try:
      tomllib = importlib.import_module("tomllib")
-@@ -1111,6 +1116,73 @@
+@@ -1030,10 +1035,19 @@ _RUSTC_WRAPPER = """#!/usr/bin/env python3
+ import os
+ import sys
+ 
+-os.execv({rustc!r}, [{rustc!r}, "--sysroot", {sysroot!r}] + sys.argv[1:])
++os.execv({rustc!r}, [{rustc!r}] + {args!r} + sys.argv[1:])
+ """
+ 
+ 
++def _wrap_rustc(env: dict[str, str], wrapper_dir: str, args: list[str]) -> None:
++    """Point RUSTC at a wrapper that passes args before the caller's."""
++    env["RUSTC"] = _write_generated_file(
++        path.join(wrapper_dir, "rustc"),
++        _RUSTC_WRAPPER.format(rustc=env["RUSTC"], args=args),
++        executable=True,
++    )
++
++
+ def _merge_rust_sysroot(tmpdir: str, target_rustc: str, host_sysroot: str) -> str:
+     """Symlink-merge the target toolchain's sysroot with the host's rust-std.
+ 
+@@ -1094,11 +1108,7 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+     host_sysroot = build_env.get("RULES_PY_RUST_HOST_SYSROOT")
+     if host_sysroot:
+         merged_sysroot = _merge_rust_sysroot(tmpdir, build_env["RUSTC"], host_sysroot)
+-        build_env["RUSTC"] = _write_generated_file(
+-            path.join(tmpdir, ".rules_py_rustc", "rustc"),
+-            _RUSTC_WRAPPER.format(rustc=build_env["RUSTC"], sysroot=merged_sysroot),
+-            executable=True,
+-        )
++        _wrap_rustc(build_env, path.join(tmpdir, ".rules_py_rustc"), ["--sysroot", merged_sysroot])
+ 
+     # In cross mode maturin name-parses its -i interpreter argument for a
+     # "pythonX.Y"-shaped basename instead of executing it; our venv's
+@@ -1111,6 +1121,67 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
      build_env["MATURIN_PEP517_ARGS"] = (interpreter_arg + " " + existing).strip()
  
  
-+def _remap_rust_paths(env: dict[str, str], execroot: str) -> None:
++def _remap_rust_paths(env: dict[str, str], tmpdir: str, execroot: str) -> None:
 +    """Map the per-action execroot out of the paths rustc embeds."""
-+    flag = "--remap-path-prefix=" + execroot + "=."
-+    if "CARGO_ENCODED_RUSTFLAGS" in env or "RUSTFLAGS" in env:
-+        # Cargo ignores every other rustflags source when either is set.
-+        if "CARGO_ENCODED_RUSTFLAGS" in env:
-+            flags = [f for f in env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f") if f]
-+        else:
-+            flags = [f.strip() for f in env["RUSTFLAGS"].split(" ") if f.strip()]
-+        env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags + [flag])
-+    elif not any(c.isspace() for c in execroot):
-+        # Unlike RUSTFLAGS, this merges with the package's build.rustflags.
-+        env["CARGO_BUILD_RUSTFLAGS"] = (env.get("CARGO_BUILD_RUSTFLAGS", "") + " " + flag).strip()
++    # A wrapper rather than a rustflags variable, which would replace the
++    # package's own rustflags. Windows can't run the script wrapper.
++    if env.get("RUSTC") and os.name != "nt":
++        _wrap_rustc(env, path.join(tmpdir, ".rules_py_rustc_remap"), ["--remap-path-prefix=" + execroot + "=."])
 +
 +
 +def _sbom_source_url(source_root: str) -> str:
@@ -54,6 +82,7 @@ Upstream: aspect-build/rules_py#1732
 +
 +def _stabilize_sboms(wheel: str, source_root: str) -> None:
 +    """Replace the per-sandbox source root that maturin's SBOMs record with its basename."""
++    # Remove once https://github.com/PyO3/maturin/issues/3385 is fixed.
 +    old = _sbom_source_url(source_root).encode()
 +    new = _sbom_source_url(path.basename(source_root)).encode()
 +    with zipfile.ZipFile(wheel) as zin:
@@ -99,15 +128,17 @@ Upstream: aspect-build/rules_py#1732
  def _build_backend(pyproject_data: Mapping[str, object] | None) -> str | None:
      """The [build-system].build-backend value, or None when undeclared."""
      build_system = (pyproject_data or {}).get("build-system", {})
-@@ -1328,6 +1400,7 @@
-     )
-     if msvc_root:
-         _shorten_bin_dirs(build_env, msvc_root)
-+    _remap_rust_paths(build_env, os.getcwd())
+@@ -1394,6 +1465,9 @@ def main() -> None:
+         print("Error: Unable to detect build command! Neither pyproject.toml nor setup.py found!", file=sys.stderr)
+         raise SystemExit(1)
  
-     if _legacy_metadata_conflicts_with_pyproject(t):
-         print(
-@@ -1435,7 +1508,9 @@
++    # After the cross setup, which finds the toolchain sysroot from RUSTC.
++    _remap_rust_paths(build_env, tmp_root, os.getcwd())
++
+     with TemporaryFile(mode="w+") as build_log:
+         try:
+             if opts.monitor_memory:
+@@ -1435,7 +1509,9 @@ def main() -> None:
          print("{}\nSee {} for the sandbox".format(tag_error, t), file=sys.stderr)
          exit(1)
  

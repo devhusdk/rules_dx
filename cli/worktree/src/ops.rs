@@ -3,6 +3,7 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -16,8 +17,8 @@ use super::cache;
 use super::git;
 use super::host::{
     DiskSpace, Download, Host, MAX_SLOTS_ENV, OutputBase, Server, Snapshot, download_used,
-    find_output_bases, linked_output_bases, same_path, scan_downloads, scan_install_bases,
-    scan_output_bases,
+    find_output_bases, linked_output_bases, path_key, same_path, scan_downloads,
+    scan_install_bases, scan_output_bases,
 };
 use super::keep::{Keep, keep, keep_on_reuse, touched_within};
 use super::pool::{Health, Pool, Record, Who};
@@ -3243,15 +3244,13 @@ fn scratch_bases(
     servers: &[Server],
     scanned: &[OutputBase],
 ) -> Vec<(u32, OutputBase)> {
+    let known: HashSet<String> = scanned.iter().map(|base| path_key(&base.dir)).collect();
     pool.records()
         .into_iter()
         .flat_map(|record| {
             find_output_bases(&[pool.slot_path(record.slot)], BASE_DEPTH)
                 .into_iter()
-                .filter(|base| {
-                    !base_in_use(servers, base)
-                        && !scanned.iter().any(|other| same_path(&other.dir, &base.dir))
-                })
+                .filter(|base| !base_in_use(servers, base) && !known.contains(&path_key(&base.dir)))
                 .map(move |base| (record.slot, base))
         })
         .collect()
@@ -3270,21 +3269,16 @@ fn hidden_bases(
             .map(|record| pool.slot_path(record.slot))
             .collect()
     });
-    let mut hidden: Vec<OutputBase> = Vec::new();
-    for base in find_output_bases(roots, BASE_DEPTH)
+    let mut known: HashSet<String> = scanned
+        .iter()
+        .chain(scratch.iter().map(|(_, base)| base))
+        .map(|base| path_key(&base.dir))
+        .collect();
+    find_output_bases(roots, BASE_DEPTH)
         .into_iter()
         .chain(linked_output_bases(&slots))
-    {
-        let known = scanned
-            .iter()
-            .chain(scratch.iter().map(|(_, known)| known))
-            .chain(&hidden)
-            .any(|other| same_path(&other.dir, &base.dir));
-        if !known && !base_in_use(servers, &base) {
-            hidden.push(base);
-        }
-    }
-    hidden
+        .filter(|base| !base_in_use(servers, base) && known.insert(path_key(&base.dir)))
+        .collect()
 }
 
 fn base_stale(host: &dyn Host, base: &OutputBase, now: u64) -> bool {

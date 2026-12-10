@@ -156,6 +156,10 @@ enum Blind {
     UnknownServers,
     #[cfg(unix)]
     LinkedTmp,
+    #[cfg(unix)]
+    LinkThroughLinkedTmp,
+    #[cfg(unix)]
+    LinkedBaseDir,
 }
 
 #[test]
@@ -164,6 +168,10 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
         Blind::UnknownServers,
         #[cfg(unix)]
         Blind::LinkedTmp,
+        #[cfg(unix)]
+        Blind::LinkThroughLinkedTmp,
+        #[cfg(unix)]
+        Blind::LinkedBaseDir,
     ];
     for blind in blinds {
         let fixture = Fixture::new();
@@ -181,6 +189,23 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
                 std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
                 scratch_base(&host, &path, "ob_stale", MONTH)
+            }
+            #[cfg(unix)]
+            Blind::LinkThroughLinkedTmp => {
+                let elsewhere = fixture.cache.join("elsewhere");
+                std::fs::create_dir_all(&elsewhere).expect("elsewhere");
+                std::os::unix::fs::symlink(&elsewhere, path.join(".tmp")).expect("link");
+                let base = output_base(&path.join(".tmp"), "ob_stale", &path);
+                link_out(&path, &base);
+                base
+            }
+            #[cfg(unix)]
+            Blind::LinkedBaseDir => {
+                let base = output_base(&fixture.cache.join("elsewhere"), "ob", &path);
+                let alias = fixture.cache.join("alias");
+                std::os::unix::fs::symlink(&base, &alias).expect("alias");
+                link_out(&path, &alias);
+                base
             }
         };
         let reclaimed = reclaim_low(&pool, &host, None);
@@ -255,11 +280,16 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
 }
 
 #[cfg(unix)]
-fn linked_base(fixture: &Fixture, slot: &Path, name: &str) -> PathBuf {
-    let base = output_base(&fixture.cache.join("elsewhere"), name, slot);
+fn link_out(slot: &Path, base: &Path) {
     let out = base.join("execroot").join("_main").join("bazel-out");
     std::fs::create_dir_all(&out).expect("execroot");
     std::os::unix::fs::symlink(&out, slot.join("bazel-out")).expect("link");
+}
+
+#[cfg(unix)]
+fn linked_base(fixture: &Fixture, slot: &Path, name: &str) -> PathBuf {
+    let base = output_base(&fixture.cache.join("elsewhere"), name, slot);
+    link_out(slot, &base);
     base
 }
 
@@ -301,4 +331,20 @@ fn low_disk_drops_a_linked_output_base_elsewhere_only_for_a_free_unserved_slot()
             "{linked:?}: {message}"
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn low_disk_keeps_a_free_slots_linked_base_that_belongs_to_another_live_workspace() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = new_host();
+    let (_slot, path) = free_slot(&pool, &host);
+    let other = fixture.cache.join("other-ws");
+    std::fs::create_dir_all(&other).expect("workspace");
+    let base = output_base(&fixture.cache.join("elsewhere"), "ob", &other);
+    link_out(&path, &base);
+    let reclaimed = reclaim_low(&pool, &host, None);
+    assert!(base.exists(), "{}", reclaimed.warning.message);
+    assert!(!reclaimed.removed, "{}", reclaimed.warning.message);
 }

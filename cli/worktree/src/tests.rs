@@ -2540,6 +2540,7 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
         workspace.to_string_lossy().as_bytes(),
     )
     .expect("marker");
+    fs::write(base.join("lock"), "").expect("lock");
     base
 }
 
@@ -3522,6 +3523,7 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
         fixture.cache.join("gone").to_string_lossy().as_bytes(),
     )
     .expect("orphan marker");
+    fs::write(orphan.join("lock"), "").expect("lock");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
@@ -3530,6 +3532,7 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
         first.path.to_string_lossy().as_bytes(),
     )
     .expect("kept marker");
+    fs::write(kept.join("lock"), "").expect("lock");
     let _unused125 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     fs::create_dir_all(&kept).expect("kept again");
     fs::write(
@@ -3537,6 +3540,7 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
         first.path.to_string_lossy().as_bytes(),
     )
     .expect("kept marker again");
+    fs::write(kept.join("lock"), "").expect("lock");
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_eq!(
         second.path, first.path,
@@ -3616,6 +3620,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
             format!("{}\r\n", workspace.display()),
         )
         .expect("marker");
+        fs::write(base.join("lock"), "").expect("lock");
     }
     host.roots.lock().expect("roots").push(roots.clone());
     let served = output_base(&roots, "served", &fixture.cache.join("served"));
@@ -4227,6 +4232,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
         merged.to_string_lossy().as_bytes(),
     )
     .expect("marker");
+    fs::write(base.join("lock"), "").expect("lock");
     host.roots.lock().expect("roots").push(roots);
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     let paths: Vec<&PathBuf> = plan.externals.iter().map(|item| &item.path).collect();
@@ -4376,6 +4382,7 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
         old.to_string_lossy().as_bytes(),
     )
     .expect("marker");
+    fs::write(base.join("lock"), "").expect("lock");
     host.roots.lock().expect("roots").push(roots);
     let two_days_ago = host.now() - 2 * 24 * 60 * 60;
     for checkout in [&old, &ahead, &side, &dirty] {
@@ -4702,6 +4709,7 @@ fn list_skips_disk_unless_asked() {
         added.path.to_string_lossy().as_bytes(),
     )
     .expect("marker");
+    fs::write(base.join("lock"), "").expect("lock");
     host.roots.lock().expect("roots").push(roots);
     let hand = hand_checkout(&fixture, "by-hand");
     host.disk_calls.lock().expect("disk").clear();
@@ -4758,6 +4766,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
         real.to_string_lossy().as_bytes(),
     )
     .expect("kept marker");
+    fs::write(kept.join("lock"), "").expect("lock");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert!(plan.bases.is_empty(), "{:?}", plan.bases);
     let _unused232 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
@@ -4767,6 +4776,7 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
         real.to_string_lossy().as_bytes(),
     )
     .expect("kept marker again");
+    fs::write(kept.join("lock"), "").expect("lock");
     host.advance(31 * DAY);
     host.disk_calls.lock().expect("disk").clear();
     let later_plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
@@ -4795,6 +4805,7 @@ fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
         physical(&added.path).to_string_lossy().as_bytes(),
     )
     .expect("marker");
+    fs::write(base.join("lock"), "").expect("lock");
     host.roots.lock().expect("roots").push(roots);
     let listing = ops::list(&pool, &host, true).expect("list --disk");
     let slot = listing

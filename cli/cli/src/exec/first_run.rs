@@ -161,6 +161,7 @@ mod tests {
                 format!("{}\n", workspace.display()),
             )
             .expect("marker");
+            fs::write(base.join("lock"), "").expect("lock");
             base
         }
 

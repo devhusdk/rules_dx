@@ -746,7 +746,7 @@ fn deletable(pool: &Pool, host: &dyn Host, record: &Record, procs: &Snapshot<'_>
     if pool.busy(record.slot) || procs.inside(&path) != Some(false) {
         return false;
     }
-    keep(host, &pool.main, &path).is_none()
+    keep_on_reuse(host, &pool.main, &path).is_none()
 }
 
 fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
@@ -3545,7 +3545,7 @@ fn delete_slot(
     let path = pool.slot_path(slot);
     let broken = pool.record(slot).is_some_and(|record| record.health.broken);
     let guard = || {
-        keep(host, &pool.main, &path)
+        keep_on_reuse(host, &pool.main, &path)
             .filter(|kept| !(broken && *kept == Keep::NoCheckout))
             .map(Keep::reason)
     };

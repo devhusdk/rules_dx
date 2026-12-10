@@ -32,9 +32,16 @@ rust_proc_macro(
     deps = [":macro_only"],
 )
 
+genrule(
+    name = "upstream_macro_data",
+    outs = ["upstream_macro_data.txt"],
+    cmd = "echo data > $@",
+)
+
 upstream_rust_proc_macro(
     name = "upstream_macro",
     srcs = ["upstream_macro.rs"],
+    data = [":upstream_macro_data"],
     edition = "2024",
     deps = [":macro_only"],
 )

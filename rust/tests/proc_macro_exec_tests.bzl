@@ -64,6 +64,13 @@ def _check_test_crate(env, ctx, target):
     for name, output in deps.items():
         asserts.false(env, "-exec" in output.root.path, "{} is built in {}".format(name, output.root.path))
 
+def _check_test_runfiles(env, _ctx, target):
+    """A test of a proc macro forwarder runs with the data of the proc macro built for the target platform."""
+    data = [f for f in target[DefaultInfo].default_runfiles.files.to_list() if f.basename == "upstream_macro_data.txt"]
+    asserts.true(env, len(data) > 0, "the test misses the proc macro data")
+    for f in data:
+        asserts.false(env, "-exec" in f.root.path, "the proc macro data is built in " + f.root.path)
+
 def _check_upstream_lint(env, _ctx, target):
     """The rules_rust clippy and rustfmt aspects check a proc macro through its forwarder."""
     groups = target[OutputGroupInfo]
@@ -92,6 +99,7 @@ _CHECKS = {
     "rust_analyzer_dylib": _check_rust_analyzer_dylib,
     "sbom": _check_sbom,
     "test_crate": _check_test_crate,
+    "test_runfiles": _check_test_runfiles,
     "upstream_lint": _check_upstream_lint,
 }
 
@@ -133,7 +141,7 @@ _KINDS = {
 _CASES = [
     struct(name = "user", target = "user", kind = "observe", checks = ["crates", "sbom"], crates = _MACROS + ["proc_macro_exec_plain"], mnemonic = "Rustc"),
     struct(name = "doc_test", target = "user_doc_test", kind = "observe", checks = ["crates"], crates = _MACROS + ["proc_macro_exec_plain", "proc_macro_exec_user"], mnemonic = "RustdocTest"),
-    struct(name = "test_of_upstream_macro", target = "upstream_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
+    struct(name = "test_of_upstream_macro", target = "upstream_macro_test", kind = "observe", checks = ["test_crate", "test_runfiles"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
     struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),

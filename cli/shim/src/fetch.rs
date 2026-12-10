@@ -16,6 +16,7 @@ use dx_os_sys::signals;
 const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_SIDECAR_BYTES: u64 = 4 * 1024;
 
+const NO_FALLBACK: &str = "; no other dx version runs instead";
 const NEXT_STEP: &str = "; check network and proxy settings, see https://github.com/devhusdk/rules_dx/blob/main/docs/proxy-and-ca.md";
 
 #[cfg(windows)]
@@ -215,12 +216,12 @@ fn mismatch_message(url: &str, want: &str, got: &str) -> String {
     )
 }
 
-fn http_status_message(code: u16, url: &str) -> String {
-    format!("download failed (HTTP {code}): {url}{NEXT_STEP}")
+fn http_status_message(code: u16, version: &str, url: &str) -> String {
+    format!("download failed for dx {version} (HTTP {code}): {url}{NO_FALLBACK}{NEXT_STEP}")
 }
 
-fn download_failed_message(url: &str, error: &dyn Display) -> String {
-    format!("download failed: {url}: {error}{NEXT_STEP}")
+fn download_failed_message(version: &str, url: &str, error: &dyn Display) -> String {
+    format!("download failed for dx {version}: {url}: {error}{NO_FALLBACK}{NEXT_STEP}")
 }
 
 fn file_matches(path: &Path, want: &str) -> bool {
@@ -259,10 +260,12 @@ fn fetch_message(request: &Request<'_>, staged: Option<&Path>, error: HttpError)
             "dx {} has no release asset {} (HTTP 404): {url}",
             request.version, request.asset
         ),
-        HttpError::Status { code, url } => http_status_message(code, &url),
-        HttpError::Transport { url, message } => download_failed_message(&url, &message),
+        HttpError::Status { code, url } => http_status_message(code, request.version, &url),
+        HttpError::Transport { url, message } => {
+            download_failed_message(request.version, &url, &message)
+        }
         HttpError::TooLarge { url, limit } => {
-            download_failed_message(&url, &format!("larger than {limit} bytes"))
+            download_failed_message(request.version, &url, &format!("larger than {limit} bytes"))
         }
         HttpError::Write { message, url: _url } => match staged {
             Some(path) => format!("cannot write {}: {message}", path.display()),
@@ -357,9 +360,9 @@ mod tests {
     #[test]
     fn http_status_points_at_proxy_docs() {
         assert_eq!(
-            http_status_message(503, "https://h/dx"),
+            http_status_message(503, "1.2.3", "https://h/dx"),
             format!(
-                "download failed (HTTP 503): https://h/dx; check network and proxy settings, {DOC}"
+                "download failed for dx 1.2.3 (HTTP 503): https://h/dx; no other dx version runs instead; check network and proxy settings, {DOC}"
             )
         );
     }
@@ -367,9 +370,9 @@ mod tests {
     #[test]
     fn transport_failure_points_at_proxy_docs() {
         assert_eq!(
-            download_failed_message("https://h/dx", &"reset"),
+            download_failed_message("1.2.3", "https://h/dx", &"reset"),
             format!(
-                "download failed: https://h/dx: reset; check network and proxy settings, {DOC}"
+                "download failed for dx 1.2.3: https://h/dx: reset; no other dx version runs instead; check network and proxy settings, {DOC}"
             )
         );
     }

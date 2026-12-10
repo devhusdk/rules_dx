@@ -321,6 +321,13 @@ Shim commands:
 
 The dx binary itself rejects `shim` as a command name.
 
+```sh
+dx status
+```
+
+`dx status` warns on the `shim` check when `DX_SHIM` is unset, which means the
+full dx ran directly. Put the shim on your PATH as `dx` instead.
+
 Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`

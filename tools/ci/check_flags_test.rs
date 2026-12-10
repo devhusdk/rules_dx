@@ -113,7 +113,7 @@ mod tests {
         assert!(recorded.launcher.iter().any(|word| word == "--config=ci"));
     }
 
-    fn shard_scopes(shards: u32, shard: u32) -> Vec<String> {
+    fn shard_runs(shards: u32, shard: u32) -> Vec<Vec<String>> {
         let dir = dx_test_scratch::scratch("check-shards").unwrap();
         let root = dir.path();
         dx_testing::write(&root.join("BUILD.bazel"), "");
@@ -160,12 +160,33 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&done.stderr)
         );
-        let line = String::from_utf8(done.stdout).expect("utf-8 output");
-        line.split_whitespace()
+        String::from_utf8(done.stdout)
+            .expect("utf-8 output")
+            .lines()
+            .map(|line| line.split_whitespace().map(str::to_owned).collect())
+            .collect()
+    }
+
+    fn shard_scopes(shards: u32, shard: u32) -> Vec<String> {
+        shard_runs(shards, shard)[0]
+            .iter()
             .skip(1)
             .take_while(|word| *word != "--")
-            .map(str::to_owned)
+            .cloned()
             .collect()
+    }
+
+    #[test]
+    fn a_sharded_run_tests_the_scope_it_checks() {
+        let whole = shard_runs(1, 0);
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert_eq!(whole[0][..2], ["check", "//..."]);
+        for shard in 0..4 {
+            let runs = shard_runs(4, shard);
+            let commands: Vec<&str> = runs.iter().map(|run| run[0].as_str()).collect();
+            assert_eq!(commands, ["check", "test"], "shard {shard}");
+            assert_eq!(runs[0][1..], runs[1][1..], "shard {shard}");
+        }
     }
 
     #[test]

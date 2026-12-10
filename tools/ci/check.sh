@@ -31,4 +31,11 @@ read -ra build <<< "--lockfile_mode=error --allow_analysis_cache_discard=false $
 read -ra select <<< "${TESTS-} --keep_going"
 dx_settings=(--@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true)
 export DX_LAUNCHER_BAZEL_FLAGS="${build[*]} ${dx_settings[*]}"
-exec "${dx}" check ${scope[@]+"${scope[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null
+if [[ ${shards} -le 1 ]]; then
+  exec "${dx}" check ${scope[@]+"${scope[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null
+fi
+check_status=0
+test_status=0
+"${dx}" check "${scope[@]}" -- "${build[@]}" "${select[@]}" < /dev/null || check_status=$?
+"${dx}" test "${scope[@]}" -- "${build[@]}" "${select[@]}" < /dev/null || test_status=$?
+exit $((check_status ? check_status : test_status))

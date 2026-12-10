@@ -199,6 +199,60 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
 }
 
 #[test]
+fn cargo_member_globs_expand_and_skip_excluded_matches() {
+    let scratch = dx_test_scratch::scratch("dx-dependency-sets-globs-").unwrap();
+    let root = scratch.path();
+    let package = |name: &str| format!("[package]\nname = \"{name}\"\n");
+    for (rel, text) in [
+        (
+            MODULE_BAZEL,
+            format!("{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n"),
+        ),
+        (
+            "rs/Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\", \"tools/*/cli\", \"./pinned\", \"deep/**\"]\nexclude = [\"crates/skip\", \"pinned\", \"deep/a/b\"]\n".to_owned(),
+        ),
+        ("rs/crates/b/Cargo.toml", package("b")),
+        ("rs/crates/a/Cargo.toml", package("a")),
+        ("rs/crates/skip/Cargo.toml", package("skip")),
+        ("rs/crates/docs/README.md", String::new()),
+        ("rs/crates/a/inner/Cargo.toml", package("inner")),
+        ("rs/tools/x/cli/Cargo.toml", package("x")),
+        ("rs/tools/x/Cargo.toml", package("tools-x")),
+        ("rs/pinned/Cargo.toml", package("pinned")),
+        ("rs/deep/a/Cargo.toml", package("deep-a")),
+        ("rs/deep/a/b/Cargo.toml", package("deep-b")),
+        ("rs/deep/a/b/c/Cargo.toml", package("deep-c")),
+    ] {
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, text).expect("write");
+    }
+    let registry = load(root).expect("loads").expect("hubs");
+    assert_eq!(
+        registry.find("crates").expect("set").manifests,
+        [
+            "rs/Cargo.toml",
+            "rs/crates/a/Cargo.toml",
+            "rs/crates/b/Cargo.toml",
+            "rs/tools/x/cli/Cargo.toml",
+            "rs/pinned/Cargo.toml",
+            "rs/deep/a/Cargo.toml",
+        ]
+    );
+    assert_eq!(
+        unbuilt_cargo_packages(root),
+        [
+            "rs/crates/a",
+            "rs/crates/b",
+            "rs/tools/x/cli",
+            "rs/pinned",
+            "rs/deep/a"
+        ]
+    );
+}
+
+#[test]
 fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     let scratch = dx_test_scratch::scratch("dx-dependency-sets-unbuilt-").unwrap();
     let root = scratch.path();

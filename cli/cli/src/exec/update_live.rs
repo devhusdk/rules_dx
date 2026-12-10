@@ -60,7 +60,7 @@ impl ScriptRunner {
             .iter()
             .skip_while(|arg| *arg != "--manifest-path")
             .nth(1)
-            .filter(|_| argv.contains(&backend::CARGO_LABEL.to_owned()))
+            .filter(|_| argv.contains(&backend::cargo_label("rules_dx")))
         {
             let dir = Path::new(manifest)
                 .parent()

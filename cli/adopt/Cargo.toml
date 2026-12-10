@@ -9,6 +9,7 @@ name = "dx_adopt"
 path = "src/lib.rs"
 
 [dependencies]
+globset = "0.4"
 notify = "8"
 notify-debouncer-mini = "0.6"
 semver = "1"

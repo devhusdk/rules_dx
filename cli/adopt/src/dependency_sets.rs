@@ -10,6 +10,7 @@ use core::slice;
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 use dx_module_bazel::identity;
 use dx_path::workspace;
+use globset::GlobBuilder;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Component;
@@ -361,15 +362,30 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
         }
         Ok(text) => text,
     };
-    discover(&root, &|rel: &str| {
-        fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
-    })
+    discover_with_dirs(
+        &root,
+        &|rel: &str| {
+            fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
+        },
+        &subdirs(workspace),
+    )
 }
 
+/// Registry of `root` with files from `read`; Cargo member globs match nothing.
 #[inline]
 pub fn discover(
     root: &str,
     read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<Option<Registry>, DependencySetsError> {
+    discover_with_dirs(root, read, &|_: &str| Vec::new())
+}
+
+/// Registry of `root` with files from `read` and subdirectory names from `dirs`.
+#[inline]
+pub fn discover_with_dirs(
+    root: &str,
+    read: &dyn Fn(&str) -> Result<String, String>,
+    dirs: &dyn Fn(&str) -> Vec<String>,
 ) -> Result<Option<Registry>, DependencySetsError> {
     let module_error = |detail: String| DependencySetsError::Module { detail };
     let read_include = |label: &str| read(&dx_module_bazel::include_rel("", label)?);
@@ -377,7 +393,7 @@ pub fn discover(
         .map_err(|error| module_error(error.to_string()))?;
     let mut sets = Vec::new();
     for module in &modules {
-        module_sets(module, read, &mut sets)?;
+        module_sets(module, read, dirs, &mut sets)?;
     }
     if sets.is_empty() {
         return Ok(None);
@@ -390,9 +406,10 @@ pub fn discover(
 fn module_sets(
     module: &dx_module_bazel::ModuleFile,
     read: &dyn Fn(&str) -> Result<String, String>,
+    dirs: &dyn Fn(&str) -> Vec<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
-    cargo_maven_sets(module, read, sets)?;
+    cargo_maven_sets(module, read, dirs, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, sets)?;
     fpm_dub_zig_luarocks_sets(module, read, sets)?;
@@ -407,6 +424,7 @@ const fn module_failure(detail: String) -> DependencySetsError {
 fn cargo_maven_sets(
     module: &dx_module_bazel::ModuleFile,
     read: &dyn Fn(&str) -> Result<String, String>,
+    dirs: &dyn Fn(&str) -> Vec<String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
@@ -415,7 +433,7 @@ fn cargo_maven_sets(
         let (Some(cargo_lock), Some(cargo_toml)) = (cargo.cargo_lock, cargo.cargo_toml) else {
             continue;
         };
-        let manifests = cargo_manifests(&path(cargo_toml)?, read);
+        let manifests = cargo_manifests(&path(cargo_toml)?, read, dirs);
         sets.push(hub_set(
             cargo.name,
             Ecosystem::Cargo,
@@ -688,29 +706,127 @@ fn julia_swiftpm_nuget_sets(
     Ok(())
 }
 
-/// The workspace `Cargo.toml` followed by the manifest of each literal workspace member.
-fn cargo_manifests(cargo_toml: &str, read: &dyn Fn(&str) -> Result<String, String>) -> Vec<String> {
+/// The workspace `Cargo.toml` followed by the manifest of each workspace member.
+fn cargo_manifests(
+    cargo_toml: &str,
+    read: &dyn Fn(&str) -> Result<String, String>,
+    dirs: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
     let dir = manifest_dir(&[cargo_toml.to_owned()]);
     let parsed = read(cargo_toml)
         .ok()
         .and_then(|text| text.parse::<toml::Table>().ok());
-    let members = parsed
-        .as_ref()
-        .and_then(|table| table.get("workspace"))
-        .and_then(|workspace| workspace.get("members"))
-        .and_then(toml::Value::as_array);
+    let workspace = parsed.as_ref().and_then(|table| table.get("workspace"));
+    let paths = |key: &str| -> Vec<&str> {
+        workspace
+            .and_then(|table| table.get(key))
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .map(|path| path.trim_matches('/').trim_start_matches("./"))
+            .collect()
+    };
+    let excluded = paths("exclude");
     let mut manifests = vec![cargo_toml.to_owned()];
-    for member in members.into_iter().flatten().filter_map(toml::Value::as_str) {
-        let rel = member.trim_matches('/').trim_start_matches("./");
-        if rel.is_empty() || rel == "." || rel.contains(['*', '?', '[']) {
+    for member in paths("members") {
+        if member.is_empty() || member == "." {
             continue;
         }
-        let manifest = in_dir(&in_dir(&dir, rel), Ecosystem::Cargo.manifest_name());
-        if !manifests.contains(&manifest) && read(&manifest).is_ok() {
-            manifests.push(manifest);
+        // Cargo applies `exclude` only to glob matches; a literal member always stays.
+        let rels = if member.contains(GLOB_META) {
+            glob_dirs(&dir, member, dirs)
+                .into_iter()
+                .filter(|rel| !excluded.iter().any(|ex| under(rel, ex)))
+                .collect()
+        } else {
+            vec![member.to_owned()]
+        };
+        for rel in rels {
+            let manifest = in_dir(&in_dir(&dir, &rel), Ecosystem::Cargo.manifest_name());
+            if !manifests.contains(&manifest) && read(&manifest).is_ok() {
+                manifests.push(manifest);
+            }
         }
     }
     manifests
+}
+
+const GLOB_META: [char; 4] = ['*', '?', '[', '{'];
+
+/// Directories below `dir`, relative to it and sorted, that the glob `pattern` matches.
+fn glob_dirs(dir: &str, pattern: &str, dirs: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
+    let Ok(glob) = GlobBuilder::new(pattern).literal_separator(true).build() else {
+        return Vec::new();
+    };
+    let matcher = glob.compile_matcher();
+    let parts: Vec<&str> = pattern.split('/').collect();
+    let literal = parts
+        .iter()
+        .take_while(|part| !part.contains(GLOB_META))
+        .count();
+    let depth = if pattern.contains("**") {
+        usize::MAX
+    } else {
+        parts.len()
+    };
+    let mut found = Vec::new();
+    let mut frontier = vec![
+        parts
+            .iter()
+            .take(literal)
+            .copied()
+            .collect::<Vec<_>>()
+            .join("/"),
+    ];
+    for _ in literal..depth {
+        let mut next = Vec::new();
+        for rel in &frontier {
+            let base = if rel.is_empty() {
+                dir.to_owned()
+            } else {
+                in_dir(dir, rel)
+            };
+            for name in dirs(&base) {
+                let child = if rel.is_empty() {
+                    name
+                } else {
+                    format!("{rel}/{name}")
+                };
+                if matcher.is_match(&child) {
+                    found.push(child.clone());
+                }
+                next.push(child);
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    found.sort();
+    found
+}
+
+fn under(rel: &str, dir: &str) -> bool {
+    rel == dir
+        || rel
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Names of the subdirectories of a workspace-relative directory.
+fn subdirs(workspace: &Path) -> impl Fn(&str) -> Vec<String> + '_ {
+    move |rel: &str| {
+        let Ok(entries) = fs::read_dir(workspace.join(rel)) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect()
+    }
 }
 
 /// Directories of crate hub Cargo packages that have no BUILD file for Gazelle to load crate data into.
@@ -1715,6 +1831,7 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
     let hub_manifests = cargo_manifests(
         &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
         &read,
+        &subdirs(workspace),
     );
     for manifest in &set.manifests {
         if !hub_manifests.contains(manifest) {

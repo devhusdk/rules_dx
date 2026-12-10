@@ -1,4 +1,4 @@
-use super::{QueryBazel, parse_locked_for_configured, uncovered_message};
+use super::{QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message};
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
 use dx_plan::plan;
@@ -188,4 +188,12 @@ fn the_tool_cquery_carries_the_shared_settings_and_ends_with_the_label() {
         assert!(argv.contains(&setting), "{setting}");
     }
     assert_eq!(argv.last().map(String::as_str), Some("//t:tool"));
+}
+
+#[test]
+fn no_sets_hint_lists_every_rust_triple() {
+    let hint = no_dependency_sets();
+    for triple in dx_platforms::RUST_TRIPLES {
+        assert!(hint.contains(&format!("\"{triple}\",")), "{triple}: {hint}");
+    }
 }

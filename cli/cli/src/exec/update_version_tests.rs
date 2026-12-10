@@ -353,7 +353,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(
-        runs[0].iter().any(|arg| arg == backend::CARGO_LABEL),
+        runs[0].contains(&backend::cargo_label("rules_dx")),
         "{:?}",
         runs[0]
     );
@@ -370,7 +370,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
         "{:?}",
         runs[0]
     );
-    assert_eq!(*harness.seen_env.borrow(), vec![backend::cargo_env()]);
+    assert_eq!(*harness.seen_env.borrow(), vec![Vec::new()]);
     assert_eq!(*harness.seen_cwd.borrow(), vec![harness.workspace.clone()]);
 }
 

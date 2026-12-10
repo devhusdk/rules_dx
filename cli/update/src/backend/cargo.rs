@@ -1,7 +1,7 @@
 use super::{
     BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Ecosystem, Path, ResolvedSet,
-    Selection, UvClosure, cargo_env, cargo_repository, cargo_run_argv, configured_fetch_argv,
-    dependency_sets, set_dir,
+    Selection, UvClosure, cargo_repository, cargo_run_argv, configured_fetch_argv, dependency_sets,
+    set_dir,
 };
 
 pub(super) fn plan(
@@ -34,9 +34,10 @@ pub(super) fn plan(
             command.extend(["-p", package.as_str()]);
         }
     }
+    let repo = dx_module_bazel::rules_dx_repo(workspace);
     Ok(BackendPlan::Run {
-        argv: cargo_run_argv(head, &manifest, &command),
-        env: cargo_env(),
+        argv: cargo_run_argv(head, &repo, &manifest, &command),
+        env: Vec::new(),
     })
 }
 

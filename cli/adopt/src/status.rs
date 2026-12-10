@@ -11,7 +11,7 @@ use dx_platforms::HOST_PLATFORMS;
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
 use dx_semver::Version;
 use dx_versions::{
-    RULES_RUST_VERSION as CONSUMER_RULES_RUST_VERSION, RUST_VERSION as CONSUMER_RUST_VERSION,
+    RULES_RS_VERSION as CONSUMER_RULES_RS_VERSION, RUST_VERSION as CONSUMER_RUST_VERSION,
 };
 
 use super::preflight::preflight;
@@ -302,8 +302,8 @@ fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
             .calls_named("use_extension")
             .find_map(|call| match call.positional.as_slice() {
                 &[Value::Str(ref label), Value::Str(ref name), ..]
-                    if label.value == "@rules_rust//rust:extensions.bzl"
-                        && name.value == "rust" =>
+                    if label.value == "@rules_rs//rs/toolchains:module_extension.bzl"
+                        && name.value == "toolchains" =>
                 {
                     call.binding.clone()
                 }
@@ -314,7 +314,7 @@ fn rust_toolchain_versions(module: &ModuleFile) -> (bool, Vec<&str>) {
         .calls()
         .iter()
         .filter(|call| tag.as_deref() == Some(call.name.as_str()))
-        .flat_map(|call| call.str_list("versions"))
+        .filter_map(|call| call.str("version"))
         .collect();
     (tag.is_some(), versions)
 }
@@ -332,14 +332,11 @@ fn toolchain_check(root: &Path) -> StatusCheck {
         uses_extension |= bound;
         versions.extend(declared);
     }
-    let dep_version = modules
-        .iter()
-        .find_map(|module| module.bazel_dep_version("rules_rust").ok());
-    if versions.is_empty() && !uses_extension && dep_version.is_none() {
+    if !uses_extension {
         return check(
             "toolchain",
             "ok",
-            "not applicable: MODULE.bazel does not use rust".to_owned(),
+            "not applicable: MODULE.bazel declares no rust toolchain of its own".to_owned(),
             hint,
         );
     }
@@ -351,27 +348,28 @@ fn toolchain_check(root: &Path) -> StatusCheck {
             hint,
         );
     }
+    let dep_version = modules
+        .iter()
+        .find_map(|module| module.bazel_dep_version("rules_rs").ok());
     let overridden = modules.iter().flat_map(ModuleFile::calls).any(|call| {
-        call.name.ends_with("_override") && call.str("module_name") == Some("rules_rust")
+        call.name.ends_with("_override") && call.str("module_name") == Some("rules_rs")
     });
-    let rules_rust = match dep_version {
+    let rules_rs = match dep_version {
         Some(version) if !overridden => version.value.clone(),
         _ => return check(
             "toolchain",
             "warn",
-            "unknown: rules_rust version comes from an override or is not declared in MODULE.bazel"
+            "unknown: rules_rs version comes from an override or is not declared in MODULE.bazel"
                 .to_owned(),
             hint,
         ),
     };
     let declared = versions.join(", ");
-    if declared == CONSUMER_RUST_VERSION && rules_rust == CONSUMER_RULES_RUST_VERSION {
+    if declared == CONSUMER_RUST_VERSION && rules_rs == CONSUMER_RULES_RS_VERSION {
         return check(
             "toolchain",
             "ok",
-            format!(
-                "available: rust {declared} via rules_rust {rules_rust} declared in MODULE.bazel"
-            ),
+            format!("available: rust {declared} via rules_rs {rules_rs} declared in MODULE.bazel"),
             hint,
         );
     }
@@ -379,7 +377,7 @@ fn toolchain_check(root: &Path) -> StatusCheck {
         "toolchain",
         "warn",
         format!(
-            "unknown: MODULE.bazel declares rust {declared} via rules_rust {rules_rust}, dx tests rust {CONSUMER_RUST_VERSION} via rules_rust {CONSUMER_RULES_RUST_VERSION}"
+            "unknown: MODULE.bazel declares rust {declared} via rules_rs {rules_rs}, dx tests rust {CONSUMER_RUST_VERSION} via rules_rs {CONSUMER_RULES_RS_VERSION}"
         ),
         hint,
     )
@@ -634,6 +632,16 @@ mod tests {
     use super::{init_plan_check, pin_check, render_status_text, toolchain_check};
     use crate::preflight::full_consumer_setup;
 
+    fn own_toolchain_setup() -> String {
+        format!(
+            "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rs\", version = \"{}\")\n\ntoolchains = use_extension(\"@rules_rs//rs/toolchains:module_extension.bzl\", \"toolchains\")\ntoolchains.toolchain(\n    name = \"my_rust_toolchains\",\n    edition = \"{}\",\n    version = \"{}\",\n)\nuse_repo(toolchains, \"my_rust_toolchains\")\n\nregister_toolchains(\"@my_rust_toolchains//...\")\n",
+            crate::DX_VERSION,
+            super::CONSUMER_RULES_RS_VERSION,
+            dx_versions::RUST_EDITION,
+            super::CONSUMER_RUST_VERSION,
+        )
+    }
+
     #[test]
     fn old_pin_note_reads_bazel_versions_leniently() {
         let preset = dx_preset::PRESET_BAZEL_VERSION;
@@ -684,7 +692,7 @@ mod tests {
     fn status_renders_text() {
         let scratch = dx_test_scratch::scratch("dx-status-render-").unwrap();
         let dir = scratch.path();
-        fs::write(dir.join("MODULE.bazel"), full_consumer_setup()).expect("module");
+        fs::write(dir.join("MODULE.bazel"), own_toolchain_setup()).expect("module");
         let checks = vec![
             toolchain_check(dir),
             pin_check(Ok(MODULE_VERSION.to_owned())),
@@ -765,26 +773,36 @@ node.toolchain(node_version = pinned)
         assert_eq!(java.status, "ok", "{}", java.detail);
         assert_eq!(
             java.detail,
-            "not applicable: MODULE.bazel does not use rust"
+            "not applicable: MODULE.bazel declares no rust toolchain of its own"
         );
-        let none = run("bazel_dep(name = \"rules_rust\", version = \"0.75.0\")\n");
+        let legacy = run(&full_consumer_setup());
+        assert_eq!(legacy.status, "ok", "{}", legacy.detail);
+        assert!(
+            legacy.detail.starts_with("not applicable:"),
+            "{}",
+            legacy.detail
+        );
+        let setup = own_toolchain_setup();
+        let none = run(&setup.replace(
+            &format!("    version = \"{}\",\n", super::CONSUMER_RUST_VERSION),
+            "",
+        ));
         assert_eq!(none.status, "warn");
         assert!(none.detail.starts_with("unknown:"), "{}", none.detail);
-        let setup = full_consumer_setup();
         let ok = run(&setup);
         assert_eq!(ok.status, "ok", "{}", ok.detail);
         assert_eq!(
             ok.detail,
             format!(
-                "available: rust {} via rules_rust {} declared in MODULE.bazel",
+                "available: rust {} via rules_rs {} declared in MODULE.bazel",
                 super::CONSUMER_RUST_VERSION,
-                super::CONSUMER_RULES_RUST_VERSION
+                super::CONSUMER_RULES_RS_VERSION
             )
         );
         let renamed = run(&setup
-            .replace("rust = use_extension", "rs = use_extension")
-            .replace("rust.toolchain", "rs.toolchain")
-            .replace("use_repo(rust,", "use_repo(rs,"));
+            .replace("toolchains = use_extension", "rs = use_extension")
+            .replace("toolchains.toolchain", "rs.toolchain")
+            .replace("use_repo(toolchains,", "use_repo(rs,"));
         assert_eq!(renamed.status, "ok", "{}", renamed.detail);
         let skew = run(&setup.replace(super::CONSUMER_RUST_VERSION, "9.9.9"));
         assert_eq!(skew.status, "warn");
@@ -795,7 +813,7 @@ node.toolchain(node_version = pinned)
             skew.detail
         );
         let overridden = run(&format!(
-            "{setup}single_version_override(module_name = \"rules_rust\", version = \"0.75.0\")\n"
+            "{setup}single_version_override(module_name = \"rules_rs\", version = \"0.2.6\")\n"
         ));
         assert_eq!(overridden.status, "warn");
         assert!(
@@ -804,7 +822,10 @@ node.toolchain(node_version = pinned)
             overridden.detail
         );
         let no_dep = run(&setup.replace(
-            "bazel_dep(name = \"rules_rust\", version = \"0.75.0\")\n",
+            &format!(
+                "bazel_dep(name = \"rules_rs\", version = \"{}\")\n",
+                super::CONSUMER_RULES_RS_VERSION
+            ),
             "",
         ));
         assert_eq!(no_dep.status, "warn");
@@ -814,14 +835,14 @@ node.toolchain(node_version = pinned)
     fn toolchain_checks_follow_includes() {
         let scratch = dx_test_scratch::scratch("dx-status-includes-").unwrap();
         let dir = scratch.path();
-        let setup = full_consumer_setup();
+        let setup = own_toolchain_setup();
         let (head, rest) = setup
-            .split_once("rust = use_extension")
+            .split_once("toolchains = use_extension")
             .expect("rust extension");
         let (rust_body, tail) = rest
             .split_once("\nregister_toolchains")
             .expect("register_toolchains");
-        let rust_text = format!("rust = use_extension{rust_body}");
+        let rust_text = format!("toolchains = use_extension{rust_body}");
         fs::write(dir.join("rust.MODULE.bazel"), &rust_text).expect("rust include");
         fs::create_dir_all(dir.join("bazel")).expect("dir");
         fs::write(

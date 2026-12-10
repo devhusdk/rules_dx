@@ -170,20 +170,20 @@ mod tests {
     }
 
     #[test]
-    fn seed_lock_json_keeps_facts_and_empties_resolution() {
+    fn seed_lock_json_keeps_registry_hashes_and_facts_and_empties_extensions() {
         let seeded: serde_json::Value =
             serde_json::from_str(&seed_lock_json(LOCK).expect("seed")).expect("json");
         let original: serde_json::Value = serde_json::from_str(LOCK).expect("json");
         assert_eq!(seeded["lockFileVersion"], 28i32);
-        assert_eq!(seeded["facts"], original["facts"]);
-        assert_eq!(seeded["factsVersions"], original["factsVersions"]);
         for key in [
             "registryFileHashes",
             "selectedYankedVersions",
-            "moduleExtensions",
+            "facts",
+            "factsVersions",
         ] {
-            assert_eq!(seeded[key], serde_json::json!({}), "{key}");
+            assert_eq!(seeded[key], original[key], "{key}");
         }
+        assert_eq!(seeded["moduleExtensions"], serde_json::json!({}));
     }
 
     #[test]
@@ -1274,7 +1274,13 @@ pub const RULES_DX_FLAGS: &[(&str, bool)] = &[
     ("rustc_output_diagnostics", false),
 ];
 
-const SEED_LOCK_KEPT: &[&str] = &["lockFileVersion", "facts", "factsVersions"];
+const SEED_LOCK_KEPT: &[&str] = &[
+    "lockFileVersion",
+    "registryFileHashes",
+    "selectedYankedVersions",
+    "facts",
+    "factsVersions",
+];
 
 #[derive(Clone, Debug)]
 #[non_exhaustive]

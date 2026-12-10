@@ -10,6 +10,8 @@ use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
 };
 
+use dx_path::state;
+
 use super::WorktreeError;
 
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
@@ -221,7 +223,10 @@ pub(super) fn files(
     )?;
     let mut ignored = Vec::new();
     for line in status.lines() {
-        if bazel_link(checkout, line, "?? ") || bazel_link(checkout, line, "!! ") {
+        if bazel_link(checkout, line, "?? ")
+            || bazel_link(checkout, line, "!! ")
+            || dx_rendered(line)
+        {
             continue;
         }
         let Some(entry) = line.strip_prefix("!! ") else {
@@ -268,6 +273,20 @@ pub(super) fn head_committed(checkout: &Path) -> Option<u64> {
         .ok()?
         .parse()
         .ok()
+}
+
+fn dx_rendered(line: &str) -> bool {
+    if line.starts_with("!! ") {
+        return false;
+    }
+    let Some(entry) = line.get(3..) else {
+        return false;
+    };
+    let path = Path::new(entry.trim_end_matches('/'));
+    !entry.contains(" -> ")
+        && path.starts_with(state::DX_DIR)
+        && path != Path::new(state::DX_DIR)
+        && !path.starts_with(state::LOCAL_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {

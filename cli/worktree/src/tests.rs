@@ -1682,7 +1682,7 @@ fn add_never_deletes_a_slot_that_is_still_held() {
 }
 
 #[test]
-fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
+fn add_keeps_free_slots_with_commits_on_no_branch_above_the_limit() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -1702,6 +1702,8 @@ fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
     host.advance(10);
     let _unused61 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     let _unused62 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+    let _dropped =
+        dx_test_scratch::git(&fixture.main, &fixture.main, &["branch", "-D", "feature/a"]).unwrap();
     assert!(
         pool.record(left_value.slot)
             .is_some_and(|reader| !reader.held)
@@ -1751,6 +1753,62 @@ fn add_at_the_limit_reuses_a_free_slot_whose_commits_stay_on_a_branch() {
     )
     .unwrap();
     assert_eq!(kept.trim(), "1");
+}
+
+#[test]
+fn deleting_free_slots_drops_dx_drift_and_keeps_branch_commits() {
+    for via_add in [false, true] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+        let drifted = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+        fs::create_dir_all(drifted.path.join(".dx/local")).expect("dx dir");
+        commit_in(&drifted.path, ".dx/bazelrc");
+        fs::write(drifted.path.join(".dx/bazelrc"), "rendered again\n").expect("drift");
+        fs::write(drifted.path.join(".dx/BUILD.bazel"), "\n").expect("new render");
+        for added in [&first, &drifted] {
+            let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        }
+        host.advance(31 * DAY);
+        if via_add {
+            let again = ops::add(&pool, &host, &me, &existing("feature/a")).expect("a");
+            assert_eq!(again.path, first.path);
+        } else {
+            let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+            assert!(
+                pruned.skipped_slots.is_empty(),
+                "{:?}",
+                pruned.skipped_slots
+            );
+        }
+        assert!(!drifted.path.exists(), "via add {via_add}");
+        assert!(pool.record(drifted.slot).is_none(), "via add {via_add}");
+        let kept = dx_test_scratch::git(
+            &fixture.main,
+            &fixture.main,
+            &["rev-list", "--count", "origin/main..feature/b"],
+        )
+        .unwrap();
+        assert_eq!(kept.trim(), "1", "via add {via_add}");
+    }
+}
+
+#[test]
+fn release_refuses_user_data_under_dx_local() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    fs::create_dir_all(added.path.join(".dx/local/notes")).expect("notes dir");
+    commit_in(&added.path, ".dx/bazelrc");
+    fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
+    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
+    assert_eq!(refused.code, "dirty_slot");
 }
 
 #[test]

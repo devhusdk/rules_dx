@@ -25,9 +25,7 @@ rust_library(
     crate_name = "dx_bep",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS,
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/bep/proto:build_event_stream_rs",
         "//cli/path:dx_path",
         "//rust:prost",

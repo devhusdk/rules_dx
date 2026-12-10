@@ -12,9 +12,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_codegen",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/codegen_shard",
         "//cli/digest:dx_digest",

@@ -733,6 +733,7 @@ func TestCargoDependencyForms(t *testing.T) {
 				got, ok := tables[w.table][w.key]
 				expected := cargoDependency{external: w.external, label: w.label, version: w.version, depPath: w.depPath, workspace: w.workspace}
 				got.renamed = false
+				got.targeted = false
 				if !ok || got != expected {
 					t.Errorf("%s[%s] = %+v (present %v), want %+v", w.table, w.key, got, ok, expected)
 				}

@@ -62,28 +62,26 @@ impl Planner<'_> {
             || eco.extension.clone(),
             |rest| format!("@{}//{rest}", self.repo),
         );
-        let binding = if let Some(first) = file
-            .extension_bindings(&extension, &eco.ecosystem)
-            .first()
-        {
-            first.0.to_owned()
-        } else {
-            let taken: Vec<&str> = file
-                .calls_named("use_extension")
-                .filter_map(|call| call.binding.as_deref())
-                .collect();
-            if taken.contains(&eco.ecosystem.as_str()) {
-                (1u32..=u32::MAX)
-                    .map(|number| match number {
-                        1 => format!("dx_{}", eco.ecosystem),
-                        other => format!("dx_{}_{other}", eco.ecosystem),
-                    })
-                    .find(|name| !taken.contains(&name.as_str()))
-                    .unwrap_or_default()
+        let binding =
+            if let Some(first) = file.extension_bindings(&extension, &eco.ecosystem).first() {
+                first.0.to_owned()
             } else {
-                eco.ecosystem.clone()
-            }
-        };
+                let taken: Vec<&str> = file
+                    .calls_named("use_extension")
+                    .filter_map(|call| call.binding.as_deref())
+                    .collect();
+                if taken.contains(&eco.ecosystem.as_str()) {
+                    (1u32..=u32::MAX)
+                        .map(|number| match number {
+                            1 => format!("dx_{}", eco.ecosystem),
+                            other => format!("dx_{}_{other}", eco.ecosystem),
+                        })
+                        .find(|name| !taken.contains(&name.as_str()))
+                        .unwrap_or_default()
+                } else {
+                    eco.ecosystem.clone()
+                }
+            };
         self.text = file
             .insert_extension_block(&binding, &extension, &eco.ecosystem, tags, hubs)
             .map_err(refuse)?;

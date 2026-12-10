@@ -12,9 +12,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_env_plan",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",

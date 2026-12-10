@@ -1,4 +1,4 @@
-load("@dx_crates//dx_depcheck:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_depcheck:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -175,14 +175,13 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":depcheck",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/gomod:dx_gomod",
+        "@dx_crates//clap",
+        "@dx_crates//tempfile",
     ],
 )
 

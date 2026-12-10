@@ -125,11 +125,19 @@ fn seed_cargo(harness: &Harness, manifests: &[(&str, &str)]) {
     } else {
         let members = manifests
             .iter()
-            .map(|entry| format!("\"{}\"", entry.0.strip_suffix("/Cargo.toml").expect("member")))
+            .map(|entry| {
+                format!(
+                    "\"{}\"",
+                    entry.0.strip_suffix("/Cargo.toml").expect("member")
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         harness.write_source("MODULE.bazel", &cargo_module(""));
-        harness.write_source("Cargo.toml", &format!("[workspace]\nmembers = [{members}]\n"));
+        harness.write_source(
+            "Cargo.toml",
+            &format!("[workspace]\nmembers = [{members}]\n"),
+        );
     }
     for entry in manifests {
         harness.write_source(entry.0, entry.1);

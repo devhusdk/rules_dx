@@ -1,0 +1,28 @@
+load("@crates//shared_dev:data.bzl", "aliases", "all_crate_deps")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "json_test",
+    size = "small",
+    srcs = ["json_test.rs"],
+    aliases = aliases(),
+    crate_name = "json_test",
+    crate_root = "json_test.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+rust_test(
+    name = "toml_test",
+    size = "small",
+    srcs = ["toml_test.rs"],
+    aliases = aliases(),
+    crate_name = "toml_test",
+    crate_root = "toml_test.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools:helper"],
+)

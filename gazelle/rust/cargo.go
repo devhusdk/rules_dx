@@ -182,6 +182,7 @@ type cargoDependency struct {
 	renamed   bool
 	crate     string
 	cfgs      string
+	targeted  bool
 }
 
 const androidPlatformConstraint = "@platforms//os:android"
@@ -647,6 +648,7 @@ func (m *cargoManifest) buildDependencies(manifestPath string, depFields map[str
 				}
 				if i == 0 {
 					chosen, first = dep, entry
+					chosen.targeted = cfg != ""
 					if cfg != "" && !dep.external {
 						chosen.cfgs = cfg
 					}

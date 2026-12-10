@@ -8,3 +8,5 @@ build script and its consumer edge.
 
 `suite` covers implicit `tests/*.rs` roots, which must be emitted in sorted order.
 `delta` imports no library item, so its test has no `:suite` dep.
+`alpha`, `bravo` and `charlie` share the dev-dependencies. A test that uses some of them lists
+exactly those crates; `charlie` uses all of them and gets `all_crate_deps`.

@@ -54,10 +54,10 @@ rust_binary(
     crate_name = "plain",
     crate_root = "examples/plain.rs",
     edition = "2021",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [":shapes_lib"],
+    deps = [
+        ":shapes_lib",
+        "@crates//serde_json",
+    ],
 )
 
 rust_bench(
@@ -67,8 +67,8 @@ rust_bench(
     crate_name = "criterion",
     crate_root = "benches/criterion.rs",
     edition = "2021",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [":shapes_lib"],
+    deps = [
+        ":shapes_lib",
+        "@crates//serde_json",
+    ],
 )

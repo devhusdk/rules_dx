@@ -211,6 +211,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	}
 	var result language.GenerateResult
+	hub := hubForPackage(args.Config, args.File)
 	owners := make(map[string]sourceOwner)
 	publicLibs := common.ShouldSetVisibility(args)
 	for _, target := range manifest.targets {
@@ -251,14 +252,17 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			continue
 		}
 		used := importedCrates(imports, includeDev)
-		dropListedCrates(used, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
-		setCargoAttrs(r, manifest, includeDev, used, libNameImports(args.Config, manifest, used, includeDev))
+		crateLabels := exactCrateLabels(manifest, includeDev, used, libNameImports(args.Config, manifest, used, includeDev), hub, false)
+		pending := importedCrates(imports, includeDev)
+		dropListedCrates(pending, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
+		setCargoAttrs(r, manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), crateLabels != nil)
 		var resultImports targetImports
 		if target.kind == exampleKind || target.kind == benchKind {
 			resultImports = localCargoExampleImports(args.Config, manifest, imports)
 		} else {
 			resultImports = localCargoImports(args.Config, manifest, imports, includeDev)
 		}
+		resultImports.crateLabels = crateLabels
 		if dxKindFor(target) == binaryKind || dxKindFor(target) == benchmarkKind || target.kind == testKind {
 			if lib := siblingLib(manifest); lib != nil && used[lib.crate()] {
 				resultImports.siblingLib = lib.name
@@ -281,7 +285,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
 			testUsed := importedCrates(imports, true)
-			setCargoAttrs(t, manifest, true, testUsed, libNameImports(args.Config, manifest, testUsed, true))
+			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
+			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub, crateLabels != nil)
+			setCargoAttrs(t, manifest, true, testUsed, testLibNames, testLabels != nil)
 			var testImports targetImports
 			if splitTests {
 				if manifest.edition != rulesDxEdition {
@@ -293,6 +299,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test}, true)
 				testImports.mirrorPaths = nil
 			}
+			testImports.crateLabels = testLabels
 			result.Gen = append(result.Gen, t)
 			result.Imports = append(result.Imports, testImports)
 		}
@@ -303,16 +310,23 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 	if len(l.errors) > 0 {
 		return language.GenerateResult{}
 	}
-	if len(result.Gen) > 0 {
-		hub := hubForPackage(args.Config, args.File)
-		if args.File == nil {
-			// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
-			l.fail(common.InPackage(args.Rel), "rust: //%s: loading @%s//%s:data.bzl needs an existing BUILD.bazel; create an empty one", args.Rel, hub, manifest.packageName)
-			return language.GenerateResult{}
-		}
-		loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen))
+	if len(result.Gen) == 0 {
+		return l.finish(args, result)
 	}
-	return l.finish(args, result)
+	if args.File == nil {
+		// Gazelle can only add loads it knows globally, and the data.bzl load names the package.
+		l.fail(common.InPackage(args.Rel), "rust: //%s: loading @%s//%s:data.bzl needs an existing BUILD.bazel; create an empty one", args.Rel, hub, manifest.packageName)
+		return language.GenerateResult{}
+	}
+	exact := make(map[*rule.Rule]bool)
+	for i, r := range result.Gen {
+		if imports, ok := result.Imports[i].(targetImports); ok && imports.crateLabels != nil {
+			exact[r] = true
+		}
+	}
+	result = l.finish(args, result)
+	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, exact))
+	return result
 }
 
 // hubForPackage prefers the directive, then the hub the file already loads crate data from.
@@ -349,15 +363,23 @@ func crateDataHub(load *rule.Load) (string, bool) {
 }
 
 // crateDataUse over-approximates the hub data.bzl symbols the file calls once gen is merged into it.
-func crateDataUse(f *rule.File, gen []*rule.Rule) map[string]bool {
+func crateDataUse(f *rule.File, gen []*rule.Rule, exact map[*rule.Rule]bool) map[string]bool {
 	use := make(map[string]bool)
 	var old []*rule.Rule
 	if f != nil {
 		old = f.Rules
 	}
+	replaced := make(map[*rule.Rule]bool)
+	for _, r := range gen {
+		if prior := matchingRule(old, r); prior != nil && exact[r] && !prior.ShouldKeep() && !keptAttr(prior, "deps") {
+			replaced[prior] = true
+		}
+	}
 	for _, r := range old {
 		for _, key := range r.AttrKeys() {
-			markHubCalls(r.Attr(key), use)
+			if key != "deps" || !replaced[r] {
+				markHubCalls(r.Attr(key), use)
+			}
 		}
 	}
 	for _, r := range gen {
@@ -550,10 +572,11 @@ type crateDepsCall struct {
 	call     cargoCallExpr
 	external bool
 	unused   bool
+	exact    bool
 }
 
 func (c crateDepsCall) BzlExpr() bzl.Expr {
-	if !c.external || c.unused {
+	if !c.external || c.unused || c.exact {
 		return &bzl.ListExpr{}
 	}
 	return c.call.BzlExpr()
@@ -562,7 +585,7 @@ func (c crateDepsCall) BzlExpr() bzl.Expr {
 func (c crateDepsCall) Merge(other bzl.Expr) bzl.Expr {
 	hand := unmanagedDepsLabels(other, nil)
 	selects := handSelects(other, nil)
-	if !c.external {
+	if !c.external || c.exact {
 		if len(selects) == 0 {
 			return rule.ExprFromValue(hand)
 		}
@@ -622,6 +645,7 @@ type depsConcatExpr struct {
 	platform  map[string][]string
 	selects   []bzl.Expr
 	multiLine bool
+	exact     bool
 }
 
 func (c depsConcatExpr) BzlExpr() bzl.Expr {
@@ -691,7 +715,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		}
 	}
 	base := c.base
-	if base == nil {
+	if base == nil && !c.exact {
 		base = handCrateDepsCall(other)
 	}
 	return depsConcatExpr{base: base, extra: unionStrings(c.extra, unmanagedDepsLabels(other, managed)), android: c.android, platform: c.platform, selects: handSelects(other, managed), multiLine: multiLineList(other)}.BzlExpr()
@@ -1175,8 +1199,21 @@ func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManife
 		}
 		if ok && dep.external && (listed[name] || listed[dep.label]) {
 			delete(used, name)
+		} else if listedUnderLibName(name, listed, manifest) {
+			delete(used, name)
 		}
 	}
+}
+
+func listedUnderLibName(name string, listed map[string]bool, manifest *cargoManifest) bool {
+	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps} {
+		for _, dep := range deps {
+			if dep.external && listed[dep.label] && (name == strings.ReplaceAll(dep.label, "-", "_") || name == strings.ReplaceAll(dep.label, "-", "")) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func importedCrates(imports targetImports, test bool) map[string]bool {

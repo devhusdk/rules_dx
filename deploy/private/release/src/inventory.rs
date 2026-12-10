@@ -855,14 +855,8 @@ mod tests {
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         let records = dir.path().join("runtimes.json");
-        write_inventory(
-            &shipped_json,
-            &licenses,
-            &manifest,
-            &texts,
-            Some(&records),
-        )
-        .expect("writes");
+        write_inventory(&shipped_json, &licenses, &manifest, &texts, Some(&records))
+            .expect("writes");
         let read = runtimes::read_records(&records).expect("records");
         assert_eq!(read[0].name, "libc");
         assert_eq!(
@@ -908,11 +902,21 @@ mod tests {
                 "inventory: missing-notice-text: beta@2.0.0 (MIT) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception",
             ),
             (
-                shipped(dir.path(), "beta", "2.0.0", vec![text(dir.path(), "e/LICENSE", " \n")]),
+                shipped(
+                    dir.path(),
+                    "beta",
+                    "2.0.0",
+                    vec![text(dir.path(), "e/LICENSE", " \n")],
+                ),
                 "inventory: beta@2.0.0 text LICENSE is empty",
             ),
             (
-                shipped(dir.path(), "beta", "2.0.0", vec![dir.path().join("absent/LICENSE")]),
+                shipped(
+                    dir.path(),
+                    "beta",
+                    "2.0.0",
+                    vec![dir.path().join("absent/LICENSE")],
+                ),
                 "inventory: beta@2.0.0 cannot read",
             ),
             (
@@ -1023,7 +1027,7 @@ expires = "2099-01-01"
         drop(
             join(
                 &[shipped(dir.path(), "beta", "2.0.0", vec![])],
-                    &other,
+                &other,
                 &BTreeMap::new(),
             )
             .expect_err("another package is excepted"),
@@ -1200,13 +1204,12 @@ expires = "2099-01-01"
         let dir = tempfile::tempdir().expect("tempdir");
         let missing = dir.path().join("missing.json");
         let out = dir.path().join("m.txt");
-        let error = write_inventory(&missing, &missing, &out, dir.path(), None)
-            .expect_err("missing");
+        let error =
+            write_inventory(&missing, &missing, &out, dir.path(), None).expect_err("missing");
         assert!(matches!(error, InventoryError::Io(_)), "{error:?}");
         assert!(error.to_string().starts_with("cannot read "), "{error}");
         let bad = text(dir.path(), "bad.json", "{}");
-        let error_second =
-            write_inventory(&bad, &bad, &out, dir.path(), None).expect_err("bad");
+        let error_second = write_inventory(&bad, &bad, &out, dir.path(), None).expect_err("bad");
         assert!(
             matches!(error_second, InventoryError::Json(_)),
             "{error_second:?}"

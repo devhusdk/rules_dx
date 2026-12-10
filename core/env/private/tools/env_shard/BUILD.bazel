@@ -18,9 +18,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "env_shard",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/path:dx_path",
         "//cli/shard_writer:dx_shard_writer",
         "//core/env/private/proto:plan_proto_rs",

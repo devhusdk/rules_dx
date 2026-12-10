@@ -69,7 +69,7 @@ jobs:
             cp "$root/$(bazel cquery ${flags[@]+"${flags[@]}"} --output=files "config(//rust/private/quality/tools:$tool, target)")" "$out/dx-$tool-$host"
             chmod +x "$out/dx-$tool-$host"
           done
-          if [[ "$host" == macos-* ]]; then
+          if [[ "$host" == macos-arm64 ]]; then
             for tool in deadnix selene topiary progenitor; do
               file="$out/dx-$tool-$host"
               chmod u+w "$file"

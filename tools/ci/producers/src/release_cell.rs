@@ -237,7 +237,7 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
 
 fn release_copy(cell: &str, from: &Path, to: &Path) -> Result<(), String> {
     copy(from, to)?;
-    if !is_macos(cell) || codesign(&["--verify", "--strict"], to)? {
+    if !is_macos_arm64(cell) || codesign(&["--verify", "--strict"], to)? {
         return Ok(());
     }
     make_writable(to)?;
@@ -247,8 +247,8 @@ fn release_copy(cell: &str, from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn is_macos(cell: &str) -> bool {
-    cell.starts_with("dx-macos-")
+fn is_macos_arm64(cell: &str) -> bool {
+    cell == "dx-macos-arm64"
 }
 
 #[cfg(unix)]
@@ -551,9 +551,9 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     }
     copy_tools(&main, env, out, &root)?;
     let dx = main.file(&root, &[], "//cli/cli:dx")?;
-    if is_macos(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
+    if is_macos_arm64(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
         return Err(format!(
-            "{} has no code signature; the macOS archive ships the linker-signed dx",
+            "{} has no code signature; the macOS arm64 archive ships the linker-signed dx",
             dx.display()
         ));
     }
@@ -667,7 +667,7 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_TOOLS, cell_tools, clear_dir, is_macos, libraries, library_asset_name,
+        NATIVE_TOOLS, cell_tools, clear_dir, is_macos_arm64, libraries, library_asset_name,
         library_licenses, native_licenses, shim_asset_name, source_file, symbols_name,
         tool_asset_name,
     };
@@ -770,10 +770,11 @@ mod tests {
     }
 
     #[test]
-    fn only_macos_cells_sign() {
-        assert!(is_macos("dx-macos-arm64"));
-        assert!(!is_macos("dx-linux-arm64"));
-        assert!(!is_macos("dx-windows-arm64"));
+    fn only_macos_arm64_cells_sign() {
+        assert!(is_macos_arm64("dx-macos-arm64"));
+        assert!(!is_macos_arm64("dx-macos-x86_64"));
+        assert!(!is_macos_arm64("dx-linux-arm64"));
+        assert!(!is_macos_arm64("dx-windows-arm64"));
     }
 
     #[test]

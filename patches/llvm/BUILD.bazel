@@ -18,7 +18,6 @@ exports_files([
     "runtime_dx_settings_reset.patch",
     "prebuilt_runtimes.patch",
     "prebuilt_runtimes_toolchain.patch",
-    "macos_adhoc_codesign.patch",
     "glibc_crt1_runtime_configuration.patch",
     "stage0_linkmode.patch",
     "runtime_consumer_reset.patch",

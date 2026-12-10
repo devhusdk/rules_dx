@@ -119,7 +119,6 @@ single_version_override(
         "//patches/llvm:runtime_dx_settings_reset.patch",
         "//patches/llvm:prebuilt_runtimes.patch",
         "//patches/llvm:prebuilt_runtimes_toolchain.patch",
-        "//patches/llvm:macos_adhoc_codesign.patch",
         "//patches/llvm:glibc_crt1_runtime_configuration.patch",
         "//patches/llvm:stage0_linkmode.patch",
         "//patches/llvm:runtime_consumer_reset.patch",
@@ -311,7 +310,6 @@ single_version_override(
     module_name = "apple_support",
     patch_strip = 1,
     patches = [
-        "//patches/apple_support:macos_x86_64_adhoc_codesign.patch",
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
     ],

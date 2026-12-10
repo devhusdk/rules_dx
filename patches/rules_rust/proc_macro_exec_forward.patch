@@ -10,22 +10,13 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
      _rust_static_library = "rust_static_library",
      _rust_test = "rust_test",
  )
-@@ -98,19 +99,48 @@ load(
-     _per_crate_rustc_flag = "per_crate_rustc_flag",
-     _rustc_output_diagnostics = "rustc_output_diagnostics",
- )
-+load("//rust/private:utils.bzl", _name_to_crate_name = "name_to_crate_name")
- 
- def _rule_wrapper(rule):
-     def _wrapped(name, deps = [], proc_macro_deps = [], **kwargs):
-+        kwargs.pop("skip_deps_verification", None)
+@@ -104,13 +105,38 @@ def _rule_wrapper(rule):
          rule(
              name = name,
              deps = deps + proc_macro_deps,
 -            # TODO(zbarsky): This attribute would ideally be called `exec_configured_deps` or similar.
 -            proc_macro_deps = deps + proc_macro_deps,
 +            proc_macro_deps = proc_macro_deps,
-+            skip_deps_verification = True,
              **kwargs
          )
  
@@ -33,7 +24,6 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
  
 +def _rust_proc_macro_wrapper(
 +        name,
-+        crate_name = None,
 +        visibility = None,
 +        tags = None,
 +        testonly = None,
@@ -42,9 +32,9 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
 +    impl = name + "__proc_macro"
 +    _rule_wrapper(_rust_proc_macro)(
 +        name = impl,
-+        crate_name = crate_name or _name_to_crate_name(name),
-+        visibility = ["//visibility:private"],
-+        tags = tags,
++        forwarded_by = name,
++        visibility = visibility,
++        tags = (tags or []) + ([] if "manual" in (tags or []) else ["manual"]),
 +        testonly = testonly,
 +        target_compatible_with = target_compatible_with,
 +        **kwargs
@@ -61,7 +51,7 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
  rust_library = _rule_wrapper(_rust_library)
  # See @rules_rust//rust/private:rust.bzl for a complete description.
  
-@@ -123,7 +153,7 @@ rust_dylib_library = _rule_wrapper(_rust_dylib_library)
+@@ -123,7 +149,7 @@ rust_dylib_library = _rule_wrapper(_rust_dylib_library)
  rust_shared_library = _rule_wrapper(_rust_cdylib_library)
  # See @rules_rust//rust/private:rust.bzl for a complete description.
  
@@ -135,13 +125,14 @@ diff --git a/rust/private/lint_test.bzl b/rust/private/lint_test.bzl
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl
-@@ -206,6 +206,14 @@ RustAnalyzerGroupInfo = provider(
+@@ -206,6 +206,15 @@ RustAnalyzerGroupInfo = provider(
      },
  )
  
 +ProcMacroExecInfo = provider(
 +    doc = (
 +        "Marks a target that forwards a proc macro built in the exec configuration. " +
++        "The target names that proc macro in its `actual` attribute, which aspects follow. " +
 +        "`filter_deps` takes such a target from `deps`, so a consumer needs no exec-configured copy of its other deps."
 +    ),
 +    fields = {},
@@ -161,7 +152,62 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
      "UnstableRustFeaturesInfo",
  )
  load(
-@@ -1385,6 +1386,32 @@ rust_proc_macro = rule(
+@@ -47,6 +48,7 @@ load(
+     "can_build_metadata",
+     "can_use_metadata_for_pipelining",
+     "compute_crate_name",
++    "crate_attr",
+     "crate_root_src",
+     "dedent",
+     "deduplicate",
+@@ -200,11 +202,13 @@ def _rust_library_common(ctx, crate_type):
+ 
+     toolchain = find_toolchain(ctx)
+ 
+-    crate_name = compute_crate_name(ctx.workspace_name, ctx.label, toolchain, ctx.attr.crate_name)
++    forwarded_by = getattr(ctx.attr, "forwarded_by", "")
++    name_label = ctx.label.same_package_label(forwarded_by) if forwarded_by else ctx.label
++    crate_name = compute_crate_name(ctx.workspace_name, name_label, toolchain, ctx.attr.crate_name)
+ 
+     crate_root = getattr(ctx.file, "crate_root", None)
+     if not crate_root:
+-        crate_root = crate_root_src(ctx.attr.name, ctx.attr.crate_name, ctx.files.srcs, crate_type)
++        crate_root = crate_root_src(name_label.name, ctx.attr.crate_name, ctx.files.srcs, crate_type)
+     srcs, compile_data, crate_root = transform_sources(ctx, ctx.files.srcs, ctx.files.compile_data, crate_root)
+ 
+     # Determine unique hash for this rlib.
+@@ -398,6 +402,8 @@ def _rust_test_impl(ctx):
+         deps += transform_link_deps(ctx.attr.link_deps)
+     proc_macro_deps = transform_deps(proc_macro_deps)
+ 
++    crate_target = crate_attr(ctx)
++
+     if ctx.attr.crate and ctx.attr.srcs:
+         fail("rust_test.crate and rust_test.srcs are mutually exclusive. Update {} to use only one of these attributes".format(
+             ctx.label,
+@@ -408,9 +414,9 @@ def _rust_test_impl(ctx):
+             ctx.label,
+         ))
+ 
+-    if ctx.attr.crate:
++    if crate_target:
+         # Target is building the crate in `test` config
+-        crate = ctx.attr.crate[rust_common.crate_info] if rust_common.crate_info in ctx.attr.crate else ctx.attr.crate[rust_common.test_crate_info].crate
++        crate = crate_target[rust_common.crate_info] if rust_common.crate_info in crate_target else crate_target[rust_common.test_crate_info].crate
+ 
+         crate_name = crate.name
+         output_hash = determine_output_hash(crate.root, ctx.label)
+@@ -1372,6 +1378,9 @@ rust_proc_macro = rule(
+     provides = COMMON_PROVIDERS,
+     cfg = per_crate_flag_trim_transition,
+     attrs = {name: value for name, value in _COMMON_ATTRS.items() if name != "link_deps"} | {
++        "forwarded_by": attr.string(
++            doc = "Internal only, do not use. The name of the `rust_proc_macro_exec` in this package that forwards this crate; the crate name and root default to it.",
++        ),
+         "_allowlist_function_transition": attr.label(
+             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
+         ),
+@@ -1385,6 +1394,35 @@ rust_proc_macro = rule(
      """),
  )
  
@@ -188,52 +234,65 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 +
 +        A consumer lists it in `deps` and `filter_deps` passes it to rustc as a proc macro.
 +        The consumer then needs no exec-configured copy of its other deps.
++
++        Its outputs are the exec-platform build. `rust_test` and `rust_doc` take the
++        forwarded crate's own target in `crate`, which builds for the target platform.
 +    """),
 +)
 +
  _RUST_BINARY_ATTRS = {
      "binary_name": attr.string(
          doc = dedent("""\
-@@ -1923,7 +1950,8 @@ def rust_test_suite(name, srcs, shared_srcs = [], deps = [], proc_macro_deps = [
+@@ -1923,7 +1961,7 @@ def rust_test_suite(name, srcs, shared_srcs = [], deps = [], proc_macro_deps = [
              tags = tags,
              crate_name = crate_name,
              deps = deps + proc_macro_deps,
 -            proc_macro_deps = deps + proc_macro_deps,
 +            proc_macro_deps = proc_macro_deps,
-+            skip_deps_verification = True,
              **kwargs
          )
          tests.append(test_name)
-diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
---- a/rust/private/rust_analyzer.bzl
-+++ b/rust/private/rust_analyzer.bzl
-@@ -21,7 +21,7 @@ to Cargo.toml files.
- """
- 
- load("//rust/platform:triple_mappings.bzl", "system_to_dylib_ext")
--load("//rust/private:providers.bzl", "CrateGroupInfo", "CrateInfo", "DepVariantInfo", "RustAnalyzerGroupInfo", "RustAnalyzerInfo", "TestCrateInfo")
-+load("//rust/private:providers.bzl", "CrateGroupInfo", "CrateInfo", "DepVariantInfo", "ProcMacroExecInfo", "RustAnalyzerGroupInfo", "RustAnalyzerInfo", "TestCrateInfo")
- load("//rust/private:rustc.bzl", "BuildInfo")
+diff --git a/rust/private/rustdoc.bzl b/rust/private/rustdoc.bzl
+--- a/rust/private/rustdoc.bzl
++++ b/rust/private/rustdoc.bzl
+@@ -21,6 +21,7 @@ load("//rust/private:rustc.bzl", "collect_deps", "collect_inputs", "construct_ar
+ load("//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
  load(
      "//rust/private:utils.bzl",
-@@ -97,6 +97,17 @@ def _rust_analyzer_aspect_impl(target, ctx):
-     if RustAnalyzerInfo in target or RustAnalyzerGroupInfo in target:
-         return []
++    "crate_attr",
+     "dedent",
+     "find_cc_toolchain",
+     "find_toolchain",
+@@ -225,7 +226,7 @@ def _rust_doc_impl(ctx):
+             ctx.label,
+         ))
  
-+    if ProcMacroExecInfo in target:
-+        info = ctx.rule.attr.actual[RustAnalyzerInfo]
-+        return [
-+            info,
-+            OutputGroupInfo(
-+                rust_analyzer_crate_spec = info.crate_specs,
-+                rust_analyzer_proc_macro_dylib = info.proc_macro_dylibs,
-+                rust_analyzer_src = info.build_info_out_dirs,
-+            ),
-+        ]
-+
-     toolchain = find_toolchain(ctx)
+-    crate = ctx.attr.crate
++    crate = crate_attr(ctx)
+     crate_info = crate[rust_common.crate_info]
+     lints_info = crate[LintsInfo] if LintsInfo in crate else None
  
-     # Always add `test` & `debug_assertions`. See rust-analyzer source code:
+diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
+--- a/rust/private/rustdoc_test.bzl
++++ b/rust/private/rustdoc_test.bzl
+@@ -20,7 +20,7 @@ load("//rust/private:common.bzl", "rust_common")
+ load("//rust/private:providers.bzl", "CrateInfo")
+ load("//rust/private:rustdoc.bzl", "rustdoc_compile_action")
+ load("//rust/private:rustdoc_toolchain.bzl", "find_rustdoc")
+-load("//rust/private:utils.bzl", "dedent", "filter_deps", "find_toolchain", "transform_deps")
++load("//rust/private:utils.bzl", "crate_attr", "dedent", "filter_deps", "find_toolchain", "transform_deps")
+ 
+ def _rust_doc_test_impl(ctx):
+     """The implementation for the `rust_doc_test` rule
+@@ -37,7 +37,7 @@ def _rust_doc_test_impl(ctx):
+     if not rustdoc_toolchain:
+         fail("{}: no `rustdoc_toolchain` is registered for the current platform and the `rust_toolchain` has no `rust_doc`".format(ctx.label))
+ 
+-    crate = ctx.attr.crate[rust_common.crate_info]
++    crate = crate_attr(ctx)[rust_common.crate_info]
+ 
+     deps, proc_macro_deps = filter_deps(ctx)
+     deps = transform_deps(deps)
 diff --git a/rust/private/rustfmt.bzl b/rust/private/rustfmt.bzl
 --- a/rust/private/rustfmt.bzl
 +++ b/rust/private/rustfmt.bzl
@@ -275,32 +334,70 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
      "RustcOutputDiagnosticsInfo",
  )
  
-@@ -535,6 +536,10 @@ def is_exec_configuration(ctx):
+@@ -535,27 +536,62 @@ def is_exec_configuration(ctx):
  def filter_deps(ctx):
      """Filters the provided (combined) deps into normal deps and proc_macro deps.
  
 +    A proc macro made by `rust_proc_macro` from //rust:defs.bzl carries its own exec
 +    transition and `ProcMacroExecInfo`, so it is taken from `deps`. Any other proc
-+    macro is taken from the exec-configured `proc_macro_deps`.
++    macro is taken from the exec-configured `proc_macro_deps`; listing one only in
++    `deps` is an error because it would be built for the target platform.
 +
      Args:
          ctx (ctx): The current rule's context object
  
-@@ -545,13 +550,15 @@ def filter_deps(ctx):
-         fail("All deps should be passed to both `deps` and `proc_macro_deps`; please use the macros in //rust:defs.bzl")
+     Returns:
+         deps and proc_macro_deps
+     """
+-    if len(ctx.attr.deps) != len(ctx.attr.proc_macro_deps) and not getattr(ctx.attr, "skip_deps_verification", False):
+-        fail("All deps should be passed to both `deps` and `proc_macro_deps`; please use the macros in //rust:defs.bzl")
++    exec_labels = {dep.label: True for dep in ctx.attr.proc_macro_deps}
++    skip_verification = getattr(ctx.attr, "skip_deps_verification", False)
  
      deps = []
 +    proc_macro_deps = []
++    taken = {}
      for dep in ctx.attr.deps:
          if CrateInfo not in dep or dep[CrateInfo].type != "proc-macro":
              deps.append(dep)
 +        elif ProcMacroExecInfo in dep:
 +            proc_macro_deps.append(dep)
++            taken[dep.label] = True
++        elif dep.label not in exec_labels and not skip_verification:
++            fail((
++                "{} lists the proc macro {} in `deps` without an exec-configured copy. " +
++                "Define it with `rust_proc_macro` from @rules_rust//rust:defs.bzl, or list it in `proc_macro_deps`."
++            ).format(ctx.label, dep.label))
  
 -    proc_macro_deps = []
      for dep in ctx.attr.proc_macro_deps:
 -        if CrateInfo in dep and dep[CrateInfo].type == "proc-macro":
-+        if CrateInfo in dep and dep[CrateInfo].type == "proc-macro" and ProcMacroExecInfo not in dep:
++        if CrateInfo in dep and dep[CrateInfo].type == "proc-macro" and dep.label not in taken:
              proc_macro_deps.append(dep)
  
      return deps, proc_macro_deps
+ 
++def crate_attr(ctx):
++    """Returns the target in `ctx.attr.crate`, rejecting a proc macro built for the exec platform.
++
++    A `rust_proc_macro` from //rust:defs.bzl forwards a crate built in the exec
++    configuration, so testing or documenting it would mix exec and target artifacts.
++    Its `CrateInfo.owner` is the same crate built for the target platform.
++
++    Args:
++        ctx (ctx): The current rule's context object
++
++    Returns:
++        Target: The `crate` target, or None when it is unset.
++    """
++    crate = ctx.attr.crate
++    if crate and ProcMacroExecInfo in crate:
++        fail((
++            "{} sets `crate` to {}, which is a proc macro built for the exec platform. " +
++            "Set `crate` to {} to build it for the target platform."
++        ).format(ctx.label, crate.label, crate[CrateInfo].owner))
++    return crate
++
+ def transform_deps(deps):
+     """Transforms a [Target] into [DepVariantInfo].
+ 

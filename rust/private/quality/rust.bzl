@@ -1,6 +1,7 @@
 """Rust real quality aspects."""
 
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
+load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_generated_sources")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
@@ -141,6 +142,8 @@ def _rustc_hook(target, ctx, _resolved, _capability, what, shared):
 def _rust_sources(target, ctx):
     if _rust_common.crate_info not in target and _rust_common.test_crate_info not in target:
         return None
+    if ProcMacroExecInfo in target:
+        return upstream_files(target[_rust_common.crate_info].srcs.to_list(), "rust")
     return upstream_files(getattr(ctx.rule.files, "srcs", None), "rust")
 
 def harness_sources(target, capability, direct_sources):

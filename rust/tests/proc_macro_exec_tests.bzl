@@ -1,34 +1,136 @@
-"""Analysis test that a crate gets its proc macros from the exec configuration and its other deps from the target configuration only."""
+"""Analysis tests of proc macros built in the exec configuration without an exec copy of their users' deps."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_common")
+load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerInfo")
+load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
+load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
+load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
+
+_FIXTURES = "//rust/tests/fixtures/proc_macro_exec:"
+
+_FIXTURE_PATH = "rust/tests/fixtures/proc_macro_exec/"
+
+_MACROS = ["proc_macro_exec_dx", "upstream_macro"]
 
 _ExecDepsInfo = provider(doc = "Labels a crate lists in proc_macro_deps.", fields = {"labels": "The proc_macro_deps labels."})
 
 def _exec_deps_aspect_impl(_target, ctx):
-    return [_ExecDepsInfo(labels = [str(dep.label) for dep in ctx.rule.attr.proc_macro_deps])]
+    return [_ExecDepsInfo(labels = [str(dep.label) for dep in getattr(ctx.rule.attr, "proc_macro_deps", [])])]
 
 _exec_deps_aspect = aspect(implementation = _exec_deps_aspect_impl, doc = "Reports the proc_macro_deps of the target under test.")
 
-_MACROS = ["proc_macro_exec_dx", "proc_macro_exec_upstream"]
+def _check_crates(env, ctx, target):
+    """Each fixture crate the action reads is built in exec exactly when it is a proc macro."""
+    asserts.equals(env, [], target[_ExecDepsInfo].labels, "deps are copied into the exec-configured proc_macro_deps")
+    crates = {}
+    for action in analysistest.target_actions(env):
+        if action.mnemonic != ctx.attr.mnemonic:
+            continue
+        for f in action.inputs.to_list():
+            if f.extension in ("dll", "dylib", "rlib", "rmeta", "so") and f.short_path.startswith(_FIXTURE_PATH):
+                crates.setdefault(f.basename.split("-")[0].removeprefix("lib"), {})[f.root.path] = True
+    asserts.equals(env, sorted(ctx.attr.crates), sorted(crates.keys()))
+    for crate, roots in crates.items():
+        for root in roots:
+            asserts.equals(env, crate in _MACROS, "-exec" in root, "{} is built in {}".format(crate, root))
+
+def _check_sbom(env, _ctx, target):
+    """The SBOM reaches the deps of a proc macro through its exec forwarder."""
+    line = sbom_crate_line("proc_macro_exec_macro_only", "")
+    asserts.true(env, line in target[DxSbomInfo].lines.to_list(), "SBOM misses " + line)
+
+def _check_rust_analyzer(env, _ctx, target):
+    """rust-analyzer discovery describes a forwarded proc macro as its crate."""
+    asserts.equals(env, target[rust_common.crate_info].name, target[RustAnalyzerInfo].crate.name)
+
+def _check_rust_analyzer_dylib(env, _ctx, target):
+    """rust-analyzer discovery gets the exec-built dylib of a forwarded proc macro."""
+    dylib = target[rust_common.crate_info].output
+    asserts.true(env, dylib in target[RustAnalyzerInfo].proc_macro_dylibs.to_list(), "rust-analyzer misses " + dylib.path)
+
+def _check_clippy(env, _ctx, target):
+    """The dx clippy aspect lints a forwarded proc macro."""
+    asserts.true(env, len(target[DxClippyInfo].diagnostics) > 0, "no clippy diagnostics for " + str(target.label))
+
+def _check_fails(env, ctx, _target):
+    """Analysis fails with the hint the user needs."""
+    asserts.expect_failure(env, ctx.attr.message)
+
+def _check_renamed(env, ctx, target):
+    """A proc macro behind a forwarder is renamed by the forwarder's label when first-party crates are renamed."""
+    asserts.equals(env, encode_label_as_crate_name(target.label.package, ctx.attr.forwarder), target[rust_common.crate_info].name)
+
+_CHECKS = {
+    "clippy": _check_clippy,
+    "crates": _check_crates,
+    "fails": _check_fails,
+    "renamed": _check_renamed,
+    "rust_analyzer": _check_rust_analyzer,
+    "rust_analyzer_dylib": _check_rust_analyzer_dylib,
+    "sbom": _check_sbom,
+}
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    asserts.equals(env, [], target[_ExecDepsInfo].labels, "deps are copied into the exec-configured proc_macro_deps")
-    rustc = [a for a in analysistest.target_actions(env) if a.mnemonic == "Rustc"]
-    asserts.equals(env, 1, len(rustc), "want one Rustc action")
-    if len(rustc) == 1:
-        crates = {}
-        for f in rustc[0].inputs.to_list():
-            if f.extension in ("dll", "dylib", "rlib", "rmeta", "so") and f.short_path.startswith("rust/tests/fixtures/proc_macro_exec/"):
-                crates[f.basename.split("-")[0].removeprefix("lib")] = f.root.path
-        asserts.equals(env, sorted(_MACROS + ["proc_macro_exec_plain"]), sorted(crates.keys()))
-        for crate, root in crates.items():
-            asserts.equals(env, crate in _MACROS, "-exec" in root, "{} is built in {}".format(crate, root))
+    for check in ctx.attr.checks:
+        _CHECKS[check](env, ctx, target)
     return analysistest.end(env)
 
-_proc_macro_exec_test = analysistest.make(_impl, extra_target_under_test_aspects = [_exec_deps_aspect])
+_ATTRS = {
+    "checks": attr.string_list(doc = "The checks to run on the target under test.", mandatory = True),
+    "crates": attr.string_list(doc = "The fixture crates the checked action reads."),
+    "forwarder": attr.string(doc = "The name of the forwarder of the proc macro under test."),
+    "message": attr.string(doc = "The text the expected analysis failure contains."),
+    "mnemonic": attr.string(doc = "The mnemonic of the action whose crate inputs are checked."),
+}
 
-def proc_macro_exec_test(name, size, **kwargs):
-    """Fails when the fixture crate builds a dep in the exec configuration that is not one of its proc macros."""
-    _proc_macro_exec_test(name = name, target_under_test = "//rust/tests/fixtures/proc_macro_exec:user", size = size, **kwargs)
+_observe_test = analysistest.make(
+    _impl,
+    attrs = _ATTRS,
+    extra_target_under_test_aspects = [_exec_deps_aspect, dx_sbom_aspect, rust_analyzer_aspect, dx_clippy_aspect],
+)
+
+_failure_test = analysistest.make(_impl, attrs = _ATTRS, expect_failure = True)
+
+_renamed_test = analysistest.make(
+    _impl,
+    attrs = _ATTRS,
+    config_settings = {str(Label("@rules_rust//rust/settings:rename_first_party_crates")): True},
+)
+
+_KINDS = {
+    "failure": _failure_test,
+    "observe": _observe_test,
+    "renamed": _renamed_test,
+}
+
+_CASES = [
+    struct(name = "user", target = "user", kind = "observe", checks = ["crates", "sbom"], crates = _MACROS + ["proc_macro_exec_plain"], mnemonic = "Rustc"),
+    struct(name = "doc_test", target = "user_doc_test", kind = "observe", checks = ["crates"], crates = _MACROS + ["proc_macro_exec_plain", "proc_macro_exec_user"], mnemonic = "RustdocTest"),
+    struct(name = "test_of_impl", target = "macro_test", kind = "observe", checks = ["crates"], crates = ["proc_macro_exec_macro_only"], mnemonic = "Rustc"),
+    struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
+    struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "rust_analyzer", "rust_analyzer_dylib"]),
+    struct(name = "raw_in_deps", target = "raw_user", kind = "failure", checks = ["fails"], message = "without an exec-configured copy"),
+    struct(name = "test_of_forwarder", target = "forwarder_test", kind = "failure", checks = ["fails"], message = "upstream_macro__proc_macro to build it for the target platform"),
+    struct(name = "renamed", target = "upstream_macro__proc_macro", kind = "renamed", checks = ["renamed"], forwarder = "upstream_macro"),
+]
+
+def proc_macro_exec_tests(name, size):
+    """Declares one analysis test per case of proc macros built in exec, and a suite of them."""
+    tests = []
+    for case in _CASES:
+        test = name + "_" + case.name
+        _KINDS[case.kind](
+            name = test,
+            size = size,
+            target_under_test = _FIXTURES + case.target,
+            checks = case.checks,
+            crates = getattr(case, "crates", []),
+            forwarder = getattr(case, "forwarder", ""),
+            message = getattr(case, "message", ""),
+            mnemonic = getattr(case, "mnemonic", ""),
+        )
+        tests.append(test)
+    native.test_suite(name = name, tests = tests)

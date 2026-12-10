@@ -17,7 +17,7 @@ DxSbomFileInfo = provider(
 
 _LOCAL_VERSION = "0.0.0"
 
-_EDGES = ["deps", "proc_macro_deps", "srcs", "crate", "upstream"]
+_EDGES = ["deps", "proc_macro_deps", "srcs", "crate", "upstream", "actual"]
 
 def sbom_crate_line(name, repo):
     """Returns the inventory line for one crate; `repo` is the label's repository name."""
@@ -40,7 +40,7 @@ def _sbom_aspect_impl(target, ctx):
         for dep in deps if type(deps) == "list" else [deps]:
             if dep != None and DxSbomInfo in dep:
                 transitive.append(dep[DxSbomInfo].lines)
-                if attr == "upstream" and own == "":
+                if attr in ("upstream", "actual") and own == "":
                     own = dep[DxSbomInfo].own
     return [DxSbomInfo(own = own, lines = depset([own] if own else [], transitive = transitive))]
 

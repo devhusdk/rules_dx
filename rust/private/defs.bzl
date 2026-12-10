@@ -13,7 +13,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
@@ -175,18 +175,18 @@ def _rust_proc_macro_upstream(name, deps = [], proc_macro_deps = [], **kwargs):
         name = name,
         deps = deps + proc_macro_deps,
         proc_macro_deps = proc_macro_deps,
-        skip_deps_verification = True,
         **kwargs
     )
 
 def _rust_proc_macro_exec_impl(ctx):
-    upstream = dx_upstream(ctx)
-    return [upstream[_rust_common.crate_info], upstream[_rust_common.dep_info], upstream[DefaultInfo]]
+    actual = single_target(ctx.attr.actual)
+    return [actual[_rust_common.crate_info], actual[_rust_common.dep_info], actual[DefaultInfo]]
 
 _rust_proc_macro_exec = rule(
     implementation = _rust_proc_macro_exec_impl,
     doc = "Forwards a rust_proc_macro upstream through the C++ runtime transition.",
-    attrs = dict(RUST_LIBSTDCXX_ATTRS, upstream = attr.label(
+    provides = [_rust_common.crate_info, _rust_common.dep_info],
+    attrs = dict(RUST_LIBSTDCXX_ATTRS, actual = attr.label(
         doc = "The rust_proc_macro upstream.",
         cfg = _cpp_runtime_transition,
         mandatory = True,
@@ -196,7 +196,7 @@ _rust_proc_macro_exec = rule(
 
 def _rust_proc_macro_exec_providers(ctx, _upstream):
     """Returns the crate built in the exec configuration, marked so filter_deps takes it from deps."""
-    built = ctx.attr.exec
+    built = ctx.attr.actual
     return [built[_rust_common.crate_info], built[_rust_common.dep_info], ProcMacroExecInfo()]
 
 _rust_proc_macro_forward = dx_library_forward_rule(
@@ -204,7 +204,7 @@ _rust_proc_macro_forward = dx_library_forward_rule(
     dx_forward_spec(
         provides = _DX_FORWARD_PROVIDES + [ProcMacroExecInfo],
         upstream_providers = [[_rust_common.crate_info]],
-        extra_attrs = dict(RUST_LIBSTDCXX_ATTRS, exec = attr.label(
+        extra_attrs = dict(RUST_LIBSTDCXX_ATTRS, actual = attr.label(
             doc = "The proc macro built in the exec configuration.",
             cfg = "exec",
             mandatory = True,
@@ -498,7 +498,7 @@ def rust_proc_macro(
     libstdcxx = _libstdcxx_forward(kwargs.get("rustc_flags"))
     _rust_proc_macro_exec(
         name = name + "_exec",
-        upstream = name + "_upstream",
+        actual = name + "_upstream",
         tags = dx_upstream_tags(kwargs.get("tags")),
         testonly = kwargs.get("testonly"),
         visibility = ["//visibility:private"],
@@ -511,7 +511,7 @@ def rust_proc_macro(
         srcs,
         visibility = visibility,
         upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = False),
-        extra_forward_kwargs = dict(libstdcxx, exec = name + "_exec"),
+        extra_forward_kwargs = dict(libstdcxx, actual = name + "_exec"),
         **kwargs
     )
 

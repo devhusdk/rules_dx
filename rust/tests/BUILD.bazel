@@ -12,7 +12,7 @@ load(":dep_srcs_tests.bzl", "dep_srcs_inputs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":platform_config_tests.bzl", "rust_platform_config_test")
-load(":proc_macro_exec_tests.bzl", "proc_macro_exec_test")
+load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
 load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
@@ -113,7 +113,7 @@ musl_toolchain_tests(
     size = "small",
 )
 
-proc_macro_exec_test(
+proc_macro_exec_tests(
     name = "proc_macro_exec_test",
     size = "small",
 )

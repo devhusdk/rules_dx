@@ -4,7 +4,7 @@
 #[inline]
 #[must_use]
 pub const fn answer() -> u8 {
-    proc_macro_exec_dx::dx_identity!(proc_macro_exec_upstream::answer!())
+    proc_macro_exec_dx::dx_identity!(upstream_macro::answer!())
 }
 
 /// Returns the answer from the plain crate.

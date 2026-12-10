@@ -1,5 +1,6 @@
 load("@rules_dx//rust:defs.bzl", "rust_proc_macro")
-load("@rules_rust//rust:defs.bzl", upstream_rust_proc_macro = "rust_proc_macro", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test", upstream_rust_proc_macro = "rust_proc_macro")
+load("@rules_rust//rust/private:rust.bzl", raw_rust_proc_macro = "rust_proc_macro")
 
 package(
     default_testonly = True,
@@ -14,6 +15,14 @@ rust_library(
     edition = "2024",
 )
 
+rust_library(
+    name = "macro_only",
+    srcs = ["macro_only.rs"],
+    crate_name = "proc_macro_exec_macro_only",
+    crate_root = "macro_only.rs",
+    edition = "2024",
+)
+
 rust_proc_macro(
     name = "dx_macro",
     srcs = ["dx_macro.rs"],
@@ -25,10 +34,8 @@ rust_proc_macro(
 upstream_rust_proc_macro(
     name = "upstream_macro",
     srcs = ["upstream_macro.rs"],
-    crate_name = "proc_macro_exec_upstream",
-    crate_root = "upstream_macro.rs",
     edition = "2024",
-    deps = [":plain"],
+    deps = [":macro_only"],
 )
 
 rust_library(
@@ -42,4 +49,43 @@ rust_library(
         ":plain",
         ":upstream_macro",
     ],
+)
+
+rust_doc_test(
+    name = "user_doc_test",
+    crate = ":user",
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "macro_test",
+    crate = ":upstream_macro__proc_macro",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "forwarder_test",
+    crate = ":upstream_macro",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+raw_rust_proc_macro(
+    name = "raw_macro",
+    srcs = ["dx_macro.rs"],
+    crate_name = "proc_macro_exec_raw",
+    crate_root = "dx_macro.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+rust_library(
+    name = "raw_user",
+    srcs = ["plain.rs"],
+    crate_name = "proc_macro_exec_raw_user",
+    crate_root = "plain.rs",
+    edition = "2024",
+    tags = ["manual"],
+    deps = [":raw_macro"],
 )

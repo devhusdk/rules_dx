@@ -297,7 +297,8 @@ How it picks and runs dx:
 1. The version is `DX_VERSION` when set. Otherwise it is the version in the
    single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
    nearest `MODULE.bazel` above your current directory. It must be plain
-   semver.
+   semver. With no `MODULE.bazel` and no `DX_VERSION`, the shim stops; run
+   `DX_VERSION=<v> dx init` to start a project.
 2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
    A cached binary runs with no network access.
 3. A missing binary is downloaded from the GitHub release and checked against
@@ -306,8 +307,8 @@ How it picks and runs dx:
 4. The shim builds dx from source and runs
    `bazel run @rules_dx//:dx -- ...` when any `module_name = "rules_dx"`
    `local_path_override`, `git_override` or `archive_override` exists, or
-   there is no `bazel_dep` line, the dep spans several lines or is not a
-   literal, or there is no `MODULE.bazel`. In the rules_dx repo itself it
+   there is no `bazel_dep` line, or the dep spans several lines or is not a
+   literal. In the rules_dx repo itself it
    runs `bazel run //cli/cli:dx -- ...` for every command. The one exception
    is `dx worktree ...` in the main checkout, where `.git` is a directory:
    the shim copies the committed `HEAD` tree to `<cache>/source/<id>/src`,

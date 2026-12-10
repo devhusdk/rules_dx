@@ -143,13 +143,19 @@ fn source_overrides_of_rules_dx_build_from_source() {
 }
 
 #[test]
-fn no_module_routes_through_bazel() {
+fn no_module_needs_dx_version() {
     let dir = tempfile::tempdir().expect("tempdir");
     if find_module_file(dir.path()).is_some() {
         return;
     }
-    let route = resolve_version(&env(&[]), dir.path()).expect("resolves");
-    assert_eq!(route, Route::Bazel { own: false });
+    let error = resolve_version(&env(&[]), dir.path()).expect_err("no module");
+    assert_eq!(
+        error.to_string(),
+        "dx: no MODULE.bazel in this directory or above; set DX_VERSION=<v> to run dx init"
+    );
+    assert_eq!(error.code, EXIT_USAGE);
+    let route = resolve_version(&env(&[("DX_VERSION", "1.2.3")]), dir.path()).expect("env");
+    assert_eq!(route, Route::Env("1.2.3".into()));
 }
 
 #[test]

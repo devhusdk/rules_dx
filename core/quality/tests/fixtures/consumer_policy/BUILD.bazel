@@ -209,8 +209,14 @@ quality_family(
 )
 
 workspace_policy(
-    name = "typecheck_toml_policy",
-    families = [":typechecked_toml_family"],
+    name = "typecheck_policy",
+    families = [
+        ":typechecked_erlang_family",
+        ":typechecked_graphql_family",
+        ":typechecked_rego_family",
+        ":typechecked_terraform_family",
+        ":typechecked_toml_family",
+    ],
 )
 
 quality_family(
@@ -224,11 +230,6 @@ quality_family(
     typecheck = ["dialyzer"],
 )
 
-workspace_policy(
-    name = "typecheck_erlang_policy",
-    families = [":typechecked_erlang_family"],
-)
-
 quality_family(
     name = "typechecked_graphql_family",
     disabled = [
@@ -238,11 +239,6 @@ quality_family(
     ],
     family_id = "graphql",
     typecheck = ["graphql_eslint"],
-)
-
-workspace_policy(
-    name = "typecheck_graphql_policy",
-    families = [":typechecked_graphql_family"],
 )
 
 quality_family(
@@ -256,11 +252,6 @@ quality_family(
     typecheck = ["opa"],
 )
 
-workspace_policy(
-    name = "typecheck_rego_policy",
-    families = [":typechecked_rego_family"],
-)
-
 quality_family(
     name = "typechecked_terraform_family",
     disabled = [
@@ -270,11 +261,6 @@ quality_family(
     ],
     family_id = "terraform",
     typecheck = ["terraform"],
-)
-
-workspace_policy(
-    name = "typecheck_terraform_policy",
-    families = [":typechecked_terraform_family"],
 )
 
 quality_family(
@@ -1000,12 +986,6 @@ ruff_config(
 
 workspace_policy(
     name = "python_ruff_policy",
-    configs = [":policy_ruff_config"],
-    families = [":python_ruff_family"],
-)
-
-workspace_policy(
-    name = "python_unknown_typecheck_policy",
     configs = [":policy_ruff_config"],
     families = [":python_unknown_typecheck_family"],
 )

@@ -6,6 +6,7 @@ load("//core/quality:consumer_policy_tests.bzl", "CONSUMER_POLICY_CONFIGS", "POL
 load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/quality/tests/testdata/scalafix_aux:results.bzl", "SCALAFIX_CONFIG")
 load("//core/quality/tests/testdata/spotbugs_owned:results.bzl", "SPOTBUGS_CONFIG")
+load(":cache_key_tests.bzl", "CACHE_KEY_CONFIGS")
 load(":real_result_cases.bzl", "REAL_RESULT_CASES")
 load(":test_configs.bzl", "MAX_TEST_CONFIGS", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 load(":tool_override_tests.bzl", "TOOL_OVERRIDE_CONFIGS")
@@ -25,7 +26,7 @@ def _table_impl(ctx):
     ]
     asserts.equals(env, [], equal)
     used = {case["config"]: True for case in REAL_RESULT_CASES}
-    for name in BUF_BREAKING_CONFIGS + CONSUMER_POLICY_CONFIGS + POLICY_CONFIG_TEST_CONFIGS + TOOL_OVERRIDE_CONFIGS + [SCALAFIX_CONFIG, SPOTBUGS_CONFIG]:
+    for name in BUF_BREAKING_CONFIGS + CACHE_KEY_CONFIGS + CONSUMER_POLICY_CONFIGS + POLICY_CONFIG_TEST_CONFIGS + TOOL_OVERRIDE_CONFIGS + [SCALAFIX_CONFIG, SPOTBUGS_CONFIG]:
         used[name] = True
     asserts.equals(env, names, sorted(used.keys()))
     return unittest.end(env)

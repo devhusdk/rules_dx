@@ -7,21 +7,19 @@ load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
-load(":test_configs.bzl", "TEST_CONFIGS")
+load(":config_subject.bzl", "test_config_settings")
 
 visibility("private")
 
-_SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
+CACHE_KEY_CONFIGS = ["default", "shared", "typecheck", "workspace"]
 
-_TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
+_SHARED = test_config_settings("shared")
 
-def _typecheck_policy(family):
-    """The shared test config with a policy that runs only the family's typecheck."""
-    return dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_%s_policy" % family))})
+_TYPECHECK = test_config_settings("typecheck")
 
-_WORKSPACE = {str(Label(flag)): value for flag, value in TEST_CONFIGS["workspace"].items()}
+_WORKSPACE = test_config_settings("workspace")
 
-_DEFAULT = {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()}
+_DEFAULT = test_config_settings("default")
 
 _VOLATILE = ["/home/", "/Users/", "/tmp/", "/var/", "execroot", "sandbox"]
 
@@ -151,23 +149,23 @@ def _runner_only_impl(ctx):
     asserts.equals(env, 1, len([m for m in mnemonics if m == "DxRealQualityTypecheck"]), "one exec action between plan and parse: %s" % mnemonics)
     return analysistest.end(env)
 
-def _typecheck_split_test(aspect, config):
-    """Builds the split typecheck test for one aspect and config."""
+def _typecheck_split_test(aspect):
+    """Builds the split typecheck test for one aspect."""
     return analysistest.make(
         _runner_only_impl,
         extra_target_under_test_aspects = [aspect],
-        config_settings = config,
+        config_settings = _TYPECHECK,
     )
 
-quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _TOML_TYPECHECK)
+quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect)
 
-quality_typecheck_split_erlang_test = _typecheck_split_test(real_erlang_typecheck_aspect, _typecheck_policy("erlang"))
+quality_typecheck_split_erlang_test = _typecheck_split_test(real_erlang_typecheck_aspect)
 
-quality_typecheck_split_graphql_test = _typecheck_split_test(real_js_graphql_eslint_typecheck_aspect, _typecheck_policy("graphql"))
+quality_typecheck_split_graphql_test = _typecheck_split_test(real_js_graphql_eslint_typecheck_aspect)
 
-quality_typecheck_split_rego_test = _typecheck_split_test(real_rego_typecheck_aspect, _typecheck_policy("rego"))
+quality_typecheck_split_rego_test = _typecheck_split_test(real_rego_typecheck_aspect)
 
-quality_typecheck_split_terraform_test = _typecheck_split_test(real_terraform_typecheck_aspect, _typecheck_policy("terraform"))
+quality_typecheck_split_terraform_test = _typecheck_split_test(real_terraform_typecheck_aspect)
 
 def _parse_inputs_impl(ctx):
     """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to replay the full runner."""

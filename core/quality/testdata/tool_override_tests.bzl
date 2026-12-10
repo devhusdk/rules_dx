@@ -30,7 +30,7 @@ load(
     "real_zig_format_aspect",
     "real_zig_lint_aspect",
 )
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/quality/testdata:config_subject.bzl", "config_subject_rule", "test_config_settings")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//perl/private:defs.bzl", "PERL_COMPATIBLE_WITH")
 
@@ -39,9 +39,7 @@ visibility("private")
 _TOOL_FLAG = "//config:tool_ruff"
 _ALTERNATE_SHORT = "core/quality/testdata/alternate_ruff_bin"
 _PYTHON_TOOL_FLAGS = ["//config:tool_pydoclint", "//config:tool_ruff", "//config:tool_ty"]
-_PYTHON_TOOLS_OFF = {str(Label(flag)): str(Label("//config:off_tool")) for flag in _PYTHON_TOOL_FLAGS}
-_PYTHON_OFF_SETTINGS = dict(_PYTHON_TOOLS_OFF, **{str(Label("//config:workspace")): str(Label("//config:default_workspace_policy"))})
-TOOL_OVERRIDE_CONFIGS = ["ruff_alternate", "ruff_empty", "ruff_pair", "ruff_raw", "shared", "tool_overrides"]
+TOOL_OVERRIDE_CONFIGS = ["python_off", "ruff_alternate", "ruff_empty", "ruff_pair", "ruff_raw", "shared", "tool_overrides"]
 
 _override_subject = config_subject_rule([], [DxSubjectInfo])
 
@@ -878,7 +876,7 @@ def _exec_scope_impl(ctx):
 
 _exec_scope_test = analysistest.make(
     _exec_scope_impl,
-    config_settings = {str(Label(_TOOL_FLAG)): str(Label("//core/quality/testdata:alternate_ruff_tool"))},
+    config_settings = test_config_settings("ruff_alternate"),
 )
 
 def tool_override_tests(name, subject):
@@ -945,7 +943,7 @@ def _off_flag_impl(ctx):
     asserts.true(env, tool[DefaultInfo].files_to_run.executable != None, "want an executable")
     return analysistest.end(env)
 
-_off_flag_test = analysistest.make(_off_flag_impl, config_settings = _PYTHON_TOOLS_OFF)
+_off_flag_test = analysistest.make(_off_flag_impl, config_settings = test_config_settings("python_off"))
 
 def _python_off_impl(ctx):
     """Asserts the python aspects analyze with every python tool flag set off."""
@@ -954,7 +952,7 @@ def _python_off_impl(ctx):
     asserts.true(env, ruff.split("/")[-1] in ["off_tool_stub", "off_tool_stub.exe"], "want the off tool, got " + ruff)
     return analysistest.end(env)
 
-_python_off_test = analysistest.make(_python_off_impl, config_settings = _PYTHON_OFF_SETTINGS)
+_python_off_test = analysistest.make(_python_off_impl, config_settings = test_config_settings("python_off"))
 
 def python_off_tests(name, subject):
     """Instantiates the proofs that the python tool flags accept the off tool."""

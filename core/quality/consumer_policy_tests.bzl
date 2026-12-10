@@ -10,7 +10,7 @@ load(
     "real_python_typecheck_aspect",
     _ASPECTS_BY_RESULT = "REAL_ASPECTS_BY_RESULT",
 )
-load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
+load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition", "test_config_settings")
 
 visibility(["//core/..."])
 
@@ -194,9 +194,7 @@ def _shipped_base_impl(ctx):
 _shipped_base_subject = config_subject_rule([real_python_lint_aspect, real_python_typecheck_aspect], [OutputGroupInfo])
 _shipped_base_test = analysistest.make(_shipped_base_impl)
 
-_UNKNOWN_TYPECHECK_SETTINGS = {
-    str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:python_unknown_typecheck_policy")),
-}
+_UNKNOWN_TYPECHECK_SETTINGS = test_config_settings("consumer_python_ruff")
 
 def _lint_results_impl(ctx):
     env = analysistest.begin(ctx)

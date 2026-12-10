@@ -14,6 +14,10 @@ config_transition = transition(
     outputs = TEST_CONFIG_SETTINGS,
 )
 
+def test_config_settings(name):
+    """Returns one TEST_CONFIGS entry as analysistest config_settings."""
+    return {str(Label(flag)): value for flag, value in TEST_CONFIGS[name].items()}
+
 def config_attr():
     """Returns the attribute that names one TEST_CONFIGS entry."""
     return attr.string(

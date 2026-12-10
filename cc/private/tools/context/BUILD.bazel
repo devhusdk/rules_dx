@@ -43,7 +43,7 @@ rust_library(
     aliases = aliases(),
     crate_name = "cc_context",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["@dx_crates//serde"],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -60,10 +60,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//serde",
-    ],
+    ) + ["//cli/test_scratch:dx_test_scratch"],
 )
 
 rust_binary(

@@ -252,7 +252,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("local imports = %+v", local)
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, manifest, true, importedCrates(imports, true), nil, false)
+	setCargoAttrs(r, manifest, true, importedCrates(imports, true), nil, hubCrates{}, false)
 	if r.Attr("deps") == nil || r.Attr("aliases") == nil {
 		t.Errorf("Cargo expressions missing")
 	}
@@ -265,7 +265,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("production local imports include dev: %+v", withoutDev)
 	}
 	empty := rule.NewRule(libraryKind, "empty")
-	setCargoAttrs(empty, manifest, false, importedCrates(imports, false), nil, false)
+	setCargoAttrs(empty, manifest, false, importedCrates(imports, false), nil, hubCrates{}, false)
 	if empty.Attr("deps") == nil || empty.Attr("aliases") == nil {
 		t.Errorf("all-declared Cargo attrs = deps:%v aliases:%v", empty.Attr("deps"), empty.Attr("aliases"))
 	}
@@ -275,11 +275,11 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	dashed := rule.NewRule(libraryKind, "dashed")
-	setCargoAttrs(dashed, dashedManifest, false, map[string]bool{"quick_xml": true, "serde_json": true}, nil, false)
+	setCargoAttrs(dashed, dashedManifest, false, map[string]bool{"quick_xml": true, "serde_json": true}, nil, hubCrates{}, false)
 	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("dashed deps = %s", got)
 	}
-	if got := exactCrateLabels(dashedManifest, false, map[string]bool{"quick_xml": true}, nil, "crates", false); !reflect.DeepEqual(got, map[string]string{"@crates//quick-xml": ""}) {
+	if got := exactCrateLabels(dashedManifest, false, map[string]bool{"quick_xml": true}, nil, "crates", unversioned(dashedManifest), false); !reflect.DeepEqual(got, map[string]string{"@crates//quick-xml": ""}) {
 		t.Errorf("dashed labels = %v, want the package-name hub label", got)
 	}
 }
@@ -305,7 +305,7 @@ func TestLibNameImportsNeedAnUnimportedExternalDep(t *testing.T) {
 		t.Errorf("typo imports = %+v, want md55 deferred and not a lib name", typo)
 	}
 	r := rule.NewRule(binaryKind, "tool")
-	setCargoAttrs(r, manifest, false, map[string]bool{"md5": true, "anyhow": true}, map[string]bool{"md5": true}, false)
+	setCargoAttrs(r, manifest, false, map[string]bool{"md5": true, "anyhow": true}, map[string]bool{"md5": true}, hubCrates{}, false)
 	if got := exprString(r.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("lib-name deps = %s", got)
 	}
@@ -331,18 +331,18 @@ libc = "0.2"
 		t.Fatal(err)
 	}
 	lib := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(lib, manifest, false, map[string]bool{"libc": true}, nil, false)
+	setCargoAttrs(lib, manifest, false, map[string]bool{"libc": true}, nil, hubCrates{}, false)
 	if got := exprString(lib.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("cfg deps = %s", got)
 	}
 	test := rule.NewRule(testKind, "app_test")
-	setCargoAttrs(test, manifest, true, map[string]bool{"libc": true}, nil, false)
+	setCargoAttrs(test, manifest, true, map[string]bool{"libc": true}, nil, hubCrates{}, false)
 	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("test deps = %s", got)
 	}
 	devOnly := &cargoManifest{packageName: "app", devDeps: map[string]cargoDependency{"x": {external: true}}}
 	prod := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(prod, devOnly, false, map[string]bool{"x": true}, nil, false)
+	setCargoAttrs(prod, devOnly, false, map[string]bool{"x": true}, nil, hubCrates{}, false)
 	if got := exprString(prod.Attr("deps")); got != "[]" {
 		t.Errorf("dev-only library deps = %s, want []", got)
 	}
@@ -355,7 +355,7 @@ func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
 		devDeps:     map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 	}
 	bin := rule.NewRule(binaryKind, "probe")
-	setCargoAttrs(bin, manifest, false, map[string]bool{"dx_nested": true}, nil, false)
+	setCargoAttrs(bin, manifest, false, map[string]bool{"dx_nested": true}, nil, hubCrates{}, false)
 	if got := exprString(bin.Attr("deps")); got != "[]" {
 		t.Errorf("unimported crates deps = %s, want []", got)
 	}
@@ -368,22 +368,22 @@ func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
 	}
 	all := rule.NewRule(testKind, "all_test")
 	allUsed := map[string]bool{"ruzstd": true, "serde_json": true, "tempfile": true}
-	setCargoAttrs(all, manifest, true, allUsed, nil, false)
+	setCargoAttrs(all, manifest, true, allUsed, nil, hubCrates{}, false)
 	if got := exprString(all.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("every crate imported deps = %s", got)
 	}
-	if got := exactCrateLabels(manifest, true, allUsed, nil, "crates", false); got != nil {
+	if got := exactCrateLabels(manifest, true, allUsed, nil, "crates", unversioned(manifest), false); got != nil {
 		t.Errorf("every crate imported labels = %v, want none next to all_crate_deps", got)
 	}
-	if got := exactCrateLabels(manifest, true, allUsed, nil, "crates", true); len(got) != len(allUsed) {
+	if got := exactCrateLabels(manifest, true, allUsed, nil, "crates", unversioned(manifest), true); len(got) != len(allUsed) {
 		t.Errorf("unit test of an exact crate labels = %v, want every crate listed", got)
 	}
 	test := rule.NewRule(testKind, "probe_test")
-	setCargoAttrs(test, manifest, true, map[string]bool{"tempfile": true}, nil, true)
+	setCargoAttrs(test, manifest, true, map[string]bool{"tempfile": true}, nil, hubCrates{}, true)
 	if got := exprString(test.Attr("deps")); got != "[]" {
 		t.Errorf("dev import deps = %s, want no all_crate_deps call", got)
 	}
-	if got := exactCrateLabels(manifest, true, map[string]bool{"tempfile": true}, nil, "crates", false); !reflect.DeepEqual(got, map[string]string{"@crates//tempfile": ""}) {
+	if got := exactCrateLabels(manifest, true, map[string]bool{"tempfile": true}, nil, "crates", unversioned(manifest), false); !reflect.DeepEqual(got, map[string]string{"@crates//tempfile": ""}) {
 		t.Errorf("dev import labels = %v", got)
 	}
 	exact := crateDepsCall{call: cargoCall("all_crate_deps", true), external: true, exact: true}
@@ -420,7 +420,7 @@ libc = "0.2"
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := exactCrateLabels(manifest, false, tc.used, tc.libNames, "crates", false); !reflect.DeepEqual(got, tc.want) {
+			if got := exactCrateLabels(manifest, false, tc.used, tc.libNames, "crates", unversioned(manifest), false); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("labels = %v, want %v", got, tc.want)
 			}
 		})
@@ -670,7 +670,7 @@ func TestCrateWithoutExternalDepsKeepsHandLabels(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, manifest, false, nil, nil, false)
+	setCargoAttrs(r, manifest, false, nil, nil, hubCrates{}, false)
 	if got := exprString(r.Attr("deps")); got != "[]" {
 		t.Fatalf("deps attr = %s, want []", got)
 	}
@@ -1291,22 +1291,138 @@ func TestDropListedCrates(t *testing.T) {
 		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 	}
 	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest)
+	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
 	if strings.Join(sortedKeys(used), ",") != "dx_testing,tempfile" {
 		t.Errorf("used = %v, want the listed crates dropped", sortedKeys(used))
 	}
-	dropListedCrates(used, nil, manifest)
+	dropListedCrates(used, nil, manifest, hubCrates{})
 	if len(used) != 2 {
 		t.Errorf("used = %v, want no change without deps", sortedKeys(used))
 	}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest)
+	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
 	if strings.Join(sortedKeys(used), ",") != "dx_testing" {
 		t.Errorf("used = %v, want the package-form hub label dropped", sortedKeys(used))
 	}
 	libName := &cargoManifest{normalDeps: map[string]cargoDependency{"md_5": {external: true, label: "md-5"}}}
 	used = map[string]bool{"md5": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName)
+	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
 	if len(used) != 0 {
 		t.Errorf("used = %v, want the crate imported under its lib name dropped", sortedKeys(used))
+	}
+}
+
+func unversioned(manifest *cargoManifest) lockedCrates {
+	locked := lockedCrates{}
+	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps} {
+		for _, dep := range deps {
+			if dep.external {
+				locked[dep.label] = []lockedCrate{{}}
+			}
+		}
+	}
+	return locked
+}
+
+func TestHubCratesOwnManifestLabels(t *testing.T) {
+	owned := manifestHubCrates("crates", &cargoManifest{
+		normalDeps: map[string]cargoDependency{"rand": {external: true, label: "rand"}, "dx_local": {label: "dx_local"}},
+		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
+		buildDeps:  map[string]cargoDependency{"cc": {external: true, label: "cc"}},
+	})
+	cases := map[string]bool{
+		"@crates//rand":                true,
+		"@crates//:rand":               true,
+		"@crates//rand-0.8.5":          true,
+		"@crates//rand-0.8.5+wasi-0.2": true,
+		"@crates//tempfile":            true,
+		"@crates//cc":                  true,
+		"@crates//rand_core":           false,
+		"@crates//rand-core":           false,
+		"@crates//dx_local":            false,
+		"@other//rand":                 false,
+		"//tools:rand":                 false,
+		"@crates//rand-0.8":            false,
+	}
+	for label, want := range cases {
+		if got := owned.owns(label); got != want {
+			t.Errorf("owns(%q) = %v, want %v", label, got, want)
+		}
+	}
+	got := owned.without([]string{"//tools:helper", "@crates//rand", "@crates//serde", "@other//rand"})
+	if strings.Join(got, ",") != "//tools:helper,@crates//serde,@other//rand" {
+		t.Errorf("without = %v", got)
+	}
+}
+
+func TestLockedCrateLabels(t *testing.T) {
+	lock := &cargoLock{Package: []cargoLockPackage{
+		{Name: "rand", Source: "registry+https://github.com/rust-lang/crates.io-index"},
+		{Name: "app", Dependencies: []string{"rand 0.8.5", "rand 0.9.1", "serde", "git_dep 1.0.0 (git+https://example.com/x)", "git_dep 2.0.0"}},
+	}}
+	locked := lock.dependenciesOf("app")
+	if lock.dependenciesOf("missing") != nil {
+		t.Error("dependenciesOf(missing) returned crates")
+	}
+	cases := []struct {
+		dep  cargoDependency
+		want string
+	}{
+		{cargoDependency{label: "rand", version: "0.8"}, "@crates//rand-0.8.5"},
+		{cargoDependency{label: "rand", version: "^0.9"}, "@crates//rand-0.9.1"},
+		{cargoDependency{label: "rand", version: ">=0.8"}, ""},
+		{cargoDependency{label: "rand", version: "0.7"}, ""},
+		{cargoDependency{label: "serde", version: "1"}, "@crates//serde"},
+		{cargoDependency{label: "git_dep", version: "1"}, ""},
+		{cargoDependency{label: "git_dep", version: "2"}, "@crates//git_dep-2.0.0"},
+		{cargoDependency{label: "absent", version: "1"}, ""},
+	}
+	for _, tc := range cases {
+		got, ok := locked.label("crates", tc.dep)
+		if got != tc.want || ok != (tc.want != "") {
+			t.Errorf("label(%s %s) = %q, %v, want %q", tc.dep.label, tc.dep.version, got, ok, tc.want)
+		}
+	}
+	manifest := &cargoManifest{
+		normalDeps: map[string]cargoDependency{"rand": {external: true, label: "rand", version: "0.9"}, "git_dep": {external: true, label: "git_dep", version: "1"}},
+		devDeps:    map[string]cargoDependency{},
+	}
+	if got := exactCrateLabels(manifest, false, map[string]bool{"rand": true}, nil, "crates", locked, false); !reflect.DeepEqual(got, map[string]string{"@crates//rand-0.9.1": ""}) {
+		t.Errorf("multi-version labels = %v", got)
+	}
+	if got := exactCrateLabels(manifest, false, map[string]bool{"rand": true, "git_dep": true}, nil, "crates", locked, true); got != nil {
+		t.Errorf("unresolved lock labels = %v, want all_crate_deps", got)
+	}
+	if got := exactCrateLabels(manifest, false, map[string]bool{"rand": true}, nil, "crates", nil, false); got != nil {
+		t.Errorf("missing lock labels = %v, want all_crate_deps", got)
+	}
+}
+
+func TestCargoDepsMergeDropsStaleHubLabels(t *testing.T) {
+	owned := hubCrates{hub: "crates", packages: map[string]bool{"rand": true, "serde": true}}
+	old := rule.ExprFromValue([]string{"//tools:helper", "@crates//rand-0.8.5", "@crates//serde", "@other//x"})
+	exact := depsConcatExpr{extra: []string{"@crates//rand-0.9.1"}, policy: cargoDeps{owned: owned, dropCall: true}}
+	if got := exprString(exact.Merge(old)); got != `["//tools:helper", "@crates//rand-0.9.1", "@other//x"]` {
+		t.Errorf("exact merge = %s", got)
+	}
+	unused := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true, unused: true, owned: owned}
+	if got := exprString(unused.Merge(allCrateDepsFileExpr("//x", "@crates//serde"))); got != `all_crate_deps(normal = True) + ["//x"]` {
+		t.Errorf("unused merge = %s, want the stale hub label dropped and the hand call kept", got)
+	}
+	for _, c := range []struct {
+		call crateDepsCall
+		want bool
+	}{
+		{crateDepsCall{external: true}, false},
+		{crateDepsCall{external: true, unused: true}, false},
+		{crateDepsCall{external: true, exact: true}, true},
+		{crateDepsCall{}, true},
+	} {
+		if got := c.call.dropsHandCall(); got != c.want {
+			t.Errorf("%+v dropsHandCall = %v, want %v", c.call, got, c.want)
+		}
+	}
+	kept := depsConcatExpr{policy: cargoDeps{owned: owned}}
+	if got := exprString(kept.Merge(allCrateDepsFileExpr("@crates//rand"))); got != `all_crate_deps(normal = True)` {
+		t.Errorf("kept merge = %s, want the hand call kept", got)
 	}
 }

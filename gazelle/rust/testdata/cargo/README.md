@@ -10,3 +10,4 @@ build script and its consumer edge.
 `delta` imports no library item, so its test has no `:suite` dep.
 `alpha`, `bravo` and `charlie` share the dev-dependencies. A test that uses some of them lists
 exactly those crates; `charlie` uses all of them and gets `all_crate_deps`.
+The exact labels come from `Cargo.lock`; without a lock the tests fall back to `all_crate_deps`.

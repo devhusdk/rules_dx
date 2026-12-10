@@ -126,8 +126,6 @@ rust_library(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -162,7 +160,7 @@ rust_test(
         "@dx_crates//serde",
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
         "@dx_crates//toml_edit",
         "@dx_crates//url",
     ],

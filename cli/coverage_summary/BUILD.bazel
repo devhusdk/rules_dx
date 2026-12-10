@@ -35,7 +35,7 @@ rust_library(
     crate_root = "src/lib.rs",
     # keep
     visibility = VIS_CLI,
-    deps = all_crate_deps(normal = True) + ["@dx_crates//serde_json"],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(

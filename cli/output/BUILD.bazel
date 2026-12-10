@@ -36,7 +36,6 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -68,7 +67,6 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//serde_json",
     ],
 )
 

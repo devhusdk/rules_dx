@@ -1,0 +1,115 @@
+package rust
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+const cargoLockFile = "Cargo.lock"
+
+type cargoLock struct {
+	Package []cargoLockPackage `toml:"package"`
+}
+
+type cargoLockPackage struct {
+	Name         string   `toml:"name"`
+	Source       string   `toml:"source"`
+	Dependencies []string `toml:"dependencies"`
+}
+
+type lockedCrate struct {
+	version string
+	sourced bool
+}
+
+type lockedCrates map[string][]lockedCrate
+
+func (l *rustLang) lockedCratesOf(repoRoot, rel string, manifest *cargoManifest) (lockedCrates, error) {
+	rootRel, root, err := l.resolveWorkspaceRoot(repoRoot, rel, manifest)
+	if err != nil {
+		return nil, err
+	}
+	if root == nil {
+		rootRel = rel
+	}
+	lock, err := l.cargoLockAt(repoRoot, rootRel)
+	if lock == nil {
+		return nil, err
+	}
+	return lock.dependenciesOf(manifest.packageName), nil
+}
+
+func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
+	if lock, ok := l.cargoLocks[rel]; ok {
+		return lock, nil
+	}
+	lockPath := path.Join(rel, cargoLockFile)
+	content, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(lockPath)))
+	if errors.Is(err, fs.ErrNotExist) {
+		content, err = nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var lock *cargoLock
+	if content != nil {
+		lock = &cargoLock{}
+		if err := toml.Unmarshal(content, lock); err != nil {
+			return nil, cargoTOMLError(lockPath, err)
+		}
+	}
+	if l.cargoLocks == nil {
+		l.cargoLocks = make(map[string]*cargoLock)
+	}
+	l.cargoLocks[rel] = lock
+	return lock, nil
+}
+
+func (lock *cargoLock) dependenciesOf(packageName string) lockedCrates {
+	for _, pkg := range lock.Package {
+		if pkg.Name != packageName || pkg.Source != "" {
+			continue
+		}
+		locked := make(lockedCrates)
+		for _, dep := range pkg.Dependencies {
+			fields := strings.Fields(dep)
+			if len(fields) == 0 {
+				continue
+			}
+			crate := lockedCrate{sourced: len(fields) > 2}
+			if len(fields) > 1 {
+				crate.version = fields[1]
+			}
+			locked[fields[0]] = append(locked[fields[0]], crate)
+		}
+		return locked
+	}
+	return nil
+}
+
+func (locked lockedCrates) label(hub string, dep cargoDependency) (string, bool) {
+	var match *lockedCrate
+	for i, crate := range locked[dep.label] {
+		if crate.version != "" && !versionReqSatisfied(crate.version, dep.version) {
+			continue
+		}
+		if match != nil || crate.sourced {
+			return "", false
+		}
+		match = &locked[dep.label][i]
+	}
+	switch {
+	case match == nil:
+		return "", false
+	case match.version == "":
+		return "@" + hub + "//" + dep.label, true
+	default:
+		return "@" + hub + "//" + dep.label + "-" + match.version, true
+	}
+}

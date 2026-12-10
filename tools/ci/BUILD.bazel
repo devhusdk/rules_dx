@@ -388,7 +388,6 @@ rust_test(
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 

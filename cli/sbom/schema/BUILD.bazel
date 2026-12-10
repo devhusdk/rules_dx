@@ -31,10 +31,7 @@ rust_library(
     crate_name = "dx_sbom_schema",
     crate_root = "src/lib.rs",
     rustc_env = _SCHEMA_ENV,
-    deps = all_crate_deps(normal = True) + [
-        "//cli/sbom:dx_sbom",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(normal = True) + ["//cli/sbom:dx_sbom"],
 )
 
 rust_test(
@@ -59,10 +56,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [
-        "//cli/sbom:dx_sbom",
-        "@dx_crates//serde_json",
-    ],
+    ) + ["//cli/sbom:dx_sbom"],
 )
 
 real_source_target(

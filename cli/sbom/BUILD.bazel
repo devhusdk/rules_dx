@@ -23,7 +23,7 @@ rust_library(
     rustc_env = {
         "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
     },
-    deps = all_crate_deps(normal = True) + ["@dx_crates//serde"],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -45,10 +45,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [
-        "//cli/test_scratch:dx_test_scratch",
-        "@dx_crates//serde",
-    ],
+    ) + ["//cli/test_scratch:dx_test_scratch"],
 )
 
 real_source_target(

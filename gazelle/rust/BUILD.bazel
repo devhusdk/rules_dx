@@ -12,6 +12,7 @@ go_library(
     name = "rust",
     srcs = [
         "cargo.go",
+        "cargo_lock.go",
         "cargo_toml.go",
         "corpus.go",
         "doc.go",
@@ -145,7 +146,10 @@ real_source_target(
         "testdata/corpus/config.toml",
         "testdata/merge/crates/cargo_trim/Cargo.toml",
         "testdata/merge/crates/excluded_src/Cargo.toml",
+        "testdata/merge/crates/hub_labels/Cargo.toml",
+        "testdata/merge/crates/hub_settled/Cargo.toml",
         "testdata/merge/crates/shared_dev/Cargo.toml",
+        "testdata/merge/crates/target_fallback/Cargo.toml",
     ],
 )
 

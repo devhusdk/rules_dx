@@ -3,6 +3,8 @@ package rust
 import (
 	"fmt"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -208,7 +210,6 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 	for _, child := range parent.children() {
 		switch child.kind() {
 		case "attribute_item":
-			w.attributeRefs(child.attribute(), testScope, facts)
 			attrs = append(attrs, child)
 			continue
 		case "line_comment", "block_comment":
@@ -218,20 +219,28 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 				facts.InnerCfgTest = true
 			}
 			continue
+		}
+		itemTest := testScope || slices.ContainsFunc(attrs, func(a syntaxNode) bool {
+			return isTestAttr(a.attribute()) || isCfgTestAttr(a.attribute())
+		})
+		for _, a := range attrs {
+			w.attributeRefs(a.attribute(), itemTest, facts)
+		}
+		switch child.kind() {
 		case "token_tree", "macro_definition":
 		case "macro_invocation":
 			if m := child.field("macro"); isScopedPath(m) {
-				w.pathRef(m, testScope, facts)
+				w.pathRef(m, itemTest, facts)
 			}
 			for _, c := range child.children() {
 				if c.kind() != "token_tree" {
 					continue
 				}
 				if !quotesCode(child) {
-					w.tokenPathRefs(c, testScope, facts)
+					w.tokenPathRefs(c, itemTest, facts)
 				}
 				if !inFn {
-					if err := w.tokenItems(c, testScope, facts); err != nil {
+					if err := w.tokenItems(c, itemTest, facts); err != nil {
 						return err
 					}
 				}
@@ -260,7 +269,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			if name := child.field("name"); name.valid() {
 				facts.Locals = append(facts.Locals, LocalName{Name: name.text()})
 			}
-			if err := w.items(child, testScope, inFn, facts); err != nil {
+			if err := w.items(child, itemTest, inFn, facts); err != nil {
 				return err
 			}
 		case "scoped_identifier", "scoped_type_identifier":
@@ -271,7 +280,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 				return err
 			}
 		default:
-			if err := w.items(child, testScope, inFn, facts); err != nil {
+			if err := w.items(child, itemTest, inFn, facts); err != nil {
 				return err
 			}
 		}
@@ -344,9 +353,36 @@ func (w *walker) attributeRefs(attr syntaxNode, cfgTest bool, facts *FileFacts) 
 			w.pathRef(c, cfgTest, facts)
 		case "token_tree":
 			w.tokenPathRefs(c, cfgTest, facts)
+			w.stringPathRefs(c, cfgTest, facts)
 		}
 	}
 }
+
+var pathValuedKeys = map[string]bool{"with": true, "serialize_with": true, "deserialize_with": true, "default": true}
+
+func (w *walker) stringPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
+	kids := tt.children()
+	for i, c := range kids {
+		if c.kind() == "token_tree" {
+			w.stringPathRefs(c, cfgTest, facts)
+			continue
+		}
+		if c.kind() != "string_literal" || i < 2 || kids[i-1].text() != "=" || !pathValuedKeys[kids[i-2].text()] {
+			continue
+		}
+		value := stringLiteralValue(c)
+		head, _, scoped := strings.Cut(value, "::")
+		if !rustPath.MatchString(value) || !scoped && kids[i-2].text() != "with" {
+			continue
+		}
+		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: head, CfgTest: cfgTest})
+		if cfgTest {
+			facts.HasCfgTest = true
+		}
+	}
+}
+
+var rustPath = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$`)
 
 func (w *walker) scopeTest(what string, attrs []syntaxNode, testScope bool) (bool, error) {
 	cfgTest := testScope
@@ -590,8 +626,12 @@ func pathAttr(attr syntaxNode) (string, bool) {
 	if len(kids) != 3 || kids[0].text() != "path" || kids[1].text() != "=" || kids[2].kind() != "string_literal" {
 		return "", false
 	}
+	return stringLiteralValue(kids[2]), true
+}
+
+func stringLiteralValue(lit syntaxNode) string {
 	var b strings.Builder
-	for _, c := range kids[2].children() {
+	for _, c := range lit.children() {
 		switch c.kind() {
 		case "string_content":
 			b.WriteString(c.text())
@@ -599,7 +639,7 @@ func pathAttr(attr syntaxNode) (string, bool) {
 			b.WriteString(c.text()[1:])
 		}
 	}
-	return b.String(), true
+	return b.String()
 }
 
 func (n syntaxNode) attribute() syntaxNode {

@@ -47,7 +47,7 @@ rust_library(
     ],
     crate_name = "dx_families",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["@dx_crates//serde"],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -67,7 +67,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["@dx_crates//serde"],
+    ),
 )
 
 exports_files(

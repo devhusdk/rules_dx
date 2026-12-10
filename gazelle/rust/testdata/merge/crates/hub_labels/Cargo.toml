@@ -1,0 +1,9 @@
+[package]
+name = "hub_labels"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+json = { package = "serde_json", version = "1" }
+rand = "0.8"

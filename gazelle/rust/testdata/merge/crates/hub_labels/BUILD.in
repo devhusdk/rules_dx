@@ -1,0 +1,16 @@
+load("@crates//hub_labels:data.bzl", "aliases")
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "hub_labels",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(),
+    crate_name = "hub_labels",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//tools:helper",
+        "@crates//anyhow",
+        "@crates//rand",
+        "@other//anyhow",
+    ],
+)

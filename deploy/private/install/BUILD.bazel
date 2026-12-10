@@ -28,9 +28,7 @@ rust_binary(
     aliases = aliases(),
     crate_name = "dx_verify",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [":dx_install_tools"],
+    deps = [":dx_install_tools"],
 )
 
 rust_test(

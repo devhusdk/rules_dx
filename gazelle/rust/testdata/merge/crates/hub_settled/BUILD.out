@@ -1,0 +1,36 @@
+load("@crates//hub_settled:data.bzl", "aliases")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "hub_settled",
+    srcs = ["src/lib.rs"],
+    aliases = aliases() | {"@crates//serde_json": "json"},
+    crate_name = "hub_settled",
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//tools:helper",
+        "@crates//rand-0.8.5",
+        "@crates//serde_json",
+        "@other//anyhow",
+    ],
+)
+
+rust_test(
+    name = "hub_settled_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    aliases = aliases() | {"@crates//serde_json": "json"},
+    coverage_lib = ":hub_settled",
+    crate_name = "hub_settled",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//tools:helper",
+        "@crates//rand-0.8.5",
+        "@crates//serde_json",
+        "@other//anyhow",
+    ],
+)

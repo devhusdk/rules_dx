@@ -19,7 +19,6 @@ rust_library(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/roots:dx_roots",
         "//core/env/private/tools/env_shard",
-        "@dx_crates//serde",
     ],
 )
 
@@ -44,7 +43,6 @@ rust_test(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/roots:dx_roots",
         "//core/env/private/tools/env_shard",
-        "@dx_crates//serde",
     ],
 )
 

@@ -1,4 +1,4 @@
-load("@dx_crates//site_check:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//site_check:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -50,10 +50,7 @@ rust_test(
     coverage_lib = ":dx_site_check",
     crate_name = "dx_site_check",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
     ],

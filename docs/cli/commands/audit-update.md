@@ -435,7 +435,7 @@ When a `maven` resolution picked another version than an artifact asks for, it p
 Unused and missing dependencies:
 
 - For `cargo`, `npm`, `uv`, `go` and `ruby` sets, `--outdated` also lists declared dependencies that nothing under the manifest's directory uses: `unused: <set>: <name> (declared in <manifest>:<line>)`. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
-- `cargo` sets with a hub: an entry is unused when no target depends on its hub label, found with one `bazel query` per set, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//:ripgrep__rg`). If the query fails, dx scans the sources instead.
+- `cargo` sets with a hub: an entry is unused when no target depends on its hub label, found with one `bazel query` per set, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`). If the query fails, dx scans the sources instead.
 - `go`, `ruby` and `cc` sets: an entry is used when any target's deps name it.
 - `npm`: a dependency is used when a BUILD target depends on its `node_modules` label.
 - Entries in the manifest's own ignore list are not reported: `[package.metadata.cargo-machete] ignored` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.

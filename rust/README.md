@@ -15,6 +15,119 @@ Run the Rust tests from a rules_dx checkout:
 dx test //rust/...
 ```
 
+## Dependencies
+
+Crates come from `Cargo.toml` and `Cargo.lock` through a crate hub: a
+repository that Bazel generates with one target per crate. Declare it in
+`MODULE.bazel`. `dx init --apply` writes it for a `Cargo.toml` at the
+repository root:
+
+```starlark
+cargo = use_extension("@rules_dx//rust:extensions.bzl", "cargo")
+cargo.from_cargo(
+    name = "crates",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    incompatible_no_root_alias_targets = True,
+    incompatible_no_root_crate_data = True,
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(cargo, "crates")
+```
+
+`platform_triples` lists every platform you build on or for. Add a triple such
+as `wasm32-wasip1` or `x86_64-unknown-linux-musl` when you build for it.
+
+In a `BUILD.bazel` file, load the crate data of a Cargo package from
+`@crates//<name>:data.bzl`, where `<name>` is the `[package] name` in its
+`Cargo.toml`:
+
+```python
+load("@crates//my-app:data.bzl", "aliases", "all_crate_deps")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "my_app",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(),
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "my_app_test",
+    crate = ":my_app",
+    deps = all_crate_deps(normal_dev = True),
+)
+```
+
+`all_crate_deps` takes `normal`, `normal_dev` and `build`. Proc macros come
+with the other dependencies. To name one crate, use `@crates//<crate>`, such as
+`@crates//serde`.
+
+To change a dependency, edit `Cargo.toml`, then update `Cargo.lock`:
+
+```sh
+dx update --apply crates
+```
+
+The build fails when `Cargo.lock` has no version that `Cargo.toml` requires.
+
+`dx init --apply` also writes a `cargo.annotation` with `crate = "*"`. It gives
+build scripts the hermetic C and C++ compilers. Keep it when a crate's
+`build.rs` compiles C, as `ring` and `zstd-sys` do.
+
+## Migrate from crate_universe
+
+Move a workspace from the rules_rust crate_universe hub to the rules_dx crate
+hub:
+
+1. In `MODULE.bazel`, change the hub tag to the `cargo.from_cargo` tag of
+   [Dependencies](#dependencies):
+   - `use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")`
+     becomes `use_extension("@rules_dx//rust:extensions.bzl", "cargo")`.
+   - `manifests` becomes `cargo_toml`, the workspace `Cargo.toml`.
+   - `cargo_lockfile` becomes `cargo_lock`.
+   - `supported_platform_triples` becomes `platform_triples`.
+   - Delete `lockfile` and the `cargo-bazel-lock.json` file it names.
+   - Keep `annotation` tags on the new binding, such as `cargo.annotation`.
+2. Move each `crate.spec` into `[dependencies]` of a `Cargo.toml`, then delete
+   the `crate.spec` and `crate.from_specs` tags. The crate hub has no `spec`
+   tag.
+3. Delete the `crates_vendor` targets and the directories they wrote. The crate
+   hub does not support vendored crates.
+4. Delete the `bazel_dep` lines for `rules_rust`, `rules_rust_prost` and
+   `rules_rust_wasm_bindgen`, and every `rust.toolchain` tag. To keep a
+   toolchain of your own, declare it as in
+   [Your own toolchain](#your-own-toolchain). To keep `@rules_rust` labels,
+   import the repository as in [`@rules_rust` labels](#rules_rust-labels).
+5. In each `BUILD.bazel` file, change the hub loads:
+
+   | Before | After |
+   | --- | --- |
+   | `load("@crates//:defs.bzl", "aliases", "all_crate_deps")` | `load("@crates//<name>:data.bzl", "aliases", "all_crate_deps")` |
+   | `all_crate_deps(normal = True, package_name = "<name>")` | `all_crate_deps(normal = True)` |
+   | `proc_macro_deps = all_crate_deps(proc_macro = True)` | delete it |
+   | `crate_deps(["serde"])` | `["@crates//serde"]` |
+   | `@crates//:serde` | `@crates//serde` |
+
+6. Keep your `rust_*` targets and their
+   `load("@rules_dx//rust:defs.bzl", ...)` lines.
+7. If your network allows only listed hosts, allow `github.com`. Every
+   workspace that uses rules_dx, with or without Rust code, fetches the
+   rules_rust fork from
+   `https://github.com/hermeticbuild/rules_rust/releases`.
+8. Build and test:
+
+   ```sh
+   dx test //...
+   ```
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -25,7 +138,7 @@ load("@rules_dx//rust:defs.bzl", "rust_bench")
 rust_bench(
     name = "parse_bench",
     srcs = ["parse_bench.rs"],
-    deps = ["@crates//:criterion"],
+    deps = ["@crates//criterion"],
 )
 ```
 
@@ -36,17 +149,21 @@ a nightly toolchain to your `MODULE.bazel`, and build with
 `--@rules_rust//rust/toolchain/channel=nightly`:
 
 ```starlark
-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(versions = ["nightly/2026-12-01"])
-use_repo(rust, "rust_toolchains")
+bazel_dep(name = "rules_rs", version = "0.2.6")
 
-register_toolchains("@rust_toolchains//:all")
+toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+toolchains.toolchain(
+    name = "nightly_rust_toolchains",
+    edition = "2024",
+    version = "nightly/2026-12-01",
+)
+use_repo(toolchains, "nightly_rust_toolchains")
+
+register_toolchains("@nightly_rust_toolchains//...")
+
+rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
+use_repo(rules_rust, "rules_rust")
 ```
-
-See [Your own toolchain](#your-own-toolchain) to keep musl and Windows MSVC
-builds on the rules_dx toolchains.
-The channel flag only applies to `@rust_toolchains`: musl and Windows MSVC
-builds on the rules_dx toolchains stay on stable.
 
 The test runs the binary with `--bench --output-format bencher` and keeps
 criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
@@ -77,6 +194,25 @@ register_toolchains("@my_rust_toolchains//...")
 
 The root module's toolchains register first, so the first match wins over the
 rules_dx toolchains for every platform yours cover.
+
+### `@rules_rust` labels
+
+rules_dx builds Rust with the rules_rust fork that rules_rs fetches, with the
+rules_dx patches applied. Every workspace that uses rules_dx fetches it, with
+or without Rust code. To name an `@rules_rust` label, such as a
+`@rules_rust//rust/settings` flag, take the repository from rules_rs instead
+of a `bazel_dep` on `rules_rust`:
+
+```starlark
+bazel_dep(name = "rules_rs", version = "0.2.6")
+
+rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
+use_repo(rules_rust, "rules_rust")
+```
+
+`@rules_rust_prost` and `@rules_rust_wasm_bindgen` come the same way, from the
+`rules_rust_prost` extension in `@rules_rs//rs:rules_rust_prost.bzl` and the
+`rules_rust_wasm_bindgen` extension in `@rules_rs//rs:rules_rust_wasm_bindgen.bzl`.
 
 ### Edition
 
@@ -215,5 +351,5 @@ To check a built WASI binary from the outside, write a native `rust_test`:
 ### Target triples
 
 `bazel_dep(name = "rules_dx")` brings the `wasm32-unknown-unknown` and
-`wasm32-wasip1` toolchains. Browser and WASI builds need no `rust.toolchain`
-call in your `MODULE.bazel`.
+`wasm32-wasip1` toolchains. Browser and WASI builds need no toolchain tag in
+your `MODULE.bazel`.

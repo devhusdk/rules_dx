@@ -1824,11 +1824,7 @@ pub fn resolve_affected(
                     repos.extend([format!("@@*+{hub}+*")]);
                     continue;
                 }
-                seeds.extend(lock_inputs::seeds(
-                    loaded.external_inputs(),
-                    hub,
-                    crates,
-                ));
+                seeds.extend(lock_inputs::seeds(loaded.external_inputs(), hub, crates));
                 repos.extend(crates.keys().map(|name| format!("@{hub}//{name}")));
             }
             users.widen_repo_users(
@@ -2997,7 +2993,8 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
                 "crate.from_cargo(cargo_lock = \"//:{}\")\n",
                 Ecosystem::Cargo.lockfile()
             ),
-        ).unwrap();
+        )
+        .unwrap();
         let (hubs, _) = module_inputs_of(workspace);
         assert_eq!(
             lock_inputs::classify(Ecosystem::Cargo.lockfile(), &hubs),

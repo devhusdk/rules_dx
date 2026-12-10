@@ -1,4 +1,4 @@
-load("@dx_crates//quality_runner:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_runner:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -211,10 +211,7 @@ rust_test(
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",
     shard_count = 2,
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":quality_real_tools",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
@@ -237,6 +234,7 @@ rust_test(
         "@dx_crates//clap",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
         "@dx_crates//thiserror",
         "@dx_crates//tracing",
     ],
@@ -247,16 +245,16 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":matrix_harness",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":quality_runner_lib",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
         "//rust:prost",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 

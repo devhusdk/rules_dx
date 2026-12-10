@@ -1827,7 +1827,8 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
     let cargo_toml = hub.cargo_toml.ok_or_else(|| {
         unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
     })?;
-    let read = |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
+    let read =
+        |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
     let hub_manifests = cargo_manifests(
         &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
         &read,

@@ -1993,12 +1993,7 @@ fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
         })
 }
 
-fn root_lock(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    wiring: &mut Wiring,
-    at_root: bool,
-) {
+fn root_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring, at_root: bool) {
     use dx_process::root_lock::{self, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness};
     let head = dx_process::BazelHead::default().with_startup(request.bazel_head().startup);
     if !env.workspace.join(ROOT_LOCK).exists() {

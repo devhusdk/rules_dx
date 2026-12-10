@@ -796,14 +796,8 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
             dst,
             texts,
             runtimes,
-        } => crate::inventory::write_inventory(
-            shipped,
-            licenses,
-            dst,
-            texts,
-            runtimes.as_deref(),
-        )
-        .map_err(ToolError::Inventory)?,
+        } => crate::inventory::write_inventory(shipped, licenses, dst, texts, runtimes.as_deref())
+            .map_err(ToolError::Inventory)?,
     }
     Ok(())
 }

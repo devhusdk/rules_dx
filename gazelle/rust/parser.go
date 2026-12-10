@@ -208,6 +208,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 	for _, child := range parent.children() {
 		switch child.kind() {
 		case "attribute_item":
+			w.attributeRefs(child.attribute(), testScope, facts)
 			attrs = append(attrs, child)
 			continue
 		case "line_comment", "block_comment":
@@ -219,6 +220,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			continue
 		case "token_tree", "macro_definition":
 		case "macro_invocation":
+			if m := child.field("macro"); isScopedPath(m) {
+				w.pathRef(m, testScope, facts)
+			}
 			for _, c := range child.children() {
 				if c.kind() != "token_tree" {
 					continue
@@ -255,6 +259,9 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		case "enum_item":
 			if name := child.field("name"); name.valid() {
 				facts.Locals = append(facts.Locals, LocalName{Name: name.text()})
+			}
+			if err := w.items(child, testScope, inFn, facts); err != nil {
+				return err
 			}
 		case "scoped_identifier", "scoped_type_identifier":
 			if p := parent.field("path"); !isScopedPath(parent) || !p.valid() || p.start() != child.start() {
@@ -326,6 +333,17 @@ func (w *walker) tokenPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: l.text(), CfgTest: cfgTest})
 		if cfgTest {
 			facts.HasCfgTest = true
+		}
+	}
+}
+
+func (w *walker) attributeRefs(attr syntaxNode, cfgTest bool, facts *FileFacts) {
+	for _, c := range attr.children() {
+		switch c.kind() {
+		case "scoped_identifier":
+			w.pathRef(c, cfgTest, facts)
+		case "token_tree":
+			w.tokenPathRefs(c, cfgTest, facts)
 		}
 	}
 }

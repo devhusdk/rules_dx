@@ -369,13 +369,11 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":release_cell",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -395,15 +393,13 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":release_driver",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -423,12 +419,10 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":bump_version",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
+        "@dx_crates//tempfile",
     ],
 )
 

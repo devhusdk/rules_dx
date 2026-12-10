@@ -806,6 +806,36 @@ mod tests {
 	}
 }
 
+func TestParseAttributeAndMacroPathRefs(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", `
+#[derive(Debug, thiserror::Error)]
+enum E { #[error(transparent)] Io(#[from] io_crate::Error) }
+#[tokio::main]
+async fn main() { anyhow::bail!("x"); }
+#[cfg(test)]
+mod tests {
+    #[derive(test_derive::Fake)]
+    struct S;
+    fn h() { test_mac::m!(); }
+}
+`)
+	var got []string
+	for _, ref := range facts.PathRefs {
+		got = append(got, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
+	}
+	want := []string{
+		"thiserror:false",
+		"io_crate:false",
+		"tokio:false",
+		"anyhow:false",
+		"test_derive:true",
+		"test_mac:true",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("path refs = %v, want %v", got, want)
+	}
+}
+
 func TestParseMacroArgumentPathRefs(t *testing.T) {
 	facts := mustParse(t, "src/lib.rs", `
 #[test]

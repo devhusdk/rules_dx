@@ -742,7 +742,10 @@ mod tests {
             "sha-1"
         );
         assert_eq!(name(&at_hub("cargo", "@{hub}//sha-1:sha-1")), "sha-1");
-        assert_eq!(name(&at_hub("cargo", "@{hub}//ripgrep__rg:ripgrep__rg")), "ripgrep");
+        assert_eq!(
+            name(&at_hub("cargo", "@{hub}//ripgrep__rg:ripgrep__rg")),
+            "ripgrep"
+        );
         assert_eq!(
             name(&at_hub(
                 "cargo",

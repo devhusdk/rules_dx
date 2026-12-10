@@ -145,6 +145,7 @@ real_source_target(
         "testdata/corpus/config.toml",
         "testdata/merge/crates/cargo_trim/Cargo.toml",
         "testdata/merge/crates/excluded_src/Cargo.toml",
+        "testdata/merge/crates/shared_dev/Cargo.toml",
     ],
 )
 

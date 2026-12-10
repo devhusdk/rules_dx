@@ -1376,9 +1376,7 @@ pub(crate) fn classify(path: &str, hubs: &[Hub]) -> LockKind {
     }
     let go: Vec<String> = hubs
         .iter()
-        .filter(|hub| {
-            hub.go && (hub.lock_path == path || hub.lockfile.as_deref() == Some(path))
-        })
+        .filter(|hub| hub.go && (hub.lock_path == path || hub.lockfile.as_deref() == Some(path)))
         .map(|hub| hub.name.clone())
         .collect();
     if !go.is_empty() {

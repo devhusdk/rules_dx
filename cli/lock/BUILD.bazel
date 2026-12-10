@@ -57,13 +57,14 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":dx_lock",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",
+        "@dx_crates//globset",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
     ],
 )
 

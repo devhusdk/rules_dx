@@ -346,8 +346,7 @@ mod tests {
     }
 
     const PROST_BLOCK: &str = "\nrules_rust_prost = use_extension(\"@rules_rs//rs:rules_rust_prost.bzl\", \"rules_rust_prost\")\nuse_repo(rules_rust_prost, \"rules_rust_prost\")\n";
-    const PROST_LOAD: &str =
-        "load(\"@rules_rust_prost//:defs.bzl\", \"rust_prost_library\")\n";
+    const PROST_LOAD: &str = "load(\"@rules_rust_prost//:defs.bzl\", \"rust_prost_library\")\n";
 
     #[test]
     fn prost_loads_get_rules_rs_and_the_compat_repo() {

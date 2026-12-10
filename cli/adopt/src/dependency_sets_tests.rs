@@ -87,8 +87,7 @@ use std::os::unix::fs as unix_fs;
 #[cfg(unix)]
 use std::path::PathBuf;
 
-const CRATE_EXT: &str =
-    "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
+const CRATE_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
 
 const MAVEN_EXT: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
@@ -99,8 +98,7 @@ const UV_EXT: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\
 
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
-const CARGO_EXT: &str =
-    "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
+const CARGO_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
 
 const CARGO_HUBS: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//apps/rs:Cargo.lock\", cargo_toml = \"//apps/rs:Cargo.toml\")\ncrate.from_cargo(name = \"tool_crates\", cargo_lock = \"//tools/rs:Cargo.lock\", cargo_toml = \"//tools/rs:Cargo.toml\")\nuse_repo(crate, \"crates\", \"tool_crates\")\n";
 
@@ -259,16 +257,24 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     for (rel, text) in [
         (
             MODULE_BAZEL,
-            format!("{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n"),
+            format!(
+                "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n"
+            ),
         ),
         (
             "Cargo.toml",
             "[workspace]\nmembers = [\"new\", \"built\", \"legacy\", \"virtual\"]\n".to_owned(),
         ),
         ("new/Cargo.toml", "[package]\nname = \"new\"\n".to_owned()),
-        ("built/Cargo.toml", "[package]\nname = \"built\"\n".to_owned()),
+        (
+            "built/Cargo.toml",
+            "[package]\nname = \"built\"\n".to_owned(),
+        ),
         ("built/BUILD.bazel", String::new()),
-        ("legacy/Cargo.toml", "[package]\nname = \"legacy\"\n".to_owned()),
+        (
+            "legacy/Cargo.toml",
+            "[package]\nname = \"legacy\"\n".to_owned(),
+        ),
         ("legacy/BUILD", String::new()),
         ("virtual/Cargo.toml", "[workspace]\n".to_owned()),
     ] {
@@ -1014,10 +1020,7 @@ fn declared_manifests_and_locks_select_their_own_set() {
         ),
         ("root", Ecosystem::Uv, &["pyproject.toml"], &["uv.lock"]),
     ]);
-    assert_eq!(
-        owning_sets(&registry, "//rust:Cargo.lock"),
-        vec!["cargo"]
-    );
+    assert_eq!(owning_sets(&registry, "//rust:Cargo.lock"), vec!["cargo"]);
     assert_eq!(
         owning_sets(&registry, "third_party/jvm/maven_install.json"),
         vec!["maven"]
@@ -1603,8 +1606,8 @@ fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
     let mismatch =
         hub("use_repo(crate, \"crates\")\n").replace("//apps/rs:Cargo.lock", "//other:Cargo.lock");
     assert!(cargo_hub_detail(&mismatch, &crates).contains("cargo_lock"));
-    let tomless = hub("use_repo(crate, \"crates\")\n")
-        .replace(", cargo_toml = \"//apps/rs:Cargo.toml\"", "");
+    let tomless =
+        hub("use_repo(crate, \"crates\")\n").replace(", cargo_toml = \"//apps/rs:Cargo.toml\"", "");
     assert!(cargo_hub_detail(&tomless, &crates).contains("literal cargo_toml"));
     let mut stray = crates;
     stray.manifests.push("stray/Cargo.toml".to_owned());

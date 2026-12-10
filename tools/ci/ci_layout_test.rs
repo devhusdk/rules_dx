@@ -85,20 +85,20 @@ mod tests {
     }
 
     #[test]
-    fn only_a_push_splits_the_check_job_into_shards() {
+    fn only_a_main_run_splits_the_check_job_into_shards() {
         let job = check_job();
         assert_eq!(
             text_at(&job, "/strategy/matrix/shard"),
-            "${{ fromJSON(github.event_name == 'push' && '[0,1,2,3]' || '[0]') }}"
+            "${{ fromJSON(inputs.mode == 'main' && '[0,1,2,3]' || '[0]') }}"
         );
         assert_eq!(
             text_at(&job, "/name"),
-            "check (${{ matrix.platform }}${{ github.event_name == 'push' && format(', shard {0}', matrix.shard) || '' }})",
+            "check (${{ matrix.platform }}${{ inputs.mode == 'main' && format(', shard {0}', matrix.shard) || '' }})",
             "a pull request keeps the check (<host>) name the ruleset requires"
         );
         assert_eq!(
             text_at(&job, "/env/CHECK_SHARDS"),
-            "${{ github.event_name == 'push' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}"
+            "${{ inputs.mode == 'main' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}"
         );
         assert_eq!(text_at(&job, "/env/CHECK_SHARD"), "${{ matrix.shard }}");
     }
@@ -130,11 +130,11 @@ mod tests {
     }
 
     #[test]
-    fn a_push_gives_every_shard_the_room_to_finish_and_warm_the_cache() {
+    fn a_main_run_gives_every_shard_the_room_to_finish_and_warm_the_cache() {
         let job = check_job();
         let timeout = text_at(&job, "/timeout-minutes");
         assert!(
-            timeout.starts_with("${{ github.event_name == 'push' && 120 || "),
+            timeout.starts_with("${{ inputs.mode == 'main' && 120 || "),
             "{timeout}"
         );
     }

@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
@@ -14,6 +15,11 @@ MARKER = "__EXECROOT__"
 WORKTREE_ROOT_SLACK = 20
 WHEEL_ONE = "bazel-out/a/bin/one.whl"
 WHEEL_TWO = "bazel-out/a/bin/two.whl"
+PARENT_WORKSPACE = "[workspace]\nmembers = []\n"
+PACKAGE_MANIFEST = (
+    '[package]\nname = "pkg"\nversion = "0.1.0"\nedition = "2021"\n\n'
+    '[lib]\npath = "lib.rs"\n'
+)
 
 
 def load_module(name: str, path: Path) -> ModuleType:
@@ -112,14 +118,66 @@ def check_msvc_env(helper: ModuleType) -> None:
     assert env["INCLUDE"] == f"{Path.cwd()}/sdk/include", env["INCLUDE"]
 
 
+def worktree_roots(helper: ModuleType, execroot: Path, tmp: Path) -> list[str]:
+    """Return the worktree roots of both wheels, then the first again.
+
+    Parameters
+    ----------
+    helper
+        The loaded build helper.
+    execroot
+        The directory the action runs in.
+    tmp
+        The directory the action's temp files go to.
+
+    Returns
+    -------
+    list[str]
+        The roots for WHEEL_ONE, WHEEL_TWO and WHEEL_ONE.
+
+    """
+    cwd = Path.cwd()
+    os.chdir(execroot)
+    try:
+        with mock.patch.object(tempfile, "tempdir", str(tmp)):
+            return [worktree_root(helper, w) for w in (WHEEL_ONE, WHEEL_TWO, WHEEL_ONE)]
+    finally:
+        os.chdir(cwd)
+
+
 def check_worktree_root(helper: ModuleType) -> None:
-    """Check that the worktree root is short, stable and distinct per wheel."""
-    cwd = str(Path.cwd())
-    root = worktree_root(helper, WHEEL_ONE)
-    assert root.startswith(cwd), root
-    assert len(root) <= len(cwd) + WORKTREE_ROOT_SLACK, root
-    assert root == worktree_root(helper, WHEEL_ONE)
-    assert root != worktree_root(helper, WHEEL_TWO)
+    """Check that the worktree root is short, stable, distinct per wheel and outside a Cargo workspace."""
+    cargo = str(Path(os.environ["CARGO"]).absolute())
+    with tempfile.TemporaryDirectory() as base:
+        execroot = Path(base, "execroot")
+        tmp = Path(base, "tmp")
+        execroot.mkdir()
+        tmp.mkdir()
+        (execroot / "Cargo.toml").write_text(PARENT_WORKSPACE, encoding="utf-8")
+        root, other, again = worktree_roots(helper, execroot, tmp)
+        package = Path(root, "w", "pkg")
+        package.mkdir(parents=True)
+        (package / "Cargo.toml").write_text(PACKAGE_MANIFEST, encoding="utf-8")
+        (package / "lib.rs").write_text("", encoding="utf-8")
+        result = subprocess.run(
+            [
+                cargo,
+                "metadata",
+                "--format-version=1",
+                "--no-deps",
+                "--offline",
+                "--manifest-path",
+                str(package / "Cargo.toml"),
+            ],
+            env={**os.environ, "CARGO_HOME": base},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert len(root) <= len(str(tmp)) + WORKTREE_ROOT_SLACK, root
+        assert root == again
+        assert root != other
 
 
 def main() -> None:

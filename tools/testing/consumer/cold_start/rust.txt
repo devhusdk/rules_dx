@@ -58,6 +58,7 @@ rules_dx++dx_pins+dx_coreutils__linux_x86_64
 rules_dx++dx_pins+rules_cuda
 rules_dx++dx_pins+rules_ocaml
 rules_dx++dx_prebuilt+dx_prebuilt
+rules_dx++dx_prebuilt+dx_rust_registered_toolchains
 rules_dx++dx_rust_settings+dx_rust_settings
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++python+dx_python_toolchains
@@ -133,7 +134,6 @@ rules_rs++rules_rust+rules_rust
 rules_rs++rules_rust_bindgen+rules_rust_bindgen
 rules_rs++toolchains+cargo_linux_x86_64_1_99_1
 rules_rs++toolchains+clippy_linux_x86_64_1_99_1
-rules_rs++toolchains+default_rust_toolchains
 rules_rs++toolchains+dx_rust_toolchains
 rules_rs++toolchains+host_cargo
 rules_rs++toolchains+rust_stdlib_x86_64_unknown_linux_gnu_1_99_1

@@ -1,6 +1,6 @@
 """The one mapping from Bazel's host os name and arch to the `<os>_<cpu>` platform key."""
 
-visibility(["//android/...", "//appimage/...", "//core/...", "//haskell/...", "//platforms/...", "//qt/...", "//swift/..."])
+visibility(["//android/...", "//appimage/...", "//cli/prebuilt/...", "//core/...", "//haskell/...", "//platforms/...", "//qt/...", "//swift/..."])
 
 _OSES = {"linux": "linux", "mac os x": "macos"}
 

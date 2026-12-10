@@ -52,13 +52,8 @@ rust_wasm_bindgen_toolchain(
         ":test_browser_firefox": [],
         ":test_browser_safari": [],
     }),
+    visibility = ["//visibility:public"],
     webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
-)
-
-toolchain(
-    name = "default_wasm_bindgen",
-    toolchain = ":default_wasm_bindgen_impl",
-    toolchain_type = "@rules_rust//extensions/wasm_bindgen:toolchain_type",
 )
 
 real_source_target(
@@ -67,6 +62,7 @@ real_source_target(
         "BUILD.bazel",
         "bindings.bzl",
         "browsers.bzl",
+        "declarations.bzl",
     ],
     tags = ["corpus"],
 )

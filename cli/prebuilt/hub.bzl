@@ -88,7 +88,7 @@ def release_pins(plan, pins):
     return {tool: entry for tool, entry in pins.items() if tool not in plan.source}
 
 def plan_hub(plan, version, pins, url_template):
-    """Returns struct(downloads, jars, bundles, files): the @dx_prebuilt downloads to declare and the hub files."""
+    """Returns struct(native, downloads, jars, bundles, files): the dx and native tool plans, the @dx_prebuilt downloads to declare and the hub files."""
     pins = release_pins(plan, pins)
     assets = plan_assets("dx", version, pins, url_template, plan.overrides.get("dx", {}))
     go_assets = plan_assets("go", version, pins, url_template, plan.overrides.get("go", {}), exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
@@ -99,6 +99,7 @@ def plan_hub(plan, version, pins, url_template):
     build = with_native_tools(build, native_tools, consumer = not plan.root)
     build = with_python_tools(build, python_tools)
     return struct(
+        native = {"dx": assets} | native_tools,
         downloads = [a for a in assets + go_assets + [a for tool in sorted(native_tools) for a in native_tools[tool]] if a.repo],
         jars = [jar for jar in jars if jar.repo],
         bundles = [a for tool in sorted(python_tools) for a in python_tools[tool] if a.repo],
@@ -108,6 +109,10 @@ def plan_hub(plan, version, pins, url_template):
             "dx/BUILD.bazel": dx_subcommand_build(consumer = not plan.root),
         },
     )
+
+def builds_native_from_source(hub, host):
+    """Returns whether dx or a native tool of a plan_hub result that a release ships for the release platform key host has no download there."""
+    return [a for assets in hub.native.values() for a in assets if a.key == host and not a.repo] != []
 
 def _supported(assets):
     return ", ".join(["{} {}".format(a.os, a.cpu) for a in assets])

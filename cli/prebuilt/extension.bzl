@@ -1,10 +1,13 @@
 """Creates @dx_prebuilt: every tool from source when rules_dx is root, pinned release assets otherwise."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
+load("//core:host.bzl", "host_cell")
 load("//core:repo.bzl", "hub_repo")
-load(":hub.bzl", "plan_hub", "plan_root")
+load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//rust/private/toolchain:declarations.bzl", "rust_toolchains_build")
+load(":hub.bzl", "builds_native_from_source", "plan_hub", "plan_root")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
-load(":tools.bzl", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS")
+load(":tools.bzl", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "release_parts")
 
 visibility("public")
 
@@ -81,14 +84,17 @@ def _dx_prebuilt_impl(module_ctx):
     _declare_jars(hub.jars)
     _declare_bundles(hub.bundles)
     hub_repo(name = "dx_prebuilt", files = hub.files)
+    host = host_cell(module_ctx)
+    rust = module_ctx.getenv("DX_RUST_SETTINGS") != "off" or host not in PLATFORMS or builds_native_from_source(hub, "_".join(release_parts(host)))
+    hub_repo(name = "dx_rust_registered_toolchains", files = {"BUILD.bazel": rust_toolchains_build() if rust else ""})
     return module_ctx.extension_metadata(
         reproducible = True,
-        root_module_direct_deps = ["dx_prebuilt"] if plan.root else [],
+        root_module_direct_deps = ["dx_prebuilt", "dx_rust_registered_toolchains"] if plan.root else [],
         root_module_direct_dev_deps = [],
     )
 
 dx_prebuilt = module_extension(
-    doc = "Creates @dx_prebuilt, the dx binary behind @rules_dx//dx/launch:dx and the native launcher.",
+    doc = "Creates @dx_prebuilt, the dx binary behind @rules_dx//dx/launch:dx and the native launcher, and @dx_rust_registered_toolchains, empty under --repo_env=DX_RUST_SETTINGS=off unless a dx tool builds from source.",
     implementation = _dx_prebuilt_impl,
     tag_classes = {
         "asset": _asset,

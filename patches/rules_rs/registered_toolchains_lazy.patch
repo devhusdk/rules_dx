@@ -1,0 +1,18 @@
+Upstream: none (rules_dx only: rules_dx registers the default rustc, prost and wasm_bindgen toolchains through @dx_rust_registered_toolchains, which stays empty for a workspace without Rust)
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -171,11 +171,13 @@
+ bazel_dep(name = "bazel_skylib_gazelle_plugin", version = "1.8.2", dev_dependency = True)
+ bazel_dep(name = "buildifier_prebuilt", version = "6.1.2", dev_dependency = True)
+ 
++register_toolchains("@rules_rust_bindgen//:all")
++
+ register_toolchains(
+     "@default_rust_toolchains//...",
+     "@rules_rust//extensions/prost:default_prost_toolchain",
+     "@rules_rust//extensions/wasm_bindgen:default_wasm_bindgen_toolchain",
+-    "@rules_rust_bindgen//:all",
++    dev_dependency = True,
+ )
+ 
+ register_toolchains(

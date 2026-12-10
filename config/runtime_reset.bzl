@@ -19,6 +19,7 @@ _RUST_RESET = {
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
+    Label("//rust/private/toolchain:test_browser"): "chrome",
 } if RUST_SETTINGS else {}
 
 _RUST_CARRIED = {
@@ -27,6 +28,7 @@ _RUST_CARRIED = {
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
+    Label("//rust/private/toolchain:test_browser"): "firefox",
 } if RUST_SETTINGS else {}
 
 RUNTIME_RESET_SETTINGS = {
@@ -59,7 +61,6 @@ RUNTIME_RESET_SETTINGS = {
     Label("@rules_py//py/private/interpreter:python_version"): "",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
-    Label("//rust/private/toolchain:test_browser"): "chrome",
     Label("//zig/private/toolchain:mode"): "auto",
 } | _RUST_RESET | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
@@ -93,6 +94,5 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
     Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
     Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
-    Label("//rust/private/toolchain:test_browser"): "firefox",
     Label("//zig/private/toolchain:mode"): "release_fast",
 } | _RUST_CARRIED | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

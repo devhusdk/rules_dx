@@ -4,7 +4,7 @@ load("//core:hub.bzl", "render_select")
 load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "GO_TOOLS", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "builds_native_from_source", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "registry_lines")
@@ -395,6 +395,10 @@ def _hub_checks():
         expect_equal("from_source keeps the root asset tags", _repos(kept_asset), ["dx_prebuilt_linux_x86_64"]),
         expect_equal("from_source(tools) names a registry tool", unknown.error, 'dx_prebuilt.from_source(tools = ["nope"]): each tool is one of ' + json.encode(_EVERY_TOOL)),
         expect_contains("a non-root from_source(tools) is an error", _plan([_mod("app", True), _mod("middle", False, tools = ["dx"])]).error, "only the root module may set asset or from_source tags; middle sets them"),
+        expect_false("a consumer of filled pins builds no native tool from source", builds_native_from_source(consumer, "linux_x86_64")),
+        expect_true("rules_dx as root builds its native tools from source", builds_native_from_source(rooted, "linux_x86_64")),
+        expect_true("from_source(tools) builds those native tools from source", builds_native_from_source(listed, "linux_x86_64")),
+        expect_true("a consumer of no pins builds its native tools from source", builds_native_from_source(plan_hub(_plan([_mod("app", True), _mod("rules_dx", False)]), "1.2.3", {}, URL_TEMPLATE), "linux_x86_64")),
     ]
 
 def dx_prebuilt_hub_tests(name):

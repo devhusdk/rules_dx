@@ -49,6 +49,7 @@ rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_prebuilt+dx_prebuilt_javac_check
 rules_dx++dx_prebuilt+dx_prebuilt_linux_x86_64
+rules_dx++dx_prebuilt+dx_rust_registered_toolchains
 rules_dx++dx_rust_settings+dx_rust_settings
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++dx_tools+dx_actionlint_linux_x86_64
@@ -133,17 +134,12 @@ rules_python++config+rules_python_tools
 rules_python++python+pythons_hub
 rules_python++uv+uv
 rules_rs+
-rules_rs++rules_rust+rules_rust
 rules_rs++rules_rust_bindgen+rules_rust_bindgen
-rules_rs++toolchains+default_rust_toolchains
-rules_rs++toolchains+dx_rust_toolchains
-rules_rs++toolchains+rust_toolchain_labels
 rules_shell+
 rules_shell++sh_configure+local_config_shell
 rules_swift+
 tar.bzl+
 tar.bzl++toolchains+bsd_tar_toolchains
 toml.bzl+
-toml2json+
 yq.bzl+
 yq.bzl++yq+yq_toolchains

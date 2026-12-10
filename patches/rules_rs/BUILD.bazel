@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 exports_files([
     "metadata_link_deps.patch",
     "msvc_stdlib_ntdll.patch",
+    "registered_toolchains_lazy.patch",
     "rust_lld_linker.patch",
     "stale_lock_fails.patch",
     "toolchain_target_settings.patch",

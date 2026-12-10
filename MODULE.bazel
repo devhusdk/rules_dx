@@ -18,6 +18,7 @@ single_version_override(
         "//patches/rules_rs:workspace_member_outside_root.patch",
         "//patches/rules_rs:wasm_bindgen_ring_clang_cl.patch",
         "//patches/rules_rs:metadata_link_deps.patch",
+        "//patches/rules_rs:registered_toolchains_lazy.patch",
     ],
     version = "0.2.6",
 )
@@ -2843,7 +2844,7 @@ dx_dev_hub.link(
 use_repo(dx_dev_hub, "dx_npm_link")
 
 dx_prebuilt = use_extension("//core:extensions.bzl", "dx_prebuilt")
-use_repo(dx_prebuilt, "dx_prebuilt")
+use_repo(dx_prebuilt, "dx_prebuilt", "dx_rust_registered_toolchains")
 
 dx_gazelle = use_extension("//core:extensions.bzl", "dx_gazelle")
 dx_gazelle.language(library = "//gazelle/astro")
@@ -3042,9 +3043,7 @@ toolchains.toolchain(
 )
 use_repo(toolchains, "dx_rust_toolchains")
 
-register_toolchains("@dx_rust_toolchains//...")
-
-register_toolchains("//rust/private/toolchain:default_wasm_bindgen")
+register_toolchains("@dx_rust_registered_toolchains//:all")
 
 wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(

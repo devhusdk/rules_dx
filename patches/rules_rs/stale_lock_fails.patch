@@ -1,0 +1,19 @@
+Upstream: hermeticbuild/rules_rs#404
+diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_graph.bzl
+index 0287f4d..1442ae3 100644
+--- a/rs/private/cargo_workspace_graph.bzl
++++ b/rs/private/cargo_workspace_graph.bzl
+@@ -483,6 +483,13 @@ def resolve_cargo_workspace_members(
+             dep_package = _dep_package_name(dep)
+             locked_version = select_dependency_version(dep, locked)
+             if not locked_version:
++                if validate_lockfile:
++                    fail(("ERROR: Cargo.lock out of sync: %s requires %s %s but Cargo.lock has no matching version.\n\n" +
++                          "Update Cargo.lock, or set `validate_lockfile = False` in `crate.from_cargo` to skip the dependency.") % (
++                        package["name"],
++                        dep_package,
++                        dep.get("req") or "*",
++                    ))
+                 continue
+             dep_fq = fq_crate(dep_package, locked_version)
+             is_first_party_dep = not source and (dep_package, locked_version) in workspace_member_keys

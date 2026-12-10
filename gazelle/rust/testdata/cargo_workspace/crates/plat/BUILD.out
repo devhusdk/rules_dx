@@ -1,13 +1,10 @@
-load("@crates//:crates.bzl", "aliases")
+load("@crates//:defs.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 rust_library(
     name = "plat",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "crates/plat",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "plat",
     crate_root = "src/lib.rs",
     edition = "2021",

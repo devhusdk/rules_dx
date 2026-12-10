@@ -147,7 +147,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "quality aspects propagate into main repository targets and stop at external ones",
-                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@@+crate+dx_crates__serde-1.0.0//:serde"]],
+                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@dx_crates//:anyhow-1.0.104"]],
                 [True, False, False],
             ),
             expect_equal(
@@ -1254,12 +1254,12 @@ def _request_inputs(env):
     return [f.basename for f in _request_files(env)]
 
 def _rmeta_request_impl(ctx):
-    """Checks the rustc request lists the .rmeta.rustc-output file."""
+    """Checks the rustc request lists the hollow _meta.rlib.rustc-output file."""
     env = analysistest.begin(ctx)
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:
-        asserts.true(env, names[0].endswith(".rmeta.rustc-output"), "unexpected file: " + names[0])
+        asserts.true(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected file: " + names[0])
     return analysistest.end(env)
 
 def _full_request_impl(ctx):
@@ -1279,7 +1279,7 @@ def _check_request_impl(ctx):
     asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "full rustc output requested")
     if len(check) == 1:
         asserts.true(env, "--emit=dep-info,metadata" in check[0].argv, "not metadata only: %s" % check[0].argv)
-        asserts.equals(env, [], [f.basename for f in check[0].inputs.to_list() if f.extension == "rlib" and f.owner.workspace_name == ""], "workspace rlib inputs")
+        asserts.equals(env, [], [f.basename for f in check[0].inputs.to_list() if f.extension == "rlib" and not f.basename.endswith("_meta.rlib") and f.owner.workspace_name == ""], "workspace rlib inputs")
         asserts.true(env, check[0].outputs.to_list()[0] in requested, "request does not read the RustcCheck diagnostics")
     return analysistest.end(env)
 
@@ -1367,14 +1367,14 @@ _marked_tool_test = analysistest.make(_marked_tool_impl)
 
 _zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc"))},
+    config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64"))},
 )
 
 _zanuda_policy_coverage_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc")),
+        "//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64")),
     },
 )
 

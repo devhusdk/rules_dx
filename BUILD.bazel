@@ -12,11 +12,11 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust stardoc_output_proto //tools/api/stardoc:stardoc_output_proto_rs
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
-# gazelle:resolve rust chrono @crates//:chrono
-# gazelle:resolve rust serde @crates//:serde
-# gazelle:resolve rust serde_json @crates//:serde_json
-# gazelle:resolve rust similar @crates//:similar
-# gazelle:resolve rust tempfile @crates//:tempfile
+# gazelle:resolve rust chrono @dx_crates//:chrono
+# gazelle:resolve rust serde @dx_crates//:serde
+# gazelle:resolve rust serde_json @dx_crates//:serde_json
+# gazelle:resolve rust similar @dx_crates//:similar
+# gazelle:resolve rust tempfile @dx_crates//:tempfile
 # gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
 # gazelle:dx_rust_corpus true
 # gazelle:dx_external maven third_party/jvm/maven_install.json maven
@@ -322,6 +322,8 @@ exports_files([
     ".scalafmt.conf",
     ".shellcheckrc",
     "BUILD.bazel",
+    "Cargo.lock",
+    "Cargo.toml",
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
@@ -414,6 +416,8 @@ filegroup(
         ".bazelversion",
         ".npmrc",
         "BUILD.bazel",
+        "Cargo.lock",
+        "Cargo.toml",
         "MODULE.bazel",
         "MODULE.bazel.lock",
         "cargo-bazel-lock.json",
@@ -908,10 +912,9 @@ filegroup(
         "//patches/rules_powershell:module_srcs",
         "//patches/rules_py:module_srcs",
         "//patches/rules_python:module_srcs",
+        "//patches/rules_rs:module_srcs",
         "//patches/rules_ruby:module_srcs",
         "//patches/rules_rust:module_srcs",
-        "//patches/rules_rust_prost:module_srcs",
-        "//patches/rules_rust_wasm_bindgen:module_srcs",
         "//patches/rules_scala:module_srcs",
         "//patches/rules_swift:module_srcs",
         "//patches/rules_zig:module_srcs",
@@ -971,7 +974,6 @@ filegroup(
         "//rust/private/tools/topiary:module_srcs",
         "//rust/tests:module_srcs",
         "//rust/tests/tonic:module_srcs",
-        "//rust/toolchain:module_srcs",
         "//scala:module_srcs",
         "//scala/private:module_srcs",
         "//scala/private/quality:module_srcs",
@@ -998,7 +1000,6 @@ filegroup(
         "//third_party/jvm:module_srcs",
         "//third_party/powershell:module_srcs",
         "//third_party/ruby:module_srcs",
-        "//third_party/rules_rust/crate_universe:module_srcs",
         "//thrift:module_srcs",
         "//thrift/private:module_srcs",
         "//thrift/private/crates:module_srcs",
@@ -1226,6 +1227,7 @@ real_source_target(
         "typos.toml",
         "lychee.toml",
         "clippy.toml",
+        "Cargo.toml",
     ],
 )
 

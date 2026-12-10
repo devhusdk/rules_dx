@@ -14,7 +14,7 @@ rust_library(
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/error:dx_error",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -33,7 +33,7 @@ rust_test(
     deps = [
         "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
         "@rules_rust//rust/runfiles",
     ],
 )

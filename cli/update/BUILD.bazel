@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -72,16 +72,10 @@ rust_library(
         "src/recovery.rs",
         "src/report.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_update",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_update",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
@@ -92,7 +86,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -163,11 +157,7 @@ rust_test(
         "src/report.rs",
         "src/root_sets_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_update",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//:MODULE.bazel",
         "//third_party/dotnet:extension.bzl",
@@ -177,7 +167,6 @@ rust_test(
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "cli/dx_update",
         normal = True,
         normal_dev = True,
     ) + [
@@ -192,7 +181,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

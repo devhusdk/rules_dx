@@ -32,10 +32,10 @@ rust_library(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
-        "@crates//:chrono",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:chrono",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 
@@ -72,11 +72,11 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/testing:dx_testing",
-        "@crates//:chrono",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:chrono",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 

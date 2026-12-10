@@ -27,7 +27,7 @@ rust_library(
         "@dx_quality_crates//:regex",
         "@dx_quality_crates//:serde",
         "@dx_quality_crates//:serde_yaml",
-        "@dx_quality_crates//:toml07",
+        "@dx_quality_crates//:toml-0.7.2",
     ],
 )
 
@@ -60,6 +60,6 @@ rust_binary(
         "@dx_quality_crates//:structopt",
         "@dx_quality_crates//:termcolor",
         "@dx_quality_crates//:threadpool",
-        "@dx_quality_crates//:toml07",
+        "@dx_quality_crates//:toml-0.7.2",
     ],
 )

@@ -253,7 +253,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		}
 		used := importedCrates(imports, includeDev)
 		dropListedCrates(used, existingDeps(args.File, r.Kind(), r.AttrString("crate_root")), manifest)
-		if setCargoAttrs(r, args.Rel, manifest, includeDev, used) {
+		if setCargoAttrs(r, manifest, includeDev, used) {
 			crateDeps = true
 		}
 		var resultImports targetImports
@@ -283,7 +283,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			if setCargoAttrs(t, args.Rel, manifest, true, importedCrates(imports, true)) {
+			if setCargoAttrs(t, manifest, true, importedCrates(imports, true)) {
 				crateDeps = true
 			}
 			var testImports targetImports
@@ -321,7 +321,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 }
 
 func loadCratesHub(f *rule.File, hub string, crateDeps bool) {
-	name := "@" + hub + "//:crates.bzl"
+	name := "@" + hub + "//:defs.bzl"
 	var load *rule.Load
 	for _, existing := range f.Loads {
 		if existing.Name() == name {
@@ -409,7 +409,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	r.SetAttr("emit_warnings", true)
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
-	setScriptAttrs(r, args.Rel, manifest)
+	setScriptAttrs(r, manifest)
 	for i, raw := range result.Imports {
 		if current, ok := raw.(targetImports); ok {
 			current.scriptDep = scriptName
@@ -684,25 +684,26 @@ func unmanagedDepsLabels(other bzl.Expr, managed map[string]bool) []string {
 
 type cargoCallExpr struct {
 	name         string
-	packageName  string
 	includeDev   bool
 	includeBuild bool
 }
 
-func cargoCall(name, packageName string, includeDev bool) cargoCallExpr {
-	return cargoCallExpr{name: name, packageName: packageName, includeDev: includeDev}
+func cargoCall(name string, includeDev bool) cargoCallExpr {
+	return cargoCallExpr{name: name, includeDev: includeDev}
 }
 
-func cargoBuildCall(packageName string) cargoCallExpr {
-	return cargoCallExpr{name: "aliases", packageName: packageName, includeBuild: true}
+func cargoBuildCall() cargoCallExpr {
+	return cargoCallExpr{name: "aliases", includeBuild: true}
 }
 
 func (c cargoCallExpr) BzlExpr() bzl.Expr {
 	var args []bzl.Expr
+	if c.name == "aliases" {
+		return &bzl.CallExpr{X: &bzl.Ident{Name: c.name}}
+	}
 	if !c.includeBuild {
 		args = append(args, &bzl.AssignExpr{LHS: &bzl.Ident{Name: "normal"}, Op: "=", RHS: &bzl.Ident{Name: "True"}})
 	}
-	args = append(args, &bzl.AssignExpr{LHS: &bzl.Ident{Name: "package_name"}, Op: "=", RHS: &bzl.StringExpr{Value: c.packageName}})
 	if c.includeDev {
 		args = append(args, &bzl.AssignExpr{LHS: &bzl.Ident{Name: "normal_dev"}, Op: "=", RHS: &bzl.Ident{Name: "True"}})
 	}

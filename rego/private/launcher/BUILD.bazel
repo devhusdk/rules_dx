@@ -20,7 +20,7 @@ rust_library(
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/path:dx_path",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
     ],
 )
 
@@ -38,7 +38,7 @@ rust_test(
     deps = [
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:tempfile",
+        "@dx_crates//:tempfile",
     ],
 )
 

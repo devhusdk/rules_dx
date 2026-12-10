@@ -252,12 +252,12 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("local imports = %+v", local)
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, "pkg/app", manifest, true, importedCrates(imports, true))
+	setCargoAttrs(r, manifest, true, importedCrates(imports, true))
 	if r.Attr("deps") == nil || r.Attr("aliases") == nil {
 		t.Errorf("Cargo expressions missing")
 	}
-	call := cargoCall("aliases", "pkg/app", true)
-	if call.Merge(nil) == nil || (crateDepsCall{call: cargoCall("all_crate_deps", "pkg/app", false), external: true}).Merge(nil) == nil {
+	call := cargoCall("aliases", true)
+	if call.Merge(nil) == nil || (crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}).Merge(nil) == nil {
 		t.Error("generated expressions did not merge")
 	}
 	withoutDev := localCargoImports(cfg, manifest, imports, false)
@@ -265,7 +265,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("production local imports include dev: %+v", withoutDev)
 	}
 	empty := rule.NewRule(libraryKind, "empty")
-	setCargoAttrs(empty, "pkg/app", manifest, false, importedCrates(imports, false))
+	setCargoAttrs(empty, manifest, false, importedCrates(imports, false))
 	if empty.Attr("deps") == nil || empty.Attr("aliases") == nil {
 		t.Errorf("all-declared Cargo attrs = deps:%v aliases:%v", empty.Attr("deps"), empty.Attr("aliases"))
 	}
@@ -275,8 +275,8 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	dashed := rule.NewRule(libraryKind, "dashed")
-	setCargoAttrs(dashed, "pkg/app", dashedManifest, false, map[string]bool{"quick_xml": true})
-	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "pkg/app")` {
+	setCargoAttrs(dashed, dashedManifest, false, map[string]bool{"quick_xml": true})
+	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("dashed deps = %s", got)
 	}
 }
@@ -297,18 +297,18 @@ libc = "0.2"
 		t.Fatal(err)
 	}
 	lib := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(lib, "crates/app", manifest, false, map[string]bool{"libc": true})
-	if got := exprString(lib.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "crates/app")` {
+	setCargoAttrs(lib, manifest, false, map[string]bool{"libc": true})
+	if got := exprString(lib.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("cfg deps = %s", got)
 	}
 	test := rule.NewRule(testKind, "app_test")
-	setCargoAttrs(test, "crates/app", manifest, true, map[string]bool{"libc": true})
-	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "crates/app", normal_dev = True)` {
+	setCargoAttrs(test, manifest, true, map[string]bool{"libc": true})
+	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("test deps = %s", got)
 	}
 	devOnly := &cargoManifest{packageName: "app", devDeps: map[string]cargoDependency{"x": {external: true}}}
 	prod := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(prod, "crates/app", devOnly, false, map[string]bool{"x": true})
+	setCargoAttrs(prod, devOnly, false, map[string]bool{"x": true})
 	if got := exprString(prod.Attr("deps")); got != "[]" {
 		t.Errorf("dev-only library deps = %s, want []", got)
 	}
@@ -321,20 +321,20 @@ func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
 		devDeps:     map[string]cargoDependency{"tempfile": {external: true}},
 	}
 	bin := rule.NewRule(binaryKind, "probe")
-	setCargoAttrs(bin, "tools/app", manifest, false, map[string]bool{"dx_nested": true})
+	setCargoAttrs(bin, manifest, false, map[string]bool{"dx_nested": true})
 	if got := exprString(bin.Attr("deps")); got != "[]" {
 		t.Errorf("unimported crates deps = %s, want []", got)
 	}
-	unused := crateDepsCall{call: cargoCall("all_crate_deps", "tools/app", false), external: true, unused: true}
-	if got := exprString(unused.Merge(allCrateDepsFileExpr("tools/app", "//x"))); got != `all_crate_deps(normal = True, package_name = "tools/app") + ["//x"]` {
+	unused := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true, unused: true}
+	if got := exprString(unused.Merge(allCrateDepsFileExpr("//x"))); got != `all_crate_deps(normal = True) + ["//x"]` {
 		t.Errorf("unused merge = %s, want the file's call kept", got)
 	}
 	if got := exprString(unused.Merge(rule.ExprFromValue([]string{"//x"}))); got != `["//x"]` {
 		t.Errorf("unused merge = %s, want no call added", got)
 	}
 	test := rule.NewRule(testKind, "probe_test")
-	setCargoAttrs(test, "tools/app", manifest, true, map[string]bool{"tempfile": true})
-	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, package_name = "tools/app", normal_dev = True)` {
+	setCargoAttrs(test, manifest, true, map[string]bool{"tempfile": true})
+	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("dev import deps = %s", got)
 	}
 }
@@ -353,7 +353,7 @@ func TestDepsMergeKeepsHandSelects(t *testing.T) {
     "@platforms//os:windows": [],
     "//conditions:default": ["//cli/os_sys:dx_os_sys"],
 })`
-	none := crateDepsCall{call: cargoCall("all_crate_deps", "cli/app", false)}
+	none := crateDepsCall{call: cargoCall("all_crate_deps", false)}
 	if got := exprString(none.Merge(hand)); got != kept {
 		t.Errorf("crate deps merge = %s, want the select kept", got)
 	}
@@ -365,7 +365,7 @@ func TestDepsMergeKeepsHandSelects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := crateDepsCall{call: cargoCall("all_crate_deps", "cli/app", false), external: true}
+	call := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}
 	if got := exprString(call.Merge(single.Stmt[0].(*bzl.AssignExpr).RHS)); !strings.Contains(got, "[\n    \"//cli/process:dx_process\",\n]") {
 		t.Errorf("one-label merge = %s, want the list kept on its own lines", got)
 	}
@@ -376,9 +376,9 @@ func TestDepsMergeKeepsHandSelects(t *testing.T) {
 }
 
 func TestCrateDepsMergeKeepsFileLabels(t *testing.T) {
-	call := crateDepsCall{call: cargoCall("all_crate_deps", "dx/dx_a", false), external: true}
-	merged := call.Merge(allCrateDepsFileExpr("dx/dx_a", "//x"))
-	if got := exprString(merged); got != `all_crate_deps(normal = True, package_name = "dx/dx_a") + ["//x"]` {
+	call := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}
+	merged := call.Merge(allCrateDepsFileExpr("//x"))
+	if got := exprString(merged); got != `all_crate_deps(normal = True) + ["//x"]` {
 		t.Errorf("merged deps = %s", got)
 	}
 }
@@ -428,7 +428,7 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 		t.Errorf("listed deps = %q, want :core,:other", got)
 	}
 	called := rule.NewRule(binaryKind, "tool")
-	called.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", "pkg", false), external: true})
+	called.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", false), external: true})
 	resolveSibling(called)
 	concat, ok := called.Attr("deps").(*bzl.BinaryExpr)
 	if !ok || concat.Op != "+" {
@@ -478,29 +478,6 @@ func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
 	}
 }
 
-func TestCrateUniversePackage(t *testing.T) {
-	for _, tc := range []struct {
-		path, pkg, want string
-	}{
-		{"dx/output", "dx_output", "dx/dx_output"},
-		{"rust/tests/fixtures/hello", "hello", "rust/tests/fixtures/hello"},
-		{"crates/app", "cargo-app", "crates/cargo-app"},
-		{"root", "root", "root"},
-		{"dx/output", "", "dx/output"},
-	} {
-		var manifest *cargoManifest
-		if tc.pkg != "" || tc.path == "dx/output" {
-			manifest = &cargoManifest{packageName: tc.pkg}
-		}
-		if got := crateUniversePackage(tc.path, manifest); got != tc.want {
-			t.Errorf("crateUniversePackage(%q, %q) = %q, want %q", tc.path, tc.pkg, got, tc.want)
-		}
-	}
-	if got := crateUniversePackage("dx/output", nil); got != "dx/output" {
-		t.Errorf("nil manifest = %q, want path fallback", got)
-	}
-}
-
 func strListExpr(values ...string) *bzl.ListExpr {
 	list := make([]bzl.Expr, len(values))
 	for i, v := range values {
@@ -509,10 +486,9 @@ func strListExpr(values ...string) *bzl.ListExpr {
 	return &bzl.ListExpr{List: list}
 }
 
-func allCrateDepsFileExpr(packageName string, tail ...string) bzl.Expr {
+func allCrateDepsFileExpr(tail ...string) bzl.Expr {
 	call := &bzl.CallExpr{X: &bzl.Ident{Name: "all_crate_deps"}, List: []bzl.Expr{
 		&bzl.AssignExpr{LHS: &bzl.Ident{Name: "normal"}, Op: "=", RHS: &bzl.Ident{Name: "True"}},
-		&bzl.AssignExpr{LHS: &bzl.Ident{Name: "package_name"}, Op: "=", RHS: &bzl.StringExpr{Value: packageName}},
 	}}
 	if len(tail) == 0 {
 		return call
@@ -544,14 +520,11 @@ func tailStrings(t *testing.T, e bzl.Expr) []string {
 func TestDepsMergePreservesHandLabels(t *testing.T) {
 	src := rule.NewRule("rust_binary", "env")
 	src.SetAttr("deps", depsConcatExpr{
-		base:  crateDepsCall{call: cargoCall("all_crate_deps", "dx/dx_env", false), external: true}.BzlExpr(),
+		base:  crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}.BzlExpr(),
 		extra: []string{":dx_env"},
 	})
 	dst := rule.NewRule("rust_binary", "env")
-	dst.SetAttr("deps", allCrateDepsFileExpr(
-		"dx/dx_env",
-		":dx_env", "@rules_rust//tools/runfiles:runfiles",
-	))
+	dst.SetAttr("deps", allCrateDepsFileExpr(":dx_env", "@rules_rust//tools/runfiles:runfiles"))
 	rule.MergeRules(src, dst, map[string]bool{"deps": true}, "BUILD.bazel")
 	got := tailStrings(t, dst.Attr("deps"))
 	want := []string{":dx_env", "@rules_rust//tools/runfiles:runfiles"}
@@ -568,17 +541,17 @@ func TestDepsMergePreservesHandLabels(t *testing.T) {
 
 func TestDepsMergeKeepsStaleHandLabels(t *testing.T) {
 	src := depsConcatExpr{
-		base:  crateDepsCall{call: cargoCall("all_crate_deps", "dx/dx_a", false), external: true}.BzlExpr(),
+		base:  crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}.BzlExpr(),
 		extra: []string{":dx_a"},
 	}
-	merged := src.Merge(allCrateDepsFileExpr("dx/dx_a", ":dx_a", ":old_lib"))
+	merged := src.Merge(allCrateDepsFileExpr(":dx_a", ":old_lib"))
 	if got := tailStrings(t, merged); strings.Join(got, "\x00") != ":dx_a\x00:old_lib" {
 		t.Errorf("merged tail = %q, want stale :old_lib preserved", got)
 	}
 }
 
 func TestCrateDepsCallMerge(t *testing.T) {
-	call := crateDepsCall{call: cargoCall("all_crate_deps", "dx/dx_a", false), external: true}
+	call := crateDepsCall{call: cargoCall("all_crate_deps", false), external: true}
 	if merged := call.Merge(nil); !isBareCall(merged) {
 		t.Errorf("nil merge is %T, want bare *bzl.CallExpr", merged)
 	}
@@ -586,7 +559,7 @@ func TestCrateDepsCallMerge(t *testing.T) {
 	if got := tailStrings(t, merged); strings.Join(got, "\x00") != "//env:marker_proto_rs\x00:hand" {
 		t.Errorf("merged tail = %q, want hand labels preserved", got)
 	}
-	merged = call.Merge(allCrateDepsFileExpr("dx/dx_a"))
+	merged = call.Merge(allCrateDepsFileExpr())
 	if _, ok := merged.(*bzl.CallExpr); !ok {
 		t.Errorf("fully managed merge is %T, want bare *bzl.CallExpr", merged)
 	}
@@ -599,12 +572,12 @@ func TestCrateWithoutExternalDepsKeepsHandLabels(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, "pkg/app", manifest, false, nil)
+	setCargoAttrs(r, manifest, false, nil)
 	if got := exprString(r.Attr("deps")); got != "[]" {
 		t.Fatalf("deps attr = %s, want []", got)
 	}
-	none := crateDepsCall{call: cargoCall("all_crate_deps", "pkg/app", false)}
-	merged := none.Merge(allCrateDepsFileExpr("pkg/app", "//cli/digest:dx_digest", "//cli/process:dx_process"))
+	none := crateDepsCall{call: cargoCall("all_crate_deps", false)}
+	merged := none.Merge(allCrateDepsFileExpr("//cli/digest:dx_digest", "//cli/process:dx_process"))
 	if got := exprString(merged); got != `["//cli/digest:dx_digest", "//cli/process:dx_process"]` {
 		t.Errorf("merged deps = %s, want the hand-written labels kept", got)
 	}
@@ -867,7 +840,7 @@ func TestResolveRenamedImports(t *testing.T) {
 	renames := map[string]string{"apiv": "api"}
 
 	r := rule.NewRule(libraryKind, "app")
-	r.SetAttr("aliases", cargoCall("aliases", "app", false))
+	r.SetAttr("aliases", cargoCall("aliases", false))
 	l.Resolve(cfg, index, nil, r, targetImports{production: []string{"apiv"}, renames: renames}, from)
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//crates/api" {
 		t.Errorf("deps = %q", got)
@@ -1034,7 +1007,9 @@ func TestBuiltinProstImports(t *testing.T) {
 		return root
 	}
 	withProst := `bazel_dep(name = "rules_dx", version = "1.0.0")
-bazel_dep(name = "rules_rust_prost", version = "0.75.0")
+bazel_dep(name = "rules_rs", version = "0.2.6")
+rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
+use_repo(rules_rust_prost, "rules_rust_prost")
 `
 	newCfg := func(t *testing.T, root, repoName string, apparent map[string]string, directives []rule.Directive) *config.Config {
 		t.Helper()
@@ -1085,9 +1060,9 @@ bazel_dep(name = "rules_rust_prost", version = "0.75.0")
 	})
 	t.Run("no dependency", func(t *testing.T) {
 		l := &rustLang{}
-		c := newCfg(t, moduleRoot(t, `bazel_dep(name = "rules_dx", version = "1.0.0")`+"\n"), "", nil, nil)
+		c := newCfg(t, moduleRoot(t, "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\nbazel_dep(name = \"rules_rs\", version = \"0.2.6\")\n"), "", nil, nil)
 		if builtinImport(c, bare, "prost") || !undeclaredImport(c, bare, "prost") {
-			t.Error("prost took the built-in without rules_rust_prost")
+			t.Error("prost took the built-in without a visible rules_rust_prost repo")
 		}
 		if got := resolveDeps(t, l, c, resolverIndex(l), "prost"); got != "" || len(l.errors) != 1 {
 			t.Errorf("deps = %q errors = %v, want one unresolved error", got, l.errors)
@@ -1170,7 +1145,7 @@ func TestResolveWindowsCfgPathDepSelect(t *testing.T) {
 
 func TestDepsMergeKeepsHandCrateDepsCall(t *testing.T) {
 	src := depsConcatExpr{extra: []string{":dx_preset"}}
-	dst := allCrateDepsFileExpr("tools/dx_preset", ":dx_preset", ":hand")
+	dst := allCrateDepsFileExpr(":dx_preset", ":hand")
 	merged := src.Merge(dst)
 	if handCrateDepsCall(merged) == nil {
 		t.Fatalf("merged deps lost the all_crate_deps call")

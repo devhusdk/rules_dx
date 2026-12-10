@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:lint_results.bzl", "lint_results")
 load("//rust:defs.bzl", "rust_test")
@@ -104,11 +104,7 @@ rust_test(
         "browser_test.rs",
         "preview_server.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "browser_test",
     crate_root = "browser_test.rs",
     data = [
@@ -140,11 +136,7 @@ rust_test(
         "deploy_smoke_test.rs",
         "preview_server.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "deploy_smoke_test",
     crate_root = "deploy_smoke_test.rs",
     data = [
@@ -174,11 +166,7 @@ rust_test(
     name = "serve_test",
     size = "medium",
     srcs = ["serve_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "serve_test",
     crate_root = "serve_test.rs",
     data = [":user_site"],
@@ -195,11 +183,7 @@ rust_test(
     name = "rendered_site_test",
     size = "small",
     srcs = ["rendered_site_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "rendered_site_test",
     crate_root = "rendered_site_test.rs",
     data = [
@@ -230,11 +214,7 @@ rust_test(
     name = "site_check_test",
     size = "small",
     srcs = ["site_check_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "site_check_test",
     crate_root = "site_check_test.rs",
     data = ["@dx_prebuilt//dx:site_check"],
@@ -260,11 +240,7 @@ rust_test(
     name = "docs_lint_test",
     size = "small",
     srcs = ["docs_lint_test.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/site_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "docs_lint_test",
     crate_root = "docs_lint_test.rs",
     data = [":docs_lint_results"],

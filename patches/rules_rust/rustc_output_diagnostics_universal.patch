@@ -1,8 +1,9 @@
-Upstream: https://github.com/bazelbuild/rules_rust/pull/4545 (issue https://github.com/bazelbuild/rules_rust/issues/4544)
+Upstream: hermeticbuild/rules_rust#128
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 499c44e..a7550ee 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -3549,6 +3549,7 @@
+@@ -4149,6 +4149,7 @@ rustc_output_diagnostics = rule(
          "You can find these using `bazel cquery`"
      ),
      implementation = _rustc_output_diagnostics_impl,
@@ -11,9 +12,10 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
  )
  
 diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+index 3c40efc..2087f5f 100644
 --- a/rust/settings/settings.bzl
 +++ b/rust/settings/settings.bzl
-@@ -437,6 +437,7 @@
+@@ -402,6 +402,7 @@ def rustc_output_diagnostics():
      """
      _rustc_output_diagnostics(
          name = "rustc_output_diagnostics",

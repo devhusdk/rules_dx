@@ -10,7 +10,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
-    deps = ["@crates//:serde_json"],
+    deps = ["@dx_crates//:serde_json"],
 )
 
 rust_test(
@@ -23,7 +23,7 @@ rust_test(
     coverage_lib = ":quality_worker",
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
-    deps = ["@crates//:serde_json"],
+    deps = ["@dx_crates//:serde_json"],
 )
 
 real_source_target(

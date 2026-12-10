@@ -1,21 +1,15 @@
-load("@crates//:crates.bzl", "aliases", "crate_deps")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 
 rust_binary(
     name = "worker",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "rust/tests/fixtures/adopt_rust/crates/worker",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "worker",
     crate_root = "src/main.rs",
     edition = "2021",
-    deps = crate_deps(
-        [],
-        package_name = "rust/tests/fixtures/adopt_rust/crates/worker",
-    ) + ["//rust/tests/fixtures/adopt_rust/crates/api"],
+    deps = ["//rust/tests/fixtures/adopt_rust/crates/api"],
 )
 
 real_source_target(

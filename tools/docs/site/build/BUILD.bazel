@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -18,20 +18,14 @@ exports_files(
 rust_library(
     name = "dx_site_build",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/docs/site/site_build",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_site_build",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + [
         "//cli/cli:__pkg__",
         "//cli/exec_docs:__pkg__",
     ],
-    deps = all_crate_deps(
-        package_name = "tools/docs/site/site_build",
-        normal = True,
-    ) + ["//cli/atomic_fs:dx_atomic_fs"],
+    deps = all_crate_deps(normal = True) + ["//cli/atomic_fs:dx_atomic_fs"],
 )
 
 rust_binary(
@@ -50,16 +44,11 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "tools/docs/site/site_build",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_site_build",
     crate_name = "dx_site_build",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "tools/docs/site/site_build",
         normal = True,
         normal_dev = True,
     ) + [

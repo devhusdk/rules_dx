@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,10 +11,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_roots",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_roots",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_roots",
     crate_root = "src/lib.rs",
     deps = [],
@@ -23,11 +20,7 @@ rust_library(
 rust_test(
     name = "dx_roots_test",
     size = "small",
-    aliases = aliases(
-        package_name = "cli/dx_roots",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_roots",
     deps = [],
 )

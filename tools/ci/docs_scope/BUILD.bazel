@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,10 +14,7 @@ exports_files(
 rust_library(
     name = "docs_scope",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_docs_scope",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "docs_scope",
     crate_root = "src/lib.rs",
     deps = [],
@@ -26,10 +23,7 @@ rust_library(
 rust_binary(
     name = "docs_scope_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_docs_scope",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "docs_scope_bin",
     crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,

@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,10 +17,7 @@ exports_files(
 rust_binary(
     name = "repin_all",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/repin_all",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "repin_all",
     crate_root = "src/main.rs",
     data = ["//cli/cli:dx"],
@@ -37,11 +34,7 @@ rust_test(
     name = "workspace_cwd_test",
     size = "small",
     srcs = ["tests/workspace_cwd_test.rs"],
-    aliases = aliases(
-        package_name = "tools/repin_all",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "workspace_cwd_test",
     crate_root = "tests/workspace_cwd_test.rs",
     data = [":repin_all"],

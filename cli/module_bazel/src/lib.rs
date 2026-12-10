@@ -32,6 +32,7 @@ pub const FLOOR_MARKER: &str = "# floor: ";
 const MAVEN_MODULE: &str = "rules_jvm_external";
 
 const RUST_MODULE: &str = "rules_rust";
+const RS_MODULE: &str = "rules_rs";
 
 const JS_MODULE: &str = "aspect_rules_js";
 
@@ -602,7 +603,11 @@ impl ModuleFile {
             let Some(name) = call.arg("name").and_then(Value::as_str_literal) else {
                 return Err(computed);
             };
-            let cargo_lockfile = match call.arg("cargo_lockfile").map(Value::as_str_literal) {
+            let cargo_lockfile = match call
+                .arg("cargo_lockfile")
+                .or_else(|| call.arg("cargo_lock"))
+                .map(Value::as_str_literal)
+            {
                 None => None,
                 Some(Some(literal)) => Some(literal.value.as_str()),
                 Some(None) => return Err(computed),
@@ -613,6 +618,11 @@ impl ModuleFile {
                 Some(None) => return Err(computed),
             };
             let mut manifests = Vec::new();
+            match call.arg("cargo_toml").map(Value::as_str_literal) {
+                None => {}
+                Some(Some(literal)) => manifests.push(literal),
+                Some(None) => return Err(computed),
+            }
             match call.arg("manifests").map(Value::as_list) {
                 None => {}
                 Some(Some(items)) => {
@@ -667,14 +677,12 @@ impl ModuleFile {
     fn crate_proxies(&self) -> Vec<&str> {
         let repo = self.repo_name(RUST_MODULE).unwrap_or(RUST_MODULE);
         let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
+        let rs = self.repo_name(RS_MODULE).unwrap_or(RS_MODULE);
         let known = [
             (format!("@{repo}//crate_universe:extensions.bzl"), "crate"),
+            (format!("@{rs}//rs:extensions.bzl"), "crate"),
             (format!("@{dx}//rust:extensions.bzl"), "cargo"),
             ("//rust:extensions.bzl".to_owned(), "cargo"),
-            (
-                "//third_party/rules_rust/crate_universe:extensions.bzl".to_owned(),
-                "crate",
-            ),
         ];
         self.calls_named("use_extension")
             .filter(|call| {

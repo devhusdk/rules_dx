@@ -7,5 +7,4 @@ visibility("private")
 
 RUST_VERSION = _RUST_VERSION
 
-CRATE_CARGO_LOCK = "//cc/private/tools/context:" + LOCK_REGISTRY["cargo"]["lock"]
-CRATE_BAZEL_LOCK = "//:cargo-bazel-lock.json"
+CRATE_CARGO_LOCK = "//:" + LOCK_REGISTRY["cargo"]["lock"]

@@ -4,6 +4,7 @@ name = "dx_topiary"
 version = "0.0.0"
 edition = "2024"
 publish = false
+workspace = "../../quality/tools"
 
 [[bin]]
 name = "dx_topiary"

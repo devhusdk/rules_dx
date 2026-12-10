@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,29 +10,18 @@ rust_library(
     name = "dx_lsp",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/testing/dx_lsp",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_lsp",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "tools/testing/dx_lsp",
-        normal = True,
-    ) + ["//cli/test_wait:dx_test_wait"],
+    deps = all_crate_deps(normal = True) + ["//cli/test_wait:dx_test_wait"],
 )
 
 rust_test(
     name = "dx_lsp_test",
     size = "small",
-    aliases = aliases(
-        package_name = "tools/testing/dx_lsp",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_lsp",
     deps = all_crate_deps(
-        package_name = "tools/testing/dx_lsp",
         normal = True,
         normal_dev = True,
     ) + ["//cli/test_wait:dx_test_wait"],

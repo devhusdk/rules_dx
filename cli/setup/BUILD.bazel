@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -22,16 +22,10 @@ rust_library(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_setup",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_setup",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_setup",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -57,11 +51,7 @@ rust_test(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_setup",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":dx_setup",
     crate_name = "dx_setup",
     crate_root = "src/lib.rs",
@@ -70,7 +60,6 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
     },
     deps = all_crate_deps(
-        package_name = "cli/dx_setup",
         normal = True,
         normal_dev = True,
     ) + [

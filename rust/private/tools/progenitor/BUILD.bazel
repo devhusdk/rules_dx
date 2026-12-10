@@ -1,4 +1,4 @@
-load("@dx_quality_crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_quality_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -16,30 +16,19 @@ real_source_target(
 rust_binary(
     name = "dx_progenitor",
     srcs = ["main.rs"],
-    aliases = aliases(
-        package_name = "rust/private/tools/dx_progenitor",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_progenitor",
     crate_root = "main.rs",
     edition = "2021",
-    deps = all_crate_deps(
-        package_name = "rust/private/tools/dx_progenitor",
-        normal = True,
-    ),
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_progenitor_bin_test",
     size = "small",
-    aliases = aliases(
-        package_name = "rust/private/tools/dx_progenitor",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_progenitor",
     deps = all_crate_deps(
-        package_name = "rust/private/tools/dx_progenitor",
         normal = True,
         normal_dev = True,
     ),

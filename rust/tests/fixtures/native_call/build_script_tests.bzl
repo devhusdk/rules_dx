@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
+load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_runs", "build_script_runs_aspect")
 
 def _relative(value):
     if value.startswith("${pwd}/"):
@@ -48,7 +49,9 @@ build_script_host_env_test = platform_analysistest(_host_env_impl)
 
 def _hub_env_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _run_action(env)
+    runs = build_script_runs(env)
+    asserts.equals(env, 1, len(runs))
+    action = runs[0]
     inputs = {f.path: True for f in action.inputs.to_list()}
     for name in ["HOST_CC", "TARGET_CC"]:
         value = _relative(action.env.get(name, ""))
@@ -57,7 +60,7 @@ def _hub_env_impl(ctx):
     _assert_no_target_flags(env, action)
     return analysistest.end(env)
 
-build_script_hub_env_test = platform_analysistest(_hub_env_impl)
+build_script_hub_env_test = platform_analysistest(_hub_env_impl, extra_target_under_test_aspects = [build_script_runs_aspect])
 
 _COMPILER = str(Label("@rules_dx//cc:compiler"))
 _TOOLCHAINS = str(Label("@rules_dx//config:toolchains"))

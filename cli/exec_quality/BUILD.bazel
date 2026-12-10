@@ -46,9 +46,9 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//core/quality/result:quality_result",
         "//core/quality/runner:quality_runner_lib",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 
@@ -65,7 +65,7 @@ rust_library(
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -123,10 +123,10 @@ rust_test(
         "//core/quality/result:quality_result",
         "//core/quality/runner:quality_runner_lib",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
-        "@crates//:thiserror",
-        "@crates//:tracing",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:tracing",
     ],
 )
 

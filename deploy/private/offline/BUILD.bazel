@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load(":offline.bzl", "offline_bundle")
@@ -46,11 +46,7 @@ rust_test(
     name = "bootstrap_test",
     size = "small",
     srcs = ["bootstrap_test.rs"],
-    aliases = aliases(
-        package_name = "deploy/private/deploy_offline_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "bootstrap_test",
     crate_root = "bootstrap_test.rs",
     data = [

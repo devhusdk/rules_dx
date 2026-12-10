@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,10 +11,7 @@ package(default_visibility = ["//capnproto:__subpackages__"])
 rust_library(
     name = "capnpc_rust_dx",
     srcs = ["lib.rs"],
-    aliases = aliases(
-        package_name = "capnproto/private/tools/capnpc_rust_dx",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "capnpc_rust_dx",
     crate_root = "lib.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -36,11 +33,7 @@ rust_binary(
 rust_test(
     name = "capnpc_rust_dx_test",
     size = "small",
-    aliases = aliases(
-        package_name = "capnproto/private/tools/capnpc_rust_dx",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":capnpc_rust_dx",
     deps = ["@dx_capnproto_rust//:capnp"],
 )

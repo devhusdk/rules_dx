@@ -24,18 +24,18 @@ def _tools_probe_impl(ctx):
 
 _tools_probe = rule(
     implementation = _tools_probe_impl,
-    toolchains = [config_common.toolchain_type(toolchain, mandatory = False) for toolchain in rust_toolchain_toolchains()],
+    toolchains = rust_toolchain_toolchains(mandatory = False),
 )
 
 def _missing_tools_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "no @rules_rust//rust/clippy:toolchain_type resolves for the target platform")
+    asserts.expect_failure(env, "no @rules_rust//rust:toolchain_type resolves for the target platform")
     return analysistest.end(env)
 
 _missing_tools_test = platform_analysistest(
     _missing_tools_impl,
     expect_failure = True,
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_riscv64"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc"))},
 )
 
 def _make(platform):
@@ -54,7 +54,7 @@ _linux_x86_64_test = _make("//tools/platforms:linux_x86_64")
 _linux_riscv64_test = _make("//tools/platforms:linux_riscv64")
 
 def rustfmt_platform_tests(name, size):
-    """Declares the format aspect and missing-toolchain analysis tests for linux_x86_64 and linux_riscv64."""
+    """Declares the format aspect tests for linux_x86_64 and linux_riscv64 and the missing-toolchain test for windows_x86_64_no_msvc."""
     native.filegroup(name = name + "_subject", srcs = [])
     _rustfmt_probe(name = name + "_probe", subject = ":" + name + "_subject")
     _linux_x86_64_test(name = name + "_linux_x86_64_test", size = size, target_under_test = ":" + name + "_probe")

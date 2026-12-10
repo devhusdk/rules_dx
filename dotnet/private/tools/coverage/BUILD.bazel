@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -19,10 +19,7 @@ rust_library(
         "src/lib.rs",
         "src/plan.rs",
     ],
-    aliases = aliases(
-        package_name = "dotnet/private/tools/coverlet_launcher",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_coverlet",
     crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
@@ -32,11 +29,7 @@ rust_library(
 rust_test(
     name = "dx_coverlet_test",
     size = "small",
-    aliases = aliases(
-        package_name = "dotnet/private/tools/coverlet_launcher",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_coverlet",
     deps = [],
 )

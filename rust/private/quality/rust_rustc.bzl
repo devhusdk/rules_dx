@@ -49,7 +49,7 @@ def _metadata_action(ctx, crate_info):
         dep_info,
         build_info,
         lint_files,
-        metadata_only = True,
+        depend_on_metadata = True,
     )
     args, env = construct_arguments(
         ctx = ctx,
@@ -69,7 +69,7 @@ def _metadata_action(ctx, crate_info):
         build_env_files = build_env_files,
         build_flags_files = build_flags_files,
         emit = ["dep-info", "metadata"],
-        metadata_only = True,
+        depend_on_metadata = True,
         skip_expanding_rustc_env = True,
         use_json_output = True,
         error_format = get_error_format(ctx.attr, "_error_format"),

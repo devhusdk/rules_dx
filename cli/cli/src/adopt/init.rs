@@ -1136,7 +1136,7 @@ mod tests {
     fn init_check_json_reports_an_override_as_advisory() {
         let root = adopted_root(
             "dx-adopt-init-plan-hard-",
-            "single_version_override(module_name = \"rules_rust\", version = \"0.1.0\")\n",
+            "single_version_override(module_name = \"rules_rs\", version = \"0.1.0\")\n",
         );
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");

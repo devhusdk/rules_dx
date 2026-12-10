@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//cc/private/tools/context:identity.bzl", "cc_context_exec_identity", "cc_context_identity")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -40,16 +40,10 @@ cc_context_exec_identity(
 rust_library(
     name = "cc_context",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "cc/private/tools/cc_context",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "cc_context",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cc/private/tools/cc_context",
-        normal = True,
-    ) + ["@crates//:serde"],
+    deps = all_crate_deps(normal = True) + ["@dx_crates//:serde"],
 )
 
 rust_test(
@@ -59,37 +53,26 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(
-        package_name = "cc/private/tools/cc_context",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     coverage_lib = ":cc_context",
     crate_name = "cc_context",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(
-        package_name = "cc/private/tools/cc_context",
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/test_scratch:dx_test_scratch",
-        "@crates//:serde",
+        "@dx_crates//:serde",
     ],
 )
 
 rust_binary(
     name = "qualify",
     srcs = ["qualify/main.rs"],
-    aliases = aliases(
-        package_name = "cc/private/tools/cc_context",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "qualify",
     crate_root = "qualify/main.rs",
-    deps = all_crate_deps(
-        package_name = "cc/private/tools/cc_context",
-        normal = True,
-    ) + [":cc_context"],
+    deps = all_crate_deps(normal = True) + [":cc_context"],
 )
 
 real_source_target(

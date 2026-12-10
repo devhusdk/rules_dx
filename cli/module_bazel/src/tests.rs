@@ -788,8 +788,8 @@ fn hub_view(hub: &CargoHub<'_>) -> (String, Option<String>, Vec<String>, usize) 
 }
 
 #[test]
-fn cargo_hubs_follow_the_vendored_crate_extension() {
-    let source = "crate = use_extension(\"//third_party/rules_rust/crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", manifests = [\"//x:Cargo.toml\"])\n";
+fn cargo_hubs_follow_the_rules_rs_crate_extension() {
+    let source = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"h\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\n";
     let file = parse(source);
     let hubs: Vec<_> = file
         .cargo_hubs()
@@ -799,7 +799,12 @@ fn cargo_hubs_follow_the_vendored_crate_extension() {
         .collect();
     assert_eq!(
         hubs,
-        [("h".to_owned(), None, vec!["//x:Cargo.toml".to_owned()], 2)]
+        [(
+            "h".to_owned(),
+            Some("//:Cargo.lock".to_owned()),
+            vec!["//:Cargo.toml".to_owned()],
+            2
+        )]
     );
 }
 

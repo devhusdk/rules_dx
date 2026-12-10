@@ -1,9 +1,9 @@
-Upstream: bazelbuild/rules_rust#4515, bazelbuild/rules_rust#4514
-
+Upstream: hermeticbuild/rules_rust#130
 diff --git a/rust/private/rustfmt.bzl b/rust/private/rustfmt.bzl
+index a66b292..febd437 100644
 --- a/rust/private/rustfmt.bzl
 +++ b/rust/private/rustfmt.bzl
-@@ -329,7 +329,7 @@
+@@ -328,7 +328,7 @@ rustfmt_toolchain = rule(
          ),
      },
      toolchains = [

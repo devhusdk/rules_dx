@@ -4,51 +4,54 @@ module(
     bazel_compatibility = [">=9.4.0"],
 )
 
-# floor: equals tested; patched, consumers get the patches from dx generate
-bazel_dep(name = "rules_rust", version = "0.75.0")
+# floor: equals tested; patched
+bazel_dep(name = "rules_rs", version = "0.2.6")
 single_version_override(
-    module_name = "rules_rust",
+    module_name = "rules_rs",
     patch_strip = 1,
     patches = [
-        "//patches/rules_rust:clippy_metadata_inputs.patch",
-        "//patches/rules_rust:pipelined_rmeta_path.patch",
-        "//patches/rules_rust:msvc_pdb_output.patch",
-        "//patches/rules_rust:static_archive_link_arg.patch",
-        "//patches/rules_rust:cargo_toml_env_vars_flag.patch",
-        "//patches/rules_rust:exec_scope_universal.patch",
-        "//patches/rules_rust:cargo_build_script_apple_deployment_target.patch",
-        "//patches/rules_rust:windows_exec_foreign_target_cc_linker.patch",
-        "//patches/rules_rust:rust_analyzer_rustc_lib.patch",
-        "//patches/rules_rust:msvc_stdlib_ntdll.patch",
-        "//patches/rules_rust:build_script_sorted_cfgs.patch",
-        "//patches/rules_rust:build_script_debug_info.patch",
-        "//patches/rules_rust:toolchain_linker_wrapper.patch",
-        "//patches/rules_rust:toolchain_components.patch",
-        "//patches/rules_rust:llvm_tools_on_demand.patch",
-        "//patches/rules_rust:std_repository.patch",
-        "//patches/rules_rust:registered_toolchains_lazy.patch",
-        "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
-        "//patches/rules_rust:build_script_tools_inputs.patch",
-        "//patches/rules_rust:build_script_out_dir_filelist.patch",
-        "//patches/rules_rust:dep_srcs_inputs.patch",
-        "//patches/rules_rust:cc_link_path_mapping.patch",
-        "//patches/rules_rust:rustc_output_diagnostics_universal.patch",
-        "//patches/rules_rust:build_script_file_prefix_map.patch",
+        "//patches/rules_rs:msvc_stdlib_ntdll.patch",
+        "//patches/rules_rs:stale_lock_fails.patch",
+        "//patches/rules_rs:toolchain_target_settings.patch",
+        "//patches/rules_rs:rust_lld_linker.patch",
+        "//patches/rules_rs:wildcard_crate_annotation.patch",
+        "//patches/rules_rs:workspace_member_outside_root.patch",
+        "//patches/rules_rs:wasm_bindgen_ring_clang_cl.patch",
+        "//patches/rules_rs:metadata_link_deps.patch",
     ],
-    version = "0.75.0",
+    version = "0.2.6",
 )
 
-# floor: equals tested; root-only patches
-bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
-single_version_override(
-    module_name = "rules_rust_wasm_bindgen",
-    patch_strip = 1,
+rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
+rules_rust.patch(
     patches = [
-        "//patches/rules_rust_wasm_bindgen:ring_clang_cl_aarch64_windows.patch",
-        "//patches/rules_rust_wasm_bindgen:registered_toolchains_lazy.patch",
+        "//patches/rules_rust:exec_scope_universal.patch",
+        "//patches/rules_rust:build_script_sorted_cfgs.patch",
+        "//patches/rules_rust:build_script_debug_info.patch",
+        "//patches/rules_rust:build_script_out_dir_filelist.patch",
+        "//patches/rules_rust:rustc_output_diagnostics_universal.patch",
+        "//patches/rules_rust:rustfmt_toolchain_optional_rust.patch",
+        "//patches/rules_rust:static_archive_link_arg.patch",
+        "//patches/rules_rust:rust_analyzer_rustc_lib.patch",
+        "//patches/rules_rust:toolchain_linker_wrapper.patch",
+        "//patches/rules_rust:msvc_pdb_output.patch",
+        "//patches/rules_rust:build_script_file_prefix_map.patch",
+        "//patches/rules_rust:cargo_build_script_apple_deployment_target.patch",
+        "//patches/rules_rust:dep_srcs_inputs.patch",
+        "//patches/rules_rust:supports_path_mapping.patch",
+        "//patches/rules_rust:legacy_macro_wrappers.patch",
+        "//patches/rules_rust:linker_preference_unset.patch",
+        "//patches/rules_rust:clippy_process_wrapper.patch",
     ],
-    version = "0.75.0",
+    strip = 1,
 )
+use_repo(rules_rust, "rules_rust")
+
+rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
+use_repo(rules_rust_prost, "rules_rust_prost")
+
+rules_rust_wasm_bindgen = use_extension("@rules_rs//rs:rules_rust_wasm_bindgen.bzl", "rules_rust_wasm_bindgen")
+use_repo(rules_rust_wasm_bindgen, "rules_rust_wasm_bindgen")
 
 # floor: equals tested
 bazel_dep(name = "rules_cc", version = "0.2.29")
@@ -458,6 +461,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/protobuf:registered_toolchains_lazy.patch",
+        "//patches/protobuf:no_rules_rust.patch",
     ],
     version = "37.0-rc3",
 )
@@ -485,15 +489,6 @@ bazel_dep(name = "envoy_api", version = "0.0.0-20260901-005c18a.bcr.1", dev_depe
 single_version_override(
     module_name = "protoc-gen-validate",
     version = "1.3.3",
-)
-
-# floor: equals tested
-bazel_dep(name = "rules_rust_prost", version = "0.75.0")
-single_version_override(
-    module_name = "rules_rust_prost",
-    patch_strip = 1,
-    patches = ["//patches/rules_rust_prost:registered_toolchains_lazy.patch"],
-    version = "0.75.0",
 )
 
 build_event_stream = use_extension("//cli/bep/proto:repo.bzl", "build_event_stream")
@@ -3037,71 +3032,31 @@ sdist_cargo_vendor.crates(
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
 
-dx_rust_toolchains = use_extension("//rust:toolchains.bzl", "rust_toolchains")
-use_repo(dx_rust_toolchains, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains", "dx_rust_toolchains", "dx_rustfmt_toolchains")
+toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+toolchains.toolchain(
+    name = "dx_rust_toolchains",
+    edition = "2024",
+    rustfmt_version = "1.99.1",
+    target_settings = ["//config:toolchains_on"],
+    version = "1.99.1",
+)
+use_repo(toolchains, "dx_rust_toolchains")
 
-dx_rust_tools = use_extension("//rust/private/toolchain:tools.bzl", "dx_rust_tools")
-use_repo(dx_rust_tools, "dx_rust_tools")
-
-register_toolchains("@dx_rust_musl_toolchains//:all")
-
-register_toolchains("@dx_rust_msvc_toolchains//:all")
-
-register_toolchains("@dx_rustfmt_toolchains//:all")
-
-register_toolchains("@dx_rust_toolchains//:all")
-
-register_toolchains("//rust/private/toolchain:default_prost")
+register_toolchains("@dx_rust_toolchains//...")
 
 register_toolchains("//rust/private/toolchain:default_wasm_bindgen")
 
-wasm_bindgen = use_extension("@rules_rust_wasm_bindgen//:extensions.bzl", "rust_ext")
+wasm_bindgen_browsers = use_extension("//rust/private/toolchain:browsers.bzl", "wasm_bindgen_browsers")
 use_repo(
-    wasm_bindgen,
+    wasm_bindgen_browsers,
     "chrome",
-    "chrome_headless_shell",
-    "chrome_headless_shell_linux64",
-    "chrome_headless_shell_mac_arm64",
-    "chrome_headless_shell_mac_x64",
-    "chrome_headless_shell_win32",
-    "chrome_headless_shell_win64",
-    "chrome_linux64",
-    "chrome_mac_arm64",
-    "chrome_mac_x64",
-    "chrome_win32",
-    "chrome_win64",
     "chromedriver",
-    "chromedriver_linux64",
-    "chromedriver_mac_arm64",
-    "chromedriver_mac_x64",
-    "chromedriver_win32",
-    "chromedriver_win64",
     "firefox",
-    "firefox_linux_aarch64",
-    "firefox_linux_x86_64",
-    "firefox_local",
-    "firefox_mac",
     "geckodriver",
-    "geckodriver_linux64",
-    "geckodriver_linux_aarch64",
-    "geckodriver_macos",
-    "geckodriver_macos_aarch64",
-    "geckodriver_win64",
-    "rrwbd",
-    "rrwbd__serde_json-1.0.145",
-    "rrwbd__wasm-bindgen-0.2.121",
-    "rrwbd__wasm-bindgen-cli-0.2.121",
-    "rrwbd__wasm-bindgen-test-0.3.71",
     "safaridriver",
 )
 
-rust_host_tools = use_extension("@rules_rust//rust:extensions.bzl", "rust_host_tools")
-use_repo(rust_host_tools, "rust_host_tools")
-
-cargo_bazel = use_extension("//third_party/rules_rust/crate_universe:extensions.bzl", "cargo_bazel")
-use_repo(cargo_bazel, "dx_cargo_bazel")
-
-crate = use_extension("//third_party/rules_rust/crate_universe:extensions.bzl", "crate")
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
     build_script_env = {
         "CFLAGS": "$(DX_BS_CFLAGS)",
@@ -3218,213 +3173,27 @@ crate.annotation(
 )
 crate.from_cargo(
     name = "dx_crates",
-    cargo_lockfile = "//cc/private/tools/context:Cargo.lock",
-    lockfile = "//:cargo-bazel-lock.json",
-    manifests = [
-        "//cc/private/tools/context:Cargo.toml",
-        "//cli/process:Cargo.toml",
-        "//cli/os_sys:Cargo.toml",
-        "//cli/apply:Cargo.toml",
-        "//cli/atomic_fs:Cargo.toml",
-        "//cli/merge:Cargo.toml",
-        "//cli/docs_serve:Cargo.toml",
-        "//cli/adopt:Cargo.toml",
-        "//cli/setup:Cargo.toml",
-        "//cli/audit:Cargo.toml",
-        "//cli/coverage_summary:Cargo.toml",
-        "//cli/tool_resolve:Cargo.toml",
-        "//cli/output:Cargo.toml",
-        "//cli/path:Cargo.toml",
-        "//cli/error:Cargo.toml",
-        "//cli/ecosystems:Cargo.toml",
-        "//cli/sbom:Cargo.toml",
-        "//cli/sbom/schema:Cargo.toml",
-        "//cli/shard_writer:Cargo.toml",
-        "//cli/bep:Cargo.toml",
-        "//cli/cli:Cargo.toml",
-        "//cli/exec_core:Cargo.toml",
-        "//cli/exec_audit:Cargo.toml",
-        "//cli/exec_reports:Cargo.toml",
-        "//cli/diff:Cargo.toml",
-        "//cli/digest:Cargo.toml",
-        "//cli/exec_test_reports:Cargo.toml",
-        "//cli/exec_quality:Cargo.toml",
-        "//cli/exec_update:Cargo.toml",
-        "//cli/exec_worktree:Cargo.toml",
-        "//cli/exec_bench:Cargo.toml",
-        "//cli/exec_deploy:Cargo.toml",
-        "//cli/exec_docs:Cargo.toml",
-        "//cli/http:Cargo.toml",
-        "//cli/semver:Cargo.toml",
-        "//cli/conventional:Cargo.toml",
-        "//cli/dx_config:Cargo.toml",
-        "//cli/generate:Cargo.toml",
-        "//cli/ide:Cargo.toml",
-        "//cli/lcov:Cargo.toml",
-        "//cli/tests/entrypoint:Cargo.toml",
-        "//cli/env:Cargo.toml",
-        "//cli/codegen:Cargo.toml",
-        "//cli/env_plan:Cargo.toml",
-        "//cli/fingerprint:Cargo.toml",
-        "//cli/test_scratch:Cargo.toml",
-        "//cli/test_wait:Cargo.toml",
-        "//cli/roots:Cargo.toml",
-        "//cli/update:Cargo.toml",
-        "//cli/binfmt:Cargo.toml",
-        "//cli/plan:Cargo.toml",
-        "//cli/worktree:Cargo.toml",
-        "//cli/shim:Cargo.toml",
-        "//deploy:Cargo.toml",
-        "//deploy/private:Cargo.toml",
-        "//deploy/private/symbols:Cargo.toml",
-        "//deploy/private/offline/bootstrap:Cargo.toml",
-        "//deploy/private/offline:Cargo.toml",
-        "//deploy/tests/cross:Cargo.toml",
-        "//deploy/tests/runfiles:Cargo.toml",
-        "//deploy/private/release:Cargo.toml",
-        "//deploy/private/install:Cargo.toml",
-        "//deploy/private/image_demo:Cargo.toml",
-        "//deploy/private/sbom_demo:Cargo.toml",
-        "//core/tests/negative:Cargo.toml",
-        "//gazelle/rust:Cargo.toml",
-        "//rust/tests/tonic:Cargo.toml",
-        "//appimage/tests:Cargo.toml",
-        "//capnproto/tests:Cargo.toml",
-        "//flatbuffers/tests:Cargo.toml",
-        "//thrift/tests:Cargo.toml",
-        "//qt/tests:Cargo.toml",
-        "//core/env/private/tools/env_shard:Cargo.toml",
-        "//core/env/private/stubs:Cargo.toml",
-        "//cli/codegen_shard:Cargo.toml",
-        "//cli/generation_result:Cargo.toml",
-        "//core/quality/adapter:Cargo.toml",
-        "//core/quality/adapter/commands:Cargo.toml",
-        "//core/quality/adapter/common:Cargo.toml",
-        "//core/quality/adapter/markup:Cargo.toml",
-        "//core/quality/adapter/preflight:Cargo.toml",
-        "//core/quality/adapter/scripting:Cargo.toml",
-        "//javascript/private/quality/launcher:Cargo.toml",
-        "//core/quality/manifest:Cargo.toml",
-        "//core/quality/markdown:Cargo.toml",
-        "//core/quality/notebook:Cargo.toml",
-        "//core/quality/result:Cargo.toml",
-        "//core/quality/runner:Cargo.toml",
-        "//core/quality:Cargo.toml",
-        "//core/quality/configs/gopls:Cargo.toml",
-        "//core/quality/tests/adapters:Cargo.toml",
-        "//java/tests:Cargo.toml",
-        "//tools/docs/ir/ir:Cargo.toml",
-        "//tools/docs/rust/extract:Cargo.toml",
-        "//tools/docs/typescript/extract:Cargo.toml",
-        "//tools/docs/components/extract:Cargo.toml",
-        "//tools/docs/go/extract:Cargo.toml",
-        "//tools/docs/php/extract:Cargo.toml",
-        "//tools/docs/ruby/extract:Cargo.toml",
-        "//tools/docs/avro/extract:Cargo.toml",
-        "//tools/docs/dart/extract:Cargo.toml",
-        "//tools/docs/julia/extract:Cargo.toml",
-        "//tools/docs/ocaml/extract:Cargo.toml",
-        "//tools/docs/fortran/extract:Cargo.toml",
-        "//tools/docs/perl/extract:Cargo.toml",
-        "//tools/docs/cc/extract:Cargo.toml",
-        "//tools/docs/protobuf/extract:Cargo.toml",
-        "//tools/docs/lua/extract:Cargo.toml",
-        "//tools/docs/beam/extract:Cargo.toml",
-        "//tools/docs/python/extract:Cargo.toml",
-        "//tools/docs/powershell/extract:Cargo.toml",
-        "//tools/docs/d/extract:Cargo.toml",
-        "//tools/docs/haskell/extract:Cargo.toml",
-        "//tools/docs/swift/extract:Cargo.toml",
-        "//tools/docs/zig/extract:Cargo.toml",
-        "//tools/docs/jvm/convert:Cargo.toml",
-        "//tools/docs/dotnet/extract:Cargo.toml",
-        "//tools/docs/site/browser:Cargo.toml",
-        "//tools/docs/site/aggregate:Cargo.toml",
-        "//tools/docs/site/build:Cargo.toml",
-        "//tools/docs/site/check:Cargo.toml",
-        "//tools/docs/jvm:Cargo.toml",
-        "//tools/coverage/collect:Cargo.toml",
-        "//d/private/tools/coverage:Cargo.toml",
-        "//dotnet/private/tools/coverage:Cargo.toml",
-        "//tools/docs/dotnet:Cargo.toml",
-        "//tools/docs/go:Cargo.toml",
-        "//tools/docs/python:Cargo.toml",
-        "//tools/docs/ruby:Cargo.toml",
-        "//tools/docs/typescript:Cargo.toml",
-        "//tools/docs/site:Cargo.toml",
-        "//tools/ide:Cargo.toml",
-        "//tools/testing/process_probe:Cargo.toml",
-        "//tools/testing/hermetic:Cargo.toml",
-        "//tools/docs/support_matrix:Cargo.toml",
-        "//tools/docs/components:Cargo.toml",
-        "//tools/docs/powershell:Cargo.toml",
-        "//tools/docs/rust:Cargo.toml",
-        "//typescript/tests/fixtures/scoped:Cargo.toml",
-        "//cuda/tests:Cargo.toml",
-        "//tools/ci:Cargo.toml",
-        "//tools/ci/input_validation:Cargo.toml",
-        "//tools/ci/evidence_inputs:Cargo.toml",
-        "//tools/ci/e2e_scope:Cargo.toml",
-        "//tools/ci/docs_scope:Cargo.toml",
-        "//tools/ci/ci_workflow:Cargo.toml",
-        "//tools/ci/producers:Cargo.toml",
-        "//tools/ci/fill_pins:Cargo.toml",
-        "//tools/bazelrc:Cargo.toml",
-        "//cli/depcheck:Cargo.toml",
-        "//tools/repin_all:Cargo.toml",
-        "//cli/gomod:Cargo.toml",
-        "//cli/archive:Cargo.toml",
-        "//cli/lock:Cargo.toml",
-        "//swift/private/tools/lock:Cargo.toml",
-        "//zig/private/tools/lock:Cargo.toml",
-        "//d/private/tools/lock:Cargo.toml",
-        "//dart/private/tools/lock:Cargo.toml",
-        "//csharp/private/tools/lock:Cargo.toml",
-        "//java/private/tools/lock/src:Cargo.toml",
-        "//php/private/tools/lock:Cargo.toml",
-        "//ansible/private/tools/lock:Cargo.toml",
-        "//bicep/private/tools/lock:Cargo.toml",
-        "//terraform/private/tools/lock:Cargo.toml",
-        "//powershell/private/tools/lock:Cargo.toml",
-        "//fortran/private/tools/lock:Cargo.toml",
-        "//elixir/private/tools/lock:Cargo.toml",
-        "//haskell/private/tools/lock:Cargo.toml",
-        "//ocaml/private/tools/lock:Cargo.toml",
-        "//perl/private/tools/lock:Cargo.toml",
-        "//lua/private/tools/lock:Cargo.toml",
-        "//cli/families:Cargo.toml",
-        "//cli/module_bazel:Cargo.toml",
-        "//tools/testing:Cargo.toml",
-        "//tools/testing/exec_log:Cargo.toml",
-        "//tools/testing/image:Cargo.toml",
-        "//tools/testing/msix:Cargo.toml",
-        "//tools/testing/nested:Cargo.toml",
-        "//tools/testing/lsp:Cargo.toml",
-        "//tools/testing/floor:Cargo.toml",
-        "//core/modules:Cargo.toml",
-        "//tools/testing/wasi:Cargo.toml",
-        "//api_spec/private/codegen:Cargo.toml",
-        "//api_spec/tests:Cargo.toml",
-        "//capnproto/private/tools/capnpc_rust_dx:Cargo.toml",
-        "//cc/tests:Cargo.toml",
-        "//dart/private/tools:Cargo.toml",
-        "//julia/private/tools:Cargo.toml",
-        "//julia/private/tools/jet:Cargo.toml",
-        "//julia/private/tools/lint:Cargo.toml",
-        "//rego/tests:Cargo.toml",
-        "//tools/docs/avro:Cargo.toml",
-        "//tools/docs/protobuf:Cargo.toml",
-        "//tools/docs/swift:Cargo.toml",
-        "//.devcontainer:Cargo.toml",
-        "//appimage/private/tools/packer:Cargo.toml",
-        "//qt/private/tools/rust:Cargo.toml",
-        "//cc/tests/msvc_x86_64:Cargo.toml",
-        "//cc/tests/gcc_linux_x86_64:Cargo.toml",
-        "//cc/tests/gcc_linux_arm64:Cargo.toml",
-        "//csharp/tests/fixtures/roslyn:Cargo.toml",
+    cargo_lock = "//:Cargo.lock",
+    cargo_toml = "//:Cargo.toml",
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
     ],
 )
-use_repo(crate, "dx_crates__anyhow-1.0.104", crates = "dx_crates")
+use_repo(crate, "dx_crates")
 
 crate.annotation(
     crate = "deadnix",
@@ -3451,23 +3220,51 @@ crate.annotation_select(
 )
 crate.from_cargo(
     name = "dx_quality_crates",
-    cargo_lockfile = "//rust/private/quality/tools:Cargo.lock",
-    lockfile = "//rust/private/quality/tools:cargo-bazel-lock.json",
-    manifests = [
-        "//rust/private/quality/tools:Cargo.toml",
-        "//rust/private/tools/progenitor:Cargo.toml",
-        "//rust/private/tools/topiary:Cargo.toml",
+    cargo_lock = "//rust/private/quality/tools:Cargo.lock",
+    cargo_toml = "//rust/private/quality/tools:Cargo.toml",
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
     ],
 )
-use_repo(crate, "dx_quality_crates", "dx_quality_crates__anyhow-1.0.104")
+use_repo(crate, "dx_quality_crates")
 
 crate.from_cargo(
     name = "dx_thrift_crates",
-    cargo_lockfile = "//thrift/private/crates:Cargo.lock",
-    lockfile = "//thrift/private/crates:cargo-bazel-lock.json",
-    manifests = ["//thrift/private/crates:Cargo.toml"],
+    cargo_lock = "//thrift/private/crates:Cargo.lock",
+    cargo_toml = "//thrift/private/crates:Cargo.toml",
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
+    ],
 )
-use_repo(crate, "dx_thrift_crates", "dx_thrift_crates__libc-0.2.191")
+use_repo(crate, "dx_thrift_crates")
 
 _fixture_repo = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
 
@@ -3489,23 +3286,30 @@ _fixture_repo(
     path = "rust/tests/fixtures/consumer_abi/repo",
 )
 
-crate_fixtures = use_extension("//third_party/rules_rust/crate_universe:extensions.bzl", "crate", dev_dependency = True)
+crate_fixtures = use_extension("@rules_rs//rs:extensions.bzl", "crate", dev_dependency = True)
 crate_fixtures.from_cargo(
     name = "dx_rust_fixture_crates",
-    cargo_lockfile = "//rust/tests/fixtures/hello:Cargo.lock",
-    lockfile = "//rust/tests:cargo-bazel-lock.json",
-    manifests = [
-        "//rust/tests/fixtures/hello:Cargo.toml",
-        "//rust/tests/fixtures/native_call:Cargo.toml",
-        "//rust/tests/fixtures/fuzz:Cargo.toml",
-        "//rust/tests/fixtures/bench:Cargo.toml",
+    cargo_lock = "//rust/tests/fixtures/hello:Cargo.lock",
+    cargo_toml = "//rust/tests/fixtures/hello:Cargo.toml",
+    platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-linux-android",
+        "aarch64-pc-windows-msvc",
+        "aarch64-unknown-linux-gnu",
+        "aarch64-unknown-linux-musl",
+        "wasm32-unknown-unknown",
+        "wasm32-wasip1",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
     ],
 )
-use_repo(
-    crate_fixtures,
-    "dx_rust_fixture_crates",
-    "dx_rust_fixture_crates__alloca-0.4.0",
-)
+use_repo(crate_fixtures, "dx_rust_fixture_crates")
 
 _fixture_repo(
     name = "dx_docs_consumer",

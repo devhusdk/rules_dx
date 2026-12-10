@@ -1,8 +1,9 @@
-Upstream: bazelbuild/rules_rust#4540
+Upstream: hermeticbuild/rules_rust#134
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
+index 055b3d8..8b8935a 100644
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl
-@@ -68,6 +68,7 @@
+@@ -68,6 +68,7 @@ DepInfo = provider(
          "transitive_metadata_outputs": "depset[File]: All transitive metadata dependencies (.rmeta, for crates that provide them) and all transitive object dependencies (.rlib) for crates that don't provide metadata.",
          "transitive_noncrates": "depset[LinkerInput]: All transitive dependencies that aren't crates.",
          "transitive_proc_macro_data": "depset[File]: Data of all transitive proc-macro dependencies, and non-macro dependencies of those macros.",
@@ -11,9 +12,10 @@ diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
  )
  
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 32b39f4..e65ddc3 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -221,6 +221,8 @@
+@@ -228,6 +228,8 @@ def collect_deps(
      direct_metadata_outputs = []
      transitive_metadata_outputs = []
  
@@ -22,17 +24,16 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
      crate_deps = []
      for dep in deps + proc_macro_deps:
          crate_group = getattr(dep, "crate_group_info", None)
-@@ -268,6 +270,9 @@
+@@ -275,6 +277,8 @@ def collect_deps(
                  transitive_data.append(crate_info.data)
                  transitive_data.append(dep_info.transitive_data)
  
-+                # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
 +                transitive_srcs.extend([crate_info.srcs, dep_info.transitive_srcs])
 +
              # If this dependency produces metadata, add it to the metadata outputs.
              # If it doesn't (for example a custom library that exports crate_info),
              # we depend on crate_info.output.
-@@ -350,6 +358,9 @@
+@@ -357,6 +361,9 @@ def collect_deps(
                  direct_link_search_paths,
                  transitive = transitive_link_search_paths,
              ),
@@ -42,11 +43,11 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
              dep_env = build_info.dep_env if build_info else None,
          ),
          build_info,
-@@ -879,6 +890,7 @@
+@@ -1014,6 +1021,7 @@ def collect_inputs(
              transitive_crate_outputs,
              crate_info.compile_data,
              dep_info.transitive_proc_macro_data,
 +            dep_info.transitive_srcs,
-         ] + toolchain_files + ([] if experimental_use_cc_common_link else [
+         ] + toolchain_files + ([] if experimental_use_cc_common_link or not is_linking_action else [
              runtime_libs,
-             linker_depset,
+         ]) + ([linker_depset] if is_linking_action and not experimental_use_cc_common_link else []),

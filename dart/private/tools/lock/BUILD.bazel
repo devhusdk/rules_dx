@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
@@ -10,10 +10,7 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "pub_lock_lib",
     srcs = ["src/resolve.rs"],
-    aliases = aliases(
-        package_name = "dart/private/tools/pub_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "pub_lock",
     crate_root = "src/resolve.rs",
     deps = [
@@ -26,10 +23,7 @@ rust_library(
 rust_binary(
     name = "dart_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "dart/private/tools/pub_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "pub_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -51,11 +45,7 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(
-        package_name = "dart/private/tools/pub_lock",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = ["//dart/private/tools:dart"],

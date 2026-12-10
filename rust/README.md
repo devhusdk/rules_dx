@@ -57,28 +57,26 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 
 ### Your own toolchain
 
-rules_dx brings its own Rust toolchains. To build with your own, declare it
-and register it in your `MODULE.bazel`:
+rules_dx brings its own Rust toolchains from rules_rs. To build with your own,
+declare it with the rules_rs `toolchains` extension and register it in your
+`MODULE.bazel` before rules_dx registers its own:
 
 ```starlark
-bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "rules_rs", version = "0.2.6")
 
-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(versions = ["1.99.1"])
-use_repo(rust, "rust_toolchains")
+toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
+toolchains.toolchain(
+    name = "my_rust_toolchains",
+    edition = "2024",
+    version = "1.99.1",
+)
+use_repo(toolchains, "my_rust_toolchains")
 
-dx_rust = use_extension("@rules_dx//rust:toolchains.bzl", "rust_toolchains")
-use_repo(dx_rust, "dx_rust_msvc_toolchains", "dx_rust_musl_toolchains")
-
-register_toolchains("@dx_rust_musl_toolchains//:all")
-register_toolchains("@dx_rust_msvc_toolchains//:all")
-register_toolchains("@rust_toolchains//:all")
+register_toolchains("@my_rust_toolchains//...")
 ```
 
-Register `@dx_rust_musl_toolchains//:all` and `@dx_rust_msvc_toolchains//:all`
-first: the toolchains in `@rust_toolchains` also match musl and Windows MSVC
-platforms, and the first match wins. `@rust_toolchains` also brings a `rustfmt`
-toolchain, which wins over `@dx_rustfmt_toolchains`.
+The root module's toolchains register first, so the first match wins over the
+rules_dx toolchains for every platform yours cover.
 
 ### Edition
 

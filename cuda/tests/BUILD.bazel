@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc:defs.bzl", "cc_test")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
@@ -28,11 +28,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["saxpy_device_code_test.rs"],
-    aliases = aliases(
-        package_name = "cuda/cuda_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "saxpy_device_code_test",
     crate_root = "saxpy_device_code_test.rs",
     data = [
@@ -66,11 +62,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["rdc_device_code_test.rs"],
-    aliases = aliases(
-        package_name = "cuda/cuda_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "rdc_device_code_test",
     crate_root = "rdc_device_code_test.rs",
     data = [
@@ -193,11 +185,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["saxpy_gpu_unavailable_test.rs"],
-    aliases = aliases(
-        package_name = "cuda/cuda_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "saxpy_gpu_unavailable_test",
     crate_root = "saxpy_gpu_unavailable_test.rs",
     data = [
@@ -236,11 +224,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["cublas_device_code_test.rs"],
-    aliases = aliases(
-        package_name = "cuda/cuda_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "cublas_device_code_test",
     crate_root = "cublas_device_code_test.rs",
     data = [

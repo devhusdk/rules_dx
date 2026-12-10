@@ -231,7 +231,7 @@ rust_test(
     target_compatible_with = OCAML_COMPATIBLE_WITH,
     deps = [
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 

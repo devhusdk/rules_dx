@@ -5,16 +5,18 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 _CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"
 
 _TOOLS = {
     "cargo": _CARGO_TOOLCHAIN_TYPE,
-    "clippy_driver": CLIPPY_TOOLCHAIN_TYPE,
+    "clippy_driver": RUST_TOOLCHAIN_TYPE,
     "rustc": RUST_TOOLCHAIN_TYPE,
     "rustfmt": RUSTFMT_TOOLCHAIN_TYPE,
 }
+
+_TOOLCHAIN_TYPES = sorted({toolchain_type: None for toolchain_type in _TOOLS.values()}.keys())
 
 def _label_text(label):
     return strip_canonical(str(label))
@@ -30,10 +32,8 @@ def _render_direct_sources(info):
         return "(none)"
     return ";".join(parts)
 
-_DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
-
 def _pinned(file):
-    """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx dx_rust_tools extension created."""
+    """Returns whether file comes from a repo that the rules_rs toolchains extension created."""
     parts = file.owner.repo_name.split("+")
     if len(parts) == 4 and parts[1] == "":
         module, extension = parts[0], parts[2]
@@ -41,7 +41,7 @@ def _pinned(file):
         module, extension = parts[0], parts[1]
     else:
         return False
-    return module == "rules_rust" or (module == _DX_MODULE and extension == "dx_rust_tools")
+    return module == "rules_rs" and extension == "toolchains"
 
 def _tool(ctx, name):
     return getattr(ctx.toolchains[_TOOLS[name]], name, None)
@@ -133,7 +133,7 @@ dx_wrapper_subject = rule(
             mandatory = True,
         ),
     },
-    toolchains = _TOOLS.values(),
+    toolchains = _TOOLCHAIN_TYPES,
 )
 
 def _wrapper_cc_subject_impl(ctx):
@@ -163,5 +163,5 @@ dx_wrapper_cc_subject = rule(
             providers = [[_rust_common.test_crate_info]],
         ),
     },
-    toolchains = _TOOLS.values(),
+    toolchains = _TOOLCHAIN_TYPES,
 )

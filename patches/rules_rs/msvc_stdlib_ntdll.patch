@@ -1,0 +1,14 @@
+Upstream: hermeticbuild/rules_rs#408
+diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
+index 980dad5..f59d9a0 100644
+--- a/rs/toolchains/declare_rustc_toolchains.bzl
++++ b/rs/toolchains/declare_rustc_toolchains.bzl
+@@ -241,6 +241,8 @@ def declare_rustc_toolchains(
+                     "ws2_32.lib",
+                     "userenv.lib",
+                     "Bcrypt.lib",
++                    "ntdll.lib",
++                    "kernel32.lib",
+                 ],
+                 "//conditions:default": [],
+             }),

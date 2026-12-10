@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:github.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_test")
@@ -39,11 +39,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["deploy_runfiles_test.rs"],
-    aliases = aliases(
-        package_name = "deploy/tests/deploy_runfiles_tests",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "deploy_runfiles_test",
     crate_root = "deploy_runfiles_test.rs",
     data = [

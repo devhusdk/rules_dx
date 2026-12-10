@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -34,16 +34,10 @@ rust_library(
         "src/yamlfmt.rs",
         "src/yamllint.rs",
     ],
-    aliases = aliases(
-        package_name = "core/quality/adapter/quality_parsers_markup",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "quality_parsers_markup",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "core/quality/adapter/quality_parsers_markup",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/tools/xml:quality_xml_check",
     ],
@@ -52,11 +46,7 @@ rust_library(
 rust_test(
     name = "quality_parsers_markup_test",
     size = "small",
-    aliases = aliases(
-        package_name = "core/quality/adapter/quality_parsers_markup",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":quality_parsers_markup",
     data = [
         "//:biome.json",
@@ -69,7 +59,6 @@ rust_test(
         "DX_PINS_JSON": "$(rootpath //core/quality/artifacts:pins.json)",
     },
     deps = all_crate_deps(
-        package_name = "core/quality/adapter/quality_parsers_markup",
         normal = True,
         normal_dev = True,
     ) + [

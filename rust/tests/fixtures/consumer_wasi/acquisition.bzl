@@ -95,8 +95,8 @@ def consumer_wasi_acquisition_tests(name, binary, module, run):
             ":" + name + "_run_runtime",
         ],
         expected_observations = host_select(name + "_host", lambda tools, triple: "\n".join([
-            _expected_block(package, name + "_binary_host", rust_owner(tools, triple), triple),
-            _expected_block(package, name + "_binary_wasi", rust_owner(tools, _WASI_TRIPLE), _WASI_TRIPLE),
+            _expected_block(package, name + "_binary_host", rust_owner(tools), triple),
+            _expected_block(package, name + "_binary_wasi", rust_owner(tools), _WASI_TRIPLE),
             _runtime_block(package, name + "_module_runtime", False),
             _runtime_block(package, name + "_run_runtime", True),
         ])),

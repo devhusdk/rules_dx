@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,10 +9,7 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "fill_pins",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_fill_pins",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//cli/prebuilt:archives",
         "//cli/prebuilt:registry",
@@ -24,13 +21,12 @@ rust_library(
         "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
     },
     deps = all_crate_deps(
-        package_name = "tools/ci/ci_fill_pins",
         normal = True,
     ) + [
         "//cli/digest:dx_digest",
         "//cli/module_bazel:dx_module_bazel",
-        "@crates//:serde",
-        "@crates//:serde_json",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -46,16 +42,10 @@ rust_binary(
 rust_binary(
     name = "fill_pins_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_fill_pins",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "fill_pins_bin",
     crate_root = "src/main.rs",
-    deps = all_crate_deps(
-        package_name = "tools/ci/ci_fill_pins",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         ":fill_pins",
         "//cli/process_core:dx_process_core",
     ],
@@ -65,25 +55,20 @@ rust_test(
     name = "fill_pins_test",
     size = "small",
     srcs = ["tests/fill_pins_test.rs"],
-    aliases = aliases(
-        package_name = "tools/ci/ci_fill_pins",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "fill_pins_test",
     crate_root = "tests/fill_pins_test.rs",
     data = ["//.github:workflows"],
     deps = all_crate_deps(
-        package_name = "tools/ci/ci_fill_pins",
         normal = True,
         normal_dev = True,
     ) + [
         ":fill_pins",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
-        "@crates//:yaml_serde",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
+        "@dx_crates//:yaml_serde",
     ],
 )
 

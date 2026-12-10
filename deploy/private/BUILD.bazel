@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -236,17 +236,11 @@ rust_library(
         "src/signing.rs",
         "src/stage.rs",
     ],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_deploy_tools",
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
-    deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -260,7 +254,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
-        "@crates//:serde",
+        "@dx_crates//:serde",
         "@rules_rust//rust/runfiles",
     ] + select({
         "@platforms//os:windows": ["//cli/path:dx_path"],
@@ -271,10 +265,7 @@ rust_library(
 rust_binary(
     name = "deploy_tool",
     srcs = ["src/bin_deploy_tool.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "deploy_tool",
     crate_root = "src/bin_deploy_tool.rs",
     visibility = ["//visibility:public"],
@@ -284,10 +275,7 @@ rust_binary(
 rust_binary(
     name = "nfpm_stage",
     srcs = ["src/bin_nfpm_stage.rs"],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "nfpm_stage",
     crate_root = "src/bin_nfpm_stage.rs",
     visibility = ["//visibility:public"],
@@ -352,11 +340,7 @@ rust_test(
         "src/stage.rs",
         "src/test_support.rs",
     ],
-    aliases = aliases(
-        package_name = "deploy/dx_deploy_tools",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     compile_data = ["testdata/pub/apitool_report.json"],
     coverage_lib = ":dx_deploy_tools",
@@ -407,7 +391,6 @@ rust_test(
     },
     shard_count = 8,
     deps = all_crate_deps(
-        package_name = "deploy/dx_deploy_tools",
         normal = True,
         normal_dev = True,
     ) + [
@@ -427,7 +410,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@crates//:serde",
+        "@dx_crates//:serde",
         "@rules_rust//rust/runfiles",
     ] + select({
         "@platforms//os:windows": ["//cli/path:dx_path"],
@@ -888,8 +871,8 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@crates//:flate2",
-        "@crates//:tar",
+        "@dx_crates//:flate2",
+        "@dx_crates//:tar",
     ],
 )
 

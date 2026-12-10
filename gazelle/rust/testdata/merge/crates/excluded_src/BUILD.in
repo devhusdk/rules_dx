@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@crates//:defs.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 
 # gazelle:exclude tools
@@ -6,10 +6,7 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 rust_library(
     name = "excluded_src",
     srcs = ["src/lib.rs"],
-    aliases = aliases(
-        package_name = "crates/excluded_src",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "excluded_src",
     crate_root = "src/lib.rs",
     edition = "2021",

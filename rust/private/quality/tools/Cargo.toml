@@ -65,3 +65,10 @@ termcolor = "1.2.0"
 threadpool = "1.8.1"
 # Why: selene needs toml 0.7 and statix needs toml 1.
 toml07 = { package = "toml", version = "=0.7.2" }
+
+[workspace]
+members = [
+    ".",
+    "../../tools/progenitor",
+    "../../tools/topiary",
+]

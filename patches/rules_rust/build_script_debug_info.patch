@@ -1,8 +1,9 @@
-Upstream: bazelbuild/rules_rust#4481, bazelbuild/rules_rust#4482
+Upstream: hermeticbuild/rules_rust#126
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+index c5db455..73e12ae 100644
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl
-@@ -418,7 +418,8 @@
+@@ -492,7 +492,8 @@ def _cargo_build_script_impl(ctx):
      link_search_paths = ctx.actions.declare_file(ctx.label.name + ".linksearchpaths")  # rustc-link-search, propagated from transitive dependencies
      cdylib_link_flags = ctx.actions.declare_file(ctx.label.name + ".cdyliblinkflags")  # rustc-cdylib-link-arg, applied to cdylib crates (incl. transitively)
      bin_link_flags = ctx.actions.declare_file(ctx.label.name + ".binlinkflags")  # rustc-link-arg-bins, applied to binary crates
@@ -12,12 +13,11 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
  
      script_data = []
      for target in ctx.attr.data:
-@@ -483,7 +484,8 @@
+@@ -567,7 +568,7 @@ def _cargo_build_script_impl(ctx):
  
      # This isn't exactly right, but Bazel doesn't have exact views of "debug" and "release", so...
      env.update({
 -        "DEBUG": {"dbg": "true", "fastbuild": "true", "opt": "false"}.get(ctx.var["COMPILATION_MODE"], "true"),
-+        # Cargo sets DEBUG from the profile's debuginfo, so cc-built objects match rustc's.
 +        "DEBUG": "false" if compilation_mode_opts.debug_info == "0" else "true",
          "PROFILE": {"dbg": "debug", "fastbuild": "debug", "opt": "release"}.get(ctx.var["COMPILATION_MODE"], "unknown"),
      })

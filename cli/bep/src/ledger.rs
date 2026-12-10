@@ -68,7 +68,7 @@ impl EventGap {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EventLedger {
     aborted: BTreeMap<Vec<u8>, (Id, String)>,
     announced: BTreeMap<Vec<u8>, Id>,

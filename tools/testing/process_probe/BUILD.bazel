@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,10 +17,7 @@ exports_files(
 rust_binary(
     name = "process_probe",
     srcs = ["src/main.rs"],
-    aliases = aliases(
-        package_name = "tools/testing/process_probe",
-        normal = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "process_probe",
     crate_root = "src/main.rs",
@@ -38,11 +35,7 @@ rust_test(
     name = "process_probe_test",
     size = "small",
     srcs = ["probe_test.rs"],
-    aliases = aliases(
-        package_name = "tools/testing/process_probe",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "process_probe_test",
     crate_root = "probe_test.rs",

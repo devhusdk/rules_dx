@@ -27,7 +27,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 
 ## Crate hubs
 
-- `@rules_dx//rust:extensions.bzl` `cargo` is the `crate` extension of `//third_party/rules_rust/crate_universe:extensions.bzl`. Its crate BUILD files pass `NO_COVERAGE_FEATURES` to `cargo_build_script`.
+- `@rules_dx//rust:extensions.bzl` `cargo` is the rules_rs `crate` extension. A hub name is unique across modules, and its `use_repo` name is the hub name, because the hub's `defs.bzl` returns `@<hub>//` label strings.
 - A consumer hub that builds crates with a `build.rs` that calls `cc` adds one annotation next to its `cargo.from_cargo` tag:
 
 ```starlark

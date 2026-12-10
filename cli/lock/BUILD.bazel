@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//:defs.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -37,38 +37,27 @@ rust_library(
         "src/model.rs",
         "src/scratch.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "dx_lock",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        package_name = "cli/dx_lock",
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
-        "@crates//:serde",
-        "@crates//:serde_json",
+        "@dx_crates//:serde",
+        "@dx_crates//:serde_json",
     ],
 )
 
 rust_test(
     name = "dx_lock_test",
     size = "small",
-    aliases = aliases(
-        package_name = "cli/dx_lock",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate = ":dx_lock",
     deps = all_crate_deps(
-        package_name = "cli/dx_lock",
         normal = True,
         normal_dev = True,
     ) + [
@@ -105,15 +94,12 @@ rust_binary(
     name = "fixture_resolver",
     testonly = True,
     srcs = ["tests/fixture_resolver.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_lock",
-        normal = True,
-    ),
+    aliases = aliases(),
     crate_name = "fixture_resolver",
     crate_root = "tests/fixture_resolver.rs",
     # keep
     deps = [
-        "@crates//:serde_json",
+        "@dx_crates//:serde_json",
     ],
 )
 
@@ -121,11 +107,7 @@ rust_test(
     name = "lock_test",
     size = "small",
     srcs = ["tests/lock_test.rs"],
-    aliases = aliases(
-        package_name = "cli/dx_lock",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "lock_test",
     crate_root = "tests/lock_test.rs",
     data = [
@@ -151,9 +133,9 @@ rust_test(
         ":dx_lock",
         "//cli/digest:dx_digest",
         "//tools/testing:dx_testing",
-        "@crates//:jsonschema",
-        "@crates//:serde_json",
-        "@crates//:tempfile",
+        "@dx_crates//:jsonschema",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:tempfile",
     ],
 )
 

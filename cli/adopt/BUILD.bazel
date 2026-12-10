@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -38,10 +38,7 @@ rust_library(
         "src/version.rs",
         "src/watch.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_adopt",
-        normal = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
@@ -83,12 +80,12 @@ rust_library(
         "//core/modules:dx_versions",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
-        "@crates//:notify",
-        "@crates//:notify-debouncer-mini",
-        "@crates//:semver",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:toml",
+        "@dx_crates//:notify",
+        "@dx_crates//:notify-debouncer-mini",
+        "@dx_crates//:semver",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:toml",
     ],
 )
 
@@ -127,11 +124,7 @@ rust_test(
         "src/version.rs",
         "src/watch.rs",
     ],
-    aliases = aliases(
-        package_name = "cli/dx_adopt",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     compile_data = [
         "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
@@ -190,12 +183,12 @@ rust_test(
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@crates//:notify",
-        "@crates//:notify-debouncer-mini",
-        "@crates//:semver",
-        "@crates//:serde_json",
-        "@crates//:thiserror",
-        "@crates//:toml",
+        "@dx_crates//:notify",
+        "@dx_crates//:notify-debouncer-mini",
+        "@dx_crates//:semver",
+        "@dx_crates//:serde_json",
+        "@dx_crates//:thiserror",
+        "@dx_crates//:toml",
     ],
 )
 

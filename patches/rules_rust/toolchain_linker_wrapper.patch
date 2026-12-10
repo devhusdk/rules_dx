@@ -1,31 +1,31 @@
-Upstream: bazelbuild/rules_rust#4463
+Upstream: hermeticbuild/rules_rust#132
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+index f147f9e..b40b01d 100644
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -589,6 +589,13 @@
-     if ctx.file.dlltool:
-         all_files_depsets.append(depset([ctx.file.dlltool]))
+@@ -559,7 +559,11 @@ def _rust_toolchain_impl(ctx):
  
-+    # rustc runs the wrapper; `linker` stays in the sysroot, which rustc puts on its PATH.
+     # Windows GNU rlibs can require dlltool for raw-dylib imports.
+     support_files = depset([ctx.file.dlltool] if ctx.file.dlltool else [], transitive = [sysroot.extra_files])
+-    compile_files = depset(transitive = [sysroot.tree_files, support_files])
 +    linker = sysroot.linker
-+    linker_wrapper = ctx.attr._linker_wrapper[DefaultInfo].files
-+    if linker_wrapper.to_list():
-+        linker = linker_wrapper.to_list()[0]
-+        all_files_depsets.append(linker_wrapper)
-+
-     # Parse the version string once so downstream rules can branch on the
-     # semver components without re-parsing. `None` for empty or non-semver
-     # values (e.g. unset, or channel labels like "nightly" without a version).
-@@ -614,7 +621,7 @@
-         libstd_dylib_and_allocator_ccinfo = make_local_ccinfo(ctx.attr.allocator_library[CcInfo], "std", True),
++    linker_wrapper = ctx.attr._linker_wrapper[DefaultInfo].files.to_list()
++    if linker_wrapper:
++        linker = linker_wrapper[0]
++    compile_files = depset(linker_wrapper, transitive = [sysroot.tree_files, support_files])
+     clippy_runfiles = _default_runfiles_files(ctx.attr.clippy_driver)
+     cargo_clippy_runfiles = _default_runfiles_files(ctx.attr.cargo_clippy)
+     rustdoc_runfiles = _default_runfiles_files(ctx.attr.rust_doc)
+@@ -605,7 +609,7 @@ def _rust_toolchain_impl(ctx):
          libstd_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "std", True),
+         libtest_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "test", True),
          make_libstd_and_allocator_ccinfo = make_ccinfo,
 -        linker = sysroot.linker,
 +        linker = linker,
          linker_preference = linker_preference,
          linker_type = ctx.attr.linker_type or None,
          coverage_supported = bool(ctx.file.llvm_cov) and ctx.attr.rust_std[rust_common.stdlib_info].has_profiler_builtins,
-@@ -956,6 +963,10 @@
+@@ -969,6 +973,10 @@ rust_toolchain = rule(
          "_linker_preference": attr.label(
              default = Label("//rust/settings:toolchain_linker_preference"),
          ),
@@ -37,17 +37,18 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
              default = Label("//rust/settings:no_std"),
          ),
 diff --git a/rust/settings/BUILD.bazel b/rust/settings/BUILD.bazel
+index a6ceb25..c945489 100644
 --- a/rust/settings/BUILD.bazel
 +++ b/rust/settings/BUILD.bazel
-@@ -40,6 +40,7 @@
+@@ -39,6 +39,7 @@ load(
      "third_party_dir",
      "toolchain_generated_sysroot",
      "toolchain_linker_preference",
 +    "toolchain_linker_wrapper",
      "unpretty",
+     "use_hermetic_macos_sdkroot",
      "zself_profile_events",
- )
-@@ -138,6 +139,8 @@
+@@ -141,6 +142,8 @@ toolchain_generated_sysroot()
  
  toolchain_linker_preference()
  
@@ -55,14 +56,16 @@ diff --git a/rust/settings/BUILD.bazel b/rust/settings/BUILD.bazel
 +
  unpretty()
  
- zself_profile_events()
+ use_hermetic_macos_sdkroot()
 diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+index 2087f5f..38062cb 100644
 --- a/rust/settings/settings.bzl
 +++ b/rust/settings/settings.bzl
-@@ -300,6 +300,18 @@
+@@ -293,6 +293,18 @@ def toolchain_linker_preference():
+         values = ["rust", "cc", "none"],
      )
  
- # buildifier: disable=unnamed-macro
++# buildifier: disable=unnamed-macro
 +def toolchain_linker_wrapper():
 +    """A flag naming the linker that `rust_toolchain` passes to rustc instead of `rust_toolchain.linker`, kept in exec configurations."""
 +    native.filegroup(
@@ -74,7 +77,6 @@ diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
 +        scope = "universal",
 +    )
 +
-+# buildifier: disable=unnamed-macro
+ # buildifier: disable=unnamed-macro
  def clippy_toml():
      """This setting is used by the clippy rules. See https://bazelbuild.github.io/rules_rust/rust_clippy.html
- 

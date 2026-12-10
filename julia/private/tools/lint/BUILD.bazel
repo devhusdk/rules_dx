@@ -1,4 +1,4 @@
-load("@crates//:crates.bzl", "aliases")
+load("@dx_crates//:defs.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_julia//julia:defs.bzl", "julia_binary")
 load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", "julia_pkg_resolve")
@@ -48,11 +48,7 @@ rust_test(
     name = "lint_cli_test",
     size = "small",
     srcs = ["lint_cli_test.rs"],
-    aliases = aliases(
-        package_name = "julia/private/tools/julia_lint",
-        normal = True,
-        normal_dev = True,
-    ),
+    aliases = aliases(),
     crate_name = "lint_cli_test",
     crate_root = "lint_cli_test.rs",
     data = [

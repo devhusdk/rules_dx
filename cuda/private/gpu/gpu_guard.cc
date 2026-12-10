@@ -9,9 +9,11 @@
 #include <excpt.h>
 #include <fileapi.h>
 #include <handleapi.h>
+#include <heapapi.h>
 #include <libloaderapi.h>
 #include <minwinbase.h>
 #include <minwindef.h>
+#include <namedpipeapi.h>
 #include <processenv.h>
 #include <processthreadsapi.h>
 #include <synchapi.h>
@@ -24,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -44,8 +47,8 @@ constexpr std::uint64_t kNibbleMask = 0xF;
 constexpr std::uint64_t kDecimalBase = 10;
 constexpr int kHexBase = 16;
 constexpr std::string_view kHexDigits = "0123456789ABCDEF";
-constexpr const char *kReplayVariable = "DX_GPU_GUARD_REPLAY";
-constexpr std::string_view kReplayTag = "guard";
+constexpr std::string_view kProbeFlag = "--dx-gpu-probe=";
+constexpr std::size_t kReadChunk = 4096;
 constexpr DWORD kLongPathChars = 32768;
 
 std::uint64_t AddressValue(const void *address) {
@@ -270,81 +273,74 @@ LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
-LONG WINAPI TerminateWithCode(EXCEPTION_POINTERS *info) {
-  TerminateProcess(GetCurrentProcess(), info->ExceptionRecord->ExceptionCode);
-  return EXCEPTION_EXECUTE_HANDLER;
-}
-
-struct Replay {
-  bool child = false;
-  std::vector<unsigned long> codes;
-};
-
-Replay ReadReplay() {
-  Replay replay;
-  const DWORD size = GetEnvironmentVariableA(kReplayVariable, nullptr, 0);
-  if (size == 0) {
-    return replay;
-  }
-  std::string value(size, '\0');
-  const DWORD length =
-      GetEnvironmentVariableA(kReplayVariable, value.data(), size);
-  value.resize(length);
-  std::string_view rest = value;
-  if (rest.substr(0, kReplayTag.size()) != kReplayTag) {
-    return replay;
-  }
-  rest.remove_prefix(kReplayTag.size());
-  replay.child = true;
-  while (!rest.empty() && rest.front() == ',') {
-    rest.remove_prefix(1);
-    unsigned long code = 0;
-    const auto [end, error] =
-        std::from_chars(rest.data(), rest.data() + rest.size(), code, kHexBase);
-    if (error != std::errc{}) {
-      replay.child = false;
-      return replay;
-    }
-    replay.codes.push_back(code);
-    rest.remove_prefix(static_cast<std::size_t>(end - rest.data()));
-  }
-  return replay;
-}
-
-const Replay &ChildReplay() {
-  static const Replay replay = ReadReplay();
-  return replay;
-}
-
-std::size_t NextCallIndex() {
-  static std::size_t count = 0;
-  return count++;
-}
-
-std::vector<unsigned long> &ParentResults() {
-  static std::vector<unsigned long> results;
-  return results;
-}
-
-std::string ReplayValue(const std::vector<unsigned long> &codes) {
-  std::string value(kReplayTag);
-  for (const unsigned long code : codes) {
-    std::array<char, sizeof(code) * 2> digits{};
-    const auto [end, error] = std::to_chars(
-        digits.data(), digits.data() + digits.size(), code, kHexBase);
-    value += ',';
-    if (error == std::errc{}) {
-      value.append(digits.data(), end);
-    }
-  }
-  return value;
-}
-
 unsigned long LastErrorCode() {
   return static_cast<unsigned long>(HRESULT_FROM_WIN32(GetLastError()));
 }
 
+class OwnedHandle {
+public:
+  OwnedHandle() = default;
+  explicit OwnedHandle(HANDLE handle) : handle_(handle) {}
+  OwnedHandle(const OwnedHandle &) = delete;
+  OwnedHandle &operator=(const OwnedHandle &) = delete;
+  OwnedHandle(OwnedHandle &&) = delete;
+  OwnedHandle &operator=(OwnedHandle &&) = delete;
+  ~OwnedHandle() { Reset(); }
+
+  [[nodiscard]] HANDLE Get() const { return handle_; }
+  HANDLE *Out() { return &handle_; }
+
+  void Reset() {
+    if (handle_ != nullptr) {
+      CloseHandle(handle_);
+      handle_ = nullptr;
+    }
+  }
+
+private:
+  HANDLE handle_ = nullptr;
+};
+
+class AttributeList {
+public:
+  explicit AttributeList(DWORD count) {
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, count, 0, &size);
+    void *memory = HeapAlloc(GetProcessHeap(), 0, size);
+    if (memory == nullptr) {
+      error_ = static_cast<unsigned long>(E_OUTOFMEMORY);
+      return;
+    }
+    list_ = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(memory);
+    if (InitializeProcThreadAttributeList(list_, count, 0, &size) == FALSE) {
+      error_ = LastErrorCode();
+      HeapFree(GetProcessHeap(), 0, list_);
+      list_ = nullptr;
+    }
+  }
+  AttributeList(const AttributeList &) = delete;
+  AttributeList &operator=(const AttributeList &) = delete;
+  AttributeList(AttributeList &&) = delete;
+  AttributeList &operator=(AttributeList &&) = delete;
+  ~AttributeList() {
+    if (list_ != nullptr) {
+      DeleteProcThreadAttributeList(list_);
+      HeapFree(GetProcessHeap(), 0, list_);
+    }
+  }
+
+  [[nodiscard]] LPPROC_THREAD_ATTRIBUTE_LIST Get() const { return list_; }
+  [[nodiscard]] unsigned long Error() const { return error_; }
+
+private:
+  LPPROC_THREAD_ATTRIBUTE_LIST list_ = nullptr;
+  unsigned long error_ = 0;
+};
+
 HANDLE InheritableCopy(HANDLE handle) {
+  if (handle == nullptr || handle == INVALID_HANDLE_VALUE) {
+    return nullptr;
+  }
   HANDLE copy = nullptr;
   if (DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy,
                       0, TRUE, DUPLICATE_SAME_ACCESS) == FALSE) {
@@ -353,75 +349,125 @@ HANDLE InheritableCopy(HANDLE handle) {
   return copy;
 }
 
-unsigned long RunChild(const std::vector<unsigned long> &codes) {
+HANDLE HandleFromValue(std::uint64_t value) {
+  const auto address = static_cast<std::uintptr_t>(value);
+  HANDLE handle = nullptr;
+  std::memcpy(static_cast<void *>(&handle), &address, sizeof(handle));
+  return handle;
+}
+
+std::wstring ProbeCommand(std::wstring_view exe, HANDLE pipe,
+                          unsigned selector) {
+  std::string flag(kProbeFlag);
+  std::array<char, sizeof(std::uint64_t) * 2> digits{};
+  const auto handle_digits =
+      std::to_chars(digits.data(), digits.data() + digits.size(),
+                    AddressValue(pipe), kHexBase);
+  flag.append(digits.data(), handle_digits.ptr);
+  flag += ',';
+  const auto selector_digits =
+      std::to_chars(digits.data(), digits.data() + digits.size(), selector);
+  flag.append(digits.data(), selector_digits.ptr);
+  std::wstring command = L"\"";
+  command.append(exe);
+  command += L"\" ";
+  for (const char c : flag) {
+    command += static_cast<wchar_t>(c);
+  }
+  return command;
+}
+
+bool ParseProbeFlag(int argc, char **argv, HANDLE &pipe, unsigned &selector) {
+  const std::vector<std::string_view> args(argv, std::next(argv, argc));
+  for (const std::string_view arg : args) {
+    if (arg.substr(0, kProbeFlag.size()) != kProbeFlag) {
+      continue;
+    }
+    const char *const end = arg.data() + arg.size();
+    std::uint64_t value = 0;
+    const auto handle_end =
+        std::from_chars(arg.data() + kProbeFlag.size(), end, value, kHexBase);
+    if (handle_end.ec != std::errc{} || handle_end.ptr == end ||
+        *handle_end.ptr != ',') {
+      return false;
+    }
+    const auto selector_end =
+        std::from_chars(handle_end.ptr + 1, end, selector);
+    if (selector_end.ec != std::errc{} || selector_end.ptr != end) {
+      return false;
+    }
+    pipe = HandleFromValue(value);
+    return true;
+  }
+  return false;
+}
+
+void ReadAll(HANDLE pipe, std::vector<unsigned char> &bytes) {
+  std::array<unsigned char, kReadChunk> chunk{};
+  DWORD got = 0;
+  while (ReadFile(pipe, chunk.data(), static_cast<DWORD>(chunk.size()), &got,
+                  nullptr) != FALSE &&
+         got != 0) {
+    bytes.insert(bytes.end(), chunk.begin(), std::next(chunk.begin(), got));
+  }
+}
+
+unsigned long SpawnProbe(unsigned selector, std::vector<unsigned char> &bytes) {
   std::vector<wchar_t> exe(kLongPathChars);
   const DWORD exe_length =
       GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
   if (exe_length == 0 || exe_length >= exe.size()) {
     return LastErrorCode();
   }
-  const std::wstring_view parent_command = GetCommandLineW();
-  std::vector<wchar_t> command(parent_command.begin(), parent_command.end());
-  command.push_back(L'\0');
-
-  SECURITY_ATTRIBUTES inherit{};
-  inherit.nLength = sizeof(inherit);
-  inherit.bInheritHandle = TRUE;
-  HANDLE null_out =
-      CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                  &inherit, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  HANDLE error_out = InheritableCopy(GetStdHandle(STD_ERROR_HANDLE));
-  STARTUPINFOW startup{};
-  startup.cb = sizeof(startup);
-  startup.dwFlags = STARTF_USESTDHANDLES;
-  startup.hStdInput = nullptr;
-  startup.hStdOutput = null_out == INVALID_HANDLE_VALUE ? nullptr : null_out;
-  startup.hStdError = error_out;
-
+  OwnedHandle read_end;
+  OwnedHandle write_end;
+  if (CreatePipe(read_end.Out(), write_end.Out(), nullptr, 0) == FALSE ||
+      SetHandleInformation(write_end.Get(), HANDLE_FLAG_INHERIT,
+                           HANDLE_FLAG_INHERIT) == FALSE) {
+    return LastErrorCode();
+  }
+  // The child writes its fault report to stderr, so it gets an inheritable
+  // copy of ours next to the pipe and nothing else.
+  OwnedHandle error_out(InheritableCopy(GetStdHandle(STD_ERROR_HANDLE)));
+  std::vector<HANDLE> inherited{write_end.Get()};
+  if (error_out.Get() != nullptr) {
+    inherited.push_back(error_out.Get());
+  }
+  const AttributeList attributes(1);
+  if (attributes.Get() == nullptr) {
+    return attributes.Error();
+  }
+  if (UpdateProcThreadAttribute(
+          attributes.Get(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+          static_cast<void *>(inherited.data()),
+          inherited.size() * sizeof(HANDLE), nullptr, nullptr) == FALSE) {
+    return LastErrorCode();
+  }
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof(startup);
+  startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  startup.StartupInfo.hStdError = error_out.Get();
+  startup.lpAttributeList = attributes.Get();
+  std::wstring command =
+      ProbeCommand({exe.data(), exe_length}, write_end.Get(), selector);
   PROCESS_INFORMATION child{};
-  const std::string replay = ReplayValue(codes);
-  unsigned long code = 0;
-  if (SetEnvironmentVariableA(kReplayVariable, replay.c_str()) == FALSE ||
-      CreateProcessW(exe.data(), command.data(), nullptr, nullptr, TRUE, 0,
-                     nullptr, nullptr, &startup, &child) == FALSE) {
-    code = LastErrorCode();
-  } else {
-    WaitForSingleObject(child.hProcess, INFINITE);
-    DWORD exit_code = 0;
-    code = GetExitCodeProcess(child.hProcess, &exit_code) == FALSE
-               ? LastErrorCode()
-               : exit_code;
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
+  if (CreateProcessW(exe.data(), command.data(), nullptr, nullptr, TRUE,
+                     EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                     &startup.StartupInfo, &child) == FALSE) {
+    return LastErrorCode();
   }
-  SetEnvironmentVariableA(kReplayVariable, nullptr);
-  if (error_out != nullptr) {
-    CloseHandle(error_out);
+  const OwnedHandle process(child.hProcess);
+  const OwnedHandle thread(child.hThread);
+  // Dropping our write end lets ReadAll see end-of-file once the child exits.
+  write_end.Reset();
+  error_out.Reset();
+  ReadAll(read_end.Get(), bytes);
+  WaitForSingleObject(process.Get(), INFINITE);
+  DWORD exit_code = 0;
+  if (GetExitCodeProcess(process.Get(), &exit_code) == FALSE) {
+    return LastErrorCode();
   }
-  if (null_out != INVALID_HANDLE_VALUE) {
-    CloseHandle(null_out);
-  }
-  return code;
-}
-
-unsigned long RunAsChild(const Replay &replay, std::size_t index,
-                         void (*func)(void *), void *ctx) {
-  if (index < replay.codes.size()) {
-    const unsigned long code = replay.codes.at(index);
-    if (code == 0) {
-      func(ctx);
-    }
-    return code;
-  }
-  if (index == replay.codes.size()) {
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
-                 SEM_NOOPENFILEERRORBOX);
-    SetUnhandledExceptionFilter(&TerminateWithCode);
-    func(ctx);
-    TerminateProcess(GetCurrentProcess(), 0);
-  }
-  func(ctx);
-  return 0;
+  return exit_code;
 }
 
 } // namespace
@@ -431,27 +477,73 @@ extern "C" void dx_gpu_install_fault_handler(void) {
   AddVectoredExceptionHandler(kFirstVectoredHandler, &OnFault);
 }
 
-extern "C" unsigned long dx_gpu_guarded(void (*func)(void *), void *ctx) {
-  const std::size_t index = NextCallIndex();
-  const Replay &replay = ChildReplay();
-  if (replay.child) {
-    return RunAsChild(replay, index, func, ctx);
+struct dx_gpu_probe_sink {
+  HANDLE pipe;
+};
+
+extern "C" void dx_gpu_probe_write(const dx_gpu_probe_sink *sink,
+                                   const void *record, size_t size) {
+  WriteAll(sink->pipe, {static_cast<const char *>(record), size});
+}
+
+extern "C" int dx_gpu_probe_child(int argc, char **argv,
+                                  dx_gpu_probe_fn probe) {
+  dx_gpu_probe_sink sink{nullptr};
+  unsigned selector = 0;
+  if (!ParseProbeFlag(argc, argv, sink.pipe, selector)) {
+    return 0;
   }
-  std::vector<unsigned long> &results = ParentResults();
-  const unsigned long code = RunChild(results);
-  results.push_back(code);
-  if (code == 0) {
-    func(ctx);
+  // Anything the probe starts must not hold the pipe open past our exit.
+  SetHandleInformation(sink.pipe, HANDLE_FLAG_INHERIT, 0);
+  dx_gpu_install_fault_handler();
+  // An unhandled fault must end the child with its NTSTATUS as exit code
+  // rather than wait on an error dialog.
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
+               SEM_NOOPENFILEERRORBOX);
+  probe(&sink, selector);
+  CloseHandle(sink.pipe);
+  return 1;
+}
+
+extern "C" unsigned long dx_gpu_probe(unsigned selector,
+                                      dx_gpu_probe_fn /*probe*/, void *record,
+                                      size_t size) {
+  std::vector<unsigned char> bytes;
+  const unsigned long code = SpawnProbe(selector, bytes);
+  const std::size_t complete = size == 0 ? 0 : bytes.size() / size;
+  if (complete > 0) {
+    std::memcpy(record, &bytes.at((complete - 1) * size), size);
   }
   return code;
 }
 
 #else
 
+#include <cstring>
+
+struct dx_gpu_probe_sink {
+  void *record;
+  size_t size;
+};
+
 extern "C" void dx_gpu_install_fault_handler(void) {}
 
-extern "C" unsigned long dx_gpu_guarded(void (*func)(void *), void *ctx) {
-  func(ctx);
+extern "C" void dx_gpu_probe_write(const dx_gpu_probe_sink *sink,
+                                   const void *record, size_t size) {
+  if (size == sink->size) {
+    std::memcpy(sink->record, record, size);
+  }
+}
+
+extern "C" int dx_gpu_probe_child(int /*argc*/, char ** /*argv*/,
+                                  dx_gpu_probe_fn /*probe*/) {
+  return 0;
+}
+
+extern "C" unsigned long dx_gpu_probe(unsigned selector, dx_gpu_probe_fn probe,
+                                      void *record, size_t size) {
+  const dx_gpu_probe_sink sink{record, size};
+  probe(&sink, selector);
   return 0;
 }
 

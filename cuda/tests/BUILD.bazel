@@ -584,7 +584,7 @@ cc_test(
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
         "//cuda/private/gpu:gpu_guard",
-        "@googletest//:gtest_main",
+        "@googletest//:gtest",
     ],
 )
 

@@ -1211,12 +1211,12 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
         launches[0].argv,
         cargo_update(&harness, "consumer-rs/crates", &["serde"])
     );
-    assert!(launches[0].env.is_empty());
+    assert_eq!(launches[0].env, Vec::<(String, String)>::new());
     assert_eq!(
         launches[1].argv,
         cargo_update(&harness, "consumer-rs/tools", &[])
     );
-    assert!(launches[1].env.is_empty());
+    assert_eq!(launches[1].env, Vec::<(String, String)>::new());
 }
 
 #[test]

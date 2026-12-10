@@ -457,7 +457,10 @@ mod tests {
             ]),
             "{builds:?}"
         );
-        assert!(harness.seen_env.borrow()[run].is_empty());
+        assert_eq!(
+            harness.seen_env.borrow()[run],
+            Vec::<(String, String)>::new()
+        );
         assert!(
             err.contains(&format!(
                 "dx: {} is still empty after cargo generate-lockfile; run dx generate --apply again",

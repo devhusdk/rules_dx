@@ -29,7 +29,10 @@ rust_library(
     }),  # keep: Gazelle cannot express the per-OS srcs
     crate_name = "dx_process_core",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+        "//dx:__subpackages__",
+        "//rust/private/tools/cargo:__pkg__",
+    ],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",

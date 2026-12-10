@@ -1,10 +1,12 @@
 //! Runs the hermetic cargo with the hermetic rustc and an empty `CARGO_HOME`.
 
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::iter;
 use std::path::PathBuf;
-use std::process::{self, Command, ExitCode};
+use std::process::{self, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const CARGO: &str = env!("DX_CARGO");
@@ -39,24 +41,36 @@ fn run() -> Result<ExitCode, String> {
         None => env::current_dir().map_err(|error| format!("no working directory: {error}"))?,
     };
     let home = fresh_home()?;
-    let mut command = Command::new(&cargo);
-    for (key, _) in env::vars_os() {
-        if leaks_into_resolution(&key) {
-            let _removed = command.env_remove(key);
-        }
-    }
-    let status = command
-        .current_dir(dir)
-        .args(env::args_os().skip(1))
-        .env("CARGO_HOME", &home)
-        .env("RUSTC", rustc)
-        .env("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS", "fallback")
-        .status();
+    let mut vars: Vec<(OsString, OsString)> = env::vars_os()
+        .filter(|(key, _)| !leaks_into_resolution(key))
+        .collect();
+    vars.extend([
+        (OsString::from("CARGO_HOME"), home.clone().into_os_string()),
+        (OsString::from("RUSTC"), rustc.into_os_string()),
+        (
+            OsString::from("CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS"),
+            OsString::from("fallback"),
+        ),
+    ]);
+    let argv = iter::once(cargo.clone().into_os_string())
+        .chain(env::args_os().skip(1))
+        .collect();
+    let spec = StreamSpec::new(
+        argv,
+        dir,
+        EnvPolicy::Controlled { vars },
+        lifecycle::stream_group(),
+    );
+    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None);
     let cleaned = fs::remove_dir_all(&home);
-    let status = status.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
+    let outcome = outcome.map_err(|error| format!("cannot run {}: {error}", cargo.display()))?;
     cleaned.map_err(|error| format!("cannot remove {}: {error}", home.display()))?;
-    Ok(status
-        .code()
+    let code = if let StreamOutcome::Exited(exit) = outcome {
+        exit.code()
+    } else {
+        None
+    };
+    Ok(code
         .and_then(|code| u8::try_from(code).ok())
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
@@ -67,7 +81,7 @@ fn fresh_home() -> Result<PathBuf, String> {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
     let home = env::temp_dir().join(format!("dx-cargo-home-{}-{nanos}", process::id()));
-    fs::create_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
+    fs::create_dir_all(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
     Ok(home)
 }
 

@@ -298,6 +298,8 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It enables the optional checks `add-default-case`, `avoid-negated-conditions`, `avoid-nullary-conditions`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase`, `deprecate-which`, `quote-safe-variables` and `useless-use-of-cat`.
 
+`psscriptanalyzer` takes its config from `core/quality/configs/psscriptanalyzer/`. It names every rule it runs in `IncludeRules`: the default rules of the pinned PSScriptAnalyzer except `PSAvoidTrailingWhitespace`, which is layout, and `PSUseCompatibleCmdlets`, which needs a target platform profile from the project, plus the formatting and consistency rules it turns on under `Rules`. `PSAvoidLongLines`, the `PSUseCompatible*` rules and `PSUseConstrainedLanguageMode` stay off.
+
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 
 `vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = suggestion`, with `write-good.Passive` on, `write-good.E-Prime` off, and `Vale.Spelling` off. `typos` checks spelling. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings, and `write-good.So` is a suggestion.

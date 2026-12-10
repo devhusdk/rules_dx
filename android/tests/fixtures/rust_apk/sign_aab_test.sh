@@ -10,12 +10,20 @@ signer="$(here "$1")"
 unsigned="$(here "$2")"
 malformed="$(here "$3")"
 bundletool="$(here "$4")"
-javabase="$(here "$5")"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+release="$(realpath "$5/release")"
+javabase="${release%/release}"
+work="${TEST_TMPDIR:?}/sign"
+mkdir -p "${work}"
 export BUILD_WORKING_DIRECTORY="${work}"
-"${javabase}/bin/keytool" -genkeypair -keystore "${work}/test.jks" -storetype PKCS12 -alias dxtest -keyalg RSA -keysize 2048 \
-	-validity 2 -dname "CN=dx disposable test key" -storepass "dx-store-secret" >/dev/null 2>&1
+keygen() {
+	"${javabase}/bin/keytool" -genkeypair "$@" >"${work}/keytool.log" 2>&1 || {
+		echo "keytool -genkeypair failed"
+		cat "${work}/keytool.log"
+		exit 1
+	}
+}
+keygen -keystore "${work}/test.jks" -storetype PKCS12 -alias dxtest -keyalg RSA -keysize 2048 \
+	-validity 2 -dname "CN=dx disposable test key" -storepass "dx-store-secret"
 printf 'dx-store-secret\n' >"${work}/store.pass"
 printf 'wrong-secret\n' >"${work}/wrong.pass"
 export DX_SIGN_AAB="${unsigned}"
@@ -89,8 +97,8 @@ env DX_SIGN_KEY_PASS_FILE="${work}/store.pass" DX_SIGN_OUT="${work}/keypass.aab"
 	cat "${work}/log"
 	exit 1
 }
-"${javabase}/bin/keytool" -genkeypair -keystore "${work}/ec.jks" -storetype PKCS12 -alias dxec -keyalg EC -groupname secp256r1 \
-	-validity 2 -dname "CN=dx disposable ec key" -storepass "dx-store-secret" >/dev/null 2>&1
+keygen -keystore "${work}/ec.jks" -storetype PKCS12 -alias dxec -keyalg EC -groupname secp256r1 \
+	-validity 2 -dname "CN=dx disposable ec key" -storepass "dx-store-secret"
 env DX_SIGN_KEYSTORE="${work}/ec.jks" DX_SIGN_KEY_ALIAS="dxec" DX_SIGN_OUT="${work}/ec.aab" \
 	"${signer}" >"${work}/log" 2>&1 || {
 	echo "signing with an EC key failed"
@@ -124,8 +132,8 @@ if env LANG=de_DE.UTF-8 LC_ALL=de_DE.UTF-8 JAVA_TOOL_OPTIONS="-Duser.language=de
 	cat "${work}/log"
 	exit 1
 fi
-"${javabase}/bin/keytool" -genkeypair -keystore "${work}/split.jks" -storetype JKS -alias dxsplit -keyalg RSA -keysize 2048 \
-	-validity 2 -dname "CN=dx disposable split key" -storepass "dx-store-secret" -keypass "dx-key-secret" >/dev/null 2>&1
+keygen -keystore "${work}/split.jks" -storetype JKS -alias dxsplit -keyalg RSA -keysize 2048 \
+	-validity 2 -dname "CN=dx disposable split key" -storepass "dx-store-secret" -keypass "dx-key-secret"
 printf 'dx-key-secret\n' >"${work}/key.pass"
 env DX_SIGN_KEYSTORE="${work}/split.jks" DX_SIGN_KEY_ALIAS="dxsplit" DX_SIGN_KEY_PASS_FILE="${work}/key.pass" DX_SIGN_OUT="${work}/split.aab" \
 	"${signer}" >"${work}/log" 2>&1 || {
@@ -169,7 +177,7 @@ expect_failure "wrong alias" "could not sign" 1 DX_SIGN_KEY_ALIAS="nokey"
 expect_failure "signed input" "is already signed" 1 DX_SIGN_AAB="${work}/presigned.aab"
 expect_failure "malformed bundle" "bundletool validate rejects" 1 DX_SIGN_AAB="${malformed}"
 expect_failure "overwrite input" "must not overwrite the input" 2 DX_SIGN_OUT="${unsigned}"
-ln -s "${unsigned}" "${work}/link.aab"
+MSYS=winsymlinks:nativestrict ln -s "${unsigned}" "${work}/link.aab"
 expect_failure "overwrite input through a symlink" "must not overwrite the input" 2 DX_SIGN_OUT="${work}/link.aab"
 cmp -s "${unsigned}" "${work}/link.aab" || {
 	echo "overwrite through a symlink replaced the input"

@@ -1,6 +1,18 @@
 Upstream: hermeticbuild/rules_rust#134
+diff --git a/cargo/private/cargo_dep_env.bzl b/cargo/private/cargo_dep_env.bzl
+index b3b0a20..d02dc82 100644
+--- a/cargo/private/cargo_dep_env.bzl
++++ b/cargo/private/cargo_dep_env.bzl
+@@ -71,6 +71,7 @@ def _cargo_dep_env_impl(ctx):
+             transitive_crate_outputs = depset(),
+             transitive_crates = depset(),
+             transitive_noncrates = depset(),
++            transitive_srcs = depset(),
+         ),
+     ]
+ 
 diff --git a/rust/private/providers.bzl b/rust/private/providers.bzl
-index 055b3d8..8b8935a 100644
+index ab442a1..9a18822 100644
 --- a/rust/private/providers.bzl
 +++ b/rust/private/providers.bzl
 @@ -68,6 +68,7 @@ DepInfo = provider(
@@ -12,10 +24,10 @@ index 055b3d8..8b8935a 100644
  )
  
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
-index 32b39f4..e65ddc3 100644
+index 3174bcd..204cca8 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -228,6 +228,8 @@ def collect_deps(
+@@ -229,6 +229,8 @@ def collect_deps(
      direct_metadata_outputs = []
      transitive_metadata_outputs = []
  
@@ -24,16 +36,17 @@ index 32b39f4..e65ddc3 100644
      crate_deps = []
      for dep in deps + proc_macro_deps:
          crate_group = getattr(dep, "crate_group_info", None)
-@@ -275,6 +277,8 @@ def collect_deps(
+@@ -276,6 +278,9 @@ def collect_deps(
                  transitive_data.append(crate_info.data)
                  transitive_data.append(dep_info.transitive_data)
  
++                # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
 +                transitive_srcs.extend([crate_info.srcs, dep_info.transitive_srcs])
 +
              # If this dependency produces metadata, add it to the metadata outputs.
              # If it doesn't (for example a custom library that exports crate_info),
              # we depend on crate_info.output.
-@@ -357,6 +361,9 @@ def collect_deps(
+@@ -358,6 +363,9 @@ def collect_deps(
                  direct_link_search_paths,
                  transitive = transitive_link_search_paths,
              ),
@@ -43,11 +56,81 @@ index 32b39f4..e65ddc3 100644
              dep_env = build_info.dep_env if build_info else None,
          ),
          build_info,
-@@ -1014,6 +1021,7 @@ def collect_inputs(
+@@ -1020,7 +1028,7 @@ def collect_inputs(
              transitive_crate_outputs,
              crate_info.compile_data,
              dep_info.transitive_proc_macro_data,
-+            dep_info.transitive_srcs,
-         ] + toolchain_files + ([] if experimental_use_cc_common_link or not is_linking_action else [
+-        ] + toolchain_files + ([] if experimental_use_cc_common_link or not is_linking_action else [
++        ] + ([dep_info.transitive_srcs] if toolchain._transitive_srcs_in_inputs else []) + toolchain_files + ([] if experimental_use_cc_common_link or not is_linking_action else [
              runtime_libs,
          ]) + ([linker_depset] if is_linking_action and not experimental_use_cc_common_link else []),
+     )
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+index d84cdac..61e835f 100644
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -659,6 +659,7 @@ def _rust_toolchain_impl(ctx):
+         _cc_common_supports_path_mapping = ctx.attr._cc_common_supports_path_mapping[BuildSettingInfo].value,
+         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
+         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
++        _transitive_srcs_in_inputs = ctx.attr._transitive_srcs_in_inputs[BuildSettingInfo].value,
+         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
+         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
+         _no_std = no_std,
+@@ -1003,6 +1004,10 @@ rust_toolchain = rule(
+                 "This flag is only relevant when used together with --@rules_rust//rust/settings:toolchain_generated_sysroot."
+             ),
+         ),
++        "_transitive_srcs_in_inputs": attr.label(
++            default = Label("//rust/settings:transitive_srcs_in_inputs"),
++            doc = "Label to a boolean build setting that adds transitive dependency sources to rustc's inputs.",
++        ),
+     },
+     toolchains = use_cc_toolchain(mandatory = False),
+     doc = """Declares a Rust toolchain for use.
+diff --git a/rust/settings/BUILD.bazel b/rust/settings/BUILD.bazel
+index aa7c91c..dc0049d 100644
+--- a/rust/settings/BUILD.bazel
++++ b/rust/settings/BUILD.bazel
+@@ -41,6 +41,7 @@ load(
+     "toolchain_generated_sysroot",
+     "toolchain_linker_preference",
+     "toolchain_linker_wrapper",
++    "transitive_srcs_in_inputs",
+     "unpretty",
+     "use_hermetic_macos_sdkroot",
+     "zself_profile_events",
+@@ -147,6 +148,8 @@ toolchain_linker_preference()
+ 
+ toolchain_linker_wrapper()
+ 
++transitive_srcs_in_inputs()
++
+ unpretty()
+ 
+ use_hermetic_macos_sdkroot()
+diff --git a/rust/settings/settings.bzl b/rust/settings/settings.bzl
+index 1e86fdf..87d397b 100644
+--- a/rust/settings/settings.bzl
++++ b/rust/settings/settings.bzl
+@@ -261,6 +261,20 @@ def experimental_use_coverage_metadata_files():
+         build_setting_default = True,
+     )
+ 
++def transitive_srcs_in_inputs():
++    """A flag to add the sources of all transitive non-proc-macro dependencies to rustc's inputs.
++
++    rustc reads a dependency's source when `format_args!` expands inside one of its
++    `macro_rules!` macros, and the spans it builds reach the crate's SVH. Without the sources
++    as inputs, sandboxed or remote builds and local builds can produce different rlib and
++    rmeta bytes. Turning this on makes them match, at the cost of more inputs per action.
++    """
++    bool_flag(
++        name = "transitive_srcs_in_inputs",
++        scope = "universal",
++        build_setting_default = False,
++    )
++
+ def toolchain_generated_sysroot():
+     """A flag to set rustc --sysroot flag to the sysroot generated by rust_toolchain."""
+     bool_flag(

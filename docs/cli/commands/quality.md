@@ -65,7 +65,7 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 `.dx/bazelrc` also sets these flags:
 
 - Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. `--incompatible_exclude_starlark_flags_from_exec_config` keeps target-only settings out of tool builds. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
-- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. On Linux, macOS and Windows, `--@rules_dx//config:pipelined_compilation=true` turns on pipelining.
+- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. On Linux, macOS and Windows, `--@rules_dx//config:pipelined_compilation=true` turns on pipelining. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
 - Python: tests run with `PYTHONWARNINGS=error`.
 - Java: `--javacopt=-Xlint:all` and `--experimental_strict_java_deps=error`.
 

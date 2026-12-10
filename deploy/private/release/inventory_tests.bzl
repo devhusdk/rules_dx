@@ -73,7 +73,7 @@ def inventory_unit_tests(name):
             ),
             expect_equal(
                 "crate_name_tag reads the crate-name tag",
-                crate_name_tag(["cargo-bazel", "crate-name=aho-corasick", "manual"]),
+                crate_name_tag(["crate-name=aho-corasick", "manual"]),
                 "aho-corasick",
             ),
             expect_equal(

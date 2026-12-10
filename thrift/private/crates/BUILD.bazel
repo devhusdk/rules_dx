@@ -7,7 +7,6 @@ package(default_visibility = ["//:__subpackages__"])
 exports_files([
     "Cargo.lock",
     "Cargo.toml",
-    "cargo-bazel-lock.json",
 ])
 
 filegroup(

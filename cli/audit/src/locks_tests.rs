@@ -941,20 +941,32 @@ fn go_mod_incomplete_require_and_replace_lines_fail_closed() {
 }
 
 #[test]
-fn cargo_licenses_prefer_bazel_license_or_unknown() {
-    let cargo_lock = r#"
-[[package]]
-name = "serde"
-version = "1.0.100"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-"#;
-    let packages = parse_cargo_lock(cargo_lock).expect("locks");
-    let bazel = r#"{"packages": {"serde 1.0.100": {"license": "MIT OR Apache-2.0"}}}"#;
-    let licensed = cargo_licenses(bazel, &packages);
-    assert_eq!(licensed.len(), 1);
-    assert_eq!(licensed[0].license, "MIT OR Apache-2.0");
-    let missing = cargo_licenses("not json", &packages);
-    assert_eq!(missing[0].license, "UNKNOWN");
+fn cargo_cached_license_reads_the_crate_manifest() {
+    let cache = tempfile::tempdir().expect("tempdir");
+    let mut tar = dx_archive::TarWriter::new();
+    tar.add_file("serde-1.0.100/LICENSE-MIT", b"words", 0o644)
+        .expect("license");
+    tar.add_file(
+        "serde-1.0.100/Cargo.toml",
+        b"[package]\nname = \"serde\"\nlicense = \"MIT OR Apache-2.0\"\n",
+        0o644,
+    )
+    .expect("manifest");
+    let checksum = "ab12";
+    let dir = cache
+        .path()
+        .join("content_addressable")
+        .join("sha256")
+        .join(checksum);
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("file"), tar.finish().expect("tar")).expect("archive");
+    let caches = [cache.path().join("absent"), cache.path().to_path_buf()];
+    assert_eq!(
+        cargo_cached_license(&caches, checksum, "serde", "1.0.100").as_deref(),
+        Some("MIT OR Apache-2.0")
+    );
+    assert_eq!(cargo_cached_license(&caches, checksum, "serde", "1.0.101"), None);
+    assert_eq!(cargo_cached_license(&caches, "cd34", "serde", "1.0.100"), None);
 }
 
 #[test]
@@ -996,11 +1008,6 @@ fn npm_licenses_read_package_lock_fields_or_unknown() {
 
 #[test]
 fn license_extractors_skip_malformed_entries_without_inventing_ids() {
-    let cargo_lock = "[[package]]\nname = \"serde\"\nversion = \"1.0.100\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
-    let cargo_packages = parse_cargo_lock(cargo_lock).expect("locks");
-    let blank = r#"{"packages": {"serde 1.0.100": {"license": "  "}}}"#;
-    assert_eq!(cargo_licenses(blank, &cargo_packages)[0].license, "UNKNOWN");
-
     let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
     let licensed = npm_licenses(text, &[]);
     assert_eq!(licensed, Vec::<LicensedPackage>::new());

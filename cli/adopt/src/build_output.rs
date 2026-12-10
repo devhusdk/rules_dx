@@ -16,9 +16,8 @@ use crate::lock_hubs::{lock_of, manifest_of, state_of};
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
-const LOCK_FILES: [&str; 10] = [
+const LOCK_FILES: [&str; 9] = [
     "MODULE.bazel.lock",
-    "cargo-bazel-lock.json",
     "poetry.lock",
     "pdm.lock",
     "Pipfile.lock",

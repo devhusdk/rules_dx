@@ -1278,7 +1278,6 @@ fn write_dependency_sets(base: &Path) {
     )
     .expect("manifest");
     fs::write(workspace.join("app/Cargo.lock"), "version = 4\n").expect("lock");
-    fs::write(workspace.join("app/cargo-bazel-lock.json"), "{}\n").expect("bazel lock");
     fs::write(
         workspace.join("MODULE.bazel"),
         format!("{MODULE}crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//app:Cargo.lock\", cargo_toml = \"//app:Cargo.toml\")\nuse_repo(crate, \"crates\")\n"),

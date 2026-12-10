@@ -114,7 +114,6 @@ pub fn startup_of(argv: &[String]) -> &[String] {
 
 fn keyed_var(name: &str) -> bool {
     name.starts_with("BAZEL")
-        || name.starts_with("CARGO_BAZEL")
         || matches!(name, "REPIN" | "USE_BAZEL_VERSION")
         || DX_VARS.contains(&name)
 }
@@ -278,7 +277,7 @@ mod tests {
         for (name, moves) in [
             ("BAZELISK_HOME", true),
             ("BAZEL_SH", true),
-            ("CARGO_BAZEL_REPIN", true),
+            ("CARGO_BAZEL_REPIN", false),
             ("REPIN", true),
             ("USE_BAZEL_VERSION", true),
             ("DX_CC_TOOLCHAINS", true),

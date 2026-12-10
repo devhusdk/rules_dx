@@ -16,8 +16,6 @@ load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
 load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 
-exports_files(["cargo-bazel-lock.json"])
-
 toolchain_identity_subject(
     name = "identity_under_test",
 )

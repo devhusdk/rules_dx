@@ -246,6 +246,7 @@ func noteRename(result *targetImports, name string, dep cargoDependency) {
 
 func localCargoImports(c *config.Config, manifest *cargoManifest, imports targetImports, includeDev bool) targetImports {
 	var result targetImports
+	result.libNames = libNameImports(c, manifest, importedCrates(imports, includeDev), includeDev)
 	for _, name := range imports.production {
 		if builtinImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -392,9 +393,9 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 	return result
 }
 
-func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used map[string]bool) {
+func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used, libNames map[string]bool) {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
-	unused := !usesExternal(manifest.normalDeps, used) && !(includeDev && usesExternal(manifest.devDeps, used))
+	unused := len(libNames) == 0 && !usesExternal(manifest.normalDeps, used) && !(includeDev && usesExternal(manifest.devDeps, used))
 	r.SetAttr("deps", crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: unused})
 	r.SetAttr("aliases", cargoCall("aliases", includeDev))
 }
@@ -407,6 +408,34 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 		r.SetAttr("deps", crateDepsCall{call: call, external: true})
 	}
 	r.SetAttr("aliases", cargoBuildCall())
+}
+
+// libNameImports returns undeclared imports that may be the library name of an external
+// dependency whose package name differs (md5 from md-5). It is empty when every external
+// dependency in scope is already imported under its own name.
+func libNameImports(c *config.Config, manifest *cargoManifest, used map[string]bool, includeDev bool) map[string]bool {
+	if !unimportedExternal(manifest.normalDeps, used) && !(includeDev && unimportedExternal(manifest.devDeps, used)) {
+		return nil
+	}
+	names := make(map[string]bool)
+	for name := range used {
+		if _, mapped := lookupOverride(c, name); mapped || common.MatchingIgnore(c, languageName, name) != nil {
+			continue
+		}
+		if undeclaredImport(c, manifest, name) {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+func unimportedExternal(deps map[string]cargoDependency, used map[string]bool) bool {
+	for name, dep := range deps {
+		if dep.external && !used[name] {
+			return true
+		}
+	}
+	return false
 }
 
 func usesExternal(deps map[string]cargoDependency, used map[string]bool) bool {
@@ -504,6 +533,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			}
 			if builtinCrate(c, name) {
 				deps[builtinLabel(c, from, name)] = true
+				continue
+			}
+			if imports.libNames[name] {
 				continue
 			}
 			if imports.deferred[name] {

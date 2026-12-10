@@ -3,6 +3,18 @@ use crate::license_policy;
 use crate::vuln;
 use crate::vuln::LockedPackage;
 use alloc::collections::BTreeMap;
+use std::fs::File;
+use std::io;
+use std::io::Read as _;
+use std::path::PathBuf;
+
+const CRATE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 16,
+    max_entry_bytes: 512 << 20,
+    max_total_bytes: 1 << 30,
+};
+
+const MANIFEST_BYTES: u64 = 1 << 20;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LicensedPackage {
@@ -12,59 +24,41 @@ pub struct LicensedPackage {
     pub version: String,
 }
 
+/// Reads `package.license` from a crate archive a Bazel repository cache holds under `checksum`.
 #[must_use]
 #[inline]
-pub fn cargo_licenses(cargo_bazel_text: &str, packages: &[LockedPackage]) -> Vec<LicensedPackage> {
-    let value: serde_json::Value = match serde_json::from_str(cargo_bazel_text) {
-        Ok(value) => value,
-        Err(_) => {
-            return packages
-                .iter()
-                .filter(|package| package.set == "cargo")
-                .map(|package| LicensedPackage {
-                    license: "UNKNOWN".to_owned(),
-                    name: package.name.clone(),
-                    set: package.set.clone(),
-                    version: package.version.clone(),
-                })
-                .collect();
-        }
-    };
-    let mut by_name_version = BTreeMap::new();
-    for key in ["crates", "packages"] {
-        if let Some(packages_map) = value.get(key).and_then(|json| json.as_object()) {
-            for (lock_key, detail) in packages_map {
-                let license = detail
-                    .get("license")
-                    .and_then(|json| json.as_str())
-                    .unwrap_or("UNKNOWN")
-                    .trim();
-                let license_checked = if license.is_empty() {
-                    "UNKNOWN"
-                } else {
-                    license
-                };
-                by_name_version.extend([(lock_key.clone(), license_checked.to_owned())]);
-            }
-        }
-    }
-    packages
-        .iter()
-        .filter(|package| package.set == "cargo")
-        .map(|package| {
-            let key = format!("{} {}", package.name, package.version);
-            let license = by_name_version
-                .get(&key)
-                .cloned()
-                .unwrap_or_else(|| "UNKNOWN".to_owned());
-            LicensedPackage {
-                license,
-                name: package.name.clone(),
-                set: package.set.clone(),
-                version: package.version.clone(),
-            }
-        })
-        .collect()
+pub fn cargo_cached_license(
+    caches: &[PathBuf],
+    checksum: &str,
+    name: &str,
+    version: &str,
+) -> Option<String> {
+    let member = format!("{name}-{version}/Cargo.toml");
+    caches.iter().find_map(|cache| {
+        let archive = cache
+            .join("content_addressable")
+            .join("sha256")
+            .join(checksum)
+            .join("file");
+        let file = File::open(archive).ok()?;
+        let mut license = None;
+        // The callback errors once the manifest is read so the walk skips the rest of the crate.
+        let _stopped = dx_archive::visit(
+            file,
+            dx_archive::Format::TarGz,
+            CRATE_LIMITS,
+            |entry, kind, body| {
+                if kind != dx_archive::EntryKind::File || entry != member {
+                    return Ok(());
+                }
+                let mut text = String::new();
+                let _read = body.take(MANIFEST_BYTES).read_to_string(&mut text)?;
+                license = cargo_manifest_license(&text);
+                Err(io::Error::other("manifest read"))
+            },
+        );
+        license
+    })
 }
 
 #[must_use]

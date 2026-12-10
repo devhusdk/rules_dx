@@ -9,7 +9,6 @@ exports_files([
     "BUILD.bazel",
     "Cargo.lock",
     "Cargo.toml",
-    "cargo-bazel-lock.json",
 ])
 
 alias(

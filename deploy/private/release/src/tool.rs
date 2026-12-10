@@ -19,7 +19,7 @@ mod tests {
             ("provenance", 3, false),
             ("bcr-source", 3, false),
             ("notice", 4, true),
-            ("inventory", 5, true),
+            ("inventory", 4, true),
         ] {
             assert!(parse(&argv_for(name, exact)).is_ok(), "{name} exact");
             assert_eq!(
@@ -231,7 +231,6 @@ mod tests {
         std::fs::write(&shipped, "{}").expect("shipped");
         let inventory_error = execute(&Invocation::Inventory {
             shipped: dir.path().join("absent.json"),
-            lock: shipped.clone(),
             licenses: shipped,
             dst: dir.path().join("manifest.txt"),
             texts: dir.path().join("texts"),
@@ -255,14 +254,12 @@ mod tests {
                 PROG,
                 "inventory",
                 "shipped.json",
-                "lock.json",
                 "license.toml",
                 "manifest.txt",
                 "texts"
             ])),
             Ok(Invocation::Inventory {
                 shipped: PathBuf::from("shipped.json"),
-                lock: PathBuf::from("lock.json"),
                 licenses: PathBuf::from("license.toml"),
                 dst: PathBuf::from("manifest.txt"),
                 texts: PathBuf::from("texts"),
@@ -337,7 +334,6 @@ mod tests {
                 PROG,
                 "inventory",
                 "/definitely/missing/shipped.json",
-                "/definitely/missing/lock.json",
                 "/definitely/missing/license.toml",
                 "/definitely/missing/manifest.txt",
                 "/definitely/missing/texts",
@@ -446,8 +442,8 @@ const KINDS: &[KindSpec] = &[
     KindSpec {
         kind: Kind::Inventory,
         name: "inventory",
-        usage: "<shipped.json> <cargo-bazel-lock.json> <license.toml> <manifest> <texts_dir> [<runtimes.json>]",
-        arity: Arity::Between(5, 6),
+        usage: "<shipped.json> <license.toml> <manifest> <texts_dir> [<runtimes.json>]",
+        arity: Arity::Between(4, 5),
     },
 ];
 
@@ -494,7 +490,6 @@ enum Invocation {
     Inventory {
         dst: PathBuf,
         licenses: PathBuf,
-        lock: PathBuf,
         runtimes: Option<PathBuf>,
         shipped: PathBuf,
         texts: PathBuf,
@@ -698,12 +693,11 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
             }
         }
         Kind::Inventory => {
-            let [shipped, lock, licenses, dst, texts, rest @ ..] = rest else {
+            let [shipped, licenses, dst, texts, rest @ ..] = rest else {
                 return Err(arity_error());
             };
             Invocation::Inventory {
                 shipped: PathBuf::from(shipped),
-                lock: PathBuf::from(lock),
                 licenses: PathBuf::from(licenses),
                 dst: PathBuf::from(dst),
                 texts: PathBuf::from(texts),
@@ -798,14 +792,12 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
         }
         Invocation::Inventory {
             shipped,
-            lock,
             licenses,
             dst,
             texts,
             runtimes,
         } => crate::inventory::write_inventory(
             shipped,
-            lock,
             licenses,
             dst,
             texts,

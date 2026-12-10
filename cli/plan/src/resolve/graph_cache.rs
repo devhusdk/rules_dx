@@ -685,7 +685,6 @@ mod tests {
         for (rel, text) in [
             ("pkg/Cargo.toml", "[package]\nname = \"x\"\n"),
             ("pkg/Cargo.lock", "version = 3\n"),
-            ("cargo-bazel-lock.json", "{}\n"),
             ("pkg/BUILD.bazel", "# edit\n"),
             ("pkg/defs.bzl", "# edit\n"),
             ("MODULE.bazel", "module(name = \"w\", version = \"1\")\n"),

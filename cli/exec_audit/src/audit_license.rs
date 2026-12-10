@@ -26,6 +26,9 @@ use dx_audit::locks::BazelInput;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln::LockedPackage;
+use std::env;
+use std::fs;
+use std::path::PathBuf;
 
 type Policy = LicensePolicy;
 type Ecosystem = dependency_sets::Ecosystem;
@@ -83,8 +86,13 @@ impl Collected {
         };
         let licensed = match set.ecosystem {
             Ecosystem::Npm => configured_npm_licenses(&locks, &locked, &policy.inventory),
-            Ecosystem::Cargo
-            | Ecosystem::Uv
+            Ecosystem::Cargo => configured_cargo_licenses(
+                &locks,
+                &locked,
+                &policy.inventory,
+                &repository_caches(workspace),
+            ),
+            Ecosystem::Uv
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell
@@ -439,6 +447,42 @@ pub(super) fn run_license(
         licensed: collected.licensed_all,
         status,
     }
+}
+
+fn repository_caches(workspace: &Path) -> Vec<PathBuf> {
+    dx_process::rc::repository_caches(
+        &|name| env::var(name).ok(),
+        workspace,
+        &|path| fs::read_to_string(path).ok(),
+        &[],
+    )
+}
+
+/// Takes license.toml inventory first, then the `Cargo.toml` of each crate archive Bazel cached.
+fn configured_cargo_licenses(
+    locks: &[(String, String)],
+    locked: &[LockedPackage],
+    inventory: &[LicenseInventory],
+    caches: &[PathBuf],
+) -> Vec<LicensedPackage> {
+    let checksums: BTreeMap<(String, String), String> = locks
+        .iter()
+        .filter_map(|(_, text)| locks::cargo_lock_graph(text).ok())
+        .flatten()
+        .filter_map(|entry| Some(((entry.name, entry.version), entry.checksum?)))
+        .collect();
+    let mut licensed = locks::inventory_licenses(locked, inventory, "cargo");
+    for entry in licensed.iter_mut().filter(|entry| entry.license == "UNKNOWN") {
+        if let Some(license) = checksums
+            .get(&(entry.name.clone(), entry.version.clone()))
+            .and_then(|checksum| {
+                locks::cargo_cached_license(caches, checksum, &entry.name, &entry.version)
+            })
+        {
+            entry.license = license;
+        }
+    }
+    licensed
 }
 
 fn configured_npm_licenses(

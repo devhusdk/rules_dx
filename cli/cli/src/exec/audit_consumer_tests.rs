@@ -1032,6 +1032,31 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out.contains("failed to assess"), "{out}");
     }
 
+    #[test]
+    fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
+        let harness = cargo_harness("cargo-cached-license");
+        let checksum = "fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e";
+        let mut tar = dx_archive::TarWriter::new();
+        tar.add_file(
+            "smallvec-1.6.0/Cargo.toml",
+            b"[package]\nname = \"smallvec\"\nversion = \"1.6.0\"\nlicense = \"MIT OR Apache-2.0\"\n",
+            0o644,
+        )
+        .expect("manifest");
+        let cache = harness.workspace.join("repo_cache");
+        let entry = cache.join("content_addressable/sha256").join(checksum);
+        fs::create_dir_all(&entry).expect("cache entry");
+        fs::write(entry.join("file"), tar.finish().expect("archive")).expect("crate");
+        harness.write_source(
+            ".bazelrc",
+            &format!("common --repository_cache={}\n", cache.display()),
+        );
+        let runner = clean_runner();
+        let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
+        assert!(out.contains("MIT OR Apache-2.0"), "{out}{err}");
+        assert!(!out.contains("UNKNOWN"), "{out}");
+    }
+
     fn pub_module() -> String {
         let v0 = Ecosystem::Pub.lockfile();
         format!(

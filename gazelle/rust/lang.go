@@ -105,6 +105,7 @@ type targetImports struct {
 	gated         map[string]bool
 	gateTarget    map[string]string
 	deferred      map[string]bool
+	libNames      map[string]bool
 	inheritedDeps []string
 }
 

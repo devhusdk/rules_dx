@@ -252,7 +252,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("local imports = %+v", local)
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, manifest, true, importedCrates(imports, true))
+	setCargoAttrs(r, manifest, true, importedCrates(imports, true), nil)
 	if r.Attr("deps") == nil || r.Attr("aliases") == nil {
 		t.Errorf("Cargo expressions missing")
 	}
@@ -265,7 +265,7 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		t.Errorf("production local imports include dev: %+v", withoutDev)
 	}
 	empty := rule.NewRule(libraryKind, "empty")
-	setCargoAttrs(empty, manifest, false, importedCrates(imports, false))
+	setCargoAttrs(empty, manifest, false, importedCrates(imports, false), nil)
 	if empty.Attr("deps") == nil || empty.Attr("aliases") == nil {
 		t.Errorf("all-declared Cargo attrs = deps:%v aliases:%v", empty.Attr("deps"), empty.Attr("aliases"))
 	}
@@ -275,9 +275,33 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	dashed := rule.NewRule(libraryKind, "dashed")
-	setCargoAttrs(dashed, dashedManifest, false, map[string]bool{"quick_xml": true})
+	setCargoAttrs(dashed, dashedManifest, false, map[string]bool{"quick_xml": true}, nil)
 	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("dashed deps = %s", got)
+	}
+}
+
+func TestLibNameImportsNeedAnUnimportedExternalDep(t *testing.T) {
+	cfg := resolverConfig(t, nil)
+	manifest := &cargoManifest{
+		packageName: "app",
+		normalDeps:  map[string]cargoDependency{"md_5": {external: true, label: "md-5"}, "anyhow": {external: true, label: "anyhow"}},
+		devDeps:     map[string]cargoDependency{},
+	}
+	if got := libNameImports(cfg, manifest, map[string]bool{"md5": true, "anyhow": true}, false); !got["md5"] || got["anyhow"] {
+		t.Errorf("lib-name imports = %v, want md5", got)
+	}
+	if got := libNameImports(cfg, manifest, map[string]bool{"md5": true, "md_5": true, "anyhow": true}, false); len(got) != 0 {
+		t.Errorf("all externals imported: lib-name imports = %v, want none", got)
+	}
+	r := rule.NewRule(binaryKind, "tool")
+	setCargoAttrs(r, manifest, false, map[string]bool{"md5": true}, map[string]bool{"md5": true})
+	if got := exprString(r.Attr("deps")); got != `all_crate_deps(normal = True)` {
+		t.Errorf("lib-name deps = %s", got)
+	}
+	local := localCargoImports(cfg, manifest, targetImports{production: []string{"md5"}}, false)
+	if !local.deferred["md5"] || !local.libNames["md5"] {
+		t.Errorf("local imports = %+v, want md5 deferred as a lib name", local)
 	}
 }
 
@@ -297,18 +321,18 @@ libc = "0.2"
 		t.Fatal(err)
 	}
 	lib := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(lib, manifest, false, map[string]bool{"libc": true})
+	setCargoAttrs(lib, manifest, false, map[string]bool{"libc": true}, nil)
 	if got := exprString(lib.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("cfg deps = %s", got)
 	}
 	test := rule.NewRule(testKind, "app_test")
-	setCargoAttrs(test, manifest, true, map[string]bool{"libc": true})
+	setCargoAttrs(test, manifest, true, map[string]bool{"libc": true}, nil)
 	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("test deps = %s", got)
 	}
 	devOnly := &cargoManifest{packageName: "app", devDeps: map[string]cargoDependency{"x": {external: true}}}
 	prod := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(prod, devOnly, false, map[string]bool{"x": true})
+	setCargoAttrs(prod, devOnly, false, map[string]bool{"x": true}, nil)
 	if got := exprString(prod.Attr("deps")); got != "[]" {
 		t.Errorf("dev-only library deps = %s, want []", got)
 	}
@@ -321,7 +345,7 @@ func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
 		devDeps:     map[string]cargoDependency{"tempfile": {external: true}},
 	}
 	bin := rule.NewRule(binaryKind, "probe")
-	setCargoAttrs(bin, manifest, false, map[string]bool{"dx_nested": true})
+	setCargoAttrs(bin, manifest, false, map[string]bool{"dx_nested": true}, nil)
 	if got := exprString(bin.Attr("deps")); got != "[]" {
 		t.Errorf("unimported crates deps = %s, want []", got)
 	}
@@ -333,7 +357,7 @@ func TestCargoAttrsSkipUnimportedCrates(t *testing.T) {
 		t.Errorf("unused merge = %s, want no call added", got)
 	}
 	test := rule.NewRule(testKind, "probe_test")
-	setCargoAttrs(test, manifest, true, map[string]bool{"tempfile": true})
+	setCargoAttrs(test, manifest, true, map[string]bool{"tempfile": true}, nil)
 	if got := exprString(test.Attr("deps")); got != `all_crate_deps(normal = True, normal_dev = True)` {
 		t.Errorf("dev import deps = %s", got)
 	}
@@ -572,7 +596,7 @@ func TestCrateWithoutExternalDepsKeepsHandLabels(t *testing.T) {
 		devDeps:     map[string]cargoDependency{},
 	}
 	r := rule.NewRule(libraryKind, "app")
-	setCargoAttrs(r, manifest, false, nil)
+	setCargoAttrs(r, manifest, false, nil, nil)
 	if got := exprString(r.Attr("deps")); got != "[]" {
 		t.Fatalf("deps attr = %s, want []", got)
 	}

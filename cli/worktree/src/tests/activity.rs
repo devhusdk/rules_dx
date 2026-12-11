@@ -3,7 +3,6 @@ use crate::host::Host as _;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
 use std::fs;
-use std::fs::File;
 use std::path::PathBuf;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process;
@@ -301,7 +300,7 @@ fn a_process_holding_a_file_open_in_a_slot_is_found() {
     #[cfg(target_os = "macos")]
     let scan = || crate::host::SYSTEM.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
-    let log = File::create(slot.path().join("out.log")).expect("log");
+    let log = fs::File::create(slot.path().join("out.log")).expect("log");
     let mut child = Command::new("sleep")
         .arg("60")
         .current_dir(elsewhere.path())

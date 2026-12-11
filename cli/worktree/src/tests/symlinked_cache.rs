@@ -1,4 +1,6 @@
-use crate::host::Host;
+#[cfg(unix)]
+use crate::host::Host as _;
+#[cfg(unix)]
 use crate::host::Server;
 use crate::ops;
 use std::fs;

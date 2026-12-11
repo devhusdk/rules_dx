@@ -264,7 +264,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     }
     let paths: Vec<String> = after
         .keys()
-        .map(|path| path.display().to_string())
+        .map(|path| path.display().to_string().replace('\\', "/"))
         .collect();
     assert_eq!(
         paths,

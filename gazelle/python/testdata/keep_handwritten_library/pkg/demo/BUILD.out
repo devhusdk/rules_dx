@@ -1,0 +1,27 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "demo",
+    srcs = [
+        "demo.py",
+        "demo.pyi",
+    ],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "api",
+    deps = [":demo"],
+)
+
+python_library(
+    name = "demo_stubs",
+    srcs = ["demo.pyi"],
+)
+
+python_library(
+    name = "incompatible_demo",
+    srcs = ["demo.py"],
+    target_compatible_with = ["@platforms//:incompatible"],
+)

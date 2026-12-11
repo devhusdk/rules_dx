@@ -8,7 +8,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 fsharp_library(
     name = "select_defines_lib",
     srcs = ["Select.fs"],
@@ -19,7 +18,6 @@ fsharp_library(
     deps = ["@nuget//fsharp.core"],
 )
 
-# keep
 fsharp_library(
     name = "select_tfm_lib",
     srcs = ["Library.fs"],
@@ -29,7 +27,6 @@ fsharp_library(
     deps = ["@nuget//fsharp.core"],
 )
 
-# keep
 fsharp_library(
     name = "none_defines_lib",
     srcs = ["Library.fs"],

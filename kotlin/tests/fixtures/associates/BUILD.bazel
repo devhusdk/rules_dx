@@ -9,13 +9,11 @@ package(
 
 exports_files(["associates_tests.bzl"])
 
-# keep
 kotlin_library(
     name = "lib",
     srcs = ["Lib.kt"],
 )
 
-# keep
 kotlin_library(
     name = "user",
     srcs = ["User.kt"],

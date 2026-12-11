@@ -266,7 +266,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args.File, result)
+		return mergeStale(args.Dir, args.File, result)
 	}
 
 	depth := packageDepth(args.Config.RepoRoot, args.Rel)
@@ -432,7 +432,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			r.SetAttr("testonly", true)
 		}
 	}
-	return mergeStale(args.File, result)
+	return mergeStale(args.Dir, args.File, result)
 }
 
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {
@@ -615,9 +615,25 @@ func ownerName(file *rule.File, kind, src string) string {
 	return ""
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
+func handwrittenLibrary(dir string, r *rule.Rule) bool {
+	srcs := r.AttrStrings("srcs")
+	if len(srcs) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(srcs, func(src string) bool {
+		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, "//") {
+			return true
+		}
+		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
+		return err == nil
+	})
+}
+
+func mergeStale(dir string, file *rule.File, result language.GenerateResult) language.GenerateResult {
 	return common.MergeStaleOwned(file, result, pythonKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
+		case libraryKind:
+			return !handwrittenLibrary(dir, r)
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:

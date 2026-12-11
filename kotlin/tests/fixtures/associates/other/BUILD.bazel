@@ -8,7 +8,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 kotlin_library(
     name = "user",
     srcs = ["OtherUser.kt"],

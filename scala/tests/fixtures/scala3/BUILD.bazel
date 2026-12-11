@@ -6,7 +6,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 scala_library(
     name = "unused",
     srcs = ["Unused.scala"],

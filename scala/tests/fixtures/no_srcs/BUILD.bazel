@@ -7,13 +7,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 scala_library(
     name = "impl",
     srcs = ["Impl.scala"],
 )
 
-# keep
 scala_library(
     name = "api",
     exports = [":impl"],

@@ -649,7 +649,7 @@ hermetic_qualification(
         "//zig/tests/fixtures/zig_app/digest:digest.zig": "zig/tests/fixtures/zig_app/digest/digest.zig",
         "//zig/tests/fixtures/zig_app/digest:digest_test.zig": "zig/tests/fixtures/zig_app/digest/digest_test.zig",
         "//zig/tests/fixtures/zig_app/cli:BUILD.bazel": "zig/tests/fixtures/zig_app/cli/BUILD.bazel",
-        "//zig/tests/fixtures/zig_app/cli:exit_codes.sh": "zig/tests/fixtures/zig_app/cli/exit_codes.sh",
+        "//zig/tests/fixtures/zig_app/cli:exit_codes_test.cc": "zig/tests/fixtures/zig_app/cli/exit_codes_test.cc",
         "//zig/tests/fixtures/zig_app/cli:main.zig": "zig/tests/fixtures/zig_app/cli/main.zig",
         "//zig/tests/fixtures/zig_app/cli:report.zig": "zig/tests/fixtures/zig_app/cli/report.zig",
         "//zig/tests/fixtures/zig_app/cli:report_test.zig": "zig/tests/fixtures/zig_app/cli/report_test.zig",
@@ -740,11 +740,11 @@ hermetic_qualification(
     name = "cuda",
     files = {
         "consumers/cuda/apps/format.BUILD.bazel": "cuda/tests/fixtures/cuda_app/format/BUILD.bazel",
-        "consumers/cuda/apps/format_test.sh": "cuda/tests/fixtures/cuda_app/format/format_test.sh",
+        "consumers/cuda/apps/format_test.cc": "cuda/tests/fixtures/cuda_app/format/format_test.cc",
         "//:.clang-format": "cuda/tests/fixtures/cuda_app/format/.clang-format",
         "//cuda/tests/fixtures/cuda_app/app:BUILD.bazel": "cuda/tests/fixtures/cuda_app/app/BUILD.bazel",
         "//cuda/tests/fixtures/cuda_app/app:main.cc": "cuda/tests/fixtures/cuda_app/app/main.cc",
-        "//cuda/tests/fixtures/cuda_app/app:output_test.sh": "cuda/tests/fixtures/cuda_app/app/output_test.sh",
+        "//cuda/tests/fixtures/cuda_app/app:output_test.cc": "cuda/tests/fixtures/cuda_app/app/output_test.cc",
         "//cuda/tests/fixtures/cuda_app/kernels:BUILD.bazel": "cuda/tests/fixtures/cuda_app/kernels/BUILD.bazel",
         "//cuda/tests/fixtures/cuda_app/kernels:common.cuh": "cuda/tests/fixtures/cuda_app/kernels/common.cuh",
         "//cuda/tests/fixtures/cuda_app/kernels:kernels.h": "cuda/tests/fixtures/cuda_app/kernels/kernels.h",
@@ -767,7 +767,7 @@ hermetic_qualification(
     files = {
         "//cuda/tests/fixtures/cuda_app/app:BUILD.bazel": "cuda/tests/fixtures/cuda_app/app/BUILD.bazel",
         "//cuda/tests/fixtures/cuda_app/app:main.cc": "cuda/tests/fixtures/cuda_app/app/main.cc",
-        "//cuda/tests/fixtures/cuda_app/app:output_test.sh": "cuda/tests/fixtures/cuda_app/app/output_test.sh",
+        "//cuda/tests/fixtures/cuda_app/app:output_test.cc": "cuda/tests/fixtures/cuda_app/app/output_test.cc",
         "//cuda/tests/fixtures/cuda_app/kernels:BUILD.bazel": "cuda/tests/fixtures/cuda_app/kernels/BUILD.bazel",
         "//cuda/tests/fixtures/cuda_app/kernels:common.cuh": "cuda/tests/fixtures/cuda_app/kernels/common.cuh",
         "//cuda/tests/fixtures/cuda_app/kernels:kernels.h": "cuda/tests/fixtures/cuda_app/kernels/kernels.h",
@@ -1229,7 +1229,6 @@ filegroup(
 real_source_target(
     name = "corpus_shell",
     shell_srcs = [
-        "consumers/cuda/apps/format_test.sh",
         "consumers/rust_wasi/custom_runtime.sh",
     ],
     tags = [

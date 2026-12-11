@@ -1,5 +1,5 @@
 bazel_dep(name = "llvm", version = "0.8.27")
-bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "rules_cc", version = "0.2.29")
 
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = [

@@ -151,6 +151,7 @@ nested_bazel_test(
     crate_root = "prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
     env = PREBUILT_GUARD_ENV | {"DX_GUARD_LANGS": " ".join(GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS)},
+    env_inherit = ["BB_ARGS"],
     deps = [":consumer_network"],
 )
 

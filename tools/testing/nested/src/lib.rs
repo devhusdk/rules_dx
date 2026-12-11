@@ -113,6 +113,7 @@ mod tests {
             bazel: bazel.to_path_buf(),
             heap: DEFAULT_HEAP.to_owned(),
             limit: shared::DEFAULT_LIMIT,
+            remote: Vec::new(),
             root: root.to_path_buf(),
             shared: None,
             shim: Some(bazel_wrapper_runfile()),
@@ -341,6 +342,39 @@ mod tests {
             bazelrc(&config, cache),
             "common --local_resources=cpu=2\ncommon --disk_cache=\ncommon --remote_cache=\ncommon --repository_cache=/b/repository-cache\ncommon --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\nbuild --spawn_strategy=local\n"
         );
+    }
+
+    #[test]
+    fn the_rc_forwards_only_the_remote_cache_flags_of_bb_args() {
+        let flags = remote_flags(
+            "--remote_cache=grpcs://r.example --credential_helper=r.example=/t/helper.sh --jobs=3",
+        );
+        assert_eq!(
+            flags,
+            [
+                "--remote_cache=grpcs://r.example",
+                "--credential_helper=r.example=/t/helper.sh"
+            ]
+        );
+        let config = Config {
+            remote: flags,
+            ..config(Path::new("/b"), Path::new("/usr/bin/bazel"))
+        };
+        let rc = bazelrc(&config, Path::new("/b/repository-cache"));
+        assert!(
+            rc.contains(
+                "common --remote_cache=grpcs://r.example\ncommon --credential_helper=r.example=/t/helper.sh\n"
+            ),
+            "{rc}"
+        );
+        assert!(!rc.contains("common --remote_cache=\n"), "{rc}");
+    }
+
+    #[test]
+    fn a_nested_call_reports_the_program_and_its_first_arguments() {
+        let mut command = Command::new("/x/bin/bazel");
+        let _args = command.args(["build", "--a", "--b", "--c", "--d", "--e", "//t"]);
+        assert_eq!(command_head(&command), "bazel build --a --b --c --d --e");
     }
 
     #[test]
@@ -831,6 +865,7 @@ mod portable_tests {
             bazel: PathBuf::from("/r/bazel"),
             heap: DEFAULT_HEAP.to_owned(),
             limit: shared::DEFAULT_LIMIT,
+            remote: Vec::new(),
             root: PathBuf::from("/b"),
             shared: None,
             shim: None,
@@ -1174,6 +1209,7 @@ use dx_os_sys as _;
 
 use alloc::rc::{Rc, Weak};
 use core::cell::{Ref, RefCell};
+use core::iter;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -1221,6 +1257,12 @@ const WORKSPACES: &str = "w";
 const WORKSPACE: &str = "ws";
 const HOME_DIR: &str = "home";
 const REPOSITORY_CACHE: &str = "repository-cache";
+const HEAD_ARGS: usize = 6;
+
+const REMOTE_ENV: &str = "BB_ARGS";
+
+const REMOTE_FLAGS: &[&str] = &["--remote_cache=", "--credential_helper="];
+
 pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 pub const SHARED_LIMIT_ENV: &str = "DX_NESTED_SHARED_LIMIT";
 const INSTALL: &str = "install";
@@ -1282,6 +1324,7 @@ pub struct Config {
     pub bazel: PathBuf,
     pub heap: String,
     pub limit: u64,
+    pub remote: Vec<String>,
     pub root: PathBuf,
     pub shared: Option<PathBuf>,
     pub shim: Option<PathBuf>,
@@ -1336,10 +1379,14 @@ impl Config {
                 .map_err(|error| format!("{SHARED_LIMIT_ENV}={limit}: {error}"))?,
             None => shared::DEFAULT_LIMIT,
         };
+        let remote = text(REMOTE_ENV)
+            .map(|args| remote_flags(&args))
+            .unwrap_or_default();
         Ok(Self {
             bazel,
             heap,
             limit,
+            remote,
             root,
             shared,
             shim,
@@ -2178,7 +2225,12 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
         }
         None => text.push_str("common --disk_cache=\n"),
     }
-    text.push_str("common --remote_cache=\n");
+    if config.remote.is_empty() {
+        text.push_str("common --remote_cache=\n");
+    }
+    for flag in &config.remote {
+        text.extend([format!("common {flag}\n")]);
+    }
     text.extend([format!(
         "common --repository_cache={}\n",
         slashed(repository_cache)
@@ -2186,6 +2238,14 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     text.push_str("common --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\n");
     text.push_str("build --spawn_strategy=local\n");
     text
+}
+
+#[must_use]
+fn remote_flags(args: &str) -> Vec<String> {
+    args.split_whitespace()
+        .filter(|flag| REMOTE_FLAGS.iter().any(|name| flag.starts_with(name)))
+        .map(str::to_owned)
+        .collect()
 }
 
 fn slashed(path: &Path) -> String {
@@ -2599,11 +2659,44 @@ fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
     process::ExitStatus::from_raw(code.cast_unsigned())
 }
 
+#[must_use]
 #[track_caller]
 #[inline]
 pub fn capture(mut command: Command, what: &str) -> Run {
     let limit = call_deadline(env::var("TEST_TIMEOUT").ok().as_deref());
-    output_within(&mut command, limit).unwrap_or_else(|error| panic!("run {what}: {error}"))
+    let head = command_head(&command);
+    let started = Instant::now();
+    let run = output_within(&mut command, limit);
+    eprintln!(
+        "nested {what}: {:.1}s: {head}",
+        started.elapsed().as_secs_f64()
+    );
+    if let Ok(done) = &run
+        && let Some(summary) = process_summary(&done.combined())
+    {
+        eprintln!("nested {what}: {summary}");
+    }
+    run.unwrap_or_else(|error| panic!("run {what}: {error}"))
+}
+
+#[must_use]
+fn process_summary(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("INFO: ") && line.contains(" processes: "))
+}
+
+#[must_use]
+fn command_head(command: &Command) -> String {
+    let name = Path::new(command.get_program())
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let args = command
+        .get_args()
+        .take(HEAD_ARGS)
+        .map(|arg| arg.to_string_lossy().into_owned());
+    iter::once(name).chain(args).collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(any(unix, windows))]

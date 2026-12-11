@@ -473,7 +473,7 @@ fn literal(value: &Arg) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Arg::Computed { line } => format!("<computed at line {line}>"),
+        Arg::Computed { .. } => "<computed>".to_owned(),
     }
 }
 
@@ -817,7 +817,7 @@ filegroup(name = "not_a_flag")
         let build = "alias(name = \"gate\", actual = \":a\" if cond else \":b\")\n";
         assert_eq!(
             labels_txt(build).expect("BUILD parses"),
-            "//config:gate alias \"<computed at line 1>\"\n"
+            "//config:gate alias \"<computed>\"\n"
         );
     }
 

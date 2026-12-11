@@ -128,11 +128,9 @@ mod tests {
         release();
     }
 
-    #[cfg(unix)]
     fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
-        let bazel = dir.join("real-bazel");
-        let _copied = fs::copy(probe(), &bazel).expect("copy probe");
-        make_executable(&bazel).expect("chmod");
+        let bazel = dir.join(dx_path::host::host_filename("real-bazel"));
+        dx_testing::copy_executable(&probe(), &bazel);
         (bazel.clone(), bazel.with_extension("log"))
     }
 

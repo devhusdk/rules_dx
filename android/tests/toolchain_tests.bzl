@@ -171,9 +171,7 @@ def _artifact(base, **kwargs):
         "anchor",
         "archive",
         "directory",
-        "sha1",
         "sha256",
-        "size",
     ]})
 
 def _request(**kwargs):

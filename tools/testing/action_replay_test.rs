@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
-    use serde_json::Value;
+    use serde_json::{Map, Value};
     use std::env;
     use std::fs;
     use std::io::{self, Write as _};
@@ -72,6 +72,34 @@ mod tests {
         Ok(())
     }
 
+    fn stdout_line(command: &mut Command) -> Result<String, String> {
+        run_checked(command, DEFAULT_TIMEOUT)
+            .map(|out| out.stdout_text().trim().to_owned())
+            .map_err(|err| err.to_string())
+    }
+
+    fn xcode_env(vars: &Map<String, Value>) -> Result<Vec<(&'static str, String)>, String> {
+        let mut env = Vec::new();
+        if !vars.contains_key("XCODE_VERSION_OVERRIDE") {
+            return Ok(env);
+        }
+        let developer_dir = stdout_line(Command::new("/usr/bin/xcode-select").arg("--print-path"))?;
+        if let (Some(platform), Some(version)) = (
+            vars.get("APPLE_SDK_PLATFORM"),
+            vars.get("APPLE_SDK_VERSION_OVERRIDE"),
+        ) {
+            let sdk = format!("{}{}", text(platform).to_ascii_lowercase(), text(version));
+            let sdkroot = stdout_line(
+                Command::new("/usr/bin/xcrun")
+                    .env("DEVELOPER_DIR", &developer_dir)
+                    .args(["--sdk", &sdk, "--show-sdk-path"]),
+            )?;
+            env.push(("SDKROOT", sdkroot));
+        }
+        env.push(("DEVELOPER_DIR", developer_dir));
+        Ok(env)
+    }
+
     fn replay(
         action: &Value,
         tools: &Value,
@@ -111,6 +139,7 @@ mod tests {
         }
         if let Some(vars) = action["env"].as_object() {
             let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
+            let _xcode = command.envs(xcode_env(vars)?);
         }
         let _ran = run_checked(&mut command, DEFAULT_TIMEOUT).map_err(|err| err.to_string())?;
         outputs

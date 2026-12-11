@@ -4,7 +4,8 @@ use dx_error::DxError;
 use dx_module_bazel::Call;
 use dx_module_bazel::flow::{Binding, Callee, FlowCall, ParamKind, Reads, Value};
 
-use super::{LoadGraph, label_path};
+use super::graph::LoadGraph;
+use super::labels::label_path;
 
 const QUIET_BUILTINS: &[&str] = &[
     "Label",

@@ -1,0 +1,76 @@
+use alloc::collections::{BTreeMap, BTreeSet};
+use dx_error::DxError;
+use std::path::Path;
+
+use super::impact_graph::impact_graph;
+use super::labels::{build_setting, is_starlark_file, main_repo_label};
+use super::source::read;
+use super::tokens::string_literals;
+
+/// Implicit dependencies.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ImplicitDependencies {
+    /// Aspect tools, with the labels of the aspects that use each.
+    pub aspect_tools: BTreeMap<String, BTreeSet<String>>,
+    /// Global.
+    pub global: BTreeSet<String>,
+    /// Settings.
+    pub settings: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// Implicit dependencies.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn implicit_dependencies(
+    workspace: &Path,
+    aspect_labels: &[String],
+) -> Result<ImplicitDependencies, DxError> {
+    let graph = impact_graph(workspace, aspect_labels)?;
+    let names = &graph.graph.names;
+    let mut implicit = ImplicitDependencies::default();
+    for entry in &graph.bazelrc_flag_labels {
+        let (flag, label) = (&entry.0, &entry.1);
+        let Some(value) = main_repo_label(label, names) else {
+            continue;
+        };
+        match build_setting(flag, names) {
+            Some(setting) => {
+                let _inserted = implicit.settings.entry(value).or_default().insert(setting);
+            }
+            None => {
+                let _inserted = implicit.global.insert(value);
+            }
+        }
+    }
+    for rel in &graph.aspect_inputs {
+        let Some(text) = read(workspace, rel)? else {
+            continue;
+        };
+        let labels = string_literals(&text)
+            .into_iter()
+            .filter(|literal| literal.starts_with("//") || literal.starts_with('@'))
+            .filter(|literal| !is_starlark_file(literal))
+            .filter_map(|literal| main_repo_label(literal, names));
+        if graph.bazelrc_aspect_inputs.contains(rel) {
+            implicit.global.extend(labels);
+        } else {
+            let users = graph.aspects_whose(|inputs| inputs.contains(rel));
+            for label in labels {
+                implicit
+                    .aspect_tools
+                    .entry(label)
+                    .or_default()
+                    .extend(users.iter().cloned());
+            }
+        }
+    }
+    let global = &implicit.global;
+    implicit
+        .aspect_tools
+        .retain(|value, _| !global.contains(value));
+    implicit.settings.retain(|value, _| !global.contains(value));
+    Ok(implicit)
+}

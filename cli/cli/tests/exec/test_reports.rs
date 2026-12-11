@@ -1,2 +1,13 @@
-mod test_reports_tests;
+mod test_reports_basic_tests;
+mod test_reports_bep_tests;
+mod test_reports_collectors_tests;
+mod test_reports_failures_tests;
+mod test_reports_filtered_tests;
+mod test_reports_incomplete_tests;
+mod test_reports_lcov_tests;
+mod test_reports_outcomes_tests;
+mod test_reports_outputs_tests;
+mod test_reports_results_tests;
+mod test_reports_shared_tests;
+mod test_reports_sources_tests;
 mod test_support;

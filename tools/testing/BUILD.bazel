@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST", "VIS_TOOLS_PUBLIC")
+load(":action_replay.bzl", "action_replay_test")
 load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs_glob")
@@ -17,6 +18,7 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "action_input.bzl",
+        "action_replay_test.rs",
         "bench_output_test.sh",
         "cc_windows_facts_test.rs",
         "child_runfiles.bzl",
@@ -450,6 +452,7 @@ real_source_target(
         "web_hello.bzl",
         "analysis_srcs.bzl",
         "analysis_srcs_test.bzl",
+        "action_replay.bzl",
     ],
     tags = ["corpus"],
 )
@@ -466,4 +469,14 @@ filegroup(
     name = "module_srcs",
     srcs = module_srcs_glob(),
     visibility = ["//:__subpackages__"],
+)
+
+action_replay_test(
+    name = "cc_action_replay_test",
+    targets = ["//cc/tests/fixtures/binary_args:with_args"],
+)
+
+action_replay_test(
+    name = "rust_action_replay_test",
+    targets = ["//tools/testing/exec_log:dx_testing_exec_log"],
 )

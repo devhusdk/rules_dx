@@ -273,6 +273,12 @@ impl ExecLog {
 
     #[must_use]
     #[inline]
+    pub const fn spawn_count(&self) -> usize {
+        self.spawns.len()
+    }
+
+    #[must_use]
+    #[inline]
     pub fn producers(&self) -> BTreeMap<String, usize> {
         let mut found = BTreeMap::new();
         for (at, spawn) in self.spawns.iter().enumerate() {
@@ -485,6 +491,14 @@ fn differing<'m>(
         .collect()
 }
 
+fn digests(log: &ExecLog) -> BTreeMap<String, &str> {
+    let mut found = BTreeMap::new();
+    for spawn in &log.spawns {
+        let _unused = found.entry(log.key(spawn)).or_insert(spawn.digest.as_str());
+    }
+    found
+}
+
 fn digest_hash(bytes: &[u8]) -> Result<String, String> {
     let mut hash = String::new();
     for field in Fields::new(bytes) {
@@ -582,6 +596,38 @@ pub fn problems(first: &Log, second: &Log) -> Vec<String> {
         }
     }
     out
+}
+
+#[must_use]
+#[inline]
+pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
+    let (old, new) = (digests(first), digests(second));
+    let mut out = Vec::new();
+    let mut hits = 0;
+    for spawn in &second.spawns {
+        let key = second.key(spawn);
+        if spawn.cache_hit {
+            hits += 1;
+        } else {
+            out.push(format!(
+                "`{key}` was not a cache hit in the second build ({})",
+                spawn.runner
+            ));
+        }
+    }
+    for (key, digest) in &new {
+        match old.get(key) {
+            None => out.push(format!("`{key}` is only in the second build")),
+            Some(before) if before != digest => out.push(format!(
+                "`{key}` has a different action key: {before} then {digest}"
+            )),
+            Some(_) => {}
+        }
+    }
+    for key in old.keys().filter(|key| !new.contains_key(*key)) {
+        out.push(format!("`{key}` is only in the first build"));
+    }
+    (hits, out)
 }
 
 fn ran_here(spawn: &Spawn) -> bool {
@@ -1138,6 +1184,33 @@ mod tests {
             spawns: vec![spawn],
             ..ExecLog::default()
         }
+    }
+
+    #[test]
+    fn relocation_names_a_miss_and_a_changed_action_key() {
+        let hit = |label: &str, output: u64, digest: &str, cache_hit: bool| Spawn {
+            cache_hit,
+            ..genrule(label, 0, output, digest, 0)
+        };
+        let first = ExecLog {
+            spawns: vec![hit("//:a", 1, "d1", false), hit("//:b", 2, "d2", false)],
+            ..ExecLog::default()
+        };
+        let second = ExecLog {
+            spawns: vec![hit("//:a", 1, "d1", true), hit("//:b", 2, "d3", false)],
+            ..ExecLog::default()
+        };
+        let (hits, found) = relocation(&first, &second);
+        assert_eq!(hits, 1);
+        assert_eq!(
+            found,
+            [
+                "`//:b Genrule ` was not a cache hit in the second build (linux-sandbox)",
+                "`//:b Genrule ` has a different action key: d2 then d3",
+            ]
+        );
+        let (all, none) = relocation(&second, &second);
+        assert_eq!((all, none.len()), (1, 1), "{none:?}");
     }
 
     #[test]

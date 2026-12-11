@@ -1,0 +1,144 @@
+#[cfg(test)]
+mod tests {
+    use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
+    use serde_json::Value;
+    use std::env;
+    use std::fs;
+    use std::io::{self, Write as _};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    fn text(value: &Value) -> String {
+        value.as_str().unwrap_or_default().to_owned()
+    }
+
+    fn list(value: &Value) -> &[Value] {
+        value.as_array().map_or(&[], Vec::as_slice)
+    }
+
+    #[cfg(unix)]
+    fn place(real: &Path, dest: &Path) -> io::Result<()> {
+        std::os::unix::fs::symlink(real, dest)
+    }
+
+    #[cfg(not(unix))]
+    fn place(real: &Path, dest: &Path) -> io::Result<()> {
+        fs::copy(real, dest).map(drop)
+    }
+
+    fn link(source: &Path, dest: &Path) -> io::Result<()> {
+        if source.is_dir() {
+            fs::create_dir_all(dest)?;
+            for entry in fs::read_dir(source)? {
+                let entry = entry?;
+                link(&entry.path(), &dest.join(entry.file_name()))?;
+            }
+            return Ok(());
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if dest.exists() {
+            return Ok(());
+        }
+        place(&fs::canonicalize(source)?, dest)
+    }
+
+    fn mapped(path: &str, strip: bool) -> String {
+        match path
+            .strip_prefix("bazel-out/")
+            .and_then(|rest| rest.split_once('/'))
+        {
+            Some((_, tail)) if strip => format!("bazel-out/cfg/{tail}"),
+            _ => path.to_owned(),
+        }
+    }
+
+    fn replay(action: &Value, root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
+        let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
+        for input in list(&action["inputs"]) {
+            let path = mapped(&text(&input[0]), strip);
+            let source = dx_testing::rlocation(&text(&input[1])).map_err(|err| err.to_string())?;
+            link(&source, &root.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
+        }
+        let outputs: Vec<String> = list(&action["outputs"])
+            .iter()
+            .map(|out| mapped(&text(&out[0]), strip))
+            .collect();
+        for out in &outputs {
+            if let Some(parent) = root.join(out).parent() {
+                fs::create_dir_all(parent).map_err(|err| format!("{out}: {err}"))?;
+            }
+        }
+        let (program, rest) = argv.split_first().ok_or("empty argv")?;
+        let staged = root.join(program);
+        let mut command = Command::new(if staged.exists() {
+            staged
+        } else {
+            PathBuf::from(program)
+        });
+        let _unused = command.args(rest).current_dir(root).env_clear();
+        if let Some(vars) = action["env"].as_object() {
+            let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
+        }
+        let _ran = run_checked(&mut command, DEFAULT_TIMEOUT).map_err(|err| err.to_string())?;
+        outputs
+            .into_iter()
+            .map(|out| {
+                fs::read(root.join(&out))
+                    .map(|bytes| (out.clone(), bytes))
+                    .map_err(|err| format!("{out}: {err}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn replayed_actions_write_the_same_bytes() {
+        let key = dx_testing::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(dx_testing::rlocation(&key).unwrap()).unwrap())
+                .unwrap();
+        let skipped = list(&manifest["skipped"]);
+        for item in skipped {
+            writeln!(
+                io::stdout(),
+                "not replayed: {} {} {}: {}",
+                text(&item["label"]),
+                text(&item["mnemonic"]),
+                text(&item["output"]),
+                text(&item["reason"])
+            )
+            .unwrap();
+        }
+        let scratch = PathBuf::from(env::var("TEST_TMPDIR").unwrap()).join("replay");
+        let actions = list(&manifest["actions"]);
+        let mut problems = Vec::new();
+        for (index, action) in actions.iter().enumerate() {
+            let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
+            let first = replay(action, &scratch.join(format!("{index}a")));
+            let second = replay(action, &scratch.join(format!("{index}b")));
+            match (first, second) {
+                (Ok(one), Ok(two)) => problems.extend(
+                    one.iter()
+                        .zip(&two)
+                        .filter(|pair| pair.0.1 != pair.1.1)
+                        .map(|pair| format!("{name}: {} differs between the roots", pair.0.0)),
+                ),
+                (Err(err), _) | (_, Err(err)) => problems.push(format!("{name}: {err}")),
+            }
+        }
+        writeln!(
+            io::stdout(),
+            "replayed {} actions twice, {} not replayed",
+            actions.len(),
+            skipped.len()
+        )
+        .unwrap();
+        assert!(
+            !actions.is_empty(),
+            "the manifest holds no action to replay"
+        );
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+}

@@ -18,7 +18,6 @@ use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
 pub use serde_json;
 use std::env;
-use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::fs::OpenOptions;
 #[cfg(unix)]
@@ -595,7 +594,7 @@ pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
 pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     fs::create_dir_all(dir).expect("fake bazel dir");
     for name in ["bazel", "uv", "python"] {
-        let target = dir.join(format!("{name}{EXE_SUFFIX}"));
+        let target = dir.join(dx_path::host::host_filename(name));
         dx_atomic_fs::discard_file(&target);
         #[cfg(unix)]
         unix_symlink(tool, &target).expect("link fake generate tool");
@@ -1561,7 +1560,7 @@ mod tests {
         let path = fake_generate_bazel_path(&bin, &tool);
         assert_eq!(path, bin.display().to_string());
         for name in ["bazel", "uv", "python"] {
-            let file = bin.join(format!("{name}{EXE_SUFFIX}"));
+            let file = bin.join(dx_path::host::host_filename(name));
             assert!(file.exists(), "{}", file.display());
         }
     }

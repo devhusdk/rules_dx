@@ -1972,7 +1972,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     let root = temp("capture-roots");
     let exec_root = joined(&root, &["sandbox", "1", "execroot", "_main"]);
     let real = joined(&root, &["out", "execroot", "_main"]);
-    let tool_name = format!("tool{EXE_SUFFIX}");
+    let tool_name = dx_path::host::host_filename("tool");
     fs::create_dir_all(&exec_root).expect("exec root");
     fs::create_dir_all(real.join("bin")).expect("bin");
     spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
@@ -2061,7 +2061,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     fs::create_dir_all(repo.join("bin")).expect("bin");
     spawn::copy_executable(
         Path::new(&fake_tool()),
-        &repo.join("bin").join(format!("tool{EXE_SUFFIX}")),
+        &repo.join("bin").join(dx_path::host::host_filename("tool")),
     )
     .expect("copy tool");
     dx_testing::link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");

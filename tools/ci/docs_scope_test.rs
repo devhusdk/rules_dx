@@ -81,7 +81,7 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         dx_testing::copy_executable(
             &dx_testing::env_file("DX_STUB_TOOL"),
-            &bin.join(format!("bazel{}", env::consts::EXE_SUFFIX)),
+            &bin.join(dx_path::host::host_filename("bazel")),
         );
         let log = scratch.path().join("argv.log");
         let path = env::join_paths(

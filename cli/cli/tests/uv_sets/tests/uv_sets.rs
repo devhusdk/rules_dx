@@ -152,7 +152,7 @@ with zipfile.ZipFile(path, "w") as z:
             for tool in ["uv", "bazel"] {
                 dx_testing::copy_executable(
                     &env_file("DX_STUB_TOOL"),
-                    &bin.join(format!("{tool}{}", env::consts::EXE_SUFFIX)),
+                    &bin.join(dx_path::host::host_filename(tool)),
                 );
             }
             Self {

@@ -2,7 +2,6 @@ use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
-use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -274,7 +273,7 @@ fn init_and_completion_run_without_a_workspace() {
     let start = root.to_string_lossy();
     let tools = root.join("fake-bin");
     fs::create_dir_all(&tools).expect("fake bin");
-    let bazel = tools.join(format!("bazel{EXE_SUFFIX}"));
+    let bazel = tools.join(dx_path::host::host_filename("bazel"));
     let _unused = fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     dx_testing::empty_git_repo(root);

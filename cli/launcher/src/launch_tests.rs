@@ -4,7 +4,6 @@ use crate::launch::{
 };
 use dx_path::Resolver;
 use dx_testing::CommandExt as _;
-use std::env::consts::EXE_SUFFIX;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -14,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn stub_program(dir: &Path, mode: &str) -> String {
-    let name = format!("{mode}{EXE_SUFFIX}");
+    let name = dx_path::host::host_filename(mode);
     dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &dir.join(&name));
     name
 }

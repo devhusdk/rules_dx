@@ -3,7 +3,6 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use super::*;
 use crate::lib_tests::{link, probe_argv};
 use dx_atomic_fs::lease;
-use std::env;
 use std::fs;
 use std::path::PathBuf;
 
@@ -432,7 +431,7 @@ fn tool_version_returns_the_first_line() {
     let scratch = dx_test_scratch::scratch("dx-runner-version").unwrap();
     let tool = scratch
         .path()
-        .join(format!("version-line{}", env::consts::EXE_SUFFIX));
+        .join(dx_path::host::host_filename("version-line"));
     dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &tool);
     assert_eq!(runner().tool_version(&tool).as_deref(), Some("tool 1.2.3"));
 }

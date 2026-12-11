@@ -1,6 +1,6 @@
 """Audit-dirty sample (S101 assert under S opt-in)."""
 
-import subprocess  # noqa: F401 -- kept to show lint versus audit split
+import subprocess
 
 
 def check(value: int) -> None:

@@ -119,8 +119,8 @@ jobs:
           DX_FUZZ_TIME: ${{ inputs.fuzz_time }}
           DX_BENCH_MAX_REGRESSION: ${{ inputs.bench_max_regression }}
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BB_ARGS
+          read -ra bazel_args <<<"${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" @rules_dx//tools/ci/input_validation:input_validation_bin
   checks:
     name: checks (${{ matrix.platform }})
@@ -228,16 +228,16 @@ jobs:
       - &preset-layers
         name: Write the Bazel preset layers
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BB_ARGS
+          read -ra bazel_args <<<"${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           set -o pipefail
           failed=0
           check_ran_tests=false
@@ -389,8 +389,8 @@ jobs:
       - name: Prove dx run works noninteractively in CI
         if: ${{ !cancelled() && contains(needs.validate.outputs.checks, '"id":"build"') }}
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           inner=()
           for flag in "$@"; do inner+=("--bazel-option=$flag"); done
           bazel run "$@" @rules_dx//dx/launch:dx -- run "${inner[@]}" @rules_dx//dx/launch:dx -- --version
@@ -460,8 +460,8 @@ jobs:
           DX_INVOCATION_ID: ${{ inputs.invocation_id }}
           PLATFORM: ${{ matrix.platform }}
         run: |
-          # shellcheck disable=SC2086
-          bazel run --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS @rules_dx//cli/coverage_summary -- \
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          bazel run --lockfile_mode=error "${bazel_args[@]}" @rules_dx//cli/coverage_summary -- \
             --runner-temp "$RUNNER_TEMP" \
             --step-summary "$GITHUB_STEP_SUMMARY" \
             --platform "$PLATFORM" \
@@ -545,23 +545,22 @@ jobs:
       - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN -- "$@"
       - name: Audit against current advisories
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           winpid() {
             if [ "$RUNNER_OS" = Windows ]; then cat "/proc/$1/winpid"; else echo "$1"; fi
           }
           processes_under() {
             case "$RUNNER_OS" in
               Windows)
-                # shellcheck disable=SC2016
-                ROOT="$1" SKIP="$2" powershell.exe -NoProfile -NonInteractive -Command '$all = @(Get-CimInstance Win32_Process); $keep = @{}; $keep[[int]$env:ROOT] = 1; do { $count = $keep.Count; foreach ($p in $all) { if ([int]$p.ProcessId -ne [int]$env:SKIP -and $keep.ContainsKey([int]$p.ParentProcessId)) { $keep[[int]$p.ProcessId] = 1 } } } while ($keep.Count -ne $count); $all | Where-Object { [int]$_.ProcessId -ne [int]$env:ROOT -and $keep.ContainsKey([int]$_.ProcessId) } | Format-Table ProcessId, CreationDate, UserModeTime, CommandLine | Out-String -Width 300'
+                ROOT="$1" SKIP="$2" powershell.exe -NoProfile -NonInteractive -Command "\$all = @(Get-CimInstance Win32_Process); \$keep = @{}; \$keep[[int]\$env:ROOT] = 1; do { \$count = \$keep.Count; foreach (\$p in \$all) { if ([int]\$p.ProcessId -ne [int]\$env:SKIP -and \$keep.ContainsKey([int]\$p.ParentProcessId)) { \$keep[[int]\$p.ProcessId] = 1 } } } while (\$keep.Count -ne \$count); \$all | Where-Object { [int]\$_.ProcessId -ne [int]\$env:ROOT -and \$keep.ContainsKey([int]\$_.ProcessId) } | Format-Table ProcessId, CreationDate, UserModeTime, CommandLine | Out-String -Width 300"
                 ;;
               *)
                 ps -A -o pid=,ppid=,etime=,time=,args= | awk -v root="$1" -v skip="$2" '
@@ -646,8 +645,8 @@ jobs:
         env:
           FUZZ_TIME: ${{ inputs.fuzz_time }}
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- fuzz --budget "${FUZZ_TIME:-300s}" //...
       - name: Check the upload holds no secret
         id: scan-corpus
@@ -707,8 +706,8 @@ jobs:
           else
             args=(--affected --since "$(git rev-list --max-parents=0 HEAD | tail -n 1)")
           fi
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG ${BB_ARGS:-}
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- deploy "${args[@]}" < /dev/null
   bench:
     name: bench
@@ -733,8 +732,8 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           REGRESSION_PCT: ${{ inputs.bench_max_regression }}
         run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- --lockfile_mode=error "${bazel_args[@]}"
           if [ "$EVENT" = pull_request ]; then
             status=0
             bazel run "$@" @rules_dx//dx/launch:dx -- bench --compare "$BASE_REF" "--max-regression=${REGRESSION_PCT:-20}" //... -- "$@" | tee "$RUNNER_TEMP/bench.txt" || status=$?

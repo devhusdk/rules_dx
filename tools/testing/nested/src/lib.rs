@@ -206,9 +206,15 @@ mod tests {
     }
 
     #[test]
-    fn the_config_puts_the_root_under_the_test_tmpdir_and_fails_without_one() {
+    fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
         let fixture = Fixture::new();
-        assert_eq!(fixture.config(&[]).root, fixture.tmpdir().join("nested"));
+        let tmpdir = fixture.tmpdir();
+        let expected = if cfg!(windows) {
+            windows_root(&tmpdir)
+        } else {
+            tmpdir.join("nested")
+        };
+        assert_eq!(fixture.config(&[]).root, expected);
         let bazel = fixture.dir.path().join("bazel").into_os_string();
         let error = Config::from_parts(&lookup(vec![(PINNED_ENV, bazel)]), &resolve)
             .expect_err("no tmpdir");

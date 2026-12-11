@@ -31,7 +31,6 @@ go_library(
 
 go_library(
     name = "app",
-    tags = ["manual"],
     srcs = [
         "app.go",
         "gen.go",
@@ -39,6 +38,7 @@ go_library(
         "tagged_on.go",
     ],
     importpath = "rules_dx/go/tests/fixtures/golint/app",
+    tags = ["manual"],
     deps = [
         ":base",
         "@com_github_pelletier_go_toml_v2//:go-toml",

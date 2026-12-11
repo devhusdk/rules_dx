@@ -2,7 +2,7 @@
 
 load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
-load("//scala/private/quality:scala.bzl", "real_scala_lint_aspect")
+load("//scala/tests:scala_aspects.bzl", "real_scala_lint_aspect")
 
 SCALAFIX_CONFIG = "shared"
 

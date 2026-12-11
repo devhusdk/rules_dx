@@ -2,7 +2,7 @@
 
 load("//core:failure_test.bzl", "failure_test")
 load("//python:grpc.bzl", "python_grpc_library")
-load("//typescript/private:proto.bzl", "ts_proto_srcs")
+load("//typescript/tests:proto_srcs.bzl", "ts_proto_srcs")
 
 def proto_package_tests(name):
     """Instantiates the tests that reject a proto_library from another package."""

@@ -53,13 +53,13 @@ python_test(
 )
 
 python_test(
-    runner = "plain",
     name = "cli_unittest_test",
     srcs = ["cli_unittest_test.py"],
     data = [":ledger"],
     dep_group = "ledger",
     env = {"LEDGER_BIN": "$(rootpath :ledger)"},
     imports = ["../.."],
+    runner = "plain",
 )
 
 python_test(

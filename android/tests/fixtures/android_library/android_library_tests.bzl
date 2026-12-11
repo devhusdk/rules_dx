@@ -3,10 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_android//providers:providers.bzl", "AndroidIdeInfo", "AndroidLibraryAarInfo")
 load("@rules_java//java:defs.bzl", "JavaInfo")
-load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
-load("//java/private/quality:jvm_check.bzl", "jvm_check_aspect")
-load("//kotlin/private/quality:kotlinc_check.bzl", "kotlinc_check_aspect")
+load("//java/tests:jvm_aspects.bzl", "jvm_check_aspect")
+load("//kotlin/tests:kotlin_aspects.bzl", "KtJvmInfo", "kotlinc_check_aspect")
 
 def _providers_impl(ctx):
     env = analysistest.begin(ctx)

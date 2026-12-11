@@ -1,4 +1,4 @@
 exports_files(glob(
-    ["cargo-semver-checks", "cargo-semver-checks.exe"],
+    ["cargo-semver-checks*"],
     allow_empty = True,
 ))

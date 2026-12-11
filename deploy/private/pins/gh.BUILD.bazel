@@ -1,5 +1,5 @@
 exports_files(glob(
-    ["bin/gh", "bin/gh.exe"],
+    ["bin/gh*"],
     allow_empty = True,
 ))
 

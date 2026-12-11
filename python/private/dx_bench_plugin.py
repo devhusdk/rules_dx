@@ -3,9 +3,13 @@
 import json
 import os
 import pathlib
-from typing import Any
+from typing import Any, Protocol
 
-import pytest
+
+class _Config(Protocol):
+    """The slice of pytest.Config the plugin reads."""
+
+    option: Any
 
 
 def convert(benchmark_json: dict[str, Any]) -> dict[str, Any]:
@@ -35,9 +39,10 @@ def convert(benchmark_json: dict[str, Any]) -> dict[str, Any]:
     return {"schema": "dx-bench/v1", "results": results}
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_configure(config: pytest.Config) -> None:
+def pytest_cmdline_main(config: _Config) -> None:
     """Point pytest-benchmark at benchmark.json in the undeclared outputs.
+
+    Runs before the session configures plugins, so pytest-benchmark sees the option.
 
     Parameters
     ----------
@@ -50,7 +55,7 @@ def pytest_configure(config: pytest.Config) -> None:
         config.option.benchmark_json = str(pathlib.Path(out_dir) / "benchmark.json")
 
 
-def pytest_unconfigure(config: pytest.Config) -> None:
+def pytest_unconfigure(config: _Config) -> None:
     """Write dx-bench.json once pytest-benchmark has written its JSON file.
 
     Parameters

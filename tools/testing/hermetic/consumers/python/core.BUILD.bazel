@@ -53,7 +53,6 @@ python_test(
 )
 
 python_test(
-    runner = "plain",
     name = "build_info_test",
     srcs = ["build_info_test.py"],
     dep_group = "ledger",
@@ -62,6 +61,7 @@ python_test(
         "UV_OFFLINE": "1",
     },
     imports = ["../.."],
+    runner = "plain",
     deps = [
         ":core",
         ":gen_lib",

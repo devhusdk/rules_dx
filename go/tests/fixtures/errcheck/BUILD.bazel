@@ -1,5 +1,5 @@
-load("//go:defs.bzl", "go_library")
 load("//core/quality:native_config.bzl", "errcheck_config")
+load("//go:defs.bzl", "go_library")
 
 package(
     default_testonly = True,
@@ -14,9 +14,9 @@ go_library(
 
 go_library(
     name = "dirty",
-    tags = ["manual"],
     srcs = ["dirty.go"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/dirty",
+    tags = ["manual"],
 )
 
 go_library(

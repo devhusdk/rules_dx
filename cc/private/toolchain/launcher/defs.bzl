@@ -1,6 +1,7 @@
 """Windows launcher toolchains that build Bazel's launcher against the MSVC STL."""
 
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("//core:platform_key.bzl", "platform_constraints")
 
 visibility(["//cc/tests"])
 
@@ -8,10 +9,7 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _LAUNCHER = "@bazel_tools//tools/launcher:launcher"
 
-_CPUS = {
-    "aarch64": "windows_arm64",
-    "x86_64": "windows_x86_64",
-}
+_CPUS = {platform_constraints(key)[1].removeprefix("@platforms//cpu:"): key for key in ["windows_arm64", "windows_x86_64"]}
 
 def _msvcstl_transition_impl(_settings, attr):
     return {_PLATFORMS: [str(attr.platform)]}
@@ -57,11 +55,7 @@ def launcher_toolchains(name):
         )
         native.toolchain(
             name = prefix,
-            target_compatible_with = [
-                "@platforms//os:windows",
-                "@platforms//cpu:" + cpu,
-                "@llvm//constraints/cxxstdlib:libcxx",
-            ],
+            target_compatible_with = platform_constraints(_CPUS[cpu]) + ["@llvm//constraints/cxxstdlib:libcxx"],
             toolchain = ":" + prefix + "_binary",
             toolchain_type = "@bazel_tools//tools/launcher:launcher_toolchain_type",
         )

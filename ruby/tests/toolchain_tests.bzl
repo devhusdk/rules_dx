@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_ruby//ruby/private:download.bzl", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
@@ -50,7 +51,7 @@ def ruby_toolchain_contract_tests(name, size):
     _test(
         name = name,
         target_under_test = ":" + name + "_probe",
-        windows = select({"@platforms//os:windows": True, "//conditions:default": False}),
+        windows = on_windows(True, False),
         size = size,
     )
 

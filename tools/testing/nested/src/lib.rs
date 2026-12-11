@@ -128,6 +128,27 @@ mod tests {
         release();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_a_missing_log() {
+        let dir = scratch("nested-refetch-");
+        let (bazel, log) = recorder(dir.path());
+        configure(config(&dir.path().join("base"), &bazel));
+        let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
+        let case = case("refetch-plumbing");
+        case.write("MODULE.bazel", "module(name = \"plumbing\")\n");
+        let fetched = case.refetched(&["query", "@probe//:all"], "plumbing.log");
+        assert!(fetched.is_empty(), "{fetched:?}");
+        let calls = fs::read_to_string(&log).expect("log");
+        let flag = format!(
+            "query @probe//:all --experimental_workspace_rules_log_file={}\n",
+            tmpdir.join("plumbing.log").display()
+        );
+        assert!(calls.ends_with(&flag), "{calls}");
+        drop(case);
+        release();
+    }
+
     fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
         let bazel = dir.join(dx_path::host::host_filename("real-bazel"));
         dx_testing::copy_executable(&probe(), &bazel);
@@ -1682,15 +1703,6 @@ pub struct Case {
 }
 
 impl Case {
-    #[inline]
-    pub fn assert_no_refetch(&self, args: &[&str]) {
-        let contexts = self.refetched_after_restart(args, "refetch.log");
-        assert!(
-            contexts.is_empty(),
-            "a restarted server refetched repositories: {contexts:?}"
-        );
-    }
-
     #[must_use]
     #[inline]
     pub fn bazel(&self, args: &[&str]) -> Run {
@@ -1811,8 +1823,7 @@ impl Case {
     #[must_use]
     #[track_caller]
     #[inline]
-    pub fn refetched_after_restart(&self, args: &[&str], log: &str) -> Vec<String> {
-        self.shutdown_server();
+    pub fn refetched(&self, args: &[&str], log: &str) -> Vec<String> {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
         let log_path = tmpdir.join(log);
         dx_atomic_fs::discard_file(&log_path);

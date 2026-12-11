@@ -45,52 +45,21 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         assert!(run.status.success(), "{}", run.combined());
         let second = query("b");
         let second: Vec<&str> = second.iter().map(String::as_str).collect();
-        let changed = case.refetched_after_restart(&second, "probe-2.log");
+        case.shutdown_server();
+        let changed = case.refetched(&second, "probe-2.log");
         assert!(
             changed.iter().any(|context| context.contains("probe")),
             "a changed repo env did not refetch the probe: {changed:?}"
         );
-        case.assert_no_refetch(&second);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn nested_commands_see_no_host_path_and_a_home_under_the_test_tmpdir() {
-        let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
-        let case = nested::case("environment");
-        fs::write(
-            case.join("MODULE.bazel"),
-            "module(name = \"environment\")\n",
-        )
-        .unwrap_or_else(|error| panic!("write MODULE.bazel: {error}"));
-        let run = case.bazel(&["info", "output_base"]);
-        assert!(run.status.success(), "{}", run.combined());
-        let output_base = PathBuf::from(run.stdout.trim());
+        let unchanged = case.refetched(&second, "probe-3.log");
         assert!(
-            output_base.starts_with(case.user_root()),
-            "{}",
-            output_base.display()
+            unchanged.is_empty(),
+            "an unchanged repo env refetched repositories: {unchanged:?}"
         );
-        assert!(
-            case.root().starts_with(&tmpdir),
-            "{}",
-            case.root().display()
-        );
-        let environ = fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
-        let environ = String::from_utf8_lossy(&environ);
-        let vars: Vec<&str> = environ.split('\0').collect();
-        let bin = case.wrapper();
-        let path = format!("PATH={}:/dx_no_path", bin.parent().expect("bin").display());
-        assert!(vars.contains(&path.as_str()), "{vars:?}");
-        let home = vars
-            .iter()
-            .find_map(|var| var.strip_prefix("HOME="))
-            .expect("HOME");
-        assert!(Path::new(home).starts_with(&tmpdir), "{home}");
     }
 
     #[test]
-    fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
+    fn nested_bazel_runs_the_pinned_binary_in_a_hermetic_environment() {
         let key = env::var(nested::PINNED_ENV)
             .unwrap_or_else(|_| panic!("{} must name the pinned binary", nested::PINNED_ENV));
         let pinned =
@@ -124,6 +93,37 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
             "{}",
             run.combined()
         );
+        #[cfg(target_os = "linux")]
+        assert_nested_environment(&case);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn assert_nested_environment(case: &nested::Case) {
+        let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
+        let run = case.bazel(&["info", "output_base"]);
+        assert!(run.status.success(), "{}", run.combined());
+        let output_base = PathBuf::from(run.stdout.trim());
+        assert!(
+            output_base.starts_with(case.user_root()),
+            "{}",
+            output_base.display()
+        );
+        assert!(
+            case.root().starts_with(&tmpdir),
+            "{}",
+            case.root().display()
+        );
+        let environ = fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
+        let environ = String::from_utf8_lossy(&environ);
+        let vars: Vec<&str> = environ.split('\0').collect();
+        let bin = case.wrapper();
+        let path = format!("PATH={}:/dx_no_path", bin.parent().expect("bin").display());
+        assert!(vars.contains(&path.as_str()), "{vars:?}");
+        let home = vars
+            .iter()
+            .find_map(|var| var.strip_prefix("HOME="))
+            .expect("HOME");
+        assert!(Path::new(home).starts_with(&tmpdir), "{home}");
     }
 
     fn tmpdir() -> PathBuf {

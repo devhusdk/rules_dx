@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -15,14 +16,14 @@ load("//qt/private:validate.bzl", "qt_uri_error")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 
 _LINUX = select({
-    "@platforms//cpu:arm64": ["@platforms//os:linux"],
+    "@platforms//cpu:aarch64": ["@platforms//os:linux"],
     "@platforms//cpu:x86_64": ["@platforms//os:linux"],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
-_MACOS_ARM64 = ["@platforms//os:macos", "@platforms//cpu:arm64"]
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
-_LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _WINDOWS = ["@platforms//os:windows"]
 
@@ -32,7 +33,7 @@ _FEATURES = "//command_line_option:features"
 
 def _unit_checks():
     return [
-        expect_equal("host cell linux x86_64", qt_host_cell(["@platforms//os:linux", "@platforms//cpu:x86_64"]), "linux_x86_64"),
+        expect_equal("host cell linux x86_64", qt_host_cell(platform_constraints("linux_x86_64")), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:macos"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//tools/platforms:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")]), [str(Label("//tools/platforms:macos_arm64"))]),

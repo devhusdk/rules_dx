@@ -106,7 +106,7 @@ _gcc_arm64_native_test = platform_analysistest(_gcc_arm64_native_impl, attrs = _
 _llvm_test = platform_analysistest(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
-_LINUX_ARM64 = ["@platforms//os:linux", "@platforms//cpu:arm64"]
+_LINUX_ARM64 = platform_constraints("linux_arm64")
 
 def cc_action_tests(name, compile_target, link_target):
     """Asserts compile and link actions use the pinned GCC under gcc and not under llvm."""

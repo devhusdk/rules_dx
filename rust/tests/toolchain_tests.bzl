@@ -1,5 +1,6 @@
 """Identity tests pinning the authoritative toolchain binding."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "RUSTFMT_VERSION", "RUST_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
@@ -21,7 +22,7 @@ aspect_field has_subject=True
 aspect_field subject_label=//rust/tests:identity_under_test
 aspect_field transitive_count=0"""
 
-_LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def toolchain_identity_tests(name, size = "small"):
     starlark_test(

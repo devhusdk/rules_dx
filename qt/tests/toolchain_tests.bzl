@@ -1,6 +1,7 @@
 """Qt SDK pin, request and generated BUILD coverage."""
 
 load("//core:host.bzl", "host_cell_of")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
@@ -328,7 +329,7 @@ def _cell(layout, runtime = None):
     return struct(
         archives = {key: archive for key in MODULES},
         blocker = "",
-        constraints = ["@platforms//os:macos", "@platforms//cpu:arm64"],
+        constraints = platform_constraints("macos_arm64"),
         directory = "mac_x64/desktop",
         layout = layout,
         needs = None,
@@ -434,7 +435,7 @@ def _build_checks():
         expect_contains("a host with no cell gets an unavailable qmllint", hub, '        ":macos_x86_64": ":qmllint_unavailable",'),
         expect_contains("the unavailable qmllint names its tool", hub, 'dx_unavailable_tool(\n    name = "qmllint_unavailable",\n    tool = "qmllint",\n)'),
         expect_contains("a cell routes qmllint_tool to its qmllint", hub, '        ":linux_x86_64": "@dx_qt_linux_x86_64_qtdeclarative//:qmllint",'),
-        expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": ["@platforms//os:macos", "@platforms//cpu:x86_64"]}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
+        expect_equal("a consumer cell serving a host keeps it out of the unsupported set", unsupported_hosts({"intel": platform_constraints("macos_x86_64")}), [host for host in HOST_PLATFORMS if host != "macos_x86_64"]),
         expect_equal("hub name", HUB_NAME, "dx_qt"),
         expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),
         expect_equal("module repository", module_repository_name("linux_x86_64", "qtdeclarative"), "dx_qt_linux_x86_64_qtdeclarative"),
@@ -607,7 +608,7 @@ def _consumer_checks():
     partial = _spec()
     partial["needs"].pop("plugin")
     pinned = [str(Label("@platforms//os:linux")), str(Label("@platforms//cpu:x86_64"))]
-    windows = effective_cells(consumer_cells([_tag(_spec(), "windows_x86_64", ["@platforms//os:windows", "@platforms//cpu:x86_64"])])[0])
+    windows = effective_cells(consumer_cells([_tag(_spec(), "windows_x86_64", platform_constraints("windows_x86_64"))])[0])
     custom = effective_cells(consumer_cells([_tag(_spec(), "custom_x86_64")])[0])
     active = qualified_cells(custom)
     return round_trip + [
@@ -634,7 +635,7 @@ def _consumer_checks():
         expect_equal("consumer layouts are known", consumer_cells([_tag(_spec(), layout = "bsd")])[1], ["cell 'custom' layout 'bsd' is not one of linux, macos, windows"]),
         expect_equal("consumer cells are declared once", consumer_cells([_tag(_spec()), _tag(_spec())])[1], ["cell 'custom' is declared twice"]),
         expect_equal("consumer constraints set the cell apart", consumer_cells([_tag(_spec(), constraints = pinned)])[1], ["cell 'custom' constraints match cell 'linux_x86_64'; add a constraint that sets it apart"]),
-        expect_equal("a consumer cell replaces its pinned namesake", consumer_cells([_tag(_spec(), "linux_x86_64", ["@platforms//os:linux", "@platforms//cpu:x86_64"])])[1], []),
+        expect_equal("a consumer cell replaces its pinned namesake", consumer_cells([_tag(_spec(), "linux_x86_64", platform_constraints("linux_x86_64"))])[1], []),
         expect_equal("an override qualifies a blocked cell", qualified_cells(windows), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
     ]

@@ -1,5 +1,6 @@
 """Shared Jest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
+load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -33,10 +34,7 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
     user_args = list(kwargs.pop("fixed_args", None) or [])
     attrs = {
         "node_modules": node_modules,
-        "fixed_args": user_args + select({
-            Label("@platforms//os:windows"): NODE_JEST_WINDOWS_ARGS,
-            "//conditions:default": [],
-        }) + select({
+        "fixed_args": user_args + on_windows(NODE_JEST_WINDOWS_ARGS, []) + select({
             Label("//core:coverage_on"): [],
             "//conditions:default": NODE_JEST_COVERAGE_OFF_ARGS,
         }),

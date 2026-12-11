@@ -64,7 +64,7 @@ CELL_ATTRS = {
         doc = "Xcode version the build must belong to, or empty to skip the check.",
         default = "",
     ),
-    "_arm64": attr.label(default = "@platforms//cpu:arm64"),
+    "_arm64": attr.label(default = "@platforms//cpu:aarch64"),
     "_dx": attr.label(
         default = Label("@dx_prebuilt//dx:apple_ops"),
         cfg = "exec",

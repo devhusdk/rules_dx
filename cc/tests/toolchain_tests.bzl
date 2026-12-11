@@ -232,7 +232,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_gcc_arm64_native"],
         expected_observations = EXPECTED_GCC_ARM64_NATIVE_IDENTITY_OBSERVATIONS,
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:arm64"],
+        target_compatible_with = platform_constraints("linux_arm64"),
     )
     starlark_test(
         name = name + "_gcc_x86_64_cross",
@@ -240,7 +240,7 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_gcc_x86_64_cross"],
         expected_observations = EXPECTED_GCC_X86_64_CROSS_IDENTITY_OBSERVATIONS,
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:arm64"],
+        target_compatible_with = platform_constraints("linux_arm64"),
     )
     starlark_test(
         name = name + "_msvc",
@@ -261,5 +261,5 @@ def cc_toolchain_identity_tests(name):
         mode = "analysis",
         subjects = [":identity_under_test_msvc_arm64_native"],
         expected_observations = EXPECTED_MSVC_ARM64_NATIVE_IDENTITY_OBSERVATIONS,
-        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:arm64"],
+        target_compatible_with = platform_constraints("windows_arm64"),
     )

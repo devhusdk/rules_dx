@@ -762,7 +762,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn failed_publish_removes_its_staged_pointer() {
         let scratch = dx_test_scratch::scratch("dx-commit-publish-stage-left-").unwrap();
         let dir = scratch.path().join("setups");
@@ -777,11 +776,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn tree_swap_replaces_a_dangling_link_at_current() {
         let scratch = dx_test_scratch::scratch("dx-tree-swap-dangling-").unwrap();
         let swap = tree_swap_in(scratch.path());
-        unix_fs::symlink(scratch.path().join("gone"), &swap.current).expect("link");
+        symlink_dir(scratch.path().join("gone").as_path(), &swap.current).expect("link");
         fs::create_dir_all(&swap.stage).expect("stage");
         fs::write(swap.stage.join("new"), "new").expect("new");
         publish_tree_swap(&swap).expect("publish over a dangling link");

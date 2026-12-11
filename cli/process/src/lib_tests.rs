@@ -1513,12 +1513,12 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
 }
 
 #[cfg(unix)]
-fn link(target: &Path, link: &Path) -> io::Result<()> {
+pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     symlink(target, link)
 }
 
 #[cfg(windows)]
-fn link(target: &Path, link: &Path) -> io::Result<()> {
+pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
         std::os::windows::fs::symlink_dir(target, link)
     } else {

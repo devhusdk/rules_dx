@@ -1,12 +1,9 @@
 use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
-use crate::lib_tests::probe_argv;
-#[cfg(unix)]
+use crate::lib_tests::{link, probe_argv};
 use dx_atomic_fs::lease;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
 static STOPPED: AtomicI32 = AtomicI32::new(0);
@@ -172,23 +169,13 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
 
 fn bazel_probe(dir: &Path) -> String {
     let probe = PathBuf::from(&probe_argv(&[])[0]);
-    #[cfg(unix)]
-    let link = {
-        let link = dir.join("bazel-probe");
-        let target = fs::canonicalize(&probe).expect("canonical probe");
-        symlink(&target, &link).expect("link probe");
-        link
-    };
-    #[cfg(not(unix))]
-    let link = {
-        let mut copy = dir.join("bazel-probe");
-        if let Some(extension) = probe.extension() {
-            let _renamed = copy.set_extension(extension);
-        }
-        let _: u64 = fs::copy(&probe, &copy).expect("copy probe");
-        copy
-    };
-    link.to_string_lossy().into_owned()
+    let mut pointer = dir.join("bazel-probe");
+    if let Some(extension) = probe.extension() {
+        let _renamed = pointer.set_extension(extension);
+    }
+    let target = fs::canonicalize(&probe).expect("canonical probe");
+    link(&target, &pointer).expect("link probe");
+    pointer.to_string_lossy().into_owned()
 }
 
 #[test]
@@ -244,7 +231,6 @@ fn a_failing_version_probe_does_not_report_a_stop() {
     assert_eq!(runner().tool_version(&tool), None);
 }
 
-#[cfg(unix)]
 fn detached_descendant_argv() -> Vec<String> {
     probe_argv(&[
         "--detached-descendant",
@@ -253,7 +239,6 @@ fn detached_descendant_argv() -> Vec<String> {
     ])
 }
 
-#[cfg(unix)]
 #[test]
 fn run_returns_while_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
@@ -282,7 +267,6 @@ fn run_returns_while_a_descendant_keeps_stdout() {
     assert!(!finished.exists(), "the run waited for the descendant");
 }
 
-#[cfg(unix)]
 #[test]
 fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
@@ -305,7 +289,6 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
@@ -330,12 +313,17 @@ fn holding_run_does_not_inherit_held() {
     );
 }
 
-#[cfg(unix)]
 fn lock_comes_free(path: &Path) -> bool {
     dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
 }
 
 // LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104
+#[cfg(not(unix))]
+fn lock_holders(path: &Path) -> String {
+    let _: &Path = path;
+    "unknown".to_owned()
+}
+
 #[cfg(unix)]
 fn lock_holders(path: &Path) -> String {
     use std::os::unix::fs::MetadataExt as _;

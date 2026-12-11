@@ -176,6 +176,28 @@ fn bad_env_version_is_a_usage_error() {
 }
 
 #[test]
+fn bad_env_version_message_is_exact() {
+    let dir = workspace(&module("1.2.3"));
+    let err = resolve_version(&env(&[("DX_VERSION", "../../etc")]), dir.path()).expect_err("bad");
+    assert_eq!(err.code, EXIT_USAGE);
+    assert_eq!(
+        err.to_string(),
+        "dx: DX_VERSION must be a plain semver such as 1.2.3, got '../../etc'"
+    );
+}
+
+#[test]
+fn plain_http_mirror_message_is_exact() {
+    let err =
+        release_base(&env(&[("DX_RELEASE_BASE_URL", "http://example.com/r")])).expect_err("http");
+    assert_eq!(err.code, EXIT_USAGE);
+    assert_eq!(
+        err.to_string(),
+        "dx: DX_RELEASE_BASE_URL must use https:// with a host and no credentials (http:// only to 127.0.0.1, [::1] or localhost), got 'http://example.com/r'"
+    );
+}
+
+#[test]
 fn platforms_map_to_the_six_assets() {
     let cases = [
         ("linux", "x86_64", Some("dx-linux-x86_64")),

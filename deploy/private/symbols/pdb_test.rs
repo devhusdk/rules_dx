@@ -2,13 +2,6 @@ use dx_testing::{env_file, must};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-    let full: Vec<&str> = core::iter::once(subcommand)
-        .chain(args.iter().copied())
-        .collect();
-    must(dx_testing::run(&env_file("DX"), &full, &[]), subcommand)
-}
-
 fn entry(var: &str, suffix: &str) -> PathBuf {
     let list = must(std::env::var(var), &format!("{var} must list the symbols"));
     let rel = must(
@@ -108,12 +101,13 @@ fn fails_and_writes_nothing(name: &str, pdb: Option<&Path>) {
     let tmp = scratch.path();
     let manifest = tmp.join("manifest.json");
     let binary = env_file("DX_KNOWN_BINARY");
-    let mut args = vec!["--in", str_of(&binary), "--manifest", str_of(&manifest)];
+    let mut args = vec!["symbols_pdb", "--in", str_of(&binary), "--manifest", str_of(&manifest)];
     if let Some(pdb) = pdb {
         args.extend(["--pdb", str_of(pdb)]);
     }
-    let run = run_dx("symbols_pdb", &args);
-    assert!(!run.status.success(), "{}", run.stdout);
+    let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
+    let error = dx_symbols::entry::try_pdb(&args).unwrap_err();
+    assert!(!error.is_empty());
     assert!(!manifest.exists());
 }
 

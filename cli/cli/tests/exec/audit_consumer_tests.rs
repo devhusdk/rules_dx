@@ -567,6 +567,7 @@ source = { registry = "https://pypi.org/simple" }
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
         let harness = consumer_harness("escaping-lock", &uv_module(), false);
@@ -576,7 +577,7 @@ source = { registry = "https://pypi.org/simple" }
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
             &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
         ] {
-            dx_testing::link_file(&outside, &harness.workspace.join(rel)).unwrap();
+            std::os::unix::fs::symlink(&outside, harness.workspace.join(rel)).unwrap();
         }
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "pypi-frontend"], &runner, &harness);
@@ -598,6 +599,7 @@ source = { registry = "https://pypi.org/simple" }
         assert!(err_13.contains("leaves the workspace"), "{err_13}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn consumer_symlinked_lock_inside_the_workspace_is_read() {
         let harness = consumer_harness("inside-lock", &uv_module(), false);
@@ -606,11 +608,11 @@ source = { registry = "https://pypi.org/simple" }
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
             &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
         ] {
-            dx_testing::link_file(
-                &harness
+            std::os::unix::fs::symlink(
+                harness
                     .workspace
                     .join(format!("locks/{}", Ecosystem::Uv.lockfile())),
-                &harness.workspace.join(rel),
+                harness.workspace.join(rel),
             )
             .unwrap();
         }

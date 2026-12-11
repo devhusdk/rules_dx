@@ -1160,18 +1160,6 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
 
 #[cfg(unix)]
 #[inline]
-pub fn link_file(target: &Path, link: &Path) -> IoResult<()> {
-    unix_symlink(target, link)
-}
-
-#[cfg(windows)]
-#[inline]
-pub fn link_file(target: &Path, link: &Path) -> IoResult<()> {
-    std::os::windows::fs::symlink_file(target, link)
-}
-
-#[cfg(unix)]
-#[inline]
 pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
     unix_symlink(target, link)
 }

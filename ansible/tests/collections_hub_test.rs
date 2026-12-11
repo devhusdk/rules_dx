@@ -3,7 +3,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn find(dir: &Path, suffix: &Path) -> Option<PathBuf> {
-    for entry in fs::read_dir(dir).ok()?.flatten() {
+    for entry in fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
+        .flatten()
+    {
         let path = entry.path();
         if path.ends_with(suffix) {
             return Some(path);

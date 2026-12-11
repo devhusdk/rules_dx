@@ -327,8 +327,10 @@ mod tests {
     }
 
     fn tools_files(dir: &Path) -> Vec<String> {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return Vec::new();
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+            Err(error) => panic!("read {}: {error}", dir.display()),
         };
         entries
             .map(|entry| {

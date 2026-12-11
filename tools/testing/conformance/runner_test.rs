@@ -33,9 +33,8 @@ mod tests {
     where
         F: Fn(&str) -> bool,
     {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return;
-        };
+        let entries =
+            fs::read_dir(dir).unwrap_or_else(|error| panic!("read {}: {error}", dir.display()));
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if wanted(&name) {
@@ -646,9 +645,9 @@ mod tests {
             .and_then(|parent| parent.file_name())
             .and_then(|parent| parent.to_str())
             .is_some_and(|parent| has_extension(parent, "siblings"));
-        let Some(Ok(siblings)) = subject.parent().map(fs::read_dir) else {
-            return;
-        };
+        let parent = subject.parent().expect("subject has a parent");
+        let siblings = fs::read_dir(parent)
+            .unwrap_or_else(|error| panic!("read {}: {error}", parent.display()));
         for sibling in siblings.flatten() {
             let file_name = sibling.file_name();
             let Some(file) = file_name.to_str() else {

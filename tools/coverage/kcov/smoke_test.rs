@@ -7,7 +7,10 @@ mod tests {
     use std::process::Command;
 
     fn cobertura(dir: &Path) -> Option<PathBuf> {
-        for entry in fs::read_dir(dir).ok()?.flatten() {
+        for entry in fs::read_dir(dir)
+            .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
+            .flatten()
+        {
             let path = entry.path();
             let found = if path.is_dir() {
                 cobertura(&path)

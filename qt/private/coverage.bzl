@@ -58,7 +58,7 @@ def _cc_toolchain(ctx):
     info = ctx.toolchains[_CC_TOOLCHAIN_TYPE] if _CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
-    return info.cc if hasattr(info, "cc") else info
+    return info.cc
 
 def _tool(cc_toolchain, basename):
     if cc_toolchain == None:

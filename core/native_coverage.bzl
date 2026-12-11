@@ -14,7 +14,7 @@ def _cc_toolchain(ctx):
     info = ctx.toolchains[_CC_TOOLCHAIN_TYPE] if _CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
-    return info.cc if hasattr(info, "cc") else info
+    return info.cc
 
 def dx_toolchain_tool(cc_toolchain, basename):
     """Returns the cc toolchain file named basename (with optional .exe), or None."""

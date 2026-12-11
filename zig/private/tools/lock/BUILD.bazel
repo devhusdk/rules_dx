@@ -61,7 +61,6 @@ rust_test(
         "MINI_ZST": "$(rootpath testdata/mini.tar.zst)",
     },
     tags = ["block-network"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

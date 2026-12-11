@@ -62,7 +62,6 @@ rust_test(
         "MID_21": "$(rootpath testdata/mid-2.1-1.rockspec)",
     },
     tags = ["block-network"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

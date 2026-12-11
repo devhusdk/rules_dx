@@ -53,7 +53,6 @@ rust_test(
         "TINY": "$(rootpath testdata/tiny.tar.gz)",
     },
     tags = ["block-network"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":ansible_lock_lib",
         "//cli/families:dx_families",

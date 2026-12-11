@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_import")
+load("//core:platform_key.bzl", "windows_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -11,7 +12,7 @@ package(default_visibility = [
 cc_import(
     name = "libcxx_msvc",
     static_library = "@llvm//runtimes/libcxx:libcxx.static",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
     visibility = ["//visibility:public"],
 )
 
@@ -33,7 +34,7 @@ cc_import(
     name = "fuzz_asan_runtime_windows",
     interface_library = "@dx_msvc_asan//:asan_import_library_x64",
     shared_library = "@dx_msvc_asan//:asan_dll_x64",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
     visibility = ["//visibility:public"],
 )
 
@@ -41,7 +42,7 @@ cc_import(
     cc_import(
         name = "fuzz_asan_{}_runtime_thunk_windows".format(crt),
         static_library = "@dx_msvc_asan//:asan_{}_runtime_thunk_x64".format(crt),
-        target_compatible_with = ["@platforms//os:windows"],
+        target_compatible_with = windows_constraints(),
         alwayslink = True,
     )
     for crt in [

@@ -1,4 +1,5 @@
 load("//cc:defs.bzl", "cc_binary")
+load("//core:platform_key.bzl", "windows_constraints")
 load("//deploy/private:debug_info.bzl", "dsym", "pdb", "split_debug_info")
 
 package(default_visibility = ["//deploy/private/symbols:__subpackages__"])
@@ -104,14 +105,14 @@ cc_binary(
     ],
     copts = ["/O2"],
     local_defines = ["DX_PRINT_RVA"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 cc_binary(
     name = "other_windows",
     srcs = ["other.c"],
     copts = ["/O2"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 pdb(
@@ -123,7 +124,7 @@ filegroup(
     name = "known_pdb_symbols",
     srcs = [":known_pdb"],
     output_group = "symbols",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 pdb(
@@ -135,5 +136,5 @@ filegroup(
     name = "other_pdb_symbols",
     srcs = [":other_pdb"],
     output_group = "symbols",
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )

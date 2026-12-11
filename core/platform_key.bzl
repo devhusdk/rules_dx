@@ -35,6 +35,10 @@ def on_windows(yes, otherwise):
     """Returns a select of yes on Windows and otherwise elsewhere."""
     return select({Label("@platforms//os:windows"): yes, "//conditions:default": otherwise})
 
+def windows_constraints():
+    """Returns the constraint values that restrict a target to Windows."""
+    return [Label("@platforms//os:windows")]
+
 def on_os(default, windows = None, macos = None, linux = None):
     """Returns a select with a value per named OS and `default` for every other OS."""
     cases = {"//conditions:default": default}

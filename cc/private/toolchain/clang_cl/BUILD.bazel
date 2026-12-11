@@ -3,6 +3,7 @@ load("@llvm//:case_insensitive_vfs.bzl", "case_insensitive_vfs_overlay")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "windows_constraints")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":search_path.bzl", "search_path")
@@ -23,7 +24,7 @@ package(default_visibility = [
             "@dx_msvc//:msvc_com_libraries",
             "@dx_msvc//:msvc_%s_libraries" % crt,
         ],
-        target_compatible_with = ["@platforms//os:windows"],
+        target_compatible_with = windows_constraints(),
     )
     for crt in [
         "dynamic",
@@ -108,13 +109,13 @@ case_insensitive_vfs_overlay(
         "@dx_msvc//:winsdk_um_include",
         "@dx_msvc//:winsdk_winrt_include",
     ],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 case_insensitive_vfs_overlay(
     name = "msvcstl_header_case_overlay",
     roots = ["@dx_msvc//:msvc_include"],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 case_insensitive_vfs_overlay(
@@ -123,7 +124,7 @@ case_insensitive_vfs_overlay(
         "@dx_msvc//:winsdk_ucrt_lib",
         "@dx_msvc//:winsdk_um_lib",
     ],
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 cc_args(
@@ -146,7 +147,7 @@ cc_args(
     ]],
     data = sorted(_SDK_INCLUDES.values()),
     format = _SDK_INCLUDES,
-    target_compatible_with = ["@platforms//os:windows"],
+    target_compatible_with = windows_constraints(),
 )
 
 cc_args(
@@ -196,7 +197,7 @@ cc_args(
         ],
         data = [directory],
         format = {"directory": directory},
-        target_compatible_with = ["@platforms//os:windows"],
+        target_compatible_with = windows_constraints(),
     )
     for name, directory in {
         "com_support": "@dx_msvc//:msvc_com_libraries",

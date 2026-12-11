@@ -1,12 +1,10 @@
-"""The Windows coverage PHP: a dynamic PHP with PCOV and the MSVC runtime it links."""
+"""The Windows coverage PHP: a dynamic PHP with PCOV."""
 
 load("//core:fetch.bzl", "fetch_pinned")
 
-VC_REDIST_VERSION = "14.50.35710"
-
 COVERAGE_PREFIX = "dx_php_coverage_"
 
-COVERAGE_RUNTIME_FILES = ["php.exe", "php8.dll", "ext/php_mbstring.dll", "php_pcov.dll", "vcruntime140.dll"]
+COVERAGE_RUNTIME_FILES = ["php.exe", "php8.dll", "ext/php_mbstring.dll", "php_pcov.dll"]
 
 COVERAGE_BUILD = """package(default_visibility = ["//visibility:public"])
 
@@ -22,12 +20,6 @@ def _coverage_runtime_impl(rctx):
     for pin in [rctx.attr.php, rctx.attr.pcov]:
         sha256, urls = pin[0], pin[1:]
         fetch_pinned(rctx, urls = urls, sha256 = sha256, canonical_id = " ".join(urls), type = "zip")
-    redist = rctx.path(rctx.attr._msvc_runtime.same_package_label("BUILD.bazel")).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/x64".format(VC_REDIST_VERSION))
-    if redist.exists:
-        for directory in redist.readdir():
-            for dll in directory.readdir():
-                if dll.basename.lower() == "vcruntime140.dll":
-                    rctx.copy(dll, "vcruntime140.dll")
     for path in COVERAGE_RUNTIME_FILES:
         if not rctx.path(path).exists:
             fail(rctx.name + ": the coverage runtime has no " + path)
@@ -37,11 +29,10 @@ def _coverage_runtime_impl(rctx):
 
 php_coverage_runtime = repository_rule(
     implementation = _coverage_runtime_impl,
-    doc = "Fetches a dynamic PHP with PCOV and places the MSVC runtime it links beside php.exe.",
+    doc = "Fetches a dynamic PHP with PCOV.",
     attrs = {
         "pcov": attr.string_list(mandatory = True, doc = "The PCOV zip: its sha256 and then its URLs."),
         "php": attr.string_list(mandatory = True, doc = "The PHP zip: its sha256 and then its URLs."),
-        "_msvc_runtime": attr.label(default = "@dx_msvc_runtime//:BUILD.bazel", doc = "The hermetic MSVC redistributable."),
     },
 )
 

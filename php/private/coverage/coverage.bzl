@@ -25,10 +25,16 @@ def coverage_descriptor(runner, tree, pcov, php, ini, tokens, extensions = []):
     lines.extend([descriptor_line(token) for token in tokens])
     return "\n".join(lines) + "\n"
 
+def _stage(ctx, file):
+    staged = ctx.actions.declare_file(ctx.label.name + "/" + file.basename)
+    ctx.actions.symlink(output = staged, target_file = file)
+    return staged
+
 def _php_pcov_runtime_impl(ctx):
     if ctx.file.interpreter:
-        interpreter = ctx.file.interpreter
-        files = depset(ctx.files.files)
+        staged = [_stage(ctx, f) for f in [ctx.file.interpreter] + ctx.files.libraries]
+        interpreter = staged[0]
+        files = depset(staged, transitive = [depset(ctx.files.files)])
     else:
         php = ctx.toolchains[TOOLCHAIN_TYPE].php
         interpreter = php.interpreter
@@ -47,6 +53,7 @@ php_pcov_runtime = rule(
         "extensions": attr.label_list(allow_files = True, doc = "Shared extensions the interpreter loads before PCOV."),
         "files": attr.label(allow_files = True, doc = "Every file the interpreter needs at run time."),
         "interpreter": attr.label(allow_single_file = True, doc = "The php executable, when it is not the toolchain's."),
+        "libraries": attr.label_list(allow_files = [".dll"], doc = "DLLs placed beside the interpreter, where Windows looks for them first."),
         "pcov": attr.label(mandatory = True, allow_single_file = True, doc = "The PCOV extension."),
     },
     provides = [PhpPcovInfo],
@@ -66,6 +73,7 @@ def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
             extensions = [repo + "//:ext/php_mbstring.dll"],
             files = repo + "//:files",
             interpreter = repo + "//:php.exe",
+            libraries = [repo + "//:php8.dll", Label("//cc/private/toolchain:msvc_vcruntime")],
             pcov = repo + "//:php_pcov.dll",
             target_compatible_with = select({
                 setting: [],

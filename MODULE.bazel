@@ -3833,8 +3833,10 @@ register_toolchains("//toolchains/msix:all")
 windows_msvc_runtime = use_extension("@windows_support//windows:extensions.bzl", "msvc_runtime")
 use_repo(windows_msvc_runtime, "msvc_runtime")
 
-windows_msvc_runtime_dev = use_extension("@windows_support//windows:extensions.bzl", "msvc_runtime", dev_dependency = True)
-windows_msvc_runtime_dev.license(accepted = "@dx_licenses//:accepted.json")
+override_repo(
+    windows_msvc_runtime,
+    msvc_runtime = "dx_msvc_runtime",
+)
 
 windows_sdk_ext = use_extension("@windows_support//windows:extensions.bzl", "windows_sdk")
 use_repo(windows_sdk_ext, "windows_sdk")

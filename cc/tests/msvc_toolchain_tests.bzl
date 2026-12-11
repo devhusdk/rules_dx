@@ -175,7 +175,7 @@ def msvc_version_tests(name):
         name = name + "_msvc_runtime",
         size = "small",
         file1 = ":" + name + "_msvc_runtime_expected",
-        file2 = "@msvc_runtime//:versions.bzl",
+        file2 = "@dx_msvc_runtime//:versions.bzl",
         target_compatible_with = windows,
     )
     write_file(

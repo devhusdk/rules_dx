@@ -369,7 +369,7 @@ def _compile_check_impl(target, ctx):
             inputs = action.inputs,
             outputs = outputs + [log, status],
             env = action.env,
-            execution_requirements = action.execution_info,
+            execution_requirements = getattr(action, "execution_info", None) or {},
             resource_set = dx_heavy_resources,
         )
         diagnostics.append(log)

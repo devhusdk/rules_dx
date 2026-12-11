@@ -112,7 +112,7 @@ fn scratch(out: &Path) -> Result<tempfile::TempDir, Failure> {
 }
 
 fn publish(from: &Path, to: &Path) -> Result<(), Failure> {
-    dx_atomic_fs::copy_atomic(from, to)
+    dx_atomic_fs::copy_scratch(from, to)
         .map_err(|error| reject(format!("cannot write {}: {error}", to.display())))?;
     drop(writeln!(io::stdout(), "{PREFIX}: wrote {}", to.display()));
     Ok(())

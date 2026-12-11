@@ -394,7 +394,7 @@ fn write_last(workspace: &Path, document: &Value) -> io::Result<()> {
     fs::create_dir_all(&dir)?;
     let mut text = serde_json::to_string_pretty(document).map_err(io::Error::other)?;
     text.push('\n');
-    dx_atomic_fs::write_atomic(&dir.join("last.json"), text.as_bytes())
+    dx_atomic_fs::write_scratch(&dir.join("last.json"), text.as_bytes())
 }
 
 #[inline]

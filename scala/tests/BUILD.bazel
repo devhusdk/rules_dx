@@ -111,6 +111,7 @@ real_source_target(
         "BUILD.bazel",
         "toolchain_tests.bzl",
         "wartremover_version_tests.bzl",
+        "scala_aspects.bzl",
     ],
     tags = ["corpus"],
 )

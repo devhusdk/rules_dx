@@ -1,8 +1,8 @@
 """Dialyzer PLT and tool rules over the pinned OTP runtime."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "native_launch_descriptor_path")
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core:platform_key.bzl", "exe_suffix", "target_is_windows")
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load(":defs.bzl", "otp_tool_binary_impl")
 load(":providers.bzl", "DialyzerToolInfo", "OtpToolInfo", _DialyzerPltInfo = "DialyzerPltInfo")
 

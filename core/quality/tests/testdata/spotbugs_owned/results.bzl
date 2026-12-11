@@ -2,7 +2,7 @@
 
 load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
-load("//java/private/quality:jvm.bzl", "real_jvm_lint_aspect")
+load("//java/tests:jvm_aspects.bzl", "real_jvm_lint_aspect")
 
 SPOTBUGS_CONFIG = "workspace"
 

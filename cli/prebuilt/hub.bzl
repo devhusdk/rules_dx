@@ -1,8 +1,8 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
-load("//core:platform_key.bzl", "exe_name")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "is_sha256")
+load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
 
 visibility(["//cli/..."])

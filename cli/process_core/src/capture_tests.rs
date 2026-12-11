@@ -215,3 +215,13 @@ fn git_stdout_reports_a_signal_exit() {
     let error = git_stdout(None, Vec::new(), Vec::new()).unwrap_err();
     assert_eq!(error.to_string(), "git failed with a signal: ");
 }
+
+#[test]
+fn shell_code_maps_a_signal_to_128_plus_the_signal() {
+    let mut captured = Captured::new(Some(3), String::new(), Vec::new(), Vec::new());
+    assert_eq!(captured.shell_code(), 3);
+    captured.code = None;
+    assert_eq!(captured.shell_code(), 1);
+    captured.signal = Some(9);
+    assert_eq!(captured.shell_code(), 137);
+}

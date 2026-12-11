@@ -51,6 +51,7 @@ impl RunOptions {
 pub struct Captured {
     pub code: Option<i32>,
     pub command: String,
+    pub signal: Option<i32>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
 }
@@ -74,8 +75,19 @@ impl Captured {
         Self {
             code,
             command,
+            signal: None,
             stderr,
             stdout,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn shell_code(&self) -> i32 {
+        match (self.code, self.signal) {
+            (Some(code), _) => code,
+            (None, Some(signal)) => Exit::Signal(signal).shell_code(),
+            (None, None) => 1,
         }
     }
 
@@ -331,6 +343,10 @@ pub fn run_captured_with(
             code: match exit {
                 Exit::Code(code) => Some(code),
                 Exit::Signal(_) => None,
+            },
+            signal: match exit {
+                Exit::Code(_) => None,
+                Exit::Signal(signal) => Some(signal),
             },
             stdout,
             stderr,

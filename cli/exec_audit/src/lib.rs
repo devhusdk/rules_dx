@@ -346,16 +346,16 @@ impl<'input> SecurityInputs<'input> {
     }
 
     fn secrets(&self, bazel: &QueryBazel<'_>) -> SecretsOutcome {
-        run_secrets(
-            self.workspace,
-            self.runner,
-            self.query_runner,
+        run_secrets(&SecretsScan {
             bazel,
-            self.temp_dir,
-            self.pid,
-            self.nonce,
-            self.offline,
-        )
+            nonce: self.nonce,
+            offline: self.offline,
+            pid: self.pid,
+            query_runner: self.query_runner,
+            runner: self.runner,
+            temp_dir: self.temp_dir,
+            workspace: self.workspace,
+        })
     }
 }
 
@@ -935,21 +935,43 @@ fn scoped_secrets_config(
     Ok(absolute.to_string_lossy().into_owned())
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input"
-)]
+pub struct SecretsScan<'input> {
+    pub bazel: &'input dyn dx_tool_resolve::Bazel,
+    pub nonce: u64,
+    pub offline: bool,
+    pub pid: u32,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub temp_dir: &'input Path,
+    pub workspace: &'input Path,
+}
+
+impl core::fmt::Debug for SecretsScan<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SecretsScan")
+            .field("nonce", &self.nonce)
+            .field("offline", &self.offline)
+            .field("pid", &self.pid)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
+
 #[inline]
 pub fn run_secrets(
-    workspace: &Path,
-    runner: &dyn dx_process::Runner,
-    query_runner: &dyn QueryRunner,
-    bazel: &dyn dx_tool_resolve::Bazel,
-    temp_dir: &Path,
-    pid: u32,
-    nonce: u64,
-    offline: bool,
+    scan: &SecretsScan<'_>,
 ) -> (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>) {
+    let SecretsScan {
+        bazel,
+        nonce,
+        offline,
+        pid,
+        query_runner,
+        runner,
+        temp_dir,
+        workspace,
+    } = *scan;
     let report_file: PathBuf = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.sarif"));
     let report_arg = report_file.to_string_lossy().into_owned();
     let committed = workspace

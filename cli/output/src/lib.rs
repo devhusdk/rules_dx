@@ -1,11 +1,3 @@
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
-
 // LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 pub mod changes;

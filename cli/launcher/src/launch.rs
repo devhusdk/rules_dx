@@ -9,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use dx_path::Resolver;
+use dx_process_core::lifecycle::run_command_streamed;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -423,15 +424,20 @@ pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;
-    let status = command(&plan, &descriptor.unset, &child, runfiles_env(&found), &[])
-        .status()
-        .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("cannot run {}: {error}", plan.program.display()),
-            )
-        })?;
-    Ok(status.code().unwrap_or(1))
+    let exit = run_command_streamed(&command(
+        &plan,
+        &descriptor.unset,
+        &child,
+        runfiles_env(&found),
+        &[],
+    ))
+    .map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("cannot run {}: {error}", plan.program.display()),
+        )
+    })?;
+    Ok(exit.code().unwrap_or(1))
 }
 
 pub(crate) fn run_from_env() -> io::Result<i32> {

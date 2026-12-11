@@ -624,7 +624,10 @@ rust_test(
         "@dx_crates//serde_json",
     ] + select({
         "@platforms//os:windows": [],
-        "//conditions:default": ["//cli/test_scratch:dx_test_scratch"],
+        "//conditions:default": [
+            "//cli/os_sys:dx_os_sys",
+            "//cli/test_scratch:dx_test_scratch",
+        ],
     }),
 )
 

@@ -19,13 +19,15 @@ use windows_backend as backend;
 #[cfg(windows)]
 use windows_backend::{TerminalJob, allow_background_tty_writes};
 
+use alloc::collections::BTreeMap;
 use alloc::fmt;
 use alloc::sync::Arc;
+use core::iter;
 use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use core::time::Duration;
 use dx_error::stdio::eprint_line;
 use dx_os_sys::console::CtrlEvent;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, IsTerminal as _};
 use std::path::{Path, PathBuf};
@@ -138,6 +140,15 @@ pub enum Exit {
 impl Exit {
     #[inline]
     #[must_use]
+    pub const fn shell_code(&self) -> i32 {
+        match *self {
+            Self::Code(code) => code,
+            Self::Signal(signal) => 128i32.saturating_add(signal),
+        }
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn code(&self) -> Option<i32> {
         match *self {
             Self::Code(code) => Some(code),
@@ -244,6 +255,7 @@ enum Drain {
 
 #[non_exhaustive]
 pub enum StreamOutput {
+    File(Box<File>),
     Forward(Box<dyn io::Write + Send>),
     Inherit,
 }
@@ -252,6 +264,7 @@ impl fmt::Debug for StreamOutput {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::File(_) => f.write_str("File"),
             Self::Forward(_) => f.write_str("Forward"),
             Self::Inherit => f.write_str("Inherit"),
         }
@@ -740,6 +753,84 @@ pub fn run_streamed(
 }
 
 #[inline]
+pub fn run_command_streamed(command: &Command) -> io::Result<Exit> {
+    run_command_routed(command, StreamOutput::Inherit, StreamOutput::Inherit)
+}
+
+#[inline]
+pub fn run_command_streamed_clean_env(command: &Command) -> io::Result<Exit> {
+    run_command_in(
+        command,
+        Vec::new(),
+        StreamOutput::Inherit,
+        StreamOutput::Inherit,
+    )
+}
+
+#[inline]
+pub fn run_command_routed(
+    command: &Command,
+    stdout: StreamOutput,
+    stderr: StreamOutput,
+) -> io::Result<Exit> {
+    run_command_in(command, std::env::vars_os().collect(), stdout, stderr)
+}
+
+fn run_command_in(
+    command: &Command,
+    base: Vec<(OsString, OsString)>,
+    stdout: StreamOutput,
+    stderr: StreamOutput,
+) -> io::Result<Exit> {
+    let cwd = match command.get_current_dir() {
+        Some(dir) => dir.to_path_buf(),
+        None => std::env::current_dir()?,
+    };
+    let key = |name: &OsString| {
+        if cfg!(windows) {
+            name.to_ascii_uppercase()
+        } else {
+            name.clone()
+        }
+    };
+    let mut vars: BTreeMap<OsString, (OsString, OsString)> = base
+        .into_iter()
+        .map(|(name, value)| (key(&name), (name, value)))
+        .collect();
+    for (name, value) in command.get_envs() {
+        let name = name.to_os_string();
+        match value {
+            Some(set) => {
+                drop(vars.insert(key(&name), (name, set.to_os_string())));
+            }
+            None => {
+                drop(vars.remove(&key(&name)));
+            }
+        }
+    }
+    let argv = iter::once(command.get_program().to_os_string())
+        .chain(command.get_args().map(OsStr::to_os_string))
+        .collect();
+    let mut spec = StreamSpec::new(
+        argv,
+        cwd,
+        EnvPolicy::Controlled {
+            vars: vars.into_values().collect(),
+        },
+        stream_group(),
+    );
+    spec.stdout = stdout;
+    spec.stderr = stderr;
+    Ok(
+        match run_streamed(spec, CleanupBudget::STANDARD, &|| None)? {
+            StreamOutcome::Exited(exit) => exit,
+            StreamOutcome::Cancelled { signal } => Exit::Signal(signal),
+            StreamOutcome::Withdrawn => Exit::Signal(WITHDRAW_SIGNAL),
+        },
+    )
+}
+
+#[inline]
 pub fn run_streamed_until(
     spec: StreamSpec,
     cleanup: CleanupBudget,
@@ -853,8 +944,8 @@ fn streamed_command(spec: &StreamSpec) -> io::Result<Command> {
     let _: &mut Command = command
         .args(args)
         .current_dir(&spec.cwd)
-        .stdout(output_stdio(&spec.stdout))
-        .stderr(output_stdio(&spec.stderr));
+        .stdout(output_stdio(&spec.stdout)?)
+        .stderr(output_stdio(&spec.stderr)?);
     apply_env(&mut command, &spec.env);
     crate::apply_bazel_env(&mut command);
     Ok(command)
@@ -1001,11 +1092,12 @@ fn wait_tree_gone(tree: &Tree, target: i32, until: Instant) -> bool {
     }
 }
 
-fn output_stdio(output: &StreamOutput) -> Stdio {
-    match *output {
+fn output_stdio(output: &StreamOutput) -> io::Result<Stdio> {
+    Ok(match *output {
+        StreamOutput::File(ref file) => Stdio::from(file.try_clone()?),
         StreamOutput::Inherit => Stdio::inherit(),
         StreamOutput::Forward(_) => Stdio::piped(),
-    }
+    })
 }
 
 fn await_drained(pending: &mut Vec<mpsc::Receiver<()>>, until: Instant) {

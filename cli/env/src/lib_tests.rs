@@ -1,5 +1,6 @@
 use super::*;
 use dx_atomic_fs::commit::COMMIT_LOCK_FILE_NAME;
+use dx_testing::CommandExt as _;
 use std::env;
 use std::process::{self, Command};
 
@@ -513,7 +514,7 @@ fn workspace_path_with_spaces_installs() {
     );
     let output = Command::new(&link)
         .args(args)
-        .output()
+        .run_output()
         .expect("run installed tool");
     assert!(output.status.success());
     assert_eq!(refresh_ok(&opts), RefreshOutcome::AlreadyCurrent);

@@ -1,14 +1,7 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use std::collections::HashMap;
 
     const NOTICE_WORDS_A: &str = "Fixture words for demo-lib-a.\n";
@@ -881,7 +874,7 @@ mod tests {
                     "DX_INSTALL_VERIFY_CHILD",
                     format!("{mode}:{}", sentinel.display()),
                 )
-                .output()
+                .run_output()
                 .expect("spawn env child")
         };
         let poisoned = spawn("panic");

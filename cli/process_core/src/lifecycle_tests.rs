@@ -866,6 +866,33 @@ fn streamed_exit_code_and_stdout_reach_the_caller() {
 }
 
 #[test]
+fn a_streamed_command_reports_its_exit_code_and_applies_env_edits() {
+    let _fork = dx_testing::forking();
+    let probe = dx_testing::process_probe();
+    let code = |command: &mut Command| run_command_streamed(command).expect("probe runs");
+    assert_eq!(
+        code(Command::new(&probe).arg("--exit-code=3")),
+        Exit::Code(3i32)
+    );
+    assert_eq!(
+        code(
+            Command::new(&probe)
+                .env("DX_STREAMED_COMMAND_PROBE", "kept")
+                .arg("--require-env=DX_STREAMED_COMMAND_PROBE=kept")
+        ),
+        Exit::Code(0i32)
+    );
+    assert_eq!(
+        code(
+            Command::new(&probe)
+                .env_remove("PATH")
+                .arg("--forbid-env=PATH")
+        ),
+        Exit::Code(0i32)
+    );
+}
+
+#[test]
 fn streamed_large_output_is_copied_completely() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();

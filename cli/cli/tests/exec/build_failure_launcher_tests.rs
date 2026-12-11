@@ -1,5 +1,6 @@
 use super::test_support::{encode_bep, printf_octal};
 use dx_plan::disk::WARN_BELOW_ENV;
+use dx_testing::CommandExt as _;
 use std::fs;
 use std::process::{Command, Stdio};
 
@@ -71,7 +72,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
             printf_octal(&encode_bep(&bep).expect("bep fixture")),
         )
         .stdin(Stdio::null())
-        .output()
+        .run_output()
         .expect("dx runs");
     let report = fs::read_to_string(workspace.join("failures.json")).ok();
     (
@@ -167,7 +168,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
         .stdin(Stdio::null())
-        .output()
+        .run_output()
         .expect("dx runs");
     let out = String::from_utf8(output.stdout).expect("stdout");
     let err = String::from_utf8_lossy(&output.stderr);

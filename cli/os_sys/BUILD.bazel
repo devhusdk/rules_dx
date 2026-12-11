@@ -91,6 +91,23 @@ host_build_test(
     ],
 )
 
+rust_test(
+    name = "spawn_signal_test",
+    size = "small",
+    srcs = ["tests/spawn_signal.rs"],
+    aliases = aliases(),
+    crate_name = "spawn_signal_test",
+    crate_root = "tests/spawn_signal.rs",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":dx_os_sys",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 rust_test_srcs_split_tests(
     name = "test_srcs_split_test",
     size = "small",

@@ -241,7 +241,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
 }
 
-fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
+fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     let code = dispatch_inner(
         invocation,
         Env {
@@ -251,7 +251,7 @@ fn dispatch_command(invocation: &Invocation, env: Env<'_>) -> i32 {
         },
     );
     if code == 0i32 {
-        auto_sync::after_success(invocation, env);
+        auto_sync::after_success(invocation, &mut env);
     }
     code
 }

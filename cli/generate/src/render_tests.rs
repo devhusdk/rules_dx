@@ -2,6 +2,7 @@ use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use dx_config::config;
+use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -656,7 +657,7 @@ fn rendered_bazel_files_pass_buildifier() {
                     "--warnings=-bzl-visibility",
                 ])
                 .arg(&file)
-                .output()
+                .run_output()
                 .expect("buildifier runs");
             assert!(
                 output.status.success(),

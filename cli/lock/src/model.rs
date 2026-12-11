@@ -40,7 +40,7 @@ pub struct Package {
     pub archives: Vec<Archive>,
     #[serde(default)]
     pub deps: Vec<String>,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     pub dev: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, Value>,
@@ -145,14 +145,6 @@ impl Lock {
         text.push('\n');
         text
     }
-}
-
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde passes the field by reference"
-)]
-const fn is_false(value: &bool) -> bool {
-    !*value
 }
 
 #[must_use]

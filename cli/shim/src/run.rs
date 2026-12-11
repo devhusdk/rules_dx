@@ -226,6 +226,7 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
 #[cfg(windows)]
 fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
     use dx_os_sys::console::{CtrlEvent, CtrlHandler, add_handler};
+    use dx_process_core::lifecycle::run_command_streamed;
 
     struct Swallow;
 
@@ -240,12 +241,9 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
             "dx: warning: cannot install the Ctrl-C handler: {err}"
         ));
     }
-    let status = Command::new(bin)
-        .args(args)
-        .env("DX_SHIM", "1")
-        .status()
+    let exit = run_command_streamed(Command::new(bin).args(args).env("DX_SHIM", "1"))
         .map_err(|error| LaunchError::failure(format!("cannot run {}: {error}", bin.display())))?;
-    Ok(status.code().unwrap_or(1))
+    Ok(exit.code().unwrap_or(1))
 }
 
 #[cfg(test)]

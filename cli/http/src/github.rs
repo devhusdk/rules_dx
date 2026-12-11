@@ -1,9 +1,13 @@
+use core::time::Duration;
+use dx_process_core::capture::{RunError, run_checked};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::{Body, Client, Error, Method, Response, Settings};
 use std::env;
+
+const GIT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub const DEFAULT_API: &str = "https://api.github.com";
 
@@ -94,27 +98,25 @@ impl GitHub {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reads the origin remote of a local checkout, and git exits on its own"
-    )]
     #[inline]
     pub fn repo(&self) -> Result<&str, Error> {
         if let Some(repo) = self.repo.get() {
             return Ok(repo);
         }
-        let output = Command::new(&self.git)
-            .args(["remote", "get-url", "origin"])
-            .current_dir(&self.root)
-            .output()
-            .map_err(|error| Error::Config(format!("cannot read the origin remote: {error}")))?;
-        if !output.status.success() {
-            return Err(Error::Config(format!(
+        let output = run_checked(
+            Command::new(&self.git)
+                .args(["remote", "get-url", "origin"])
+                .current_dir(&self.root),
+            GIT_TIMEOUT,
+        )
+        .map_err(|error| match error {
+            RunError::Failed { stderr, .. } => Error::Config(format!(
                 "cannot read the origin remote: {}; set GITHUB_REPOSITORY to owner/name",
-                String::from_utf8_lossy(&output.stderr).trim()
-            )));
-        }
-        let url = String::from_utf8_lossy(&output.stdout);
+                stderr.trim()
+            )),
+            other => Error::Config(format!("cannot read the origin remote: {other}")),
+        })?;
+        let url = output.stdout_text();
         let slug = repo_slug(url.trim()).ok_or_else(|| {
             Error::Config(
                 "cannot tell which GitHub repository origin points at; set GITHUB_REPOSITORY to owner/name"

@@ -1,8 +1,4 @@
 #[cfg(test)]
-#[path = "support/server.rs"]
-mod release_server;
-
-#[cfg(test)]
 mod tests {
     use core::iter;
     use core::time::Duration;
@@ -11,8 +7,8 @@ mod tests {
     use std::thread;
     use std::time::SystemTime;
 
-    use super::release_server::{self, Reply, Server, leftovers};
     use dx_shim::fetch::{self, ChecksumSource, Request};
+    use release_server::{self, Reply, Server, leftovers};
 
     const VERSION: &str = "1.2.3";
     const ASSET: &str = "dx-linux-x86_64";
@@ -66,7 +62,7 @@ mod tests {
 
     #[test]
     fn good_binary_installs() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
@@ -87,7 +83,7 @@ mod tests {
 
     #[test]
     fn uppercase_sidecar_is_accepted() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.route(&format!("/v{VERSION}/{ASSET}"), Reply::Ok(b"bin".to_vec()));
         server.route(
             &format!("/v{VERSION}/{ASSET}.sha256"),
@@ -101,7 +97,7 @@ mod tests {
 
     #[test]
     fn wrong_sidecar_is_refused_and_leaves_nothing() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"evil", b"binary");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
@@ -118,7 +114,7 @@ mod tests {
 
     #[test]
     fn garbage_sidecar_is_refused() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.route(&format!("/v{VERSION}/{ASSET}"), Reply::Ok(b"bin".to_vec()));
         server.route(
             &format!("/v{VERSION}/{ASSET}.sha256"),
@@ -138,7 +134,7 @@ mod tests {
 
     #[test]
     fn oversized_sidecar_is_refused() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.route(&format!("/v{VERSION}/{ASSET}"), Reply::Ok(b"bin".to_vec()));
         let mut big = dx_digest::sha256_hex(b"bin").into_bytes();
         big.resize(64 * 1024, b' ');
@@ -152,7 +148,7 @@ mod tests {
 
     #[test]
     fn pinned_hash_is_used_without_the_sidecar() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"other");
         let cache = tempfile::tempdir().expect("tempdir");
         let url = server.url(VERSION, ASSET);
@@ -171,7 +167,7 @@ mod tests {
 
     #[test]
     fn truncated_body_is_refused() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.route(
             &format!("/v{VERSION}/{ASSET}"),
             Reply::Truncated(b"bin".to_vec(), 1000),
@@ -194,7 +190,7 @@ mod tests {
 
     #[test]
     fn not_found_names_version_and_url() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         let cache = tempfile::tempdir().expect("tempdir");
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest(&cache), &ChecksumSource::Sidecar).expect_err("404");
@@ -210,7 +206,10 @@ mod tests {
     #[test]
     fn offline_names_the_version_url_and_no_fallback() {
         let cache = tempfile::tempdir().expect("tempdir");
-        let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
+        let url = format!(
+            "{}/v{VERSION}/{ASSET}",
+            release_server::dead_base().expect("dead base")
+        );
         let err = ensure(&url, &dest(&cache)).expect_err("refused");
         assert!(
             err.starts_with(&format!(
@@ -230,13 +229,16 @@ mod tests {
         let dest = dest(&cache);
         fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
         fs::write(&dest, b"cached").expect("seed");
-        let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
+        let url = format!(
+            "{}/v{VERSION}/{ASSET}",
+            release_server::dead_base().expect("dead base")
+        );
         assert_eq!(ensure(&url, &dest).expect("cached"), dest);
     }
 
     #[test]
     fn cached_binary_with_other_pinned_hash_is_refetched() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"new", b"new");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
@@ -252,7 +254,10 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         seed(&dest, b"cached", None);
-        let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
+        let url = format!(
+            "{}/v{VERSION}/{ASSET}",
+            release_server::dead_base().expect("dead base")
+        );
         assert_eq!(ensure_pinned(&url, &dest, b"cached").expect("hashed"), dest);
         assert_eq!(
             stamp(&dest),
@@ -266,7 +271,7 @@ mod tests {
 
     #[test]
     fn cached_binary_without_stamp_that_differs_is_refetched() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"new", b"new");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
@@ -281,7 +286,10 @@ mod tests {
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
         seed(&dest, b"old", Some(b"old"));
-        let url = format!("{}/v{VERSION}/{ASSET}", release_server::dead_base());
+        let url = format!(
+            "{}/v{VERSION}/{ASSET}",
+            release_server::dead_base().expect("dead base")
+        );
         let err = ensure_pinned(&url, &dest, b"new").expect_err("old binary must not run");
         assert!(
             err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}: ")),
@@ -295,7 +303,7 @@ mod tests {
 
     #[test]
     fn concurrent_installs_leave_one_file() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         let body = vec![7u8; 4 * 1024 * 1024];
         server.release(VERSION, ASSET, &body, &body);
         let cache = tempfile::tempdir().expect("tempdir");
@@ -331,7 +339,7 @@ mod tests {
     #[test]
     fn read_only_cache_names_the_path() {
         use std::os::unix::fs::PermissionsExt as _;
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);
@@ -355,7 +363,7 @@ mod tests {
 
     #[test]
     fn old_staging_files_are_swept_and_fresh_ones_kept() {
-        let server = Server::start();
+        let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
         let cache = tempfile::tempdir().expect("tempdir");
         let dest = dest(&cache);

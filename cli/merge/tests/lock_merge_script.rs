@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "the test runs the driver script as a child process"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path;
@@ -30,7 +26,7 @@ mod tests {
             let chmod = Command::new("chmod")
                 .arg("+x")
                 .arg(bin.join("dx"))
-                .status()
+                .run_status()
                 .unwrap();
             assert!(chmod.success());
             let output = drive(scratch.path());
@@ -51,7 +47,7 @@ mod tests {
             .arg(script)
             .args(["base", "ours", "theirs", "MODULE.bazel.lock"])
             .current_dir(dir)
-            .output()
+            .run_output()
             .unwrap()
     }
 

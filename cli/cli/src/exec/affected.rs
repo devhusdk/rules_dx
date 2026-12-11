@@ -8,6 +8,7 @@ mod tests {
     use dx_plan::plan::managed_aspects;
     use dx_plan::resolve::{PersistentGraphQuery, QueryResult};
     use dx_test_scratch::write;
+    use dx_testing::CommandExt as _;
     use dx_testing::cli;
     use std::fs;
     use std::io::Error;
@@ -43,7 +44,7 @@ mod tests {
                 let out = Process::new("git")
                     .args(&argv[1..])
                     .current_dir(cwd)
-                    .output()?;
+                    .run_output()?;
                 return Ok(QueryResult {
                     code: out.status.code(),
                     stderr: out.stderr,

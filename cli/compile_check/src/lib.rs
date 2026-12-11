@@ -1,12 +1,12 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs the compiler steps of one replayed action, which exit on their own"
-)]
+extern crate alloc;
 
+use alloc::sync::Arc;
+use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Write};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::Command;
+use std::sync::Mutex;
 
 #[cfg(test)]
 mod lib_tests;
@@ -119,15 +119,20 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
     Ok(())
 }
 
-fn exit_code(status: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        if let Some(signal) = status.signal() {
-            return 128i32.saturating_add(signal);
-        }
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Sink {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_poisoned| io::Error::other("stderr buffer poisoned"))?
+            .extend_from_slice(buf);
+        Ok(buf.len())
     }
-    status.code().unwrap_or(1)
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn run_step(step: &[String], raw: &mut Vec<u8>) -> i32 {
@@ -135,15 +140,20 @@ fn run_step(step: &[String], raw: &mut Vec<u8>) -> i32 {
         raw.extend_from_slice(format!("{PREFIX}empty step\n").as_bytes());
         return 2;
     };
-    match Command::new(program)
-        .args(args)
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::piped())
-        .output()
-    {
-        Ok(output) => {
-            raw.extend_from_slice(&output.stderr);
-            exit_code(output.status)
+    let stderr = Arc::new(Mutex::new(Vec::new()));
+    let mut command = Command::new(program);
+    let _args = command.args(args);
+    let outcome = run_command_routed(
+        &command,
+        StreamOutput::Inherit,
+        StreamOutput::Forward(Box::new(Sink(Arc::clone(&stderr)))),
+    );
+    match outcome {
+        Ok(exit) => {
+            if let Ok(captured) = stderr.lock() {
+                raw.extend_from_slice(&captured);
+            }
+            exit.shell_code()
         }
         Err(error) => {
             raw.extend_from_slice(format!("{PREFIX}cannot run {program}: {error}\n").as_bytes());

@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
+use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -206,17 +207,22 @@ fn run(
     dir: &Path,
     env: &BTreeMap<String, String>,
 ) -> Result<(), String> {
-    let status = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .env_clear()
-        .envs(env)
-        .status()
-        .map_err(|error| io(&program.display().to_string(), &error))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("{} failed with {status}", program.display()))
+    let exit = run_command_streamed_clean_env(
+        Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env),
+    )
+    .map_err(|error| io(&program.display().to_string(), &error))?;
+    match exit {
+        Exit::Code(0) => Ok(()),
+        Exit::Code(code) => Err(format!(
+            "{} failed with exit code {code}",
+            program.display()
+        )),
+        Exit::Signal(signal) => Err(format!("{} failed with signal {signal}", program.display())),
+        _ => Err(format!("{} failed", program.display())),
     }
 }
 

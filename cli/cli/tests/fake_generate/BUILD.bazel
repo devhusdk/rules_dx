@@ -7,6 +7,7 @@ rust_binary(
     srcs = ["main.rs"],
     crate_name = "fake_generate",
     crate_root = "main.rs",
+    deps = ["//tools/testing:dx_testing"],
     visibility = [
         "//cli/cli/tests/adopt:__pkg__",
         "//cli/cli/tests/agents:__pkg__",

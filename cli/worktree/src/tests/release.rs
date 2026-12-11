@@ -1,0 +1,678 @@
+use crate::host::Host;
+use crate::host::Server;
+use crate::ops::{self, AddRequest, State};
+use crate::pool::hold_busy_at;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use dx_atomic_fs::lease;
+use dx_process_core::capture;
+use std::fs;
+use std::path::PathBuf;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::process;
+use std::sync::mpsc;
+use std::thread;
+
+use super::*;
+
+#[test]
+fn release_frees_the_slot_and_the_next_add_reuses_it_without_leftovers() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    ignore_dx_local(&fixture);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
+    fs::write(rebuilt_state(&first.path).join("scratch.log"), "x").expect("scratch");
+    let _unused34 = dx_test_scratch::git(
+        &first.path,
+        &first.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    let released = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    assert_eq!(released.slot, Some(1));
+    assert_eq!(
+        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
+        ""
+    );
+    let row = ops::list(&pool, &host, false)
+        .expect("list")
+        .rows
+        .into_iter()
+        .find(|row| row.slot == Some(1))
+        .expect("row");
+    assert_eq!(row.state, State::Free);
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("add b");
+    assert_eq!(second.slot, 1);
+    assert_eq!(second.path, first.path);
+    assert!(!rebuilt_state(&second.path).exists());
+    assert_eq!(
+        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
+        "feature/b"
+    );
+}
+
+#[test]
+fn release_frees_a_slot_whose_lease_record_is_missing() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused35 = dx_test_scratch::git(
+        &added.path,
+        &added.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    pool.remove(added.slot);
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    assert_eq!(released.slot, Some(added.slot));
+    assert!(!released.already_free);
+    assert_eq!(
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        ""
+    );
+    let row = ops::list(&pool, &host, false)
+        .expect("list")
+        .rows
+        .into_iter()
+        .find(|row| row.slot == Some(added.slot))
+        .expect("row");
+    assert_eq!(row.state, State::Free);
+}
+
+#[test]
+fn release_succeeds_when_the_slot_directory_is_already_gone() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::remove_dir_all(&added.path).expect("remove slot");
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    assert!(released.already_free);
+    assert!(pool.record(added.slot).is_none());
+    let _unused36 = ops::release(&pool, &host, &me, &added.path, false).expect("release again");
+}
+
+#[test]
+fn release_of_a_free_slot_with_its_directory_gone_lets_add_reuse_the_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _unused37 = ops::release(&pool, &host, &me, &added.path, false).expect("free the slot");
+    fs::remove_dir_all(&added.path).expect("remove slot");
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    assert!(released.already_free);
+    let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("add again");
+    assert_eq!(again.slot, added.slot);
+    assert!(again.path.exists());
+}
+
+#[test]
+fn release_of_a_live_holders_slot_whose_directory_is_gone_drops_the_lease() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    fs::remove_dir_all(&added.path).expect("remove slot");
+    let released = ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect("release");
+    assert!(released.already_free);
+    assert!(pool.record(added.slot).is_none());
+}
+
+#[test]
+fn release_of_a_record_less_slot_keeps_the_holder_check() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let other = who("s2", 20);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    pool.remove(added.slot);
+    fs::write(added.path.join("b.txt"), "new\n").expect("write");
+    let _unused40 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
+    let _unused41 = dx_test_scratch::git(
+        &added.path,
+        &added.path,
+        &["commit", "--quiet", "-m", "local"],
+    )
+    .unwrap();
+    let err = ops::release(&pool, &host, &other, &added.path, false).expect_err("refused");
+    assert_eq!(err.code, "slot_leased");
+    assert_eq!(
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        "feature/a"
+    );
+    let _unused42 = ops::release(&pool, &host, &other, &added.path, true).expect("forced");
+}
+
+#[test]
+fn release_refuses_uncommitted_changes_unless_forced() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::write(added.path.join("a.txt"), "changed\n").expect("edit");
+    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("dirty");
+    assert_eq!(refused.code, "dirty_slot");
+    assert!(!refused.usage);
+    let forced = ops::release(&pool, &host, &me, &added.path, true).expect("forced");
+    assert!(!forced.already_free);
+}
+
+#[test]
+fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    fs::write(added.path.join("b.txt"), "new\n").expect("write");
+    let _unused43 = dx_test_scratch::git(&added.path, &added.path, &["add", "."]).unwrap();
+    let _unused44 = dx_test_scratch::git(
+        &added.path,
+        &added.path,
+        &["commit", "--quiet", "-m", "local"],
+    )
+    .unwrap();
+    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("unpushed");
+    assert_eq!(refused.code, "unpushed_commits");
+    let _unused45 = dx_test_scratch::git(
+        &added.path,
+        &added.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    let _unused46 =
+        ops::release(&pool, &host, &me, &added.path, false).expect("pushed work releases");
+}
+
+#[test]
+fn release_of_a_slot_leased_to_another_live_session_is_a_usage_error() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let refused =
+        ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
+    assert!(refused.usage);
+    assert_eq!(refused.code, "slot_leased");
+    assert!(refused.message.contains("s1"), "{}", refused.message);
+    let _unused47 =
+        ops::release(&pool, &host, &who("s2", 20), &added.path, true).expect("force overrides");
+}
+
+#[test]
+fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("worktree-a")).expect("a");
+    let snapshot = pool.record(first.slot).expect("record");
+    host.advance(120);
+    let _unused48 = ops::release(&pool, &host, &me, &first.path, false).expect("release a");
+    let again = ops::add(&pool, &host, &me, &create("worktree-c")).expect("c");
+    assert_eq!(again.slot, first.slot);
+    let shutdowns = host.shutdown_count();
+    let refused = ops::release_lease(&pool, &host, &me, &snapshot).expect_err("stale");
+    assert_eq!(refused.code, "lease_changed");
+    assert!(!refused.usage);
+    assert!(
+        refused.message.contains("dx worktree list"),
+        "{}",
+        refused.message
+    );
+    let record = pool.record(first.slot).expect("record");
+    assert!(record.held);
+    assert_eq!(record.branch.as_deref(), Some("worktree-c"));
+    assert_eq!(
+        dx_test_scratch::git(&again.path, &again.path, &["branch", "--show-current"]).unwrap(),
+        "worktree-c"
+    );
+    assert_eq!(host.shutdown_count(), shutdowns);
+}
+
+#[test]
+fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_without_force() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let first = agent("s1", "a1", 10);
+    let second = agent("s1", "a2", 10);
+    let added = ops::add(&pool, &host, &first, &create("feature/a")).expect("add");
+    let _unused49 = dx_test_scratch::git(
+        &added.path,
+        &added.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    let mine = ops::add(&pool, &host, &first, &existing("feature/a")).expect("mine");
+    assert!(mine.reused);
+    let refused = ops::release(&pool, &host, &second, &added.path, false).expect_err("not yours");
+    assert_eq!(refused.code, "slot_leased");
+    assert!(refused.message.contains("agent a1"), "{}", refused.message);
+    let taken = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("not yours");
+    assert_eq!(taken.code, "branch_held");
+    assert!(taken.message.contains("--force"), "{}", taken.message);
+    let main_thread = who("s1", 10);
+    assert_eq!(
+        ops::release(&pool, &host, &main_thread, &added.path, false)
+            .expect_err("not the main thread's")
+            .code,
+        "slot_leased"
+    );
+    let other = ops::add(&pool, &host, &second, &create("feature/b")).expect("own slot");
+    assert_ne!(other.slot, added.slot);
+    let holders: Vec<Option<String>> = ops::list(&pool, &host, false)
+        .expect("list")
+        .rows
+        .into_iter()
+        .map(|row| row.holder)
+        .collect();
+    assert_eq!(holders.len(), 2);
+    assert!(
+        holders[0]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a1"))
+    );
+    assert!(
+        holders[1]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a2"))
+    );
+    let adopted = ops::add(&pool, &host, &second, &forced("feature/a")).expect("forced");
+    assert!(adopted.reused);
+    assert_eq!(adopted.slot, added.slot);
+    assert_eq!(
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        "feature/a"
+    );
+    assert!(pool.record(added.slot).expect("record").held_by(&second));
+    let _unused50 = ops::release(&pool, &host, &first, &added.path, true).expect("force releases");
+}
+
+#[test]
+fn release_refuses_user_data_under_dx_local() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    fs::create_dir_all(added.path.join(".dx/local/notes")).expect("notes dir");
+    commit_in(&added.path, ".dx/bazelrc");
+    fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
+    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
+    assert_eq!(refused.code, "dirty_slot");
+}
+
+#[test]
+fn a_process_in_a_slot_with_a_gone_holder_blocks_a_release_by_another_session() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    host.advance(ops::STOP_GRACE_SECS);
+    let _unused74 = dx_test_scratch::git(
+        &first.path,
+        &first.path,
+        &["push", "--quiet", "-u", "origin", "feature/a"],
+    )
+    .unwrap();
+    host.occupy(&first.path);
+    let other = who("s2", 20);
+    let refused = ops::release(&pool, &host, &other, &first.path, false).expect_err("pinned");
+    assert_eq!(refused.code, "slot_leased");
+    host.vacate();
+    let _unused75 = ops::release(&pool, &host, &other, &first.path, false).expect("released");
+}
+
+#[test]
+fn release_stops_no_server_when_none_runs_in_the_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _unused98 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    assert_eq!(host.shutdown_paths(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn release_stops_the_server_of_its_slot_only() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    host.serve(80, &left_value.path);
+    host.serve(81, &right_value.path);
+    let _unused99 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
+    assert_eq!(host.shutdown_paths(), vec![left_value.path]);
+    let left: Vec<u32> = host.servers().iter().map(|server| server.pid).collect();
+    assert_eq!(left, vec![81]);
+}
+
+#[test]
+fn release_of_a_slot_waits_for_the_pool_lock() {
+    let fixture = Fixture::new();
+    let mut pool = fixture.pool();
+    pool.lock_wait = Duration::from_millis(200);
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _held = pool.lock().expect("lock");
+    let refused = ops::release(&pool, &host, &me, &added.path, true).expect_err("busy");
+    assert_eq!(refused.code, "pool_busy");
+    assert!(
+        refused.message.contains("run the command again"),
+        "{}",
+        refused.message
+    );
+    let record = pool.record(added.slot).expect("record");
+    assert!(record.held);
+    assert_eq!(
+        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        "feature/a"
+    );
+}
+
+#[test]
+fn release_rejects_paths_that_are_not_worktrees() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let refused =
+        ops::release(&pool, &host, &who("s1", 10), &fixture.main, true).expect_err("main checkout");
+    assert_eq!(refused.code, "not_a_slot");
+    assert!(
+        refused.message.contains("dx worktree list"),
+        "{}",
+        refused.message
+    );
+    assert!(fixture.main.exists());
+}
+
+#[test]
+fn refusals_name_the_next_step() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let invalid = ops::add(&pool, &host, &me, &existing("x y")).expect_err("invalid");
+    assert_eq!(invalid.code, "invalid_branch");
+    assert!(
+        invalid.message.contains("check-ref-format"),
+        "{}",
+        invalid.message
+    );
+    let unknown_request = AddRequest {
+        create: Some("nope".to_owned()),
+        ..existing("feature/n")
+    };
+    let unknown = ops::add(&pool, &host, &me, &unknown_request).expect_err("unknown");
+    assert_eq!(unknown.code, "unknown_ref");
+    assert!(
+        unknown.message.contains("--create=origin/"),
+        "{}",
+        unknown.message
+    );
+    let empty = pool.slot_path(9);
+    fs::create_dir_all(&empty).expect("slot dir");
+    let missing = ops::release(&pool, &host, &me, &empty, false).expect_err("no lease");
+    assert_eq!(missing.code, "not_a_slot");
+    assert!(missing.message.contains("slot 9"), "{}", missing.message);
+    assert!(
+        missing.message.contains("dx worktree list"),
+        "{}",
+        missing.message
+    );
+    let unheld = ops::path_of(&pool, "feature/none").expect_err("unheld");
+    assert_eq!(unheld.code, "branch_not_held");
+    assert!(
+        unheld.message.contains("dx worktree add feature/none"),
+        "{}",
+        unheld.message
+    );
+    let _unused194 = dx_test_scratch::git(
+        &fixture.main,
+        &fixture.main,
+        &["remote", "remove", "origin"],
+    )
+    .unwrap();
+    let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
+    assert_eq!(no_default.code, "no_default_branch");
+    assert!(
+        no_default.message.contains("--create=<ref>"),
+        "{}",
+        no_default.message
+    );
+}
+
+#[test]
+fn a_hostile_global_git_config_does_not_break_add_or_release() {
+    let fixture = Fixture::new();
+    let hooks = fixture.cache.parent().expect("root").join("hooks");
+    fs::create_dir_all(&hooks).expect("hooks");
+    let config = hooks.join("gitconfig");
+    fs::write(
+        &config,
+        format!(
+            "[core]\n\thooksPath = {}\n[commit]\n\tgpgsign = true\n",
+            hooks.display()
+        ),
+    )
+    .expect("config");
+    let mut command = capture::git(&fixture.main);
+    let _unused247 = command.args(["config", "--get", "commit.gpgsign"]);
+    let _unused248 = command.env("GIT_CONFIG_GLOBAL", &config);
+    let _unused249 = dx_test_scratch::isolate_git(&mut command, &fixture.main);
+    let output = capture::run_captured(&mut command, capture::DEFAULT_TIMEOUT).expect("git");
+    assert!(output.stdout.is_empty(), "isolation overrides the config");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/h")).expect("add");
+    let _unused250 = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+}
+
+#[test]
+fn release_removes_the_output_base_of_its_slot_and_keeps_other_slots() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let base_a = output_base(&roots, "aaa", &first.path);
+    let base_b = output_base(&roots, "bbb", &second.path);
+    let _released = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    assert!(!base_a.exists(), "the released slot's output base goes");
+    assert!(base_b.exists(), "a held slot's output base stays");
+}
+
+#[test]
+fn release_keeps_the_output_base_whose_server_will_not_stop() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let base = output_base(&roots, "aaa", &slot.path);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 42,
+        rss_bytes: 0,
+        workspace: Some(slot.path.clone()),
+        output_base: Some(base.clone()),
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base: None,
+    });
+    host.stubborn(42);
+    let _released = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
+    assert!(base.exists(), "a running server owns the base");
+}
+
+#[test]
+fn release_stops_the_server_and_removes_the_output_base_of_its_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let roots = fixture.cache.join("bazel-root");
+    host.roots.lock().expect("roots").push(roots.clone());
+    host.live(10);
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let base = output_base(&roots, "aaa", &slot.path);
+    host.servers.lock().expect("servers").push(Server {
+        pid: 42,
+        rss_bytes: 0,
+        workspace: Some(slot.path.clone()),
+        output_base: Some(base.clone()),
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base: None,
+    });
+    let _released = ops::release(&pool, &host, &me, &slot.path, false).expect("release");
+    assert_eq!(host.shutdown_paths(), [slot.path]);
+    assert!(host.servers().is_empty(), "the slot's server is stopped");
+    assert!(!base.exists(), "the slot's output base is removed");
+}
+
+#[test]
+fn a_dx_command_in_a_released_slot_refuses() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let slot = pool.slot_of(&path).expect("slot");
+    let seen = pool.record(slot).expect("record");
+    let base = path.parent().expect("pool base").to_path_buf();
+    let released = format!(
+        "slot {slot} at {} was released; run dx worktree add <branch> to lease a slot",
+        base.join(slot.to_string()).display()
+    );
+    let mut freed = seen.clone();
+    freed.free();
+    pool.write(&freed).expect("free");
+    let waited = hold_busy_at(&base, &seen, Duration::from_secs(5), command_clock)
+        .expect_err("released meanwhile");
+    assert_eq!(waited.message(), released);
+    pool.write(&seen).expect("lease again");
+    let _unused = ops::release(&pool, &host, &who("s1", 10), &path, true).expect("release");
+    host.advance(ops::RELEASE_LIVE_IDLE_SECS + 1);
+    let free = pool.record(slot).expect("record");
+    let stale = hold_busy_at(&base, &free, Duration::from_secs(5), command_clock)
+        .expect_err("a released slot");
+    assert_eq!(stale.message(), released);
+}
+
+#[test]
+fn a_release_counts_only_the_output_bases_it_deletes() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(plan.releases.len(), 1);
+    assert_eq!(plan.releases[0].bytes, 4096);
+    assert!(host.disk_paths().contains(&base));
+    assert!(!host.disk_paths().contains(&path));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_the_limit() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+    let _second = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+    host.max_slots.store(2, Ordering::SeqCst);
+    let shell = ShellIn::start(&first.path);
+    *host.scan_as.lock().expect("scan as") = Some(shell.caller);
+    let mut neighbour = process::Command::new("sleep")
+        .arg("600")
+        .current_dir(&first.path)
+        .spawn()
+        .expect("neighbour");
+    let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
+    neighbour.kill().expect("kill");
+    let _waited = neighbour.wait().expect("wait");
+    assert_eq!(full.code, "pool_full");
+    assert_eq!(pool.records().len(), 2);
+    assert!(!pool.slot_path(3).exists());
+    let again = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
+    assert_eq!(again.slot, first.slot);
+    assert_eq!(pool.records().len(), 2);
+}
+
+#[test]
+fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    let slot = pool.slot_of(&path).expect("slot");
+    let seen = pool.record(slot).expect("record");
+    let base = path.parent().expect("pool base").to_path_buf();
+    let released = format!(
+        "slot {slot} at {} was released; run dx worktree add <branch> to lease a slot",
+        base.join(slot.to_string()).display()
+    );
+    let gate = pool.busy_path(slot);
+    let quiet = pool.try_quiet(slot).expect("quiet").expect("free");
+    let let_go = Arc::new(AtomicBool::new(false));
+    let seen_let_go = Arc::clone(&let_go);
+    let (ready_tx, ready) = mpsc::channel();
+    let waiter = thread::spawn(move || {
+        let locked = lease::acquire_shared_at(&gate, Duration::ZERO).is_err();
+        ready_tx.send(locked).expect("ready");
+        let outcome = hold_busy_at(&base, &seen, Duration::from_secs(60), command_clock)
+            .err()
+            .map(|error| error.message().to_owned());
+        (outcome, seen_let_go.load(Ordering::SeqCst))
+    });
+    assert!(
+        ready.recv().expect("ready"),
+        "the command found the gate held"
+    );
+    let mut freed = pool.record(slot).expect("record");
+    freed.free();
+    pool.write(&freed).expect("free");
+    let_go.store(true, Ordering::SeqCst);
+    drop(quiet);
+    let (outcome, finished_after_let_go) = waiter.join().expect("waiter");
+    assert!(
+        finished_after_let_go,
+        "the command finished before the gate was let go"
+    );
+    assert_eq!(outcome, Some(released));
+}

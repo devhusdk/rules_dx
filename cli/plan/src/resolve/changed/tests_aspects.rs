@@ -1,0 +1,362 @@
+use super::tests_bzl::{bzl_resolve, bzl_workspace, widened};
+use super::tests_support::{change, graph, graph_with_kinds};
+use super::types::{AspectWidening, WidenedScope};
+use crate::resolve::{FakeQuery, QueryResult};
+use alloc::collections::BTreeSet;
+use dx_test_scratch::write;
+use dx_testing::cli::strings;
+
+pub(super) fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> {
+    vec![AspectWidening {
+        reason: reason.to_owned(),
+        aspects: BTreeSet::from([aspect.to_owned()]),
+    }]
+}
+
+pub(super) fn implicit_workspace(prefix: &str) -> tempfile::TempDir {
+    let scratch = bzl_workspace(prefix);
+    let workspace = scratch.path();
+    write(
+        workspace,
+        "core/quality/aspects.bzl",
+        "lint_aspect = aspect(attrs = {\"_runner\": attr.label(default = \"@demo//runner\")})\n",
+    )
+    .unwrap();
+    write(workspace, "runner/BUILD.bazel", "").unwrap();
+    write(workspace, "runner/main.rs", "fn main() {}\n").unwrap();
+    write(workspace, "cfg/BUILD.bazel", "").unwrap();
+    write(workspace, "cfg/typos.toml", "\n").unwrap();
+    write(
+        workspace,
+        ".bazelrc",
+        "common --//cfg:workspace=//cfg:policy\n",
+    )
+    .unwrap();
+    scratch
+}
+
+pub(super) fn implicit_graph() -> QueryResult {
+    graph(&[
+        ("//runner:runner", &["//runner:main.rs"]),
+        ("//cfg:typos", &["//cfg:typos.toml"]),
+        ("//cfg:policy", &["//cfg:typos"]),
+        ("//app:lib", &["//app:main.py"]),
+    ])
+}
+
+#[test]
+fn changes_that_reach_an_aspect_tool_widen_lint_but_keep_their_owners() {
+    let scratch = implicit_workspace("dx-changed-implicit-aspect-");
+    let workspace = scratch.path();
+    let query = FakeQuery::new(vec![implicit_graph()]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("runner/main.rs", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(selection.targets, strings(&["//runner:runner"]));
+    assert!(selection.widened.is_empty(), "{:?}", selection.widened);
+    assert_eq!(
+        selection.aspect_widened,
+        aspect_widened(
+            "changed files reach //runner:runner, which aspects use",
+            "@demo//core/quality:aspects.bzl%lint_aspect"
+        )
+    );
+}
+
+#[test]
+fn changes_that_reach_a_bazelrc_aspect_tool_widen_everything() {
+    let scratch = implicit_workspace("dx-changed-implicit-rc-aspect-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        ".bazelrc",
+        "build --aspects=//core/quality:aspects.bzl%lint_aspect\n",
+    )
+    .unwrap();
+    let query = FakeQuery::new(vec![implicit_graph()]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("runner/main.rs", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert!(selection.targets.contains(&"//...".to_owned()));
+    assert_eq!(
+        selection.widened,
+        widened(&[(
+            "//...",
+            "changed files reach //runner:runner, which bazelrc flags use"
+        )])
+    );
+    assert!(
+        selection.aspect_widened.is_empty(),
+        "{:?}",
+        selection.aspect_widened
+    );
+}
+
+#[test]
+fn changes_that_reach_a_native_flag_value_widen() {
+    let scratch = implicit_workspace("dx-changed-implicit-flag-");
+    let workspace = scratch.path();
+    write(
+        workspace,
+        ".bazelrc",
+        "build --extra_toolchains=//cfg:policy\n",
+    )
+    .unwrap();
+    let query = FakeQuery::new(vec![implicit_graph()]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("cfg/typos.toml", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert!(selection.targets.contains(&"//...".to_owned()));
+    assert_eq!(
+        selection.widened,
+        widened(&[(
+            "//...",
+            "changed files reach //cfg:policy, which bazelrc flags use"
+        )])
+    );
+    assert!(
+        selection.aspect_widened.is_empty(),
+        "{:?}",
+        selection.aspect_widened
+    );
+}
+
+pub(super) fn policy_workspace(prefix: &str, module: &str) -> tempfile::TempDir {
+    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let workspace = scratch.path();
+    write(
+        workspace,
+        "MODULE.bazel",
+        &format!("module(name = \"{module}\")\n"),
+    )
+    .unwrap();
+    write(
+        workspace,
+        "core/quality/aspects.bzl",
+        "lint_aspect = aspect(attrs = {\"_policy\": attr.label(default = \"//config:workspace\")})\n",
+    )
+    .unwrap();
+    write(
+        workspace,
+        ".bazelrc",
+        "common --@rules_dx//config:workspace=//.dx:policy\n",
+    )
+    .unwrap();
+    write(workspace, ".dx/BUILD.bazel", "").unwrap();
+    write(workspace, ".dx/config/typos/base.toml", "\n").unwrap();
+    write(workspace, "app/BUILD.bazel", "").unwrap();
+    write(workspace, "app/main.py", "x = 1\n").unwrap();
+    scratch
+}
+
+#[test]
+fn tool_config_reaching_the_policy_setting_selects_its_readers() {
+    let scratch = policy_workspace("dx-changed-policy-root-", "rules_dx");
+    let workspace = scratch.path();
+    let query = FakeQuery::new(vec![graph(&[
+        ("//.dx:typos", &["//.dx:config/typos/base.toml"]),
+        ("//.dx:policy", &["//.dx:typos"]),
+        ("//.dx:typos_base_test", &["//.dx:config/typos/base.toml"]),
+        ("//config:workspace", &["//config:default_workspace_policy"]),
+        ("//config:policy_subject", &["//config:workspace"]),
+        ("//app:lib", &["//app:main.py"]),
+        ("//app:lib_test", &["//app:lib"]),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change(
+            ".dx/config/typos/base.toml",
+            dx_adopt::ChangeKind::Modified,
+        )],
+        &query,
+        &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(
+        selection.targets,
+        strings(&[
+            "//.dx:typos",
+            "//.dx:typos_base_test",
+            "//config:policy_subject",
+            "//config:workspace",
+        ])
+    );
+    assert_eq!(
+        selection.widened,
+        vec![WidenedScope {
+            scope: "rdeps(//..., //config:workspace)".to_owned(),
+            reason: "changed files reach //.dx:policy, the value of //config:workspace".to_owned(),
+            repos: strings(&["//config:workspace"]),
+        }]
+    );
+    let affected = selection.graph.expect("graph").affected(&selection.targets);
+    assert!(
+        affected.contains(&"//.dx:policy".to_owned()),
+        "{affected:?}"
+    );
+    assert!(
+        !affected.iter().any(|label| label.starts_with("//app:")),
+        "{affected:?}"
+    );
+}
+
+#[test]
+fn shipped_tool_config_still_selects_the_setting_readers_and_widens_the_aspect() {
+    let scratch = policy_workspace("dx-changed-policy-shipped-", "rules_dx");
+    let workspace = scratch.path();
+    write(workspace, "core/quality/configs/typos/BUILD.bazel", "").unwrap();
+    write(workspace, "core/quality/configs/typos/config.toml", "\n").unwrap();
+    let query = FakeQuery::new(vec![graph(&[
+        (
+            "//core/quality/configs/typos:typos",
+            &["//core/quality/configs/typos:config.toml"],
+        ),
+        (
+            "//config:default_workspace_policy",
+            &["//core/quality/configs/typos:typos"],
+        ),
+        ("//.dx:policy", &["//config:default_workspace_policy"]),
+        ("//config:workspace", &["//config:default_workspace_policy"]),
+        ("//config:policy_subject", &["//config:workspace"]),
+        ("//app:lib", &["//app:main.py"]),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change(
+            "core/quality/configs/typos/config.toml",
+            dx_adopt::ChangeKind::Modified,
+        )],
+        &query,
+        &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert!(
+        selection
+            .targets
+            .contains(&"//config:policy_subject".to_owned()),
+        "{:?}",
+        selection.targets
+    );
+    assert!(
+        !selection
+            .targets
+            .iter()
+            .any(|label| label.starts_with("//app:")),
+        "{:?}",
+        selection.targets
+    );
+    assert_eq!(
+        selection.widened,
+        vec![WidenedScope {
+            scope: "rdeps(//..., //config:workspace)".to_owned(),
+            reason: "changed files reach //.dx:policy, the value of //config:workspace".to_owned(),
+            repos: strings(&["//config:workspace"]),
+        }]
+    );
+    assert!(
+        selection.aspect_widened.iter().any(|widening| widening
+            .aspects
+            .contains("@rules_dx//core/quality:aspects.bzl%lint_aspect")),
+        "{:?}",
+        selection.aspect_widened
+    );
+}
+
+#[test]
+fn tool_config_in_a_consumer_selects_the_readers_of_the_external_setting() {
+    let scratch = policy_workspace("dx-changed-policy-consumer-", "demo");
+    let workspace = scratch.path();
+    let query = FakeQuery::new(vec![graph(&[
+        ("//.dx:typos", &["//.dx:config/typos/base.toml"]),
+        ("//.dx:policy", &["//.dx:typos"]),
+        ("//.dx:typos_base_test", &["//.dx:config/typos/base.toml"]),
+        ("//lint:policy_subject", &["@@rules_dx+//config:workspace"]),
+        ("//lint:policy_test", &["//lint:policy_subject"]),
+        ("//app:lib", &["//app:main.py"]),
+        ("//app:lib_test", &["//app:lib"]),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change(
+            ".dx/config/typos/base.toml",
+            dx_adopt::ChangeKind::Modified,
+        )],
+        &query,
+        &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(
+        selection.targets,
+        strings(&[
+            "//.dx:typos",
+            "//.dx:typos_base_test",
+            "//lint:policy_subject",
+            "//lint:policy_test",
+        ])
+    );
+    assert_eq!(
+        selection.widened,
+        vec![WidenedScope {
+            scope: "rdeps(//..., @rules_dx//config:workspace)".to_owned(),
+            reason: "changed files reach //.dx:policy, the value of @rules_dx//config:workspace"
+                .to_owned(),
+            repos: strings(&["@rules_dx//config:workspace"]),
+        }]
+    );
+}
+
+#[test]
+fn a_toolchain_reading_the_setting_widens() {
+    let scratch = policy_workspace("dx-changed-policy-toolchain-", "demo");
+    let workspace = scratch.path();
+    let query = FakeQuery::new(vec![graph_with_kinds(&[
+        (
+            "//.dx:typos",
+            "typos_config",
+            &["//.dx:config/typos/base.toml"],
+        ),
+        ("//.dx:policy", "dx_generated_policy", &["//.dx:typos"]),
+        (
+            "//tc:linter",
+            "toolchain",
+            &["@@rules_dx+//config:workspace"],
+        ),
+    ])]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change(
+            ".dx/config/typos/base.toml",
+            dx_adopt::ChangeKind::Modified,
+        )],
+        &query,
+        &["@rules_dx//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert!(selection.targets.contains(&"//...".to_owned()));
+    assert!(
+        selection.widened.iter().any(|entry| entry.scope == "//..."
+            && entry.reason == "readers of //.dx:policy reach toolchain //tc:linter"),
+        "{:?}",
+        selection.widened
+    );
+}
+
+#[test]
+fn changes_no_aspect_or_flag_uses_keep_their_owners() {
+    let scratch = implicit_workspace("dx-changed-implicit-none-");
+    let workspace = scratch.path();
+    let query = FakeQuery::new(vec![implicit_graph()]);
+    let selection = bzl_resolve(
+        workspace,
+        &[change("app/main.py", dx_adopt::ChangeKind::Modified)],
+        &query,
+        &["@demo//core/quality:aspects.bzl%lint_aspect"],
+    );
+    assert_eq!(selection.targets, strings(&["//app:lib"]));
+    assert!(selection.widened.is_empty(), "{:?}", selection.widened);
+}

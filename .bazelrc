@@ -20,7 +20,9 @@ common --local_resources=android_emulator=1
 common --local_resources=ios_simulator=1
 build --test_env=DX_NESTED_BAZEL_HEAP
 build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
+build:linux --sandbox_writable_path=/var/tmp/dx-nested
 build:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested
+build:macos --sandbox_writable_path=/var/tmp/dx-nested
 build:windows --test_env=DX_NESTED_SHARED=D:/dx-nested
 common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io

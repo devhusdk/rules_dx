@@ -130,8 +130,14 @@ rust_test(
     coverage_lib = ":dx_release_tools",
     crate_name = "dx_release_tools",
     crate_root = "src/lib.rs",
-    data = [":host_exe_fixture"],
-    env = {"DX_RELEASE_HOST_EXE": "$(rlocationpath :host_exe_fixture)"},
+    data = [
+        ":host_exe_fixture",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_RELEASE_HOST_EXE": "$(rlocationpath :host_exe_fixture)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",

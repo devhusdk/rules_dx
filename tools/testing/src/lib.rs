@@ -973,6 +973,17 @@ pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBu
     tool
 }
 
+#[track_caller]
+#[inline]
+pub fn sidecar_reply(tool: &Path, key: &str, stdout: &str, stderr: &str, exit: i32) {
+    write(&tool.with_extension(format!("{key}.stdout")), stdout);
+    write(&tool.with_extension(format!("{key}.stderr")), stderr);
+    write(
+        &tool.with_extension(format!("{key}.exit")),
+        &exit.to_string(),
+    );
+}
+
 #[inline]
 pub fn snapshot_diff(
     expected: &Path,

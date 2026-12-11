@@ -5,6 +5,7 @@ mod probe;
 use std::env;
 use std::fs;
 use std::io::{self, BufRead as _, Write as _};
+use std::path::Path;
 use std::process::ExitCode;
 
 fn mode() -> Option<String> {
@@ -98,16 +99,42 @@ fn reject_ref(args: &[String]) -> Result<ExitCode, io::Error> {
 fn sidecar(args: &[String]) -> Result<ExitCode, io::Error> {
     let me = env::current_exe()?;
     let beside = |extension: &str| me.with_extension(extension);
+    let subcommand = args.first().map_or("", String::as_str);
+    let calls = beside("calls");
+    let earlier = fs::read_to_string(&calls)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| *line == subcommand)
+        .count();
+    append(&calls, &format!("{subcommand}\n"))?;
     let mut lines = String::new();
     for arg in args {
         lines.push_str(arg);
         lines.push('\n');
     }
-    fs::write(beside("args"), lines)?;
-    io::stdout().write_all(&fs::read(beside("stdout")).unwrap_or_default())?;
-    io::stderr().write_all(&fs::read(beside("stderr")).unwrap_or_default())?;
-    let code = fs::read_to_string(beside("exit")).ok();
-    status(code.and_then(|text| text.trim().parse().ok()).unwrap_or(0))
+    append(&beside("args"), &lines)?;
+    let reply = |extension: &str| {
+        [
+            format!("{subcommand}.{earlier}.{extension}"),
+            format!("{subcommand}.{extension}"),
+            extension.to_owned(),
+        ]
+        .iter()
+        .find_map(|name| fs::read(beside(name)).ok())
+        .unwrap_or_default()
+    };
+    io::stdout().write_all(&reply("stdout"))?;
+    io::stderr().write_all(&reply("stderr"))?;
+    let code = String::from_utf8_lossy(&reply("exit")).trim().parse().ok();
+    status(code.unwrap_or(0))
+}
+
+fn append(path: &Path, text: &str) -> Result<(), io::Error> {
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    file.write_all(text.as_bytes())
 }
 
 fn run(args: &[String]) -> Result<ExitCode, io::Error> {

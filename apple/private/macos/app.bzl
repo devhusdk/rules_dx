@@ -12,7 +12,7 @@ load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform.bzl", "platform_identity", "single_platform_attrs")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -86,7 +86,7 @@ _macos_selection = rule(
         "srcs": attr.string_list(doc = "Label texts of native sources, including the entry point.", mandatory = True),
         "version": attr.string(doc = "Bundle version string of the app.", mandatory = True),
         "xcode_version": attr.string(doc = "Xcode version the app build is pinned to.", mandatory = True),
-    } | PLATFORM_ATTRS,
+    } | single_platform_attrs("apple_macos_app"),
 )
 
 def _has(ctx, constraint):
@@ -339,7 +339,7 @@ _macos_app_check = rule(
             ),
         ),
         "_xcode_license": XCODE_LICENSE_ATTR,
-    } | PLATFORM_ATTRS | NATIVE_LAUNCHER_ATTRS,
+    } | single_platform_attrs("apple_macos_app") | NATIVE_LAUNCHER_ATTRS,
     executable = True,
     fragments = ["apple"],
 )
@@ -358,7 +358,7 @@ def apple_macos_app(
         bundle_id = "",
         version = "",
         deployment = "",
-        platform = None,
+        platforms = [],
         xcode_version = "",
         entitlements = None,
         provisioning_profile = None,
@@ -371,9 +371,10 @@ def apple_macos_app(
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
+    platforms = [str(native.package_relative_label(platform)) for platform in platforms]
     _macos_selection(
         name = name + "_selection",
-        platform = platform,
+        platforms = platforms,
         bundle_id = bundle_id,
         deployment = deployment,
         entitlements = label_text(entitlements),
@@ -451,7 +452,7 @@ def apple_macos_app(
     _macos_app_check(
         name = name,
         app = ":" + name + "_bundle",
-        platform = platform,
+        platforms = platforms,
         deployment = deployment,
         frameworks = frameworks,
         hdrs = hdrs,

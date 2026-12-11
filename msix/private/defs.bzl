@@ -2,7 +2,7 @@
 
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity", "platform_transition")
+load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "on_windows")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
@@ -193,9 +193,9 @@ _msix_package = rule(
         "version": attr.string(doc = "Four-part package version.", mandatory = True),
         "_pack": attr.label(default = "//msix/private:pack.ps1", allow_single_file = True),
         "_pwsh": attr.label(default = "@rules_powershell//powershell:current_pwsh_toolchain", cfg = "exec"),
-    } | PLATFORM_ATTRS,
+    } | single_platform_attrs("msix_package"),
     toolchains = [config_common.toolchain_type(TOOLCHAIN_TYPE, mandatory = False)],
-    cfg = platform_transition,
+    cfg = platforms_transition(single = "msix_package"),
 )
 
 def _windowsonly_chars(target_compatible_with):
@@ -204,11 +204,12 @@ def _windowsonly_chars(target_compatible_with):
         return compatible_with(target_compatible_with)
     return WINDOWS_ONLY + target_compatible_with
 
-def msix_package(name, target_compatible_with = None, **kwargs):
+def msix_package(name, platforms = [], target_compatible_with = None, **kwargs):
     """Packages one Windows target binary and its files as an unsigned MSIX."""
     target_compatible_with = target_compatible_with or []
     _msix_package(
         name = name,
+        platforms = [str(native.package_relative_label(platform)) for platform in platforms],
         target_compatible_with = _windowsonly_chars(target_compatible_with),
         **kwargs
     )

@@ -33,7 +33,7 @@ msix_package(
     identity_name = "Example.App",
     logo = "logo.png",
     notice = ["NOTICE.txt"],
-    platform = "@rules_dx//tools/platforms:windows_arm64_no_msvc",
+    platforms = ["@rules_dx//tools/platforms:windows_arm64_no_msvc"],
     publisher = "CN=Example",
     version = "1.2.3.0",
 )
@@ -56,13 +56,14 @@ The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 
 Attributes:
 
-- `platform`: a Windows platform label such as
-  `@rules_dx//tools/platforms:windows_arm64_no_msvc`. The package and its `binary`, `libs`
+- `platforms`: at most one Windows platform label, such as
+  `@rules_dx//tools/platforms:windows_arm64_no_msvc`. Two labels fail
+  analysis with `platforms takes exactly one platform label, got 2`. The package and its `binary`, `libs`
   and `data` build for it. Unset uses the current target platform. Do not
   set it with `select()`. `target_compatible_with` only marks
   compatibility; it does not pick the platform.
 - `binary`: the `.exe`, packaged at the package root as built for
-  `platform`. Every `.dll` in its runfiles, such as its `dynamic_deps`,
+  `platforms`. Every `.dll` in its runfiles, such as its `dynamic_deps`,
   is packaged next to it.
 - `identity_name`: package identity name, 3 to 50 letters, digits, dots or dashes.
 - `publisher`: distinguished name that starts with `CN=`. It must match the
@@ -106,7 +107,7 @@ bazel build //pkg:app
 bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
 ```
 
-The `platform` attribute and `--platforms` do the same thing.
+The `platforms` attribute and `--platforms` do the same thing.
 
 The package digest changes between builds. The digests of the packaged
 files stay the same.

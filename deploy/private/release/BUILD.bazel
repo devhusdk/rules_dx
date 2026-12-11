@@ -291,6 +291,7 @@ rust_binary(
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//deploy/private:dx_deploy_tools",
     ],
 )
 
@@ -302,6 +303,7 @@ rust_binary(
     deps = [
         ":dx_release_tools",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//deploy/private:dx_deploy_tools",
     ],
 )
 
@@ -342,6 +344,7 @@ rust_binary(
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//deploy/private:dx_deploy_tools",
     ],
 )
 

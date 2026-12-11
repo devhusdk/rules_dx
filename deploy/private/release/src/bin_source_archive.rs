@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use dx_atomic_fs::path_io;
+use dx_deploy_tools::Env;
 use dx_release_tools::ReleaseError;
 use dx_release_tools::candidate::{PINS_PATH, RUNTIMES_PATH};
 
@@ -81,15 +82,14 @@ fn write_with(
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
-fn run(argv: &[String]) -> i32 {
-    use std::env;
+fn run(argv: &[String], env: &Env) -> i32 {
     let Some(inputs) = parse_source_archive_args(argv) else {
         return dx_release_tools::bin_usage(
             "source_archive",
             "<tag> <commit> <out-dir> [--pins FILE] [--runtimes FILE]",
         );
     };
-    let repo = workspace_dir_of(env::var_os("BUILD_WORKSPACE_DIRECTORY"));
+    let repo = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
     match write_with(&inputs, repo) {
         Ok(text) => {
             print!("{text}");
@@ -102,7 +102,7 @@ fn run(argv: &[String]) -> i32 {
 fn main() {
     use std::env;
     use std::process;
-    process::exit(run(&env::args().collect::<Vec<_>>()));
+    process::exit(run(&env::args().collect::<Vec<_>>(), &Env::process()));
 }
 // LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 

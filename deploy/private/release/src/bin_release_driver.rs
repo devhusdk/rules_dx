@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use dx_deploy_tools::Env;
 use dx_release_tools::candidate::{self, Candidate, CandidateError, GitError};
 use dx_release_tools::ledger::{LedgerError, ReleaseBackend, sync_assets};
 use dx_release_tools::{GitState, OpRecord, OpState, ReleaseError, ledger_exit, render_ledger};
@@ -249,12 +250,12 @@ fn live_with(
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 1055
-fn run(argv: &[String]) -> i32 {
+fn run(argv: &[String], env: &Env) -> i32 {
     let tag = resolve_tag(argv).to_owned();
     let commit = resolve_commit(argv).map(str::to_owned);
-    let approve = approve_of(std::env::var("RELEASE_APPROVE").ok());
-    let dry = dry_of(std::env::var("RELEASE_DRY_RUN").ok().as_deref());
-    let dir = workspace_dir_of(std::env::var_os("BUILD_WORKSPACE_DIRECTORY"));
+    let approve = approve_of(env.var("RELEASE_APPROVE").map(str::to_owned));
+    let dry = dry_of(env.var("RELEASE_DRY_RUN"));
+    let dir = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
     if dry {
         return run_with(&tag, commit.as_deref(), &approve, dry, || {
             candidate::read_git_state(dir.as_deref(), &tag)
@@ -264,10 +265,10 @@ fn run(argv: &[String]) -> i32 {
         program: "gh".to_owned(),
         token: dx_process::github_token(),
         api: release_api(
-            std::env::var("GH_REPO")
-                .ok()
+            env.var("GH_REPO")
                 .filter(|repo_name| !repo_name.is_empty())
-                .or_else(|| std::env::var("GITHUB_REPOSITORY").ok()),
+                .or_else(|| env.var("GITHUB_REPOSITORY"))
+                .map(str::to_owned),
         ),
     };
     let result = live_with(
@@ -289,7 +290,7 @@ fn run(argv: &[String]) -> i32 {
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    std::process::exit(run(&std::env::args().collect::<Vec<_>>(), &Env::process()));
 }
 // LCOV_EXCL_STOP - reason: end process shim, issue: 1055
 

@@ -2,6 +2,7 @@
 mod tests {
     use super::*;
     use std::collections::HashMap;
+    use std::env;
 
     const NOTICE_WORDS_A: &str = "Fixture words for demo-lib-a.\n";
     const NOTICE_WORDS_B: &str = "Fixture words for demo-lib-b.\n";
@@ -125,9 +126,10 @@ mod tests {
 
     #[test]
     fn exe_available_covers_help_and_file() {
-        assert!(!exe_available(""));
-        assert!(!exe_available("/nonexistent-dx-tool-xyz"));
-        assert!(exe_available(&self_exe()));
+        let env = Env::default();
+        assert!(!exe_available(&env, ""));
+        assert!(!exe_available(&env, "/nonexistent-dx-tool-xyz"));
+        assert!(exe_available(&env, &self_exe()));
     }
 
     fn valid_args() -> VerifyArgs {
@@ -795,7 +797,7 @@ mod tests {
         fs::write(&file, b"standalone-dx-bytes-v1").expect("write file");
         let empty = scratch.path().join("empty");
         fs::write(&empty, b"").expect("write empty");
-        let verifier = SystemVerifier;
+        let verifier = SystemVerifier::new(Env::default());
         assert!(verifier.is_file(&file));
         assert!(!verifier.is_file(&scratch.path().join("missing")));
         assert!(verifier.is_nonempty_file(&file));
@@ -833,14 +835,13 @@ mod tests {
 
     #[test]
     fn verifier_bin_names_follow_env_overrides() {
-        let none = |_: &str| None;
+        let none = Env::default();
         assert_eq!(bin_from_env(&none, "DX_VERIFY_COSIGN", "cosign"), "cosign");
         assert_eq!(bin_from_env(&none, "DX_VERIFY_GH", "gh"), "gh");
-        let vars = std::collections::BTreeMap::from([
+        let fake = Env::from([
             ("DX_VERIFY_COSIGN", "pinned-cosign"),
             ("DX_VERIFY_GH", "pinned-gh"),
         ]);
-        let fake = |key: &str| vars.get(key).map(|value| (*value).to_owned());
         assert_eq!(
             bin_from_env(&fake, "DX_VERIFY_COSIGN", "cosign"),
             "pinned-cosign"
@@ -857,9 +858,9 @@ use core::error::Error;
 use core::fmt::Display;
 use core::time::Duration;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_deploy_tools::Env;
 use dx_path::lookup;
 use dx_process_core::capture;
-use std::env;
 use std::fs;
 use std::process::Command;
 
@@ -1015,17 +1016,27 @@ pub trait Verifier {
     fn sha256_file(&self, path: &Path) -> io::Result<String>;
 }
 
-fn bin_from_env(lookup: &dyn Fn(&str) -> Option<String>, key: &str, default: &str) -> String {
-    lookup(key).unwrap_or_else(|| default.to_owned())
+fn bin_from_env(env: &Env, key: &str, default: &str) -> String {
+    env.var(key).unwrap_or(default).to_owned()
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct SystemVerifier;
+#[derive(Debug, Clone)]
+pub struct SystemVerifier {
+    env: Env,
+}
+
+impl SystemVerifier {
+    #[inline]
+    #[must_use]
+    pub const fn new(env: Env) -> Self {
+        Self { env }
+    }
+}
 
 impl Verifier for SystemVerifier {
     #[inline]
     fn cosign_bin(&self) -> String {
-        bin_from_env(&|key| env::var(key).ok(), "DX_VERIFY_COSIGN", "cosign")
+        bin_from_env(&self.env, "DX_VERIFY_COSIGN", "cosign")
     }
 
     #[inline]
@@ -1042,7 +1053,7 @@ impl Verifier for SystemVerifier {
 
     #[inline]
     fn gh_bin(&self) -> String {
-        bin_from_env(&|key| env::var(key).ok(), "DX_VERIFY_GH", "gh")
+        bin_from_env(&self.env, "DX_VERIFY_GH", "gh")
     }
 
     #[inline]
@@ -1060,7 +1071,7 @@ impl Verifier for SystemVerifier {
 
     #[inline]
     fn have(&self, bin: &str) -> bool {
-        exe_available(bin)
+        exe_available(&self.env, bin)
     }
 
     #[inline]
@@ -1246,10 +1257,12 @@ fn spawn_success(argv: &[String]) -> bool {
     capture::run_captured(configured, SPAWN_TIMEOUT).is_ok_and(|out| out.success())
 }
 
-fn exe_available(bin: &str) -> bool {
+fn exe_available(env: &Env, bin: &str) -> bool {
     spawn_success(&[bin.to_owned(), "--help".to_owned()])
         || Path::new(bin).is_file()
-        || env::var_os("PATH").is_some_and(|paths| lookup::find_command_in(&paths, bin).is_some())
+        || env
+            .var_os("PATH")
+            .is_some_and(|paths| lookup::find_command_in(paths, bin).is_some())
 }
 
 fn verify_notice(notice_text: &str, manifest_text: &str) -> Result<usize, InstallError> {

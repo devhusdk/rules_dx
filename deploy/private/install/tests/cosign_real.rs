@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use core::fmt::Write as _;
+    use dx_deploy_tools::Env;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::exit_codes::stderr;
@@ -38,8 +40,12 @@ mod tests {
 
     fn trusting_cosign(scratch: &Path) -> PathBuf {
         let wrapper = scratch.join("cosign-fixture-trust");
+        let mut exports = String::new();
+        for (key, value) in dx_testing::hermetic_vars(scratch) {
+            writeln!(exports, "export {key}='{}'", value.display()).expect("write to string");
+        }
         let script = format!(
-            "#!/bin/sh\nexec '{}' \"$@\" --certificate-chain '{}' --insecure-ignore-tlog --insecure-ignore-sct\n",
+            "#!/bin/sh\n{exports}exec '{}' \"$@\" --certificate-chain '{}' --insecure-ignore-tlog --insecure-ignore-sct\n",
             cosign(),
             fixture("ca.pem").display()
         );
@@ -47,21 +53,29 @@ mod tests {
         wrapper
     }
 
-    fn verify(identity: &str, issuer: &str, subject: &Path) -> Output {
+    fn verify(identity: &str, issuer: &str, subject: &Path) -> Result<String, String> {
         let scratch = dx_test_scratch::scratch("cosign_verify").unwrap();
         let scratch = scratch.path();
         let wrapper = trusting_cosign(scratch);
-        let dx_verify = env_file("DX_VERIFY_BIN");
-        let mut command = Command::new(dx_verify);
-        dx_testing::hermetic_env(&mut command, scratch)
-            .env("DX_VERIFY_COSIGN", wrapper)
-            .arg("--binary")
-            .arg(subject)
-            .arg("--bundle")
-            .arg(fixture("artifact.bundle"))
-            .args(["--identity", identity, "--issuer", issuer])
-            .run_output()
-            .expect("spawn dx_verify")
+        let bundle = fixture("artifact.bundle");
+        let argv: Vec<String> = [
+            "dx_verify",
+            "--binary",
+            dx_testing::path_text(subject).as_str(),
+            "--bundle",
+            dx_testing::path_text(&bundle).as_str(),
+            "--identity",
+            identity,
+            "--issuer",
+            issuer,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        let parsed = dx_install_tools::parse_args(&argv).expect("parse dx_verify args");
+        let env = Env::from([("DX_VERIFY_COSIGN", wrapper)]);
+        dx_install_tools::verify(&parsed, &dx_install_tools::SystemVerifier::new(env))
+            .map_err(|diagnostic| diagnostic.to_string())
     }
 
     #[test]
@@ -79,9 +93,7 @@ mod tests {
 
     #[test]
     fn valid_signature_verifies() {
-        let output = verify(IDENTITY, ISSUER, &fixture("artifact.bin"));
-        assert!(output.status.success(), "{}", stderr(&output));
-        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stdout = verify(IDENTITY, ISSUER, &fixture("artifact.bin")).expect("verify");
         assert!(stdout.contains("cosign publisher-identity OK"), "{stdout}");
     }
 
@@ -93,39 +105,26 @@ mod tests {
         let mut bytes = fs::read(fixture("artifact.bin")).expect("read");
         bytes.extend_from_slice(b"tampered");
         fs::write(&tampered, bytes).expect("write");
-        let output = verify(IDENTITY, ISSUER, &tampered);
-        assert!(!output.status.success());
-        assert!(
-            stderr(&output).contains("cosign verification failed"),
-            "{}",
-            stderr(&output)
-        );
+        let error = verify(IDENTITY, ISSUER, &tampered).expect_err("tampered bytes");
+        assert!(error.contains("cosign verification failed"), "{error}");
     }
 
     #[test]
     fn wrong_identity_fails() {
-        let output = verify(
+        let error = verify(
             "https://github.com/evil/x.yml@refs/heads/main",
             ISSUER,
             &fixture("artifact.bin"),
-        );
-        assert!(!output.status.success());
-        assert!(
-            stderr(&output).contains("cosign verification failed"),
-            "{}",
-            stderr(&output)
-        );
+        )
+        .expect_err("wrong identity");
+        assert!(error.contains("cosign verification failed"), "{error}");
     }
 
     #[test]
     fn wrong_issuer_fails() {
-        let output = verify(IDENTITY, "https://issuer.example", &fixture("artifact.bin"));
-        assert!(!output.status.success());
-        assert!(
-            stderr(&output).contains("cosign verification failed"),
-            "{}",
-            stderr(&output)
-        );
+        let error = verify(IDENTITY, "https://issuer.example", &fixture("artifact.bin"))
+            .expect_err("wrong issuer");
+        assert!(error.contains("cosign verification failed"), "{error}");
     }
 
     #[test]

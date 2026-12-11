@@ -17,6 +17,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
+        "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
     ],
 )
@@ -26,7 +27,10 @@ rust_binary(
     srcs = ["src/main.rs"],
     crate_name = "dx_verify",
     crate_root = "src/main.rs",
-    deps = [":dx_install_tools"],
+    deps = [
+        ":dx_install_tools",
+        "//deploy/private:dx_deploy_tools",
+    ],
 )
 
 rust_test(
@@ -52,13 +56,11 @@ rust_test(
         "tests/fixtures/artifact.bin",
         "tests/fixtures/artifact.bundle",
         "tests/fixtures/ca.pem",
-        ":dx_verify",
         "//deploy/private/release/cosign",
     ],
     env = {
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release/cosign)",
         "DX_COSIGN_VERSION": SIGNING_COSIGN_VERSION,
-        "DX_VERIFY_BIN": "$(rootpath :dx_verify)",
         "DX_COSIGN_FIXTURES": "$(rootpath tests/fixtures/ca.pem)",
     },
     tags = ["no-coverage"],
@@ -66,6 +68,7 @@ rust_test(
     deps = [
         ":dx_install_tools",
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
     ],

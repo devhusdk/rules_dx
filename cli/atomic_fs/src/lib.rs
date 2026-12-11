@@ -734,8 +734,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(unix))]
-    fn non_unix_copies_replace_the_destination() {
+    fn copies_replace_the_destination() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-bytes-").unwrap();
         let src = scratch.path().join("src.bin");
         fs::write(&src, b"payload\n").expect("write src");
@@ -747,8 +746,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(unix))]
-    fn non_unix_round_trips_bytes_without_mode_assertions() {
+    fn round_trips_bytes() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-bytes-").unwrap();
         let target = scratch.path().join("roundtrip.txt");
         write_atomic(&target, b"hello\n").expect("write");
@@ -896,17 +894,19 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn copy_atomic_restages_a_read_only_source() {
         let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-ro-").unwrap();
         let src = scratch.path().join("src.txt");
         fs::write(&src, b"payload\n").expect("write src");
-        chmod(&src, 0o444);
+        let mut permissions = fs::metadata(&src).expect("metadata").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&src, permissions).expect("read-only source");
         let out = scratch.path().join("out");
         let dest = out.join("dest.txt");
         copy_atomic(&src, &dest).expect("first copy");
         copy_atomic(&src, &dest).expect("second copy");
         assert_eq!(fs::read(&dest).expect("read dest"), b"payload\n");
+        #[cfg(unix)]
         assert_eq!(mode_of(&dest), 0o644);
         assert_eq!(names_in(&out), vec!["dest.txt".to_owned()]);
         scratch.close().expect("cleanup");

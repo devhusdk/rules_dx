@@ -2,7 +2,6 @@ use super::*;
 
 use std::collections::HashMap;
 use std::net::TcpListener;
-#[cfg(unix)]
 use std::process::Command;
 
 const URL: &str = "grpcs://remote.buildbuddy.io";
@@ -145,7 +144,6 @@ fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
     assert!(windows.contains("%DX_REMOTE_CACHE_KEY%"), "{windows}");
 }
 
-#[cfg(unix)]
 #[test]
 fn the_written_helper_prints_the_header_bazel_reads() {
     let scratch = dx_test_scratch::scratch("dx-remote-helper-").unwrap();
@@ -165,7 +163,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
             .envs(env.iter().copied());
         let done = dx_testing::run_command(command, Duration::from_secs(60)).unwrap();
         assert!(done.status.success());
-        done.stdout
+        done.stdout.replace("\r\n", "\n")
     };
     assert_eq!(
         run(&[]),

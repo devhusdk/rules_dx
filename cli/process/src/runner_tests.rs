@@ -148,7 +148,7 @@ fn stream_spec_follows_flags() {
     assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _extra }));
     assert!(matches!(plain.stdout, StreamOutput::Forward(_)));
     let bazel = ["bazel".to_owned(), "run".to_owned()];
-    let _tail = stderr_tail::tail_lock();
+    let _tail = dx_testing::serial();
     let app = stream_spec(&bazel, cwd, &[], false, false, Vec::new(), false);
     assert!(matches!(app.stderr, StreamOutput::Inherit));
 }
@@ -156,7 +156,7 @@ fn stream_spec_follows_flags() {
 #[test]
 fn bazel_stderr_is_teed_only_off_a_terminal() {
     use std::io::IsTerminal as _;
-    let _tail = stderr_tail::tail_lock();
+    let _tail = dx_testing::serial();
     let teed = matches!(
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
@@ -203,7 +203,7 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
         "--stderr-text=lockfile_mode=error".to_owned(),
         "--exit-code=1".to_owned(),
     ];
-    let _tail = stderr_tail::tail_lock();
+    let _tail = dx_testing::serial();
     stderr_tail::push(b"an earlier run");
     let status = runner()
         .run_withdrawable(&argv, cwd, &[], &|| false)

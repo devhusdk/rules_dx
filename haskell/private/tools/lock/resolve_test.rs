@@ -3,7 +3,6 @@ mod tests {
     extern crate alloc;
 
     use alloc::collections::{BTreeMap, BTreeSet};
-    use std::path::PathBuf;
 
     use cabal_lock::{
         Revisions, StackLock, StackPackage, check_stack_pins, fetch_packages, freeze_text,
@@ -11,6 +10,7 @@ mod tests {
         stack_pins,
     };
     use dx_lock::{Archive, Lock, Package, SCHEMA};
+    use dx_lock_testing::TempDir;
     use std::env;
     use std::fs;
 
@@ -88,8 +88,8 @@ mod tests {
         writer.finish().expect("tar.gz")
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join(name)
+    fn scratch() -> TempDir {
+        dx_lock_testing::dir_with(&[])
     }
 
     #[test]
@@ -106,9 +106,10 @@ mod tests {
 
     #[test]
     fn fetched_packages_are_local_directories_in_the_project_and_urls_in_the_plan() {
-        let dir = scratch("fetched");
+        let scratch = scratch();
+        let dir = scratch.path();
         let (project, fetched) =
-            fetch_packages(PROJECT, &dir, None, &|url| Ok(tarball(url))).expect("fetch");
+            fetch_packages(PROJECT, dir, None, &|url| Ok(tarball(url))).expect("fetch");
         let dir_a = dir.join("0").join("a-1");
         let dir_c = dir.join("1").join("c-2");
         assert_eq!(
@@ -158,7 +159,7 @@ mod tests {
             }],
             schema: SCHEMA,
         };
-        let error = fetch_packages(PROJECT, &scratch("differs"), Some(&old), &|url| {
+        let error = fetch_packages(PROJECT, scratch().path(), Some(&old), &|url| {
             Ok(tarball(url))
         })
         .expect_err("sha256 mismatch");
@@ -170,7 +171,7 @@ mod tests {
         let project =
             "packages: http://example.com/a-1.tar.gz\nindex-state: 2026-10-01T00:00:00Z\n";
         assert_eq!(remote_packages(project), Vec::<String>::new());
-        let error = fetch_packages(project, &scratch("http"), None, &|url| {
+        let error = fetch_packages(project, scratch().path(), None, &|url| {
             panic!("fetched {url}")
         })
         .expect_err("http URL");
@@ -186,9 +187,10 @@ mod tests {
         let project = format!(
             "packages: {url}\nindex-state: 2026-10-01T00:00:00Z\nsource-repository-package\n  type: git\n  location: {url}\n  subdir: {url}/sub\n"
         );
-        let dir = scratch("fields");
+        let scratch = scratch();
+        let dir = scratch.path();
         let (localized, _) =
-            fetch_packages(&project, &dir, None, &|name| Ok(tarball(name))).expect("fetch");
+            fetch_packages(&project, dir, None, &|name| Ok(tarball(name))).expect("fetch");
         let dir_a = dir.join("0").join("a-1");
         assert_eq!(
             localized,

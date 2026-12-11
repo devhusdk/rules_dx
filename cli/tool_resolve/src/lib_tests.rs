@@ -150,7 +150,7 @@ fn env_lines_reject_bad_variable_names() {
 
 #[test]
 fn resolve_joins_the_base_with_the_selected_artifact() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let tool = dir.path().join("external/a/tool");
     fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
     fs::write(&tool, b"fake").expect("fixture");
@@ -161,7 +161,7 @@ fn resolve_joins_the_base_with_the_selected_artifact() {
 
 #[test]
 fn resolve_joins_a_built_output_with_the_execution_root() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let tool = dir.path().join("bazel-out/k8-fastbuild/bin/tool");
     fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
     fs::write(&tool, b"fake").expect("fixture");
@@ -187,7 +187,7 @@ fn resolve_never_asks_for_the_execution_root_for_external_paths() {
             Ok(self.0.to_string_lossy().into_owned())
         }
     }
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let tool = dir.path().join("external/a/tool");
     fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
     fs::write(&tool, b"fake").expect("fixture");
@@ -263,7 +263,7 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
 
 #[test]
 fn env_file_appends_keep_existing_entries() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let env = dir.path().join("github_env");
     fs::write(&env, "FIRST=1\n").expect("fixture");
     append_env_file(&env, "DX_GITLEAKS_BIN=/base/tool\n").expect("append");
@@ -329,7 +329,7 @@ fn labels_reject_a_leading_dash_and_control_characters() {
 
 #[test]
 fn resolve_refuses_artifact_paths_that_leave_the_root() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let root = dir.path().join("root");
     fs::create_dir_all(&root).expect("root");
     fs::write(dir.path().join("secret"), "x").expect("fixture");
@@ -352,7 +352,7 @@ fn resolve_refuses_artifact_paths_that_leave_the_root() {
 
 #[test]
 fn env_file_appends_start_a_new_line_after_an_unterminated_entry() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let env = dir.path().join("github_env");
     fs::write(&env, "FIRST=1").expect("fixture");
     append_env_file(&env, "SECOND=2\n").expect("append");
@@ -364,7 +364,7 @@ fn env_file_appends_start_a_new_line_after_an_unterminated_entry() {
 
 #[test]
 fn env_file_appends_reject_lines_that_are_not_exactly_one_line() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-tool-resolve-").expect("scratch");
     let env = dir.path().join("github_env");
     for line in ["A=1\nB=2\n", "A=1", "", "A=1\r\n"] {
         assert!(append_env_file(&env, line).is_err(), "{line:?}");

@@ -26,7 +26,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/os_sys:dx_os_sys"],
+    ) + [
+        "//cli/os_sys:dx_os_sys",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 real_source_target(

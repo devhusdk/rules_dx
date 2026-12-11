@@ -35,11 +35,15 @@ mod tests {
         }
     }
 
+    fn manifest_dir() -> dx_lock_testing::TempDir {
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        dx_lock_testing::dir_with(&[(&hub.manifest, MANIFEST)])
+    }
+
     #[test]
     fn runfiles_repository_writes_the_golden_lock() {
-        let dir = tempfile::tempdir().expect("set directory");
+        let dir = manifest_dir();
         let request = set_request(dir.path(), false);
-        fs::write(dir.path().join(&request.manifest), MANIFEST).expect("manifest");
         let tools = Tools {
             jar: runfile("DX_MAVEN_RESOLVER"),
             java: runfile("DX_MAVEN_JAVA"),
@@ -49,12 +53,11 @@ mod tests {
         let written = fs::read_to_string(&lock_path).expect("lock");
         let canonical = dir.path().join("canonical.json");
         fs::write(&canonical, written.replace(&repository(), CANONICAL)).expect("canonical lock");
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &canonical,
-            Some("java/tests/fixtures/maven_lock/golden.json"),
-        )
-        .expect("the lock matches the golden");
+            "java/tests/fixtures/maven_lock/golden.json",
+        );
         assert_eq!(
             lock(&tools, &set_request(dir.path(), true)),
             Ok(Outcome::Fresh)
@@ -63,7 +66,7 @@ mod tests {
 
     #[test]
     fn run_process_without_java_exits_2() {
-        let dir = tempfile::tempdir().expect("set directory");
+        let dir = dx_lock_testing::dir_with(&[]);
         let args = [
             format!("--resolver-jar={}", runfile("DX_MAVEN_RESOLVER").display()),
             format!("--dir={}", dir.path().display()),
@@ -104,9 +107,8 @@ mod tests {
 
     #[test]
     fn check_reads_only_the_marker_without_running_java() {
-        let dir = tempfile::tempdir().expect("set directory");
+        let dir = manifest_dir();
         let request = set_request(dir.path(), true);
-        fs::write(dir.path().join(&request.manifest), MANIFEST).expect("manifest");
         let tools = Tools {
             jar: "/nonexistent/resolver.jar".into(),
             java: "/nonexistent/java".into(),

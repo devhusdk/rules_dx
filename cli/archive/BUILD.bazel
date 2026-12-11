@@ -60,7 +60,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/digest:dx_digest"],
+    ) + [
+        "//cli/digest:dx_digest",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 exports_files(

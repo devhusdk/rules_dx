@@ -78,11 +78,11 @@ mod tests {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
-    fn out(dir: &tempfile::TempDir) -> PathBuf {
+    fn out(dir: &dx_test_scratch::TempDir) -> PathBuf {
         dir.path().join("shard.dxcodegen.pb")
     }
 
-    fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
+    fn minimal(dir: &dx_test_scratch::TempDir, extra: &[&str]) -> Vec<String> {
         let mut argv = args(&[
             "--producer=//gen:alpha",
             "--language=rust",
@@ -93,7 +93,7 @@ mod tests {
         argv
     }
 
-    fn written(dir: &tempfile::TempDir) -> DxCodegenShard {
+    fn written(dir: &dx_test_scratch::TempDir) -> DxCodegenShard {
         let bytes = fs::read(out(dir)).expect("shard written");
         decode_validated(&bytes).expect("written shard decodes")
     }
@@ -111,7 +111,7 @@ mod tests {
                 "src/c.rs",
             ),
         ] {
-            let dir = tempfile::tempdir().expect("scratch");
+            let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
             run::<CodegenKind>(&minimal(&dir, &[&format!("--entry={raw}")]))
                 .unwrap_or_else(|error| panic!("entry {raw:?} must write: {error}"));
             let shard = written(&dir);
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn a_bad_entry_arity_names_the_wanted_shape() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
         let error = run::<CodegenKind>(&minimal(&dir, &["--entry=only-one-part"]))
             .expect_err("a one-part entry is rejected");
         assert_eq!(
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn an_invalid_producer_surfaces_the_codec_error() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
         let error = run::<CodegenKind>(&minimal(&dir, &["--producer=not-a-label"]))
             .expect_err("a producer without // or @ is rejected");
         assert_eq!(
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn duplicate_logical_paths_are_rejected_by_the_codec() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
         let error = run::<CodegenKind>(&minimal(&dir, &["--entry=src/a.rs|src|other"]))
             .expect_err("a duplicate logical path is rejected");
         let expected = crate::Error::DuplicateLogicalPath {
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn an_unwritable_output_names_the_path() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
         let blocked = dir.path().join("blocked");
         fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[

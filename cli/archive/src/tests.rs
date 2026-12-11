@@ -40,11 +40,8 @@ enum ZipEntry<'raw> {
 
 type Seen = (String, EntryKind, Option<String>, Vec<u8>);
 
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("dx-archive-")
-        .tempdir()
-        .expect("tempdir")
+fn scratch() -> dx_test_scratch::TempDir {
+    dx_test_scratch::scratch("dx-archive-").expect("tempdir")
 }
 
 fn tar_gz(path: &Path, members: &[(&str, &[u8], u32)]) {

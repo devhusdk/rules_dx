@@ -178,23 +178,6 @@ mod tests {
             .map_or_else(|| panic!("no {event} hook"), |entry| entry.1.clone())
     }
 
-    fn cache_dx(env: &Env, version: &str) {
-        let os = if cfg!(target_os = "macos") {
-            "macos"
-        } else {
-            "linux"
-        };
-        let arch = if cfg!(target_arch = "aarch64") {
-            "arm64"
-        } else {
-            "x86_64"
-        };
-        let dir = env.home.join(".cache/dx/bin").join(version);
-        fs::create_dir_all(&dir).expect("cache dir");
-        let _copied =
-            fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
-    }
-
     fn consumer_repo(root: &Path, env: &Env, version: &str) {
         let origin = root.parent().expect("base").join("origin.git");
         drop(
@@ -222,7 +205,6 @@ mod tests {
             ),
         );
         init(root, env);
-        cache_dx(env, version);
         drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
         drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
         drop(

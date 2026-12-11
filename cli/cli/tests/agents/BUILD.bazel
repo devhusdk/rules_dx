@@ -24,6 +24,7 @@ rust_test(
         "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
         "RUST_TEST_THREADS": "1",
     },
+    shard_count = 4,
     # keep
     deps = select({
         "@platforms//os:windows": [],

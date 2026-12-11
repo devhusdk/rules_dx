@@ -394,18 +394,13 @@ sh_test(
     ],
 )
 
-sh_test(
+rust_test(
     name = "sign_test",
-    srcs = ["sign_test.sh"],
-    args = [
-        "$(rootpath :sign)",
-        "$(rootpath :unsigned.apk)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpaths @dx_android_sdk//:zipalign)",
-        "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "$(JAVA_ROOTPATH)",
-        "$(JAVABASE_ROOTPATH)",
+    srcs = [
+        "sign_support.rs",
+        "sign_test.rs",
     ],
+    crate_root = "sign_test.rs",
     data = [
         ":dummy.apk",
         ":sign",
@@ -414,22 +409,30 @@ sh_test(
         "@dx_android_sdk//:zipalign",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    env = {
+        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
+        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
+        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+        "SIGN_SIGNER": "$(rootpath :sign)",
+        "SIGN_UNSIGNED": "$(rootpath :unsigned.apk)",
+        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
+    },
     tags = ["row:android"],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
-sh_test(
+rust_test(
     name = "sign_app_test",
-    srcs = ["sign_test.sh"],
-    args = [
-        "$(rootpath :sign_app)",
-        "$(rootpath :app_apk_unsigned_file)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpaths @dx_android_sdk//:zipalign)",
-        "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "$(JAVA_ROOTPATH)",
-        "$(JAVABASE_ROOTPATH)",
+    srcs = [
+        "sign_support.rs",
+        "sign_test.rs",
     ],
+    crate_root = "sign_test.rs",
     data = [
         ":app_apk_unsigned_file",
         ":dummy.apk",
@@ -438,25 +441,33 @@ sh_test(
         "@dx_android_sdk//:zipalign",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    env = {
+        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
+        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
+        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+        "SIGN_SIGNER": "$(rootpath :sign_app)",
+        "SIGN_UNSIGNED": "$(rootpath :app_apk_unsigned_file)",
+        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
+    },
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
-sh_test(
+rust_test(
     name = "consumer_sign_test",
-    srcs = ["sign_test.sh"],
-    args = [
-        "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_release_sign)",
-        "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpaths @dx_android_sdk//:zipalign)",
-        "$(rootpaths @dx_android_sdk//:apksigner_jar)",
-        "$(JAVA_ROOTPATH)",
-        "$(JAVABASE_ROOTPATH)",
+    srcs = [
+        "sign_support.rs",
+        "sign_test.rs",
     ],
+    crate_root = "sign_test.rs",
     data = [
         ":dummy.apk",
         "//android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file",
@@ -465,7 +476,20 @@ sh_test(
         "@dx_android_sdk//:zipalign",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    env = {
+        "SIGN_APKSIGNER_JAR": "$(rootpaths @dx_android_sdk//:apksigner_jar)",
+        "SIGN_JAVA": "$(JAVA_ROOTPATH)",
+        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+        "SIGN_SIGNER": "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_release_sign)",
+        "SIGN_UNSIGNED": "$(rootpath //android/tests/fixtures/consumer_android:consumer_android_apk_unsigned_file)",
+        "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
+    },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 android_sign(
@@ -478,17 +502,14 @@ android_sign(
     package = ":app_apk_aab_file",
 )
 
-sh_test(
+rust_test(
     name = "sign_aab_test",
     size = "small",
-    srcs = ["sign_aab_test.sh"],
-    args = [
-        "$(rootpath :sign_test_bundle)",
-        "$(rootpath :test_bundle.aab)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(JAVABASE_ROOTPATH)",
+    srcs = [
+        "sign_aab_test.rs",
+        "sign_support.rs",
     ],
+    crate_root = "sign_aab_test.rs",
     data = [
         ":dummy.apk",
         ":sign_test_bundle",
@@ -496,19 +517,27 @@ sh_test(
         "//android/private/packaging:bundletool",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    env = {
+        "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
+        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+        "SIGN_SIGNER": "$(rootpath :sign_test_bundle)",
+        "SIGN_UNSIGNED": "$(rootpath :test_bundle.aab)",
+    },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
-sh_test(
+rust_test(
     name = "sign_app_aab_test",
-    srcs = ["sign_aab_test.sh"],
-    args = [
-        "$(rootpath :sign_app_aab)",
-        "$(rootpath :app_apk_aab_file)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(JAVABASE_ROOTPATH)",
+    srcs = [
+        "sign_aab_test.rs",
+        "sign_support.rs",
     ],
+    crate_root = "sign_aab_test.rs",
     data = [
         ":app_apk_aab_file",
         ":dummy.apk",
@@ -516,11 +545,22 @@ sh_test(
         "//android/private/packaging:bundletool",
         "@rules_java//toolchains:current_java_runtime",
     ],
+    env = {
+        "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
+        "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
+        "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
+        "SIGN_SIGNER": "$(rootpath :sign_app_aab)",
+        "SIGN_UNSIGNED": "$(rootpath :app_apk_aab_file)",
+    },
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 sh_test(
@@ -591,13 +631,17 @@ sh_test(
 )
 
 [
-    sh_test(
+    rust_test(
         name = case.name,
         size = "small",
-        srcs = ["adapter_test.sh"],
-        args = case.args,
+        srcs = ["adapter_test.rs"],
+        crate_root = "adapter_test.rs",
         data = case.data,
         env = case.env,
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
     )
     for case in [
         adapter_case(
@@ -630,7 +674,20 @@ sh_test(
             "start_custom_test",
             "start",
             ":start_custom",
-            extra = ["org.example.custom.dxrustapk"],
+            app = "org.example.custom.dxrustapk",
+        ),
+        adapter_case(
+            "install_set_test",
+            "install-multiple",
+            ":install_set_probe",
+            apk = ":test_bundle_set",
+        ),
+        adapter_case(
+            "install_set_exit_test",
+            "install-multiple",
+            ":install_set_probe",
+            adb_exit = "4",
+            apk = ":test_bundle_set",
         ),
         adapter_case("log_test", "log", ":log"),
         adapter_case(
@@ -664,41 +721,6 @@ sh_test(
         "$(rootpath testdata/logcat_ok.txt)",
     ],
     data = ["device_check.sh"] + glob(["testdata/**"]),
-)
-
-sh_test(
-    name = "install_set_test",
-    size = "small",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "install-multiple",
-        "$(rootpath :install_set_probe)",
-        "$(rootpath :fake_adb)",
-        "$(rootpath :test_bundle_set)",
-    ],
-    data = [
-        ":fake_adb",
-        ":install_set_probe",
-        ":test_bundle_set",
-    ],
-)
-
-sh_test(
-    name = "install_set_exit_test",
-    size = "small",
-    srcs = ["adapter_test.sh"],
-    args = [
-        "install-multiple",
-        "$(rootpath :install_set_probe)",
-        "$(rootpath :fake_adb)",
-        "$(rootpath :test_bundle_set)",
-    ],
-    data = [
-        ":fake_adb",
-        ":install_set_probe",
-        ":test_bundle_set",
-    ],
-    env = {"ADB_EXIT": "4"},
 )
 
 sh_test(

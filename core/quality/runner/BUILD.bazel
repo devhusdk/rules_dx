@@ -243,7 +243,6 @@ rust_test(
     coverage_lib = ":quality_runner_lib",
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",
-    shard_count = 2,
     deps = [
         ":quality_real_tools",
         "//cli/archive:dx_archive",

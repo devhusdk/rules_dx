@@ -3,9 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
 

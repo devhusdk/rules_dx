@@ -604,6 +604,26 @@ pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     dir.display().to_string()
 }
 
+#[must_use]
+#[inline]
+pub fn hermetic_env<'a>(command: &'a mut Command, scratch: &Path) -> &'a mut Command {
+    command.envs(hermetic_vars(scratch))
+}
+
+#[must_use]
+#[inline]
+pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
+    vec![
+        ("HOME", scratch.to_path_buf()),
+        ("USERPROFILE", scratch.to_path_buf()),
+        ("LOCALAPPDATA", scratch.join("AppData").join("Local")),
+        ("XDG_CACHE_HOME", scratch.join(".cache")),
+        ("DX_CACHE_DIR", scratch.to_path_buf()),
+        ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
+        ("GIT_CONFIG_GLOBAL", scratch.join(".gitconfig-none")),
+    ]
+}
+
 fn find_runfile(rel: &str) -> IoResult<PathBuf> {
     let direct = Path::new(rel);
     if direct.is_absolute() {

@@ -85,7 +85,6 @@ with zipfile.ZipFile(path, "w") as z:
             full.push(workspace.as_str());
             let pinned_uv = runfile("UV_SETS_UV").to_string_lossy().into_owned();
             let python = runfile("UV_SETS_PYTHON").to_string_lossy().into_owned();
-            let home = self.ambient.join("home").to_string_lossy().into_owned();
             let xdg = self.ambient.join("xdg").to_string_lossy().into_owned();
             let mut entries = vec![self.ambient.join("bin")];
             entries.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
@@ -93,15 +92,22 @@ with zipfile.ZipFile(path, "w") as z:
                 .unwrap_or_else(|error| panic!("PATH: {error}"))
                 .to_string_lossy()
                 .into_owned();
-            let envs = [
-                ("DX_UV_BIN", uv.unwrap_or(pinned_uv.as_str())),
-                ("DX_UV_PYTHON", python.as_str()),
-                ("HOME", home.as_str()),
-                ("USERPROFILE", home.as_str()),
-                ("XDG_CONFIG_HOME", xdg.as_str()),
-                ("UV_OFFLINE", "1"),
-                ("PATH", path.as_str()),
-            ];
+            let mut owned: Vec<(&str, String)> =
+                dx_testing::hermetic_vars(&self.ambient.join("home"))
+                    .into_iter()
+                    .map(|(key, value)| (key, value.to_string_lossy().into_owned()))
+                    .collect();
+            owned.extend([
+                ("DX_UV_BIN", uv.unwrap_or(pinned_uv.as_str()).to_owned()),
+                ("DX_UV_PYTHON", python),
+                ("XDG_CONFIG_HOME", xdg),
+                ("UV_OFFLINE", "1".to_owned()),
+                ("PATH", path),
+            ]);
+            let envs: Vec<(&str, &str)> = owned
+                .iter()
+                .map(|(key, value)| (*key, value.as_str()))
+                .collect();
             run(&env_file("DX_BIN"), &full, &envs).unwrap_or_else(|error| panic!("run dx: {error}"))
         }
 

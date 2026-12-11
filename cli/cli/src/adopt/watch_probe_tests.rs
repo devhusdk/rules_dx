@@ -158,13 +158,12 @@ impl Probe {
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
-        let _unused = command
+        let _cleared = command.env_clear();
+        let _unused = dx_testing::hermetic_env(&mut command, &base)
             .args(words)
             .current_dir(&workspace)
-            .env_clear()
             .env("PATH", bin.as_os_str())
             .env("FAKE_PROBE", dx_testing::process_probe())
-            .env("HOME", &base)
             .env("TMPDIR", &tmp)
             .env("FAKE_BAZEL_LOG", &log)
             .env("FAKE_BAZEL_GATE", &gate)

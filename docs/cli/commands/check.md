@@ -77,7 +77,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - With `--coverage`, a `coverage` phase runs each affected test, or with `//...` every test, that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the same base as `--affected`. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
-- The `test` and `coverage` phases print a failed test as soon as it finishes. They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
+- The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
 - A failed run ends with a `dx: phases:` line on stderr.
 

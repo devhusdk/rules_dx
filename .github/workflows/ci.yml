@@ -76,6 +76,14 @@ jobs:
         env:
           SCOPE: ${{ inputs.mode == 'full' && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (inputs.mode == 'main' && '//...' || '--affected --base=HEAD^1') }}
         run: tools/ci/check.sh
+      - name: Upload the test logs when dx check failed
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-logs-${{ matrix.platform }}-${{ matrix.shard }}
+          path: bazel-testlogs/**/test.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Save the dx rule graph even when the job failed
         if: ${{ always() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

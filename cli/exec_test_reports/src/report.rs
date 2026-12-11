@@ -166,7 +166,13 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
     if let Some(log) = outcome.log_path.as_ref() {
         write!(line, " (log: {log})").unwrap_or_default();
     }
-    dx_output::write_stderr(err, format_args!("{line}\n"));
+    line.push('\n');
+    if let Some(tail) = outcome.log_tail.as_ref() {
+        for log_line in tail.lines() {
+            writeln!(line, "  {log_line}").unwrap_or_default();
+        }
+    }
+    dx_output::write_stderr(err, format_args!("{line}"));
 }
 
 pub(super) fn render_report(

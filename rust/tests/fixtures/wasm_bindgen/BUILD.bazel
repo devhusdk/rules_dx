@@ -90,6 +90,7 @@ rust_test(
     data = [":wasm_implicit_web"],
     edition = "2021",
     env = {"DX_WASM_IMPLICIT_BUNDLE": "$(rootpaths :wasm_implicit_web)"},
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_wasm_bindgen(

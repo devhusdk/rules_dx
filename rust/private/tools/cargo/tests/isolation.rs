@@ -9,12 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn wrapper() -> PathBuf {
-    let key = env::var("DX_CARGO_WRAPPER").expect("DX_CARGO_WRAPPER");
-    runfiles::Runfiles::create()
-        .expect("runfiles")
-        .rlocation(&key)
-        .filter(|path| path.exists())
-        .unwrap_or_else(|| panic!("{key} is not in the runfiles"))
+    dx_testing::env_rlocation("DX_CARGO_WRAPPER")
 }
 
 fn workspace(root: &Path) -> PathBuf {

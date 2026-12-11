@@ -1,17 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use std::env;
     use std::fs;
     use std::path;
     use std::path::PathBuf;
 
     fn release_file(suffix: &str) -> PathBuf {
-        let files = env::var("DX_RELEASE_FILES").expect("DX_RELEASE_FILES must list the release");
-        let rel = files
-            .split_whitespace()
-            .find(|path| path.ends_with(suffix))
-            .unwrap_or_else(|| panic!("no release file ends with {suffix}: {files}"));
-        dx_testing::resolve_runfiles(rel)
+        dx_testing::env_file_ending("DX_RELEASE_FILES", suffix)
     }
 
     #[test]

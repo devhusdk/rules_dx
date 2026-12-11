@@ -138,7 +138,6 @@ fn a_stdout_report_owns_stdout_so_no_summary_is_written() {
 }
 
 #[test]
-#[cfg(any(unix, windows))]
 fn closed_pipe_schedules_no_work() {
     let mut writer = closed_pipe();
     let harness = Harness::new("wf-closed-pipe");

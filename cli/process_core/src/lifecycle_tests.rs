@@ -827,13 +827,11 @@ fn never() -> Option<i32> {
     None
 }
 
-#[cfg(any(unix, windows))]
 fn stop_when_armed(lock: &Path, signal: i32) -> impl Fn() -> Option<i32> {
     let owned_lock = lock.to_path_buf();
     move || owned_lock.exists().then_some(signal)
 }
 
-#[cfg(any(unix, windows))]
 fn withdraw_when_armed(lock: &Path) -> impl Fn() -> bool {
     let owned_lock = lock.to_path_buf();
     move || owned_lock.exists()
@@ -992,7 +990,6 @@ fn streamed_empty_argv_is_rejected() {
     assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
 }
 
-#[cfg(any(unix, windows))]
 #[test]
 fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
     let _fork = dx_testing::forking();
@@ -1408,7 +1405,6 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
     assert_still_held(&lock);
 }
 
-#[cfg(any(unix, windows))]
 #[test]
 fn streamed_withdraw_terminates_the_owned_tree() {
     let _fork = dx_testing::forking();

@@ -7,9 +7,7 @@ pub mod errno;
 pub mod exit;
 #[cfg(unix)]
 pub mod fd;
-#[cfg(any(unix, windows))]
 pub use dx_os_sys_core::fs;
-#[cfg(any(unix, windows))]
 pub mod host;
 #[cfg(unix)]
 pub mod job;

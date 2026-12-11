@@ -8,7 +8,7 @@ load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo"
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
-load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_crt_static_settings")
+load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc_crt_validate", "msvc_coverage_copts", "msvc_crt_static_settings")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
@@ -51,39 +51,47 @@ _NO_STATIC_CPP_RUNTIMES = "-static_link_cpp_runtimes"
 _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 _EXTRA_EXEC_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_exec_rustc_flag"))
 _IS_EXEC = "//command_line_option:is exec configuration"
-_CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST]
-
 _COVERAGE = "//command_line_option:collect_code_coverage"
+_COPT = "//command_line_option:copt"
+_CRT_INPUTS = ["//command_line_option:features", _EXTRA_RUSTC_FLAG, _EXTRA_EXEC_RUSTC_FLAG, _IS_EXEC, MSVC_CRT_FROM_RUST, _COVERAGE, _COPT]
+_CRT_OUTPUTS = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COPT]
 
 _WASIP1_PLATFORM = Label("@rules_rust//rust/platform:wasip1")
 
-def _cpp_runtime_transition_impl(settings, attr):
-    """Turns off static C++ runtime linking on libstdc++ platforms."""
+def _cpp_runtime_settings(settings, attr, coverage):
+    """Returns the C++ runtime, MSVC CRT and MSVC coverage stdio settings of a Rust subtree."""
     features = settings["//command_line_option:features"]
     from_rust = settings[MSVC_CRT_FROM_RUST]
     if attr.libstdcxx and _NO_STATIC_CPP_RUNTIMES not in features:
         features = features + [_NO_STATIC_CPP_RUNTIMES]
     extra = settings[_EXTRA_EXEC_RUSTC_FLAG] if settings[_IS_EXEC] else settings[_EXTRA_RUSTC_FLAG]
     if attr.msvc and (attr.crt_static or any([msvc_crt_static_flag(flag) for flag in extra])):
-        return msvc_crt_static_settings(features)
-    return {"//command_line_option:features": features, MSVC_CRT_FROM_RUST: from_rust}
+        out = msvc_crt_static_settings(features)
+    else:
+        out = {"//command_line_option:features": features, MSVC_CRT_FROM_RUST: from_rust}
+    out[_COPT] = msvc_coverage_copts(settings[_COPT], attr.msvc, coverage)
+    return out
+
+def _cpp_runtime_transition_impl(settings, attr):
+    return _cpp_runtime_settings(settings, attr, settings[_COVERAGE])
 
 _cpp_runtime_transition = transition(
     implementation = _cpp_runtime_transition_impl,
     inputs = _CRT_INPUTS,
-    outputs = ["//command_line_option:features", MSVC_CRT_FROM_RUST],
+    outputs = _CRT_OUTPUTS,
 )
 
 def _rust_binary_settings(settings, attr, _platforms):
     """Turns off static C++ runtime linking, and coverage when targeting WASI."""
-    out = _cpp_runtime_transition_impl(settings, attr)
-    out[_COVERAGE] = settings[_COVERAGE] and attr.wasm != "wasi"
+    coverage = settings[_COVERAGE] and attr.wasm != "wasi"
+    out = _cpp_runtime_settings(settings, attr, coverage)
+    out[_COVERAGE] = coverage
     return out
 
 rust_binary_transition = platforms_transition(
     _rust_binary_settings,
-    inputs = _CRT_INPUTS + [_COVERAGE],
-    outputs = ["//command_line_option:features", MSVC_CRT_FROM_RUST, _COVERAGE],
+    inputs = _CRT_INPUTS,
+    outputs = _CRT_OUTPUTS + [_COVERAGE],
     platforms = lambda attr, _current: [str(_WASIP1_PLATFORM)] if attr.wasm == "wasi" else [],
 )
 

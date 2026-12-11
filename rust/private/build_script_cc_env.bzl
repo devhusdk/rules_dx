@@ -5,6 +5,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//core:msvc_crt.bzl", "MSVC_LEGACY_WIDE_STDIO")
 
 BUILD_SCRIPT_CC_ENV = {
     "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
@@ -20,7 +21,6 @@ BUILD_SCRIPT_CC_ENV = {
     "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
 }
 
-_UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
 _PATH_PLACEHOLDERS = [
     apple_support.path_placeholders.xcode(),
     apple_support.path_placeholders.sdkroot(),
@@ -141,7 +141,7 @@ def _build_script_cc_env_impl(ctx):
         host_cflags = _compile_flags(exec_cc_toolchain, exec_features, ACTION_NAMES.c_compile)
         host_cxxflags = _compile_flags(exec_cc_toolchain, exec_features, ACTION_NAMES.cpp_compile)
         if coverage and rust.exec_triple.str.endswith("-windows-msvc"):
-            host_cflags += " " + _UNDEF_ISO_STDIO
+            host_cflags += " " + MSVC_LEGACY_WIDE_STDIO
     else:
         host_tools = target_tools
         host_cflags = ""
@@ -151,7 +151,7 @@ def _build_script_cc_env_impl(ctx):
     msvc_tools = [ctx.attr.msvc_lib[DefaultInfo], ctx.attr.clang_cl[DefaultInfo]] if msvc else []
     variables = {
         "DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC": "1" if clang_cl else "",
-        "DX_BS_CFLAGS": _UNDEF_ISO_STDIO if coverage and msvc else "",
+        "DX_BS_CFLAGS": MSVC_LEGACY_WIDE_STDIO if coverage and msvc else "",
         "DX_BS_CLANG_CL": _pwd_tool(ctx.file.clang_cl.path) if msvc else "",
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,

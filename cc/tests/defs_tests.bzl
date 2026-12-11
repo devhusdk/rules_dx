@@ -6,7 +6,7 @@ load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
 load("//cc/private/toolchain/launcher:defs.bzl", "launcher_cpus")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_crt_reset_settings", "msvc_crt_static_settings")
+load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -65,6 +65,10 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("rust marks the static CRT", msvc_crt_static_settings(["a"]), {"//command_line_option:features": ["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], MSVC_CRT_FROM_RUST: True}),
             expect_equal("cc_binary under rust drops the static CRT", msvc_crt_reset_settings(["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], True), {"//command_line_option:features": ["a"], MSVC_CRT_FROM_RUST: False}),
             expect_equal("cc_binary keeps a command line static CRT", msvc_crt_reset_settings(["static_link_msvcrt"], False), {"//command_line_option:features": ["static_link_msvcrt"], MSVC_CRT_FROM_RUST: False}),
+            expect_equal("msvc coverage undefines ISO wide stdio", msvc_coverage_copts(["/O2"], True, True), ["/O2", "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"]),
+            expect_equal("msvc coverage adds the undefine once", msvc_coverage_copts(["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"], True, True), ["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"]),
+            expect_equal("msvc without coverage keeps ISO wide stdio", msvc_coverage_copts([], True, False), []),
+            expect_equal("non-msvc coverage keeps copts", msvc_coverage_copts([], False, True), []),
             expect_equal("a windows x86_64 host builds only the arm64 launcher", launcher_cpus(["@platforms//cpu:x86_64", "@platforms//os:windows"]), ["aarch64"]),
             expect_equal("a windows arm64 host builds only the x86_64 launcher", launcher_cpus(["@platforms//cpu:aarch64", "@platforms//os:windows"]), ["x86_64"]),
             expect_equal("a linux host builds every windows launcher", launcher_cpus(["@platforms//cpu:x86_64", "@platforms//os:linux"]), ["aarch64", "x86_64"]),

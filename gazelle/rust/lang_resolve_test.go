@@ -1474,7 +1474,7 @@ func TestSrcsMergeKeepsHandSelects(t *testing.T) {
 			{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: rule.ExprFromValue([]string{"src/unix.rs"})},
 		}}}},
 	}
-	got := exprString(srcsExpr{files: []string{"src/lib.rs", "src/unix.rs", "src/util.rs", "src/win.rs"}}.Merge(existing))
+	got := exprString(selectKeepingList{items: []string{"src/lib.rs", "src/unix.rs", "src/util.rs", "src/win.rs"}}.Merge(existing))
 	for _, want := range []string{`"src/lib.rs"`, `"src/util.rs"`, "select("} {
 		if !strings.Contains(got, want) {
 			t.Errorf("srcs merge = %s, missing %s", got, want)
@@ -1483,7 +1483,7 @@ func TestSrcsMergeKeepsHandSelects(t *testing.T) {
 	if strings.Count(got, "src/unix.rs") != 1 || strings.Count(got, "src/win.rs") != 1 {
 		t.Errorf("srcs merge = %s, want select-owned files only inside the select", got)
 	}
-	if got := exprString(srcsExpr{files: []string{"a.rs"}}.Merge(rule.ExprFromValue([]string{"b.rs"}))); got != `["a.rs"]` {
+	if got := exprString(selectKeepingList{items: []string{"a.rs"}}.Merge(rule.ExprFromValue([]string{"b.rs"}))); got != `["a.rs"]` {
 		t.Errorf("plain srcs merge = %s", got)
 	}
 }

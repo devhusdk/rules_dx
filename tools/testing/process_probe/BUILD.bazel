@@ -1,4 +1,5 @@
 load("@dx_crates//process_probe:data.bzl", "aliases")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -25,7 +26,10 @@ rust_binary(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/test_wait:dx_test_wait",
-    ],
+    ] + on_windows(
+        ["//cli/os_sys:dx_os_sys"],
+        [],
+    ),
 )
 
 rust_test(

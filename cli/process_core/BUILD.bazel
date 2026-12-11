@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,17 +12,22 @@ rust_library(
     srcs = [
         "src/capture.rs",
         "src/groups.rs",
-        "src/groups_unix.rs",
-        "src/groups_windows.rs",
         "src/lib.rs",
         "src/lifecycle.rs",
-        "src/lifecycle_unix.rs",
-        "src/lifecycle_windows.rs",
-        "src/procs.rs",
-        "src/procs_windows.rs",
         "src/shell.rs",
-        "src/terminal.rs",
-    ],
+    ] + on_windows(
+        [
+            "src/groups_windows.rs",
+            "src/lifecycle_windows.rs",
+            "src/procs_windows.rs",
+        ],
+        [
+            "src/groups_unix.rs",
+            "src/lifecycle_unix.rs",
+            "src/procs.rs",
+            "src/terminal.rs",
+        ],
+    ),
     crate_name = "dx_process_core",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
@@ -58,21 +64,26 @@ rust_test(
         "src/capture_tests.rs",
         "src/groups.rs",
         "src/groups_tests.rs",
-        "src/groups_unix.rs",
-        "src/groups_windows.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/lifecycle.rs",
         "src/lifecycle_tests.rs",
-        "src/lifecycle_unix.rs",
-        "src/lifecycle_windows.rs",
-        "src/procs.rs",
         "src/procs_tests.rs",
-        "src/procs_windows.rs",
         "src/shell.rs",
         "src/shell_tests.rs",
-        "src/terminal.rs",
-    ],
+    ] + on_windows(
+        [
+            "src/groups_windows.rs",
+            "src/lifecycle_windows.rs",
+            "src/procs_windows.rs",
+        ],
+        [
+            "src/groups_unix.rs",
+            "src/lifecycle_unix.rs",
+            "src/procs.rs",
+            "src/terminal.rs",
+        ],
+    ),
     coverage_lib = ":dx_process_core",
     crate_name = "dx_process_core",
     crate_root = "src/lib.rs",

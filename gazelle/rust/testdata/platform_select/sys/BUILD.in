@@ -1,0 +1,9 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "ops",
+    srcs = ["src/lib.rs"],
+    crate_name = "unix_ops",
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+)

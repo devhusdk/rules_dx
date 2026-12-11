@@ -14,9 +14,7 @@ filegroup(
 rust_library(
     name = "dx_testing_exec_log",
     testonly = True,
-    srcs = [
-        "src/lib.rs",
-    ],
+    srcs = ["src/lib.rs"],
     aliases = aliases(),
     crate_name = "dx_testing_exec_log",
     crate_root = "src/lib.rs",

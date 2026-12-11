@@ -31,7 +31,9 @@ class BuildInfoTest(unittest.TestCase):
 
     def test_package_identity(self) -> None:
         """The package and the generated module live in the same directory."""
-        core_dir = Path(ledger.core.__file__).parent
+        core_file = ledger.core.__file__
+        assert core_file is not None
+        core_dir = Path(core_file).parent
         assert core_dir.parts[-2:] == ("ledger", "core"), core_dir
         assert Path(build_info.__file__).parent == core_dir
         assert (core_dir / "items.json").exists()

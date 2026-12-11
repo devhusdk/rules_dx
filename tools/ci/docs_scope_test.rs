@@ -1,21 +1,14 @@
 #[cfg(test)]
 mod tests {
     use docs_scope::lint_argv;
-    #[cfg(unix)]
     use dx_process_core::capture::run_captured;
-    #[cfg(unix)]
     use std::env;
-    #[cfg(unix)]
     use std::fs;
-    #[cfg(unix)]
-    use std::fs::Permissions;
-    #[cfg(unix)]
+    use std::iter;
     use std::process::Command;
-    #[cfg(unix)]
     use std::time::Duration;
 
     const PROBE: &str = "DX_SCOPE_EXECUTED";
-    #[cfg(unix)]
     const TIMEOUT: Duration = Duration::from_secs(60);
 
     fn args(items: &[&str]) -> Vec<String> {
@@ -81,27 +74,26 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_binary_runs_bazel_without_a_shell() {
-        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("docs-scope").unwrap();
         let bin = scratch.path().join("bin");
-        dx_test_scratch::write(
-            &bin,
-            "bazel",
-            "#!/bin/sh\nfor arg in \"$@\"; do printf '%s\\n' \"$arg\"; done > \"$DX_ARGV_LOG\"\n",
+        fs::create_dir_all(&bin).unwrap();
+        dx_testing::copy_executable(
+            &dx_testing::env_file("DX_STUB_TOOL"),
+            &bin.join(format!("bazel{}", env::consts::EXE_SUFFIX)),
+        );
+        let log = scratch.path().join("argv.log");
+        let path = env::join_paths(
+            iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
         )
         .unwrap();
-        fs::set_permissions(bin.join("bazel"), Permissions::from_mode(0o755)).unwrap();
-        let log = scratch.path().join("argv.log");
-        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
         let exe = dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap());
         let done = run_captured(
             Command::new(exe)
                 .current_dir(scratch.path())
                 .env("DX_DOCS_SCOPE", "//... //docs:all")
-                .env("DX_ARGV_LOG", &log)
+                .env("DX_STUB_ARGV", &log)
                 .env("BAZEL_CONFIG", "--config=ci")
                 .env("BB_ARGS", "")
                 .env("PATH", path),

@@ -1,35 +1,50 @@
 # Repository Instructions
 
-This repository uses Bazel.
+This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` before you edit docs.
 
-- Treat warnings as errors.
-- Docs rules also live in `docs/AGENTS.md`. Read it before you edit docs.
-- Repo layout rules live in `docs/design/layout.md`. New language code goes in `<lang>/`. Never add a family module. Build-rule changes for `php`, `lua` and `qt` go in the `rules_php`, `rules_lua` and `rules_qt` rule-set modules.
-- Public API only in `<lang>/defs.bzl` and `<lang>/extensions.bzl`. Implementation goes in `<lang>/private/`. Tests go in `<lang>/tests/`. No label points into `private/`.
-- Every fact has one source; language facts live in `<lang>/lang.json` and `<lang>/pins.json`. Code reads it and derives lists of languages, registries, owners and patches from it. Never repeat its values or keep a copy by hand. Write only the exceptions to a default.
-- Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it; never sync it by hand. Generated data holds only non-default keys.
-- `core/` never loads a language `.bzl` file. One exception: `core/quality/tools.bzl` loads the `_tools.bzl` files.
-- Root holds only language directories and the shared directories in `docs/design/layout.md`.
-- Docs are for people who use or release rules_dx: command pages, guides, tutorials, READMEs, `examples/`, and runbooks like `RELEASING.md`. The docs build generates doc pages such as the support matrix, the supported surface, the quality configs and the language pages. Never commit them. Never write design rationale, history, alternatives, or implementation notes. One exception: the "What rules_dx replaces" section in `README.md` may state what you get and what it costs. Keep it to those two lists.
-- User docs stay complete: every command page documents its flags, scopes, output, reports, exit codes, and examples. Match `dx <command> --help`. Keep them user-facing; still no rationale, history, or issue numbers.
-- No comments in any language, Rust `///`/`//!` and Go doc comments included. Use names and tests instead. Assigned strings like `_HUB_BUILD = """..."""` are code, not comments.
-- Kept: tool directives, shebangs, license headers, lines tools parse (`# Why:`, `# Upstream:`, `# dx:`), `LCOV_EXCL_*`, `# floor:`, `// SAFETY:`, one Starlark docstring line per item, one clap `--help` line per flag.
-- Nothing is released, so write no compatibility code: no deprecated attr, in-module `alias`, re-export `.bzl` file, version conditional, or name that says so.
-- Delete dead code, unused modes and flags, and empty allowlists. Don't keep them for later.
-- Wire a new language or tool through its registry (`<lang>/lang.json`, `tool()` in `core/quality/tool_defs.bzl`), not by hand edits in many files. Code two families share goes in a shared crate or `.bzl` file, never a copy.
-- Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, no source-scanning allowlists, no guards that code lacks something. Read structured data or run the thing.
-- No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings or ratchets, never exact counts.
-- Tests are deterministic: write under `TEST_TMPDIR`, seed all randomness, and use no network, no host tools like `ldd` or browsers, no wall-clock asserts, and no sleeps to wait for something.
-- Use goldens only for user-facing message text; assert outcomes otherwise. Write one table-driven test, not near-copies, and none for a behavior another test already covers. Shared test helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
-- CI: every check has one owning job. Run on Linux unless the check depends on the host. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
-- Rules that choose what to build for take `platforms`, a string list; `target_compatible_with` only marks compatibility.
-- Write plain and human, like you are showing a colleague. Short sentences, everyday words, commands first. In docs, one line on what a thing does and when to use it is welcome. Leave out design backstory, except the "What rules_dx replaces" section in `README.md`.
-- Don't wait on upstream. Patch it here, or fetch the fixed rule set in rules_dx's own module extension, so consumers get the fix now. Then fix it upstream too: open an upstream issue first, then a small PR that follows that repo's contributing guide and style and includes a regression test. Link both from the rules_dx issue.
-- Bazel bugs get fixed in Bazel, not worked around in rules_dx. No retries, sleeps, restarts, flag downgrades, or tags that hide a Bazel bug. Open a bazelbuild/bazel issue and a PR with a regression test. Put the fix on the `devhusdk/bazel` fork branch, cut a new fork build (`<version>-dxN`), and move `.bazelversion` to it. Delete the fork patch once an upstream release carries the fix.
-- Patches only shrink. Every patch's `Upstream:` line names the upstream issue or pull request; `none` only for a rules_dx-only change. Bump to a release with the fix instead of patching, and delete the patch once the pinned release carries it.
-- No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the issue or PR. It dispatches `evidence.yml` and replies with the run URL. Wait with `gh pr checks <n> --watch`.
-- Changed a lock input (`MODULE.bazel`, a `bazel_dep`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `dx check --apply` refreshes the root `MODULE.bazel.lock`; commit it in the same PR. Every extension keeps one `general` lock entry. A lock merge conflict resolves itself when the two sides edit different entries; otherwise run `dx check --apply`.
-- Fresh container or clone: run `dx --version` first. It builds dx from source. See "Work in a cloud container" in CONTRIBUTING.md.
+## Layout
+
+- Follow `docs/design/layout.md`. Root holds only language directories and the shared directories it lists. Never add a family module.
+- Language code goes in `<lang>/`: public API only in `defs.bzl` and `extensions.bzl`, implementation in `private/`, tests in `tests/`. No label points into `private/`.
+- Build-rule changes for `php`, `lua` and `qt` go in the `rules_php`, `rules_lua` and `rules_qt` modules.
+- `core/` never loads a language `.bzl` file, except `core/quality/tools.bzl` loading the `_tools.bzl` files.
+- Every fact has one source. Language facts live in `<lang>/lang.json` and `<lang>/pins.json`; code derives languages, registries, owners and patches from them. Write only the exceptions to a default.
+- Wire a new language or tool through its registry (`<lang>/lang.json`, `tool()` in `core/quality/tool_defs.bzl`). Code two families share goes in a shared crate or `.bzl` file, never a copy.
+- Rules that choose what to build for take `platforms`, a string list. `target_compatible_with` only marks compatibility.
+- Bazel flags every consumer needs go in the preset (`tools/bazelrc`), not in `.bazelrc`.
+
+## Code
+
+- No comments in any language, Rust `///`/`//!` and Go doc comments included. Use names and tests instead.
+- Kept: tool directives, shebangs, license headers, lines tools parse (`# Why:`, `# Upstream:`, `# dx:`, `# floor:`), `LCOV_EXCL_*`, `// SAFETY:`, one Starlark docstring line per item, one clap `--help` line per flag. Assigned strings like `_HUB_BUILD = """..."""` are code.
+- No suppressions. No `#[allow]`, `#[expect]`, `noqa`, `buildifier: disable`, `shellcheck disable`, `eslint-disable`, or lint excludes. Fix the cause.
+- No `# keep` in BUILD files. Fix the Gazelle extension or add a `# gazelle:resolve` in the narrowest package.
+- Every action stays cacheable. No `no-cache`, `no-remote`, `--nocache_test_results`, `--noremote_accept_cached` or `modify_execution_info`. If a result depends on the host, make the host fact an input.
+- Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it. Generated data holds only non-default keys.
+- Nothing is released, so write no compatibility code: no deprecated attr, in-module `alias`, re-export `.bzl` file, or version conditional.
+- Delete dead code, unused modes and flags, and empty allowlists.
+
+## Tests
+
+- Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
+- No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
+- Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no network, host tools, wall-clock asserts or sleeps.
+- Never hide a failure with a longer timeout, a retry, `flaky`, or a skip. Fix it.
+- Goldens only for user-facing message text. One table-driven test, not near-copies. Shared helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
+
+## Upstream and patches
+
+- Don't wait on upstream. Patch it here, or fetch the fixed rule set in rules_dx's own module extension. Then open an upstream issue and a small PR with a regression test that follows that repo's contributing guide. Link both from the rules_dx issue.
+- Bazel bugs get fixed in Bazel, never worked around with retries, sleeps, restarts, flag downgrades or tags. Put the fix on the `devhusdk/bazel` fork, cut `<version>-dxN`, and move `.bazelversion` to it.
+- Patches only shrink. Every patch's `Upstream:` line names the upstream issue or PR; `none` only for a rules_dx-only change. Bump to a release with the fix instead of patching, and delete the patch once the pinned release has it.
+
+## Workflow
+
+- Fresh clone or container: run `dx --version` first. It builds dx from source.
+- Changed a lock input (`MODULE.bazel`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `dx check --apply` refreshes `MODULE.bazel.lock`. Commit it in the same PR.
+- Never pass `--announce_rc`. It prints the remote cache key.
+- CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
+- No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the PR. It dispatches `evidence.yml` and replies with the run URL.
 
 <!-- dx:begin -->
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.

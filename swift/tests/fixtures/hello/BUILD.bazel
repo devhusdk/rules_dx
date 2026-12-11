@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
@@ -10,18 +11,18 @@ package(
 
 _LINUX = ["@platforms//os:linux"]
 
-_POSIX = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_POSIX = on_os(
+    ["@platforms//:incompatible"],
+    linux = [],
+    macos = [],
+)
 
-_TESTING = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "@platforms//os:windows": ["@platforms//cpu:x86_64"],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_TESTING = on_os(
+    ["@platforms//:incompatible"],
+    linux = [],
+    macos = [],
+    windows = ["@platforms//cpu:x86_64"],
+)
 
 swift_library(
     name = "greet",

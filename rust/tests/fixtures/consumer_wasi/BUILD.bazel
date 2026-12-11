@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_wasi_binary_tests")
@@ -118,10 +119,7 @@ rust_test(
     srcs = ["src/custom_runtime_test.rs"],
     crate_root = "src/custom_runtime_test.rs",
     edition = "2021",
-    runtime = select({
-        "@platforms//os:windows": "injecting_runtime.cmd",
-        "//conditions:default": "injecting_runtime.sh",
-    }),
+    runtime = on_windows("injecting_runtime.cmd", "injecting_runtime.sh"),
     wasm = "wasi",
     deps = [":consumer_wasi_lib"],
 )

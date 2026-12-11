@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
@@ -16,10 +17,10 @@ haskell_library(
     ghcopts = [
         "-Wall",
         "-Werror",
-    ] + select({
-        "@platforms//os:linux": ["-DDX_LINUX"],
-        "//conditions:default": [],
-    }),
+    ] + on_os(
+        [],
+        linux = ["-DDX_LINUX"],
+    ),
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":probe_c",
@@ -33,11 +34,9 @@ haskell_binary(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     visibility = ["//tools/testing:__pkg__"],
     deps = [
+        ":probe",
         "@dx_haskell_toolchains//lib:base",
-    ] + select({
-        "@platforms//os:linux": [":probe"],
-        "//conditions:default": [":probe"],
-    }),
+    ],
 )
 
 haskell_test(

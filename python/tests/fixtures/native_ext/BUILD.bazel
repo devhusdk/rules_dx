@@ -2,7 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "on_os", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 
@@ -71,11 +71,11 @@ python_test(
     ),
     imports = ["."],
     runner = "plain",
-    target_compatible_with = select({
-        "@platforms//os:linux": [],
-        "@platforms//os:windows": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = on_os(
+        ["@platforms//:incompatible"],
+        linux = [],
+        windows = [],
+    ),
     deps = [
         ":stubs",
         "@rules_python//python/runfiles",

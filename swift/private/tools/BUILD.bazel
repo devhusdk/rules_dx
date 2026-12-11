@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
@@ -134,10 +134,10 @@ swift_host_launcher(
 
 alias(
     name = "swift",
-    actual = select({
-        "@platforms//os:macos": ":swift_macos",
-        "//conditions:default": ":swift_linux",
-    }),
+    actual = on_os(
+        ":swift_linux",
+        macos = ":swift_macos",
+    ),
 )
 
 real_source_target(

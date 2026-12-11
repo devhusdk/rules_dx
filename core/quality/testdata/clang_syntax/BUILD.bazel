@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:native_config.bzl", "clang_tidy_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
@@ -111,10 +112,10 @@ cc_library(
 cc_library(
     name = "header_only_cpp_std",
     hdrs = ["widget.h"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     tags = ["manual"],
     visibility = ["//core/quality/tests:__pkg__"],
 )

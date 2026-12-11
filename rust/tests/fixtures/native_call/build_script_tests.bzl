@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
+load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_runs", "build_script_runs_aspect")
 
 def _relative(value):
@@ -204,14 +205,14 @@ def build_script_libstdcxx_test(name, target):
     _libstdcxx_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("linux_x86_64"),
         target_under_test = target,
     )
     _libstdcxx_test(
         name = name + "_arm64",
         size = "small",
         gcc = "dx_gcc_linux_aarch64",
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        target_compatible_with = platform_constraints("linux_arm64"),
         target_under_test = target,
     )
 
@@ -223,7 +224,7 @@ def build_script_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -233,7 +234,7 @@ def build_script_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+                target_compatible_with = platform_constraints("linux_arm64"),
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -241,7 +242,7 @@ def build_script_compiler_tests(name, target):
     _llvm_test(
         name = llvm_windows,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
     tests.append(llvm_windows)
@@ -301,7 +302,7 @@ def cross_build_script_identity_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -312,7 +313,7 @@ def build_script_msvc_test(name, target):
     _msvc_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
 
@@ -408,7 +409,7 @@ def rust_link_windows_test(name, target):
     _link_windows_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
     )
 
@@ -439,7 +440,7 @@ def rust_link_compiler_tests(name, target):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("linux_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -449,7 +450,7 @@ def rust_link_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+                target_compatible_with = platform_constraints("linux_arm64"),
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -510,7 +511,7 @@ def rust_msvc_crt_mixed_actions_test(name, target):
     _crt_mixed_actions_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("windows_x86_64"),
         target_under_test = target,
         **_CRT_MISMATCH
     )
@@ -536,7 +537,7 @@ def rust_msvc_crt_tests(name, ok, bad, target_flag):
         rule(
             name = test,
             size = "small",
-            target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
             **expected
         )
@@ -550,7 +551,7 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
         _crt_bad_test(
             name = test,
             size = "small",
-            target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
             **_CRT_MISMATCH
         )

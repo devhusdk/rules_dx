@@ -3,6 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
@@ -414,7 +415,7 @@ def compatible(flags):
     macos_arm64 = flags.get("macos_arm64", False)
     windows_x86_64 = flags.get("windows_x86_64", False)
     windows_arm64 = flags.get("windows_arm64", False)
-    linux = ["@platforms//os:linux"] if linux_arm64 else ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+    linux = ["@platforms//os:linux"] if linux_arm64 else platform_constraints("linux_x86_64")
     if not macos_arm64 and not windows_x86_64 and not windows_arm64:
         return linux
     if windows_x86_64 and windows_arm64:
@@ -425,11 +426,7 @@ def compatible(flags):
         windows = ["@platforms//cpu:aarch64"]
     else:
         windows = linux
-    return select({
-        "@platforms//os:macos": ["@platforms//cpu:aarch64"] if macos_arm64 else linux,
-        "@platforms//os:windows": windows,
-        "//conditions:default": linux,
-    })
+    return on_os(linux, macos = ["@platforms//cpu:aarch64"] if macos_arm64 else linux, windows = windows)
 
 def matrix_case_platforms(case):
     """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS."""

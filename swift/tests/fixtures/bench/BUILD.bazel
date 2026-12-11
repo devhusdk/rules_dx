@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "on_os")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -8,11 +9,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-_NATIVE = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_NATIVE = on_os(
+    ["@platforms//:incompatible"],
+    linux = [],
+    macos = [],
+)
 
 swift_bench(
     name = "parse_bench",

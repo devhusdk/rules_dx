@@ -6,7 +6,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
     "dx_forward_data_attr",
@@ -268,21 +268,13 @@ qt_frameworks = rule(
 )
 
 def _bundle_runpath():
-    return select({
-        "@platforms//os:macos": [QT_BUNDLE_MACOS_RUNPATH],
-        "@platforms//os:windows": [],
-        "//conditions:default": [QT_BUNDLE_RUNPATH],
-    })
+    return on_os([QT_BUNDLE_RUNPATH], macos = [QT_BUNDLE_MACOS_RUNPATH], windows = [])
 
 def _no_object_linkopts():
     return on_windows(["/IGNORE:4001"], [])
 
 def _link_static(static):
-    return True if static else select({
-        "@platforms//os:macos": True,
-        "@platforms//os:windows": True,
-        "//conditions:default": False,
-    })
+    return True if static else on_os(False, macos = True, windows = True)
 
 def _pic_copts():
     return on_windows([], ["-fPIC"])

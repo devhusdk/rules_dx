@@ -1,5 +1,6 @@
 """Cases where the real aspect and runner run on a fixture and the result file is checked."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load(":real_results.bzl", "real_result_test")
 
 visibility(["//core/..."])
@@ -35,7 +36,7 @@ def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability
     case = _gcc_case(tool, capability, name, target, contains, absent, config)
     case["name"] = "real_result_" + tool + "_cc_msvc_" + name
     case["config"] = config + "_msvc"
-    case["target_compatible_with"] = ["@platforms//os:windows", "@platforms//cpu:x86_64"]
+    case["target_compatible_with"] = platform_constraints("windows_x86_64")
     return case
 
 def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):

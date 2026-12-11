@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
+load("//core:platform_key.bzl", "on_os")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 
 def _library_impl(ctx):
@@ -91,12 +92,7 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
         name = name,
         size = "small",
         target_under_test = target_under_test,
-        tools_from = select({
-            "@platforms//os:linux": "dx_swift",
-            "@platforms//os:macos": "_macos",
-            "@platforms//os:windows": "dx_swift_windows",
-            "//conditions:default": "",
-        }),
+        tools_from = on_os("", linux = "dx_swift", macos = "_macos", windows = "dx_swift_windows"),
         **kwargs
     )
 

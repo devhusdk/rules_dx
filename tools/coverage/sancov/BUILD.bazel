@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -31,10 +32,10 @@ rust_library(
 
 alias(
     name = "launcher_or_none",
-    actual = select({
-        "@platforms//os:macos": "@dx_prebuilt//:runtime",
-        "//conditions:default": "//tools/coverage/kcov:none",
-    }),
+    actual = on_os(
+        "//tools/coverage/kcov:none",
+        macos = "@dx_prebuilt//:runtime",
+    ),
     visibility = VIS_TOOLS_PUBLIC,
 )
 

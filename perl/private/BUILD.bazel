@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("@rules_perl//perl:perl_library.bzl", _rules_perl_library = "perl_library")
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":defs.bzl", "perl_library")
@@ -30,10 +31,10 @@ config_setting(
 
 alias(
     name = "pod",
-    actual = select({
-        "@platforms//os:macos": "@dx_perl_pod//:pod",
-        "//conditions:default": ":no_pod",
-    }),
+    actual = on_os(
+        ":no_pod",
+        macos = "@dx_perl_pod//:pod",
+    ),
 )
 
 _rules_perl_library(

@@ -348,7 +348,7 @@ diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
  load(
      ":private/actions/compile.bzl",
      "compile_binary",
-@@ -331,41 +325,28 @@ def _haskell_toolchain_impl(ctx):
+@@ -331,41 +325,13 @@ def _haskell_toolchain_impl(ctx):
      if numeric_version == [8, 10, 1] or numeric_version == [8, 10, 2]:
          fail("GHC 8.10.1 and 8.10.2 not supported. Upgrade to 8.10.3 or later.")
  
@@ -388,21 +388,6 @@ diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
 -            for name, file in ghc_binaries.items()
 -        }
 +    ghc_tools = _GHC_BINARIES
-+
-+    # GHC > 9.10 does not install ghci with relocatable = true, add the tool if it is available
-+    found = False
-+    for file in ctx.files.tools:
-+        if file.basename.startswith("ghci"):
-+            ghc_tools = ghc_tools + ["ghci"]
-+            found = True
-+            break
-+    if not found:
-+        # buildifier: disable=print
-+        print(
-+            "WARN: ghci binary is not available for {}, `tools.ghci` will not exist on its haskell toolchain".format(
-+                ctx.label.repo_name,
-+            ),
-+        )
 +
 +    ghc_binaries = _lookup_binaries(ghc_tools, ctx.files.tools, ctx.attr.version)
 +    tools_struct_args = {

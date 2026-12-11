@@ -11,7 +11,6 @@ use std::io::{self, ErrorKind, Read as _};
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Instant;
 
 use super::WorktreeError;
 use super::bazelisk::{self, Binary, Pin};
@@ -1995,17 +1994,22 @@ fn settled_hold(
     record: &Record,
 ) -> Result<(Hold, bool), WorktreeError> {
     let path = pool.slot_path(record.slot);
-    let deadline = Instant::now().checked_add(host.linger_wait());
+    let mut left = host.linger_wait();
     loop {
         let snapshot = Snapshot::new(host);
         let hold = hold_known(pool, host, record, false, &snapshot);
         let lingering = snapshot.inside_besides_ancestors(&path) == Some(true);
-        let expired = deadline.is_none_or(|limit| Instant::now() >= limit);
-        if !matches!(hold, Hold::Alive) || !lingering || expired || holder_alive(host, record) {
+        if !matches!(hold, Hold::Alive)
+            || !lingering
+            || left.is_zero()
+            || holder_alive(host, record)
+        {
             return Ok((hold, lingering));
         }
         stop_check(host)?;
-        thread::sleep(LINGER_STEP);
+        let step = LINGER_STEP.min(left);
+        host.pause(step);
+        left = left.saturating_sub(step);
     }
 }
 

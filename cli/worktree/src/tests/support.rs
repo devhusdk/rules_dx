@@ -3,7 +3,7 @@ use crate::git;
 use crate::host::{DiskSpace, Host, Processes, Seen, Server, resolved, same_path};
 use crate::ops::{self, AddRequest, State};
 use crate::pool::{BusyHold, Pool, Who, hold_busy_at};
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use core::cell::Cell;
 use core::sync::atomic::AtomicUsize;
@@ -72,6 +72,8 @@ pub(crate) struct FakeHost {
     pub footprint: Mutex<BTreeMap<u32, u64>>,
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
     pub linger: Mutex<Option<Duration>>,
+    pub pauses: AtomicU64,
+    pub scan_script: Mutex<VecDeque<Vec<PathBuf>>>,
     pub max_slots: AtomicUsize,
     pub memory: Mutex<(Option<u64>, Option<u64>)>,
     pub slot_rc: Mutex<Vec<String>>,
@@ -129,6 +131,8 @@ impl FakeHost {
         Self {
             clock: AtomicU64::new(1_000_000),
             linger: Mutex::new(None),
+            pauses: AtomicU64::new(0),
+            scan_script: Mutex::new(VecDeque::new()),
             alive: Mutex::new(BTreeSet::new()),
             base_used: Mutex::new(BTreeMap::new()),
             bazelisk: Mutex::new(None),
@@ -346,6 +350,10 @@ impl Host for FakeHost {
             .unwrap_or(Duration::from_secs(5))
     }
 
+    fn pause(&self, _step: Duration) {
+        let _unused = self.pauses.fetch_add(1, Ordering::SeqCst);
+    }
+
     fn max_slots(&self) -> usize {
         self.max_slots.load(Ordering::SeqCst)
     }
@@ -395,7 +403,11 @@ impl Host for FakeHost {
                 return scan_own_namespace(caller);
             }
         }
-        let occupied = self.occupied.lock().expect("occupied");
+        let mut occupied = self.occupied.lock().expect("occupied");
+        let scripted = self.scan_script.lock().expect("script").pop_front();
+        if let Some(next) = scripted {
+            *occupied = next;
+        }
         Processes::known(
             occupied
                 .iter()

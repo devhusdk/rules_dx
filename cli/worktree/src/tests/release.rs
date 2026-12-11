@@ -1,4 +1,4 @@
-use crate::host::Host;
+use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops::{self, AddRequest, State};
 use crate::pool::{Pool, hold_busy_at};
@@ -692,14 +692,13 @@ fn release_waits_for_a_process_that_is_still_leaving_the_slot() {
     let host = FakeHost::new();
     let path = leased_to_a_gone_holder(&host, &pool);
     host.occupy(&path);
-    let occupied = Arc::clone(&host.occupied);
-    let leaving = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(100));
-        occupied.lock().expect("occupied").clear();
-    });
+    host.scan_script
+        .lock()
+        .expect("script")
+        .extend([vec![path.clone()], Vec::new()]);
     let released = ops::release(&pool, &host, &who("s2", 20), &path, false).expect("release");
-    leaving.join().expect("leaving");
     assert!(!released.already_free);
+    assert_eq!(host.pauses.load(Ordering::SeqCst), 1);
 }
 
 #[test]

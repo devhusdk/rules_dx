@@ -125,6 +125,10 @@ pub trait Host: Sync {
         EXIT_WAIT
     }
     #[inline]
+    fn pause(&self, step: Duration) {
+        thread::sleep(step);
+    }
+    #[inline]
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }

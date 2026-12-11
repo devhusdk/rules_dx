@@ -23,7 +23,7 @@ EMITTERS = {
 }
 
 _DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "dx_ocaml_dist")
-load("@rules_ocaml//build:rules.bzl", "ocaml_import")
+load("@rules_dx//ocaml/private/rules:import.bzl", "ocaml_import")
 
 package(default_visibility = ["//visibility:public"])
 

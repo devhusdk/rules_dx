@@ -9,6 +9,7 @@ load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolch
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
+load("//ocaml/private/rules:transitions.bzl", "HOST_PLATFORM", "NS_PREFIXES", "NS_SUBMODULES", "PLATFORMS", "TOOLCHAIN", "compat_settings", "executable_compat_settings", "nslib_settings")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
@@ -315,6 +316,89 @@ dx_wrapper_contract_tests(
             "the sys emitter replaces the bytecode default",
             toolchain_choice("ocamlc.opt", "sys"),
             "ocamlopt.opt",
+        ),
+        expect_equal(
+            "ocamlopt.opt puts a target on the native platforms",
+            compat_settings({
+                HOST_PLATFORM: label_string("@bazel_tools//tools:host_platform"),
+                PLATFORMS: [label_string("@platforms//host")],
+                TOOLCHAIN: "ocamlopt.opt",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@rules_ocaml//platform:ocamlopt.opt")),
+                PLATFORMS: [str(label_string("@rules_ocaml//platform:ocamlopt.opt"))],
+            },
+        ),
+        expect_equal(
+            "ocamlc.opt puts a target on the bytecode platforms",
+            compat_settings({
+                HOST_PLATFORM: label_string("@bazel_tools//tools:host_platform"),
+                PLATFORMS: [label_string("@platforms//host")],
+                TOOLCHAIN: "ocamlc.opt",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@rules_ocaml//platform:ocamlc.opt")),
+                PLATFORMS: [str(label_string("@rules_ocaml//platform:vm_any"))],
+            },
+        ),
+        expect_equal(
+            "nop keeps the platforms",
+            compat_settings({
+                HOST_PLATFORM: label_string("@bazel_tools//tools:host_platform"),
+                PLATFORMS: [label_string("@platforms//host")],
+                TOOLCHAIN: "nop",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@bazel_tools//tools:host_platform")),
+                PLATFORMS: [str(label_string("@platforms//host"))],
+            },
+        ),
+        expect_equal(
+            "a target already on the toolchain's host keeps its platforms",
+            compat_settings({
+                HOST_PLATFORM: label_string("@rules_ocaml//platform:ocamlc.opt"),
+                PLATFORMS: [label_string("@rules_ocaml//platform:ocamlc.opt")],
+                TOOLCHAIN: "ocamlc.opt",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@rules_ocaml//platform:ocamlc.opt")),
+                PLATFORMS: [str(label_string("@rules_ocaml//platform:ocamlc.opt"))],
+            },
+        ),
+        expect_equal(
+            "an executable on the ocamlc.opt exec platform builds bytecode",
+            executable_compat_settings({
+                HOST_PLATFORM: label_string("@rules_ocaml//platform:ocamlc.opt"),
+                PLATFORMS: [label_string("@rules_ocaml//platform:ocamlc.opt")],
+                TOOLCHAIN: "ocamlc.opt",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@rules_ocaml//platform:ocamlc.opt")),
+                PLATFORMS: [str(label_string("@rules_ocaml//platform:ocamlc.byte"))],
+            },
+        ),
+        expect_equal(
+            "an executable from the command line takes the toolchain's platforms",
+            executable_compat_settings({
+                HOST_PLATFORM: label_string("@bazel_tools//tools:host_platform"),
+                PLATFORMS: [label_string("@bazel_tools//tools:host_platform")],
+                TOOLCHAIN: "ocamlc.opt",
+            }),
+            {
+                HOST_PLATFORM: str(label_string("@rules_ocaml//platform:ocamlc.opt")),
+                PLATFORMS: [str(label_string("@rules_ocaml//platform:vm_any"))],
+            },
+        ),
+        expect_equal(
+            "a library resolver is namespaced by the library and its manifest",
+            nslib_settings(
+                "_greeting_upstream",
+                [label_string("//ocaml/tests/fixtures/runtime:greet")],
+            ),
+            {
+                NS_PREFIXES: ["Greeting_upstream"],
+                NS_SUBMODULES: [str(label_string("//ocaml/tests/fixtures/runtime:greet"))],
+            },
         ),
         expect_equal(
             "owned sources are .ml and .mli files",

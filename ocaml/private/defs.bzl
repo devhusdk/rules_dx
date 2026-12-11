@@ -8,7 +8,6 @@ load(
     _ocaml_library = "ocaml_library",
     _ocaml_module = "ocaml_module",
     _ocaml_signature = "ocaml_signature",
-    _ocamllex = "ocamllex",
 )
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
@@ -20,6 +19,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
 load(
     "//ocaml/private/rules:providers.bzl",
     _OCamlArchiveInfo = "OCamlArchiveInfo",
@@ -37,7 +37,7 @@ load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opt
 
 OCAML_COMPATIBLE_WITH = _OCAML_COMPATIBLE_WITH
 
-ocaml_lex = _ocamllex
+ocaml_lex = _ocaml_lex
 
 OCAML_TOOLCHAIN_FLAG = "@rules_ocaml//toolchain"
 

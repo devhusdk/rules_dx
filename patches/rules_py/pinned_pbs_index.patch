@@ -2,14 +2,15 @@ Upstream: aspect-build/rules_py#1708, aspect-build/rules_py#1709
 diff --git a/py/private/interpreter/extension.bzl b/py/private/interpreter/extension.bzl
 --- a/py/private/interpreter/extension.bzl
 +++ b/py/private/interpreter/extension.bzl
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,7 @@
  """Module extension for provisioning Python interpreters from python-build-standalone."""
  
+ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 +load("//py/private/interpreter:pinned_pbs_index.bzl", "PBS_INDEX")
  load(":repository.bzl", "python_interpreter", "python_interpreter_unavailable", "python_toolchains")
  load(":sanitize.bzl", "sanitize")
  load(":version_util.bzl", "is_decimal", "is_pre_release", "version_gt")
-@@ -174,6 +175,16 @@
+@@ -188,6 +189,16 @@
      cached = facts.get(facts_key)
      if cached:
          return cached

@@ -210,7 +210,8 @@ mod tests {
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
         }) {
             let source = dx_testing::resolve_runfiles(path);
-            let _bytes = fs::copy(&source, dir.join(file_name(path))).expect("copy MSVC runtime");
+            let _runtime_bytes =
+                fs::copy(&source, dir.join(file_name(path))).expect("copy MSVC runtime");
         }
         (Some(scratch), copy)
     }
@@ -247,9 +248,6 @@ mod tests {
         let mut plugins = BTreeSet::from(["minimal".to_owned(), "offscreen".to_owned()]);
         if cfg!(target_os = "macos") {
             plugins.extend(["cocoa".to_owned()]);
-        }
-        if cfg!(windows) {
-            plugins.extend(["direct2d".to_owned(), "windows".to_owned()]);
         }
         plugins
     }

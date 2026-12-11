@@ -3,40 +3,35 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//thrift/private:codegen.bzl", "thrift_cc_library", "thrift_rust_library")
 load("//thrift/private:defs.bzl", "ThriftInfo", "thrift_library")
 
-def _closure_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ThriftInfo]
+def _closure_impl(env, target):
+    info = target[ThriftInfo]
     paths = sorted([i.path for i in info.transitive_includes.to_list()])
     asserts.equals(env, ["thrift/tests/fixtures/closure/base.thrift", "thrift/tests/fixtures/closure/top.thrift"], paths)
     asserts.equals(env, ["top.thrift"], [f.basename for f in info.direct_srcs])
     asserts.equals(env, ["base.thrift", "top.thrift"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
     asserts.equals(env, 1, len(info.direct_deps))
     asserts.equals(env, "_base", info.direct_deps[0].name[-5:])
-    return analysistest.end(env)
 
-_closure_test = analysistest.make(_closure_impl)
+_closure_test = target_test(_closure_impl)
 
-def _chain_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ThriftInfo]
+def _chain_impl(env, target):
+    info = target[ThriftInfo]
     symlinks = [a for a in analysistest.target_actions(env) if a.mnemonic == "Symlink"]
     asserts.equals(env, ["leaf.thrift"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     asserts.equals(env, ["base.thrift", "leaf.thrift", "top.thrift"], sorted([f.basename for f in info.staged.to_list()]))
     asserts.equals(env, 1, len(info.stage_roots.to_list()))
-    return analysistest.end(env)
 
-_chain_test = analysistest.make(_chain_impl)
+_chain_test = target_test(_chain_impl)
 
-def _camel_module_impl(ctx):
-    env = analysistest.begin(ctx)
-    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+def _camel_module_impl(env, target):
+    files = target[DefaultInfo].files.to_list()
     asserts.equals(env, ["lib.rs", "shared_types.rs"], sorted([f.basename for f in files]))
-    return analysistest.end(env)
 
-_camel_module_test = analysistest.make(_camel_module_impl)
+_camel_module_test = target_test(_camel_module_impl)
 
 def thrift_library_tests(name):
     """Instantiates the thrift_library analysis tests."""

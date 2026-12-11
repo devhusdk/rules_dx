@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("//core:platform_key.bzl", "on_os")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 
 def _library_impl(ctx):
@@ -18,18 +19,15 @@ def _library_impl(ctx):
     asserts.equals(env, ctx.attr.srcs, [f.basename for f in target[SwiftDocsInfo].srcs])
     return analysistest.end(env)
 
-def _binary_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _binary_impl(env, target):
     asserts.true(env, DefaultInfo in target)
     asserts.true(env, target[DefaultInfo].files_to_run.executable != None)
-    return analysistest.end(env)
 
 swift_library_provider_test = analysistest.make(
     _library_impl,
     attrs = {"srcs": attr.string_list(default = ["greet.swift"], doc = "Basenames of the sources the docs provider must carry.")},
 )
-swift_binary_provider_test = analysistest.make(_binary_impl)
+swift_binary_provider_test = target_test(_binary_impl)
 
 _LinkLibInfo = provider(doc = "LIB values of the CppLink actions under a target.", fields = {"libs": "Depset of LIB strings."})
 
@@ -41,16 +39,14 @@ def _link_lib_aspect_impl(target, ctx):
 
 _link_lib_aspect = aspect(implementation = _link_lib_aspect_impl, attr_aspects = ["upstream"])
 
-def _dynamic_crt_impl(ctx):
-    env = analysistest.begin(ctx)
-    libs = analysistest.target_under_test(env)[_LinkLibInfo].libs.to_list()
+def _dynamic_crt_impl(env, target):
+    libs = target[_LinkLibInfo].libs.to_list()
     asserts.true(env, len(libs) > 0, "no CppLink action with a LIB")
     for lib in libs:
         asserts.true(env, "/dynamic" in lib, "LIB=" + lib)
         asserts.false(env, "/static" in lib, "LIB=" + lib)
-    return analysistest.end(env)
 
-swift_binary_dynamic_crt_test = analysistest.make(
+swift_binary_dynamic_crt_test = target_test(
     _dynamic_crt_impl,
     extra_target_under_test_aspects = [_link_lib_aspect],
     config_settings = {

@@ -1,6 +1,7 @@
 """Analysis tests for the Scala toolchains rules_dx registers."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSIONS")
 
 _SCALA_3_VERSION = [version for version in SCALA_VERSIONS if version.startswith("3.")][0]
@@ -21,18 +22,16 @@ _stats_file = rule(
     toolchains = [_SCALA_TOOLCHAIN_TYPE],
 )
 
-def _stats_file_off_impl(ctx):
-    env = analysistest.begin(ctx)
-    enabled = analysistest.target_under_test(env)[_StatsFileInfo].enabled
+def _stats_file_off_impl(env, target):
+    enabled = target[_StatsFileInfo].enabled
     asserts.false(env, enabled, "Scala toolchain writes a stats file; its compile time makes Scalac outputs differ between builds")
-    return analysistest.end(env)
 
-_stats_file_off_2_13_test = analysistest.make(
+_stats_file_off_2_13_test = target_test(
     _stats_file_off_impl,
     config_settings = {str(Label("//config:toolchains")): True},
 )
 
-_stats_file_off_3_test = analysistest.make(
+_stats_file_off_3_test = target_test(
     _stats_file_off_impl,
     config_settings = {
         str(Label("//config:toolchains")): True,
@@ -68,15 +67,13 @@ _unused = rule(
     toolchains = [_SCALA_TOOLCHAIN_TYPE],
 )
 
-def _unused_not_downgraded_impl(ctx):
-    env = analysistest.begin(ctx)
-    copts = analysistest.target_under_test(env)[_UnusedInfo].scalacopts
+def _unused_not_downgraded_impl(env, target):
+    copts = target[_UnusedInfo].scalacopts
     asserts.true(env, "-Wunused:imports,privates,locals,implicits" in copts, "the dx toolchain did not resolve")
     downgraded = [o for o in copts if o.startswith("-Wconf:") and "cat=unused" in o]
     asserts.equals(env, [], downgraded, "the Scala toolchain downgrades unused warnings, so -Xfatal-warnings cannot fail on them")
-    return analysistest.end(env)
 
-_unused_not_downgraded_test = analysistest.make(
+_unused_not_downgraded_test = target_test(
     _unused_not_downgraded_impl,
     config_settings = {str(Label("//config:toolchains")): True},
 )
@@ -104,14 +101,12 @@ _testing = rule(
     toolchains = [_TESTING_TOOLCHAIN_TYPE],
 )
 
-def _testing_resolved_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, analysistest.target_under_test(env)[_TestingInfo].resolved, "no Scala testing toolchain resolved")
-    return analysistest.end(env)
+def _testing_resolved_impl(env, target):
+    asserts.true(env, target[_TestingInfo].resolved, "no Scala testing toolchain resolved")
 
-_testing_resolved_2_13_test = analysistest.make(_testing_resolved_impl)
+_testing_resolved_2_13_test = target_test(_testing_resolved_impl)
 
-_testing_resolved_3_test = analysistest.make(
+_testing_resolved_3_test = target_test(
     _testing_resolved_impl,
     config_settings = {str(Label("@rules_scala_config//:scala_version")): _SCALA_3_VERSION},
 )
@@ -155,15 +150,13 @@ _scala_version = rule(
     toolchains = [_SCALA_TOOLCHAIN_TYPE, _TESTING_TOOLCHAIN_TYPE],
 )
 
-def _third_version_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[_ScalaVersionInfo]
+def _third_version_impl(env, target):
+    info = target[_ScalaVersionInfo]
     asserts.equals(env, _THIRD_VERSION, info.version)
     asserts.true(env, info.dx, "the dx semanticdb toolchain did not resolve")
     asserts.true(env, info.testing, "no Scala testing toolchain resolved")
-    return analysistest.end(env)
 
-_third_version_test = analysistest.make(
+_third_version_test = target_test(
     _third_version_impl,
     config_settings = {
         str(Label("//config:toolchains")): True,

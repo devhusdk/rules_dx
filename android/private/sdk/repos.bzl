@@ -37,8 +37,6 @@ PLATFORM_TOOLS = "37.0.1"
 
 BUNDLETOOL_VERSION = "1.15.5"
 
-BUNDLETOOL_SHA256 = "0ebac88764e16b2154aa7506187917d169959338ad9d510e3174bcc96c9d0f40"
-
 BUNDLETOOL_REPOSITORY = "dx_android_bundletool"
 
 DEFAULT_MIRROR = "https://dl.google.com/android/repository"
@@ -51,6 +49,8 @@ OPT_IN_PACKAGES = [
 ]
 
 _PINS = DATA["archives"]
+
+BUNDLETOOL_SHA256 = _PINS["bundletool-all-" + BUNDLETOOL_VERSION + ".jar"]["sha256"]
 
 NDK_ARTIFACTS = {
     "linux_x86_64": struct(

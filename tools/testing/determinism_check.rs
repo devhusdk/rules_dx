@@ -275,6 +275,26 @@ fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
     exec_log::diff(&parse(first)?, &parse(second)?, top)
 }
 
+fn relocated_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
+    let [first, second] = args else {
+        return Err("relocated takes two execution logs".to_owned());
+    };
+    let parse = |name: &String| {
+        let path = cwd.join(name);
+        let bytes = fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+        exec_log::ExecLog::parse(&bytes).map_err(|err| format!("{}: {err}", path.display()))
+    };
+    let after = parse(second)?;
+    let (hits, found) = exec_log::relocation(&parse(first)?, &after);
+    writeln!(
+        io::stdout(),
+        "second build: {hits} of {} spawns were cache hits",
+        after.spawn_count()
+    )
+    .map_err(|err| err.to_string())?;
+    Ok(found)
+}
+
 fn family(label: &str) -> &str {
     let path = label.strip_prefix("//").unwrap_or(label);
     path.split(['/', ':']).next().unwrap_or(path)
@@ -309,15 +329,31 @@ fn parse_shard(arg: &str) -> Result<(usize, usize), String> {
 
 fn main() -> Result<(), String> {
     let argv: Vec<String> = env::args().skip(1).collect();
-    if let Some(("diff", rest)) = argv.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
-        let cwd = env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
+    let cwd = || {
+        env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
             || env::current_dir().map_err(|err| err.to_string()),
             |dir| Ok(PathBuf::from(dir)),
-        )?;
-        for line in diff_mode(rest, &cwd)? {
-            writeln!(io::stdout(), "{line}").map_err(|err| err.to_string())?;
+        )
+    };
+    match argv.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
+        Some(("diff", rest)) => {
+            for line in diff_mode(rest, &cwd()?)? {
+                writeln!(io::stdout(), "{line}").map_err(|err| err.to_string())?;
+            }
+            return Ok(());
         }
-        return Ok(());
+        Some(("relocated", rest)) => {
+            let found = relocated_mode(rest, &cwd()?)?;
+            for line in &found {
+                writeln!(io::stderr(), "{line}").map_err(|err| err.to_string())?;
+            }
+            return if found.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("{} relocation problems", found.len()))
+            };
+        }
+        _ => {}
     }
     let mut bazel = None;
     let mut out = None;
@@ -504,6 +540,27 @@ mod tests {
         let found = compare(FIRST, SECOND).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("//:stamped"));
+    }
+
+    #[test]
+    fn relocated_mode_fails_a_spawn_that_missed_the_cache() {
+        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        fs::write(dir.join("first.zst"), CACHE_FIRST).unwrap();
+        fs::write(dir.join("second.zst"), CACHE_SECOND).unwrap();
+        let args = ["first.zst".to_owned(), "second.zst".to_owned()];
+        let found = relocated_mode(&args, &dir).unwrap();
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains("`//:changed Genrule ")
+                    && line.contains("not a cache hit")),
+            "{found:?}"
+        );
+        assert!(
+            !found.iter().any(|line| line.contains("`//:same ")),
+            "{found:?}"
+        );
+        drop(relocated_mode(&args[..1], &dir).unwrap_err());
     }
 
     #[test]

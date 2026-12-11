@@ -17,6 +17,8 @@ The guards check the rules of `docs/design/tests.md`.
 - Each build deletes its output base after `shutdown`.
 - Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
 - Outputs match between the logs by path; `<label> <mnemonic>` only names the action. It fails for an output that differs or is in one log only.
+- `determinism_check relocated <first> <second>` reads two compact execution logs of the same build in two output bases, both with the cache on. It fails for a spawn of the second build that is not a cache hit, and for an action key that differs between the logs or is in one log only.
+- `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one twice, in two scratch roots, comparing the output bytes. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, or two inputs on one runfiles path.
 
 ## Prebuilt guards
 

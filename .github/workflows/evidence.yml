@@ -37,7 +37,7 @@ on:
         required: false
         default: false
       relocate:
-        description: "test or build only: test reruns the task under a fresh output base with caches bypassed, logged to relocated.log; build runs //tools/testing:determinism_check on the scope, logged to determinism.txt."
+        description: "test or build only: test reruns the task under a fresh output base with the cache on, logged to relocated.log, and fails unless every spawn of the rerun is a cache hit with the same action key, logged to relocation.txt; build runs //tools/testing:determinism_check on the scope, logged to determinism.txt."
         type: boolean
         required: false
         default: false
@@ -344,6 +344,9 @@ jobs:
               bazel "${startup[@]}" test --keep_going --noshow_progress --skip_incompatible_explicit_targets "${profile[@]}" "--build_event_binary_file=$RUNNER_TEMP/bep/$(basename "$log" .log).bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs --test_timeout="$DX_TEST_TIMEOUT" "${downloads[@]}" "${extra[@]}" "${patterns[@]}" "${flags[@]}" 2>&1 | tee "$log"
             fi
           }
+          if [ "$DX_RELOCATE" = true ] && [ "$DX_TASK" = test ]; then
+            extra+=("--execution_log_compact_file=$RUNNER_TEMP/evidence/first.exec.log")
+          fi
           run_task "$RUNNER_TEMP/evidence/evidence.log"
           if [ "$DX_RELOCATE" = true ] && [ "$DX_TASK" = build ]; then
             bazel_bin="$(command -v bazel)"
@@ -353,10 +356,11 @@ jobs:
             base="$RUNNER_TEMP/relocated-base"
             rm -rf "$base"
             startup=("--output_base=$base")
-            extra=(--disk_cache= --noremote_accept_cached)
+            extra=("--execution_log_compact_file=$RUNNER_TEMP/evidence/relocated.exec.log")
             profile=()
             run_task "$RUNNER_TEMP/evidence/relocated.log"
             bazel "--output_base=$base" shutdown
+            bazel run --noshow_progress //tools/testing:determinism_check -- relocated "$RUNNER_TEMP/evidence/first.exec.log" "$RUNNER_TEMP/evidence/relocated.exec.log" 2>&1 | tee "$RUNNER_TEMP/evidence/relocation.txt"
           fi
       - name: Print the failing test log tails
         if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}

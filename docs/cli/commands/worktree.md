@@ -83,9 +83,6 @@ slot is reusable it exits `1` with `pool_full` and says how many slots are held;
 release a slot or raise the limit.
 A slot that failed to delete counts until it is gone. A slot directory deleted
 by hand is unlocked in git and reused.
-It deletes the main checkout's `reference-transaction` git hook when its second
-line is `# Written by dx worktree add, which rewrites it.`, and warns with
-`git_hook_failed` when it cannot.
 
 `release [<path>|<slot-number>]` frees the slot at `<path>`, the slot numbered
 `<slot-number>` when the argument is only digits and no such path exists, or the

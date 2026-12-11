@@ -82,7 +82,7 @@ apple_ios_lib(
     name = "ios_greet",
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
-    platform = "//apple:ios_sim_arm64",
+    platforms = ["//apple:ios_sim_arm64"],
 )
 
 apple_ios_app(
@@ -90,7 +90,7 @@ apple_ios_app(
     srcs = ["lint_dirty.m"],
     bundle_id = "com.example.dxconformance.ioslintdirty",
     library = ":ios_greet",
-    platform = "//apple:ios_sim_arm64",
+    platforms = ["//apple:ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )
@@ -100,7 +100,7 @@ apple_ios_app(
     srcs = ["format_dirty.m"],
     bundle_id = "com.example.dxconformance.iosformatdirty",
     library = ":ios_greet",
-    platform = "//apple:ios_sim_arm64",
+    platforms = ["//apple:ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
 )

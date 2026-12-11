@@ -1,7 +1,7 @@
 """Apple iOS pin and selection coverage."""
 
 load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
-load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "apple_extra_toolchains", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "split_platform")
+load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "apple_extra_toolchains", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
 load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_config_errors", "ios_default_config", "ios_deployment_errors", "ios_environment_errors", "ios_environments", "ios_framework_errors", "ios_sdk_errors", "ios_sdk_for", "ios_triple_errors", "ios_triple_for", "ios_xcode_errors")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
@@ -92,11 +92,24 @@ def _ios_checks():
     checks.append(expect_equal("simulator alias names its slice", platform_slice(Label("//apple:ios_sim_arm64")), "simulator/arm64"))
     checks.append(expect_equal("x86_64 alias names its slice", platform_slice(Label("//apple:ios_x86_64")), "simulator/x86_64"))
     checks.append(expect_equal("macos label has no slice", platform_slice(_MACOS), ""))
-    checks.append(expect_equal("supported platform is clean", ios_platform_errors("apple_ios_lib", "device"), []))
+    checks.append(expect_equal("one cell is one slice", single_cell(["simulator/arm64"]), ("simulator", "arm64")))
+    checks.append(expect_equal("no slices is no cell", single_cell([]), ("", "")))
+    checks.append(expect_equal("two slices is no cell", single_cell(["device/arm64", "simulator/arm64"]), ("", "")))
+    checks.append(expect_equal("supported platform is clean", ios_platform_errors("apple_ios_lib", ["device/arm64"]), []))
     checks.append(expect_equal(
         "unsupported platform fails",
-        ios_platform_errors("apple_ios_lib", ""),
-        ["apple_ios_lib: platform takes one of " + ", ".join([str(_IOS_DEVICE), str(_IOS_SIM), str(_IOS_X86)])],
+        ios_platform_errors("apple_ios_lib", [str(_MACOS)]),
+        ["apple_ios_lib: platforms takes one of " + ", ".join([str(_IOS_DEVICE), str(_IOS_SIM), str(_IOS_X86)])],
+    ))
+    checks.append(expect_equal(
+        "no platforms fails",
+        ios_platform_errors("apple_ios_app", []),
+        ["apple_ios_app: platforms takes exactly one iOS platform label, got 0"],
+    ))
+    checks.append(expect_equal(
+        "two platforms fail",
+        ios_platform_errors("apple_ios_app", ["device/arm64", "simulator/arm64"]),
+        ["apple_ios_app: platforms takes exactly one iOS platform label, got 2"],
     ))
     checks.append(expect_equal(
         "missing environment fails",

@@ -26,7 +26,7 @@ load(
     "ios_platform",
     "target_cell",
 )
-load(":defs.bzl", "AppleIosLibInfo", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "ios_slice", "split_platform")
+load(":defs.bzl", "AppleIosLibInfo", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
 load(":validate.bzl", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for")
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
@@ -76,7 +76,7 @@ _FRAMEWORK_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 def _app_selection_impl(ctx):
-    selected = ios_platform_errors("apple_ios_app", ctx.attr.environment)
+    selected = ios_platform_errors("apple_ios_app", ctx.attr.slices)
     if len(selected) > 0:
         fail("; ".join(selected))
     failures = ios_app_errors(struct(
@@ -137,6 +137,10 @@ _app_selection = rule(
         ),
         "resources": attr.string_list(
             doc = "Label texts of resource files bundled into the app.",
+            mandatory = True,
+        ),
+        "slices": attr.string_list(
+            doc = "Environment and arch slices the platforms attr names, such as device/arm64.",
             mandatory = True,
         ),
         "srcs": attr.string_list(
@@ -488,7 +492,7 @@ def apple_ios_app(
         srcs = None,
         hdrs = [],
         deps = None,
-        platform = None,
+        platforms = [],
         bundle_id = "",
         version = "",
         deployment = "",
@@ -508,7 +512,8 @@ def apple_ios_app(
     deps = deps or []
     tags = tags or []
     composed = library != None or len(frameworks) > 0 or entry != None
-    environment, arch = split_platform(ios_slice(platform and native.package_relative_label(platform)))
+    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
+    environment, arch = single_cell(slices)
     _app_selection(
         name = name + "_selection" if composed else name,
         arch = arch,
@@ -521,6 +526,7 @@ def apple_ios_app(
         library = label_text(library),
         provisioning_profile = label_text(provisioning_profile),
         resources = [label_text(resource) for resource in resources],
+        slices = slices,
         srcs = [label_text(src) for src in srcs],
         version = version,
         xcode_version = xcode_version,
@@ -996,8 +1002,7 @@ def apple_ios_xcframework(
     deps = deps or []
     tags = tags or []
     module = bundle_name or name
-    labels = [native.package_relative_label(platform) for platform in platforms]
-    slices = [ios_slice(label) or str(label) for label in labels]
+    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
     _framework_selection(
         name = name + "_selection" if library != None else name,
         bundle_id = bundle_id,

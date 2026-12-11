@@ -69,7 +69,7 @@ func appRule(kind, library string) *rule.Rule {
 	r := rule.NewRule(kind, library+"_app")
 	r.SetAttr("entry", ":"+library)
 	if kind == IOSAppKind {
-		r.SetAttr("platform", iosPlatform)
+		r.SetAttr("platforms", []string{iosPlatform})
 	}
 	r.SetAttr("bundle_id", BundleID(library))
 	r.SetAttr("version", appVersion)

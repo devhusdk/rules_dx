@@ -65,11 +65,21 @@ def split_platform(slice):
     parts = slice.split("/")
     return (parts[0], parts[1])
 
-def ios_platform_errors(kind, environment):
-    """Returns one error string when the platform label is not a supported iOS platform."""
-    if environment != "":
+def platform_slices(labels):
+    """Returns the environment/arch name of each platform Label, or the label text off iOS."""
+    return [ios_slice(label) or str(label) for label in labels]
+
+def single_cell(slices):
+    """Returns the environment and arch of a one-entry slice list, or empty strings."""
+    return split_platform(slices[0]) if len(slices) == 1 else ("", "")
+
+def ios_platform_errors(kind, slices):
+    """Returns one error string unless slices names exactly one supported iOS platform."""
+    if len(slices) != 1:
+        return ["{}: platforms takes exactly one iOS platform label, got {}".format(kind, len(slices))]
+    if slices[0] in _PLATFORMS:
         return []
-    return [kind + ": platform takes one of " + ", ".join([str(_PLATFORMS[key]) for key in ios_platforms()])]
+    return [kind + ": platforms takes one of " + ", ".join([str(_PLATFORMS[key]) for key in ios_platforms()])]
 
 def _label(value):
     return value if type(value) == "Label" else Label(value)
@@ -112,7 +122,7 @@ def deployment_env(environment, deployment):
     return {"IPHONEOS_DEPLOYMENT_TARGET": deployment if deployment != "" else _deployment_floor(ios_sdk_for(environment))}
 
 def _ios_lib_selection_impl(ctx):
-    selected = ios_platform_errors("apple_ios_lib", ctx.attr.environment)
+    selected = ios_platform_errors("apple_ios_lib", ctx.attr.slices)
     if len(selected) > 0:
         fail("; ".join(selected))
     failures = ios_config_errors(struct(
@@ -156,6 +166,10 @@ _ios_lib_selection = rule(
         ),
         "rustc_flags": attr.string_list(
             doc = "Extra flags passed to rustc for the library build.",
+            mandatory = True,
+        ),
+        "slices": attr.string_list(
+            doc = "Environment and arch slices the platforms attr names, such as device/arm64.",
             mandatory = True,
         ),
         "sdk": attr.string(
@@ -353,7 +367,7 @@ def apple_ios_lib(
         crate_name = None,
         edition = None,
         hdrs = [],
-        platform = None,
+        platforms = [],
         triple = "",
         sdk = "",
         deployment = "",
@@ -365,7 +379,8 @@ def apple_ios_lib(
         testonly = False,
         visibility = None):
     """Builds one Rust static library for one iOS device or simulator cell and checks its Mach-O."""
-    environment, arch = split_platform(ios_slice(platform and native.package_relative_label(platform)))
+    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
+    environment, arch = single_cell(slices)
     _ios_lib_selection(
         name = name + "_selection",
         arch = arch,
@@ -375,6 +390,7 @@ def apple_ios_lib(
         frameworks = frameworks,
         rustc_flags = rustc_flags,
         sdk = sdk,
+        slices = slices,
         triple = triple,
         xcode_version = xcode_version,
         tags = ["manual"],

@@ -1,7 +1,7 @@
 use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 fn exit_code(text: &str) -> Option<ExitCode> {
@@ -289,6 +289,77 @@ fn gem_repush() -> io::Result<ExitCode> {
     Ok(ExitCode::FAILURE)
 }
 
+fn walk_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk_files(root, &path, out)?;
+        } else {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(io::Error::other)?
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>();
+            out.push(rel.join("/"));
+        }
+    }
+    Ok(())
+}
+
+fn pages(environment: &str, args: &[String]) -> io::Result<ExitCode> {
+    let var = |key: &str| env::var(key).unwrap_or_default();
+    let mut files = Vec::new();
+    if let Some(staged) = args.get(2) {
+        walk_files(Path::new(staged), Path::new(staged), &mut files)?;
+    }
+    files.sort();
+    let mut record = open("record.txt", false)?;
+    writeln!(record, "argv: {}", args.join(" "))?;
+    writeln!(record, "cwd: {}", env::current_dir()?.display())?;
+    writeln!(record, "token: {}", var("CLOUDFLARE_API_TOKEN"))?;
+    writeln!(record, "account: {}", var("CLOUDFLARE_ACCOUNT_ID"))?;
+    writeln!(record, "ci: {}", var("CI"))?;
+    writeln!(record, "metrics: {}", var("WRANGLER_SEND_METRICS"))?;
+    writeln!(record, "home: {}", var("HOME"))?;
+    writeln!(
+        record,
+        "leak: {}",
+        env::var("AMBIENT_SECRET")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "unset".to_owned())
+    )?;
+    writeln!(record, "closure:")?;
+    for file in files {
+        writeln!(record, "{file}")?;
+    }
+    let mut out = File::create(var("WRANGLER_OUTPUT_FILE_PATH"))?;
+    writeln!(out, "{{\"type\":\"wrangler-session\",\"version\":1}}")?;
+    writeln!(
+        out,
+        "{{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"{environment}\"}}"
+    )?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn pages_auth_fail() -> io::Result<ExitCode> {
+    writeln!(
+        io::stderr(),
+        "Authentication error [code: 10000] for token {}",
+        env::var("CLOUDFLARE_API_TOKEN").unwrap_or_default()
+    )?;
+    Ok(ExitCode::from(7))
+}
+
+fn pages_malformed() -> io::Result<ExitCode> {
+    fs::write(
+        env::var("WRANGLER_OUTPUT_FILE_PATH").unwrap_or_default(),
+        "not json\n",
+    )?;
+    Ok(ExitCode::SUCCESS)
+}
+
 pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
     if let Some(code) = mode.strip_prefix("record-").and_then(exit_code) {
         return Some(record(args, false).map(|()| code));
@@ -338,6 +409,10 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
         "gh-probe" => Some(gh_probe(args)),
         "git" => Some(git_history(args)),
         "gem-repush" => Some(gem_repush()),
+        "pages-preview" => Some(pages("preview", args)),
+        "pages-production" => Some(pages("production", args)),
+        "pages-auth-fail" => Some(pages_auth_fail()),
+        "pages-malformed" => Some(pages_malformed()),
         "cargo-no-license" => Some(cargo_failure(&["error: no license or license-file"])),
         _ => None,
     }

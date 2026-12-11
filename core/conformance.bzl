@@ -1,6 +1,7 @@
 """Shared wrapper conformance checks for language rules."""
 
 load("//core:canonical.bzl", "strip_canonical")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_forwarded_test_kwargs", "dx_merge_run_environment", "dx_symlink_executable_name")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
@@ -121,9 +122,6 @@ _dx_wrapper_attrs_aspect = aspect(
     attr_aspects = ["upstream"],
 )
 
-def _strip_exe(name):
-    return name[:-4] if name.endswith(".exe") else name
-
 def _runfiles_paths(runfiles):
     if runfiles == None:
         return {}
@@ -155,7 +153,7 @@ def _dx_wrapper_forward_subject_impl(ctx):
         executable_forwarded = False
         if wrapper.executable != None and upstream.executable != None:
             want = dx_symlink_executable_name(ctx.attr.wrapper.label.name, upstream.executable)
-            executable_forwarded = _strip_exe(wrapper.executable.basename) == _strip_exe(want)
+            executable_forwarded = strip_exe(wrapper.executable.basename) == strip_exe(want)
         fields["executable_forwarded"] = str(executable_forwarded)
         wrapper_paths = _runfiles_paths(wrapper.runfiles)
         upstream_paths = _runfiles_paths(upstream.runfiles)

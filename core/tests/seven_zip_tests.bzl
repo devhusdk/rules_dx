@@ -1,6 +1,7 @@
 """Shared 7-Zip extractor pin tests."""
 
 load("//core:host.bzl", "host_cell_of")
+load("//core:platform_key.bzl", "exe_name", "strip_exe")
 load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
@@ -35,6 +36,7 @@ def _checks():
             host_cell_of("mac os x", "aarch64"),
             host_cell_of("linux", "amd64"),
         ], ["windows_x86_64", "windows_arm64", "macos_arm64", "linux_x86_64"]),
+        expect_equal("executable names", [exe_name("dx", True), exe_name("dx", False), strip_exe("7zr.exe"), strip_exe("7zzs"), strip_exe(".exe")], ["dx.exe", "dx", "7zr", "7zzs", ""]),
     ]
 
 def seven_zip_tests(name):

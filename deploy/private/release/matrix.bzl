@@ -1,5 +1,6 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
+load("//core:platform_key.bzl", "exe_name")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
@@ -30,7 +31,7 @@ def _cell(os, arch, min_runtime):
     return {
         "arch": arch,
         "constraints": ["@platforms//os:" + os, "@platforms//cpu:" + machine],
-        "exe": "dx.exe" if windows else "dx",
+        "exe": exe_name("dx", windows),
         "format": "zip" if windows else "tar.gz",
         "linkage": "dynamic",
         "machine": machine,

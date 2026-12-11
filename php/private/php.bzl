@@ -1,5 +1,6 @@
 """Core PHP rules: php_library, php_binary and php_test on the pinned PHP, Composer and PHPUnit."""
 
+load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE")
 load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 
@@ -28,22 +29,12 @@ no_coverage_transition = transition(
 
 NATIVE_LAUNCHER_ATTRS = {
     "_exec_launcher": attr.label(default = Label("@php_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
-    "_windows_os": attr.label(default = Label("@platforms//os:windows")),
+    "_windows_os": windows_os_attr(),
 }
-
-def target_is_windows(ctx):
-    """Returns whether the rule builds for a Windows target platform."""
-    return ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
-
-def native_launch_descriptor_path(exe_path):
-    """Returns the descriptor path of the native launcher at `exe_path`: `x.exe` and `x` become `x.launch`."""
-    if exe_path.endswith(".exe"):
-        return exe_path[:-len(".exe")] + ".launch"
-    return exe_path + ".launch"
 
 def write_native_launcher(ctx, descriptor_text, launcher_name = None):
     """Writes `<name>` on Unix or `<name>.exe` on Windows (the native launcher) and `<name>.launch` (its descriptor)."""
-    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + (".exe" if target_is_windows(ctx) else ""))
+    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + exe_suffix(target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
     ctx.actions.write(descriptor, descriptor_text)
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)

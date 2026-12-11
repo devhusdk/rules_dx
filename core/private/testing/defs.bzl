@@ -1,6 +1,7 @@
 """Project-owned Starlark testing facade."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
@@ -162,12 +163,6 @@ def _harness_check_record(raw):
         }
     fail("starlark_test: unknown check kind '" + kind + "': " + raw)
 
-def _target_is_windows(ctx):
-    """Returns whether this target builds for a Windows target platform."""
-    return ctx.target_platform_has_constraint(
-        ctx.attr._windows_os[platform_common.ConstraintValueInfo],
-    )
-
 def _validate_common(mode, ctx):
     """Fails analysis when a test declares no evidence in any channel."""
     attr = ctx.attr
@@ -249,7 +244,7 @@ def _write_harness(ctx, records, observations):
         }) + "\n",
     )
     harness = ctx.executable._harness
-    if _target_is_windows(ctx):
+    if target_is_windows(ctx):
         executable = ctx.actions.declare_file(ctx.label.name + ".exe")
     else:
         executable = ctx.actions.declare_file(ctx.label.name)
@@ -330,7 +325,7 @@ def _analysis_test_impl(ctx):
     records = _check_records(ctx)
     if ctx.attr.expected_observations != "":
         expected = ctx.attr.expected_observations
-        if _target_is_windows(ctx) and ctx.attr.windows_expected_observations != "":
+        if target_is_windows(ctx) and ctx.attr.windows_expected_observations != "":
             expected = ctx.attr.windows_expected_observations
         compared = [
             line
@@ -361,7 +356,7 @@ _common_attrs = {
         default = Label("//tools/testing:starlark_harness"),
         executable = True,
     ),
-    "_windows_os": attr.label(default = "@platforms//os:windows"),
+    "_windows_os": windows_os_attr(),
     "checks": attr.string_list(
         doc = "JSON check records asserting expected against actual values.",
     ),

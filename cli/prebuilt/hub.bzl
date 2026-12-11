@@ -1,5 +1,6 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
+load("//core:platform_key.bzl", "exe_name")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "is_sha256")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
@@ -448,7 +449,7 @@ def consumer_build(assets, go_assets = []):
                     "native_binary(",
                     '    name = "{}_{}",'.format(tool, a.key),
                     '    src = "@{}//file:{}",'.format(a.repo, a.exe),
-                    '    out = "{}/{}{}",'.format(a.key, tool, ".exe" if a.os == "windows" else ""),
+                    '    out = "{}/{}",'.format(a.key, exe_name(tool, a.os == "windows")),
                     ")",
                 ]
     for a in assets:
@@ -467,7 +468,7 @@ def consumer_build(assets, go_assets = []):
                     "native_binary(",
                     '    name = "{}_{}",'.format(tool, a.key),
                     '    src = "@{}//file:{}",'.format(a.repo, a.exe),
-                    '    out = "{}/{}{}",'.format(a.key, tool, ".exe" if a.os == "windows" else ""),
+                    '    out = "{}/{}",'.format(a.key, exe_name(tool, a.os == "windows")),
                     ")",
                 ]
     lines += [

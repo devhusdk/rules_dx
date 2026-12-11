@@ -2,6 +2,7 @@
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "RegoInfo")
@@ -66,7 +67,7 @@ def _rego_test_impl(ctx):
         lines.append("file=" + rlocation_path(ctx, staged[dest]) + "\t" + dest)
     manifest = ctx.actions.declare_file(ctx.label.name + "_rego_test.manifest")
     ctx.actions.write(manifest, "\n".join(lines) + "\n")
-    if ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo]):
+    if target_is_windows(ctx):
         executable = ctx.actions.declare_file(ctx.label.name + ".exe")
     else:
         executable = ctx.actions.declare_file(ctx.label.name)
@@ -87,7 +88,7 @@ _REGO_TEST_ATTRS = {
     "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries the tests import."),
     "_opa": attr.label(default = Label(TOOL_DEFAULTS["tool_opa"]), allow_single_file = True, cfg = "target"),
     "_launcher": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
-    "_windows_os": attr.label(default = "@platforms//os:windows"),
+    "_windows_os": windows_os_attr(),
 }
 
 _rego_test = rule(

@@ -2,7 +2,7 @@
 
 load("//appimage/private:pins.bzl", "MKSQUASHFS_VERSION", "RUNTIME_VERSION", "TOOL_VERSION")
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity", "platform_transition")
+load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
 load(":validate.bzl", "appimage_name_errors")
 
 AppImageInfo = provider(
@@ -107,15 +107,16 @@ _appimage_package = rule(
         "_runtime_aarch64": attr.label(default = "@dx_appimage_tools//:runtime_aarch64", allow_single_file = True),
         "_runtime_x86_64": attr.label(default = "@dx_appimage_tools//:runtime_x86_64", allow_single_file = True),
         "_tools": attr.label(doc = "The appimagetool closure.", cfg = "exec", default = "@dx_appimage_tools//:tools"),
-    } | PLATFORM_ATTRS,
-    cfg = platform_transition,
+    } | single_platform_attrs("appimage_package"),
+    cfg = platforms_transition(single = "appimage_package"),
 )
 
-def appimage_package(name, target_compatible_with = None, **kwargs):
+def appimage_package(name, platforms = [], target_compatible_with = None, **kwargs):
     """Packages one Linux target binary and its files as an AppImage."""
     target_compatible_with = target_compatible_with or []
     _appimage_package(
         name = name,
+        platforms = [str(native.package_relative_label(platform)) for platform in platforms],
         target_compatible_with = ["@platforms//os:linux"] + [c for c in target_compatible_with if c != "@platforms//os:linux"],
         **kwargs
     )

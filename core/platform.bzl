@@ -82,6 +82,18 @@ PLATFORM_ATTRS = {
     ),
 }
 
+def single_platform_attrs(rule):
+    """Returns the platforms attr and probe of a rule that builds for at most one platform."""
+    return {
+        "platforms": attr.string_list(
+            doc = "The one platform label to build for. Empty uses the current target platform.",
+        ),
+        "_platform_probe": attr.label(
+            cfg = platforms_transition(single = rule),
+            default = Label("//core:platform_probe"),
+        ),
+    }
+
 def platform_identity(ctx):
     """Returns the DxProbePlatformInfo for ctx.attr.platform, or for the current platform when unset."""
     return ctx.attr._platform_probe[0][DxProbePlatformInfo]

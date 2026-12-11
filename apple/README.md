@@ -453,7 +453,7 @@ rust_static_library(
 apple_macos_app(
     name = "ledger",
     srcs = ["main.m"],
-    platform = "@rules_dx//tools/platforms:macos_arm64",
+    platforms = ["@rules_dx//tools/platforms:macos_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "14.0",
@@ -463,10 +463,12 @@ apple_macos_app(
 )
 ```
 
-- `platform`: the platform the build reads the arch from. Only
-  `macos_arm64` is accepted. Unset uses the current target platform. The
-  bundle always builds for macos/arm64, and an x86_64 macOS target
-  platform fails with "arch 'x86_64' is outside macos".
+- `platforms`: at most one platform label the build reads the arch
+  from. Only `@rules_dx//tools/platforms:macos_arm64` is accepted. Unset
+  uses the current target platform. The bundle always builds for
+  macos/arm64, so there is no universal app: two labels fail with
+  "platforms takes exactly one platform label, got 2", and an x86_64
+  macOS platform fails with "arch 'x86_64' is outside macos".
 - `deployment`: 14.0 by default for macOS apps, and 17.0 for iOS apps
   and XCFrameworks.
 - `xcode_version`: 16.4 by default. Both defaults are in

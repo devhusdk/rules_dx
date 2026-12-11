@@ -1173,7 +1173,7 @@ apple_macos_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "14.0",
-    platform = "//tools/platforms:macos_x86_64",
+    platforms = ["//tools/platforms:macos_x86_64"],
     tags = ["manual"],
     version = "1.0",
 )

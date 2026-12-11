@@ -617,6 +617,7 @@ mod tests {
     use dx_adopt::dependency_sets::DependencySet;
     use dx_adopt::lock_hubs;
     use dx_plan::resolve::QueryResult;
+    use dx_test_scratch::write_file;
     use std::io;
     use std::sync::Mutex;
 
@@ -701,12 +702,12 @@ mod tests {
     }
 
     fn cargo_set_named(root: &Path, manifest: &str, visible: &str) -> Vec<ResolvedTarget> {
-        write(
+        write_file(
             root,
             &format!("rs/{}", manifest_of(Ecosystem::Cargo)),
             manifest,
         );
-        write(
+        write_file(
             root,
             "MODULE.bazel",
             &format!(
@@ -810,7 +811,7 @@ mod tests {
             root,
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
-        write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
+        write_file(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &Labels("//app:lib\n"), &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
@@ -841,7 +842,7 @@ mod tests {
     fn uv_set_asks_its_pip_hub() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             "MODULE.bazel",
             &format!(
@@ -850,7 +851,7 @@ mod tests {
                 manifest_of(Ecosystem::Uv)
             ),
         );
-        write(
+        write_file(
             root,
             &format!("py/{}", manifest_of(Ecosystem::Uv)),
             "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"numpy>=1\", \"Requests\"]\n",
@@ -870,7 +871,7 @@ mod tests {
     fn npm_set_asks_its_manifest_directory() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             &format!("web/{}", manifest_of(Ecosystem::Npm)),
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
@@ -890,7 +891,7 @@ mod tests {
     fn maven_set_reads_artifacts_and_asks_its_repository() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             "MODULE.bazel",
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\n        \"com.google.guava:guava:33.0.0\",\n        \"org.slf4j:slf4j-api:2.0.0\",\n    ],\n)\n",
@@ -920,7 +921,7 @@ mod tests {
     fn nuget_set_asks_its_group_hubs() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
             "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 13.0.1\nnuget Serilog 3.0.0\n",
@@ -930,7 +931,7 @@ mod tests {
             Ecosystem::Nuget,
             &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
         )];
-        write(
+        write_file(
             root,
             &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
             "{\"groups\": {\"main\": {}, \"docs\": {}}}\n",
@@ -957,32 +958,28 @@ mod tests {
             root,
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
-        write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
+        write_file(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &NoQuery, &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
-    }
-
-    fn write(root: &Path, rel: &str, text: &str) {
-        dx_test_scratch::write(root, rel, text).unwrap();
     }
 
     #[test]
     fn lists_an_unused_crate_and_an_unimported_package() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             &format!("rs/{}", manifest_of(Ecosystem::Cargo)),
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
-        write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
-        write(
+        write_file(root, "rs/src/lib.rs", "use serde::Serialize;\n");
+        write_file(
             root,
             &format!("web/{}", manifest_of(Ecosystem::Npm)),
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
         );
-        write(root, "web/index.js", "import React from 'react';\n");
+        write_file(root, "web/index.js", "import React from 'react';\n");
         let resolved = [
             target(
                 "crates",
@@ -1012,7 +1009,7 @@ mod tests {
     fn a_target_dep_keeps_the_go_modules_it_names() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             manifest_of(Ecosystem::Go),
             "module example.com/app\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgithub.com/c/d v1.0.0\n)\n",
@@ -1064,12 +1061,12 @@ mod tests {
             root,
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
         );
-        write(
+        write_file(
             root,
             &format!("rs/{}", Ecosystem::Cargo.lockfile()),
             "version = 3\n\n[[package]]\nname = \"regex\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
-        write(root, "rs/src/lib.rs", "use regex::Regex;\n");
+        write_file(root, "rs/src/lib.rs", "use regex::Regex;\n");
         let by_import = find_missing(root, &resolved, &NoQuery, &[]).expect("hubs");
         assert_eq!(by_import.len(), 1);
         assert!(matches!(by_import[0].via, Via::Import { .. }));
@@ -1084,12 +1081,12 @@ mod tests {
     fn lists_a_go_import_that_no_require_covers() {
         let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
-        write(
+        write_file(
             root,
             &format!("svc/{}", manifest_of(Ecosystem::Go)),
             "module example.com/svc\n\ngo 1.22\n",
         );
-        write(
+        write_file(
             root,
             "svc/main.go",
             "package main\n\nimport (\n\t\"fmt\"\n\t\"github.com/c/d\"\n)\n",

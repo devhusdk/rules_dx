@@ -261,12 +261,13 @@ fn registry_packages(lock: &Path, eco: Language) -> Result<Vec<String>, Depcheck
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_test_scratch::write_file;
 
     fn eco_case(eco: Language, files: &[(&str, &str)], manifest: &str, lock: &str) -> Vec<String> {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
         for entry in files {
             let (rel, text) = (&entry.0, &entry.1);
-            write(dir.path(), rel, text);
+            write_file(dir.path(), rel, text);
         }
         find_missing(
             eco,
@@ -284,22 +285,22 @@ mod tests {
     #[test]
     fn go_import_without_a_require_is_missing() {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
-        write(
+        write_file(
             dir.path(),
             manifest(Ecosystem::Go),
             "module example.com/app\n\ngo 1.22\n\nrequire github.com/a/b v1.0.0\n",
         );
-        write(
+        write_file(
             dir.path(),
             "main.go",
             "package main\n\nimport (\n\t\"fmt\"\n\t\"example.com/app/util\"\n\tx \"github.com/a/b/sub\"\n\t\"github.com/c/d\"\n)\n\nimport \"github.com/e/f\"\n",
         );
-        write(
+        write_file(
             dir.path(),
             &format!("nested/{}", manifest(Ecosystem::Go)),
             "module example.com/nested\n",
         );
-        write(
+        write_file(
             dir.path(),
             "nested/n.go",
             "package n\nimport \"github.com/g/h\"\n",
@@ -408,11 +409,5 @@ mod tests {
             Ecosystem::Uv.lockfile(),
         );
         assert_eq!(got, vec!["urllib3@app/main.py:4"]);
-    }
-
-    fn write(dir: &Path, rel: &str, text: &str) {
-        let path = dir.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(path, text).expect("write");
     }
 }

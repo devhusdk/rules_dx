@@ -165,11 +165,12 @@ fn string_list(value: Option<&toml::Value>) -> Vec<String> {
 mod tests {
     use super::*;
     use dx_ecosystems::Ecosystem;
+    use dx_test_scratch::write_file;
 
     #[test]
     fn cargo_machete_ignored_is_not_reported() {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
-        write(
+        write_file(
             dir.path(),
             cargo_toml(),
             "[package]\nname = \"x\"\n\n[package.metadata.cargo-machete]\nignored = [\"cc\"]\n\n[dependencies]\nserde = \"1\"\ncc = \"1\"\n",
@@ -189,7 +190,7 @@ mod tests {
     #[test]
     fn declared_uses_the_lock_name() {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
-        write(
+        write_file(
             dir.path(),
             cargo_toml(),
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nre = { package = \"regex\", version = \"1\" }\n",
@@ -206,7 +207,7 @@ mod tests {
     #[test]
     fn deptry_dep002_ignore_is_not_reported() {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
-        write(
+        write_file(
             dir.path(),
             pyproject(),
             "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"Requests>=2\", \"attrs>=1\"]\n\n[tool.deptry.per_rule_ignores]\nDEP002 = [\"requests\"]\n",
@@ -224,12 +225,12 @@ mod tests {
     #[test]
     fn unused_crate_is_reported_with_its_line() {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
-        write(
+        write_file(
             dir.path(),
             cargo_toml(),
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
-        write(dir.path(), "src/lib.rs", "use serde::Serialize;\n");
+        write_file(dir.path(), "src/lib.rs", "use serde::Serialize;\n");
         let manifest = dir.path().join(cargo_toml());
         let found = find_unused(Language::Rust, &manifest, dir.path(), &[]).expect("find unused");
         assert_eq!(
@@ -242,11 +243,5 @@ mod tests {
         let remaining = find_unused(Language::Rust, &manifest, dir.path(), &["regex".into()])
             .expect("find unused");
         assert_eq!(remaining, Vec::<UnusedDep>::new());
-    }
-
-    fn write(dir: &Path, rel: &str, text: &str) {
-        let path = dir.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(path, text).expect("write");
     }
 }

@@ -1,6 +1,8 @@
 //! The cargo wrapper ignores host cargo config and writes the same lock every run.
 
 use dx_testing::CommandExt as _;
+
+use dx_testing::write;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,11 +15,6 @@ fn wrapper() -> PathBuf {
         .rlocation(&key)
         .filter(|path| path.exists())
         .unwrap_or_else(|| panic!("{key} is not in the runfiles"))
-}
-
-fn write(path: &Path, text: &str) {
-    fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-    fs::write(path, text).expect("write");
 }
 
 fn workspace(root: &Path) -> PathBuf {

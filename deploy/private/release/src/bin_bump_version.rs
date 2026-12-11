@@ -441,6 +441,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_test_scratch::read_file;
     use std::fs;
 
     const OLD: &str = "e97ab7b550d08e047c35edc5f50c7d242227842f";
@@ -500,37 +501,37 @@ mod tests {
         }
     }
 
-    fn read(root: &Path, file: &str) -> String {
-        fs::read_to_string(root.join(file)).unwrap()
-    }
-
     #[test]
     fn rewrites_every_file() {
         let dir = dx_test_scratch::scratch("dx-release-").unwrap();
         fixture(dir.path());
         assert!(bump(dir.path(), "1.2.3", NEW).unwrap() > 0);
-        assert!(read(dir.path(), "MODULE.bazel").contains("    version = \"1.2.3\","));
-        assert!(read(dir.path(), "MODULE.bazel").contains("name = \"x\", version = \"9.9.9\""));
+        assert!(read_file(dir.path(), "MODULE.bazel").contains("    version = \"1.2.3\","));
+        assert!(
+            read_file(dir.path(), "MODULE.bazel").contains("name = \"x\", version = \"9.9.9\"")
+        );
         assert_eq!(
-            read(dir.path(), "cli/prebuilt/pins.bzl"),
+            read_file(dir.path(), "cli/prebuilt/pins.bzl"),
             "DX_VERSION = \"1.2.3\"\n\nPINS = {}\n"
         );
-        let version = read(dir.path(), "cli/adopt/src/version.rs");
+        let version = read_file(dir.path(), "cli/adopt/src/version.rs");
         assert!(version.contains("DX_VERSION: &str = \"1.2.3\";"));
         assert!(version.contains("MODULE_VERSION: &str = \"1.2.3\";"));
         assert_eq!(
-            read(dir.path(), "cli/shim/src/protocol.rs"),
+            read_file(dir.path(), "cli/shim/src/protocol.rs"),
             "pub const SHIM_VERSION: &str = \"1.2.3\";\n"
         );
-        assert!(read(dir.path(), "cli/adopt/src/scaffold.rs").contains(&format!("\"{NEW}\";")));
-        let docs = read(dir.path(), ".github/workflows/reusable-docs.yml");
+        assert!(
+            read_file(dir.path(), "cli/adopt/src/scaffold.rs").contains(&format!("\"{NEW}\";"))
+        );
+        let docs = read_file(dir.path(), ".github/workflows/reusable-docs.yml");
         assert_eq!(
             docs,
             format!(
                 "name: docs\n        uses: {SCAN_ACTION_PIN}{NEW} # main\n        uses: {HELPER_ACTION_PIN}{NEW} # main\n"
             )
         );
-        let consumer = read(dir.path(), ".github/workflows/reusable-consumer.yml");
+        let consumer = read_file(dir.path(), ".github/workflows/reusable-consumer.yml");
         assert_eq!(
             consumer
                 .matches(&format!("{SCAN_ACTION_PIN}{NEW} # main\n"))
@@ -551,18 +552,18 @@ mod tests {
         );
         assert!(!consumer.contains(OLD));
         assert_eq!(
-            read(dir.path(), "tools/ci/starter_pin.sha256"),
+            read_file(dir.path(), "tools/ci/starter_pin.sha256"),
             format!(
                 "{}  .github/workflows/reusable-docs.yml\n",
                 dx_digest::sha256_hex(docs.as_bytes())
             )
         );
-        let docs_ci = read(dir.path(), "examples/docs-ci/caller.yml");
+        let docs_ci = read_file(dir.path(), "examples/docs-ci/caller.yml");
         assert!(docs_ci.contains(&format!("reusable-docs.yml@{NEW}\n")));
         assert!(docs_ci.contains("docs_scope: \"//...\""));
         assert!(!docs_ci.contains(OLD));
         assert_eq!(
-            read(dir.path(), "docs/github-ci.md"),
+            read_file(dir.path(), "docs/github-ci.md"),
             format!(
                 "    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>\n    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@{NEW}\n"
             )
@@ -585,10 +586,10 @@ mod tests {
         fixture(dir.path());
         let _unused = bump(dir.path(), "1.2.3", NEW).unwrap();
         let dx_version = quoted_after(
-            &read(dir.path(), "cli/adopt/src/version.rs"),
+            &read_file(dir.path(), "cli/adopt/src/version.rs"),
             "DX_VERSION: &str = \"",
         );
-        let consumer = read(dir.path(), "avro/tests/consumer/consumer.MODULE.bazel");
+        let consumer = read_file(dir.path(), "avro/tests/consumer/consumer.MODULE.bazel");
         assert_eq!(quoted_after(&consumer, CONSUMER_DEP), dx_version);
         assert!(consumer.contains("name = \"rules_go\", version = \"0.0.0\""));
     }
@@ -617,7 +618,9 @@ mod tests {
         let error = bump(dir.path(), "1.2.3", "abc").unwrap_err();
         assert!(matches!(error, BumpError::Commit { .. }));
         assert_eq!(error.to_string(), "`abc` is not a 40 character commit");
-        assert!(read(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\""));
+        assert!(
+            read_file(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\"")
+        );
     }
 
     #[test]
@@ -659,7 +662,9 @@ mod tests {
         let dir = dx_test_scratch::scratch("dx-release-").unwrap();
         fixture(dir.path());
         let _unused = bump(dir.path(), "0.0.0", NEW).unwrap();
-        assert!(read(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\""));
+        assert!(
+            read_file(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\"")
+        );
     }
 
     #[test]

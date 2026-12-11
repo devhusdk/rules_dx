@@ -1,3 +1,4 @@
+use dx_test_scratch::write_file;
 use std::fs;
 use std::path::Path;
 
@@ -71,24 +72,16 @@ const DEEP: &str = r##"<!DOCTYPE html>
 </html>
 "##;
 
-fn write(dir: &Path, name: &str, body: &str) {
-    let path = dir.join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("parent");
-    }
-    fs::write(path, body).expect("write");
-}
-
 fn site(name: &str) -> dx_test_scratch::TempDir {
     let guard = dx_test_scratch::scratch(name).unwrap();
     let dir = guard.path();
-    write(dir, "index.html", HOME);
-    write(dir, "page.html", PAGE);
-    write(dir, "nested/deep.html", DEEP);
-    write(dir, "print.html", HOME);
-    write(dir, "css/general.css", "body {}\n");
-    write(dir, "book.js", "// nav\n");
-    write(
+    write_file(dir, "index.html", HOME);
+    write_file(dir, "page.html", PAGE);
+    write_file(dir, "nested/deep.html", DEEP);
+    write_file(dir, "print.html", HOME);
+    write_file(dir, "css/general.css", "body {}\n");
+    write_file(dir, "book.js", "// nav\n");
+    write_file(
         dir,
         "searchindex.js",
         "window.search = {\"doc_urls\":[\"index.html#rules_dx\"]};\n",
@@ -169,7 +162,7 @@ fn a_missing_search_index_fails() {
 fn a_dangling_link_fails_with_its_target() {
     let guard = site("rendered-link");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "page.html",
         &PAGE.replace("href=\"index.html\"", "href=\"gone.html\""),
@@ -183,7 +176,7 @@ fn a_dangling_link_fails_with_its_target() {
 fn a_dangling_anchor_fails_with_its_target() {
     let guard = site("rendered-anchor");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "page.html",
         &PAGE.replace(
@@ -206,7 +199,7 @@ fn with_link(link: &str) -> String {
 fn findings_for(name: &str, page: &str) -> Vec<RenderedFinding> {
     let guard = site(name);
     let dir = guard.path();
-    write(dir, "page.html", page);
+    write_file(dir, "page.html", page);
     let findings = check_rendered(&rendered(dir), &[]);
     fs::remove_dir_all(dir).expect("remove the rendered site");
     findings
@@ -282,7 +275,7 @@ fn fragments_percent_decode_without_plus_conversion() {
 fn a_missing_reference_asset_fails() {
     let guard = site("rendered-css");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "page.html",
         &PAGE.replace("href=\"../css/general.css\"", "href=\"../css/absent.css\""),
@@ -299,7 +292,7 @@ fn a_missing_reference_asset_fails() {
 fn a_page_without_a_title_or_heading_fails() {
     let guard = site("rendered-title");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "page.html",
         r#"<!DOCTYPE html><html lang="en"><head></head><body><nav></nav><main><p>x</p></main></body></html>"#,
@@ -361,7 +354,7 @@ fn a_forbidden_needle_is_reported_with_its_page() {
 fn a_landing_page_without_navigation_widgets_fails() {
     let guard = site("rendered-widgets");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "index.html",
         &HOME
@@ -385,7 +378,7 @@ fn a_landing_page_without_navigation_widgets_fails() {
 fn a_landing_page_without_a_code_block_fails() {
     let guard = site("rendered-code");
     let dir = guard.path();
-    write(
+    write_file(
         dir,
         "index.html",
         &HOME.replace(
@@ -409,7 +402,7 @@ fn a_landing_page_without_a_code_block_fails() {
 fn an_empty_search_object_fails() {
     let guard = site("rendered-search-object");
     let dir = guard.path();
-    write(dir, "searchindex.js", "var search = 1;\n");
+    write_file(dir, "searchindex.js", "var search = 1;\n");
     let findings = check_rendered(&rendered(dir), &[]);
     assert!(
         matches!(findings.as_slice(), &[RenderedFinding::NoSearchObject]),
@@ -480,7 +473,7 @@ fn a_hashed_search_index_is_found() {
 fn several_search_indexes_fail() {
     let guard = site("rendered-two-indexes");
     let dir = guard.path();
-    write(dir, "searchindex-c0036e0f.js", "window.search = {};\n");
+    write_file(dir, "searchindex-c0036e0f.js", "window.search = {};\n");
     let findings = check_rendered(&rendered(dir), &[]);
     assert!(
         matches!(
@@ -567,9 +560,9 @@ fn a_vanished_page_fails_the_forbid_scan() {
 fn an_asset_resolves_to_its_exact_or_hashed_file() {
     let guard = dx_test_scratch::scratch("rendered-asset-resolve").unwrap();
     let dir = guard.path();
-    write(dir, "css/general-0a1b.css", "");
-    write(dir, "book.js", "");
-    write(dir, "book-xyz.js", "");
+    write_file(dir, "css/general-0a1b.css", "");
+    write_file(dir, "book.js", "");
+    write_file(dir, "book-xyz.js", "");
     assert_eq!(
         asset(dir, "css/general.css").expect("a hashed asset"),
         dir.join("css/general-0a1b.css")
@@ -584,8 +577,8 @@ fn an_asset_resolves_to_its_exact_or_hashed_file() {
 fn an_asset_that_is_missing_or_repeated_is_refused() {
     let guard = dx_test_scratch::scratch("rendered-asset-refused").unwrap();
     let dir = guard.path();
-    write(dir, "css/general.css", "");
-    write(dir, "css/general-00ff.css", "");
+    write_file(dir, "css/general.css", "");
+    write_file(dir, "css/general-00ff.css", "");
     let several = asset(dir, "css/general.css").expect_err("two candidates");
     assert!(matches!(several, AssetError::Several { .. }), "{several:?}");
     assert_eq!(

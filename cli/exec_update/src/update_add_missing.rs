@@ -224,6 +224,7 @@ mod tests {
     use super::*;
     use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
     use dx_plan::resolve::QueryResult;
+    use dx_test_scratch::write_file;
     use std::io;
 
     struct NoQuery;
@@ -246,10 +247,6 @@ mod tests {
             }),
             request: Selection::Full,
         }
-    }
-
-    fn write(root: &Path, rel: &str, text: &str) {
-        dx_test_scratch::write(root, rel, text).unwrap();
     }
 
     fn registry(url: &str) -> Result<String, DxError> {
@@ -288,32 +285,32 @@ mod tests {
         let cargo_lock = Ecosystem::Cargo.lockfiles()[0].as_str();
         let npm_manifest = Ecosystem::Npm.manifest_name();
         let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
-        write(
+        write_file(
             root,
             &format!("rs/{cargo}"),
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n",
         );
-        write(
+        write_file(
             root,
             "rs/src/lib.rs",
             "use serde::Serialize;\nuse regex::Regex;\n",
         );
-        write(
+        write_file(
             root,
             &format!("rs/{cargo_lock}"),
             "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://x\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n",
         );
-        write(
+        write_file(
             root,
             &format!("web/{npm_manifest}"),
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
         );
-        write(
+        write_file(
             root,
             "web/index.js",
             "import pad from 'left-pad';\nimport React from 'react';\n",
         );
-        write(
+        write_file(
             root,
             &format!("web/{npm_lock}"),
             "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
@@ -367,7 +364,7 @@ mod tests {
         let root = dir.path();
         let npm_manifest = Ecosystem::Npm.manifest_name();
         let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
-        write(
+        write_file(
             root,
             &format!("web/{npm_manifest}"),
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
@@ -403,17 +400,17 @@ mod tests {
         let root = dir.path();
         let npm_manifest = Ecosystem::Npm.manifest_name();
         let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
-        write(
+        write_file(
             root,
             &format!("web/{npm_manifest}"),
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
         );
-        write(
+        write_file(
             root,
             "web/index.js",
             "import pad from 'left-pad';\nimport z from 'zzz';\n",
         );
-        write(
+        write_file(
             root,
             &format!("web/{npm_lock}"),
             "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  zzz@1.0.0:\n    resolution: {integrity: sha512-y}\n",

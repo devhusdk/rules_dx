@@ -2,6 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
+    use dx_testing::write;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -207,13 +208,6 @@ with zipfile.ZipFile(path, "w") as z:
     fn runfile(var: &str) -> PathBuf {
         let path = env_file(var);
         fs::canonicalize(&path).unwrap_or_else(|error| panic!("{var} {}: {error}", path.display()))
-    }
-
-    fn write(path: &Path, text: &str) {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
-        }
-        fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
     fn read(path: &Path) -> Option<Vec<u8>> {

@@ -101,6 +101,21 @@ pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     fs::write(&full, text).map_err(|err| format!("test scratch writes {}: {err}", full.display()))
 }
 
+#[track_caller]
+#[inline]
+pub fn write_file(root: &Path, rel: &str, text: &str) {
+    write(root, rel, text).unwrap_or_else(|err| panic!("{err}"));
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn read_file(root: &Path, rel: &str) -> String {
+    let full = root.join(rel);
+    fs::read_to_string(&full)
+        .unwrap_or_else(|err| panic!("test scratch reads {}: {err}", full.display()))
+}
+
 #[inline]
 pub fn write_settled(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     write(root, rel, text)?;
@@ -311,6 +326,27 @@ mod tests {
             !bounded.contains(':'),
             "separators are sanitized: {bounded}"
         );
+    }
+
+    #[test]
+    fn write_file_and_read_file_round_trip_nested_paths() {
+        let dir = scratch("dx-test-scratch-write-file-").unwrap();
+        write_file(dir.path(), "a/b/c.txt", "hello");
+        assert_eq!(read_file(dir.path(), "a/b/c.txt"), "hello");
+    }
+
+    #[test]
+    #[should_panic(expected = "test scratch reads")]
+    fn read_file_panics_naming_the_missing_path() {
+        let dir = scratch("dx-test-scratch-read-file-").unwrap();
+        let _text = read_file(dir.path(), "missing.txt");
+    }
+
+    #[test]
+    #[should_panic(expected = "leaves")]
+    fn write_file_panics_when_the_path_leaves_the_root() {
+        let dir = scratch("dx-test-scratch-write-file-").unwrap();
+        write_file(dir.path(), "../escape.txt", "x");
     }
 
     #[test]

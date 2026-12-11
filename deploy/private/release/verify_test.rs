@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::env_file;
+    use dx_testing::read;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -14,10 +15,6 @@ mod tests {
     fn scratch() -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch("dx-release-verify-")
             .unwrap_or_else(|error| panic!("test scratch: {error}"))
-    }
-
-    fn read(path: &Path) -> String {
-        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
     }
 
     fn write(dir: &Path, name: &str, text: &str) -> PathBuf {

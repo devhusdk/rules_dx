@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_env::{Released, temp_dir};
+use dx_test_scratch::read_file;
 
 pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
 
@@ -45,10 +46,6 @@ pub(crate) fn module_candidate(package: &str, latest: &str) -> Candidate {
     }
 }
 
-fn read(root: &Path, rel: &str) -> String {
-    fs::read_to_string(root.join(rel)).expect("read")
-}
-
 #[test]
 fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
     let dir = patched_workspace(MODULE_TEXT);
@@ -75,20 +72,20 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
     drops.drop_fixed(root, &other).expect("nothing to drop");
     assert!(!root.join("patches/m/a.patch").exists());
     assert!(root.join("patches/m/b.patch").exists());
-    let module = read(root, "MODULE.bazel");
+    let module = read_file(root, "MODULE.bazel");
     assert!(
         !module.contains("a.patch") && module.contains("b.patch"),
         "{module}"
     );
     assert_eq!(
-        read(root, "patches/m/BUILD.bazel"),
+        read_file(root, "patches/m/BUILD.bazel"),
         "exports_files([\n    \"b.patch\",\n])\n"
     );
     assert_eq!(
-        read(root, patch_fix::README),
+        read_file(root, patch_fix::README),
         "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n"
     );
-    assert_eq!(read(root, patch_fix::USERS), USERS_BZL);
+    assert_eq!(read_file(root, patch_fix::USERS), USERS_BZL);
 }
 
 #[test]
@@ -99,8 +96,8 @@ fn dropping_the_last_patch_takes_the_module_off_the_users_lists() {
     let (drops, checked) = find(&Released::new(RELEASED, 0), root, root, &[&bumped]);
     checked.expect("checked");
     drops.drop_fixed(root, &bumped).expect("drops");
-    assert!(!read(root, "MODULE.bazel").contains("patches"));
-    assert_eq!(read(root, patch_fix::USERS), "USER_MODULES = {}\n");
+    assert!(!read_file(root, "MODULE.bazel").contains("patches"));
+    assert_eq!(read_file(root, patch_fix::USERS), "USER_MODULES = {}\n");
 }
 
 #[test]
@@ -184,7 +181,7 @@ fn a_bumped_override_flags_the_patches_its_version_fixes() {
         })
         .collect();
     assert_eq!(flagged_next, [("patches/m/a.patch", "1.1.0")]);
-    let current = read(root, "MODULE.bazel");
+    let current = read_file(root, "MODULE.bazel");
     let unchanged = Released::new(RELEASED, 0);
     let flagged_checked = released_in_bumps(&unchanged, root, root, &current).expect("checked");
     assert_eq!(flagged_checked.len(), 0);

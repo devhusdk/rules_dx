@@ -706,15 +706,15 @@ def ios_xctest_selection(name, deployment, device_type, os_version, srcs, deps):
 def _cpu_runner_impl(ctx):
     runner = ctx.attr.runner
     info = runner[AppleTestRunnerInfo]
-    requirements = dict(info.execution_requirements or {})
+    requirements = dict(getattr(info, "execution_requirements", None) or {})
     if ctx.attr.test_cpu:
         requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
     providers = [
         runner[DefaultInfo],
         apple_provider.make_apple_test_runner_info(
-            execution_environment = info.execution_environment,
+            execution_environment = getattr(info, "execution_environment", None),
             execution_requirements = requirements,
-            test_environment = info.test_environment,
+            test_environment = getattr(info, "test_environment", None),
             test_runner_template = info.test_runner_template,
         ),
     ]

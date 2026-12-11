@@ -9,6 +9,7 @@ use crate::fetch::{self, ChecksumSource, Request};
 use crate::head;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
+use dx_path::host::Os;
 use std::env;
 use std::io;
 use std::io::ErrorKind;
@@ -57,7 +58,7 @@ pub(crate) fn resolve_on(
     let Some(platform) = protocol::platform(os, arch) else {
         return Err(protocol::unsupported_platform(&version, os, arch));
     };
-    let root = cache_dir(env_get, platform.os == "windows")?;
+    let root = cache_dir(env_get, platform.os == Os::Windows)?;
     let bin = protocol::bin_path(&root, &version, platform);
     Ok(Launch::Release(Resolved {
         bin,

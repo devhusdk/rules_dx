@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use dx_env::{RefreshOptions, identity_hex, parse_staged, probe_symlink, refresh};
 use dx_error::DxError;
+use dx_path::host::Os;
 
 const ABOUT: &str = "install the staged environment tree into .dx/local/bin";
 const METADATA_CANDIDATES: &[(&str, &str)] = &[
@@ -131,7 +132,7 @@ fn run() -> Result<(), DxError> {
         start,
     );
     let tools = match fs::read_to_string(&metadata) {
-        Ok(text) => match parse_staged(&text, env::consts::OS == "windows") {
+        Ok(text) => match parse_staged(&text, Os::parse(env::consts::OS) == Some(Os::Windows)) {
             Ok(tools) => tools,
             Err(error) => return Err(DxError::failure(format!("dx sync: {error}"))),
         },

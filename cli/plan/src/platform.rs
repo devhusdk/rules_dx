@@ -6,12 +6,7 @@ use dx_path::host::{Arch, Os};
 use dx_shim::protocol;
 
 fn display_host(os: &str, arch: &str) -> String {
-    let label = match os {
-        "linux" => "Linux",
-        "macos" => "macOS",
-        "windows" => "Windows",
-        other => other,
-    };
+    let label = Os::parse(os).map_or(os, |known| known.label());
     let cpu = Arch::parse(arch).map_or(arch, |known| known.as_str());
     format!("{label} {cpu}")
 }

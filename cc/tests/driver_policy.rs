@@ -2,7 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::process::Command;
 
     const DRIVERS: &[Driver] = &[
@@ -65,9 +65,7 @@ mod tests {
     }
 
     fn workspace_root() -> PathBuf {
-        let srcdir = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
-        Path::new(&srcdir).join(workspace)
+        dx_testing::runfiles_root()
     }
 
     fn compile(

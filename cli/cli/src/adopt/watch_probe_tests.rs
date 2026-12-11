@@ -2,7 +2,6 @@ use core::time::Duration;
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
@@ -259,9 +258,7 @@ impl Drop for Probe {
 }
 
 fn dx_binary() -> PathBuf {
-    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    Path::new(&root).join(workspace).join("cli/cli/dx")
+    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 fn assert_interrupted(status: ExitStatus) {

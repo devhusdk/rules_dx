@@ -22,10 +22,7 @@ mod tests {
     ];
 
     fn config_file() -> PathBuf {
-        let srcdir = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
-        Path::new(&srcdir)
-            .join(workspace)
+        dx_testing::runfiles_root()
             .join("core/quality/configs/clang_tidy")
             .join("config.clang-tidy")
     }

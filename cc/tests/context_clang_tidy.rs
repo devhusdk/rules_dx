@@ -3,7 +3,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::process::Command;
 
     struct Env {
@@ -59,9 +59,7 @@ mod tests {
     }
 
     fn runfiles(relative: &str) -> PathBuf {
-        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE");
-        let srcdir = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
-        Path::new(&srcdir).join(workspace).join(relative)
+        dx_testing::runfiles_root().join(relative)
     }
 
     fn record(name: &str) -> String {

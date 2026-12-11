@@ -463,7 +463,6 @@ mod tests {
     use super::*;
     use core::error::Error;
     use core::fmt::Write as _;
-    use std::env;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
@@ -917,10 +916,7 @@ mod tests {
 
     #[test]
     fn go_emitted_failed_golden_finalizes() {
-        let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-        let path = Path::new(&root)
-            .join(workspace)
+        let path = dx_testing::runfiles_root()
             .join("gazelle/common/testdata/intended_manifest_failed.json");
         let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         for check in [true, false] {
@@ -938,11 +934,8 @@ mod tests {
 
     #[test]
     fn go_emitted_golden_finalizes() {
-        let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-        let path = Path::new(&root)
-            .join(workspace)
-            .join("gazelle/common/testdata/intended_manifest.json");
+        let path =
+            dx_testing::runfiles_root().join("gazelle/common/testdata/intended_manifest.json");
         let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
         let finalized = finalize(&FinalizeInput {

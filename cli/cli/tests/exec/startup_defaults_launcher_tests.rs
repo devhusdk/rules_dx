@@ -2,7 +2,6 @@ use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
-use std::env;
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::Path;
@@ -51,9 +50,7 @@ fn sample_module() -> String {
 }
 
 fn dx_binary() -> PathBuf {
-    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    Path::new(&root).join(workspace).join("cli/cli/dx")
+    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, String, String) {

@@ -3,12 +3,13 @@ use quality_finding::common::FileFinding;
 use std::path::Path;
 
 use quality_commands::commands;
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-use quality_preflight::cloudformation_preflight::{self, Problem};
+use quality_preflight::cloudformation_preflight;
 
 use super::check::ToolDef;
 use super::split::SplitCheck;
-use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use super::{
+    RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed, preflight_finding,
+};
 
 pub(super) const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
 
@@ -87,7 +88,7 @@ impl RealBackend {
             let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             match cloudformation_preflight::check_template(workspace, &bytes) {
-                Some(problem) => findings.push(preflight_finding(absolute, problem)),
+                Some(problem) => findings.push(preflight_finding("cfn_lint", absolute, problem)),
                 None => linted.push(absolute.as_path()),
             }
         }
@@ -117,25 +118,5 @@ impl RealBackend {
             parse_cfn_lint(&out.stdout, &out.stderr, out.code, &strs),
         )?);
         Ok(findings)
-    }
-}
-
-fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: file.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "cfn_lint".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
     }
 }

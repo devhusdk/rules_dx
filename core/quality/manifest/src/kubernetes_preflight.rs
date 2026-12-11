@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use crate::problem;
+pub use crate::problem::Problem;
 pub use crate::yaml_index::escape;
 use crate::yaml_index::{Offsets, Raw, SyntaxAt, scan_yaml as scan};
 
@@ -11,14 +13,6 @@ pub const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const CAPTURED: &[&str] = &["/apiVersion", "/kind", "/metadata/name"];
 
 const BOM: char = '\u{feff}';
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Problem {
-    pub column: u64,
-    pub line: u64,
-    pub message: String,
-    pub rule: &'static str,
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Document {
@@ -56,12 +50,7 @@ pub struct Preflight {
 }
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
-    Problem {
-        column: col as u64 + 1,
-        line: line.max(1) as u64,
-        message: format!("not valid YAML or JSON: {detail}"),
-        rule: RULE_SYNTAX,
-    }
+    problem::syntax(RULE_SYNTAX, line, col, detail)
 }
 
 fn syntax_at(err: &SyntaxAt) -> Problem {

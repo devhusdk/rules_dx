@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -64,6 +65,30 @@ impl Resolver {
                 manifest_for(binary).display()
             ),
         ))
+    }
+
+    #[inline]
+    pub fn for_environment() -> io::Result<Self> {
+        Self::for_variables(
+            env::var_os("RUNFILES_MANIFEST_FILE"),
+            env::var_os("RUNFILES_DIR"),
+        )
+    }
+
+    #[inline]
+    pub fn for_variables(manifest: Option<OsString>, tree: Option<OsString>) -> io::Result<Self> {
+        if let Some(manifest) = manifest.filter(|value| !value.is_empty()) {
+            let manifest = PathBuf::from(manifest);
+            let text = read_manifest(&manifest)?;
+            return Self::new(Runfiles::builder().manifest(text), manifest, false);
+        }
+        match tree.filter(|value| !value.is_empty()) {
+            Some(tree) => Self::for_tree(Path::new(&tree)),
+            None => Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "neither RUNFILES_MANIFEST_FILE nor RUNFILES_DIR is set",
+            )),
+        }
     }
 
     #[inline]
@@ -223,6 +248,30 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_variables_resolve_a_manifest_before_a_tree() {
+        let scratch = dx_test_scratch::scratch("dx-path-runfiles-variables-").unwrap();
+        let dir = scratch.path().to_path_buf();
+        let target = dir.join("real.txt");
+        fs::write(&target, "x").unwrap();
+        let manifest = dir.join("m_manifest");
+        fs::write(
+            &manifest,
+            format!("_main/pkg/real.txt {}\n", target.display()),
+        )
+        .unwrap();
+        let resolver = Resolver::for_variables(
+            Some(manifest.clone().into_os_string()),
+            Some(dir.clone().into_os_string()),
+        )
+        .unwrap();
+        assert_eq!(resolver.source(), manifest);
+        assert_eq!(resolver.lookup("_main/pkg/real.txt").unwrap(), target);
+        let tree = Resolver::for_variables(None, Some(dir.clone().into_os_string())).unwrap();
+        assert_eq!(tree.source(), dir);
+        assert!(Resolver::for_variables(Some(OsString::new()), None).is_err());
+    }
 
     #[test]
     fn a_key_resolves_from_an_explicit_tree_root() {

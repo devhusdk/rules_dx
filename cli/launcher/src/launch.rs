@@ -392,8 +392,16 @@ pub(crate) fn copy_into(
 }
 
 pub(crate) fn run(exe: &Path, user_args: &[OsString]) -> io::Result<i32> {
+    run_with(exe, user_args, Resolver::for_environment)
+}
+
+pub(crate) fn run_with(
+    exe: &Path,
+    user_args: &[OsString],
+    inherited: fn() -> io::Result<Resolver>,
+) -> io::Result<i32> {
     use dx_error::stdio;
-    let resolver = Resolver::for_executable(exe);
+    let resolver = Resolver::for_executable(exe).or_else(|missing| inherited().or(Err(missing)));
     let path = resolver
         .as_ref()
         .map_or_else(|_| descriptor_path(exe), |found| descriptor_for(found, exe));

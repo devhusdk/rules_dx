@@ -2,7 +2,6 @@ use crate::fd;
 use crate::signals;
 use alloc::ffi::CString;
 use core::fmt::Arguments;
-use core::str;
 use rustix::fs;
 use rustix::fs::Mode;
 use rustix::fs::OFlags;
@@ -239,7 +238,7 @@ fn write_start_line(file: &File, namespace: &str, boot: &str) {
     let Some(start) = buffer
         .get(..read)
         .and_then(stat_start)
-        .and_then(|start| str::from_utf8(start).ok())
+        .and_then(|start| core::str::from_utf8(start).ok())
     else {
         return;
     };

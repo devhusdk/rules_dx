@@ -1115,6 +1115,7 @@ fn quality_with_stdout_closed_after_the_start_event_ends_with_141_for_format() {
     quality_with_stdout_closed_after_the_start_event_ends_with_141_case(QUALITY_WORDS[1]);
 }
 
+#[cfg(target_os = "linux")]
 fn quality_with_a_failing_destination_starts_nothing_case(words: &[&str]) {
     let scratch = dx_test_scratch::scratch("dx-quality-full-").unwrap();
     let (mut command, gate) = gated_words(scratch.path(), 0, words);
@@ -1177,6 +1178,7 @@ fn generate_and_adoption_with_stdout_closed_start_nothing_for_status() {
     generate_and_adoption_with_stdout_closed_start_nothing_case(DELIVERY_WORDS[1]);
 }
 
+#[cfg(target_os = "linux")]
 fn generate_and_adoption_with_a_failing_destination_start_nothing_case(words: &[&str]) {
     let scratch = dx_test_scratch::scratch("dx-delivery-full-").unwrap();
     let (mut command, gate) = gated_words(scratch.path(), 0, words);

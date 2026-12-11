@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn a_checkout_pins_its_bazeliskrc_over_its_bazelversion() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = dx_test_scratch::scratch("dx-worktree-bazelisk-").unwrap();
         let root = scratch.path();
         assert_eq!(checkout_pin(root), pin("latest"));
         dx_test_scratch::write(root, ".bazelversion", "8.1.0\n").unwrap();
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_floating_pin_keeps_the_newest_matching_release() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = dx_test_scratch::scratch("dx-worktree-bazelisk-").unwrap();
         let home = scratch.path();
         let now = 100 * DAY;
         let eight = install(home, "bazelbuild", "bazel-8.10.0-linux-x86_64", "a1", 0);
@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn unpinned_lists_old_versions_no_pin_names() {
-        let scratch = tempfile::tempdir().unwrap();
+        let scratch = dx_test_scratch::scratch("dx-worktree-bazelisk-").unwrap();
         let home = scratch.path();
         let now = 100 * DAY;
         let kept = install(home, "devhusdk", "bazel-9.4.0-dx14-linux-x86_64", "aa", 0);

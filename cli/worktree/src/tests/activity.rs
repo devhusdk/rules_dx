@@ -294,8 +294,8 @@ fn add_skips_a_free_slot_with_a_process_in_it() {
 #[test]
 fn a_process_holding_a_file_open_in_a_slot_is_found() {
     use process::{Command, Stdio};
-    let slot = tempfile::tempdir().expect("slot");
-    let elsewhere = tempfile::tempdir().expect("elsewhere");
+    let slot = dx_test_scratch::scratch("dx-worktree-activity-").expect("slot");
+    let elsewhere = dx_test_scratch::scratch("dx-worktree-activity-").expect("elsewhere");
     #[cfg(target_os = "linux")]
     let scan = || scan_own_namespace(process::id());
     #[cfg(target_os = "macos")]

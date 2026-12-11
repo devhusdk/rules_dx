@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn find_command_in_takes_the_host_executable_suffixes() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-lookup-").unwrap();
         let path = dir.path().as_os_str();
         assert_eq!(find_command_in(path, "dx"), None);
         fs::write(dir.path().join("dx.exe"), b"x").unwrap();
@@ -73,8 +73,8 @@ mod tests {
 
     #[test]
     fn finds_files_in_path_order_and_ignores_directories() {
-        let first = tempfile::tempdir().unwrap();
-        let second = tempfile::tempdir().unwrap();
+        let first = dx_test_scratch::scratch("dx-path-lookup-").unwrap();
+        let second = dx_test_scratch::scratch("dx-path-lookup-").unwrap();
         let path = env::join_paths([first.path(), second.path()]).unwrap();
 
         assert_eq!(find_in(&path, &["tool"]), None);
@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn empty_path_or_names_find_nothing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-lookup-").unwrap();
         fs::write(dir.path().join("tool"), b"x").unwrap();
         assert_eq!(find_in(OsStr::new(""), &["tool"]), None);
         let no_names: [&str; 0] = [];

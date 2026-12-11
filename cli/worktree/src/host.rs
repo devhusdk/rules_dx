@@ -1839,7 +1839,7 @@ mod tests {
 
     #[test]
     fn remember_roots_keeps_custom_roots_until_they_are_gone() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         let root = dx_path::without_verbatim(&fs::canonicalize(dir.path()).expect("canonical"));
         let file = root.join("roots");
         let default = root.join("default");
@@ -2125,7 +2125,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_process_working_below_a_directory_is_found() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("sub");
         let scan = || scan_own_namespace(process::id());
@@ -2706,8 +2706,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_git_process_working_in_a_directory_is_ignored() {
-        let dir = tempfile::tempdir().expect("dir");
-        let bin = tempfile::tempdir().expect("bin");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
+        let bin = dx_test_scratch::scratch("dx-worktree-host-").expect("bin");
         let git = bin.path().join("git");
         symlink("/bin/cat", &git).expect("link");
         let mut child = Command::new(&git)
@@ -3098,7 +3098,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_read_startup_lines_and_imports() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         let (big, other) = (absolute("/mnt/big/bazel"), absolute("/mnt/other"));
         fs::write(
             dir.path().join(".bazelrc"),
@@ -3119,7 +3119,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_join_relative_startup_roots_to_the_workspace() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         fs::write(
             dir.path().join(".bazelrc"),
             "startup --output_user_root=cache/bazel\nstartup --output_user_root=\"cache/other\"\n",
@@ -3138,7 +3138,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn rc_output_roots_skip_an_rc_that_links_to_a_device() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         fs::write(
             dir.path().join(".bazelrc"),
             "import %workspace%/zero.rc\nstartup --output_user_root=cache/bazel\n",
@@ -3151,7 +3151,7 @@ mod tests {
 
     #[test]
     fn rc_output_roots_keep_quoted_paths_with_spaces() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-worktree-host-").expect("dir");
         let (mine, other) = (absolute("/tmp/my cache"), absolute("/tmp/other cache"));
         fs::write(
             dir.path().join(".bazelrc"),

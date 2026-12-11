@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn resolve_in_workspace_reads_a_file_inside() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         fs::create_dir_all(dir.path().join("apps")).unwrap();
         fs::write(dir.path().join("apps/target.lock"), "x").unwrap();
         let resolved = resolve_in_workspace(dir.path(), "apps/target.lock").unwrap();
@@ -144,14 +144,14 @@ mod tests {
 
     #[test]
     fn resolve_in_workspace_passes_not_found_through() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let error = resolve_in_workspace(dir.path(), "missing.lock").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::NotFound);
     }
 
     #[test]
     fn resolve_in_workspace_rejects_a_symlink_leaving_the_workspace() {
-        let outer = tempfile::tempdir().unwrap();
+        let outer = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let workspace = outer.path().join("ws");
         fs::create_dir_all(&workspace).unwrap();
         let outside = outer.path().join("target.lock");
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn resolve_in_workspace_follows_a_symlink_inside_the_workspace() {
-        let outer = tempfile::tempdir().unwrap();
+        let outer = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let real = outer.path().join("real");
         fs::create_dir_all(real.join("locks")).unwrap();
         fs::write(real.join("locks/target.lock"), "x").unwrap();
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn target_existing_inside_is_accepted() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         fs::write(dir.path().join("target.lock"), "x").unwrap();
         let resolved = resolve_target_in_workspace(dir.path(), "target.lock").unwrap();
         assert_eq!(fs::read_to_string(resolved).unwrap(), "x");
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn target_existing_outside_is_rejected() {
-        let outer = tempfile::tempdir().unwrap();
+        let outer = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let workspace = outer.path().join("ws");
         fs::create_dir_all(&workspace).unwrap();
         fs::write(outer.path().join("target.lock"), "x").unwrap();
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn target_below_a_file_reports_the_io_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         fs::write(dir.path().join("file"), "x").unwrap();
         let error = resolve_target_in_workspace(dir.path(), "file/target.lock").unwrap_err();
         assert_ne!(error.kind(), ErrorKind::InvalidInput);
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn target_in_a_link_loop_reports_the_io_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         link(dir.path().join("b"), dir.path().join("a")).unwrap();
         link(dir.path().join("a"), dir.path().join("b")).unwrap();
         let error = resolve_target_in_workspace(dir.path(), "a").unwrap_err();
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn target_climbing_through_a_missing_parent_is_rejected() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let error =
             resolve_target_in_workspace(dir.path(), "missing/deeper/../target.lock").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::InvalidInput);
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn target_under_a_dangling_parent_link_is_rejected() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         link(dir.path().join("nope"), dir.path().join("apps")).unwrap();
         let error = resolve_target_in_workspace(dir.path(), "apps/target.lock").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::InvalidInput);
@@ -229,14 +229,14 @@ mod tests {
 
     #[test]
     fn target_ending_in_a_parent_component_is_rejected() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let error = resolve_target_in_workspace(dir.path(), "missing/..").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::InvalidInput);
     }
 
     #[test]
     fn target_missing_leaf_with_parent_inside_is_accepted() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         fs::create_dir_all(dir.path().join("apps")).unwrap();
         let resolved = resolve_target_in_workspace(dir.path(), "apps/target.lock").unwrap();
         assert!(resolved.ends_with("apps/target.lock"));
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn target_dangling_leaf_link_is_rejected() {
-        let outer = tempfile::tempdir().unwrap();
+        let outer = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let workspace = outer.path().join("ws");
         fs::create_dir_all(&workspace).unwrap();
         link(outer.path().join("nope"), workspace.join("target.lock")).unwrap();
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn target_under_a_parent_linking_outside_is_rejected() {
-        let outer = tempfile::tempdir().unwrap();
+        let outer = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let workspace = outer.path().join("ws");
         let outside = outer.path().join("out");
         fs::create_dir_all(&workspace).unwrap();
@@ -266,14 +266,14 @@ mod tests {
 
     #[test]
     fn target_under_a_missing_parent_inside_is_accepted() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let resolved = resolve_target_in_workspace(dir.path(), "a/b/target.lock").unwrap();
         assert!(resolved.ends_with("a/b/target.lock"));
     }
 
     #[test]
     fn target_missing_root_is_not_found() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-path-workspace-").unwrap();
         let error =
             resolve_target_in_workspace(&dir.path().join("gone"), "target.lock").unwrap_err();
         assert_eq!(error.kind(), ErrorKind::NotFound);

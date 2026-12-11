@@ -90,7 +90,7 @@ var (
 
 func compilerDiagnostics(stderr string) (json.RawMessage, bool) {
 	var list []diagnostic
-	for _, line := range strings.Split(stderr, "\n") {
+	for line := range strings.SplitSeq(stderr, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || moreErrors.MatchString(line) {
 			continue

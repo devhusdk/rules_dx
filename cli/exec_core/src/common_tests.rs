@@ -1072,7 +1072,6 @@ fn write_report_file_keeps_stale_content_on_failure() {
 }
 
 #[test]
-#[cfg(unix)]
 fn write_report_file_reports_unwritable_destinations() {
     let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
     let name = format!("{}.sarif", "x".repeat(300));

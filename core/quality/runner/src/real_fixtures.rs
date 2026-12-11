@@ -93,10 +93,9 @@ pub(super) fn gofumpt_tool() -> RealTool {
 }
 
 pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
-    use std::env;
     let mut file = tempfile::Builder::new()
         .prefix(format!("dx-delegated-{name}-").as_str())
-        .tempfile_in(env::temp_dir())
+        .tempfile_in(dx_testing::scratch_dir("upstream_fixtures"))
         .expect("claim upstream fixture");
     io::Write::write_all(&mut file, body.as_bytes()).expect("write upstream diagnostics fixture");
     file
@@ -120,12 +119,11 @@ pub(super) fn delegated_tool(path: PathBuf) -> RealTool {
 }
 
 pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBackend {
-    use std::env;
     let mut tools = BTreeMap::new();
     let _unused = tools.insert(tool_id.to_owned(), tool);
     RealBackend {
         tools,
-        scratch_parent: env::temp_dir(),
+        scratch_parent: dx_testing::scratch_dir("backend_scratch"),
         scratch_roots: RefCell::default(),
         replay: None,
         spawn,

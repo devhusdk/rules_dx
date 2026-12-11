@@ -74,8 +74,8 @@ fn park_forever() -> ! {
 
 #[test]
 fn sigterm_removes_the_watched_path_and_exits_143() {
-    let dir = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
-    let part = dir.join(format!("unlink-on-stop-{}.part", process::id()));
+    let dir = dx_test_scratch::scratch("unlink-on-stop-").expect("scratch");
+    let part = dir.path().join("unlink-on-stop.part");
     fs::write(&part, b"partial").expect("write");
     let child = Command::new(env::current_exe().expect("exe"))
         .args(["--exact", "signals::signals_tests::unlink_on_stop_child"])

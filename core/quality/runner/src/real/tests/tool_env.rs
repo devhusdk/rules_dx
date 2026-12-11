@@ -2391,5 +2391,5 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
 }
 
 fn dx_adapter_scratch() -> Scratch {
-    Scratch::create(&std::env::temp_dir()).expect("scratch")
+    Scratch::create(&dx_testing::scratch_dir("adapter_scratch")).expect("scratch")
 }

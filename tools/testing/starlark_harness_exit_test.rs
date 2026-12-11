@@ -1,4 +1,3 @@
-use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -25,7 +24,7 @@ fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
 fn run_case(name: &str, expected: &str, actual: &str) -> Result<Output, String> {
     let scratch = dx_test_scratch::scratch(&format!("starlark-harness-exit-{name}"))?;
     let dir = scratch.path();
-    let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
+    let exe = dir.join(dx_path::host::host_filename("probe_test"));
     let manifest = serde_json::json!({
         "version": 2i32,
         "name": "//pkg:probe",
@@ -94,7 +93,7 @@ mod tests {
     fn a_missing_manifest_env_exits_one() {
         let scratch = dx_test_scratch::scratch("starlark-harness-exit-noenv").unwrap();
         let dir = scratch.path();
-        let exe = dir.join(format!("probe_test{EXE_SUFFIX}"));
+        let exe = dir.join(dx_path::host::host_filename("probe_test"));
         let mut cmd = Command::new(&exe);
         let _unused = cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
         let child = spawn_copy(&exe, &mut cmd).expect("spawn copy");

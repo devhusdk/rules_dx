@@ -1039,10 +1039,9 @@ mod tests {
             drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
         }
         fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
-        let suffix = env::consts::EXE_SUFFIX;
-        let apidiff_rloc = format!("apidiff{suffix}");
-        let succeed_rloc = format!("succeed{suffix}");
-        let record_rloc = format!("record-0{suffix}");
+        let apidiff_rloc = dx_path::host::host_filename("apidiff");
+        let succeed_rloc = dx_path::host::host_filename("succeed");
+        let record_rloc = dx_path::host::host_filename("record-0");
         for mode in ["apidiff", "succeed", "record-0"] {
             drop(stub_tool(&runfiles, mode));
         }

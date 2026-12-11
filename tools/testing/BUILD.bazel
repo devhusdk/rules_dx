@@ -398,6 +398,7 @@ rust_test(
     env = {"STARLARK_HARNESS_BIN": "$(rootpath :starlark_harness)"},
     deps = [
         ":dx_testing",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],

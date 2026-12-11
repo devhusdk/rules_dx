@@ -182,6 +182,7 @@ rust_test(
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/docs_scope",

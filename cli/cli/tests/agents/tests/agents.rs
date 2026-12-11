@@ -28,7 +28,7 @@ mod tests {
     fn on_path(env: &Env) -> std::ffi::OsString {
         let bin = env.base.join("dx-on-path");
         fs::create_dir_all(&bin).expect("dx bin dir");
-        let link = bin.join(format!("dx{EXE_SUFFIX}"));
+        let link = bin.join(dx_path::host::host_filename("dx"));
         if !link.exists() {
             dx_testing::copy_executable(&env_file("DX_BIN"), &link);
         }

@@ -1246,7 +1246,7 @@ fn bazel_real_prefers_the_wrapper_line_then_the_first_path_entry() {
     );
     assert_eq!(
         bazel_real("Path=/q/bazelisk/bin;C:\\Windows\r\nBAZELISK_SKIP_WRAPPER=true\r\n").unwrap(),
-        Path::new("/q/bazelisk/bin").join(format!("bazel{EXE_SUFFIX}"))
+        Path::new("/q/bazelisk/bin").join(dx_path::host::host_filename("bazel"))
     );
     for printed in [
         "BAZELISK_SKIP_WRAPPER=true\n",

@@ -1537,7 +1537,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 entries.extend(extra);
             }
             for entry in entries {
-                let file = format!("{entry}{EXE_SUFFIX}");
+                let file = dx_path::host::host_filename(&entry);
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };

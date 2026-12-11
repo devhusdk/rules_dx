@@ -821,7 +821,6 @@ mod tests {
     use crate::test_env::TestEnv;
     use crate::update_outdated::DirFetch;
     use dx_adopt::lock_hubs;
-    use std::env;
     use std::fs;
     use std::fs::OpenOptions;
 
@@ -966,7 +965,7 @@ mod tests {
         if let Some(message) = hook {
             let stub = origin
                 .join("hooks")
-                .join(format!("reject-ref{}", env::consts::EXE_SUFFIX));
+                .join(dx_path::host::host_filename("reject-ref"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
             let path = origin.join("hooks/pre-receive");
             fs::write(

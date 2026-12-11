@@ -1276,9 +1276,7 @@ fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-probe-stdout-").unwrap();
     let stub = |name: &str| {
-        let path = scratch
-            .path()
-            .join(format!("{name}{}", env::consts::EXE_SUFFIX));
+        let path = scratch.path().join(dx_path::host::host_filename(name));
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
         path.to_string_lossy().into_owned()
     };

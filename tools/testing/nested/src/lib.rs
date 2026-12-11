@@ -1254,7 +1254,6 @@ use dx_process_core::lifecycle::Exit;
 use dx_process_core::procs;
 use dx_testing::Run;
 use std::env;
-use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
@@ -2571,7 +2570,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
 }
 
 fn wrapper_at(home: &Path) -> PathBuf {
-    home.join("bin").join(format!("bazel{EXE_SUFFIX}"))
+    home.join("bin").join(dx_path::host::host_filename("bazel"))
 }
 
 fn bazel_command_at(home: &Path, root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Command {

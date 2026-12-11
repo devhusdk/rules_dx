@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env::consts::EXE_SUFFIX;
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -19,7 +18,7 @@ mod tests {
             fs::create_dir_all(&bin).unwrap();
             dx_testing::copy_executable(
                 &dx_testing::env_file("DX_STUB_DX"),
-                &bin.join(format!("dx{EXE_SUFFIX}")),
+                &bin.join(dx_path::host::host_filename("dx")),
             );
             let output = drive(scratch.path(), code);
             assert_eq!(output.status.code(), Some(code));

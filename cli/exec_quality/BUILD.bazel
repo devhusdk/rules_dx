@@ -1,4 +1,4 @@
-load("@dx_crates//dx_exec_quality:data.bzl", "aliases")
+load("@dx_crates//dx_exec_quality:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -26,7 +26,7 @@ rust_library(
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_quality",
     crate_root = "src/lib.rs",
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/apply:dx_apply",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -46,9 +46,6 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//core/quality/result:quality_result",
         "//core/quality/runner:quality_runner_lib",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-        "@dx_crates//tracing",
     ],
 )
 
@@ -97,7 +94,10 @@ rust_test(
     crate_root = "src/lib.rs",
     data = ["@dx_tools//:lychee"],
     env = {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         ":dx_exec_quality_testing",
         "//cli/adopt:dx_adopt",
         "//cli/apply:dx_apply",
@@ -121,10 +121,6 @@ rust_test(
         "//core/quality/result:quality_result",
         "//core/quality/runner:quality_runner_lib",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
-        "@dx_crates//tracing",
     ],
 )
 

@@ -957,7 +957,7 @@ fn cargo_env_license_reads_the_resolved_crate_license() {
 
 #[test]
 fn cargo_cached_license_reads_the_crate_manifest() {
-    let cache = tempfile::tempdir().expect("tempdir");
+    let cache = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
     let mut tar = dx_archive::TarWriter::new();
     tar.add_file("serde-1.0.100/LICENSE-MIT", b"words", 0o644)
         .expect("license");

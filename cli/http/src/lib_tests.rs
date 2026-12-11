@@ -383,7 +383,7 @@ fn bundle_env(path: &Path) -> impl Fn(&str) -> Option<String> {
 
 #[test]
 fn the_ca_bundle_replaces_the_os_trust_store() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = dx_test_scratch::scratch("dx-http-").expect("dir");
     let path = dir.path().join("ca.pem");
     fs::write(&path, CA).expect("write");
     assert!(matches!(
@@ -398,7 +398,7 @@ fn the_ca_bundle_replaces_the_os_trust_store() {
 
 #[test]
 fn an_unusable_ca_bundle_fails_the_client() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = dx_test_scratch::scratch("dx-http-").expect("dir");
     let missing = dir.path().join("missing.pem");
     let error = Client::with_env(Settings::default(), bundle_env(&missing)).expect_err("missing");
     assert!(
@@ -569,7 +569,7 @@ fn entries(dir: &Path) -> Vec<String> {
 fn download_to_lands_the_file() {
     let server = Server::start(&[Reply::Cut(5, b"al"), Reply::Full(200, b"alpha")]);
     let url = format!("{}/a", server.url);
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = dx_test_scratch::scratch("dx-http-").expect("dir");
     let dest = dir.path().join("sub").join("a.bin");
     assert_eq!(
         client(quick()).download_to(&url, &[], &dest, 1024),
@@ -581,7 +581,7 @@ fn download_to_lands_the_file() {
 
 #[test]
 fn a_failed_download_to_leaves_neither_dest_nor_staging() {
-    let dir = tempfile::tempdir().expect("dir");
+    let dir = dx_test_scratch::scratch("dx-http-").expect("dir");
     let dest = dir.path().join("a.bin");
     let missing = Server::start(&[Reply::Full(404, b"")]);
     let url = format!("{}/a", missing.url);

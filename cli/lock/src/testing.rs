@@ -1,9 +1,9 @@
 use std::sync::{Mutex, PoisonError};
 
 use dx_lock::{Args, Error, Fetch, Outcome, Resolver, Spec, run};
+pub use dx_test_scratch::TempDir;
 use std::fs;
 use std::path::Path;
-pub use tempfile::TempDir;
 
 #[must_use]
 #[inline]
@@ -28,7 +28,7 @@ pub fn lock(
 #[must_use]
 #[inline]
 pub fn dir_with(files: &[(&str, &str)]) -> TempDir {
-    let dir = tempfile::tempdir().expect("set directory");
+    let dir = dx_test_scratch::scratch("dx-lock-").expect("set directory");
     for &(name, text) in files {
         fs::write(dir.path().join(name), text).expect(name);
     }

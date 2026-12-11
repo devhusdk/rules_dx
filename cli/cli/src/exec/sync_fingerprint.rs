@@ -129,14 +129,14 @@ mod tests {
     use core::time::Duration;
     use std::fs::File;
 
-    fn workspace() -> tempfile::TempDir {
-        let temp = tempfile::tempdir().expect("temp");
+    fn workspace() -> dx_test_scratch::TempDir {
+        let temp = dx_test_scratch::scratch("dx-cli-").expect("temp");
         fs::create_dir_all(state::local_dir(temp.path())).expect("local");
         fs::write(temp.path().join("MODULE.bazel"), "module(name = \"w\")\n").expect("module");
         temp
     }
 
-    fn artifact(temp: &tempfile::TempDir) -> Record {
+    fn artifact(temp: &dx_test_scratch::TempDir) -> Record {
         let path = temp.path().join("out.rs");
         fs::write(&path, "pub fn a() {}\n").expect("artifact");
         Record {
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 
-    fn with_sources(temp: &tempfile::TempDir) -> Record {
+    fn with_sources(temp: &dx_test_scratch::TempDir) -> Record {
         let package = temp.path().join("api");
         fs::create_dir_all(&package).expect("package");
         fs::write(package.join("BUILD.bazel"), "").expect("build");

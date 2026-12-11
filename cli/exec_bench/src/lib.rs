@@ -666,7 +666,7 @@ mod tests {
 
     #[test]
     fn an_unzipped_bench_file_is_read_directly() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-bench-").expect("tempdir");
         let document = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ns/iter","mean":1200.0,"stddev":100.0,"iterations":0}]}"#;
         dx_atomic_fs::write_atomic(&dir.path().join(BENCH_FILE), document.as_bytes())
             .expect("write");
@@ -760,7 +760,7 @@ mod tests {
 
     #[test]
     fn the_baseline_is_read_from_the_artifact_zip() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-bench-").expect("tempdir");
         let archive = dir.path().join("baseline.zip");
         let mut zip = dx_archive::ZipWriter::new();
         zip.add_file("other.json", b"{\"other\":1}", 0o644)
@@ -776,7 +776,7 @@ mod tests {
 
     #[test]
     fn an_artifact_without_json_is_refused() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-bench-").expect("tempdir");
         let archive = dir.path().join("baseline.zip");
         let mut zip = dx_archive::ZipWriter::new();
         zip.add_file("notes.txt", b"x", 0o644).expect("add");

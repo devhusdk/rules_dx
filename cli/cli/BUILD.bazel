@@ -453,7 +453,6 @@ rust_library(
         "//tools/testing:dx_testing",
         "@dx_crates//base64",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ] + on_windows(
         [],
         ["//cli/os_sys:dx_os_sys"],

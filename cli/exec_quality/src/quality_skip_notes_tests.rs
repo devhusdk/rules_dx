@@ -24,7 +24,7 @@ fn named_set(dir: &Path, set: &str, text: &str) -> String {
 
 #[test]
 fn a_tool_dropped_by_two_targets_is_noted_once() {
-    let dir = tempfile::tempdir().expect("temp");
+    let dir = dx_test_scratch::scratch("dx-exec-quality-").expect("temp");
     let note = "hlint: skipped, no pinned artifact for this execution platform (unsupported on macos_arm64)\n";
     let mut lines = vec![
         named_set(dir.path(), "1", note),
@@ -50,7 +50,7 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
 
 #[test]
 fn a_foreign_aspect_s_skip_notes_are_left_out() {
-    let dir = tempfile::tempdir().expect("temp");
+    let dir = dx_test_scratch::scratch("dx-exec-quality-").expect("temp");
     let note = "hlint: skipped, no pinned artifact for this execution platform\n";
     let mut lines = vec![named_set(dir.path(), "1", note)];
     lines.extend(target("//a:a", "1"));

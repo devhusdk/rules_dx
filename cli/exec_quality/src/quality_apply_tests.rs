@@ -10,7 +10,7 @@ use dx_exec_core::common::{
 use dx_exec_quality_testing::{FailingWrites, temp_dir};
 use std::fs;
 
-fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> tempfile::TempDir {
+fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> dx_test_scratch::TempDir {
     let workspace = temp_dir(name);
     for (path, bytes) in files {
         let full = workspace.path().join(path);

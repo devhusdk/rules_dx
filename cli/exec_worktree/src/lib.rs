@@ -1605,7 +1605,7 @@ mod tests {
 
     #[test]
     fn a_digit_only_release_path_that_exists_stays_a_path() {
-        let dir = tempfile::tempdir().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("dir");
         assert_eq!(slot_number("28", dir.path()), None);
     }
 
@@ -1627,7 +1627,7 @@ mod tests {
 
     #[test]
     fn release_target_reads_relative_paths_from_the_bazel_run_directory() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let run_dir =
             dx_process::bazel_run_dir(Some(dir.path().as_os_str()), Path::new("/runfiles"));
         let target = release_target(Some("slots/4"), Path::new("/ws"), &run_dir);
@@ -1646,7 +1646,7 @@ mod tests {
 
     #[test]
     fn release_pool_of_a_gone_workspace_comes_from_the_marker() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let root = fs::canonicalize(dir.path()).expect("canonical");
         let main = root.join("repo");
         fs::create_dir_all(&main).expect("main");
@@ -2234,7 +2234,7 @@ mod tests {
 
     #[test]
     fn guard_lets_unreadable_input_through_with_a_note() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         for stdin in ["", "not json"] {
             let (code, out, err) = hook(Kind::Guard, stdin, dir.path());
             assert_eq!(code, 0i32, "{stdin:?}: {err}");
@@ -2245,7 +2245,7 @@ mod tests {
 
     #[test]
     fn guard_blocks_only_git_worktree_commands() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let blocked = r#"{"tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, _, err) = hook(Kind::Guard, blocked, dir.path());
         assert_eq!(code, 2i32, "{err}");
@@ -2260,7 +2260,7 @@ mod tests {
 
     #[test]
     fn guard_exits_0_for_git_worktree_commands_in_bypass_mode() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         for command in [
             "git worktree add ../x",
             "git worktree remove ../x",
@@ -2282,7 +2282,7 @@ mod tests {
 
     #[test]
     fn guard_tells_the_agent_about_slots_in_the_main_checkout() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         fs::create_dir_all(dir.path().join(".git")).expect("git dir");
         let stdin = serde_json::json!({
             "cwd": dir.path(),
@@ -2305,7 +2305,7 @@ mod tests {
 
     #[test]
     fn copilot_pre_tool_use_payload_is_blocked_like_claudes() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let payload = r#"{"hook_event_name":"PreToolUse","session_id":"c1","timestamp":"2026-11-05T00:00:00.000Z","cwd":"/r","tool_name":"Bash","tool_input":{"command":"git worktree remove ../x"}}"#;
         let (code, _, err) = hook(Kind::Guard, payload, dir.path());
         assert_eq!(code, 2i32, "{err}");
@@ -2314,7 +2314,7 @@ mod tests {
 
     #[test]
     fn gemini_and_cursor_hooks_exit_with_the_codes_they_read() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let gemini = r#"{"session_id":"m1","hook_event_name":"BeforeTool","tool_name":"run_shell_command","tool_input":{"command":"git worktree add ../x"}}"#;
         let (code, out, err) = hook(Kind::Guard, gemini, dir.path());
         assert_eq!((code, out.as_str()), (2i32, ""), "{err}");
@@ -2329,7 +2329,7 @@ mod tests {
 
     #[test]
     fn stop_and_remove_hooks_warn_instead_of_failing_in_bypass_mode() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         for (kind, mode, code) in [
             (Kind::Remove, "default", 1i32),
             (Kind::Remove, "bypassPermissions", 0i32),
@@ -2347,7 +2347,7 @@ mod tests {
 
     #[test]
     fn pool_hooks_fail_with_exit_1() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-exec-worktree-").expect("tempdir");
         let named = serde_json::json!({ "name": "x", "cwd": dir.path() }).to_string();
         for (kind, stdin) in [
             (Kind::Create, ""),

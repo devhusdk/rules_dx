@@ -282,7 +282,7 @@ mod tests {
 
     #[test]
     fn declares_the_latest_stable_version_of_each_missing_package() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
         let cargo = Ecosystem::Cargo.manifest_name();
         let cargo_lock = Ecosystem::Cargo.lockfiles()[0].as_str();
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_named_package_is_declared_at_its_latest_version_unless_it_already_is() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
         let npm_manifest = Ecosystem::Npm.manifest_name();
         let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();
@@ -399,7 +399,7 @@ mod tests {
 
     #[test]
     fn a_failed_lookup_is_reported_and_the_others_are_still_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let root = dir.path();
         let npm_manifest = Ecosystem::Npm.manifest_name();
         let npm_lock = Ecosystem::Npm.lockfiles()[0].as_str();

@@ -156,7 +156,7 @@ mod tests {
     }
 
     fn configured(text: &str) -> HttpFetch {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-lock-").expect("tempdir");
         let path = dir.path().join("downloader.cfg");
         fs::write(&path, text).expect("config");
         let settings = Settings {

@@ -2,7 +2,9 @@
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
+load("//core:platform_key.bzl", "platform_name")
 load("//core:repo.bzl", "hub_repo")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":provider_repo.bzl", "provider_repo")
 
 TARGETS = {
@@ -14,14 +16,7 @@ TARGETS = {
     "windows_arm64": ("@platforms//os:windows", "@platforms//cpu:arm64"),
 }
 
-PLATFORM_TARGETS = {
-    "linux_x86_64": "linux_amd64",
-    "linux_arm64": "linux_arm64",
-    "macos_x86_64": "darwin_amd64",
-    "macos_arm64": "darwin_arm64",
-    "windows_x86_64": "windows_amd64",
-    "windows_arm64": "windows_arm64",
-}
+PLATFORM_TARGETS = {key: platform_name(key, "go") for key in HOST_PLATFORMS}
 
 def hub_build(providers):
     """Returns the hub BUILD file aliasing each provider to its platform repository."""

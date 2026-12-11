@@ -92,7 +92,9 @@ PLATFORMS = json.decode("""{
       }
     },
     "names": {
+      "cuda": "linux-sbsa",
       "dotnet": "arm64-unknown-linux-gnu",
+      "go": "linux_arm64",
       "llvm": "linux_aarch64_gnu.2.28",
       "msix": "arm64",
       "perl": "aarch64_linux",
@@ -100,6 +102,7 @@ PLATFORMS = json.decode("""{
       "release": "linux_aarch64",
       "ruby": "arm64_linux",
       "swift": "aarch64",
+      "uname": "aarch64",
       "zig": "aarch64-linux",
       "zig_abi": "gnu"
     },
@@ -127,14 +130,18 @@ PLATFORMS = json.decode("""{
       }
     },
     "names": {
+      "cuda": "linux-x86_64",
       "dotnet": "x86_64-unknown-linux-gnu",
+      "go": "linux_amd64",
       "llvm": "linux_x86_64_gnu.2.28",
       "msix": "x64",
+      "ndk": "linux-x86_64",
       "perl": "x86_64_linux",
       "protoc": "linux_x86_64",
       "release": "linux_x86_64",
       "ruby": "x86_64_linux",
       "swift": "x86_64",
+      "uname": "x86_64",
       "zig": "x86_64-linux",
       "zig_abi": "gnu"
     },
@@ -154,8 +161,10 @@ PLATFORMS = json.decode("""{
     "libc": {},
     "names": {
       "dotnet": "aarch64-apple-darwin",
+      "go": "darwin_arm64",
       "llvm": "macos_aarch64",
       "msix": "arm64",
+      "ndk": "darwin-x86_64",
       "perl": "aarch64_macos",
       "protoc": "osx_aarch_64",
       "release": "macos_aarch64",
@@ -179,7 +188,9 @@ PLATFORMS = json.decode("""{
     "libc": {},
     "names": {
       "dotnet": "x86_64-apple-darwin",
+      "go": "darwin_amd64",
       "msix": "x64",
+      "ndk": "darwin-x86_64",
       "perl": "x86_64_macos",
       "protoc": "osx_x86_64",
       "release": "macos_x86_64",
@@ -231,8 +242,11 @@ PLATFORMS = json.decode("""{
     "host": true,
     "libc": {},
     "names": {
+      "cuda": "windows-arm64",
       "dotnet": "arm64-pc-windows-msvc",
+      "go": "windows_arm64",
       "msix": "arm64",
+      "ndk": "windows-x86_64",
       "perl": "aarch64_windows",
       "protoc": "win64",
       "release": "windows_aarch64",
@@ -256,8 +270,11 @@ PLATFORMS = json.decode("""{
     "host": true,
     "libc": {},
     "names": {
+      "cuda": "windows-x86_64",
       "dotnet": "x86_64-pc-windows-msvc",
+      "go": "windows_amd64",
       "msix": "x64",
+      "ndk": "windows-x86_64",
       "perl": "x86_64_windows",
       "protoc": "win64",
       "release": "windows_x86_64",

@@ -227,14 +227,13 @@ _REAL_BASE_ATTRS = {
 }
 
 _QUALITY_WORKER = {
-    "no-remote-cache": "1",
     "requires-worker-protocol": "json",
     "supports-multiplex-workers": "1",
     "supports-workers": "1",
 }
 
 def quality_execution_requirements(kind):
-    """Returns the execution requirements of a split shard action: plan and parse are cache-skipping workers, exec is a cacheable spawn."""
+    """Returns the execution requirements of a split shard action: plan and parse are cacheable workers, exec is a cacheable spawn."""
     if kind in ["plan", "parse"]:
         return dict(_QUALITY_WORKER)
     if kind == "exec":

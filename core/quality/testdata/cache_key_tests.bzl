@@ -1,10 +1,11 @@
-"""Analysis test that real quality actions carry no workspace path or volatile env in their cache key."""
+"""Tests that real quality actions carry no workspace path or volatile env in their cache key and stay remote-cacheable."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":test_configs.bzl", "TEST_CONFIGS")
@@ -56,6 +57,24 @@ quality_cache_key_shared_test = analysistest.make(
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
     config_settings = _SHARED,
 )
+
+_CACHE_SKIPS = ["no-cache", "no-remote", "no-remote-cache"]
+
+def _requirements_impl(ctx):
+    """Checks plan, exec and parse all use the remote cache and plan and parse run as workers."""
+    env = unittest.begin(ctx)
+    for kind in ["plan", "exec", "parse"]:
+        requirements = quality_execution_requirements(kind)
+        asserts.equals(env, [], [tag for tag in _CACHE_SKIPS if tag in requirements], kind + " skips the remote cache")
+    for kind in ["plan", "parse"]:
+        asserts.equals(env, "1", quality_execution_requirements(kind).get("supports-workers"), kind + " runs as a worker")
+    return unittest.end(env)
+
+_requirements_test = unittest.make(_requirements_impl)
+
+def quality_requirements_test(name):
+    """Declares the test that plan, exec and parse use the remote cache and plan and parse run as workers."""
+    _requirements_test(name = name, size = "small")
 
 _PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
 

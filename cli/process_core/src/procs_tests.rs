@@ -106,7 +106,7 @@ fn start_time_has_microseconds_after_the_seconds() {
     assert_eq!(start_time(u32::MAX), None);
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 #[test]
 fn start_time_runs_ps_in_the_c_locale() {
     let command = start_time_command(process::id());

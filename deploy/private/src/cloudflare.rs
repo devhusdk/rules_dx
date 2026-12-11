@@ -930,35 +930,13 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
-    use dx_testing::CommandExt as _;
-    use std::ffi::OsStr;
-    use std::fs::File;
+    use crate::test_support::stub_tool;
     use std::io::ErrorKind;
-    use std::os::unix::fs::symlink;
 
     const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
     const TOKEN: &str = "cf-secret-token-123";
-
-    const RECORD_AND_SUCCEED: &str = r#"
-{
-  echo "argv: $*"
-  echo "cwd: $(pwd)"
-  echo "token: $CLOUDFLARE_API_TOKEN"
-  echo "account: $CLOUDFLARE_ACCOUNT_ID"
-  echo "ci: $CI"
-  echo "metrics: $WRANGLER_SEND_METRICS"
-  echo "home: $HOME"
-  echo "leak: ${AMBIENT_SECRET:-unset}"
-  echo "closure:"
-  walk() { for p in "$1"/* "$1"/.[!.]*; do [ -e "$p" ] || continue; if [ -d "$p" ]; then walk "$p"; else echo "$p"; fi; done; }
-  cd "$3" && walk .
-} > "$RECORD"
-printf '%s\n' '{"type":"wrangler-session","version":1}' > "$WRANGLER_OUTPUT_FILE_PATH"
-printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project\":\"my-site\",\"deployment_id\":\"dep-123\",\"url\":\"https://abc.my-site.pages.dev\",\"environment\":\"$ENVIRONMENT\"}" >> "$WRANGLER_OUTPUT_FILE_PATH"
-"#;
 
     const SITE: [(&str, &str); 3] = [
         ("index.html", "<html></html>"),
@@ -1019,26 +997,15 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
         }
     }
 
-    fn fake_wrangler(dir: &Path, body: &str) -> PathBuf {
-        let path = dir.join("wrangler");
-        dx_testing::executable_script(&path, &format!("#!/bin/sh\n{body}\n"));
-        path
-    }
-
     fn run_capture(
         branch: &str,
         files: &[(&str, &str)],
-        body: &str,
-        environment: &str,
+        mode: &str,
         token: &str,
     ) -> (i32, String, String, String) {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
-        let script = format!(
-            "RECORD={}\nENVIRONMENT={environment}\n{body}",
-            record.display()
-        );
-        let wrangler = fake_wrangler(tools.path(), &script);
+        let wrangler = stub_tool(tools.path(), mode);
         let site = site(files);
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let run_env = env(token);
@@ -1060,8 +1027,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn preview_deploy_passes_pinned_argv_and_reports_identity() {
-        let (code, out, err, record) =
-            run_capture("feature/x", &SITE, RECORD_AND_SUCCEED, "preview", TOKEN);
+        let (code, out, err, record) = run_capture("feature/x", &SITE, "pages-preview", TOKEN);
         assert_eq!(code, 0i32, "{err}");
         let argv = record.lines().next().expect("argv line");
         let words: Vec<&str> = argv.split_whitespace().collect();
@@ -1108,20 +1074,18 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn staged_closure_is_exactly_the_declared_site() {
-        let (code, _, err, record) =
-            run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", TOKEN);
+        let (code, _, err, record) = run_capture("main", &SITE, "pages-production", TOKEN);
         assert_eq!(code, 0i32, "{err}");
         let closure = record.split("closure:\n").nth(1).expect("closure");
         assert_eq!(
             closure.lines().collect::<Vec<_>>(),
-            vec!["./app/app_bg.wasm", "./assets/data.txt", "./index.html"]
+            vec!["app/app_bg.wasm", "assets/data.txt", "index.html"]
         );
     }
 
     #[test]
     fn production_branch_reports_production() {
-        let (code, out, err, _) =
-            run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", TOKEN);
+        let (code, out, err, _) = run_capture("main", &SITE, "pages-production", TOKEN);
         assert_eq!(code, 0i32, "{err}");
         assert!(
             out.contains("(branch main, production, build_mode: release)"),
@@ -1132,7 +1096,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn environment_mismatch_is_refused() {
-        let (code, out, err, _) = run_capture("main", &SITE, RECORD_AND_SUCCEED, "preview", TOKEN);
+        let (code, out, err, _) = run_capture("main", &SITE, "pages-preview", TOKEN);
         assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(
@@ -1143,8 +1107,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn missing_token_runs_nothing() {
-        let (code, out, err, record) =
-            run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", "");
+        let (code, out, err, record) = run_capture("main", &SITE, "pages-production", "");
         assert_eq!(code, 1i32);
         assert!(out.is_empty(), "{out}");
         assert!(err.contains("CLOUDFLARE_API_TOKEN is not set"), "{err}");
@@ -1153,8 +1116,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn malformed_token_runs_nothing() {
-        let (code, _, err, record) =
-            run_capture("main", &SITE, RECORD_AND_SUCCEED, "production", "a b");
+        let (code, _, err, record) = run_capture("main", &SITE, "pages-production", "a b");
         assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_API_TOKEN is malformed"), "{err}");
         assert!(!err.contains("a b"));
@@ -1164,7 +1126,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     #[test]
     fn mismatched_ambient_account_runs_nothing() {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
-        let wrangler = fake_wrangler(tools.path(), "exit 0");
+        let wrangler = stub_tool(tools.path(), "record-0");
         let site = site(&SITE);
         let mut run_env = env(TOKEN);
         run_env.account_id = Some("f".repeat(32));
@@ -1183,11 +1145,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn authentication_failure_propagates_exit_and_redacts() {
-        let body = r#"
-echo "Authentication error [code: 10000] for token $CLOUDFLARE_API_TOKEN" >&2
-exit 7
-"#;
-        let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
+        let (code, out, err, _) = run_capture("main", &SITE, "pages-auth-fail", TOKEN);
         assert_eq!(code, 7i32);
         assert_eq!(out, "");
         assert!(err.contains("wrangler failed with exit 7"), "{err}");
@@ -1201,8 +1159,7 @@ exit 7
 
     #[test]
     fn malformed_wrangler_output_is_unconfirmed() {
-        let body = "echo 'not json' > \"$WRANGLER_OUTPUT_FILE_PATH\"";
-        let (code, out, err, _) = run_capture("main", &SITE, body, "production", TOKEN);
+        let (code, out, err, _) = run_capture("main", &SITE, "pages-malformed", TOKEN);
         assert_eq!(code, 1i32);
         assert_eq!(out, "");
         assert!(err.contains("malformed output"), "{err}");
@@ -1210,7 +1167,7 @@ exit 7
 
     #[test]
     fn missing_output_record_is_unconfirmed() {
-        let (code, _, err, _) = run_capture("main", &SITE, "exit 0", "production", TOKEN);
+        let (code, _, err, _) = run_capture("main", &SITE, "record-0", TOKEN);
         assert_eq!(code, 1i32);
         assert!(err.contains("no pages deployment record"), "{err}");
     }
@@ -1282,45 +1239,6 @@ exit 7
             pages_scan_site(&file).expect_err("file"),
             PagesError::SiteNotDir { root: _root }
         ));
-    }
-
-    #[test]
-    fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
-        let dir = site(&[("index.html", "x")]);
-        symlink("/etc", dir.path().join("link")).expect("symlink");
-        assert!(matches!(
-            pages_scan_site(dir.path()).expect_err("symlink"),
-            PagesError::SymlinkNotFile { rel } if rel == "link"
-        ));
-        let broken = site(&[("index.html", "x")]);
-        symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
-        assert!(matches!(
-            pages_scan_site(broken.path()).expect_err("broken"),
-            PagesError::BrokenSymlink { rel, source: _source } if rel == "gone"
-        ));
-        let big = site(&[("index.html", "x")]);
-        let file = File::create(big.path().join("big.bin")).expect("big");
-        file.set_len(MAX_FILE_BYTES + 1).expect("len");
-        assert!(matches!(
-            pages_scan_site(big.path()).expect_err("big"),
-            PagesError::TooLarge {
-                rel: _rel,
-                bytes: _bytes
-            }
-        ));
-    }
-
-    #[test]
-    fn scan_follows_symlinks_to_regular_files() {
-        let target = site(&[("real.txt", "12345")]);
-        let dir = site(&[("index.html", "x")]);
-        symlink(target.path().join("real.txt"), dir.path().join("app.txt")).expect("symlink");
-        let files = pages_scan_site(dir.path()).expect("scan");
-        let linked = files
-            .iter()
-            .find(|item| item.path == "app.txt")
-            .expect("linked");
-        assert_eq!(linked.size, 5);
     }
 
     #[test]
@@ -1438,11 +1356,7 @@ exit 7
     fn run_gated(vars: &[(&str, &str)], files: &[(&str, &str)]) -> (i32, String, String, bool) {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
-        let script = format!(
-            "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
-            record.display()
-        );
-        let wrangler = fake_wrangler(tools.path(), &script);
+        let wrangler = stub_tool(tools.path(), "pages-preview");
         let site = site(files);
         let (code, out, err) = run_main(&["prog"], vars, site.path(), &wrangler);
         (code, out, err, record.exists())
@@ -1588,11 +1502,7 @@ exit 7
     fn main_deploys_with_the_process_environment() {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
-        let script = format!(
-            "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
-            record.display()
-        );
-        let wrangler = fake_wrangler(tools.path(), &script);
+        let wrangler = stub_tool(tools.path(), "pages-preview");
         let site = site(&SITE);
         let (code, out, err) = run_main(
             &["prog"],
@@ -1617,12 +1527,7 @@ exit 7
     #[test]
     fn main_defaults_the_build_mode_label() {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
-        let record = tools.path().join("record.txt");
-        let script = format!(
-            "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
-            record.display()
-        );
-        let wrangler = fake_wrangler(tools.path(), &script);
+        let wrangler = stub_tool(tools.path(), "pages-preview");
         let site = site(&SITE);
         let (code, out, err) = run_main(
             &["prog"],
@@ -1640,45 +1545,6 @@ exit 7
     }
 
     #[test]
-    fn scan_rejects_unsafe_names_and_special_files() {
-        use std::os::unix::ffi::OsStrExt as _;
-        let raw = OsStr::from_bytes(b"bad\xff").to_owned();
-        assert!(matches!(
-            pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
-            PagesError::NotUtf8 {
-                dir: _dir,
-                name: _name
-            }
-        ));
-        let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
-        assert!(matches!(
-            pages_scan_site(control.path()).expect_err("control"),
-            PagesError::UnsafePath {
-                control: true,
-                rel: _rel
-            }
-        ));
-        let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
-        assert!(matches!(
-            pages_scan_site(slash.path()).expect_err("backslash"),
-            PagesError::UnsafePath {
-                control: false,
-                rel: _rel
-            }
-        ));
-        let special = site(&[("index.html", "x")]);
-        let made = Command::new("mkfifo")
-            .arg(special.path().join("sock"))
-            .run_status()
-            .expect("mkfifo");
-        assert!(made.success());
-        assert!(matches!(
-            pages_scan_site(special.path()).expect_err("special"),
-            PagesError::Special { rel } if rel == "sock"
-        ));
-    }
-
-    #[test]
     fn scan_rejects_too_many_files() {
         let dir = site(&[("index.html", "x")]);
         for index in 0..MAX_FILES {
@@ -1692,13 +1558,8 @@ exit 7
 
     #[test]
     fn oversize_token_runs_nothing() {
-        let (code, _, err, record) = run_capture(
-            "main",
-            &SITE,
-            RECORD_AND_SUCCEED,
-            "production",
-            &"a".repeat(513),
-        );
+        let (code, _, err, record) =
+            run_capture("main", &SITE, "pages-production", &"a".repeat(513));
         assert_eq!(code, 1i32);
         assert!(err.contains("CLOUDFLARE_API_TOKEN is malformed"), "{err}");
         assert_eq!(record, "");
@@ -1707,7 +1568,7 @@ exit 7
     #[test]
     fn work_directory_failure_runs_nothing() {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
-        let wrangler = fake_wrangler(tools.path(), "exit 0");
+        let wrangler = stub_tool(tools.path(), "record-0");
         let site = site(&SITE);
         let fail = |_: &str| -> io::Result<PathBuf> { Err(Error::other("no space")) };
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -1727,7 +1588,7 @@ exit 7
     #[test]
     fn staging_failures_run_nothing() {
         let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
-        let wrangler = fake_wrangler(tools.path(), "exit 0");
+        let wrangler = stub_tool(tools.path(), "record-0");
         let run = |work: &Path, files: &[PagesFile]| {
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let code = pages_deploy_staged(
@@ -1791,14 +1652,6 @@ exit 7
     }
 
     #[test]
-    fn signalled_wrangler_exits_nonzero() {
-        let (code, out, err, _) = run_capture("main", &SITE, "kill -9 $$", "production", TOKEN);
-        assert_eq!(code, 1i32);
-        assert_eq!(out, "");
-        assert!(err.contains("wrangler was killed by a signal;"), "{err}");
-    }
-
-    #[test]
     fn verify_main_writes_the_manifest_and_rejects_bad_sites() {
         let dir = site(&SITE);
         let out = dx_test_scratch::scratch("dx-deploy-").expect("out");
@@ -1824,5 +1677,113 @@ exit 7
         let bad = site(&[("index.html", "x"), ("_worker.js", "x")]);
         assert_eq!(cloudflare_pages_verify_main(&argv(bad.path(), "dev")), 1i32);
         assert_eq!(cloudflare_pages_verify_main(&["v".to_owned()]), 1i32);
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use super::*;
+        use dx_testing::CommandExt as _;
+        use std::ffi::OsStr;
+        use std::fs::File;
+        use std::os::unix::fs::symlink;
+
+        #[test]
+        fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
+            let dir = site(&[("index.html", "x")]);
+            symlink("/etc", dir.path().join("link")).expect("symlink");
+            assert!(matches!(
+                pages_scan_site(dir.path()).expect_err("symlink"),
+                PagesError::SymlinkNotFile { rel } if rel == "link"
+            ));
+            let broken = site(&[("index.html", "x")]);
+            symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
+            assert!(matches!(
+                pages_scan_site(broken.path()).expect_err("broken"),
+                PagesError::BrokenSymlink { rel, source: _source } if rel == "gone"
+            ));
+            let big = site(&[("index.html", "x")]);
+            let file = File::create(big.path().join("big.bin")).expect("big");
+            file.set_len(MAX_FILE_BYTES + 1).expect("len");
+            assert!(matches!(
+                pages_scan_site(big.path()).expect_err("big"),
+                PagesError::TooLarge {
+                    rel: _rel,
+                    bytes: _bytes
+                }
+            ));
+        }
+
+        #[test]
+        fn scan_follows_symlinks_to_regular_files() {
+            let target = site(&[("real.txt", "12345")]);
+            let dir = site(&[("index.html", "x")]);
+            symlink(target.path().join("real.txt"), dir.path().join("app.txt")).expect("symlink");
+            let files = pages_scan_site(dir.path()).expect("scan");
+            let linked = files
+                .iter()
+                .find(|item| item.path == "app.txt")
+                .expect("linked");
+            assert_eq!(linked.size, 5);
+        }
+
+        #[test]
+        fn scan_rejects_unsafe_names_and_special_files() {
+            use std::os::unix::ffi::OsStrExt as _;
+            let raw = OsStr::from_bytes(b"bad\xff").to_owned();
+            assert!(matches!(
+                pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
+                PagesError::NotUtf8 {
+                    dir: _dir,
+                    name: _name
+                }
+            ));
+            let control = site(&[("index.html", "x"), ("a\u{1}b", "x")]);
+            assert!(matches!(
+                pages_scan_site(control.path()).expect_err("control"),
+                PagesError::UnsafePath {
+                    control: true,
+                    rel: _rel
+                }
+            ));
+            let slash = site(&[("index.html", "x"), ("a\\b", "x")]);
+            assert!(matches!(
+                pages_scan_site(slash.path()).expect_err("backslash"),
+                PagesError::UnsafePath {
+                    control: false,
+                    rel: _rel
+                }
+            ));
+            let special = site(&[("index.html", "x")]);
+            let made = Command::new("mkfifo")
+                .arg(special.path().join("sock"))
+                .run_status()
+                .expect("mkfifo");
+            assert!(made.success());
+            assert!(matches!(
+                pages_scan_site(special.path()).expect_err("special"),
+                PagesError::Special { rel } if rel == "sock"
+            ));
+        }
+
+        #[test]
+        fn signalled_wrangler_exits_nonzero() {
+            let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
+            let wrangler = tools.path().join("wrangler");
+            dx_testing::executable_script(&wrangler, "#!/bin/sh\nkill -9 $$\n");
+            let site = site(&SITE);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = pages_deploy_run(
+                &launch("main"),
+                site.path(),
+                &wrangler,
+                &env(TOKEN),
+                &mut out,
+                &mut err,
+            );
+            assert_eq!(code, 1i32);
+            assert_eq!(out, b"");
+            let err = String::from_utf8_lossy(&err);
+            assert!(err.contains("wrangler was killed by a signal;"), "{err}");
+        }
     }
 }

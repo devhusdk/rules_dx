@@ -84,11 +84,18 @@ const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = [
         name: "tree-sitter-pkl",
     },
 ];
-const WINDOWS_TOOLS: [Tool; 1] = [Tool {
-    label: "//rust/private/tools/msvc_paths:msvc_link",
-    licenses: &[],
-    name: "msvc-link",
-}];
+const WINDOWS_TOOLS: [Tool; 2] = [
+    Tool {
+        label: "//rust/private/tools/msvc_paths:msvc_link",
+        licenses: &[],
+        name: "msvc-link",
+    },
+    Tool {
+        label: "//rust/private/tools/msvc_paths:msvc_lib",
+        licenses: &[],
+        name: "msvc-lib",
+    },
+];
 
 struct Bazel {
     base: Option<PathBuf>,
@@ -817,7 +824,7 @@ mod tests {
     }
 
     #[test]
-    fn only_windows_cells_ship_msvc_link() {
+    fn only_windows_cells_ship_the_msvc_tools() {
         let tools = |cell| {
             cell_tools(cell)
                 .iter()
@@ -833,7 +840,8 @@ mod tests {
                     "ldoc-main",
                     "runtime",
                     "thrift",
-                    "msvc-link"
+                    "msvc-link",
+                    "msvc-lib"
                 ],
                 "{cell}"
             );

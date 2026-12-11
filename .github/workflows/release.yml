@@ -144,11 +144,13 @@ jobs:
               files="$files $native $native.sha256"
             done
             case "$asset" in dx-windows-*)
-              msvc_link="dx-msvc-link-${asset#dx-}"
-              test -s "out/$msvc_link" || { echo "want a non-empty out/$msvc_link" >&2; exit 1; }
-              printf '%s  %s\n' "$(sha256sum "out/$msvc_link" | cut -d' ' -f1)" "$msvc_link" > "out/$msvc_link.sha256"
-              cat "out/$msvc_link.sha256" >> sums.tmp
-              files="$files $msvc_link $msvc_link.sha256"
+              for tool in msvc-link msvc-lib; do
+                native="dx-$tool-${asset#dx-}"
+                test -s "out/$native" || { echo "want a non-empty out/$native" >&2; exit 1; }
+                printf '%s  %s\n' "$(sha256sum "out/$native" | cut -d' ' -f1)" "$native" > "out/$native.sha256"
+                cat "out/$native.sha256" >> sums.tmp
+                files="$files $native $native.sha256"
+              done
               pdb="$asset-pdb.zip"
               for file in "$pdb" "$pdb.sha256" "$pdb.spdx.json"; do
                 test -s "out/$file" || { echo "want a non-empty out/$file" >&2; exit 1; }
@@ -275,7 +277,7 @@ jobs:
           done
           (
             cd out
-            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
+            for file in dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-haskell-sha256sums.txt dx-tool-sha256sums.txt dx-runtimes-sha256sums.txt files.list dx-*.sha256 "${cells[@]}" dx-runtime-* dx-shim-* dx-capnp-* dx-flatc-* dx-go-* dx-gopackagesdriver-* dx-ldoc-main-* dx-msvc-link-* dx-msvc-lib-* dx-oapi-codegen-* dx-thrift-* dx-tree-sitter-* dx-pcov-* dx-julia-internal-* dx-topiary-* dx-progenitor-* dx-*-any.jar dx-hpc-lcov-* dx-weeder-* dx-hlint-* dx-haskell-gmp-* dx-deadnix-* dx-selene-* dx-nixfmt-* dx-kcov-* dx-ansible-lint-* dx-cfn-lint-* dx-cmakelint-* dx-djlint-* dx-docstrfmt-* dx-mbake-* dx-sqlfluff-* dx-yamllint-* dx-llvm-runtimes-*; do
               case "$file" in *.tar.gz.sha256|*.zip.sha256) continue ;; esac
               cp "$file" "$SOURCE_DIR/"
             done

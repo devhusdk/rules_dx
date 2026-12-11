@@ -324,8 +324,8 @@ mod tests {
         OutputMode::Text { quiet: false }
     }
 
-    fn workspace() -> tempfile::TempDir {
-        tempfile::tempdir().expect("tempdir")
+    fn workspace() -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch("dx-plan-").expect("tempdir")
     }
 
     #[test]

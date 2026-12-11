@@ -188,10 +188,10 @@ mod tests {
     }
 
     struct Fixture {
-        bin: tempfile::TempDir,
-        home: tempfile::TempDir,
-        outside: tempfile::TempDir,
-        workspace: tempfile::TempDir,
+        bin: dx_test_scratch::TempDir,
+        home: dx_test_scratch::TempDir,
+        outside: dx_test_scratch::TempDir,
+        workspace: dx_test_scratch::TempDir,
     }
 
     impl Fixture {

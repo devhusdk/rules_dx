@@ -13,7 +13,7 @@ pub(super) fn aspect_widened(reason: &str, aspect: &str) -> Vec<AspectWidening> 
     }]
 }
 
-pub(super) fn implicit_workspace(prefix: &str) -> tempfile::TempDir {
+pub(super) fn implicit_workspace(prefix: &str) -> dx_test_scratch::TempDir {
     let scratch = bzl_workspace(prefix);
     let workspace = scratch.path();
     write(
@@ -130,7 +130,7 @@ fn changes_that_reach_a_native_flag_value_widen() {
     );
 }
 
-pub(super) fn policy_workspace(prefix: &str, module: &str) -> tempfile::TempDir {
+pub(super) fn policy_workspace(prefix: &str, module: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::scratch(prefix).unwrap();
     let workspace = scratch.path();
     write(

@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn check_imports_rejects_a_checked_member_that_is_not_an_image() {
-        let dir = tempfile::TempDir::new().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-deploy-").expect("dir");
         let core = dir.path().join("_core.pyd");
         fs::write(&core, b"not a library").expect("write core");
         let notes = dir.path().join("NOTICE");

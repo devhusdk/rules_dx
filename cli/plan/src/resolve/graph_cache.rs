@@ -413,7 +413,7 @@ mod tests {
         rule_graph::query_argv(Path::new("/w"), &[])
     }
 
-    fn workspace() -> tempfile::TempDir {
+    fn workspace() -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-resolve-graph-cache-").unwrap();
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();

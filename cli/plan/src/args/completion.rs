@@ -589,8 +589,8 @@ mod tests {
             .collect()
     }
 
-    fn workspace_with_package() -> tempfile::TempDir {
-        let scratch = tempfile::tempdir().expect("scratch");
+    fn workspace_with_package() -> dx_test_scratch::TempDir {
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let root = scratch.path();
         fs::create_dir_all(root.join("pkg")).expect("mkdir");
         fs::write(root.join("BUILD.bazel"), "").expect("marker");
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn the_engine_offers_the_command_table_and_the_global_flags() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let root = scratch.path();
         let commands = complete(&["dx", ""], root);
         for command in Command::value_variants() {
@@ -927,7 +927,7 @@ mod tests {
 
     #[test]
     fn label_scan_lists_workspace_packages_and_skips_non_packages() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let root = scratch.path();
         for dir in ["", "pkg/a", "pkg/b", ".hidden", "bazel-out"] {
             fs::create_dir_all(root.join(dir)).expect("mkdir");
@@ -974,7 +974,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn label_scan_counts_symlinked_build_files() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let root = scratch.path();
         for dir in ["pkg/c", "pkg/d/out", "pkg/e", "pkg/f"] {
             fs::create_dir_all(root.join(dir)).expect("mkdir");
@@ -990,13 +990,13 @@ mod tests {
         assert_eq!(got, vec!["//pkg/c/...", "//pkg/f/..."]);
     }
 
-    fn module_workspace() -> tempfile::TempDir {
-        let scratch = tempfile::tempdir().expect("scratch");
+    fn module_workspace() -> dx_test_scratch::TempDir {
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
         scratch
     }
 
-    fn workspace_with_packages(names: &[&str]) -> tempfile::TempDir {
+    fn workspace_with_packages(names: &[&str]) -> dx_test_scratch::TempDir {
         let scratch = module_workspace();
         let root = scratch.path();
         fs::write(root.join("BUILD.bazel"), "").expect("marker");
@@ -1026,7 +1026,7 @@ mod tests {
 
     #[test]
     fn a_relative_workspace_resolves_against_the_user_base() {
-        let outer = tempfile::tempdir().expect("scratch");
+        let outer = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let start = outer.path().join("ws");
         let base = start.join("sub");
         let other = outer.path().join("other");
@@ -1170,7 +1170,7 @@ mod tests {
 
     #[test]
     fn spaced_workspace_paths_complete() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let spaced = scratch.path().join("with space").join("ws");
         fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
         fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
@@ -1543,7 +1543,7 @@ mod tests {
 
     #[test]
     fn a_blocked_probe_is_stopped() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let lock = scratch.path().join("blocked.alive");
         let spec = probe_spec(
             &[
@@ -1561,7 +1561,7 @@ mod tests {
 
     #[test]
     fn a_descendant_holding_stdout_is_stopped() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-plan-").expect("scratch");
         let lock = scratch.path().join("descendant.alive");
         let spec = probe_spec(
             &[

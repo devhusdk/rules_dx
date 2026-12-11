@@ -140,7 +140,6 @@ pub fn clean_for_stop() -> MutexGuard<'static, Option<PathBuf>> {
 mod tests {
     use super::*;
     use core::iter;
-    use std::env;
     use std::process;
 
     #[test]
@@ -154,7 +153,8 @@ mod tests {
 
     #[test]
     fn clean_for_stop_removes_the_registered_run_dir_once() {
-        let (dir, nonce) = create_run_temp_dir(&env::temp_dir(), 7).expect("run dir");
+        let base = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let (dir, nonce) = create_run_temp_dir(base.path(), 7).expect("run dir");
         let path = dir.path().to_path_buf();
         fs::write(bep_path(&path, 7, nonce), b"{}").expect("bep file");
         remove_on_stop(&path);
@@ -199,7 +199,8 @@ mod tests {
 
     #[test]
     fn close_tolerates_a_dir_already_removed() {
-        let (dir, _) = create_run_temp_dir(&env::temp_dir(), 7).expect("run dir");
+        let base = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let (dir, _) = create_run_temp_dir(base.path(), 7).expect("run dir");
         fs::remove_dir_all(dir.path()).expect("swept");
         dir.close().expect("close after sweep");
     }
@@ -224,7 +225,8 @@ mod tests {
 
     #[test]
     fn create_run_temp_dir_is_unique_and_real() {
-        let base = env::temp_dir();
+        let scratch = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let base = scratch.path().to_path_buf();
         let (first, first_nonce) = create_run_temp_dir(&base, 7).expect("first run dir");
         let (second, second_nonce) = create_run_temp_dir(&base, 7).expect("second run dir");
         assert_ne!(

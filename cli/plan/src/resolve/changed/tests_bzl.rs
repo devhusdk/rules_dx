@@ -8,7 +8,7 @@ use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use std::path::{Path, PathBuf};
 
-pub(super) fn bzl_workspace(prefix: &str) -> tempfile::TempDir {
+pub(super) fn bzl_workspace(prefix: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::scratch(prefix).unwrap();
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();

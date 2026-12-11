@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn upload_keeps_the_token_off_argv_and_errors() {
         let token = "fake-hackage-token-7731";
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-deploy-").unwrap();
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();
         let mut cmd = hackage_upload_command(
@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn stub_cabal_output_never_holds_the_token() {
         let token = "fake-hackage-token-4402";
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-deploy-").unwrap();
         let stub = dir.path().join("cabal");
         dx_testing::executable_script(&stub, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();

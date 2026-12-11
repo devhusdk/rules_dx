@@ -180,8 +180,8 @@ mod tests {
         }
     }
 
-    fn repo() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn repo() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
         let root = dir.path();
         drop(
             dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn missing_default_branch_is_a_git_error() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
         drop(
             dx_test_scratch::git(
                 dir.path(),
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn missing_default_branch_error_names_the_refs_tried() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
         drop(
             dx_test_scratch::git(
                 dir.path(),
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn missing_default_branch_in_a_shallow_clone_names_the_fix() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
         drop(
             dx_test_scratch::git(
                 dir.path(),
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn outside_git_says_so_instead_of_blaming_the_default_branch() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-plan-").expect("tempdir");
         let runner = GitRunner;
         let Err(PlanError::Git(message)) = affected_base(dir.path(), &runner, None) else {
             panic!("expected a git error");

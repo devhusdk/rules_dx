@@ -264,6 +264,11 @@ fn redigest(root: &Path, record: &str) -> Result<String, BumpError> {
     Ok(out)
 }
 
+fn write_checkouts(files: &[(&Path, &[u8])]) -> Result<(), BumpError> {
+    dx_atomic_fs::write_atomic_all(files)
+        .map_err(|(path, source)| BumpError::Io(PathIoError::Write { path, source }))
+}
+
 fn write_checkout(path: &Path, text: &str) -> Result<(), BumpError> {
     dx_atomic_fs::write_atomic(path, text.as_bytes()).map_err(|source| {
         BumpError::Io(PathIoError::Write {
@@ -322,9 +327,11 @@ fn bump(root: &Path, version: &str, commit: &str) -> Result<usize, BumpError> {
     }
     let record = root.join(DIGEST_RECORD);
     let old = path_io::read_to_string(&record).map_err(BumpError::Io)?;
-    for (path, text) in &changed {
-        write_checkout(path, text)?;
-    }
+    let batch: Vec<(&Path, &[u8])> = changed
+        .iter()
+        .map(|(path, text)| (path.as_path(), text.as_bytes()))
+        .collect();
+    write_checkouts(&batch)?;
     let mut count = changed.len();
     let text = redigest(root, &old)?;
     if text != old {

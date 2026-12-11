@@ -6,7 +6,6 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
-    use std::thread;
 
     struct Mac {
         android: PathBuf,
@@ -102,6 +101,13 @@ mod tests {
             ),
         );
         dx_testing::executable_script(&work.join("bin/df"), "#!/bin/sh\n");
+        dx_testing::executable_script(
+            &work.join("bin/sleep"),
+            &format!(
+                "#!/bin/sh\n[ \"$1\" != 1 ] || echo x >> {}/full_waits\nexec /bin/sleep \"$@\"\n",
+                work.display()
+            ),
+        );
         dx_testing::executable_script(
             &work.join("bin/sudo"),
             "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
@@ -336,18 +342,18 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .expect("spawn wait-xcode");
-        if dumps == 0 {
-            thread::sleep(Duration::from_millis(300));
+        let (log, event) = if dumps == 0 {
+            (
+                work.join("full_waits"),
+                "the wait falling back to the full wait",
+            )
         } else {
-            let log = work.join("dump_calls");
-            let polled = dx_test_wait::watch_until(
-                &log,
-                "the wait listing Xcode again",
-                Duration::from_secs(30),
-                || fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= dumps),
-            );
-            assert!(polled.is_ok(), "{polled:?}");
-        }
+            (work.join("dump_calls"), "the wait listing Xcode again")
+        };
+        let polled = dx_test_wait::watch_until(&log, event, Duration::from_secs(30), || {
+            fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= dumps.max(1))
+        });
+        assert!(polled.is_ok(), "{polled:?}");
         assert!(
             waiter.try_wait().expect("poll the wait").is_none(),
             "the wait returned while the Xcode delete was still held"

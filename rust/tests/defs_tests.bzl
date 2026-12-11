@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 
 def rust_wrapper_registry_tests(name, size):
@@ -347,29 +347,24 @@ def rust_test_srcs_split_tests(name, lib, test, test_src, size = "small"):
         test_src = test_src,
     )
 
-def _browser_cell_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _browser_cell_impl(env, target):
     run_env = target[RunEnvironmentInfo].environment
     asserts.equals(env, "firefox", run_env.get("BROWSER_TYPE", ""))
     asserts.true(env, rust_common.crate_info in target, "no crate providers for fmt and lint")
-    return analysistest.end(env)
 
-_browser_cell_test = analysistest.make(
+_browser_cell_test = target_test(
     _browser_cell_impl,
     config_settings = {
         str(Label("//rust/private/toolchain:test_browser")): "chrome",
     },
 )
 
-def _wasi_binary_impl(ctx):
-    env = analysistest.begin(ctx)
-    files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+def _wasi_binary_impl(env, target):
+    files = target[DefaultInfo].files.to_list()
     asserts.equals(env, 1, len(files))
     asserts.true(env, files[0].path.endswith(".wasm"), "{} is not a .wasm file".format(files[0].path))
-    return analysistest.end(env)
 
-_wasi_binary_test = analysistest.make(_wasi_binary_impl)
+_wasi_binary_test = target_test(_wasi_binary_impl)
 
 def rust_wasi_binary_tests(name, target):
     """Asserts a wasm = "wasi" rust_binary outputs one .wasm file."""
@@ -379,18 +374,15 @@ def rust_wasi_binary_tests(name, target):
         target_under_test = target,
     )
 
-def _wasi_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _wasi_test_impl(env, target):
     executable = target[DefaultInfo].files_to_run.executable
     asserts.true(env, executable.basename.startswith(target.label.name), "{} is not the test's own executable".format(executable.path))
     asserts.true(env, rust_common.crate_info in target or rust_common.test_crate_info in target, "no crate providers for fmt and lint")
     run_env = target[RunEnvironmentInfo].environment
     asserts.true(env, run_env.get("DX_WASI_MODULE", "").endswith(".wasm"), "DX_WASI_MODULE is not a .wasm file")
     asserts.true(env, "DX_WASI_RUNTIME" in run_env, "DX_WASI_RUNTIME is not set")
-    return analysistest.end(env)
 
-_wasi_test_test = analysistest.make(_wasi_test_impl)
+_wasi_test_test = target_test(_wasi_test_impl)
 
 def rust_wasi_test_tests(name, target, size = "small", tags = []):
     """Asserts a wasm = "wasi" rust_test runs one .wasm module through the shared runner."""
@@ -413,16 +405,13 @@ def rust_browser_cell_tests(name, target):
         ],
     )
 
-def _browser_binary_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _browser_binary_impl(env, target):
     asserts.true(env, RustWasmBindgenInfo in target, "RustWasmBindgenInfo is missing")
     names = [file.basename for file in target[DefaultInfo].files.to_list()]
     asserts.true(env, target.label.name + ".js" in names, "{}.js is not an output".format(target.label.name))
     asserts.true(env, target.label.name + "_bg.wasm" in names, "{}_bg.wasm is not an output".format(target.label.name))
-    return analysistest.end(env)
 
-_browser_binary_test = analysistest.make(_browser_binary_impl)
+_browser_binary_test = target_test(_browser_binary_impl)
 
 def rust_browser_binary_tests(name, target):
     """Asserts a rust_wasm_bindgen_binary provides the bindgen bundle."""

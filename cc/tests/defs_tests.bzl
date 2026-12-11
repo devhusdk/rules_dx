@@ -7,7 +7,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_co
 load("//cc/private/toolchain/launcher:defs.bzl", "launcher_cpus")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/private/testing:defs.bzl", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 _STRICT = CC_STRICT_WARNINGS
@@ -76,18 +76,16 @@ def cc_wrapper_contract_tests(name, size = "small"):
         ],
     )
 
-def _macos_coverage_tools_impl(ctx):
-    env = analysistest.begin(ctx)
-    run_env = analysistest.target_under_test(env)[RunEnvironmentInfo].environment
+def _macos_coverage_tools_impl(env, target):
+    run_env = target[RunEnvironmentInfo].environment
     for key in ["LLVM_COV", "LLVM_PROFDATA"]:
         value = run_env.get(key, "")
         asserts.true(env, value.endswith(key.lower().replace("_", "-")), key + "=" + value)
         asserts.false(env, "apple_support" in value, key + "=" + value)
         cc_value = run_env.get("DX_CC_" + key, "")
         asserts.true(env, cc_value.endswith(key.lower().replace("_", "-")), "DX_CC_" + key + "=" + cc_value)
-    return analysistest.end(env)
 
-_macos_coverage_tools_test = analysistest.make(
+_macos_coverage_tools_test = target_test(
     _macos_coverage_tools_impl,
     config_settings = {"//command_line_option:collect_code_coverage": True},
 )
@@ -182,15 +180,12 @@ def cc_external_coverage_tests(name, target, **kwargs):
     _coverage_external_icx_test(name = name + "_icx", size = "small", target_under_test = target, **kwargs)
     native.test_suite(name = name, tests = [name + "_gcc", name + "_gcc_flag", name + "_icx"], **kwargs)
 
-def _objc_library_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _objc_library_impl(env, target):
     asserts.true(env, ObjcInfo in target, "objc_library lost ObjcInfo")
     asserts.true(env, CcInfo in target, "objc_library lost CcInfo")
     asserts.false(env, QualitySourcesInfo in target, "objc_library must be the upstream rule, not a forwarder")
-    return analysistest.end(env)
 
-_objc_library_test = analysistest.make(_objc_library_impl)
+_objc_library_test = target_test(_objc_library_impl)
 
 def objc_library_tests(name, target, **kwargs):
     """Asserts objc_library is the plain upstream rule: ObjcInfo and CcInfo, no forwarder provider."""
@@ -244,13 +239,11 @@ def _rule_features_aspect_impl(_target, ctx):
 
 _rule_features_aspect = aspect(implementation = _rule_features_aspect_impl)
 
-def _param_file_impl(ctx):
-    env = analysistest.begin(ctx)
-    features = analysistest.target_under_test(env)[_RuleFeaturesInfo].features
+def _param_file_impl(env, target):
+    features = target[_RuleFeaturesInfo].features
     asserts.true(env, "-compiler_param_file" in features, "spaced copts drop the params file: " + " ".join(features))
-    return analysistest.end(env)
 
-_param_file_test = analysistest.make(_param_file_impl, extra_target_under_test_aspects = [_rule_features_aspect])
+_param_file_test = target_test(_param_file_impl, extra_target_under_test_aspects = [_rule_features_aspect])
 
 def cc_param_file_test(name, target):
     """Asserts a cc_library with a spaced copt compiles from an inline command line, not a params file."""

@@ -1,5 +1,6 @@
 """Project-owned Starlark testing facade."""
 
+load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -489,3 +490,13 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
         **kwargs
     )
+
+def target_test(check, **kwargs):
+    """Makes an analysis test that runs check(env, target) against the target under test."""
+
+    def impl(ctx):
+        env = analysistest.begin(ctx)
+        check(env, analysistest.target_under_test(env))
+        return analysistest.end(env)
+
+    return analysistest.make(impl, **kwargs)

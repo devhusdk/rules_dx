@@ -92,6 +92,7 @@ impl Consumer {
             .env("PATH", bin.as_os_str())
             .env("FAKE_PROBE", dx_testing::process_probe())
             .env("HOME", &self.base)
+            .env("DX_CACHE_DIR", self.base.join("cache"))
             .env("TMPDIR", self.base.join("tmp"))
             .env(WARN_BELOW_ENV, "0")
             .env("FAKE_LOG", self.log())

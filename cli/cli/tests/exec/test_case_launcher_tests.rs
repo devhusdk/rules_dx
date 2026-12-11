@@ -86,6 +86,7 @@ fn run(
         .env_clear()
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
+        .env("DX_CACHE_DIR", base.join("cache"))
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BEPS", &base)

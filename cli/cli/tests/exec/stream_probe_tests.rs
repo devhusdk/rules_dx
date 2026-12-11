@@ -244,6 +244,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env_clear()
         .env("PATH", bin.as_os_str())
         .env("HOME", base)
+        .env("DX_CACHE_DIR", base.join("cache"))
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)

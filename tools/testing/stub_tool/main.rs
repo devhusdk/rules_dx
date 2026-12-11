@@ -1,10 +1,80 @@
 use std::env;
+use std::fs;
 use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 fn mode() -> Option<String> {
     let me = env::current_exe().ok()?;
     Some(me.file_stem()?.to_string_lossy().into_owned())
+}
+
+fn quoted(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn status(code: u8) -> Result<ExitCode, io::Error> {
+    Ok(ExitCode::from(code))
+}
+
+const HELM_TEMPLATE: &str = "---\n# Source: renamed/templates/deploy.yaml\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: \"2\"\n---\n# Source: renamed/charts/sub/templates/x.yaml\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: other\n";
+
+const TERRAFORM_INVALID: &str = "{\"format_version\":\"1.0\",\"valid\":false,\"error_count\":1,\"warning_count\":0,\"diagnostics\":[{\"severity\":\"error\",\"summary\":\"Unsupported argument\",\"detail\":\"bad\",\"range\":{\"filename\":\"main.tf\",\"start\":{\"line\":2,\"column\":3},\"end\":{\"line\":2,\"column\":8}}}]}";
+
+fn kubeconform_invalid(args: &[String]) -> Result<ExitCode, io::Error> {
+    let documents: Vec<String> = args
+        .iter()
+        .filter(|arg| arg.contains("dx-kubeconform"))
+        .map(|arg| {
+            format!(
+                "{{\"filename\":\"{}\",\"kind\":\"Deployment\",\"name\":\"web\",\"version\":\"apps/v1\",\"status\":\"statusInvalid\",\"msg\":\"jsonschema: does not validate\",\"validationErrors\":[{{\"path\":\"/spec/replicas\",\"msg\":\"expected integer, but got string\"}}]}}",
+                quoted(arg)
+            )
+        })
+        .collect();
+    write!(io::stdout(), "{{\"resources\":[{}]}}", documents.join(","))?;
+    status(1)
+}
+
+fn opa(args: &[String]) -> Result<ExitCode, io::Error> {
+    let last = args.last().map_or("", String::as_str);
+    write!(
+        io::stderr(),
+        "{{\"errors\":[{{\"message\":\"undefined function data.lib.nope\",\"code\":\"rego_type_error\",\"location\":{{\"file\":\"{}\",\"row\":3,\"col\":6}}}}]}}",
+        quoted(last)
+    )?;
+    status(1)
+}
+
+fn graphql_eslint(args: &[String]) -> Result<ExitCode, io::Error> {
+    if args.first().is_none_or(|arg| arg != "--typecheck") {
+        return status(3);
+    }
+    let last = args.last().map_or("", String::as_str);
+    write!(
+        io::stdout(),
+        "[{{\"filePath\":\"{}\",\"messages\":[{{\"ruleId\":\"@graphql-eslint/fields-on-correct-type\",\"severity\":2,\"message\":\"Cannot query field\",\"line\":1,\"column\":9}}]}}]",
+        quoted(last)
+    )?;
+    status(1)
+}
+
+fn terraform(args: &[String]) -> Result<ExitCode, io::Error> {
+    let joined = args.join(" ");
+    if joined.contains("init") {
+        return status(0);
+    }
+    if joined.contains("validate") {
+        write!(io::stdout(), "{TERRAFORM_INVALID}")?;
+        return status(1);
+    }
+    status(9)
+}
+
+fn marker_beside_binary() -> Result<ExitCode, io::Error> {
+    let me = env::current_exe()?;
+    let dir = me.parent().unwrap_or(&me);
+    fs::write(dir.join("ambient-uv-ran"), "")?;
+    status(0)
 }
 
 fn run(args: &[String]) -> Result<ExitCode, io::Error> {
@@ -36,6 +106,32 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
                 9
             },
         )),
+        "helm" => {
+            if args.first().is_some_and(|a| a == "template") {
+                write!(io::stdout(), "{HELM_TEMPLATE}")?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "kubeconform-invalid" => kubeconform_invalid(args),
+        "kubeconform-clean" => {
+            write!(io::stdout(), "{{\"resources\":[]}}")?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "opa" => opa(args),
+        "graphql-eslint" => graphql_eslint(args),
+        "terraform" => terraform(args),
+        "dialyzer" => {
+            writeln!(
+                io::stdout(),
+                "src/a.erl:3:5: Function f/0 has no local return"
+            )?;
+            status(2)
+        }
+        "uv" => marker_beside_binary(),
+        "bazel" => {
+            writeln!(io::stderr(), "ERROR: no such repository '@dx_tools'")?;
+            status(2)
+        }
         "succeed" => Ok(ExitCode::SUCCESS),
         "no-such-remote" => {
             writeln!(io::stdout(), "https://github.com/owner/repo.git")?;

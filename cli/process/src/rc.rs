@@ -559,6 +559,22 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
+    pub fn command_head(
+        &self,
+        startup_options: &[String],
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Vec<String> {
+        let verb_options = self.verb_options(bazel_command, user_options);
+        let mut argv = crate::launcher_head(self, startup_options);
+        argv.reserve(1usize.saturating_add(verb_options.len()));
+        argv.push(bazel_command.to_owned());
+        argv.extend(verb_options);
+        argv
+    }
+
+    #[must_use]
+    #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return Vec::new();

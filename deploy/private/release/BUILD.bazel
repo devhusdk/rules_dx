@@ -152,7 +152,6 @@ rust_test(
         "@dx_crates//base64",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
@@ -215,7 +214,6 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
@@ -397,6 +395,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
@@ -410,7 +409,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [":dx_release_tools"],
+    ) + [
+        ":dx_release_tools",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_test(
@@ -421,7 +423,7 @@ rust_test(
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
-        "@dx_crates//tempfile",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

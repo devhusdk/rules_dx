@@ -186,11 +186,11 @@ mod tests {
 
     #[test]
     fn workspace_dir_must_be_absolute_and_non_empty() {
-        use std::env;
         assert_eq!(workspace_dir_of(None), None);
         assert_eq!(workspace_dir_of(Some(OsString::new())), None);
         assert_eq!(workspace_dir_of(Some(OsString::from("rel"))), None);
-        let absolute = env::temp_dir();
+        let scratch = dx_test_scratch::scratch("dx-release-").unwrap();
+        let absolute = scratch.path().to_path_buf();
         assert_eq!(
             workspace_dir_of(Some(absolute.clone().into_os_string())),
             Some(absolute)

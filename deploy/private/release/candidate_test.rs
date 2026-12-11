@@ -54,7 +54,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
 
     struct Fixture {
         canonical: PathBuf,
-        dir: tempfile::TempDir,
+        dir: dx_test_scratch::TempDir,
         foreign: PathBuf,
         head: String,
         repo: PathBuf,
@@ -91,10 +91,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         }
 
         fn new() -> Self {
-            let dir = tempfile::Builder::new()
-                .prefix("dx-candidate-")
-                .tempdir()
-                .expect("scratch");
+            let dir = dx_test_scratch::scratch("dx-candidate-").expect("scratch");
             let repo = dir.path().join("repo");
             fs::create_dir_all(&repo).expect("repo");
             let _unused1 = dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();

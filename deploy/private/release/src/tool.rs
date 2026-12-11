@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn notice_text_lists_expand_in_order() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let list = dir.path().join("texts.txt");
         std::fs::write(&list, "a.txt\n\nb.txt\n").expect("list");
         let texts = vec![
@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn unreadable_text_lists_and_inventories_keep_their_errors() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let missing = dir.path().join("missing.txt");
         let error = execute(&Invocation::Notice {
             manifest: dir.path().join("inventory.txt"),
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn missing_input_or_unwritable_output_exits_one() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let blocker = dir.path().join("blocker");
         std::fs::write(&blocker, b"").expect("blocker");
         let unwritable = blocker.join("out.source.json");
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn spdx_and_bcr_source_round_trip_through_a_tempdir() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let artifact = dir.path().join("dx.tar.gz");
         std::fs::write(&artifact, b"payload").expect("artifact");
         let spdx = dir.path().join("dx.spdx.json");
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn bcr_source_write_errors_are_typed() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let blocker = dir.path().join("blocker");
         std::fs::write(&blocker, b"").expect("blocker");
         let dst = blocker.join("out.json");

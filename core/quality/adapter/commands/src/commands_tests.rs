@@ -1177,11 +1177,8 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
         &["lint", "--ignore-system-fonts"],
         &[("--root", "/scratch"), ("--diagnostic-format", "short")],
     );
-    let classpath = if cfg!(windows) {
-        "/pins/pkl-lsp.jar;/pins/natives.jar"
-    } else {
-        "/pins/pkl-lsp.jar:/pins/natives.jar"
-    };
+    let classpath = std::env::join_paths(["/pins/pkl-lsp.jar", "/pins/natives.jar"]).unwrap();
+    let classpath = classpath.to_str().unwrap();
     assert_argv(
         &pkl_lsp_check(
             Path::new(BIN),
@@ -1190,7 +1187,8 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
             Path::new("/pins/natives.jar"),
             Path::new("/scratch/home"),
             &[Path::new("/scratch/a.pkl")],
-        ),
+        )
+        .unwrap(),
         &[
             "--",
             "/jdk/bin/java",

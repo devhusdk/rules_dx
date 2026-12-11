@@ -82,14 +82,10 @@ fn run() -> io::Result<ExitCode> {
 }
 
 fn rust_lld(rewriter: &Rewriter) -> io::Result<String> {
-    let name = if cfg!(windows) {
-        "rust-lld.exe"
-    } else {
-        "rust-lld"
-    };
+    let name = format!("rust-lld{}", env::consts::EXE_SUFFIX);
     let path = env::var_os("PATH").unwrap_or_default();
     env::split_paths(&path)
-        .map(|dir| dir.join(name))
+        .map(|dir| dir.join(&name))
         .find(|lld| lld.is_file())
         .map(|lld| rewriter.rewrite(&lld.to_string_lossy()))
         .filter(|lld| Path::new(lld).is_file())

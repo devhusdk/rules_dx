@@ -110,6 +110,34 @@ DATA = {
                 "https://downloads.haskell.org/~cabal/cabal-install-3.18.2.0/cabal-install-3.18.2.0-x86_64-mingw64.zip",
             ],
         },
+        "deb__libgmp10__linux_arm64": {
+            "sha256": "5ec3bd481106d1ce7d757f58f29dde5257056fdaa415b7ced01b7ff0bfafab0c",
+            "urls": [
+                "https://archive.debian.org/debian/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_arm64.deb",
+                "https://snapshot.debian.org/archive/debian/20240701T000000Z/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_arm64.deb",
+            ],
+        },
+        "deb__libgmp10__linux_x86_64": {
+            "sha256": "91f8037c4ffaf7937a957a33de939a04ad42d088c07b383c19051dfd8476036b",
+            "urls": [
+                "https://archive.debian.org/debian/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_amd64.deb",
+                "https://snapshot.debian.org/archive/debian/20240701T000000Z/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_amd64.deb",
+            ],
+        },
+        "deb__libtinfo6__linux_arm64": {
+            "sha256": "1d5068958c16c86586e3f3acaf788a12bbdc12a0a0e07835d578be26c6fb4e9a",
+            "urls": [
+                "https://archive.debian.org/debian-security/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_arm64.deb",
+                "https://snapshot.debian.org/archive/debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_arm64.deb",
+            ],
+        },
+        "deb__libtinfo6__linux_x86_64": {
+            "sha256": "cdb28b3ff0a280929bc012d15b7474c050ed48e2978a4653c1a83090c25ccdb0",
+            "urls": [
+                "https://archive.debian.org/debian-security/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
+                "https://snapshot.debian.org/archive/debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
+            ],
+        },
         "ghc__linux_arm64": {
             "sha256": "99b85c1948e58e310f4e29cd2c8724a18c246c07e12637d8cbd591a064138236",
             "strip_prefix": "ghc-9.10.3-aarch64-unknown-linux",

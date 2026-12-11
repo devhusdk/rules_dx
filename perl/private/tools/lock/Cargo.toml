@@ -15,6 +15,3 @@ path = "resolve_test.rs"
 [[test]]
 name = "subcommand_test"
 path = "subcommand_test.rs"
-
-[dev-dependencies]
-tempfile = "3"

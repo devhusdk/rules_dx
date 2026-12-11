@@ -617,7 +617,7 @@ mod tests {
         }
     }
 
-    fn leased_slot(session: Option<&str>, held: bool) -> tempfile::TempDir {
+    fn leased_slot(session: Option<&str>, held: bool) -> dx_test_scratch::TempDir {
         leased_slot_of(session, held, None, false, false)
     }
 
@@ -627,7 +627,7 @@ mod tests {
         agent: Option<&str>,
         unclaimed: bool,
         gone: bool,
-    ) -> tempfile::TempDir {
+    ) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-exec-lease-").unwrap();
         let slot = scratch.path().join("pool").join("1");
         fs::create_dir_all(&slot).expect("slot");

@@ -1,4 +1,4 @@
-load("@dx_crates//dx_cli:data.bzl", "aliases")
+load("@dx_crates//dx_cli:data.bzl", "aliases", "all_crate_deps")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
@@ -84,7 +84,7 @@ rust_library(
     compile_data = ["clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
@@ -121,14 +121,6 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
-        "@dx_crates//base64",
-        "@dx_crates//clap",
-        "@dx_crates//flate2",
-        "@dx_crates//serde",
-        "@dx_crates//serde-sarif",
-        "@dx_crates//serde_json",
-        "@dx_crates//sevenz-rust2",
-        "@dx_crates//tracing",
     ],
 )
 
@@ -415,7 +407,6 @@ rust_test(
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
         "@dx_crates//sevenz-rust2",
-        "@dx_crates//tempfile",
         "@dx_crates//tracing",
     ] + on_windows(
         [],
@@ -588,7 +579,6 @@ rust_test(
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

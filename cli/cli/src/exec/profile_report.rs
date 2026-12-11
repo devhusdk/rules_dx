@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn prune_keeps_the_newest_traces_and_other_files() {
-        let root = tempfile::tempdir().expect("tempdir");
+        let root = dx_test_scratch::scratch("dx-profile-report-").expect("tempdir");
         let dir = dir(root.path());
         fs::create_dir_all(&dir).expect("dir");
         let epoch = SystemTime::UNIX_EPOCH;
@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn read_trace_takes_plain_and_gzipped_files() {
-        let root = tempfile::tempdir().expect("tempdir");
+        let root = dx_test_scratch::scratch("dx-profile-report-").expect("tempdir");
         let plain = root.path().join("a.json");
         fs::write(&plain, TRACE).expect("plain");
         assert_eq!(read_trace(&plain).expect("plain"), TRACE);

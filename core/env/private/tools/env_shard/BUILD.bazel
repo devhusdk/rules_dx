@@ -46,6 +46,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/shard_writer:dx_shard_writer",
+        "//cli/test_scratch:dx_test_scratch",
         "//core/env/private/proto:plan_proto_rs",
         "//rust:prost",
     ],

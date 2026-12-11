@@ -87,7 +87,6 @@ rust_test(
     },
     deps = [
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

@@ -45,7 +45,7 @@ mod tests {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
-    fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
+    fn minimal(dir: &dx_test_scratch::TempDir, extra: &[&str]) -> Vec<String> {
         let mut argv = args(&[
             "--producer=//core/env:alpha",
             "--integration=rust",
@@ -59,7 +59,7 @@ mod tests {
         argv
     }
 
-    fn written(dir: &tempfile::TempDir) -> DxEnvShard {
+    fn written(dir: &dx_test_scratch::TempDir) -> DxEnvShard {
         let bytes = fs::read(dir.path().join("shard.dxenv.pb")).expect("shard written");
         decode_validated(&bytes).expect("written shard decodes")
     }
@@ -70,7 +70,7 @@ mod tests {
             ("ONE|1", "ONE", "1", ""),
             ("TWO|2|out/two.txt", "TWO", "2", "out/two.txt"),
         ] {
-            let dir = tempfile::tempdir().expect("scratch");
+            let dir = dx_test_scratch::scratch("dx-env-shard-").expect("scratch");
             run::<EnvKind>(&minimal(&dir, &[&format!("--entry={raw}")]))
                 .unwrap_or_else(|error| panic!("entry {raw:?} must write: {error}"));
             let shard = written(&dir);
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn a_bad_entry_arity_names_the_wanted_shape() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-env-shard-").expect("scratch");
         let error = run::<EnvKind>(&minimal(&dir, &["--entry=only-one-part"]))
             .expect_err("a one-part entry is rejected");
         assert_eq!(
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn an_invalid_producer_surfaces_the_codec_error() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-env-shard-").expect("scratch");
         let error = run::<EnvKind>(&minimal(&dir, &["--producer=not-a-label"]))
             .expect_err("a producer without // or @ is rejected");
         assert_eq!(
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn duplicate_keys_are_rejected_by_the_codec() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-env-shard-").expect("scratch");
         let error = run::<EnvKind>(&minimal(&dir, &["--entry=TOKEN|other"]))
             .expect_err("a duplicate key is rejected");
         assert_eq!(

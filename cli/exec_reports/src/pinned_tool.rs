@@ -191,7 +191,7 @@ mod tests {
         }
     }
 
-    fn base() -> (tempfile::TempDir, String) {
+    fn base() -> (dx_test_scratch::TempDir, String) {
         let dir = dx_test_scratch::scratch("dx-exec-test-pinned-tool-").unwrap();
         for rel in ["external/tool/bin", "bazel-out/k8-fastbuild/bin/tool"] {
             let file = dir.path().join(rel);

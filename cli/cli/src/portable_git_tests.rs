@@ -21,7 +21,7 @@ fn fixture_pin() -> Pin {
     }
 }
 
-fn scratch() -> tempfile::TempDir {
+fn scratch() -> dx_test_scratch::TempDir {
     dx_test_scratch::scratch("dx-portable-git-").expect("scratch")
 }
 

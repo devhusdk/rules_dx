@@ -37,7 +37,7 @@ pub(crate) fn tests_for_owners(
     if owners.is_empty() {
         return Ok(Vec::new());
     }
-    let mut tests = graph.tests_of(&graph.test_candidates(owners));
+    let mut tests = graph.tests_of(&graph.near_test_candidates(owners));
     if selection.configured() {
         let users = graph.users_of(owners);
         tests.retain(|test| users.contains(test.as_str()));
@@ -249,14 +249,39 @@ mod tests {
     }
 
     #[test]
-    fn a_test_behind_a_manual_library_is_still_found() {
+    fn tests_one_hop_from_the_owner_run_and_deeper_ones_do_not() {
         let query = FakeQuery::new(vec![FakeQuery::graph(&[
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
-            graph_rule("//pkg:wrapper", &["//pkg:lib"], &["manual"]),
-            kind("//pkg:t", "py_test", &["//pkg:wrapper"], &[]),
+            graph_rule("//app:bin", &["//pkg:lib"], &[]),
+            kind("//app:deep", "py_test", &["//app:bin"], &[]),
+            kind("//app:direct", "py_test", &["//pkg:lib"], &[]),
+            kind("//pkg:sibling", "py_test", &["//pkg:other.py"], &[]),
         ])]);
         let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
-        assert_eq!(got, strings(&["//pkg:t"]));
+        assert_eq!(got, strings(&["//app:direct", "//pkg:sibling"]));
+    }
+
+    #[test]
+    fn a_test_behind_a_manual_wrapper_is_not_reached() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-map-manual-wrap-").unwrap();
+        let query = FakeQuery::new(vec![FakeQuery::graph(&[
+            graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
+            graph_rule("//app:wrapper", &["//pkg:lib"], &["manual"]),
+            kind("//app:t", "py_test", &["//app:wrapper"], &[]),
+        ])]);
+        let err = map_owners_to_tests_with_selection(
+            &strings(&["//pkg:lib"]),
+            scratch.path(),
+            &query,
+            &SelectionContext::unconfigured(&[]),
+        )
+        .expect_err("no near tests");
+        assert_eq!(
+            err,
+            ResolveError::NoTests {
+                owners: strings(&["//pkg:lib"]),
+            }
+        );
     }
 
     #[test]

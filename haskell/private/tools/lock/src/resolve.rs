@@ -11,7 +11,6 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use std::env::consts::EXE_SUFFIX;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write as _};
 use std::path::{Path, PathBuf};
@@ -22,6 +21,7 @@ use dx_lock::{
     Archive, Download as _, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution,
     Resolver, Scratch, Spec,
 };
+use dx_path::host::host_filename;
 use serde_json::{Value, json};
 
 pub const HACKAGE: &str = "https://hackage.haskell.org";
@@ -105,7 +105,7 @@ impl Cabal {
             .ghc
             .parent()
             .ok_or_else(|| Error::new("ghc has no directory"))?;
-        let pkg = bin.join(format!("ghc-pkg{EXE_SUFFIX}"));
+        let pkg = bin.join(host_filename("ghc-pkg"));
         let mut command = scratch.command(&self.cabal);
         let _configured = command
             .env("PATH", bin)

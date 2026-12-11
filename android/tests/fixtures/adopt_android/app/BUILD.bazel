@@ -4,8 +4,8 @@
 load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_check", "android_rust_apk")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = [
     "//android:__subpackages__",
@@ -19,7 +19,7 @@ java_library(
 
 exports_files(
     [
-        "inspect_apk.sh",
+        "inspect_apk_test.rs",
         "src/main/AndroidManifest.xml",
         "src/main/assets/greeting.txt",
         "src/main/java/org/example/adoptandroid/MainActivity.java",
@@ -81,38 +81,34 @@ android_check(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
-sh_test(
+rust_test(
     name = "inspect_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath :adopt_apk_file)",
-        "org.example.adoptandroid",
-        "adopt_apk_bin",
-        "arm64-v8a,x86_64",
-        "$(rootpath @rules_dx//android:llvm_readelf)",
-        "33",
-        "'Adopt Android'",
-        "$(rootpath src/main/assets/greeting.txt)",
-        "org.example.adoptandroid.MainActivity",
-        "Java_org_example_adoptandroid_NativeBridge_summarize",
-    ],
+    size = "small",
+    srcs = ["inspect_apk_test.rs"],
+    crate_root = "inspect_apk_test.rs",
     data = [
         "src/main/assets/greeting.txt",
         ":adopt_apk_file",
         "@dx_android_sdk//:aapt",
         "@dx_android_sdk//:apksigner_jar",
-        "@dx_android_sdk//:dexdump",
-        "@rules_dx//android:llvm_readelf",
         "@rules_java//toolchains:current_java_runtime",
     ],
     env = {
         "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_DEXDUMP": "$(rootpath @dx_android_sdk//:dexdump)",
         "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
         "DX_JAVA": "$(JAVA_ROOTPATH)",
+        "INSPECT_ABIS": "arm64-v8a,x86_64",
+        "INSPECT_ACTIVITY": "org.example.adoptandroid.MainActivity",
+        "INSPECT_APK": "$(rootpath :adopt_apk_file)",
+        "INSPECT_APP_ID": "org.example.adoptandroid",
+        "INSPECT_ASSET": "$(rootpath src/main/assets/greeting.txt)",
+        "INSPECT_LABEL": "Adopt Android",
+        "INSPECT_LIB": "adopt_apk_bin",
+        "INSPECT_MIN_SDK": "33",
+        "INSPECT_SYMBOL": "Java_org_example_adoptandroid_NativeBridge_summarize",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
+    deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 
 real_source_target(

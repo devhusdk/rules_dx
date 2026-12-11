@@ -1,0 +1,75 @@
+Upstream: none
+--- a/java/bazel/rules/BUILD.bazel
++++ b/java/bazel/rules/BUILD.bazel
+@@ -32,7 +32,9 @@
+         "//java/private:internals",
+         "@bazel_skylib//lib:paths",
+         "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+--- a/java/common/rules/BUILD
++++ b/java/common/rules/BUILD
+@@ -60,7 +60,9 @@
+         ":rule_util_bzl",
+         "//java/private:internals",
+         "@bazel_skylib//lib:paths",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+@@ -79,7 +81,9 @@
+         "//java/private:java_info_bzl",
+         "//java/private:native_bzl",
+         "@bazel_skylib//lib:paths",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+--- a/java/common/rules/impl/BUILD
++++ b/java/common/rules/impl/BUILD
+@@ -34,7 +34,9 @@
+         "//java/common/rules:java_helper_bzl",
+         "@bazel_skylib//lib:paths",
+         "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+--- a/java/private/BUILD
++++ b/java/private/BUILD
+@@ -30,7 +30,9 @@
+         "@bazel_skylib//lib:paths",
+         "@bazel_skylib//rules:common_settings",
+         "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 
+@@ -48,7 +50,9 @@
+     deps = [
+         ":native_bzl",
+         "//java/common:semantics_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 

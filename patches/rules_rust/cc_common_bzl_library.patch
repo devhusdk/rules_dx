@@ -1,0 +1,31 @@
+Upstream: none
+--- a/docs/BUILD.bazel
++++ b/docs/BUILD.bazel
+@@ -327,7 +327,11 @@
+     ],
+     deps = [
+         "@com_google_protobuf//bazel:cc_proto_library_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:debug_package_info",
+         "@rules_cc//cc/toolchains:toolchain_rules",
+         "@rules_rust_bindgen//:bzl_lib",
+     ],
+--- a/rust/private/BUILD.bazel
++++ b/rust/private/BUILD.bazel
+@@ -49,7 +49,11 @@
+     name = "rules_cc_bzl_lib",
+     srcs = ["@rules_cc//cc:bzl_srcs"],
+     deps = [
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_helper",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:debug_package_info",
+         "@rules_cc//cc/common:cc_debug_helper_bzl",
+     ],
+ )

@@ -1,0 +1,11 @@
+Upstream: none
+--- a/julia/private/BUILD.bazel
++++ b/julia/private/BUILD.bazel
+@@ -38,6 +38,6 @@
+         "//julia/settings:settings_bzl",
+         "@bazel_skylib//lib:dicts",
+         "@bazel_skylib//rules:common_settings",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
+     ],
+ )

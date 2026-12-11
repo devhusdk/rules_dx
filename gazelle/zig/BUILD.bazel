@@ -53,7 +53,10 @@ go_test(
     ],
     embed = [":zig"],
     pure = "on",
-    deps = ["@gazelle//v2/label"],
+    deps = [
+        "//gazelle/common/fixture",
+        "@gazelle//v2/label",
+    ],
 )
 
 real_source_target(

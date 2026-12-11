@@ -49,39 +49,6 @@ func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
 	}
 }
 
-func refusal(t *testing.T, lang language.Language) string {
-	t.Helper()
-	lm, ok := lang.(language.LifecycleManager)
-	if !ok {
-		t.Fatalf("%T does not implement language.LifecycleManager", lang)
-	}
-	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
-	}
-	return got[0].Message
-}
-
-func refuseFixture(t *testing.T, files map[string]string, regular []string) string {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
-	}
-	lang := NewLanguage()
-	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
-	}
-	return refusal(t, lang)
-}
-
 func wantRefusal(t *testing.T, got, want string) {
 	t.Helper()
 	if !strings.Contains(got, want) {
@@ -149,7 +116,7 @@ func TestGenerateChainOrder(t *testing.T) {
 
 func TestGenerateCycleFails(t *testing.T) {
 	regular := []string{"A.fs", "B.fs"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.fs": "namespace Demo\n\ntype A = { b: B option }\n",
 		"pkg/demo/B.fs": "namespace Demo\n\ntype B = { a: A option }\n",
 	}, regular)
@@ -219,7 +186,7 @@ func TestGenerateSignaturePair(t *testing.T) {
 }
 
 func TestGenerateLoneSignatureFails(t *testing.T) {
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.fs":    "module Demo\n\nlet x = 1\n",
 		"pkg/demo/Helper.fsi": "module Helper\n\nval suffix: string\n",
 	}, []string{"Demo.fs", "Helper.fsi"})
@@ -336,7 +303,7 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 
 func TestGenerateMainFails(t *testing.T) {
 	regular := []string{"Demo.fs", "Main.fs"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.fs": "namespace Demo\n\ntype Demo = class end\n",
 		"pkg/demo/Main.fs": "namespace Demo\n\nmodule Main =\n  [<EntryPoint>]\n  let main _ = 0\n",
 	}, regular)
@@ -348,12 +315,12 @@ func TestGenerateMainFails(t *testing.T) {
 
 func TestGenerateMixedPackagesFail(t *testing.T) {
 	regular := []string{"A.fs", "B.fs"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.fs": "namespace Alpha\n\ntype A = class end\n",
 		"pkg/demo/B.fs": "namespace Beta\n\ntype B = class end\n",
 	}, regular)
 	wantRefusal(t, got, "fsharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
-	got = refuseFixture(t, map[string]string{
+	got = fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.fs": "namespace Demo\n\ntype A = class end\n",
 		"pkg/demo/B.fs": "module Helper\n\nlet b = 1\n",
 	}, regular)
@@ -577,38 +544,11 @@ fsharp_library(
 	}
 }
 
-func generateRoot(t *testing.T, repoName string, files map[string]string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
-		Dir:          root,
-		Rel:          "",
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateRootPackage(t *testing.T) {
-	files := map[string]string{
+	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{
 		"Alpha.fs": "namespace Demo\n\ntype Alpha = class end\n",
 		"Beta.fs":  "namespace Demo\n\ntype Beta = class end\n",
-	}
-	for _, tc := range []struct{ repoName, want string }{{"demo-repo", "demo_repo"}, {"", "lib"}} {
-		result := generateRoot(t, tc.repoName, files)
-		if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind || result.Gen[0].Name() != tc.want {
-			t.Fatalf("repo %q: generated %+v, want one fsharp_library(%s)", tc.repoName, result.Gen, tc.want)
-		}
-		if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Alpha.fs,Beta.fs" {
-			t.Errorf("repo %q: srcs = %q, want Alpha.fs,Beta.fs", tc.repoName, got)
-		}
-	}
+	}, "Alpha.fs,Beta.fs")
 }
 
 func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {

@@ -17,6 +17,7 @@ go_library(
     srcs = ["fixture.go"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common/fixture",
     deps = [
+        "//gazelle/common",
         "@gazelle//config",
         "@gazelle//language",
     ],

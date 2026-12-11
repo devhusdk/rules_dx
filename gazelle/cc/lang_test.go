@@ -2,7 +2,6 @@ package cc
 
 import (
 	"context"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -19,39 +18,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 )
-
-func refusal(t *testing.T, lang language.Language) string {
-	t.Helper()
-	lm, ok := lang.(language.LifecycleManager)
-	if !ok {
-		t.Fatalf("%T does not implement language.LifecycleManager", lang)
-	}
-	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
-	}
-	return got[0].Message
-}
-
-func refuseFixture(t *testing.T, files map[string]string, regular []string) string {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
-	}
-	lang := NewLanguage()
-	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
-	}
-	return refusal(t, lang)
-}
 
 func wantRefusal(t *testing.T, got, want string) {
 	t.Helper()
@@ -129,7 +95,7 @@ func TestGenerateHeaderOnly(t *testing.T) {
 
 func TestGenerateMainFails(t *testing.T) {
 	regular := []string{"demo.cc", "main.cc"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc": "#include <string>\n",
 		"pkg/demo/main.cc": "#include <iostream>\nint main() { return 0; }\n",
 	}, regular)
@@ -206,34 +172,8 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 	}
 }
 
-func generateRoot(t *testing.T, repoName string, files map[string]string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
-		Dir:          root,
-		Rel:          "",
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateRootPackage(t *testing.T) {
-	for _, tc := range []struct{ repoName, want string }{{"demo-repo", "demo_repo"}, {"", "lib"}} {
-		result := generateRoot(t, tc.repoName, map[string]string{"lib.cc": "#include <string>\n"})
-		if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind || result.Gen[0].Name() != tc.want {
-			t.Fatalf("repo %q: generated %+v, want one cc_library(%s)", tc.repoName, result.Gen, tc.want)
-		}
-		if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "lib.cc" {
-			t.Errorf("repo %q: srcs = %q, want lib.cc", tc.repoName, got)
-		}
-	}
+	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }
 
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
@@ -295,12 +235,12 @@ func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
 
 func TestCudaMainRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"k.cu": "int main() { return 0; }\n"})
-	wantRefusal(t, refusal(t, lang), "k.cu defines main")
+	wantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], gpu_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
-	wantRefusal(t, refusal(t, lang), "already creates demo_cuda")
+	wantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {

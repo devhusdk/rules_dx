@@ -46,39 +46,6 @@ func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
 	}
 }
 
-func refusal(t *testing.T, lang language.Language) string {
-	t.Helper()
-	lm, ok := lang.(language.LifecycleManager)
-	if !ok {
-		t.Fatalf("%T does not implement language.LifecycleManager", lang)
-	}
-	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
-	}
-	return got[0].Message
-}
-
-func refuseFixture(t *testing.T, files map[string]string, regular []string) string {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
-	}
-	lang := NewLanguage()
-	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
-	}
-	return refusal(t, lang)
-}
-
 func wantRefusal(t *testing.T, got, want string) {
 	t.Helper()
 	if !strings.Contains(got, want) {
@@ -171,7 +138,7 @@ func TestGeneratePackageMainBinary(t *testing.T) {
 
 func TestGeneratePackageMainMixedFails(t *testing.T) {
 	regular := []string{"demo.go", "main.go"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.go": "package demo\n",
 		"pkg/demo/main.go": "package main\n\nfunc main() {}\n",
 	}, regular)
@@ -180,7 +147,7 @@ func TestGeneratePackageMainMixedFails(t *testing.T) {
 
 func TestGenerateMixedPackagesFail(t *testing.T) {
 	regular := []string{"a.go", "b.go"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/a.go": "package alpha\n",
 		"pkg/demo/b.go": "package beta\n",
 	}, regular)
@@ -362,14 +329,14 @@ func TestGenerateLibraryOnlyWithoutTestSources(t *testing.T) {
 }
 
 func TestGenerateTestOnlyDirFails(t *testing.T) {
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo_test.go": "package demo_test\n\nimport \"testing\"\n",
 	}, []string{"demo_test.go"})
 	wantRefusal(t, got, "go: pkg/demo: test sources demo_test.go without non-test sources;")
 }
 
 func TestGenerateMismatchedTestPackageFails(t *testing.T) {
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.go":      "package demo\n",
 		"pkg/demo/demo_test.go": "package other\n",
 	}, []string{"demo.go", "demo_test.go"})
@@ -398,7 +365,7 @@ func TestGenerateTestKindMismatchFails(t *testing.T) {
 	if len(result.Gen) != 0 {
 		t.Fatalf("generated %d rules over a test kind mismatch, want 0 with a recorded failure", len(result.Gen))
 	}
-	wantRefusal(t, refusal(t, lang), "go: pkg/demo: target name \"demo_test\" is claimed by generated go_test(pkg/demo) and existing go_binary")
+	wantRefusal(t, fixture.Refusal(t, lang), "go: pkg/demo: target name \"demo_test\" is claimed by generated go_test(pkg/demo) and existing go_binary")
 }
 
 func TestGenerateStaleTestSwept(t *testing.T) {
@@ -844,7 +811,7 @@ func TestResolveAmbiguousFails(t *testing.T) {
 
 func TestGenerateCgoStaysHandwritten(t *testing.T) {
 	regular := []string{"cgo.go", "helper.go"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/cgo.go":    "package demo\n\nimport \"C\"\n",
 		"pkg/demo/helper.go": "package demo\n",
 	}, regular)
@@ -853,7 +820,7 @@ func TestGenerateCgoStaysHandwritten(t *testing.T) {
 
 func TestGenerateCgoTestStaysHandwritten(t *testing.T) {
 	regular := []string{"demo.go", "cgo_test.go"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.go":     "package demo\n",
 		"pkg/demo/cgo_test.go": "package demo_test\n\nimport \"C\"\n",
 	}, regular)

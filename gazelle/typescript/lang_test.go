@@ -16,35 +16,18 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
 
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
-	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
+	withConfig := map[string]string{"tsconfig.json": "{}\n"}
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		withConfig[name] = content
 	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
+	return fixture.Generate(t, NewLanguage(), withConfig, regular)
 }
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
@@ -155,9 +138,9 @@ func TestGenerateFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
-		writeFixture(t, root, "tsconfig.json", "{}\n")
+		fixture.Write(t, root, "tsconfig.json", "{}\n")
 		for name, content := range tc.files {
-			writeFixture(t, root, name, content)
+			fixture.Write(t, root, name, content)
 		}
 		l := newLang()
 		result := l.GenerateRules(language.GenerateArgs{
@@ -241,12 +224,12 @@ func TestGenerateEntryCompiledExtensions(t *testing.T) {
 
 func TestGenerateEntryCollision(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	for name, content := range map[string]string{
 		"pkg/demo/main.ts":     "export const x = 1;\n",
 		"pkg/demo/main_bin.ts": "export const y = 2;\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
@@ -284,10 +267,10 @@ func TestBinaryKindInfo(t *testing.T) {
 func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	var regular []string
 	for name, content := range files {
-		writeFixture(t, root, "pkg/demo/"+name, content)
+		fixture.Write(t, root, "pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
@@ -648,8 +631,8 @@ func TestCheckClaimsOtherAndMismatch(t *testing.T) {
 
 func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "pkg/demo/plain_test.ts", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "pkg/demo/plain_test.ts", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("plain_test"))
 	l := newLang()
@@ -817,9 +800,9 @@ func declNames(result language.GenerateResult) string {
 func generateWithFile(t *testing.T, files map[string]string, regular []string, f *rule.File) (language.GenerateResult, *typescriptLang) {
 	t.Helper()
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
@@ -972,7 +955,7 @@ func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
 
 func TestResolveTSConfigPaths(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	for name, content := range map[string]string{
 		"CONFIG":     `{"extends": "./CONFIGBASE", "compilerOptions": {"baseUrl": "."}}`,
 		"CONFIGBASE": `{"compilerOptions": {"paths": {"@/*": ["./*"], "~utils": ["./lib/util.ts"], "fs": ["./lib/util.ts"]}}}`,
@@ -1077,8 +1060,8 @@ func nodeRunnerTest(name string) *rule.Rule {
 
 func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "pkg/demo/other_test.ts", "export {};\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "pkg/demo/other_test.ts", "export {};\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("gone_test"))
 	l := newLang()
@@ -1133,9 +1116,9 @@ func ruleOf(result language.GenerateResult, kind, name string) *rule.Rule {
 
 func TestGenerateTSConfigTargetExtendsParent(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "libs/greet/tsconfig.json", "{\n  // JSONC\n  \"extends\": \"../../tsconfig.json\",\n}\n")
-	writeFixture(t, root, "libs/greet/index.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "libs/greet/tsconfig.json", "{\n  // JSONC\n  \"extends\": \"../../tsconfig.json\",\n}\n")
+	fixture.Write(t, root, "libs/greet/index.ts", "export const x = 1;\n")
 	result, l := generateAt(t, root, "libs/greet", "index.ts", "tsconfig.json")
 	if len(l.Errors()) != 0 {
 		t.Fatalf("errors = %q", l.Errors())
@@ -1156,8 +1139,8 @@ func TestGenerateTSConfigTargetExtendsParent(t *testing.T) {
 
 func TestGenerateTSConfigTargetExtendsParentDir(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "libs/tsconfig.json", "{}\n")
-	writeFixture(t, root, "libs/greet/tsconfig.json", `{"extends": ".."}`)
+	fixture.Write(t, root, "libs/tsconfig.json", "{}\n")
+	fixture.Write(t, root, "libs/greet/tsconfig.json", `{"extends": ".."}`)
 	result, l := generateAt(t, root, "libs/greet", "tsconfig.json")
 	if len(l.Errors()) != 0 {
 		t.Fatalf("errors = %q", l.Errors())
@@ -1170,10 +1153,10 @@ func TestGenerateTSConfigTargetExtendsParentDir(t *testing.T) {
 
 func TestGenerateNearestAncestorTSConfigAndDeclaration(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "package.json", jestManifest)
-	writeFixture(t, root, "a/b/lib.ts", "export const x = 1;\n")
-	writeFixture(t, root, "a/b/lib_test.ts", "import { x } from \"./lib\";\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "a/b/lib.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "a/b/lib_test.ts", "import { x } from \"./lib\";\n")
 	result, _ := generateAt(t, root, "a/b", "lib.ts", "lib_test.ts")
 	for _, r := range result.Gen {
 		if r.AttrString("tsconfig") != "//:tsconfig" {
@@ -1190,7 +1173,7 @@ func TestGenerateNearestAncestorTSConfigAndDeclaration(t *testing.T) {
 
 func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "a/lib.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
 	result, l := generateAt(t, root, "a", "lib.ts")
 	if len(result.Gen) != 0 {
 		t.Errorf("generated %v without a tsconfig", result.Gen)
@@ -1223,10 +1206,10 @@ func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 
 func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "package.json", jestManifest)
-	writeFixture(t, root, "libs/greet/package.json", "{\"type\": \"module\"}\n")
-	writeFixture(t, root, "libs/greet/greet.test.ts", "export {};\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "libs/greet/package.json", "{\"type\": \"module\"}\n")
+	fixture.Write(t, root, "libs/greet/greet.test.ts", "export {};\n")
 	result, _ := generateAt(t, root, "libs/greet", "greet.test.ts")
 	test := ruleOf(result, testKind, "greet_test")
 	if test == nil || strings.Join(test.AttrStrings("node_options"), ",") != "--experimental-vm-modules" {
@@ -1235,12 +1218,12 @@ func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 	if test.Attr("config") != nil {
 		t.Errorf("config = %q without a jest config", test.AttrString("config"))
 	}
-	writeFixture(t, root, "libs/greet/jest.config.cjs", "module.exports = {};\n")
+	fixture.Write(t, root, "libs/greet/jest.config.cjs", "module.exports = {};\n")
 	result, _ = generateAt(t, root, "libs/greet", "greet.test.ts", "jest.config.cjs")
 	if test = ruleOf(result, testKind, "greet_test"); test == nil || test.AttrString("config") != "jest.config.cjs" {
 		t.Fatalf("test = %v, want config jest.config.cjs", test)
 	}
-	writeFixture(t, root, "package.json", "{}\n")
+	fixture.Write(t, root, "package.json", "{}\n")
 	result, l := generateAt(t, root, "libs/greet", "greet.test.ts")
 	if len(result.Gen) != 0 || len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
 		t.Errorf("gen %v errors %q, want the jest remedy", result.Gen, l.Errors())
@@ -1249,14 +1232,14 @@ func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 
 func TestGenerateWorkspacePackageListsLibraries(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tsconfig.json", "{}\n")
-	writeFixture(t, root, "package.json", jestManifest)
-	writeFixture(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-	writeFixture(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
-	writeFixture(t, root, "libs/greet/package.json", "{}\n")
-	writeFixture(t, root, "libs/greet/index.ts", "export const x = 1;\n")
-	writeFixture(t, root, "libs/greet/util.ts", "export const y = 1;\n")
-	writeFixture(t, root, "libs/greet/index.test.ts", "export {};\n")
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
+	fixture.Write(t, root, "libs/greet/package.json", "{}\n")
+	fixture.Write(t, root, "libs/greet/index.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "libs/greet/util.ts", "export const y = 1;\n")
+	fixture.Write(t, root, "libs/greet/index.test.ts", "export {};\n")
 	result, _ := generateAt(t, root, "libs/greet", "index.test.ts", "index.ts", "util.ts")
 	pkg := ruleOf(result, packageKind, packageName)
 	if pkg == nil || strings.Join(pkg.AttrStrings("srcs"), ",") != "package.json,:index,:util" {

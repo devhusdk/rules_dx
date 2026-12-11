@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -524,17 +526,17 @@ func TestVersionReqSatisfied(t *testing.T) {
 
 func TestCheckPathDepVersions(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "helper/Cargo.toml", "[package]\nname = \"helper\"\nversion = \"0.2.0\"\n")
-	writeFixture(t, root, "noversion/Cargo.toml", "[package]\nname = \"noversion\"\n")
-	writeFixture(t, root, "broken/Cargo.toml", "[package]\nname = nope\n")
-	writeFixture(t, root, "ws/Cargo.toml", "[workspace]\n[workspace.package]\nversion = \"0.2.0\"\n")
-	writeFixture(t, root, "ws/dotted/Cargo.toml", "[package]\nname = \"dotted\"\nversion.workspace = true\n")
-	writeFixture(t, root, "ws/inline/Cargo.toml", "[package]\nname = \"inline\"\nversion = { workspace = true }\n")
-	writeFixture(t, root, "bare/Cargo.toml", "[workspace]\n")
-	writeFixture(t, root, "bare/member/Cargo.toml", "[package]\nname = \"member\"\nversion.workspace = true\n")
-	writeFixture(t, root, "orphan/Cargo.toml", "[package]\nname = \"orphan\"\nversion.workspace = true\n")
-	writeFixture(t, root, "badroot/Cargo.toml", "[package]\nname = \"badroot\"\nversion.workspace = true\nworkspace = \"../helper\"\n")
-	writeFixture(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
+	fixture.Write(t, root, "helper/Cargo.toml", "[package]\nname = \"helper\"\nversion = \"0.2.0\"\n")
+	fixture.Write(t, root, "noversion/Cargo.toml", "[package]\nname = \"noversion\"\n")
+	fixture.Write(t, root, "broken/Cargo.toml", "[package]\nname = nope\n")
+	fixture.Write(t, root, "ws/Cargo.toml", "[workspace]\n[workspace.package]\nversion = \"0.2.0\"\n")
+	fixture.Write(t, root, "ws/dotted/Cargo.toml", "[package]\nname = \"dotted\"\nversion.workspace = true\n")
+	fixture.Write(t, root, "ws/inline/Cargo.toml", "[package]\nname = \"inline\"\nversion = { workspace = true }\n")
+	fixture.Write(t, root, "bare/Cargo.toml", "[workspace]\n")
+	fixture.Write(t, root, "bare/member/Cargo.toml", "[package]\nname = \"member\"\nversion.workspace = true\n")
+	fixture.Write(t, root, "orphan/Cargo.toml", "[package]\nname = \"orphan\"\nversion.workspace = true\n")
+	fixture.Write(t, root, "badroot/Cargo.toml", "[package]\nname = \"badroot\"\nversion.workspace = true\nworkspace = \"../helper\"\n")
+	fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
 	check := func(depPath, version string) error {
 		m := &cargoManifest{
 			normalDeps: map[string]cargoDependency{

@@ -6,7 +6,7 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expe
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "stub_build", "toolchain_libraries")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -138,6 +138,10 @@ def _checks():
         expect_equal("a linux arm64 host aliases linux arm64 to its own cell", alias_repository("linux_arm64", "linux", "aarch64"), "dx_haskell_toolchains__linux_arm64"),
         expect_equal("a linux x86_64 host has no cross cell for macos", alias_repository("macos_arm64", "linux", "amd64"), "dx_haskell_toolchains__macos_arm64"),
         expect_contains("a macos host aliases linux arm64 to its cross cell", hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"], "\":linux_arm64_platform\": \"@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp\","),
+        expect_contains("a stub on another host declares a real toolchain", stub_build("macos_arm64", "macos_arm64", False), "haskell_toolchain(\n    name = \"toolchain-impl\","),
+        expect_contains("a stub imports every library the hub aliases", stub_build("macos_arm64", "macos_arm64", False), "libraries = {},".format(repr([":" + name for name in toolchain_libraries("macos_arm64")]))),
+        expect_contains("a windows stub declares the mingw cc toolchain", stub_build("windows_x86_64", "windows_x86_64", False), "name = \"cc-compiler-mingw64\","),
+        expect_equal("a stub carries no incompatible targets", "incompatible" in stub_build("windows_x86_64", "windows_x86_64", False), False),
         expect_contains("a platform without a cell gets the incompatible stub", hub_files()["lib/BUILD.bazel"], "\"//conditions:default\": \":unavailable\","),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",

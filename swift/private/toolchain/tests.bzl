@@ -86,7 +86,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
     )
 
 def _windows_stub_targets(cpu):
-    return ["files", "runtime_dlls"] + ["usr/bin/{}.exe".format(tool) for tool in ["llvm-cov", "llvm-profdata", "swift-format", "swiftc"]] + [
+    return ["files", "runtime_dlls", "swift_toolchain_exec"] + ["usr/bin/{}.exe".format(tool) for tool in ["llvm-cov", "llvm-profdata", "swift-format", "swiftc"]] + [
         "usr/lib/clang/21/lib/{}/clang_rt.profile.lib".format(SWIFT_WINDOWS[cpu].triple),
     ]
 
@@ -97,7 +97,7 @@ def _windows_checks():
         expect_equal("windows distinct digests", len({cell["sha256"]: True for cell in pins["cells"].values()}), len(pins["cells"])),
     ]
     for cpu, windows in sorted(SWIFT_WINDOWS.items()):
-        stub = swift_windows_stub_build(cpu)
+        stub = swift_windows_stub_build(cpu, pins["version"])
         checks.extend([
             expect_equal(
                 cpu + " pin is the installer rules_swift downloads",

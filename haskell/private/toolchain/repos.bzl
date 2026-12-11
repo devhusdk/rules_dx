@@ -37,43 +37,91 @@ def cell_matches_host(cell, os_name, arch):
     """Returns whether the cell's binaries run on the host."""
     return ALL_CELLS[cell].host == host_cell_of(os_name, arch)
 
-_UNAVAILABLE_BUILD = """package(default_visibility = ["//visibility:public"])
+_STUB_BUILD = """load("@rules_cc//cc:cc_library.bzl", "cc_library")
+{cc_loads}load("@rules_haskell//haskell:defs.bzl", "haskell_import", "haskell_toolchain")
 
-filegroup(
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["{version_file}"])
+{libraries}
+haskell_toolchain(
     name = "toolchain-impl",
-    target_compatible_with = ["@platforms//:incompatible"],
+    docdir_path = "doc",
+    fully_static_link = {fully_static_link},
+    libdir = [":lib"],
+    libraries = {library_labels},{llvm}{pe_link}
+    locale = "{locale}",
+    static_runtime = {static_runtime},
+    tools = [":bin"],
+    version = "{version}",
 )
 
 filegroup(
-    name = "gmp",
-    target_compatible_with = ["@platforms//:incompatible"],
+    name = "bin",
+    srcs = {tools},
 )
 
 filegroup(
-    name = "licenses",
-    target_compatible_with = ["@platforms//:incompatible"],
-)
-
-filegroup(
-    name = "cc-compiler-mingw64",
-    target_compatible_with = ["@platforms//:incompatible"],
+    name = "lib",
+    srcs = ["{libdir}/settings"],
 )
 
 filegroup(
     name = "cabal",
-    target_compatible_with = ["@platforms//:incompatible"],
+    srcs = ["cabal/cabal{exe_suffix}"],
 )
 
 filegroup(
     name = "ghc_exe",
-    target_compatible_with = ["@platforms//:incompatible"],
+    srcs = ["bin/ghc{exe_suffix}"],
 )
 
 filegroup(
     name = "ghc_files",
-    target_compatible_with = ["@platforms//:incompatible"],
+    srcs = [":bin", ":lib"],
+)
+
+cc_library(
+    name = "gmp",
+)
+
+filegroup(
+    name = "licenses",
+    srcs = [],
+)
+{cc}"""
+
+_STUB_LIBRARY = """
+haskell_import(
+    name = "{name}",
+    id = "{name}",
 )
 """
+
+GHC_TOOLS = ["ghc", "ghc-pkg", "hsc2hs", "haddock", "runghc", "hpc"]
+
+def stub_build(host_name, target_name, llvm_backend):
+    """Returns the BUILD file of a GHC repository whose bindist does not run on this host, declaring every target of a fetched one over files that are never fetched."""
+    host = ALL_CELLS[host_name]
+    cell = ALL_CELLS[target_name]
+    libraries = sorted(COMMON_LIBRARIES + list(cell.os_libraries))
+    mingw_cc = getattr(cell, "mingw_cc", False)
+    return _STUB_BUILD.format(
+        cc = _MINGW_CC_BUILD.format(mingw = repr(["mingw/bin/clang.exe"])) if mingw_cc else "",
+        cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
+        exe_suffix = host.exe_suffix,
+        fully_static_link = bool(getattr(cell, "apks", [])),
+        libdir = LIBDIR,
+        libraries = "".join([_STUB_LIBRARY.format(name = name) for name in libraries]),
+        library_labels = repr([":" + name for name in libraries]),
+        llvm = llvm_toolchain_attrs(llvm_backend),
+        locale = host.locale,
+        pe_link = pe_link_attrs(cell.exe_suffix),
+        static_runtime = cell.exe_suffix == ".exe",
+        tools = repr(["bin/{}{}".format(tool, host.exe_suffix) for tool in GHC_TOOLS]),
+        version = GHC_VERSION,
+        version_file = VERSION_FILE,
+    )
 
 GMP_PACKAGE = "ghc-bignum"
 
@@ -267,7 +315,7 @@ load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")
 _MINGW_CC_BUILD = """
 filegroup(
     name = "mingw",
-    srcs = glob(["mingw/**"]),
+    srcs = {mingw},
 )
 
 cc_toolchain(
@@ -535,7 +583,7 @@ def _ghc_repo_impl(rctx):
     cell = ALL_CELLS[target_name]
     if not cell_matches_host(rctx.attr.cell, rctx.os.name, rctx.os.arch):
         rctx.file("REPO.bazel", "")
-        rctx.file("BUILD.bazel", _UNAVAILABLE_BUILD)
+        rctx.file("BUILD.bazel", stub_build(rctx.attr.cell, target_name, rctx.attr.llvm_backend))
         return rctx.repo_metadata(reproducible = True)
     fetch_pin(
         rctx,
@@ -598,7 +646,7 @@ def _ghc_repo_impl(rctx):
     rctx.file(VERSION_FILE, GHC_VERSION + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _GHC_BUILD.format(
-        cc = _MINGW_CC_BUILD if mingw_cc else "",
+        cc = _MINGW_CC_BUILD.format(mingw = 'glob(["mingw/**"])') if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
         closure = CLOSURE_DIR,
         exe_suffix = host.exe_suffix,

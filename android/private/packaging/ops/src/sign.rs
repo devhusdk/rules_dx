@@ -1,8 +1,10 @@
-use std::env::{self, consts::EXE_SUFFIX};
+use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use dx_path::host::host_filename;
 
 use crate::util::{
     Captured, Failure, Outcome, caller_path, capture, missing, passes, reject, runnable,
@@ -325,8 +327,8 @@ fn aab_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
             "no bundletool: the launcher supplies //android/private/packaging:bundletool",
         ));
     }
-    let jarsigner = home.join("bin").join(format!("jarsigner{EXE_SUFFIX}"));
-    let keytool = home.join("bin").join(format!("keytool{EXE_SUFFIX}"));
+    let jarsigner = home.join("bin").join(host_filename("jarsigner"));
+    let keytool = home.join("bin").join(host_filename("keytool"));
     if !runnable(&jarsigner) || !runnable(&keytool) {
         return Err(missing(
             "no jarsigner: select a full JDK with --java_runtime_version",

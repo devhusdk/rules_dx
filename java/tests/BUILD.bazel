@@ -54,7 +54,6 @@ java_test(
     },
     jvm_flags = ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacCheckTest",
-    shard_count = 4,
     use_testrunner = False,
     deps = [
         ":tests",
@@ -75,13 +74,12 @@ java_test(
 
 java_test(
     name = "kotlinc_check_test",
-    size = "medium",
+    size = "small",
     srcs = ["src/dx/quality/kotlinc/KotlincCheckTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = ["//java/private/quality/tools/kotlinc_check:compiler_jars"],
     env = {"STRICT_FLAGS": " ".join(KOTLINC_STRICT_FLAGS)},
     main_class = "dx.quality.kotlinc.KotlincCheckTest",
-    shard_count = 4,
     use_testrunner = False,
     deps = [
         ":tests",
@@ -119,7 +117,6 @@ java_test(
     },
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
     main_class = "dx.quality.scalac.ScalacCheckTest",
-    shard_count = 4,
     use_testrunner = False,
     deps = [
         ":tests",
@@ -150,7 +147,6 @@ java_test(
     },
     jvm_flags = JVM_CHECK_HEAP_FLAGS,
     main_class = "dx.quality.scalac.Scala3CheckTest",
-    shard_count = 4,
     use_testrunner = False,
     deps = [
         ":tests",

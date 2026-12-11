@@ -1,5 +1,6 @@
 """A test that replays the spawn actions of targets in two roots and compares their outputs."""
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//rust:defs.bzl", "rust_test")
 
 _ReplayInfo = provider(
@@ -18,6 +19,16 @@ def _rlocation(workspace, file):
         return file.short_path[3:]
     return workspace + "/" + file.short_path
 
+def _is_runfiles_tree(file):
+    """Returns whether file is the runfiles tree of a tool."""
+    return not file.is_source and file.path.endswith(".runfiles")
+
+def _action_inputs(target, action):
+    """Returns the inputs of action, with the headers a C++ compile discovers only when it runs."""
+    if action.mnemonic == "CppCompile" and CcInfo in target:
+        return depset(transitive = [action.inputs, target[CcInfo].compilation_context.headers])
+    return action.inputs
+
 def _replay_aspect_impl(target, ctx):
     """Collects the spawn actions of target and its deps."""
     records = []
@@ -25,15 +36,22 @@ def _replay_aspect_impl(target, ctx):
     for action in target.actions:
         if action.argv == None:
             continue
+        action_inputs = _action_inputs(target, action)
+        inputs = action_inputs.to_list()
+        tree = any([_is_runfiles_tree(f) for f in inputs])
+        if tree:
+            inputs = []
+        else:
+            files.append(action_inputs)
         records.append(json.encode({
             "argv": action.argv,
             "env": action.env,
-            "inputs": [[f.path, _rlocation(ctx.workspace_name, f), f.is_directory] for f in action.inputs.to_list()],
+            "inputs": [[f.path, _rlocation(ctx.workspace_name, f), f.is_directory] for f in inputs],
             "label": str(target.label),
             "mnemonic": action.mnemonic,
             "outputs": [[f.path, f.is_directory] for f in action.outputs.to_list()],
+            "runfiles_tree": tree,
         }))
-        files.append(action.inputs)
     deps = []
     for attr in _EDGES:
         value = getattr(ctx.rule.attr, attr, None)
@@ -53,6 +71,8 @@ _replay_aspect = aspect(
 
 def _skip_reason(record, owners):
     """Returns why the action cannot be replayed, or an empty string."""
+    if record["runfiles_tree"]:
+        return "runfiles tree input"
     if any([out[1] for out in record["outputs"]]):
         return "tree artifact output"
     if any([arg.startswith("@") or arg.startswith("--flagfile=") for arg in record["argv"]]):

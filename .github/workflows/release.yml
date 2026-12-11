@@ -267,7 +267,8 @@ jobs:
           pins="$RUNNER_TEMP/pins.bzl"
           runtimes="$RUNNER_TEMP/runtimes_prebuilt.json"
           cp cli/prebuilt/pins.bzl "$pins"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --manifest "$PWD/out/dx-runtimes-sha256sums.txt" --pins "$pins" --runtimes "$runtimes" --repo "$GITHUB_REPOSITORY"
+          bazel build //cli/prebuilt:inputs_generated
+          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --inputs "$PWD/bazel-bin/cli/prebuilt/inputs.json" --manifest "$PWD/out/dx-sha256sums.txt" --manifest "$PWD/out/dx-gazelle-sha256sums.txt" --manifest "$PWD/out/dx-jar-sha256sums.txt" --manifest "$PWD/out/dx-haskell-sha256sums.txt" --manifest "$PWD/out/dx-tool-sha256sums.txt" --manifest "$PWD/out/dx-runtimes-sha256sums.txt" --pins "$pins" --runtimes "$runtimes" --repo "$GITHUB_REPOSITORY"
           bazel run //deploy/private/release:source_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR" --pins "$pins" --runtimes "$runtimes"
           cells=()
           for platform in $(jq -r '.[]' <<<"$PLATFORMS"); do
@@ -657,6 +658,11 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          path: tagged
+          persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Check the release archive's pins against the attested manifest
         env:
@@ -667,8 +673,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/archive"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "rules_dx-$version.tar.gz" --dir "$RUNNER_TEMP/archive"
           tagged="$RUNNER_TEMP/archive/rules_dx-$version"
-          tar -xzf "$RUNNER_TEMP/archive/rules_dx-$version.tar.gz" -C "$RUNNER_TEMP/archive" "rules_dx-$version/cli/prebuilt/pins.bzl" "rules_dx-$version/cli/prebuilt/inputs.json" "rules_dx-$version/cc/llvm/runtimes_prebuilt.json"
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --check --filled --pins "$tagged/cli/prebuilt/pins.bzl" --runtimes "$tagged/cc/llvm/runtimes_prebuilt.json" --inputs "$tagged/cli/prebuilt/inputs.json" --repo "$GITHUB_REPOSITORY"
+          tar -xzf "$RUNNER_TEMP/archive/rules_dx-$version.tar.gz" -C "$RUNNER_TEMP/archive" "rules_dx-$version/cli/prebuilt/pins.bzl" "rules_dx-$version/cc/llvm/runtimes_prebuilt.json"
+          (cd "$GITHUB_WORKSPACE/tagged" && bazel build //cli/prebuilt:inputs_generated)
+          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --check --filled --pins "$tagged/cli/prebuilt/pins.bzl" --runtimes "$tagged/cc/llvm/runtimes_prebuilt.json" --inputs "$GITHUB_WORKSPACE/tagged/bazel-bin/cli/prebuilt/inputs.json" --repo "$GITHUB_REPOSITORY"
       - name: Open the pull request that pins main to the release
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
@@ -681,7 +688,9 @@ jobs:
             echo "::notice::$DEFAULT_BRANCH is at $main_version, not $version, so its pins stay as they are."
             exit 0
           fi
-          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --inputs "$RUNNER_TEMP/archive/rules_dx-$version/cli/prebuilt/inputs.json" --expect-inputs cli/prebuilt/inputs.json --repo "$GITHUB_REPOSITORY"
+          (cd "$GITHUB_WORKSPACE/tagged" && bazel build //cli/prebuilt:inputs_generated)
+          bazel build //cli/prebuilt:inputs_generated
+          bazel run //tools/ci/fill_pins:fill_pins_bin -- "$RELEASE_TAG" --inputs "$GITHUB_WORKSPACE/tagged/bazel-bin/cli/prebuilt/inputs.json" --expect-inputs "$PWD/bazel-bin/cli/prebuilt/inputs.json" --repo "$GITHUB_REPOSITORY"
           if git diff --quiet -- cli/prebuilt/pins.bzl cc/llvm/runtimes_prebuilt.json; then
             echo "$DEFAULT_BRANCH already pins $RELEASE_TAG."
             exit 0

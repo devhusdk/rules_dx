@@ -25,8 +25,6 @@ pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 
 pub const ARCHIVES: &str = include_str!(env!("DX_PREBUILT_ARCHIVES"));
 
-pub const UPDATE_INPUTS: &str = "dx run //cli/prebuilt:update_inputs";
-
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 
 const LIBRARY_COMPANIONS: [&str; 4] = [
@@ -139,12 +137,9 @@ pub fn fill_from_manifests(
     let fingerprints = parse_inputs(inputs)?;
     let mut index = Index::new();
     for entry in &archives {
-        let fingerprint = fingerprints.get(&entry.tool).ok_or_else(|| {
-            format!(
-                "cli/prebuilt/inputs.json has no {}; run {UPDATE_INPUTS}",
-                entry.tool
-            )
-        })?;
+        let fingerprint = fingerprints
+            .get(&entry.tool)
+            .ok_or_else(|| format!("//cli/prebuilt:inputs_generated has no {}", entry.tool))?;
         let archive = Archive {
             inputs: fingerprint.clone(),
             sha256: hash_of(entry)?.to_owned(),
@@ -202,7 +197,7 @@ fn manifest_hashes<'a>(
 }
 
 pub fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
-    serde_json::from_str(text).map_err(|err| format!("cli/prebuilt/inputs.json: {err}"))
+    serde_json::from_str(text).map_err(|err| format!("//cli/prebuilt:inputs_generated: {err}"))
 }
 
 pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String> {
@@ -220,7 +215,7 @@ pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String>
         return Ok(());
     }
     Err(format!(
-        "{tag} built {} from other inputs than cli/prebuilt/inputs.json, so its prebuilts do not apply; release from a commit with these inputs",
+        "{tag} built {} from other inputs than //cli/prebuilt:inputs_generated of the default branch, so its prebuilts do not apply; release from a commit with these inputs",
         differ.join(", ")
     ))
 }

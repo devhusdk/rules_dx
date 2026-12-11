@@ -1,5 +1,4 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -37,7 +36,6 @@ filegroup(
         "gazelle_hub_tests.bzl",
         "hub.bzl",
         "hub_tests.bzl",
-        "inputs.json",
         "launcher.bzl",
         "pins.bzl",
         "tools.bzl",
@@ -86,8 +84,8 @@ run_binary(
         "//patches/llvm/tests:layout_platforms",
     ] + _INPUTS,
     outs = [
-        "generated/inputs.json",
         "generated/runtimes_prebuilt.json",
+        "inputs.json",
     ],
     args = select({
         ":drop_stale_prebuilts_on": ["--drop"],
@@ -95,7 +93,7 @@ run_binary(
     }) + [
         "llvm_runtimes",
         "llvm",
-        "$(execpath generated/inputs.json)",
+        "$(execpath inputs.json)",
         "$(execpath generated/runtimes_prebuilt.json)",
         "$(execpath //cc/llvm:runtimes_prebuilt.json)",
         "$(execpath //patches/llvm/tests:layout_platforms)",
@@ -104,12 +102,6 @@ run_binary(
     ] + ["$(execpaths %s)" % label for label in _INPUTS],
     tool = "//tools/ci/fill_pins:prebuilt_inputs",
     visibility = ["//cc/llvm:__pkg__"],
-)
-
-write_source_files(
-    name = "update_inputs",
-    additional_update_targets = ["//cc/llvm:update_index"],
-    files = {"inputs.json": "generated/inputs.json"},
 )
 
 write_file(

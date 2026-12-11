@@ -4,25 +4,9 @@ mod tests {
     use serde as _;
     use support_matrix::runfiles_source::RunfilesSource;
     use support_matrix::{
-        CONSUMER_LABELS_PATH, ROW_LABELS_PATH, Source, SupportMatrixError, UNSUPPORTED_PATH,
-        UPDATE_COMMAND, diff, generate, parse_facts, unsupported_json,
+        CONSUMER_LABELS_PATH, ROW_LABELS_PATH, Source, SupportMatrixError, generate,
     };
     use yaml_serde as _;
-
-    #[test]
-    fn committed_unsupported_json_matches_the_source_data() {
-        let source = RunfilesSource::create().expect("runfiles");
-        let facts = source
-            .read("tools/docs/support_matrix/facts.json")
-            .expect("facts");
-        let want = unsupported_json(&parse_facts(&facts).expect("facts parse"));
-        let committed = source.read(UNSUPPORTED_PATH).expect("committed json");
-        if let Some(changes) = diff(&committed, &want) {
-            panic!(
-                "{UNSUPPORTED_PATH} is out of date (-committed, +generated):\n{changes}\nrun `{UPDATE_COMMAND}`"
-            );
-        }
-    }
 
     #[test]
     fn a_row_test_missing_from_every_platform_file_fails() {

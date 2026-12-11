@@ -25,7 +25,6 @@ filegroup(
         "row_labels.json",
         ":facts",
         "//.github:workflows/ci.yml",
-        "//cli/exec_reports:src/unsupported.json",
         "//tools/ci/input_validation:hosts.txt",
     ] + glob(["row_tests/*.json"]) + support_matrix_inputs(),
 )
@@ -80,7 +79,6 @@ rust_binary(
     testonly = True,
     srcs = ["src/main.rs"],
     aliases = aliases(),
-    args = ["--write"],
     crate_name = "update",
     crate_root = "src/main.rs",
     data = [":inputs"],

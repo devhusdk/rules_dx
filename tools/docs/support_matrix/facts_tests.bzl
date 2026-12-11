@@ -1,6 +1,7 @@
 """Schema tests for the support matrix facts."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality:adapters.bzl", "TYPECHECK_CANDIDATES")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
@@ -31,7 +32,7 @@ load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
-load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "UNSUPPORTED_CONSTRAINTS")
+load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS")
 
 _SHARD_RULES = {
     "avro_doc_shard": avro_doc_shard,

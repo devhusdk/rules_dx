@@ -130,8 +130,7 @@ impl ProjectedManifest {
     #[must_use]
     #[inline]
     pub const fn is_clean(&self) -> bool {
-        self.is_check
-            && self.results_complete
+        self.results_complete
             && self.files.is_empty()
             && self.errors.is_empty()
             && self.notices.is_empty()

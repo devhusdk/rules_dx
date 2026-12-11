@@ -2,6 +2,7 @@ load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "a
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
 load("//javascript:defs.bzl", "javascript_web_app")
@@ -77,10 +78,7 @@ rust_library(
 
 config_setting(
     name = "web_wasm32",
-    constraint_values = [
-        "@platforms//cpu:wasm32",
-        "@platforms//os:none",
-    ],
+    constraint_values = platform_constraints("web_wasm32"),
 )
 
 rust_wasm_bindgen_binary(

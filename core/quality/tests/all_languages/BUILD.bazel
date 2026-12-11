@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
@@ -491,10 +492,7 @@ test_suite(
 
 platform(
     name = "unsupported_tool_platform",
-    constraint_values = [
-        "@platforms//cpu:wasm32",
-        "@platforms//os:none",
-    ],
+    constraint_values = platform_constraints("web_wasm32"),
 )
 
 real_source_target(

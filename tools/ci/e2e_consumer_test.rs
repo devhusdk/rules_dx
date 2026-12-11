@@ -150,18 +150,37 @@ mod tests {
         );
     }
 
-    #[test]
-    fn dx_check_passes_on_the_generated_consumer() {
+    fn dx_phase_passes_on_the_generated_consumer(phase: &str) {
         let consumer = Consumer::new();
         consumer.generate("");
-        let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
-        check.extend(consumer.flags.iter().map(String::as_str));
-        let checked = consumer.bazel("", "run", &check);
+        let mut args = vec!["@rules_dx//dx/launch:dx", "--", phase, "--"];
+        args.extend(consumer.flags.iter().map(String::as_str));
+        let checked = consumer.bazel("", "run", &args);
         assert!(
             checked.status.success(),
-            "dx check:\n{}",
+            "dx {phase}:\n{}",
             checked.combined()
         );
+    }
+
+    #[test]
+    fn dx_generate_passes_on_the_generated_consumer() {
+        dx_phase_passes_on_the_generated_consumer("generate");
+    }
+
+    #[test]
+    fn dx_format_passes_on_the_generated_consumer() {
+        dx_phase_passes_on_the_generated_consumer("format");
+    }
+
+    #[test]
+    fn dx_lint_passes_on_the_generated_consumer() {
+        dx_phase_passes_on_the_generated_consumer("lint");
+    }
+
+    #[test]
+    fn dx_typecheck_passes_on_the_generated_consumer() {
+        dx_phase_passes_on_the_generated_consumer("typecheck");
     }
 
     #[test]

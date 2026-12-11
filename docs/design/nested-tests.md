@@ -69,4 +69,4 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ### Size
 
 - A nested test is `size = "large"` with `timeout = "moderate"`.
-- A nested test that runs past 60 seconds cold is split or converted. The `e2e` consumer tests are the exception: they replace the CI steps that ran the `e2e` workspace, and `e2e_consumer_test` is `enormous`.
+- A nested test that runs past 60 seconds cold is split or converted. The `e2e` consumer tests are the exception: they replace the CI steps that ran the `e2e` workspace, and its `dx check` phases run as the separate tests `e2e_consumer_generate_test`, `e2e_consumer_format_test`, `e2e_consumer_lint_test` and `e2e_consumer_typecheck_test`.

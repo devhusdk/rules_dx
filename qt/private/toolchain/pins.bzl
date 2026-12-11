@@ -1,16 +1,16 @@
 """Pinned Qt SDK, runtime closure and extractor identities."""
 
+load("//core/private/pins:dx_qt.bzl", "DATA")
 load(":layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load(":layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load(":layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")
 load(":linux_arm64.bzl", LINUX_ARM64 = "CELL", LINUX_ARM64_IDENTITY = "IDENTITY")
 load(":linux_x86_64.bzl", LINUX_X86_64 = "CELL", LINUX_X86_64_IDENTITY = "IDENTITY")
 load(":macos_arm64.bzl", MACOS_ARM64 = "CELL", MACOS_ARM64_IDENTITY = "IDENTITY")
-load(":sdk_pins.bzl", "PINS")
 load(":windows_arm64.bzl", WINDOWS_ARM64 = "CELL", WINDOWS_ARM64_IDENTITY = "IDENTITY")
 load(":windows_x86_64.bzl", WINDOWS_X86_64 = "CELL", WINDOWS_X86_64_IDENTITY = "IDENTITY")
 
-_PINS = PINS
+_PINS = DATA
 
 QT_VERSION = _PINS["version"]
 
@@ -64,9 +64,13 @@ IDENTITIES = {
     "windows_x86_64": WINDOWS_X86_64_IDENTITY,
 }
 
-def license_texts(pins):
-    """Returns the license texts of a decoded qt/pins.json keyed by their path under licenses/."""
-    return {
-        key: struct(sha256 = entry["sha256"], url = entry["urls"][0])
-        for key, entry in pins["archives"].items()
-    }
+WINDOWS_FONT = struct(
+    sha256 = _PINS["archives"]["dejavu/dejavu-fonts-ttf-2.37.tar.bz2"]["sha256"],
+    url = _PINS["archives"]["dejavu/dejavu-fonts-ttf-2.37.tar.bz2"]["urls"][0],
+)
+
+LICENSE_TEXTS = {
+    key: struct(sha256 = entry["sha256"], url = entry["urls"][0])
+    for key, entry in _PINS["archives"].items()
+    if not key.startswith("dejavu/")
+}

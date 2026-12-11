@@ -10,12 +10,13 @@ load(
     "CELLS",
     "CLOSURES",
     "LAYOUTS",
+    "LICENSE_TEXTS",
     "MODULES",
     "QT_MIRROR",
     "QT_VERSION",
     "RUNTIME_MIRROR",
     "RUNTIME_REPOSITORIES",
-    "license_texts",
+    "WINDOWS_FONT",
 )
 
 VC_REDIST_VERSION = "14.50.35710"
@@ -127,11 +128,6 @@ _FONTS_CONF = """<?xml version="1.0"?>
   <dir prefix="relative">.</dir>
 </fontconfig>
 """
-
-_WINDOWS_FONT = struct(
-    sha256 = "fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7",
-    url = "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2",
-)
 
 def cell_repository_name(cell):
     """Returns the repository name prefix of one qualified cell."""
@@ -918,10 +914,10 @@ def _cell_table(ctx):
 def _place_font(ctx):
     fetch_pinned(
         ctx,
-        urls = _WINDOWS_FONT.url,
+        urls = WINDOWS_FONT.url,
         output = _EXTRACT + "/dejavu",
-        sha256 = _WINDOWS_FONT.sha256,
-        canonical_id = canonical_id_for(_WINDOWS_FONT.url),
+        sha256 = WINDOWS_FONT.sha256,
+        canonical_id = canonical_id_for(WINDOWS_FONT.url),
     )
     root = _EXTRACT + "/dejavu/dejavu-fonts-ttf-2.37"
     _move_real(ctx, root + "/ttf/DejaVuSans.ttf", "fonts/DejaVuSans.ttf")
@@ -929,8 +925,7 @@ def _place_font(ctx):
 
 def _qt_cell_repo_impl(ctx):
     cells = _cell_table(ctx)
-    texts = license_texts(json.decode(ctx.read(ctx.attr._pins)))
-    errors = pin_errors(cells) + license_text_errors(texts)
+    errors = pin_errors(cells) + license_text_errors(LICENSE_TEXTS)
     if len(errors) > 0:
         fail("qt: " + "; ".join(errors))
     module = ctx.attr.module
@@ -963,10 +958,10 @@ def _qt_cell_repo_impl(ctx):
     if base:
         for library in layout.icu_libraries:
             _move_real(ctx, _EXTRACT + "/icu/" + library, "lib/" + library)
-        for key in sorted(texts.keys()):
+        for key in sorted(LICENSE_TEXTS.keys()):
             if key.startswith("icu/") and len(layout.icu_libraries) == 0:
                 continue
-            fetch_pinned(ctx, urls = texts[key].url, download_as = "licenses/" + key, sha256 = texts[key].sha256, canonical_id = canonical_id_for(texts[key].url))
+            fetch_pinned(ctx, urls = LICENSE_TEXTS[key].url, download_as = "licenses/" + key, sha256 = LICENSE_TEXTS[key].sha256, canonical_id = canonical_id_for(LICENSE_TEXTS[key].url))
         if entry.runtime != None:
             _acquire_runtime(ctx, extractor, cells)
         if layout.os == "windows":
@@ -1035,6 +1030,5 @@ qt_cell_repo = repository_rule(
             doc = "Optional https mirror for the Qt runtime packages.",
             default = "",
         ),
-        "_pins": attr.label(default = "//qt:pins.json"),
     },
 )

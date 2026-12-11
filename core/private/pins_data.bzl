@@ -19,6 +19,7 @@ load("//core/private/pins:dx_msix.bzl", _dx_msix = "DATA")
 load("//core/private/pins:dx_ocaml.bzl", _dx_ocaml = "DATA")
 load("//core/private/pins:dx_patchelf.bzl", _dx_patchelf = "DATA")
 load("//core/private/pins:dx_playwright.bzl", _dx_playwright = "DATA")
+load("//core/private/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/private/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/private/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
@@ -615,6 +616,7 @@ DATA = {
     "dx_ocaml": _dx_ocaml,
     "dx_patchelf": _dx_patchelf,
     "dx_playwright": _dx_playwright,
+    "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
     "dx_seven_zip": _dx_seven_zip,
 }

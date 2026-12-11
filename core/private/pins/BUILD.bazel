@@ -37,6 +37,7 @@ real_source_target(
         "dx_ocaml.bzl",
         "dx_patchelf.bzl",
         "dx_playwright.bzl",
+        "dx_qt.bzl",
         "dx_ruby.bzl",
         "dx_seven_zip.bzl",
     ],

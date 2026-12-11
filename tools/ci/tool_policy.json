@@ -333,6 +333,7 @@
       "cells"
     ],
     "qt/pins.json": [
+      "archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
       "archives/icu/LICENSE",
       "archives/qt/GPL-2.0-only.txt",
       "archives/qt/GPL-3.0-only.txt",

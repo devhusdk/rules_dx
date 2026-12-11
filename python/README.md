@@ -102,7 +102,7 @@ nothing comes from the host. These compiler and platform pairs build it:
 Any other pair fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. On Windows the extension links the dynamic CRT, so
 an app that ships it must also ship `msvcp140` and `vcruntime140*` from
-`@msvc_runtime`.
+the hermetic MSVC runtime.
 
 ### Runfiles
 

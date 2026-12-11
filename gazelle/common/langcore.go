@@ -916,6 +916,7 @@ type ResolveSpec struct {
 	IsStdLib            func(name string) bool
 	Candidates          func(name string) []string
 	Lookups             func(pkg, name string) []string
+	WellKnown           map[string]string
 	MarkUsed            func(name string) bool
 	SkipDep             func(dep label.Label) bool
 	Optional            func(name string) bool
@@ -992,6 +993,12 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		case 0:
 			if spec.MarkUsed(name) {
 				continue
+			}
+			if known, ok := spec.WellKnown[name]; ok && !ref.Relative {
+				if lbl, err := label.Parse(known); err == nil {
+					add(lbl)
+					continue
+				}
 			}
 			hint := ""
 			if spec.External != nil && !ref.Relative {

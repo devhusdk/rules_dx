@@ -83,12 +83,17 @@ func NewLanguage() language.Language {
 		PathIdentity:   true,
 		QualifiedIDs:   HeaderBasename,
 		Lookups:        IncludeKeys,
+		WellKnown:      wellKnownHeaders,
 		IsImportSource: isCudaLibraryHeader,
 		IsIndexSource:  isCudaLibraryHeader,
 		IsTestSource:   IsTestSource,
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})
+}
+
+var wellKnownHeaders = map[string]string{
+	"rules_cc/cc/runfiles/runfiles.h": "@rules_cc//cc/runfiles",
 }
 
 func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHeader(name) }

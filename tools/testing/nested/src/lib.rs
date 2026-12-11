@@ -1190,7 +1190,6 @@ use dx_process_core::procs;
 use dx_testing::Run;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
-#[cfg(unix)]
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]

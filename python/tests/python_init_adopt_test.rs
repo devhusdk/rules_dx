@@ -14,10 +14,11 @@ mod tests {
         );
         write(&dir.join("MODULE.bazel"), "module(name = \"shop\")\n");
         write(&dir.join("app/main.py"), "print(\"hi\")\n");
+        let home = dx_test_scratch::scratch("python-service-adopt-home").unwrap();
         let invoke = |args: &[&str]| {
-            Command::new(dx_testing::env_file("DX_BIN"))
-                .current_dir(dir)
-                .args(args)
+            let mut command = Command::new(dx_testing::env_file("DX_BIN"));
+            let _configured = command.current_dir(dir).args(args);
+            dx_testing::hermetic_env(&mut command, home.path())
                 .run_output()
                 .unwrap_or_else(|error| panic!("run dx: {error}"))
         };

@@ -23,9 +23,9 @@ mod tests {
         let bin = env_file("DART");
         let home = file.parent().unwrap_or(file).join("home");
         fs::create_dir_all(&home).unwrap_or_else(|error| panic!("mkdir: {error}"));
-        Command::new(bin)
-            .env_clear()
-            .env("HOME", &home)
+        let mut command = Command::new(bin);
+        let _cleared = command.env_clear();
+        dx_testing::hermetic_env(&mut command, &home)
             .env("DART_SUPPRESS_ANALYTICS", "true")
             .arg("--suppress-analytics")
             .arg("format")

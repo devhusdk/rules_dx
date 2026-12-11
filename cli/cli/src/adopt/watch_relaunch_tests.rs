@@ -53,9 +53,6 @@ impl Watch {
             .current_dir(&workspace)
             .env_clear()
             .env("PATH", path_with(&bin))
-            .env("HOME", &base)
-            .env("USERPROFILE", &base)
-            .env("LOCALAPPDATA", &base)
             .env("APPDATA", &base)
             .env("TMPDIR", &tmp)
             .env("TEMP", &tmp)
@@ -64,6 +61,7 @@ impl Watch {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(base.join("stderr")).expect("stderr file"));
+        let _hermetic = dx_testing::hermetic_env(&mut command, &base);
         if let Some(app_args) = tree {
             let _unused_3 = command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)

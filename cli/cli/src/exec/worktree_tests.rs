@@ -83,15 +83,13 @@ const STALE_PRESET: &str = "# written by another dx version\n";
 
 fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
     let home = base.join(".home");
-    Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
+    let mut command = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"));
+    let _cleared = command
         .args(words)
         .current_dir(dir)
         .env_clear()
-        .env("PATH", env::var_os("PATH").unwrap_or_default())
-        .env("HOME", &home)
-        .env("XDG_CACHE_HOME", base.join("cache"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", home.join(".gitconfig"))
+        .env("PATH", env::var_os("PATH").unwrap_or_default());
+    dx_testing::hermetic_env(&mut command, &home)
         .env("GIT_CEILING_DIRECTORIES", base)
         .env("TMPDIR", base.join("tmp"))
         .stdin(Stdio::null())

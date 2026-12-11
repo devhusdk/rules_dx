@@ -828,10 +828,10 @@ mod tests {
         for check in [true, false] {
             let mode = if check { "check" } else { "default" };
             let finalized = run_failed(&failed_payload(mode, false, true), check, 1).unwrap();
-            assert_eq!(finalized.gazelle, GazelleStatus::Failed(1));
+            assert_eq!(finalized.gazelle, GazelleStatus::Failed(1), "{mode}");
             let manifest = finalized.manifest;
-            assert_eq!(manifest.files, Vec::<FileResult>::new());
-            assert_eq!(manifest.scopes[0].results_complete, Some(false));
+            assert_eq!(manifest.files, Vec::<FileResult>::new(), "{mode}");
+            assert_eq!(manifest.scopes[0].results_complete, Some(false), "{mode}");
             let got: Vec<_> = manifest
                 .errors
                 .iter()
@@ -928,8 +928,12 @@ mod tests {
                 .replace(r#""mode":"check""#, &format!(r#""mode":"{mode}""#));
             let finalized = run_failed(rewritten.as_bytes(), check, 1)
                 .unwrap_or_else(|err| panic!("Go-emitted failure does not finalize: {err}"));
-            assert_eq!(finalized.gazelle, GazelleStatus::Failed(1));
-            assert_ne!(finalized.manifest.errors, Vec::<GenerationError>::new());
+            assert_eq!(finalized.gazelle, GazelleStatus::Failed(1), "{mode}");
+            assert_ne!(
+                finalized.manifest.errors,
+                Vec::<GenerationError>::new(),
+                "{mode}"
+            );
         }
     }
 

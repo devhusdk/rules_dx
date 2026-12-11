@@ -174,20 +174,24 @@ mod tests {
     fn build_mode_flags_parse_on_build_run_test() {
         for command in ["build", "run", "test"] {
             let bare = parse(&strings(&[command])).expect("bare parse");
-            assert!(!bare.debug);
-            assert!(!bare.release);
-            assert_eq!(bare.build_mode_flag(), None);
-            assert_eq!(bare.build_mode(), BuildMode::Dev);
+            assert!(!bare.debug, "{command}");
+            assert!(!bare.release, "{command}");
+            assert_eq!(bare.build_mode_flag(), None, "{command}");
+            assert_eq!(bare.build_mode(), BuildMode::Dev, "{command}");
             let debug = parse(&strings(&[command, "--debug"])).expect("debug parse");
-            assert!(debug.debug);
-            assert!(!debug.release);
-            assert_eq!(debug.build_mode_flag(), Some(BuildMode::Debug));
-            assert_eq!(debug.build_mode(), BuildMode::Debug);
+            assert!(debug.debug, "{command}");
+            assert!(!debug.release, "{command}");
+            assert_eq!(debug.build_mode_flag(), Some(BuildMode::Debug), "{command}");
+            assert_eq!(debug.build_mode(), BuildMode::Debug, "{command}");
             let release = parse(&strings(&[command, "--release"])).expect("release parse");
-            assert!(!release.debug);
-            assert!(release.release);
-            assert_eq!(release.build_mode_flag(), Some(BuildMode::Release));
-            assert_eq!(release.build_mode(), BuildMode::Release);
+            assert!(!release.debug, "{command}");
+            assert!(release.release, "{command}");
+            assert_eq!(
+                release.build_mode_flag(),
+                Some(BuildMode::Release),
+                "{command}"
+            );
+            assert_eq!(release.build_mode(), BuildMode::Release, "{command}");
         }
         let bare = parse(&strings(&["deploy"])).expect("bare deploy parse");
         assert_eq!(bare.build_mode_flag(), None);

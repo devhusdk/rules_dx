@@ -627,8 +627,8 @@ mod tests {
             );
             match *command {
                 Command::Security | Command::License => {
-                    assert_eq!(fixed, Vec::<String>::new());
-                    assert!(labels);
+                    assert_eq!(fixed, Vec::<String>::new(), "{command:?}");
+                    assert!(labels, "{command:?}");
                 }
                 Command::Watch => {
                     let mut want: Vec<String> = dx_adopt::WATCHABLE_COMMANDS
@@ -636,12 +636,12 @@ mod tests {
                         .map(ToString::to_string)
                         .collect();
                     want.sort();
-                    assert_eq!(fixed, want);
-                    assert!(!labels);
+                    assert_eq!(fixed, want, "{command:?}");
+                    assert!(!labels, "{command:?}");
                 }
                 Command::Completion => {
                     assert_eq!(fixed, vec!["bash", "fish", "powershell", "zsh"]);
-                    assert!(!labels);
+                    assert!(!labels, "{command:?}");
                 }
                 Command::Update => {
                     let mut want: Vec<String> = declared
@@ -651,10 +651,10 @@ mod tests {
                         .collect();
                     want.sort();
                     want.dedup();
-                    assert_eq!(fixed, want);
+                    assert_eq!(fixed, want, "{command:?}");
                     assert!(fixed.contains(&String::from("uv")));
                     assert!(fixed.contains(&String::from("github-actions")));
-                    assert!(labels);
+                    assert!(labels, "{command:?}");
                 }
                 Command::Clean
                 | Command::Lock

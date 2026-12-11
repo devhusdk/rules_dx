@@ -70,19 +70,23 @@ fn newline_variants_yield_distinct_manifests() {
         let files = vec![file("src/lib.rs", body)];
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, i32::from(Convergence::Stable));
-        assert_eq!(result.replacements.len(), 1);
+        assert_eq!(
+            result.convergence,
+            i32::from(Convergence::Stable),
+            "{body:?}"
+        );
+        assert_eq!(result.replacements.len(), 1, "{body:?}");
         assert_eq!(
             result.replacements[0].original_digest,
             digest(body.as_bytes())
         );
-        assert_eq!(result.replacements[0].edits.len(), 1);
+        assert_eq!(result.replacements[0].edits.len(), 1, "{body:?}");
         let edit = &result.replacements[0].edits[0];
         let mut spliced = Vec::new();
         spliced.extend_from_slice(&body.as_bytes()[..usize::try_from(edit.start_byte).unwrap()]);
         spliced.extend_from_slice(&edit.replacement);
         spliced.extend_from_slice(&body.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-        assert_eq!(&spliced, terminals[index].as_bytes());
+        assert_eq!(&spliced, terminals[index].as_bytes(), "{body:?}");
         validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
     }
@@ -132,8 +136,12 @@ fn file_modes_do_not_alter_pipeline_outputs() {
         let files = vec![file("src/lib.rs", "BAD\n")];
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, i32::from(Convergence::Stable));
-        assert_eq!(result.replacements.len(), 1);
+        assert_eq!(
+            result.convergence,
+            i32::from(Convergence::Stable),
+            "{mode:o}"
+        );
+        assert_eq!(result.replacements.len(), 1, "{mode:o}");
         assert_eq!(result.replacements[0].original_digest, digest(b"BAD\n"));
         validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
@@ -306,7 +314,7 @@ fn interruption_leaves_no_partially_written_file() {
     .unwrap();
     assert_eq!(result.replacements.len(), 3);
     for edits in &result.replacements {
-        assert_eq!(edits.edits.len(), 1);
+        assert_eq!(edits.edits.len(), 1, "{}", edits.path);
         let original = initial.get(&edits.path).expect("staged path");
         let terminal_body = terminal.get(&edits.path).expect("staged path");
         let edit = &edits.edits[0];
@@ -315,7 +323,7 @@ fn interruption_leaves_no_partially_written_file() {
             .extend_from_slice(&original.as_bytes()[..usize::try_from(edit.start_byte).unwrap()]);
         spliced.extend_from_slice(&edit.replacement);
         spliced.extend_from_slice(&original.as_bytes()[usize::try_from(edit.end_byte).unwrap()..]);
-        assert_eq!(&spliced, terminal_body.as_bytes());
+        assert_eq!(&spliced, terminal_body.as_bytes(), "{}", edits.path);
     }
     let paths: Vec<&str> = result
         .replacements
@@ -340,7 +348,7 @@ fn interruption_leaves_no_partially_written_file() {
         for (path, body) in &state {
             let original = initial.get(path).expect("staged path");
             let terminal_body = terminal.get(path).expect("staged path");
-            assert!(body == original || body == terminal_body);
+            assert!(body == original || body == terminal_body, "{path}");
         }
     }
     let mut full = initial.clone();
@@ -376,9 +384,13 @@ fn checkout_and_query_permutations_converge_identically() {
         };
         let result =
             synthetic::run_pipeline("//core/quality:test", "lint", &stages, &files).unwrap();
-        assert_eq!(result.convergence, i32::from(Convergence::Stable));
-        assert_eq!(result.completed_rounds, 2);
-        assert_eq!(result.replacements.len(), 2);
+        assert_eq!(
+            result.convergence,
+            i32::from(Convergence::Stable),
+            "{prefix}"
+        );
+        assert_eq!(result.completed_rounds, 2, "{prefix}");
+        assert_eq!(result.replacements.len(), 2, "{prefix}");
         validate(&result).unwrap();
         manifests.push(encode_validated(&result).unwrap());
         assert!(format!("{prefix}/src/a.rs").ends_with("src/a.rs"));

@@ -154,7 +154,7 @@ def _coverage_mismatch_impl(ctx):
 
 def _icx_coverage_impl(ctx):
     env = analysistest.begin(ctx)
-    return analysistest.end(env)
+    return analysistest.end(env) + [coverage_common.instrumented_files_info(ctx)]
 
 def _coverage_flag_impl(ctx):
     env = analysistest.begin(ctx)

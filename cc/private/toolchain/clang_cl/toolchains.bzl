@@ -83,6 +83,13 @@ def _tool_map(prefix, exec_os, exec_cpu):
         },
     )
 
+    for tool in ["gcov", "llvm-cov", "llvm-profdata"]:
+        cc_tool(
+            name = prefix + "_" + tool.replace("-", "_"),
+            target_compatible_with = _compatible(exec_os, exec_cpu),
+            src = binary(tool),
+        )
+
     clang_cl = ":" + prefix + "_clang_cl"
     construction_tools = {
         "@rules_cc//cc/toolchains/actions:" + action: clang_cl
@@ -105,6 +112,9 @@ def _tool_map(prefix, exec_os, exec_cpu):
     } | {
         "@rules_cc//cc/toolchains/actions:ar_actions": ":" + prefix + "_llvm_lib",
         "@rules_cc//cc/toolchains/actions:strip": ":" + prefix + "_llvm_strip",
+        "@rules_cc//cc/toolchains/actions:gcov": ":" + prefix + "_gcov",
+        "@rules_cc//cc/toolchains/actions:llvm_cov": ":" + prefix + "_llvm_cov",
+        "@rules_cc//cc/toolchains/actions:llvm_profdata": ":" + prefix + "_llvm_profdata",
     }
     validator = {
         "@rules_cc//cc/toolchains/actions:validate_static_library": ":" + prefix + "_static_library_validator",

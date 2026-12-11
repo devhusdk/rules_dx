@@ -16,6 +16,8 @@ load(
     "dx_run_env_attrs",
     "dx_run_environment",
     "dx_symlink_default_info",
+    "dx_test_cpu_attr",
+    "dx_test_cpu_execution_info",
     "dx_upstream",
     "dx_upstream_tags",
     "dx_wrap_binary",
@@ -200,6 +202,10 @@ def _qt_executable_forward_impl(ctx):
         out.append(upstream[CcInfo])
     return out
 
+def _qt_test_forward_impl(ctx):
+    """Forwards the Qt test and reserves test_cpu CPUs for the test action."""
+    return _qt_executable_forward_impl(ctx) + dx_test_cpu_execution_info(ctx)
+
 _EXECUTABLE_ATTRS = dict(_SOURCE_ATTRS, **{
     "fonts": attr.label(allow_files = True, doc = "Pinned fontconfig configuration and fonts for Qt Gui."),
     "platform_plugins": attr.label(allow_files = True, doc = "Qt platform plugins for Qt Gui."),
@@ -218,12 +224,12 @@ _qt_binary_forward = rule(
 )
 
 _qt_forward_test = rule(
-    implementation = _qt_executable_forward_impl,
+    implementation = _qt_test_forward_impl,
     doc = "Forwards a Qt test and owns only its hand-written sources.",
     test = True,
     cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs())),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
     exec_groups = {"test": exec_group()},
     toolchains = dx_native_coverage_toolchains(),
 )

@@ -1,6 +1,6 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
-load("//core:resources.bzl", "dx_test_resource_tags")
+load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/quality:pipeline.bzl", "upstream_tags")
@@ -450,6 +450,14 @@ def dx_run_env_attrs():
         "env_inherit": attr.string_list(doc = "Environment variable names passed through from the caller."),
     }
 
+def dx_test_cpu_attr():
+    """Returns the test_cpu attribute: the CPUs the test action alone reserves."""
+    return {"test_cpu": attr.int(doc = "CPUs the test action reserves. Build and quality actions of the target reserve none.")}
+
+def dx_test_cpu_execution_info(ctx):
+    """Returns the testing.ExecutionInfo for ctx.attr.test_cpu, or no provider."""
+    return dx_test_execution_info(ctx.attr.test_cpu)
+
 def dx_merge_run_environment(upstream_env, upstream_inherited, env, inherited):
     """Returns the run environment: upstream values, then the wrapper's own env and env_inherit."""
     merged = dict(upstream_env)
@@ -548,11 +556,16 @@ def dx_executable_forward_rule(language, kind, spec):
         )
         if launcher_info != None:
             providers = _dx_launcher_environment(ctx, providers, binary)
-        return _dx_with_run_environment(ctx, providers)
+        providers = _dx_with_run_environment(ctx, providers)
+        if kind == "test":
+            providers += dx_test_cpu_execution_info(ctx)
+        return providers
 
     attrs = _dx_forward_rule_attrs(language, spec)
     attrs.update(dx_forward_data_attr())
     attrs.update(dx_run_env_attrs())
+    if kind == "test":
+        attrs.update(dx_test_cpu_attr())
     if cfg != None:
         attrs["_allowlist_function_transition"] = attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist"))
     toolchains = language.toolchains + spec.toolchains
@@ -668,8 +681,8 @@ DX_UPSTREAM_TAG = "manual"
 _RUN_ONLY_TAGS = ["no-sandbox"]
 
 def dx_upstream_tags(tags):
-    """Returns private upstream tags: user tags minus run-only ones, with skip markers, plus DX_UPSTREAM_TAG."""
-    out = [tag for tag in upstream_tags(tags) if tag not in _RUN_ONLY_TAGS]
+    """Returns private upstream tags: user tags minus run-only and cpu ones, with skip markers, plus DX_UPSTREAM_TAG."""
+    out = [tag for tag in dx_without_cpu_tags(upstream_tags(tags)) if tag not in _RUN_ONLY_TAGS]
     if DX_UPSTREAM_TAG not in out:
         out = out + [DX_UPSTREAM_TAG]
     return out
@@ -726,7 +739,7 @@ def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     return out
 
 def dx_test_forward_kwargs(kwargs, run_env = True):
-    """Returns the forwarder kwargs for one test shape, without env and env_inherit when run_env is False."""
+    """Returns the forwarder kwargs for one test shape, with cpu tags moved to test_cpu, without env and env_inherit when run_env is False."""
     out = dx_forwarded_test_kwargs(kwargs)
     if not run_env:
         _drop_run_env(out)
@@ -734,6 +747,9 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     tags = dx_test_resource_tags(kwargs.get("size", None), kwargs.get("tags", None))
     if tags or "tags" in out:
         out["tags"] = tags
+    cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
+    if cpu:
+        out["test_cpu"] = cpu
     if kwargs.get("aspect_hints", None) != None:
         out["aspect_hints"] = kwargs["aspect_hints"]
     if kwargs.get("target_compatible_with", None) != None:

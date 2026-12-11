@@ -56,16 +56,36 @@ _HEAVY_TEST_RESOURCES = {
     "enormous": {"cpu": 4, "memory": 4096},
 }
 
+def _is_cpu_tag(tag):
+    """Reports whether tag reserves CPUs."""
+    return tag.startswith("cpu:") or tag.startswith("resources:cpu:")
+
+def dx_without_cpu_tags(tags):
+    """Returns tags minus cpu:N and resources:cpu:N, which Bazel would copy onto every action of the target."""
+    return [tag for tag in (tags or []) if not _is_cpu_tag(tag)]
+
 def dx_test_resource_tags(size, tags):
-    """Returns tags plus the missing cpu and memory cost of a large or enormous test."""
-    tags = list(tags) if tags != None else []
+    """Returns tags minus cpu reservations, plus the missing memory cost of a large or enormous test."""
+    tags = dx_without_cpu_tags(tags)
     defaults = _HEAVY_TEST_RESOURCES.get(size, {})
     declared = {}
     for tag in tags:
         parts = tag.split(":")
         if len(parts) == 3 and parts[0] == "resources":
             declared[parts[1]] = True
-    for key in ["cpu", "memory"]:
-        if key in defaults and key not in declared:
-            tags.append("resources:%s:%d" % (key, defaults[key]))
+    if "memory" in defaults and "memory" not in declared:
+        tags.append("resources:memory:%d" % defaults["memory"])
     return tags
+
+def dx_test_cpu(size, tags):
+    """Returns the CPUs a test action reserves: its cpu:N or resources:cpu:N tag, else the large or enormous default, else 0."""
+    for tag in tags or []:
+        if _is_cpu_tag(tag):
+            return int(tag.rpartition(":")[2])
+    return _HEAVY_TEST_RESOURCES.get(size, {}).get("cpu", 0)
+
+def dx_test_execution_info(cpu):
+    """Returns the testing.ExecutionInfo that reserves cpu CPUs for the test action alone, or no provider when cpu is 0."""
+    if not cpu:
+        return []
+    return [testing.ExecutionInfo({"resources:cpu:%d" % cpu: ""})]

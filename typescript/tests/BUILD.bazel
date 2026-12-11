@@ -863,20 +863,26 @@ dx_wrapper_contract_tests(
             False,
         ),
         expect_equal(
-            "inner kwargs take tags",
+            "inner kwargs take tags without cpu reservations",
             typescript_inner_kwargs(
-                ["cpu:4"],
+                [
+                    "block-network",
+                    "cpu:4",
+                ],
                 {},
             ),
-            {"tags": ["cpu:4"]},
+            {"tags": ["block-network"]},
         ),
         expect_equal(
             "inner kwargs fall back to kwargs tags",
             typescript_inner_kwargs(
                 None,
-                {"tags": ["cpu:4"]},
+                {"tags": [
+                    "block-network",
+                    "resources:cpu:4",
+                ]},
             ),
-            {"tags": ["cpu:4"]},
+            {"tags": ["block-network"]},
         ),
         expect_equal(
             "project forwarder keeps target_compatible_with",

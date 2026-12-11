@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use super::configs::{STALE_CONFIG_SECS, stale_configs};
 use super::host::{Host as _, OutputBase};
 use super::ops;
@@ -7,15 +5,35 @@ use super::pool::Pool;
 use crate::tests::*;
 use std::fs;
 use std::fs::File;
-use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt as _;
-use std::os::unix::fs::symlink;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
+#[cfg(unix)]
+fn symlink(target: &Path, link: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn symlink(target: &Path, link: &Path) -> io::Result<()> {
+    std::os::windows::fs::symlink_dir(target, link)
+}
+
 fn set_age(path: &Path, now: u64, age: u64) {
     let when = UNIX_EPOCH + Duration::from_secs(now.saturating_sub(age));
-    File::open(path)
+    let mut open = File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let _unused = open
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    let _unused = open.read(true);
+    open.open(path)
         .expect("open")
         .set_modified(when)
         .expect("set mtime");
@@ -46,8 +64,8 @@ fn held_slot(pool: &Pool, host: &FakeHost, branch: &str) -> (u32, PathBuf) {
 
 fn link_bin(slot: &Path, base: &Path, name: &str) {
     symlink(
-        base.join("execroot/_main/bazel-out").join(name).join("bin"),
-        slot.join("bazel-bin"),
+        &base.join("execroot/_main/bazel-out").join(name).join("bin"),
+        &slot.join("bazel-bin"),
     )
     .expect("bazel-bin");
 }
@@ -93,8 +111,24 @@ fn a_link_through_another_path_to_the_output_base_still_protects_its_config() {
     assert_eq!(stale_configs(&output, now), Vec::<PathBuf>::new());
 }
 
+#[cfg(unix)]
+fn read_only(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("read-only");
+}
+
+#[test]
+fn prune_lists_and_deletes_stale_configs_of_a_held_slot() {
+    prune_lists_and_deletes_stale_configs(|_| {});
+}
+
+#[cfg(unix)]
 #[test]
 fn prune_lists_and_deletes_read_only_stale_configs_of_a_held_slot() {
+    prune_lists_and_deletes_stale_configs(read_only);
+}
+
+fn prune_lists_and_deletes_stale_configs(lock: impl Fn(&Path)) {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -106,7 +140,7 @@ fn prune_lists_and_deletes_read_only_stale_configs_of_a_held_slot() {
     let stale = config(&base, "k8-fastbuild-ST-0123", now, old);
     link_bin(&path, &base, "k8-fastbuild");
     for dir in [stale.join("bin/pkg"), stale.join("bin"), stale.clone()] {
-        fs::set_permissions(&dir, Permissions::from_mode(0o555)).expect("read-only");
+        lock(&dir);
     }
     let listed = ops::prune(&pool, &host, false, false, None).expect("plan");
     let rows: Vec<(&Path, ops::BaseOwner)> = listed

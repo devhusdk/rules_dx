@@ -1391,7 +1391,7 @@ json_schemas(
 
 real_source_target(
     name = "corpus_toml",
-    aspect_hints = [":json_schemas"],  # keep
+    aspect_hints = [":json_schemas"],
     tags = ["corpus"],
     toml_srcs = [
         "ruff.toml",

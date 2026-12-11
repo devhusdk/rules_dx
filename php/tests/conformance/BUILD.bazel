@@ -39,7 +39,7 @@ php_binary(
 php_binary(
     name = "lock_hello",
     main = "bin/lock_main.php",
-    deps = ["@php_fixture_vendor//psr/http-factory"],  # keep
+    deps = ["@php_fixture_vendor//psr/http-factory"],
 )
 
 php_binary(

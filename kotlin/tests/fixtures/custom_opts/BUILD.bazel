@@ -45,5 +45,5 @@ kotlin_library(
     name = "custom_opts",
     testonly = True,
     srcs = ["customopts/Lib.kt"],
-    kotlinc_opts = ":custom",  # keep
+    kotlinc_opts = ":custom",
 )

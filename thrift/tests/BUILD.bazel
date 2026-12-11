@@ -32,7 +32,7 @@ cc_test(
         "//conditions:default": ["-std=c++17"],
     }),
     linkstatic = True,
-    deps = [":shapes_cc"],  # keep
+    deps = [":shapes_cc"],
 )
 
 codegen_shard_argv_test(

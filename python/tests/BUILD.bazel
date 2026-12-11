@@ -9,6 +9,7 @@ load("//python:defs.bzl", "python_test")
 load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load(":dep_group_tests.bzl", "dep_group_tests")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
@@ -17,6 +18,11 @@ load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "
 # gazelle:dx_ignore_import python rpds
 
 package(default_visibility = ["//:__subpackages__"])
+
+dep_group_tests(
+    name = "dep_group_unknown_test",
+    target = "@dx_pypi_sdist//dep_group:_unknown_group",
+)
 
 python_test(
     name = "rust_sdist_test",
@@ -126,6 +132,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "dep_group_tests.bzl",
         "runtime_tests.bzl",
         "sdist_cargo_vendor.bzl",
         "sdist_cargo_vendor_extension.bzl",

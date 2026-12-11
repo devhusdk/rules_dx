@@ -390,7 +390,6 @@ hermetic_qualification(
         "//core/quality/tests/fixtures/prose-docs:styles/House/Todo.yml": "core/quality/tests/fixtures/prose-docs/styles/House/Todo.yml",
         "//core/quality/tests/fixtures/prose-docs:BUILD.bazel": "core/quality/tests/fixtures/prose-docs/BUILD.bazel",
         "//core/quality/tests/fixtures/prose-docs:README.md": "core/quality/tests/fixtures/prose-docs/README.md",
-        "//core/quality/tests/fixtures/prose-docs:bundle_test.sh": "core/quality/tests/fixtures/prose-docs/bundle_test.sh",
         "//core/quality/tests/fixtures/prose-docs:docs.vale.ini": "core/quality/tests/fixtures/prose-docs/docs.vale.ini",
         "//core/quality/tests/fixtures/prose-docs:latexindent.yaml": "core/quality/tests/fixtures/prose-docs/latexindent.yaml",
         "consumers/prose/consumer.bazelrc": ".bazelrc",

@@ -1,8 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//haskell:defs.bzl", "haskell_bench")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -21,15 +21,9 @@ haskell_bench(
     ],
 )
 
-sh_test(
+dx_bench_output_test(
     name = "sum_bench_run_test",
-    timeout = "short",
-    srcs = ["//tools/testing:bench_output_test.sh"],
-    args = [
-        "$(rootpath //tools/testing:bench_json_check)",
-        "'All.sum ns/op'",
-        "'All.sum, \"quoted\" \\ ns/op'",
-        "--",
+    command = [
         "$(rootpath //haskell/private:bench_run.sh)",
         "$(rootpath :sum_bench_bin)",
         "--stdev",
@@ -38,7 +32,10 @@ sh_test(
     data = [
         ":sum_bench_bin",
         "//haskell/private:bench_run.sh",
-        "//tools/testing:bench_json_check",
+    ],
+    names = [
+        "All.sum ns/op",
+        "All.sum, \"quoted\" \\ ns/op",
     ],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )

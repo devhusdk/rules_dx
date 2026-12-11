@@ -1,5 +1,5 @@
 load("@rules_dx//rust:defs.bzl", "rust_bench")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
 package(
     default_testonly = True,
@@ -14,14 +14,9 @@ rust_bench(
     deps = ["@dx_rust_fixture_crates//criterion"],
 )
 
-sh_test(
+dx_bench_output_test(
     name = "parse_bench_run_test",
-    timeout = "short",
-    srcs = ["@rules_dx//tools/testing:bench_output_test.sh"],
-    args = [
-        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
-        "parse_small",
-        "--",
+    command = [
         "$(rootpath @rules_dx//cli/runtime:dx_runtime)",
         "$(rootpath :parse_bench_bin)",
         "--bench",
@@ -31,7 +26,7 @@ sh_test(
     data = [
         ":parse_bench_bin",
         "@rules_dx//cli/runtime:dx_runtime",
-        "@rules_dx//tools/testing:bench_json_check",
     ],
     env = {"DX_RUNTIME_TOOL": "bench_report"},
+    names = ["parse_small"],
 )

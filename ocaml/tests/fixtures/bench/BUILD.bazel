@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_bench")
 load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_native_launcher_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
 package(
     default_testonly = True,
@@ -21,18 +21,12 @@ ocaml_native_launcher_test(
     target_under_test = ":sum_bench",
 )
 
-sh_test(
+dx_bench_output_test(
     name = "sum_bench_run_test",
-    timeout = "short",
-    srcs = ["run_test.sh"],
-    args = [
-        "$(rootpath :sum_bench)",
-        "$(rootpath //tools/testing:bench_json_check)",
-    ],
-    data = [
-        ":sum_bench",
-        "//tools/testing:bench_json_check",
-    ],
+    command = ["$(rootpath :sum_bench)"],
+    data = [":sum_bench"],
+    names = ["sum"],
+    native = True,
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 

@@ -117,8 +117,8 @@ def _planned(os, cpu, exe, repo_prefix, asset, sha256, url, library = ""):
     key = "{}_{}".format(os, cpu)
     if library:
         exe = library
-    elif os == "windows":
-        exe += ".exe"
+    else:
+        exe = exe_name(exe, os == "windows")
     return struct(
         asset = asset,
         cpu = cpu,

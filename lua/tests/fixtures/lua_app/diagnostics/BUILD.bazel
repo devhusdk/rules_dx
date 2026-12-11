@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
+load("//core:platform_key.bzl", "platform_constraints")
 
 # gazelle:exclude missing_dep.lua
 # gazelle:exclude runtime_error.lua
@@ -54,10 +55,7 @@ lua_test(
         "UNFORMATTED": "$(rlocationpath unformatted.lua)",
     },
     main = "diagnostics_test.lua",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 # keep

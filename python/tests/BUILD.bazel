@@ -1,6 +1,7 @@
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:python.bzl", "PYTHON_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -55,10 +56,7 @@ cc_toolchain_test(
     name = "rust_sdist_msvc_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":rust_sdist_test",
 )
 
@@ -98,10 +96,7 @@ rust_test(
         "@python_3_12_aarch64_apple_darwin//:files",
     ],
     env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("macos_arm64"),
     deps = ["//tools/testing:dx_testing"],
 )
 

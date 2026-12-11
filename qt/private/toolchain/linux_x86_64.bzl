@@ -1,5 +1,6 @@
 """Pinned Qt archives and AlmaLinux 9.6 runtime closure of the linux_x86_64 cell."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load(":layout_linux.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"
@@ -809,7 +810,7 @@ CELL = struct(
         ),
     },
     blocker = "",
-    constraints = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    constraints = platform_constraints("linux_x86_64"),
     directory = "linux_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_64",
     layout = LAYOUT,
     needs = struct(

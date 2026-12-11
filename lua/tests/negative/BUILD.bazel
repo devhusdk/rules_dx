@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_test")
+load("//core:platform_key.bzl", "platform_constraints")
 
 # gazelle:exclude cpath_denied.lua
 # gazelle:exclude missing_dep.lua
@@ -39,10 +40,7 @@ lua_test(
         "SYNTAX_ERROR": "$(rlocationpath syntax_error.lua)",
     },
     main = "negative_test.lua",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 real_source_target(

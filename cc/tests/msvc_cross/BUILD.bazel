@@ -2,6 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_shared_library")
 load("//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//cc/tests:action_tests.bzl", "cc_msvc_arm64_action_tests")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 
@@ -9,10 +10,7 @@ package(default_testonly = True)
 
 _WINDOWS = ["@platforms//os:windows"]
 
-_WINDOWS_X86_64 = [
-    "@platforms//os:windows",
-    "@platforms//cpu:x86_64",
-]
+_WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 _CROSS = [
     "app",

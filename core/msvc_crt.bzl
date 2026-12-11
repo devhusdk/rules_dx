@@ -1,6 +1,7 @@
 """Analysis-time check that Rust and its C/C++ deps agree on the MSVC CRT."""
 
 load("//core:platform.bzl", "msvc_crt_static_flag")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_upstream")
 
 visibility("public")
@@ -73,7 +74,7 @@ def _dynamic_compile(action):
     return action.mnemonic == "SwiftCompile" and not _swift_static_crt(argv)
 
 def _dx_msvc_crt_aspect_impl(target, ctx):
-    if not ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]):
+    if not target_is_windows(ctx):
         return [_NOT_WINDOWS]
     crt_static = False
     dynamic = []
@@ -101,7 +102,7 @@ def _dx_msvc_crt_aspect_impl(target, ctx):
 dx_msvc_crt_aspect = aspect(
     implementation = _dx_msvc_crt_aspect_impl,
     attr_aspects = ["deps", "link_deps", "crate", "upstream"],
-    attrs = {"_windows": attr.label(default = "@platforms//os:windows")},
+    attrs = {"_windows_os": windows_os_attr()},
     doc = "Records +crt-static Rust compiles, /MD C/C++ compiles and Swift compiles without -libc MT on Windows.",
 )
 

@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
@@ -25,11 +26,7 @@ rust_test(
     srcs = ["static_test.rs"],
     data = [":nixfmt"],
     env = {"NIXFMT": "$(rlocationpath :nixfmt)"},
-    target_compatible_with = [
-        "@llvm//constraints/libc:musl",
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64") + ["@llvm//constraints/libc:musl"],
     deps = [
         "//cli/binfmt:dx_binfmt",
         "//tools/testing:dx_testing",

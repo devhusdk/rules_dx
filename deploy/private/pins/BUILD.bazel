@@ -1,4 +1,5 @@
 load("//core:deploy_pins.bzl", "ARCHIVES")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -72,10 +73,7 @@ alias(
 
 config_setting(
     name = "opam_windows_arm64",
-    constraint_values = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    constraint_values = platform_constraints("windows_arm64"),
 )
 
 filegroup(

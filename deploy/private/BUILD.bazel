@@ -6,6 +6,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -1451,10 +1452,7 @@ deploy_verify_test(
     target_compatible_with = NATIVE_PROBE_COMPATIBLE,
 )
 
-_WINDOWS_X64 = [
-    "@platforms//os:windows",
-    "@platforms//cpu:x86_64",
-]
+_WINDOWS_X64 = platform_constraints("windows_x86_64")
 
 py_wheel_rule(
     name = "native_probe_msvc_wheel",
@@ -1521,10 +1519,7 @@ py_wheel_rule(
     platform = "linux_x86_64",
     python_tag = "cp312",
     strip_path_prefixes = ["deploy/private/native_probe/"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     version = "1.2",
     deps = [
         "//deploy/private/native_probe/dx_native_probe:linked_srcs",
@@ -1544,10 +1539,7 @@ py_wheel_rule(
     platform = "linux_x86_64",
     python_tag = "cp312",
     strip_path_prefixes = ["deploy/private/native_probe/"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     version = "1.3",
     deps = [
         "//deploy/private/native_probe/dx_native_probe:ext_linked",
@@ -1588,10 +1580,7 @@ deploy_verify_test(
         "block-network",
         "no-coverage",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 deploy_verify_test(

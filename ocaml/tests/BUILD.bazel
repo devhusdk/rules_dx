@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
@@ -161,26 +162,17 @@ rust_test(
 
 config_setting(
     name = "linux_arm64_exec",
-    constraint_values = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    constraint_values = platform_constraints("linux_arm64"),
 )
 
 config_setting(
     name = "linux_x86_64_exec",
-    constraint_values = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    constraint_values = platform_constraints("linux_x86_64"),
 )
 
 config_setting(
     name = "macos_arm64_exec",
-    constraint_values = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    constraint_values = platform_constraints("macos_arm64"),
 )
 
 alias(

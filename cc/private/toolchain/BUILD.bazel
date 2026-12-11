@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "platform_settings")
+load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -39,10 +39,7 @@ cc_toolchain_unavailable(
 
 gcov_tool(
     name = "gcov_tool",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     visibility = ["//visibility:private"],
 )
 

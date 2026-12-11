@@ -1,8 +1,9 @@
 """Analysis tests shared by the per-language negative tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "platform_constraints")
 
-LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)

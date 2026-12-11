@@ -1,3 +1,5 @@
+load("//core:platform_key.bzl", "platform_constraints")
+
 # gazelle:ignore
 # Generated from perl/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.
 
@@ -11,10 +13,7 @@ filegroup(
 
 toolchain(
     name = "r96_exec_linux_linux_arm64_gnu",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -26,10 +25,7 @@ toolchain(
 
 toolchain(
     name = "r96_exec_linux_linux_arm64_musl_static",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -41,10 +37,7 @@ toolchain(
 
 toolchain(
     name = "r96_exec_linux_linux_x86_64_gnu",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -56,10 +49,7 @@ toolchain(
 
 toolchain(
     name = "r96_exec_linux_linux_x86_64_musl_static",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -71,10 +61,7 @@ toolchain(
 
 toolchain(
     name = "r96_target_linux_arm64_gnu",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -86,10 +73,7 @@ toolchain(
 
 toolchain(
     name = "r96_target_linux_arm64_musl_static",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -101,10 +85,7 @@ toolchain(
 
 toolchain(
     name = "r96_target_linux_x86_64_gnu",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -116,10 +97,7 @@ toolchain(
 
 toolchain(
     name = "r96_target_linux_x86_64_musl_static",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -131,10 +109,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_linux_linux_arm64_musl",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -145,10 +120,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_linux_linux_x86_64_musl",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -159,10 +131,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_macos_macos_arm64",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -173,10 +142,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_macos_macos_x86_64",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -187,10 +153,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_windows_msvc_windows_arm64",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -201,10 +164,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_windows_msvc_windows_x86_64",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -215,10 +175,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_windows_x86_64_gnu_windows_x86_64",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -229,10 +186,7 @@ toolchain(
 
 toolchain(
     name = "r97_exec_windows_x86_64_strawberry_windows_x86_64",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_strawberry",
@@ -243,10 +197,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_linux_arm64_musl",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -257,10 +208,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_linux_x86_64_musl",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -271,10 +219,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_macos_macos_arm64",
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -285,10 +230,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_macos_macos_x86_64",
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -299,10 +241,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_windows_msvc_windows_arm64",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -313,10 +252,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_windows_msvc_windows_x86_64",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -327,10 +263,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_windows_x86_64_gnu_windows_x86_64",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
@@ -341,10 +274,7 @@ toolchain(
 
 toolchain(
     name = "r97_target_windows_x86_64_strawberry_windows_x86_64",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_strawberry",

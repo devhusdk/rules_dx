@@ -1,5 +1,6 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/pins:dx_d.bzl", "DATA")
 
 _PINS = DATA
@@ -31,7 +32,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        exec_compatible_with = platform_constraints("linux_x86_64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
         phobos = "lib/libphobos2-ldc.a",
@@ -50,7 +51,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("linux_arm64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
         phobos = "lib/libphobos2-ldc.a",
@@ -69,7 +70,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("macos_arm64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread"],
         phobos = "lib/libphobos2-ldc.a",

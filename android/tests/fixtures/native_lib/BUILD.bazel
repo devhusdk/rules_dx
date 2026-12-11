@@ -5,6 +5,7 @@ load("//android:defs.bzl", "android_native_library")
 load("//android/tests:defs_tests.bzl", "android_native_library_msvc_crt_tests")
 load("//android/tests:ndk_runtime_libs_tests.bzl", "ndk_stages_runtime_libs_test")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 
@@ -115,10 +116,7 @@ rust_test(
         "DX_EMULATOR_SO": "$(rootpath :native_lib_emulator)",
         "DX_READELF": "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
     },
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 

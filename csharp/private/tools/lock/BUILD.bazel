@@ -1,5 +1,6 @@
 load("@dx_crates//nuget_lock:data.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -39,10 +40,7 @@ dx_subcommand(
         "--paket": "@dx_paket//file",
     },
     subcommand = "csharp_lock",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     visibility = ["//:__subpackages__"],
 )
 

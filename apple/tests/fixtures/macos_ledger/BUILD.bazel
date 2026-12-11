@@ -1,10 +1,9 @@
-# gazelle:ignore
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-_MACOS_ARM64 = [
-    "@platforms//os:macos",
-    "@platforms//cpu:arm64",
-]
+# gazelle:ignore
+load("//core:platform_key.bzl", "platform_constraints")
+
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
 cc_library(
     name = "ledger",
@@ -22,8 +21,8 @@ cc_binary(
 
 cc_test(
     name = "ledger_test",
-    tags = ["row:apple"],
     srcs = ["ledger_test.c"],
+    tags = ["row:apple"],
     target_compatible_with = _MACOS_ARM64,
     deps = [":ledger"],
 )

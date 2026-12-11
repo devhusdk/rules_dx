@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
@@ -9,10 +10,7 @@ load(":defs.bzl", "julia_runtime_files", "julia_shipped_libs", "julia_source_too
 
 package(default_visibility = ["//julia:__subpackages__"])
 
-_LINUX_X86_64 = [
-    "@platforms//os:linux",
-    "@platforms//cpu:x86_64",
-]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _MAJOR_MINOR = ".".join(JULIA_RUNTIME_VERSION.split(".")[:2])
 

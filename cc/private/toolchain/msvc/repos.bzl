@@ -3,6 +3,7 @@
 load("//cc/private/toolchain:pins.bzl", "MSVC_TOOLSET_VERSION", "VC_REDIST_VERSION", "WINDOWS_SDK_INCLUDE_VERSION")
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:license.bzl", "accepted", "unaccepted")
+load("//core:platform_key.bzl", "platform_constraints")
 load(":layout.bzl", "SUPPORTED_CELLS")
 
 HUB_NAME = "dx_msvc"
@@ -99,7 +100,7 @@ def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET
     for arch in ["x64", "arm64"]:
         files = ["@@{}//:vc_runtime_dlls_{}".format(vc_repo, arch)] if accepted else []
         text += 'filegroup(\n    name = "vcruntime_{}",\n    srcs = {},\n)\n\n'.format(arch, json.encode(files))
-    text += render_config_settings({"windows_arm64": ["@platforms//os:windows", "@platforms//cpu:arm64"]}) + "\n\n"
+    text += render_config_settings({"windows_arm64": platform_constraints("windows_arm64")}) + "\n\n"
     if accepted:
         text += 'native_runtime(\n    name = "msvc_vcruntime",\n    srcs = {},\n    notice = "{}",\n    redistribution = "app_local",\n    source = "Visual C++ Redistributable",\n    version = "{}",\n)\n\n'.format(
             render_select([(":windows_arm64", [":vcruntime_arm64"])], default = [":vcruntime_x64"]),

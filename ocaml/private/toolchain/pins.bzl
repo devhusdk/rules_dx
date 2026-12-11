@@ -1,5 +1,6 @@
 """Pinned OCaml compiler package identities; the archive data is in pins.json."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/pins:dx_ocaml.bzl", "DATA")
 
 _PINS = DATA
@@ -18,7 +19,7 @@ DUNE = _archive("dune")
 
 OCAML_CELLS = {
     "linux_x86_64": struct(
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        exec_compatible_with = platform_constraints("linux_x86_64"),
         emitters = ["sys", "vm"],
         packages = [
             struct(
@@ -58,7 +59,7 @@ OCAML_CELLS = {
         ],
     ),
     "linux_arm64": struct(
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("linux_arm64"),
         emitters = ["sys", "vm"],
         packages = [
             struct(
@@ -103,7 +104,7 @@ OCAML_CELLS = {
         ],
     ),
     "macos_arm64": struct(
-        exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("macos_arm64"),
         emitters = ["sys", "vm"],
         packages = [
             struct(

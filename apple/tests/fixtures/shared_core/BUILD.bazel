@@ -1,7 +1,9 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_ios_xcframework")
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+
+# gazelle:ignore
+load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library")
 
 exports_files(
@@ -9,10 +11,7 @@ exports_files(
     visibility = ["//:__pkg__"],
 )
 
-_MACOS_ARM64 = [
-    "@platforms//os:macos",
-    "@platforms//cpu:arm64",
-]
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(
     name = "core_rust",

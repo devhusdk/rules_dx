@@ -1,5 +1,6 @@
 """Replays the elixirc compilation of a target and records the compiler warnings."""
 
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_medium_resources")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
 load("//core/quality:sources.bzl", "helper_admits")
@@ -54,7 +55,7 @@ def _elixirc_impl(target, ctx):
         )]
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
-    if toolchain == None or ctx.target_platform_has_constraint(ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]):
+    if toolchain == None or target_is_windows(ctx):
         return []
 
     name = target.label.name
@@ -110,7 +111,7 @@ elixirc_aspect = aspect(
             cfg = "exec",
             doc = "Runs one program with its streams and exit code written to files.",
         ),
-        "_windows_constraint": attr.label(default = "@platforms//os:windows"),
+        "_windows_os": windows_os_attr(),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False), COREUTILS_TOOLCHAIN_TYPE],
 )

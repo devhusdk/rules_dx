@@ -1,23 +1,22 @@
-# gazelle:ignore
 load("@rules_swift//swift:swift_interop_hint.bzl", "swift_interop_hint")
 load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test")
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS", "IOS_HOST_SIMULATOR")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//cc:defs.bzl", "cc_library")
+
+# gazelle:ignore
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//swift:defs.bzl", "swift_library")
 load("//tools/coverage:sh_test.bzl", "sh_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
-_MACOS_ARM64 = [
-    "@platforms//os:macos",
-    "@platforms//cpu:arm64",
-]
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(
     name = "ledger_rust",
-    allow_unsafe_code = True,
     srcs = ["ledger.rs"],
+    allow_unsafe_code = True,
     edition = "2021",
     target_compatible_with = APPLE_HOSTS,
 )
@@ -30,26 +29,26 @@ swift_interop_hint(
 
 cc_library(
     name = "ledger_core",
-    visibility = ["//apple/tests/fixtures/swift_app/main:__pkg__"],
     hdrs = ["ledger.h"],
     aspect_hints = [":ledger_core_hint"],
     target_compatible_with = APPLE_HOSTS,
+    visibility = ["//apple/tests/fixtures/swift_app/main:__pkg__"],
 )
 
 swift_library(
     name = "ledger_kit",
-    visibility = ["//apple/tests/fixtures/swift_app/main:__pkg__"],
     srcs = ["LedgerKit.swift"],
     module_name = "LedgerKit",
     target_compatible_with = APPLE_HOSTS,
+    visibility = ["//apple/tests/fixtures/swift_app/main:__pkg__"],
 )
 
 swift_library(
     name = "ledger_xctests",
-    tags = ["manual"],
     testonly = True,
     srcs = ["LedgerAppTests.swift"],
     module_name = "LedgerAppTests",
+    tags = ["manual"],
     target_compatible_with = APPLE_HOSTS,
     deps = [
         ":ledger_core",
@@ -83,12 +82,12 @@ apple_ios_app(
 
 apple_ios_app_test(
     name = "ledger_app_test",
-    tags = ["row:apple"],
     size = "large",
     app = ":ledger_app",
     deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
+    tags = ["row:apple"],
     deps = [":ledger_xctests"],
 )
 
@@ -106,7 +105,6 @@ apple_coverage_link_test(
 
 sh_test(
     name = "ledger_device_ipa_test",
-    tags = ["row:apple"],
     srcs = ["check_ipa.sh"],
     args = [
         "$(rootpaths :ledger_device)",
@@ -115,6 +113,7 @@ sh_test(
         "2",
     ],
     data = [":ledger_device"],
+    tags = ["row:apple"],
     target_compatible_with = _MACOS_ARM64,
 )
 

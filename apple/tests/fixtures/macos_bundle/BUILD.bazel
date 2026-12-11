@@ -1,7 +1,9 @@
-# gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_macos_app")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
+
+# gazelle:ignore
+load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load("//swift:defs.bzl", "swift_library")
 
@@ -10,10 +12,7 @@ exports_files(
     visibility = ["//:__pkg__"],
 )
 
-_MACOS_ARM64 = [
-    "@platforms//os:macos",
-    "@platforms//cpu:arm64",
-]
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
 rust_static_library(
     name = "ledger_rust",

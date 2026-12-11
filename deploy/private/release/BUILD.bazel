@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "aliases", "all_crate_deps")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -491,10 +492,7 @@ release_cells(
 build_test(
     name = "runtime_cell_demo_stage_test",
     size = "small",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     targets = [":runtime-demo-linux-x86_64_stage"],
 )
 
@@ -637,10 +635,7 @@ notice_file_tests(
 notice_file_tests(
     name = "runtime_cell_notice_lists_runtime",
     notice = ":runtime-demo-linux-x86_64_notice_notice",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     want = "=== native runtimes ===\n=== runtime_inventory_test_runtime 1.2 (app_local) [runtime] ===\nruntime notice words",
 )
 

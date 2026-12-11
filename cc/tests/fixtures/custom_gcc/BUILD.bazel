@@ -1,14 +1,12 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
+load("//core:platform_key.bzl", "platform_constraints")
 load(":identity.bzl", "custom_gcc_identity_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-_LINUX_X86_64 = [
-    "@platforms//os:linux",
-    "@platforms//cpu:x86_64",
-]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 toolchain(
     name = "custom_gcc_x86_64",

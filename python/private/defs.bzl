@@ -5,6 +5,7 @@ load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -152,7 +153,7 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
 def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """An atheris fuzz binary plus a runner for dx fuzz."""
     kwargs = dict(kwargs)
-    linux_x86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+    linux_x86_64 = platform_constraints("linux_x86_64")
     compatible = linux_x86_64 + [c for c in kwargs.pop("target_compatible_with", []) if c not in linux_x86_64]
     dx_fuzz_test(
         name,

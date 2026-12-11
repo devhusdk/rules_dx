@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/private:pins_data.bzl", "ARCHIVES")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -13,10 +14,7 @@ load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
 package(default_visibility = ["//visibility:private"])
 
-_LINUX_X86_64 = [
-    "@platforms//os:linux",
-    "@platforms//cpu:x86_64",
-]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _SOURCE_EXEC = ["@platforms//os:linux"]
 

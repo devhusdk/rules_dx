@@ -1,6 +1,7 @@
 """Test helpers for the dx CUDA family."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
@@ -52,10 +53,10 @@ _compile_aspect = aspect(
     attr_aspects = ["upstream"],
 )
 
-_HOST_COMPILER_ATTRS = {"_windows": attr.label(default = "@platforms//os:windows")}
+_HOST_COMPILER_ATTRS = {"_windows_os": windows_os_attr()}
 
 def _host_compiler(ctx):
-    return "msvc_runtime" if ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo]) else "llvm"
+    return "msvc_runtime" if target_is_windows(ctx) else "llvm"
 
 def _assert_host_compiler(env, argv, allow_unsupported, host_compiler):
     if allow_unsupported:

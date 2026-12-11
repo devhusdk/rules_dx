@@ -1,5 +1,6 @@
 """Pinned GHC bindist and native closure identities; the archive data is in pins.json."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/pins:dx_haskell.bzl", "DATA")
 
 _PINS = DATA
@@ -29,7 +30,7 @@ CELLS = {
         python = "@python_3_12_x86_64_unknown_linux_gnu//:bin/python3",
         deb_arch = "amd64",
         locale = "C",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        exec_compatible_with = platform_constraints("linux_x86_64"),
         ghc = _archive("ghc__linux_x86_64"),
         cabal = _archive("cabal__linux_x86_64"),
         runtime = [
@@ -62,7 +63,7 @@ CELLS = {
         python = "@python_3_12_aarch64_unknown_linux_gnu//:bin/python3",
         deb_arch = "arm64",
         locale = "C",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("linux_arm64"),
         ghc = _archive("ghc__linux_arm64"),
         cabal = _archive("cabal__linux_arm64"),
         runtime = [
@@ -95,7 +96,7 @@ CELLS = {
         python = "@python_3_12_aarch64_apple_darwin//:bin/python3",
         deb_arch = "",
         locale = "C",
-        exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+        exec_compatible_with = platform_constraints("macos_arm64"),
         ghc = _archive("ghc__macos_arm64"),
         cabal = _archive("cabal__macos_arm64"),
         runtime = [],
@@ -110,7 +111,7 @@ CELLS = {
         python = "@python_3_12_x86_64_pc_windows_msvc//:python.exe",
         deb_arch = "",
         locale = "C",
-        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+        exec_compatible_with = platform_constraints("windows_x86_64"),
         ghc = _archive("ghc__windows_x86_64"),
         cabal = _archive("cabal__windows_x86_64"),
         runtime = [],

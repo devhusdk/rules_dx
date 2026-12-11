@@ -777,7 +777,7 @@ mod tests {
         let mut strings = vec![0u8; 4];
         let mut out = vec![0u8; 20];
         out[0..2].copy_from_slice(&machine.to_le_bytes());
-        out[2..4].copy_from_slice(&(sections.len() as u16).to_le_bytes());
+        out[2..4].copy_from_slice(&u16::try_from(sections.len()).unwrap().to_le_bytes());
         let mut at = 20 + 40 * sections.len();
         let mut headers = Vec::new();
         let mut bodies: Vec<u8> = Vec::new();
@@ -791,16 +791,16 @@ mod tests {
             } else {
                 header[..name.len()].copy_from_slice(name.as_bytes());
             }
-            header[16..20].copy_from_slice(&(data.len() as u32).to_le_bytes());
-            header[20..24].copy_from_slice(&(at as u32).to_le_bytes());
+            header[16..20].copy_from_slice(&u32::try_from(data.len()).unwrap().to_le_bytes());
+            header[20..24].copy_from_slice(&u32::try_from(at).unwrap().to_le_bytes());
             headers.extend(header);
             bodies.extend(data);
             at += data.len();
         }
-        out[8..12].copy_from_slice(&(at as u32).to_le_bytes());
+        out[8..12].copy_from_slice(&u32::try_from(at).unwrap().to_le_bytes());
         out.extend(headers);
         out.extend(bodies);
-        let len = strings.len() as u32;
+        let len = u32::try_from(strings.len()).unwrap();
         strings[0..4].copy_from_slice(&len.to_le_bytes());
         out.extend(strings);
         out
@@ -826,14 +826,15 @@ mod tests {
         out[2..4].copy_from_slice(&[0xFF, 0xFF]);
         out[4..6].copy_from_slice(&2u16.to_le_bytes());
         out[6..8].copy_from_slice(&0x8664u16.to_le_bytes());
-        out[44..48].copy_from_slice(&(count as u32).to_le_bytes());
+        out[44..48].copy_from_slice(&u32::try_from(count).unwrap().to_le_bytes());
         let delta = 56 - 20;
         let symbols = u32::from_le_bytes(regular[8..12].try_into().unwrap()) as usize + delta;
-        out[48..52].copy_from_slice(&(symbols as u32).to_le_bytes());
+        out[48..52].copy_from_slice(&u32::try_from(symbols).unwrap().to_le_bytes());
         let mut rest = regular[20..].to_vec();
         for index in 0..count {
             let at = index * 40 + 20;
-            let offset = u32::from_le_bytes(rest[at..at + 4].try_into().unwrap()) + delta as u32;
+            let offset = u32::from_le_bytes(rest[at..at + 4].try_into().unwrap())
+                + u32::try_from(delta).unwrap();
             rest[at..at + 4].copy_from_slice(&offset.to_le_bytes());
         }
         out.extend(rest);
@@ -883,12 +884,12 @@ mod tests {
         section[8..12].copy_from_slice(&0x400u32.to_le_bytes());
         section[12..16].copy_from_slice(&0x1000u32.to_le_bytes());
         section[16..20].copy_from_slice(&0x400u32.to_le_bytes());
-        section[20..24].copy_from_slice(&(raw as u32).to_le_bytes());
+        section[20..24].copy_from_slice(&u32::try_from(raw).unwrap().to_le_bytes());
         out.extend(section);
         out.resize(raw, 0);
         let mut body = vec![0u8; 20 * (imports.len() + 1)];
         for (index, name) in imports.iter().enumerate() {
-            let rva = 0x1000 + body.len() as u32;
+            let rva = 0x1000 + u32::try_from(body.len()).unwrap();
             body[index * 20 + 12..index * 20 + 16].copy_from_slice(&rva.to_le_bytes());
             body.extend(name.as_bytes());
             body.push(0);

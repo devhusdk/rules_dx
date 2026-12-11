@@ -1614,7 +1614,8 @@ fn ensure_nested_shared_dir_creates_it_or_drops_the_flag_with_a_warning() {
 const BUILDBUDDY: &str = "grpcs://remote.buildbuddy.io";
 
 fn buildbuddy_key_file() -> PathBuf {
-    Path::new("/home/u/.config")
+    Path::new("/home/u")
+        .join(".config")
         .join("dx")
         .join("remote-cache")
         .join("remote.buildbuddy.io")

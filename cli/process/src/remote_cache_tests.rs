@@ -81,8 +81,14 @@ fn key_files_live_under_the_user_config_directory() {
 
 #[test]
 fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
-    let file = Path::new("/home/u/.config/dx/remote-cache/remote.buildbuddy.io");
-    let buildbuddy_file = Path::new("/home/u/.config/buildbuddy/key");
+    let config = Path::new("/home/u").join(".config");
+    let file = config
+        .join("dx")
+        .join("remote-cache")
+        .join("remote.buildbuddy.io");
+    let file = file.as_path();
+    let buildbuddy_file = config.join("buildbuddy").join("key");
+    let buildbuddy_file = buildbuddy_file.as_path();
     let home = ("HOME", "/home/u");
     assert_eq!(
         resolve(&[home, (KEY_ENV, "k3y")], &[(file, "other\n")]).status,

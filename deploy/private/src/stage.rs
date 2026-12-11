@@ -302,24 +302,7 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
 }
 
 pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    for dir in env::split_paths(&path) {
-        if dir.as_os_str().is_empty() {
-            continue;
-        }
-        let candidate = dir.join(tool);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        #[cfg(windows)]
-        for suffix in dx_path::host::EXECUTABLE_SUFFIXES {
-            let exe = dir.join(format!("{tool}{suffix}"));
-            if exe.is_file() {
-                return Some(exe);
-            }
-        }
-    }
-    None
+    dx_path::lookup::find_command_in(&env::var_os("PATH").unwrap_or_default(), tool)
 }
 
 #[cfg(test)]

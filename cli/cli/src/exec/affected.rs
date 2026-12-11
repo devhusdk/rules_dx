@@ -643,7 +643,7 @@ mod tests {
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
         assert_eq!(plan.changed_files, ["a/a.txt", "a/b.txt", "a/new.txt"]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
         assert!(plan.widened.is_empty(), "{:?}", plan.widened);
         assert_eq!(runner.expressions.borrow().len(), 1);
     }
@@ -693,7 +693,7 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
         assert!(
             !plan
                 .targets
@@ -773,7 +773,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["defs.bzl"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
         );
         assert_eq!(plan.widened.len(), 1);
         assert_eq!(plan.widened[0].scope, "//a:all");
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["defs.scl"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
         );
         assert_eq!(plan.widened.len(), 1);
         assert_eq!(plan.widened[0].scope, "//a:all");
@@ -846,7 +846,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["a/BUILD.bazel"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
         );
         assert_eq!(
             plan.json(Command::Build)["widened"],
@@ -949,7 +949,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unowned_file_under_a_package_without_rules_widens_to_the_repository() {
+    fn an_unowned_file_under_a_package_without_rules_selects_nothing() {
         let dir = repo();
         let root = dir.path();
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
@@ -961,14 +961,8 @@ mod tests {
         write(root, "vendored/notes.txt", "b\n").unwrap();
         let graph = graph();
         let (plan, _) = run(root, Command::Test, &[&graph]);
-        assert_eq!(plan.targets, ["//..."]);
-        assert_eq!(
-            plan.json(Command::Test)["widened"],
-            json!([{
-                "scope": "//...",
-                "reason": "unowned vendored/notes.txt, and no rule is in //vendored/...",
-            }])
-        );
+        assert!(plan.empty(), "{:?}", plan.targets);
+        assert_eq!(plan.json(Command::Test)["widened"], json!([]));
     }
 
     #[test]
@@ -1011,7 +1005,7 @@ mod tests {
         assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
 
         let (plan_16, runner_2) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan_16.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan_16.targets, ["//a:lib", "//a:m", "//a:t"]);
         assert_eq!(plan_16.tests, ["//a:t"]);
         assert_eq!(
             runner_2.expressions.borrow().len(),
@@ -1026,7 +1020,7 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
         assert_eq!(plan.generate, ["//a:all"]);
         assert_eq!(plan.format, ["//a:lib"]);
     }
@@ -1040,7 +1034,7 @@ mod tests {
         let (plan_15, _) = run(dir.path(), Command::Lint, &[&graph()]);
         assert_eq!(plan_15.targets, ["//a:lib", "//a:t"]);
         let (plan_14, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
-        assert_eq!(plan_14.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan_14.targets, ["//a:lib", "//a:m", "//a:t"]);
     }
 
     fn rules_graph(rules: &[Value]) -> String {
@@ -1200,7 +1194,7 @@ mod tests {
     }
 
     #[test]
-    fn check_and_lint_select_nothing_to_lint_when_every_owner_is_manual() {
+    fn check_builds_reached_manual_rules_but_lints_nothing_when_every_owner_is_manual() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let manual = json!([{"name": "tags", "stringListValue": ["manual"]}]);
@@ -1210,7 +1204,7 @@ mod tests {
             json!({"name": "//a:bin", "ruleInput": ["//a:mid"]}),
         ]);
         let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:bin"]);
+        assert_eq!(plan.targets, ["//a:bin", "//a:hand", "//a:mid"]);
         assert!(plan.format.is_empty(), "{:?}", plan.format);
         assert!(plan.lint.is_empty(), "{:?}", plan.lint);
         let (plan_9, _) = run(dir.path(), Command::Lint, &[&graph]);
@@ -1650,12 +1644,16 @@ mod tests {
     }
 
     #[test]
-    fn manual_rules_are_not_selected() {
+    fn manual_rules_the_graph_reaches_are_selected() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
-        assert!(!plan.targets.contains(&"//a:m".to_owned()));
+        assert!(
+            plan.targets.contains(&"//a:m".to_owned()),
+            "{:?}",
+            plan.targets
+        );
     }
 
     #[test]
@@ -1686,7 +1684,7 @@ mod tests {
         let value = plan.json(Command::Build);
         assert!(value.get("tests").is_none());
         assert_eq!(value["changed_files"], json!(["a/a.txt"]));
-        assert_eq!(value["targets"], json!(["//a:lib", "//a:t"]));
+        assert_eq!(value["targets"], json!(["//a:lib", "//a:m", "//a:t"]));
         assert_eq!(value["widened"], json!([]));
         assert_eq!(value["base"].as_str().map(str::len), Some(40));
     }

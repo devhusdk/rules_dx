@@ -68,7 +68,6 @@ type ModuleFiles = (Vec<Option<String>>, Vec<dx_module_bazel::ModuleFile>);
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Fallback {
     Keep,
-    Nearest,
     Package { scope: String, reason: String },
 }
 
@@ -688,14 +687,48 @@ fn workspace_rc_files(workspace: &Path, startup_options: &[String]) -> BTreeSet<
     seen
 }
 
+fn is_workspace_rc(path: &str, rc_files: &BTreeSet<String>) -> bool {
+    path == ".bazelrc" || rc_files.contains(path)
+}
+
 fn is_workspace_input(path: &str, rc_files: &BTreeSet<String>) -> bool {
-    let name = file_name_of(path);
     matches!(
-        name,
-        "MODULE.bazel" | "MODULE.bazel.lock" | ".bazelversion" | ".bazeliskrc" | ".bazelignore"
-    ) || name.starts_with(".bazelrc")
-        || (name.ends_with(".MODULE.bazel") && !name.starts_with('.'))
-        || rc_files.contains(path)
+        path,
+        "MODULE.bazel"
+            | "MODULE.bazel.lock"
+            | "REPO.bazel"
+            | ".bazelversion"
+            | ".bazeliskrc"
+            | ".bazelignore"
+    ) || is_workspace_rc(path, rc_files)
+}
+
+fn watched_lock_files(workspace: &Path) -> Vec<String> {
+    use serde_json::Value;
+    fn collect(value: &Value, out: &mut Vec<String>) {
+        match *value {
+            Value::String(ref text) => {
+                let watched = text
+                    .strip_prefix("FILE:@@//")
+                    .or_else(|| text.strip_prefix("FILE:@//"))
+                    .map(|rest| rest.rsplit_once(' ').map_or(rest, |(label, _)| label));
+                if let Some(label) = watched {
+                    out.push(label.trim_start_matches(':').replacen(':', "/", 1));
+                }
+            }
+            Value::Array(ref items) => items.iter().for_each(|item| collect(item, out)),
+            Value::Object(ref map) => map.values().for_each(|item| collect(item, out)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(lock) = std::fs::read_to_string(workspace.join(ROOT_LOCK))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    {
+        collect(&lock, &mut out);
+    }
+    out
 }
 fn rc_keeps_builds(
     path: &str,
@@ -830,6 +863,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
             inputs.paths.extend([file.path]);
         }
     }
+    inputs.paths.extend(watched_lock_files(workspace));
     if !segments_ok {
         hubs.clear();
     }
@@ -1283,31 +1317,27 @@ fn package_all(label: &str) -> String {
     }
 }
 
-fn unowned(
-    workspace: &Path,
-    graph: &RuleGraph,
-    path: &str,
-    fallback: &Fallback,
-) -> Option<(String, String)> {
-    let (scope, reason) = match *fallback {
-        Fallback::Keep => return None,
-        Fallback::Nearest => (
-            dx_adopt::nearest_package_pattern(workspace, path),
-            format!("unowned {path}"),
-        ),
+fn unowned(graph: &RuleGraph, fallback: &Fallback) -> Option<(String, String)> {
+    match *fallback {
+        Fallback::Keep => None,
         Fallback::Package {
             ref scope,
             ref reason,
-        } => (scope.clone(), reason.clone()),
-    };
-    if scope == "//..." || graph.selects_any_rule(&scope) {
-        Some((scope, reason))
-    } else {
-        Some((
-            "//...".to_owned(),
-            format!("{reason}, and no rule is in {scope}"),
-        ))
+        } => graph
+            .selects_any_rule(scope)
+            .then(|| (scope.clone(), reason.clone())),
     }
+}
+
+fn enclosing_package_all(workspace: &Path, dir: &str) -> Option<String> {
+    let mut parent = dir;
+    while let Some((above, _)) = parent.rsplit_once('/') {
+        parent = above;
+        if is_package_dir(&workspace.join(parent)) {
+            return Some(format!("//{parent}:all"));
+        }
+    }
+    (!dir.is_empty() && is_package_dir(workspace)).then(|| "//:all".to_owned())
 }
 
 fn new_package_scopes(
@@ -1315,34 +1345,31 @@ fn new_package_scopes(
     workspace: &Path,
     runner: &dyn QueryRunner,
     base: Option<(&Path, &str)>,
-) -> Option<Vec<String>> {
-    let (git, base_ref) = base?;
-    let dir = path.rsplit_once('/')?.0;
-    let argv = vec![
-        git.to_string_lossy().into_owned(),
-        "ls-tree".to_owned(),
-        "--name-only".to_owned(),
-        base_ref.to_owned(),
-        "--".to_owned(),
-        format!("./{dir}"),
-    ];
-    let listing = runner.run_query(&argv, workspace).ok()?;
-    if listing.code != Some(0i32) || !listing.stdout.is_empty() {
-        return None;
-    }
-    let mut scopes = vec![format!("//{dir}/...")];
-    let mut parent = dir;
-    while let Some((above, _)) = parent.rsplit_once('/') {
-        parent = above;
-        if is_package_dir(&workspace.join(parent)) {
-            scopes.push(format!("//{parent}:all"));
-            return Some(scopes);
-        }
-    }
-    if is_package_dir(workspace) {
-        scopes.push("//:all".to_owned());
-    }
-    Some(scopes)
+) -> Vec<String> {
+    let Some((dir, _)) = path.rsplit_once('/') else {
+        return vec!["//:all".to_owned()];
+    };
+    let existed = base.is_some_and(|(git, base_ref)| {
+        let argv = vec![
+            git.to_string_lossy().into_owned(),
+            "ls-tree".to_owned(),
+            "--name-only".to_owned(),
+            base_ref.to_owned(),
+            "--".to_owned(),
+            format!("./{dir}"),
+        ];
+        runner
+            .run_query(&argv, workspace)
+            .is_ok_and(|listing| listing.code == Some(0i32) && !listing.stdout.is_empty())
+    });
+    let own = if existed {
+        format!("//{dir}:all")
+    } else {
+        format!("//{dir}/...")
+    };
+    let mut scopes = vec![own];
+    scopes.extend(enclosing_package_all(workspace, dir));
+    scopes
 }
 
 fn adds_package(change: &dx_adopt::GitChange, path: &str) -> bool {
@@ -1506,8 +1533,7 @@ pub fn resolve_affected(
                 module_paths.push(path);
                 continue;
             }
-            if (file_name_of(&path).starts_with(".bazelrc") || rc_files.contains(&path))
-                && rc_keeps_builds(&path, workspace, runner, base)
+            if is_workspace_rc(&path, &rc_files) && rc_keeps_builds(&path, workspace, runner, base)
             {
                 match cache.file_label(workspace, &path, &path) {
                     Ok(label) => candidates.push((path, label, Fallback::Keep)),
@@ -1540,7 +1566,12 @@ pub fn resolve_affected(
                     format!("removed {path}")
                 };
                 if is_build_input(&path) {
-                    push_widened(&mut widened, "//...".to_owned(), reason);
+                    let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+                    if is_package_dir(&workspace.join(dir)) {
+                        push_widened(&mut widened, format!("//{dir}:all"), reason);
+                    } else if let Some(scope) = enclosing_package_all(workspace, dir) {
+                        push_widened(&mut widened, scope, reason);
+                    }
                     continue;
                 }
                 match cache.file_label(workspace, &path, &path) {
@@ -1548,9 +1579,7 @@ pub fn resolve_affected(
                         let scope = package_all(&label);
                         candidates.push((path, label, Fallback::Package { scope, reason }));
                     }
-                    Err(ResolveError::NotAPackage { scope: _scope }) => {
-                        push_widened(&mut widened, "//...".to_owned(), reason);
-                    }
+                    Err(ResolveError::NotAPackage { scope: _scope }) => {}
                     Err(error) => return Err(error),
                 }
                 continue;
@@ -1559,9 +1588,7 @@ pub fn resolve_affected(
                 Ok(label) if is_build_input(&path) => {
                     if adds_package(change, &path) {
                         let reason = format!("new package {path}");
-                        for scope in new_package_scopes(&path, workspace, runner, base)
-                            .unwrap_or_else(|| vec!["//...".to_owned()])
-                        {
+                        for scope in new_package_scopes(&path, workspace, runner, base) {
                             push_widened(&mut widened, scope, reason.clone());
                         }
                     } else if let Some(names) = edited_build_targets(&path, workspace, runner, base)
@@ -1576,20 +1603,8 @@ pub fn resolve_affected(
                     }
                     candidates.push((path, label, Fallback::Keep));
                 }
-                Ok(label) => {
-                    let fallback = if bzl {
-                        Fallback::Keep
-                    } else {
-                        Fallback::Nearest
-                    };
-                    candidates.push((path, label, fallback));
-                }
-                Err(ResolveError::NotAPackage { scope: _scope }) if bzl => {}
-                Err(ResolveError::NotAPackage { scope: _scope }) => push_widened(
-                    &mut widened,
-                    dx_adopt::nearest_package_pattern(workspace, &path),
-                    format!("no enclosing package for {path}"),
-                ),
+                Ok(label) => candidates.push((path, label, Fallback::Keep)),
+                Err(ResolveError::NotAPackage { scope: _scope }) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -1901,8 +1916,7 @@ pub fn resolve_affected(
         );
         if owners.is_empty() {
             for entry in &candidates {
-                let (path, fallback) = (&entry.0, &entry.2);
-                if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
+                if let Some((scope, reason)) = unowned(loaded, &entry.2) {
                     push_widened(&mut widened, scope, reason);
                 }
             }
@@ -1911,11 +1925,11 @@ pub fn resolve_affected(
         } else {
             let sources = loaded.inputs_of(&owners);
             for entry in &candidates {
-                let (path, label, fallback) = (&entry.0, &entry.1, &entry.2);
+                let (label, fallback) = (&entry.1, &entry.2);
                 if sources.contains(label.as_str()) {
                     continue;
                 }
-                if let Some((scope, reason)) = unowned(workspace, loaded, path, fallback) {
+                if let Some((scope, reason)) = unowned(loaded, fallback) {
                     push_widened(&mut widened, scope, reason);
                 }
             }
@@ -2190,7 +2204,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     }
 
     #[test]
-    fn deleted_build_file_widens_to_repository() {
+    fn deleted_build_file_selects_the_package_that_takes_its_files() {
         use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-deleted-build-").unwrap();
         let workspace = scratch.path().to_path_buf();
@@ -2205,12 +2219,12 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             None,
         )
         .expect("deleted build widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
+        assert_eq!(selection.targets, strings(&["//:all"]));
         assert_eq!(selection.widened[0].reason, "deleted pkg/BUILD.bazel");
     }
 
     #[test]
-    fn deleted_file_without_package_widens_to_repository() {
+    fn deleted_file_without_package_selects_nothing() {
         use std::fs;
         let scratch = dx_test_scratch::scratch("dx-changed-deleted-nopkg-").unwrap();
         let workspace = scratch.path().to_path_buf();
@@ -2223,9 +2237,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             &[],
             None,
         )
-        .expect("deleted widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(selection.widened[0].reason, "deleted docs/gone.md");
+        .expect("deleted resolves");
+        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -2309,7 +2323,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     }
 
     #[test]
-    fn unowned_build_inputs_widen_to_their_package() {
+    fn build_edit_selects_its_package_and_unowned_files_add_nothing() {
         let scratch = dx_test_scratch::scratch("dx-changed-build-unowned-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -2326,20 +2340,11 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             &[],
             None,
         )
-        .expect("unowned widens");
-        assert_eq!(selection.targets, strings(&["//pkg/...", "//pkg:all"]));
-        assert!(!selection.targets.iter().any(|target| target == "//..."));
+        .expect("build edit resolves");
+        assert_eq!(selection.targets, strings(&["//pkg:all"]));
         assert_eq!(query.calls().len(), 1, "one graph query");
-        let mut reasons: Vec<&str> = selection
-            .widened
-            .iter()
-            .map(|widened| widened.reason.as_str())
-            .collect();
-        reasons.sort_unstable();
-        assert_eq!(
-            reasons,
-            vec!["build file pkg/BUILD.bazel", "unowned pkg/a.py"]
-        );
+        assert_eq!(selection.widened.len(), 1);
+        assert_eq!(selection.widened[0].reason, "build file pkg/BUILD.bazel");
     }
 
     #[test]
@@ -2372,7 +2377,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     }
 
     #[test]
-    fn added_build_file_widens_to_everything() {
+    fn added_build_file_without_a_base_selects_its_tree_and_parent_package() {
         let scratch = dx_test_scratch::scratch("dx-changed-build-added-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -2387,12 +2392,13 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             None,
         )
         .expect("new package widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(selection.widened.len(), 1);
-        assert_eq!(selection.widened[0].scope, "//...");
-        assert_eq!(
-            selection.widened[0].reason,
-            "new package pkg/new/BUILD.bazel"
+        assert_eq!(selection.targets, strings(&["//pkg/new/...", "//pkg:all"]));
+        assert_eq!(selection.widened.len(), 2);
+        assert!(
+            selection
+                .widened
+                .iter()
+                .all(|widened| widened.reason == "new package pkg/new/BUILD.bazel")
         );
     }
 
@@ -2401,11 +2407,15 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         let cases = [
             (FakeQuery::ok(""), "pkg", vec!["//pkg/new/...", "//pkg:all"]),
             (FakeQuery::ok(""), "", vec!["//:all", "//pkg/new/..."]),
-            (FakeQuery::ok("pkg/new/old.txt\n"), "pkg", vec!["//..."]),
+            (
+                FakeQuery::ok("pkg/new/old.txt\n"),
+                "pkg",
+                vec!["//pkg/new:all", "//pkg:all"],
+            ),
             (
                 FakeQuery::failed("fatal: Not a valid object name base"),
                 "pkg",
-                vec!["//..."],
+                vec!["//pkg/new/...", "//pkg:all"],
             ),
         ];
         for (listing, parent_package, want) in cases {
@@ -2541,7 +2551,7 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
     }
 
     #[test]
-    fn single_unowned_file_widens_without_attribution_query() {
+    fn single_unowned_file_selects_nothing() {
         let scratch = dx_test_scratch::scratch("dx-changed-single-unowned-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -2555,8 +2565,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
             &[],
             None,
         )
-        .expect("single unowned widens");
-        assert_eq!(selection.targets, strings(&["//pkg/..."]));
+        .expect("single unowned resolves");
+        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
         assert_eq!(query.calls().len(), 1);
     }
 
@@ -2565,10 +2576,9 @@ use_repo(go_deps, \"org_golang_google_protobuf\")\n",
         for changed in [
             "MODULE.bazel",
             "MODULE.bazel.lock",
-            "deps/go.MODULE.bazel",
             Ecosystem::Cargo.lockfile(),
             ".bazelrc",
-            ".bazelrc.user",
+            "REPO.bazel",
             ".bazeliskrc",
             ".bazelignore",
             ".bazelversion",
@@ -3983,24 +3993,70 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn nested_module_bazel_still_widens() {
-        let scratch = dx_test_scratch::scratch("dx-changed-nested-module-").unwrap();
+    fn files_bazel_does_not_read_select_nothing() {
+        let scratch = dx_test_scratch::scratch("dx-changed-not-read-").unwrap();
         let workspace = scratch.path();
+        write(workspace, "MODULE.bazel", "module(name = \"root\")\n").unwrap();
+        write(workspace, ".bazelrc", "build --x\n").unwrap();
         write(workspace, "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
-        let selection = resolve_affected(
-            &[change("sub/MODULE.bazel", dx_adopt::ChangeKind::Modified)],
+        write(
             workspace,
-            &NeverQuery,
-            &[],
-            &[],
-            Some(base()),
+            "deps/go.MODULE.bazel",
+            "bazel_dep(name = \"x\")\n",
         )
-        .expect("nested module widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(
-            selection.widened[0].reason,
-            "workspace input sub/MODULE.bazel"
-        );
+        .unwrap();
+        write(workspace, ".bazelrc.user", "build --y\n").unwrap();
+        write(workspace, "sub/.bazelversion", "8.0.0\n").unwrap();
+        for changed in [
+            "sub/MODULE.bazel",
+            "deps/go.MODULE.bazel",
+            ".bazelrc.user",
+            "sub/.bazelversion",
+        ] {
+            let selection = resolve_affected(
+                &[change(changed, dx_adopt::ChangeKind::Modified)],
+                workspace,
+                &NeverQuery,
+                &[],
+                &[],
+                Some(base()),
+            )
+            .expect("unread file resolves");
+            assert_eq!(selection.targets, Vec::<String>::new(), "{changed}");
+            assert_eq!(selection.widened, Vec::<WidenedScope>::new(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn files_module_extensions_watch_widen_to_repository() {
+        let scratch = dx_test_scratch::scratch("dx-changed-watched-").unwrap();
+        let workspace = scratch.path();
+        write(workspace, "MODULE.bazel", "module(name = \"root\")\n").unwrap();
+        write(
+            workspace,
+            "MODULE.bazel.lock",
+            r#"{"moduleExtensions": {"//x:ext.bzl%ext": {"general": {"recordedInputs": ["REPO_MAPPING:,a a", "FILE:@@//third_party/spec.json 0a1b", "FILE:@@//:root.json 2c3d"]}}}}"#,
+        )
+        .unwrap();
+        write(workspace, "third_party/spec.json", "{}\n").unwrap();
+        write(workspace, "root.json", "{}\n").unwrap();
+        for changed in ["third_party/spec.json", "root.json"] {
+            let selection = resolve_affected(
+                &[change(changed, dx_adopt::ChangeKind::Modified)],
+                workspace,
+                &NeverQuery,
+                &[],
+                &[],
+                None,
+            )
+            .expect("watched file widens");
+            assert_eq!(selection.targets, strings(&["//..."]), "{changed}");
+            assert_eq!(
+                selection.widened[0].reason,
+                format!("workspace input {changed}"),
+                "{changed}"
+            );
+        }
     }
 
     #[test]
@@ -4398,7 +4454,7 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn files_without_enclosing_package_widen_to_repository() {
+    fn files_without_enclosing_package_select_nothing() {
         let scratch = dx_test_scratch::scratch("dx-changed-no-package-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "docs/guide.md", "# guide\n").unwrap();
@@ -4410,13 +4466,9 @@ use_repo(pip, \"pypi\")\n"
             &[],
             None,
         )
-        .expect("no package widens");
-        assert_eq!(selection.targets, strings(&["//..."]));
-        assert_eq!(selection.widened.len(), 1);
-        assert_eq!(
-            selection.widened[0].reason,
-            "no enclosing package for docs/guide.md"
-        );
+        .expect("no package resolves");
+        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -5243,14 +5295,22 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn unrelated_unowned_files_stay_in_their_package() {
+    fn readme_outside_every_rule_selects_nothing() {
         let scratch = dx_test_scratch::scratch("dx-changed-unrelated-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-        write(&workspace, "pkg/notes.txt", "x\n").unwrap();
-        let query = FakeQuery::new(vec![graph(&[("//pkg:lib", &[])])]);
+        write(&workspace, "BUILD.bazel", "").unwrap();
+        write(&workspace, "README.md", "x\n").unwrap();
+        write(&workspace, "pkg/README.md", "x\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[
+            ("//:root", &["//:root.txt"]),
+            ("//pkg:lib", &["//pkg:lib.py"]),
+        ])]);
         let selection = resolve_affected(
-            &[change("pkg/notes.txt", dx_adopt::ChangeKind::Modified)],
+            &[
+                change("README.md", dx_adopt::ChangeKind::Modified),
+                change("pkg/README.md", dx_adopt::ChangeKind::Added),
+            ],
             &workspace,
             &query,
             &[],
@@ -5258,7 +5318,31 @@ use_repo(pip, \"pypi\")\n"
             None,
         )
         .expect("unowned");
-        assert_eq!(selection.targets, strings(&["//pkg/..."]));
+        assert_eq!(selection.targets, Vec::<String>::new());
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
+    }
+
+    #[test]
+    fn added_file_a_glob_matches_selects_its_owner() {
+        let scratch = dx_test_scratch::scratch("dx-changed-glob-added-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/new.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![graph(&[
+            ("//pkg:lib", &["//pkg:old.py", "//pkg:new.py"]),
+            ("//pkg:other", &["//pkg:other.py"]),
+        ])]);
+        let selection = resolve_affected(
+            &[change("pkg/new.py", dx_adopt::ChangeKind::Added)],
+            &workspace,
+            &query,
+            &[],
+            &[],
+            None,
+        )
+        .expect("owned");
+        assert_eq!(selection.targets, strings(&["//pkg:lib"]));
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]
@@ -5307,7 +5391,7 @@ use_repo(pip, \"pypi\")\n"
     }
 
     #[test]
-    fn partially_owned_batches_widen_only_the_orphans() {
+    fn partially_owned_batches_select_only_the_owners() {
         let scratch = dx_test_scratch::scratch("dx-changed-partial-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
@@ -5325,10 +5409,9 @@ use_repo(pip, \"pypi\")\n"
             &[],
             None,
         )
-        .expect("partial widens");
-        assert_eq!(selection.targets, strings(&["//pkg/...", "//pkg:lib"]));
-        assert_eq!(selection.widened.len(), 1);
-        assert_eq!(selection.widened[0].reason, "unowned pkg/orphan.py");
+        .expect("partial resolves");
+        assert_eq!(selection.targets, strings(&["//pkg:lib"]));
+        assert_eq!(selection.widened, Vec::<WidenedScope>::new());
     }
 
     #[test]

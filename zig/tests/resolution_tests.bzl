@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 _TARGET_TYPE = str(Label("//zig:target_toolchain_type"))
 
@@ -16,29 +17,9 @@ _resolved = rule(
     toolchains = [_TARGET_TYPE],
 )
 
-def _at_platform_impl(_settings, attr):
-    return {
-        "//command_line_option:platforms": [attr.platform],
-        str(Label("//config:toolchains")): True,
-    }
-
-_at_platform_transition = transition(
-    implementation = _at_platform_impl,
-    inputs = [],
-    outputs = ["//command_line_option:platforms", str(Label("//config:toolchains"))],
-)
-
-def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][ResolvedInfo]]
-
 _forward = rule(
-    implementation = _forward_impl,
-    doc = "Forwards the resolved Zig target of resolved built for platform.",
-    attrs = {
-        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_platform_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
-        "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
-    },
+    doc = "Forwards the resolved toolchains built for an exec and target platform.",
+    **resolution_forward_args(ResolvedInfo)
 )
 
 def _test_impl(ctx):
@@ -64,21 +45,12 @@ _CASES = [
 
 def zig_resolution_tests(name, size):
     """Declares one test per platform and ABI that checks the Zig target toolchain it resolves to."""
-    _resolved(name = name + "_resolved", tags = ["manual"])
-    tests = []
+    cases = []
     for platform, abi, want in _CASES:
-        case = "{}_{}_{}".format(name, platform, abi or "default")
+        case = "{}_{}".format(platform, abi or "default")
         label = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else "")
         if abi:
-            native.platform(name = case + "_platform", constraint_values = PLATFORMS[platform]["constraints"] + ["//zig:abi_" + abi])
-            label = ":" + case + "_platform"
-        _forward(
-            name = case + "_subject",
-            platform = label,
-            resolved = ":" + name + "_resolved",
-            tags = ["manual"],
-            testonly = True,
-        )
-        _test(name = case + "_test", size = size, target_under_test = ":" + case + "_subject", want = want)
-        tests.append(":" + case + "_test")
-    native.test_suite(name = name, tests = tests)
+            native.platform(name = "{}_{}_platform".format(name, case), constraint_values = PLATFORMS[platform]["constraints"] + ["//zig:abi_" + abi])
+            label = ":{}_{}_platform".format(name, case)
+        cases.append({"name": case, "subject": {"platform": label}, "test": {"want": want}})
+    resolution_suite(name, _resolved, _forward, _test, cases, size)

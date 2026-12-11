@@ -1,6 +1,7 @@
 """Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
@@ -19,42 +20,16 @@ _resolved = rule(
     toolchains = [_EXEC_TYPE, _TARGET_TYPE],
 )
 
-def _at_platform_impl(_settings, attr):
-    return {
-        "//command_line_option:extra_execution_platforms": [attr.platform],
-        "//command_line_option:platforms": [attr.platform],
-        str(Label("//config:toolchains")): True,
-        str(Label("//perl:distribution")): attr.distribution,
-        str(Label("//perl:xs")): attr.xs,
-        str(Label("//perl/private:probe_flag")): True,
-    }
-
-_at_platform_transition = transition(
-    implementation = _at_platform_impl,
-    inputs = [],
-    outputs = [
-        "//command_line_option:extra_execution_platforms",
-        "//command_line_option:platforms",
-        str(Label("//config:toolchains")),
-        str(Label("//perl:distribution")),
-        str(Label("//perl:xs")),
-        str(Label("//perl/private:probe_flag")),
-    ],
-)
-
-def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_ResolvedInfo]]
-
 _forward = rule(
-    implementation = _forward_impl,
     doc = "Forwards the Perl toolchains of resolved built for a platform, distribution and xs.",
-    attrs = {
-        "distribution": attr.string(mandatory = True, doc = "Value of the distribution flag."),
-        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target and execution platform."),
-        "resolved": attr.label(cfg = _at_platform_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
-        "xs": attr.bool(mandatory = True, doc = "Value of the xs flag."),
-        "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
-    },
+    **resolution_forward_args(
+        _ResolvedInfo,
+        flags = {
+            "distribution": ("//perl:distribution", attr.string(mandatory = True, doc = "Value of the distribution flag.")),
+            "xs": ("//perl:xs", attr.bool(mandatory = True, doc = "Value of the xs flag.")),
+        },
+        constants = {"//perl/private:probe_flag": True},
+    )
 )
 
 def _test_impl(ctx):
@@ -78,21 +53,21 @@ _CASES = [
     ("windows_arm64", "perl", False, "aarch64_windows_msvc"),
 ]
 
+def _platform_label(platform):
+    return "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else "")
+
 def perl_resolution_tests(name, size):
     """Declares one test per platform, distribution and xs setting that checks the Perl toolchains it resolves to."""
-    _resolved(name = name + "_resolved", tags = ["manual"])
-    tests = []
-    for platform, distribution, xs, want in _CASES:
-        case = "{}_{}".format(name, want)
-        _forward(
-            name = case + "_subject",
-            distribution = distribution,
-            platform = "//tools/platforms:" + platform + ("_no_msvc" if platform.startswith("windows") else ""),
-            resolved = ":" + name + "_resolved",
-            tags = ["manual"],
-            testonly = True,
-            xs = xs,
-        )
-        _test(name = case + "_test", size = size, target_under_test = ":" + case + "_subject", want = want)
-        tests.append(":" + case + "_test")
-    native.test_suite(name = name, tests = tests)
+    resolution_suite(name, _resolved, _forward, _test, [
+        {
+            "name": want,
+            "subject": {
+                "distribution": distribution,
+                "exec_platform": _platform_label(platform),
+                "platform": _platform_label(platform),
+                "xs": xs,
+            },
+            "test": {"want": want},
+        }
+        for platform, distribution, xs, want in _CASES
+    ], size)

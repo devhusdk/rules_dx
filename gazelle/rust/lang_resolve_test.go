@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestResolveMirrorPaths(t *testing.T) {
@@ -71,9 +72,9 @@ func TestResolvePathRefs(t *testing.T) {
 
 func TestGenerateCargoLibraryVisibility(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")
-	writeFixture(t, root, "src/lib.rs", "")
-	writeFixture(t, root, "src/main.rs", "fn main() {}\n")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")
+	fixture.Write(t, root, "src/lib.rs", "")
+	fixture.Write(t, root, "src/main.rs", "fn main() {}\n")
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {
@@ -109,13 +110,13 @@ func TestGenerateCargoLibraryVisibility(t *testing.T) {
 
 func TestSourceFilesBoundaries(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "src/lib.rs", "")
-	writeFixture(t, root, "src/.hidden/no.rs", "")
-	writeFixture(t, root, "src/nested/BUILD.bazel", "")
-	writeFixture(t, root, "src/nested/no.rs", "")
-	writeFixture(t, root, "src/plain/BUILD", "")
-	writeFixture(t, root, "src/plain/no.rs", "")
-	writeFixture(t, root, "tests/smoke.rs", "")
+	fixture.Write(t, root, "src/lib.rs", "")
+	fixture.Write(t, root, "src/.hidden/no.rs", "")
+	fixture.Write(t, root, "src/nested/BUILD.bazel", "")
+	fixture.Write(t, root, "src/nested/no.rs", "")
+	fixture.Write(t, root, "src/plain/BUILD", "")
+	fixture.Write(t, root, "src/plain/no.rs", "")
+	fixture.Write(t, root, "tests/smoke.rs", "")
 	files, err := sourceFiles(root, "pkg")
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +132,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 	if result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})); len(result.Gen) != 0 {
 		t.Errorf("empty generation = %+v", result)
 	}
-	writeFixture(t, root, "src/helper.rs", "")
+	fixture.Write(t, root, "src/helper.rs", "")
 	if result := l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})); len(result.Gen) != 0 {
 		t.Errorf("no-root generation = %+v", result)
 	}
@@ -145,12 +146,12 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("GenerateRules source error = %v", failed.errors)
 	}
 	notDir := filepath.Join(root, "plain-file")
-	writeFixture(t, root, "plain-file", "content")
+	fixture.Write(t, root, "plain-file", "content")
 	if _, err := sourceFiles(notDir, "file"); err != nil {
 		t.Errorf("single-file scan failed: %v", err)
 	}
 	bad := t.TempDir()
-	writeFixture(t, bad, "src/lib.rs", "mod missing;\n")
+	fixture.Write(t, bad, "src/lib.rs", "mod missing;\n")
 	broken := &rustLang{}
 	broken.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: bad}, Dir: bad}))
 	if len(broken.errors) != 1 || !strings.Contains(broken.errors[0].Message, "orphan module") {
@@ -160,8 +161,8 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 
 func TestGenerateCargoImplicitFailure(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")
-	writeFixture(t, root, "tests/---.rs", "")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n")
+	fixture.Write(t, root, "tests/---.rs", "")
 	l := &rustLang{}
 	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "empty target name") {
@@ -171,7 +172,7 @@ func TestGenerateCargoImplicitFailure(t *testing.T) {
 
 func TestGenerateExistingNameCollisions(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "crates/demo/src/lib.rs", "")
+	fixture.Write(t, root, "crates/demo/src/lib.rs", "")
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", "demo"))
 	l := &rustLang{}
@@ -181,8 +182,8 @@ func TestGenerateExistingNameCollisions(t *testing.T) {
 	}
 
 	cargoRoot := t.TempDir()
-	writeFixture(t, cargoRoot, "Cargo.toml", "[package]\nname = \"app\"\n")
-	writeFixture(t, cargoRoot, "src/lib.rs", "")
+	fixture.Write(t, cargoRoot, "Cargo.toml", "[package]\nname = \"app\"\n")
+	fixture.Write(t, cargoRoot, "src/lib.rs", "")
 	cargoFile := rule.EmptyFile("BUILD.bazel", "")
 	cargoFile.Rules = append(cargoFile.Rules, rule.NewRule("filegroup", "app"))
 	cargo := &rustLang{}
@@ -1019,8 +1020,8 @@ func TestLocalCargoImportsRenames(t *testing.T) {
 
 func TestResolveRenamedProviders(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "api/Cargo.toml", "[package]\nname = \"api\"\n[lib]\nname = \"api_core\"\n")
-	writeFixture(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
+	fixture.Write(t, root, "api/Cargo.toml", "[package]\nname = \"api\"\n[lib]\nname = \"api_core\"\n")
+	fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
 	m, err := parseCargoManifest("app/Cargo.toml", []byte("[package]\nname = \"app\"\n[dependencies]\napiv = { path = \"../api\", package = \"api\" }\nmissing = { path = \"../nope\", package = \"nope-pkg\" }\nescape = { path = \"../../..\", package = \"esc\" }\nplain = { path = \"../plain\" }\n"))
 	if err != nil {
 		t.Fatal(err)

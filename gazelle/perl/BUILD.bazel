@@ -75,6 +75,7 @@ go_test(
     pure = "on",
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",

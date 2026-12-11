@@ -112,6 +112,7 @@ go_test(
     data = ["//core/modules:versions.bzl"],
     embed = [":rust"],
     pure = "on",
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(

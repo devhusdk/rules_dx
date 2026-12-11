@@ -11,6 +11,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestResolveOverrideAndConflict(t *testing.T) {
@@ -319,9 +320,9 @@ func TestSiblingLibFlavorFallback(t *testing.T) {
 
 func TestGenerateCargoBuildScript(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[dependencies]\nserde_json = \"1\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
-	writeFixture(t, root, "source/lib.rs", "use serde_json::Value;\npub fn value() -> Value {\n    Value::Null\n}\n")
-	writeFixture(t, root, "build/script.rs", "use cc::Build;\nfn main() {\n    let _ = Build::new();\n}\n")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[dependencies]\nserde_json = \"1\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
+	fixture.Write(t, root, "source/lib.rs", "use serde_json::Value;\npub fn value() -> Value {\n    Value::Null\n}\n")
+	fixture.Write(t, root, "build/script.rs", "use cc::Build;\nfn main() {\n    let _ = Build::new();\n}\n")
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -361,8 +362,8 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	}
 
 	badRoot := t.TempDir()
-	writeFixture(t, badRoot, "Cargo.toml", "[package]\nname = \"bad\"\nbuild = \"build.rs\"\n[dependencies]\nserde_json = \"1\"\n")
-	writeFixture(t, badRoot, "build.rs", "use serde_json::Value;\nfn main() {\n    let _ = Value::Null;\n}\n")
+	fixture.Write(t, badRoot, "Cargo.toml", "[package]\nname = \"bad\"\nbuild = \"build.rs\"\n[dependencies]\nserde_json = \"1\"\n")
+	fixture.Write(t, badRoot, "build.rs", "use serde_json::Value;\nfn main() {\n    let _ = Value::Null;\n}\n")
 	bad := &rustLang{}
 	bad.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: badRoot}, Dir: badRoot, RegularFiles: []string{"Cargo.toml", "build.rs"}}))
 	if len(bad.errors) != 1 || !strings.Contains(bad.errors[0].Message, "build-dependencies") {
@@ -377,9 +378,9 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 		}
 	}
 	root := t.TempDir()
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
-	writeFixture(t, root, "source/lib.rs", "pub fn value() {}\n")
-	writeFixture(t, root, "build/script.rs", "fn main() {}\n")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
+	fixture.Write(t, root, "source/lib.rs", "pub fn value() {}\n")
+	fixture.Write(t, root, "build/script.rs", "fn main() {}\n")
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -469,9 +470,9 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeFixture(t, root, "Cargo.toml", tc.manifest)
+			fixture.Write(t, root, "Cargo.toml", tc.manifest)
 			for name, content := range tc.files {
-				writeFixture(t, root, name, content)
+				fixture.Write(t, root, name, content)
 			}
 			l := &rustLang{}
 			l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}}))
@@ -484,10 +485,10 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 
 func TestGenerateCargoExampleScopes(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dev-dependencies]\nhelper = { path = \"helpers\" }\n[[example]]\nname = \"demo\"\npath = \"examples/demo.rs\"\ntest = true\n")
-	writeFixture(t, root, "helpers/Cargo.toml", "[package]\nname = \"helper\"\n")
-	writeFixture(t, root, "helpers/src/lib.rs", "")
-	writeFixture(t, root, "examples/demo.rs", "use helper::thing;\nfn main() {}\n#[test]\nfn demo_runs() {}\n")
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dev-dependencies]\nhelper = { path = \"helpers\" }\n[[example]]\nname = \"demo\"\npath = \"examples/demo.rs\"\ntest = true\n")
+	fixture.Write(t, root, "helpers/Cargo.toml", "[package]\nname = \"helper\"\n")
+	fixture.Write(t, root, "helpers/src/lib.rs", "")
+	fixture.Write(t, root, "examples/demo.rs", "use helper::thing;\nfn main() {}\n#[test]\nfn demo_runs() {}\n")
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {

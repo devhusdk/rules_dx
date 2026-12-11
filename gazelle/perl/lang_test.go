@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -18,33 +19,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func writeFixture(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		file := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func generate(t *testing.T, rel string, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	writeFixture(t, root, files)
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
-		Rel:          rel,
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateLibraryAndTests(t *testing.T) {
-	result := generate(t, "pkg/demo", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/demo", map[string]string{
 		"pkg/demo/Demo.pm":                "use Demo::Sub;\n",
 		"pkg/demo/lib/Demo/Sub.pm":        "use Text::CSV;\nuse strict;\n",
 		"pkg/demo/t/sub.t":                "use Test::More;\nuse Demo::Sub;\n",
@@ -77,7 +53,7 @@ func TestGenerateSkipsDirectoriesOwnedByParent(t *testing.T) {
 		"pkg/t/x.t":              "1;\n",
 	}
 	for _, rel := range []string{"pkg/lib", "pkg/lib/Acme", "pkg/t"} {
-		result := generate(t, rel, files, []string{"Widget.pm"})
+		result := fixture.GenerateAt(t, NewLanguage(), rel, files, []string{"Widget.pm"})
 		if len(result.Gen) != 0 || len(result.Empty) != 0 {
 			t.Errorf("%s generated %d rules, want none", rel, len(result.Gen))
 		}
@@ -85,7 +61,7 @@ func TestGenerateSkipsDirectoriesOwnedByParent(t *testing.T) {
 }
 
 func TestGenerateNestedPackageOwnsItsModules(t *testing.T) {
-	result := generate(t, "pkg/lib/Acme", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/lib/Acme", map[string]string{
 		"pkg/lib/Acme/BUILD.bazel": "",
 		"pkg/lib/Acme/Widget.pm":   "1;\n",
 	}, []string{"BUILD.bazel", "Widget.pm"})
@@ -95,7 +71,7 @@ func TestGenerateNestedPackageOwnsItsModules(t *testing.T) {
 }
 
 func TestGenerateNeverEmitsBinaries(t *testing.T) {
-	result := generate(t, "pkg/tool", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
 		"pkg/tool/run.pl": "use strict;\n",
 	}, []string{"run.pl"})
 	if len(result.Gen) != 0 {
@@ -162,7 +138,7 @@ func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
 		l := NewLanguage().(*perlLang)
 		l.Before(context.Background())
 		root := t.TempDir()
-		writeFixture(t, root, files)
+		fixture.WriteAll(t, root, files)
 		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 		if len(result.Gen) != 0 || !l.Failed() {
 			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", blocked, len(result.Gen), l.Failed())
@@ -174,7 +150,7 @@ func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
 	l := NewLanguage().(*perlLang)
 	l.Before(context.Background())
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
+	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
 	failing := filepath.Join(root, "lib", "Foo")
 	real := readDir
 	readDir = func(dir string) ([]os.DirEntry, error) {
@@ -194,7 +170,7 @@ func TestGenerateMissingTestDirectoryIsClean(t *testing.T) {
 	l := NewLanguage().(*perlLang)
 	l.Before(context.Background())
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"lib/Foo.pm": "1;\n"})
+	fixture.WriteAll(t, root, map[string]string{"lib/Foo.pm": "1;\n"})
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 	if len(result.Gen) != 1 || l.Failed() {
 		t.Errorf("gen = %d failed = %v, want one rule", len(result.Gen), l.Failed())
@@ -207,7 +183,7 @@ func TestGenerateKeepsHandwrittenTestsWithoutSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/sum_bench.pl": "x\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/sum_bench.pl": "x\n"})
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"sum_bench.pl"}})
 	if len(result.Empty) != 0 {
 		t.Errorf("empty = %v, want none", result.Empty)
@@ -220,7 +196,7 @@ func TestGenerateLeavesModulesAnotherLibraryOwns(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/lib/Greet.pm":     "1;\n",
 		"pkg/lib/LintDirty.pm": "1;\n",
 	})

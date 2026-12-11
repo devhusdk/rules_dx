@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -265,24 +266,6 @@ func TestUnresolvedImportFailsGeneration(t *testing.T) {
 	}
 }
 
-func generateRoot(t *testing.T, repoName string, files map[string]string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
-		Dir:          root,
-		Rel:          "",
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateRootPackage(t *testing.T) {
 	cases := []struct {
 		repoName, want, main string
@@ -301,7 +284,7 @@ func TestGenerateRootPackage(t *testing.T) {
 		if zons[i] != "" {
 			files[ManifestFile] = zons[i]
 		}
-		result := generateRoot(t, tc.repoName, files)
+		result := fixture.GenerateRoot(t, NewLanguage(), tc.repoName, files)
 		if len(result.Gen) != 1 {
 			t.Fatalf("repo %q: generated %d rules, want 1", tc.repoName, len(result.Gen))
 		}

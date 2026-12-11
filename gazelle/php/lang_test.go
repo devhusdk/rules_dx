@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -18,33 +19,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func writeFixture(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for name, content := range files {
-		file := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func generate(t *testing.T, rel string, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	writeFixture(t, root, files)
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
-		Rel:          rel,
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateLibraryAndTests(t *testing.T) {
-	result := generate(t, "pkg/demo", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/demo", map[string]string{
 		"pkg/demo/Demo.php":                 "<?php\nnamespace Demo;\nclass Demo extends Sub\\Thing {}\n",
 		"pkg/demo/src/Sub/Thing.php":        "<?php\nnamespace Demo\\Sub;\nuse Vendor\\Lib;\nclass Thing extends \\Exception {}\n",
 		"pkg/demo/tests/SubThingTest.php":   "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse Demo\\Sub\\Thing;\nclass SubThingTest extends TestCase {}\n",
@@ -78,7 +54,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 
 func TestGenerateKeepsAutoloadFilesOutOfSrcs(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/BUILD.bazel":       "php_library(name = \"pkg\", srcs = [], autoload_files = [\"src/functions.php\"])\n",
 		"pkg/src/A.php":         "<?php\nclass A {}\n",
 		"pkg/src/functions.php": "<?php\nnamespace N;\nfunction f() { new Dep(); }\n",
@@ -107,7 +83,7 @@ func TestGenerateSkipsDirectoriesOwnedByParent(t *testing.T) {
 		"pkg/tests/XTest.php":     "<?php\n",
 	}
 	for _, rel := range []string{"pkg/src", "pkg/src/Acme", "pkg/tests"} {
-		result := generate(t, rel, files, []string{"Widget.php"})
+		result := fixture.GenerateAt(t, NewLanguage(), rel, files, []string{"Widget.php"})
 		if len(result.Gen) != 0 || len(result.Empty) != 0 {
 			t.Errorf("%s generated %d rules, want none", rel, len(result.Gen))
 		}
@@ -115,7 +91,7 @@ func TestGenerateSkipsDirectoriesOwnedByParent(t *testing.T) {
 }
 
 func TestGenerateNestedPackageOwnsItsSources(t *testing.T) {
-	result := generate(t, "pkg/src/Acme", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/src/Acme", map[string]string{
 		"pkg/src/Acme/BUILD.bazel": "",
 		"pkg/src/Acme/Widget.php":  "<?php\nclass Widget {}\n",
 	}, []string{"BUILD.bazel", "Widget.php"})
@@ -125,7 +101,7 @@ func TestGenerateNestedPackageOwnsItsSources(t *testing.T) {
 }
 
 func TestGenerateNeverEmitsBinaries(t *testing.T) {
-	result := generate(t, "pkg/tool", map[string]string{
+	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
 		"pkg/tool/bin/run.php": "<?php\necho 1;\n",
 	}, []string{})
 	if len(result.Gen) != 0 {
@@ -136,7 +112,7 @@ func TestGenerateNeverEmitsBinaries(t *testing.T) {
 func TestGenerateRejectsDuplicateTestNames(t *testing.T) {
 	lang := NewLanguage().(*phpLang)
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/tests/AATest.php":     "<?php\n",
 		"pkg/tests/sub/AATest.php": "<?php\n",
 	})
@@ -165,7 +141,7 @@ func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
 	for _, locked := range []string{"src", "tests", "test"} {
 		t.Run(locked, func(t *testing.T) {
 			root := t.TempDir()
-			writeFixture(t, root, map[string]string{"pkg/" + locked: "not a directory\n"})
+			fixture.WriteAll(t, root, map[string]string{"pkg/" + locked: "not a directory\n"})
 			generateFailing(t, root, locked)
 		})
 	}
@@ -173,7 +149,7 @@ func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
 
 func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
 	failing := filepath.Join(root, "pkg", "src", "Models")
 	real := readDir
 	readDir = func(dir string) ([]os.DirEntry, error) {
@@ -189,7 +165,7 @@ func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 func TestGenerateAllowsMissingSourceTrees(t *testing.T) {
 	lang := NewLanguage().(*phpLang)
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/tests/DemoTest.php": "<?php\nclass DemoTest {}\n",
 	})
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
@@ -203,7 +179,7 @@ func TestGenerateAllowsMissingSourceTrees(t *testing.T) {
 
 func TestImportsIndexDeclaredNames(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/src/Thing.php": "<?php\nnamespace Acme;\nclass Thing {}\ninterface Face {}\n",
 		"pkg/functions.php": "<?php\nnamespace Acme;\nfunction helper() {}\n",
 	})
@@ -281,7 +257,7 @@ func TestGenerateKeepsHandwrittenTestsWithoutSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/bench.php": "x\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/bench.php": "x\n"})
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"bench.php"}})
 	if len(result.Empty) != 0 {
 		t.Errorf("empty = %v, want none", result.Empty)
@@ -294,7 +270,7 @@ func TestGenerateKeepsLibrariesWithLabelSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/BUILD.bazel": "\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/BUILD.bazel": "\n"})
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
 	if len(result.Empty) != 0 {
 		t.Errorf("empty = %v, want none", result.Empty)
@@ -307,7 +283,7 @@ func TestGenerateSkipsSourcesOfHandwrittenRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/SumBench.php": "<?php\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/SumBench.php": "<?php\n"})
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"SumBench.php"}})
 	if len(result.Gen) != 0 {
 		t.Errorf("generated %v, want none", result.Gen)
@@ -324,7 +300,7 @@ php_binary(name = "hello", main = "bin/hello.php", deps = [":greeter"])
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{
+	fixture.WriteAll(t, root, map[string]string{
 		"pkg/hello/src/Hello/Format/Upper.php": "<?php\nnamespace Hello\\Format;\nclass Upper {}\n",
 		"pkg/hello/src/Hello/Greeter.php":      "<?php\nnamespace Hello;\nuse Hello\\Format\\Upper;\nclass Greeter {}\n",
 		"pkg/hello/bin/hello.php":              "<?php\nnew Hello\\Greeter();\n",
@@ -362,7 +338,7 @@ php_library(name = "factory_deprecations", srcs = [], deps = [":pkg"])
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeFixture(t, root, map[string]string{"pkg/src/Keep.php": "<?php\nclass Keep {}\n"})
+	fixture.WriteAll(t, root, map[string]string{"pkg/src/Keep.php": "<?php\nclass Keep {}\n"})
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
 	for _, r := range result.Empty {
 		if r.Name() == "factory_deprecations" {

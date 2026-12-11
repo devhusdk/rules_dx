@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -149,9 +150,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	for _, src := range tests {
 		r := rule.NewRule(TestKind, testNames[src])
-		common.SizeSmall(r)
-		r.SetAttr("srcs", []string{src})
 		r.SetAttr("main", src)
+		if handwritten := handwrittenTest(args.File, src); handwritten == nil {
+			common.SizeSmall(r)
+			r.SetAttr("srcs", []string{src})
+		} else if srcs := handwritten.AttrStrings("srcs"); len(srcs) > 0 {
+			r.SetAttr("srcs", srcs)
+		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(importsOf(args, []string{src}, rep)))
 	}
@@ -160,6 +165,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
+}
+
+func handwrittenTest(f *rule.File, main string) *rule.Rule {
+	if f == nil {
+		return nil
+	}
+	for _, r := range f.Rules {
+		if r.Kind() == TestKind && r.AttrString("main") == main {
+			return r
+		}
+	}
+	return nil
 }
 
 func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
@@ -171,7 +188,13 @@ func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool
 		if main := r.AttrString("main"); main != "" {
 			files = append(files, main)
 		}
+		if len(files) == 0 {
+			return false
+		}
 		for _, src := range files {
+			if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, "//") {
+				return false
+			}
 			if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
 				return false
 			}

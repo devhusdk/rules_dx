@@ -20,7 +20,6 @@ load("//core:platform_key.bzl", "platform_constraints")
     ]
 ]
 
-# keep
 lua_test(
     name = "negative_test",
     data = [

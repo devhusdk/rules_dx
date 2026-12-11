@@ -7,7 +7,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 lua_library(
     name = "conformance",
     srcs = ["greet.lua"],
@@ -32,14 +31,12 @@ lua_binary(
     deps = [":conformance"],
 )
 
-# keep
 lua_binary(
     name = "lock_hello",
     main = "lock_main.lua",
     deps = ["@rocks_lua.tests.luarocks//inspect"],
 )
 
-# keep
 lua_test(
     name = "pass_subject_test",
     size = "small",
@@ -48,7 +45,6 @@ lua_test(
     deps = [":conformance"],
 )
 
-# keep
 lua_test(
     name = "fail_subject_test",
     size = "small",

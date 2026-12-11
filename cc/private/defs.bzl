@@ -1,5 +1,6 @@
 """Minimal C, C++ and Objective-C wrappers."""
 
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
@@ -13,7 +14,6 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -318,11 +318,11 @@ def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, 
     dx_bench_test(
         name,
         cc_binary,
-        sh_test,
+        native_test,
         kwargs,
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs, "deps": (deps or []) + [Label("@google_benchmark//:benchmark_main")]},
-        runner_kwargs = {"srcs": [Label("//cc/private:bench_run.sh")]},
+        runner_kwargs = {"src": Label("//cc/private:bench_run")},
         pass_binary = True,
     )

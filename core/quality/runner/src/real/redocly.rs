@@ -5,11 +5,13 @@ use std::path::Path;
 
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-use quality_preflight::api_spec_preflight::{self, Problem};
+use quality_preflight::api_spec_preflight;
 
 use super::check::ToolDef;
-use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
+use super::{
+    RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed,
+    preflight_finding,
+};
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
@@ -64,7 +66,7 @@ impl RealBackend {
                 findings.extend(
                     problems
                         .into_iter()
-                        .map(|problem| preflight_finding(absolute, problem)),
+                        .map(|problem| preflight_finding("redocly", absolute, problem)),
                 );
                 continue;
             }
@@ -95,25 +97,5 @@ impl RealBackend {
             )?);
         }
         Ok(findings)
-    }
-}
-
-fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: root.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "redocly".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
     }
 }

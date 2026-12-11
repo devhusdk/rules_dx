@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/kubernetes_preflight.rs",
         "src/lib.rs",
+        "src/problem.rs",
         "src/rendered.rs",
         "src/yaml_index.rs",
     ],

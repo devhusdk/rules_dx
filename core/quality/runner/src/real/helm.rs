@@ -10,9 +10,11 @@ use quality_manifest::rendered::{RenderedFile, join_rel};
 
 use super::check::ToolDef;
 use super::explicit_steps::{Explicit, Gate};
-use super::kubeconform::{docs_dir, preflight_finding};
+use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
-use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use super::{
+    RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed, preflight_finding,
+};
 use quality_exec::schema::{FILES, Rendered};
 
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
@@ -263,17 +265,14 @@ fn preflight_rendered(
             checked.documents,
         );
         if has_owner {
-            findings.extend(
-                checked
-                    .problems
-                    .into_iter()
-                    .map(|problem| reset_position(preflight_finding(&absolute, problem))),
-            );
+            findings.extend(checked.problems.into_iter().map(|problem| {
+                reset_position(preflight_finding("kubeconform", &absolute, problem))
+            }));
             owned.push(entry);
         } else {
             for problem in checked.problems {
                 findings.push(moved_finding(
-                    preflight_finding(&absolute, problem),
+                    preflight_finding("kubeconform", &absolute, problem),
                     &file.path,
                 ));
             }

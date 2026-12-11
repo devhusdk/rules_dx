@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use quality_manifest::problem;
+pub use quality_manifest::problem::Problem;
 use saphyr_parser::{Event, Parser};
 
 pub const RULE_SYNTAX: &str = "dx/api-spec-syntax";
@@ -18,14 +20,6 @@ pub const BUILTIN_RULESETS: &[&str] = &[
 const FORBIDDEN_CONFIG_KEYS: &[&str] = &["plugins", "resolve"];
 
 const EXTENDS_BY_NAME: &str = "redocly config extends must list builtin rulesets by name";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Problem {
-    pub column: u64,
-    pub line: u64,
-    pub message: String,
-    pub rule: &'static str,
-}
 
 #[derive(Debug, Default)]
 struct Scanned {
@@ -85,12 +79,7 @@ fn wants_key(stack: &[Frame]) -> bool {
 }
 
 fn syntax(line: usize, col: usize, detail: &str) -> Problem {
-    Problem {
-        column: col as u64 + 1,
-        line: line.max(1) as u64,
-        message: format!("not valid YAML or JSON: {detail}"),
-        rule: RULE_SYNTAX,
-    }
+    problem::syntax(RULE_SYNTAX, line, col, detail)
 }
 
 fn scan(text: &str) -> Result<Scanned, Problem> {

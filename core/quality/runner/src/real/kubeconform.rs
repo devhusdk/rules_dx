@@ -3,12 +3,14 @@ use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
-use quality_manifest::kubernetes_preflight::{self, Document, Problem};
+use quality_manifest::kubernetes_preflight::{self, Document};
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
-use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed};
+use super::{
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parsed,
+    preflight_finding,
+};
 
 const DOCS_REL: &str = "dx-kubeconform/docs";
 
@@ -69,7 +71,7 @@ impl RealBackend {
                     checked
                         .problems
                         .into_iter()
-                        .map(|problem| preflight_finding(absolute, problem)),
+                        .map(|problem| preflight_finding("kubeconform", absolute, problem)),
                 );
             }
             owned.push((
@@ -157,26 +159,6 @@ impl RealBackend {
             tool_id,
             parse_kubeconform(&out.stdout, &out.stderr, out.code, &targets),
         )
-    }
-}
-
-pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
-    FileFinding {
-        file: file.to_string_lossy().into_owned(),
-        finding: Finding {
-            tool_id: "kubeconform".to_owned(),
-            rule_id: problem.rule.to_owned(),
-            message: problem.message,
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                line: problem.line,
-                column: problem.column,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
     }
 }
 

@@ -406,8 +406,7 @@ mod tests {
     use core::time::Duration;
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
+    use dx_testing::link_dir;
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])
@@ -558,7 +557,6 @@ mod tests {
         assert_eq!(data_lines(&mut String::new(), root, "", &data), Some(()));
     }
 
-    #[cfg(unix)]
     #[test]
     fn bazel_convenience_links_in_the_root_keep_the_graph() {
         let scratch = workspace();
@@ -570,7 +568,8 @@ mod tests {
                 .run_query(&argv, root)
                 .unwrap(),
         );
-        symlink("/nonexistent", root.join("bazel-bin")).unwrap();
+        let output = dx_test_scratch::scratch("dx-graph-cache-output-").unwrap();
+        link_dir(output.path(), &root.join("bazel-bin")).unwrap();
         let warm = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)
             .unwrap();

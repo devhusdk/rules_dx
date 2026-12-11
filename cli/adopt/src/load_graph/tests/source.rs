@@ -2,9 +2,8 @@ use super::support::{impact, packages};
 use crate::load_graph::source::{read, read_cached};
 use core::time::Duration;
 use dx_test_scratch::write;
+use dx_testing::link_dir;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 use std::time::SystemTime;
 
 #[test]
@@ -63,8 +62,7 @@ fn walk_skips_ignored_dirs_and_symlinks() {
         "load(\"@demo//:defs.bzl\", \"d\")\n",
     )
     .unwrap();
-    #[cfg(unix)]
-    symlink(root.join("real"), root.join("bazel-out")).expect("symlink");
+    link_dir(&root.join("real"), &root.join("bazel-out")).expect("symlink");
     assert_eq!(
         impact(root, &["defs.bzl"], &[]),
         [packages("defs.bzl", &["//nested:all", "//real:all"])]

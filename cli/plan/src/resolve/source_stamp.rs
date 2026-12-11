@@ -614,10 +614,9 @@ mod tests {
         assert_eq!(fs::read_dir(&shared).unwrap().count(), before);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_directory_symlink_is_never_shared() {
-        use std::os::unix::fs::symlink;
+        use dx_testing::link_dir;
         let source = workspace();
         let scratch = dx_test_scratch::scratch("dx-resolve-shared-stamp-").unwrap();
         let first = worktree(scratch.path(), "one", source.path());
@@ -628,10 +627,10 @@ mod tests {
             .unwrap()
             .set_modified(past.unwrap())
             .unwrap();
-        symlink(&target, first.join("pkg/link")).unwrap();
+        link_dir(&target, &first.join("pkg/link")).unwrap();
         settled(&first);
         let second = worktree(scratch.path(), "two", source.path());
-        symlink(scratch.path().join("target"), second.join("pkg/link")).unwrap();
+        link_dir(&scratch.path().join("target"), &second.join("pkg/link")).unwrap();
         assert_eq!(stamp(&second).read(), None);
     }
 

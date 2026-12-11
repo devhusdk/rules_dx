@@ -468,15 +468,14 @@ mod tests {
             .collect()
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_nested_bazel_convenience_symlink_is_rejected() {
-        use std::os::unix::fs::symlink;
         let root = temp();
         fs::create_dir_all(root.join("e2e/internal_bzl")).expect("dir");
-        symlink(
-            "/nonexistent/execroot/bazel-out",
-            root.join("e2e/internal_bzl/bazel-out"),
+        fs::create_dir_all(root.join("execroot/bazel-out")).expect("execroot");
+        dx_testing::link_dir(
+            &root.join("execroot/bazel-out"),
+            &root.join("e2e/internal_bzl/bazel-out"),
         )
         .expect("link");
         fs::write(root.join("e2e/internal_bzl/bazel-notes"), b"x").expect("file");

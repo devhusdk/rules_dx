@@ -1679,39 +1679,41 @@ mod tests {
         assert_eq!(cloudflare_pages_verify_main(&["v".to_owned()]), 1i32);
     }
 
+    #[test]
+    fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
+        let dir = site(&[("index.html", "x")]);
+        let target = site(&[("real.txt", "x")]);
+        dx_testing::link_dir(target.path(), &dir.path().join("link")).expect("symlink");
+        assert!(matches!(
+            pages_scan_site(dir.path()).expect_err("symlink"),
+            PagesError::SymlinkNotFile { rel } if rel == "link"
+        ));
+        let broken = site(&[("index.html", "x")]);
+        let gone = site(&[]);
+        dx_testing::link_dir(gone.path(), &broken.path().join("gone")).expect("symlink");
+        gone.close().expect("remove target");
+        assert!(matches!(
+            pages_scan_site(broken.path()).expect_err("broken"),
+            PagesError::BrokenSymlink { rel, source: _source } if rel == "gone"
+        ));
+        let big = site(&[("index.html", "x")]);
+        let file = fs::File::create(big.path().join("big.bin")).expect("big");
+        file.set_len(MAX_FILE_BYTES + 1).expect("len");
+        assert!(matches!(
+            pages_scan_site(big.path()).expect_err("big"),
+            PagesError::TooLarge {
+                rel: _rel,
+                bytes: _bytes
+            }
+        ));
+    }
+
     #[cfg(unix)]
     mod unix {
         use super::*;
         use dx_testing::CommandExt as _;
         use std::ffi::OsStr;
-        use std::fs::File;
         use std::os::unix::fs::symlink;
-
-        #[test]
-        fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
-            let dir = site(&[("index.html", "x")]);
-            symlink("/etc", dir.path().join("link")).expect("symlink");
-            assert!(matches!(
-                pages_scan_site(dir.path()).expect_err("symlink"),
-                PagesError::SymlinkNotFile { rel } if rel == "link"
-            ));
-            let broken = site(&[("index.html", "x")]);
-            symlink("/nonexistent/target", broken.path().join("gone")).expect("symlink");
-            assert!(matches!(
-                pages_scan_site(broken.path()).expect_err("broken"),
-                PagesError::BrokenSymlink { rel, source: _source } if rel == "gone"
-            ));
-            let big = site(&[("index.html", "x")]);
-            let file = File::create(big.path().join("big.bin")).expect("big");
-            file.set_len(MAX_FILE_BYTES + 1).expect("len");
-            assert!(matches!(
-                pages_scan_site(big.path()).expect_err("big"),
-                PagesError::TooLarge {
-                    rel: _rel,
-                    bytes: _bytes
-                }
-            ));
-        }
 
         #[test]
         fn scan_follows_symlinks_to_regular_files() {

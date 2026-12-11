@@ -10,8 +10,6 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Error as IoError;
-#[cfg(unix)]
-use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 
 const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n)\n";
@@ -52,12 +50,11 @@ fn a_starred_manifest_matches_any_stem() {
     assert!(usage::holds(dir.path(), "*.opam"));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symlink_back_to_an_ancestor_is_not_walked() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     dx_testing::write(&dir.path().join("src/lib.rs"), "fn main() {}\n");
-    unix_symlink(dir.path(), dir.path().join("src/loop")).expect("link");
+    dx_testing::link_dir(dir.path(), &dir.path().join("src/loop")).expect("link");
     let files = usage::collect_sources(dir.path(), None).expect("walk");
     assert_eq!(files, vec![dir.path().join("src/lib.rs")]);
     dx_testing::write(&dir.path().join("main.go"), "package main\n");
@@ -65,14 +62,17 @@ fn a_symlink_back_to_an_ancestor_is_not_walked() {
     assert_eq!(found, vec![dir.path().join("main.go")]);
 }
 
-#[cfg(unix)]
 #[test]
 fn an_unreadable_go_source_fails_the_missing_scan() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("go.mod");
     dx_testing::write(&manifest, "module example.com/app\n\ngo 1.22\n");
     let locked = dir.path().join("main.go");
-    unix_symlink(&locked, &locked).expect("symlink loop");
+    let partner = dir.path().join("partner");
+    fs::create_dir_all(&partner).expect("partner");
+    dx_testing::link_dir(&partner, &locked).expect("link");
+    fs::remove_dir(&partner).expect("remove partner");
+    dx_testing::link_dir(&locked, &partner).expect("link back");
     let found = find_missing_go(&manifest, dir.path(), &[]);
     assert_unreadable_sources(found.expect_err("unreadable source"), &locked);
 }

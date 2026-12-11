@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use thiserror as _;
 
-use cc_context::{AqueryGraph, Error};
+use cc_context::{AqueryGraph, CompilerBanner, Error};
 
 const USAGE: &str = "Usage: bazel run //cc/private/tools/context:qualify -- --target <label>... \
 [--compiler <name>] [--output <file>] [--bazel <bin>] [-- <bazel flags>...]";
@@ -20,6 +20,8 @@ const IDENTITIES: [&str; 2] = [
     "//cc/private/tools/context:identity",
     "//cc/private/tools/context:identity_exec",
 ];
+
+const BANNER: &str = "//cc/private/tools/context:compiler_banner";
 
 struct Runner {
     bazel: String,
@@ -77,8 +79,7 @@ fn main() -> ExitCode {
 
 fn parse(args: Vec<String>) -> Result<Options, Error> {
     let mut targets = Vec::new();
-    let mut flags =
-        vec!["--modify_execution_info=CppCompile=+no-remote,CppCompile=+no-cache".to_owned()];
+    let mut flags = Vec::new();
     let mut output = None;
     let mut bazel = "bazel".to_owned();
     let mut compiler = None;
@@ -114,6 +115,34 @@ fn parse(args: Vec<String>) -> Result<Options, Error> {
     })
 }
 
+fn output_files(runner: &mut Runner, flags: &[String], expr: &str) -> Result<Vec<PathBuf>, Error> {
+    let mut cquery = vec!["--output=files".to_owned()];
+    cquery.extend(flags.iter().cloned());
+    cquery.push(expr.to_owned());
+    let files = runner.bazel(&["cquery"], &cquery)?;
+    Ok(files
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| runner.cwd.join(line.trim()))
+        .collect())
+}
+
+fn read_banner(paths: &[PathBuf], argv0: &str) -> Result<String, Error> {
+    for path in paths {
+        let text = fs::read_to_string(path).map_err(|err| {
+            Error::Usage(format!("cannot read banner '{}': {err}", path.display()))
+        })?;
+        let banners: Vec<CompilerBanner> = serde_json::from_str(&text)
+            .map_err(|err| Error::Usage(format!("malformed banner '{}': {err}", path.display())))?;
+        if let Some(banner) = banners.into_iter().find(|item| item.compiler == argv0) {
+            return Ok(banner.banner);
+        }
+    }
+    Err(Error::Usage(format!(
+        "no compiler banner for argv0 '{argv0}'"
+    )))
+}
+
 fn run(args: Vec<String>) -> Result<(), Error> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!("{USAGE}");
@@ -131,23 +160,17 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         .map_err(|err| Error::Usage(format!("run through 'bazel run' (no workspace): {err}")))?;
     let mut runner = Runner {
         bazel,
-        cwd: cwd.clone(),
+        cwd,
         log: Vec::new(),
     };
     let mut build: Vec<String> = flags.clone();
     build.extend(targets.iter().cloned());
     build.extend(IDENTITIES.iter().map(ToString::to_string));
+    build.push(BANNER.to_owned());
     let _unused1 = runner.bazel(&["build"], &build)?;
 
-    let mut cquery = vec!["--output=files".to_owned()];
-    cquery.extend(flags.iter().cloned());
-    cquery.push(IDENTITIES.join(" + "));
-    let files = runner.bazel(&["cquery"], &cquery)?;
-    let identity_paths: Vec<PathBuf> = files
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| cwd.join(line.trim()))
-        .collect();
+    let identity_paths = output_files(&mut runner, &flags, &IDENTITIES.join(" + "))?;
+    let banner_paths = output_files(&mut runner, &flags, BANNER)?;
 
     let universe = targets.join(" + ");
     let mut aquery = vec![
@@ -161,10 +184,6 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         .bazel(&["info"], &["execution_root".to_owned()])?
         .trim()
         .to_owned();
-    let output_base = runner
-        .bazel(&["info"], &["output_base".to_owned()])?
-        .trim()
-        .to_owned();
 
     let mut graph = AqueryGraph::parse(&record)?;
     graph.retain_owned(&targets);
@@ -173,20 +192,12 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     if commands.is_empty() {
         return Err(Error::Usage("aquery returned no compile action".to_owned()));
     }
-    let qualified = cc_context::qualify(&graph, &commands, &PathBuf::from(&execroot))?;
+    let qualified = cc_context::qualify(&graph, &commands)?;
 
     let (version, _) = runner.exec("git", &["rev-parse".to_owned(), "HEAD".to_owned()])?;
     let bazel_version = runner.bazel(&["version"], &[])?;
     let banner = match commands.first().and_then(|item| item.arguments.first()) {
-        Some(argv0) => {
-            let (program, probe_args) = cc_context::version_probe(
-                &PathBuf::from(&execroot),
-                &PathBuf::from(&output_base),
-                argv0,
-            );
-            let (out, err) = runner.exec(&program.to_string_lossy(), &probe_args)?;
-            format!("{out}{err}")
-        }
+        Some(argv0) => read_banner(&banner_paths, argv0)?,
         None => String::new(),
     };
     let evidence = serde_json::json!({

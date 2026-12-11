@@ -1,6 +1,6 @@
 load("@dx_crates//cc_context:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//cc/private/tools/context:identity.bzl", "cc_context_exec_identity", "cc_context_identity")
+load("//cc/private/tools/context:identity.bzl", "cc_compiler_banner", "cc_context_exec_identity", "cc_context_identity")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -37,6 +37,11 @@ cc_context_exec_identity(
     visibility = ["//:__subpackages__"],
 )
 
+cc_compiler_banner(
+    name = "compiler_banner",
+    visibility = ["//:__subpackages__"],
+)
+
 rust_library(
     name = "cc_context",
     srcs = ["src/lib.rs"],
@@ -61,6 +66,15 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "banner",
+    srcs = ["banner/main.rs"],
+    aliases = aliases(),
+    crate_name = "banner",
+    crate_root = "banner/main.rs",
+    deps = all_crate_deps(normal = True) + [":cc_context"],
 )
 
 rust_binary(

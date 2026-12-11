@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+use crate::host::Host as _;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
 use std::fs;

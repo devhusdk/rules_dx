@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,7 +12,6 @@ rust_binary(
     crate_root = "src/main.rs",
     deps = [
         "//android/private/packaging/ops",
-        "//apple/private/tools/ops",
         "//cli/fuzz_run:dx_fuzz_run",
         "//cli/hpc_coverage:dx_hpc_coverage",
         "//cli/lcov:dx_lcov",
@@ -22,7 +22,10 @@ rust_binary(
         "//rust/private/tools/bench_report:dx_bench_report",
         "//rust/private/tools/shard_runner:dx_shard_runner",
         "//tools/coverage/sancov:dx_sancov",
-    ],
+    ] + on_windows(
+        [],
+        ["//apple/private/tools/ops"],
+    ),
 )
 
 rust_test(

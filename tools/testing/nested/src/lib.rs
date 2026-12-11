@@ -383,6 +383,14 @@ mod tests {
     }
 
     #[test]
+    fn a_wildcard_credential_helper_host_names_no_cache() {
+        for helper in ["*.example.com", "*"] {
+            let flag = format!("--credential_helper={helper}=/t/helper.sh");
+            assert_eq!(remote_flags(&flag), [flag.as_str()]);
+        }
+    }
+
+    #[test]
     fn the_remote_report_names_flags_and_never_their_values() {
         let none = remote_report(&[]);
         assert_eq!(
@@ -2284,7 +2292,9 @@ fn remote_flags(args: &str) -> Vec<String> {
         .iter()
         .find_map(|flag| flag.strip_prefix("--credential_helper="))
         .and_then(|value| value.split_once('=').map(|(host, _)| host.to_owned()));
-    if let Some(host) = helper_host.filter(|host| !has_cache && !host.is_empty()) {
+    if let Some(host) =
+        helper_host.filter(|host| !has_cache && !host.is_empty() && !host.contains('*'))
+    {
         flags.insert(0, format!("--remote_cache=grpcs://{host}"));
     }
     flags

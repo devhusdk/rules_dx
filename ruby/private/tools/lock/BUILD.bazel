@@ -51,7 +51,6 @@ rust_test(
         "//cli/lock:dx_lock",
         "//cli/lock:dx_lock_testing",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

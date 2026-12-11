@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use base64 as _;
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use nuget_lock::{
         Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
@@ -55,38 +55,25 @@ NUGET
         }
     }
 
-    fn set(manifest: &str, state: &str) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join("paket.dependencies"), manifest).expect("manifest");
-        fs::write(dir.path().join("paket.lock"), state).expect("state");
-        dir
+    fn set(manifest: &str, state: &str) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("paket.dependencies", manifest), ("paket.lock", state)])
     }
 
     fn lock(dir: &Path, registry: &Registry) -> Result<Outcome, Error> {
         let hub = dx_families::hub("nuget").expect("nuget is registered");
         let spec = Nuget::spec(hub);
-        run(
-            &spec,
-            &Args {
-                dir: dir.to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
-            &Nuget::new(&spec, registry),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Nuget::new(&spec, registry), &NoFetch)
     }
 
     #[test]
     fn registry_fixtures_write_the_golden_lock() {
         let dir = set(MANIFEST, STATE);
         assert_eq!(lock(dir.path(), &Registry::new()), Ok(Outcome::Written));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &dir.path().join("nuget.lock.json"),
-            Some("csharp/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "csharp/private/tools/lock/testdata/golden.lock.json",
+        );
         let state = fs::read_to_string(dir.path().join("paket.lock")).expect("state");
         assert_eq!(state, STATE);
     }

@@ -2,9 +2,8 @@
 mod tests {
 
     use ansible_lock::{Ansible, parse_requirements};
-    use dx_lock::{Args, Error, Outcome, run};
+    use dx_lock::{Error, Outcome};
     use dx_lock_testing::FixtureFetch;
-    use std::fs;
     use std::path::Path;
 
     const MANIFEST: &str = "---
@@ -30,39 +29,27 @@ collections:
 
     fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("ansible").expect("ansible is registered");
-        run(
-            &Ansible::spec(hub),
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
-            &Ansible,
-            archives,
-        )
+        dx_lock_testing::lock(&Ansible::spec(hub), dir, &Ansible, archives)
     }
 
     #[test]
     fn pinned_collections_write_the_golden_lock() {
         let hub = dx_families::hub("ansible").expect("ansible is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), MANIFEST).expect("manifest");
+        let dir = dx_lock_testing::dir_with(&[(&hub.manifest, MANIFEST)]);
         let archives = archives();
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
         assert_eq!(archives.asked().len(), 2);
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &dir.path().join(hub.lock.as_deref().expect("lock")),
-            Some("ansible/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "ansible/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
     #[test]
     fn a_fresh_lock_downloads_nothing() {
         let hub = dx_families::hub("ansible").expect("ansible is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), MANIFEST).expect("manifest");
+        let dir = dx_lock_testing::dir_with(&[(&hub.manifest, MANIFEST)]);
         assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
         let archives = archives();
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));

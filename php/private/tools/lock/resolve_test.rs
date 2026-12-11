@@ -8,7 +8,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -69,26 +69,15 @@ mod tests {
         fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
     }
 
-    fn set(manifest: &str) -> tempfile::TempDir {
+    fn set(manifest: &str) -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("composer").expect("composer is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
-        dir
+        dx_lock_testing::dir_with(&[(&hub.manifest, manifest)])
     }
 
     fn lock(dir: &Path, remote: &Remote) -> Result<Outcome, Error> {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Php::spec(hub);
-        run(
-            &spec,
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
-            &Php::new(&spec, remote),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Php::new(&spec, remote), &NoFetch)
     }
 
     fn archives(remote: &Remote) -> Vec<String> {
@@ -107,18 +96,16 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), [FACTORY_ZIP, MESSAGE_ZIP]);
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &dir.path().join("composer.lock.json"),
-            Some("php/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN_STATE"),
+            "php/private/tools/lock/testdata/golden.lock.json",
+        );
+        dx_lock_testing::assert_golden(
+            "GOLDEN_STATE",
             &dir.path().join("composer.lock"),
-            Some("php/private/tools/lock/testdata/golden.composer.lock"),
-        )
-        .expect("the state matches the golden");
+            "php/private/tools/lock/testdata/golden.composer.lock",
+        );
     }
 
     #[test]
@@ -154,13 +141,9 @@ mod tests {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Php::spec(hub);
-        let error = run(
+        let error = dx_lock_testing::lock(
             &spec,
-            &Args {
-                check: false,
-                dir: dir.path().to_owned(),
-                upgrade: Vec::new(),
-            },
+            dir.path(),
             &Php::new(&spec, &UnsafeArchive),
             &NoFetch,
         )

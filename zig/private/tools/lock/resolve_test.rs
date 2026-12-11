@@ -3,7 +3,7 @@ mod tests {
     use std::path::Path;
     use std::{fs, io};
 
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use lzma_rs as _;
     use ruzstd as _;
@@ -66,26 +66,15 @@ mod tests {
         }
     }
 
-    fn set(manifest: &str) -> tempfile::TempDir {
+    fn set(manifest: &str) -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("zig").expect("zig is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
-        dir
+        dx_lock_testing::dir_with(&[(&hub.manifest, manifest)])
     }
 
     fn lock(dir: &Path, archives: &Archives) -> Result<Outcome, Error> {
         let hub = dx_families::hub("zig").expect("zig is registered");
         let spec = Zig::spec(hub);
-        run(
-            &spec,
-            &Args {
-                dir: dir.to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
-            &Zig::new(&spec, archives),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Zig::new(&spec, archives), &NoFetch)
     }
 
     #[test]
@@ -96,12 +85,11 @@ mod tests {
         assert_eq!(archives.0.asked(), [BASE, MINI]);
         let hub = dx_families::hub("zig").expect("zig is registered");
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("zig/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "zig/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
     fn other_format_lock(extension: &str, sha256: &str, inputs: &str) {
@@ -205,13 +193,9 @@ mod tests {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("zig").expect("zig is registered");
         let spec = Zig::spec(hub);
-        let error = run(
+        let error = dx_lock_testing::lock(
             &spec,
-            &Args {
-                dir: dir.path().to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
+            dir.path(),
             &Zig::new(&spec, &UnsafeArchive),
             &NoFetch,
         )

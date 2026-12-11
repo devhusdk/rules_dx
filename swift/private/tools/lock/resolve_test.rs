@@ -6,7 +6,7 @@ mod tests {
     use std::path::Path;
     use std::path::PathBuf;
 
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::NoFetch;
     use swift_lock::Swift;
 
@@ -52,20 +52,19 @@ let package = Package(
         )
     }
 
-    fn set(location: &str) -> tempfile::TempDir {
+    fn set(location: &str) -> dx_lock_testing::TempDir {
         set_named("mini", location)
     }
 
-    fn set_named(identity: &str, location: &str) -> tempfile::TempDir {
+    fn set_named(identity: &str, location: &str) -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), MANIFEST).expect("manifest");
-        fs::write(
-            dir.path().join(hub.state.as_deref().expect("state")),
-            state(identity, location),
-        )
-        .expect("state");
-        dir
+        dx_lock_testing::dir_with(&[
+            (&hub.manifest, MANIFEST),
+            (
+                hub.state.as_deref().expect("state"),
+                &state(identity, location),
+            ),
+        ])
     }
 
     fn swift() -> PathBuf {
@@ -77,16 +76,7 @@ let package = Package(
         let spec = Swift::spec(hub);
         let swift = swift();
         let resolver = Swift::new(swift, &spec, archives);
-        run(
-            &spec,
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
-            &resolver,
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &resolver, &NoFetch)
     }
 
     #[test]
@@ -102,19 +92,16 @@ let package = Package(
         );
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("swift/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "swift/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
-    fn bare(manifest: &str) -> tempfile::TempDir {
+    fn bare(manifest: &str) -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
-        dir
+        dx_lock_testing::dir_with(&[(&hub.manifest, manifest)])
     }
 
     #[test]
@@ -137,12 +124,11 @@ let package = Package(
             self::state("mini", "https://github.com/example/mini")
         );
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("swift/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "swift/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
     #[test]
@@ -218,17 +204,8 @@ let package = Package(
         let spec = Swift::spec(hub);
         let download = Fixed(bytes);
         let resolver = Swift::new(swift(), &spec, &download);
-        let error = run(
-            &spec,
-            &Args {
-                check: false,
-                dir: dir.path().to_owned(),
-                upgrade: Vec::new(),
-            },
-            &resolver,
-            &NoFetch,
-        )
-        .expect_err("refused");
+        let error =
+            dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch).expect_err("refused");
         assert!(
             error.to_string().contains("declares dependencies"),
             "{error}"
@@ -300,11 +277,10 @@ let package = Package(
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN_MULTI"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN_MULTI",
             &actual,
-            Some("swift/private/tools/lock/testdata/multi.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "swift/private/tools/lock/testdata/multi.lock.json",
+        );
     }
 }

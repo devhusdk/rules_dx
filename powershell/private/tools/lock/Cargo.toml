@@ -11,6 +11,3 @@ path = "src/resolve.rs"
 [[test]]
 name = "resolve_test"
 path = "resolve_test.rs"
-
-[dev-dependencies]
-tempfile = "3"

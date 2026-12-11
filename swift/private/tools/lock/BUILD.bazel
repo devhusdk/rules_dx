@@ -70,16 +70,14 @@ rust_test(
         "@platforms//os:macos": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":swift_lock_lib",
         "//cli/archive:dx_archive",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock:dx_lock_testing",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

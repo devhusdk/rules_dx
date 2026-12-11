@@ -76,6 +76,7 @@ rust_library(
         ":dx_lock",
         "//cli/digest:dx_digest",
         "//tools/testing:dx_testing",
+        "@dx_crates//tempfile",
     ],
 )
 

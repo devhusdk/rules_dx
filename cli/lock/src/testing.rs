@@ -1,7 +1,45 @@
 use std::sync::{Mutex, PoisonError};
 
-use dx_lock::{Error, Fetch};
+use dx_lock::{Args, Error, Fetch, Outcome, Resolver, Spec, run};
 use std::fs;
+use std::path::Path;
+pub use tempfile::TempDir;
+
+#[must_use]
+#[inline]
+pub fn args(dir: &Path, check: bool) -> Args {
+    Args {
+        check,
+        dir: dir.to_owned(),
+        upgrade: Vec::new(),
+    }
+}
+
+#[inline]
+pub fn lock(
+    spec: &Spec,
+    dir: &Path,
+    resolver: &dyn Resolver,
+    fetch: &dyn Fetch,
+) -> Result<Outcome, Error> {
+    run(spec, &args(dir, false), resolver, fetch)
+}
+
+#[must_use]
+#[inline]
+pub fn dir_with(files: &[(&str, &str)]) -> TempDir {
+    let dir = tempfile::tempdir().expect("set directory");
+    for &(name, text) in files {
+        fs::write(dir.path().join(name), text).expect(name);
+    }
+    dir
+}
+
+#[inline]
+pub fn assert_golden(env: &str, actual: &Path, workspace_rel: &str) {
+    dx_testing::snapshot_diff(&dx_testing::env_file(env), actual, Some(workspace_rel))
+        .expect("the file matches the golden");
+}
 
 #[derive(Debug)]
 pub struct FixtureFetch {

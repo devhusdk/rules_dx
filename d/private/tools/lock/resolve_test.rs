@@ -8,9 +8,8 @@ mod tests {
 
     use dub_lock::Dub;
     use dx_archive::ZipWriter;
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::NoFetch;
-    use tempfile::TempDir;
 
     const SILLY: &str = "https://code.dlang.org/packages/silly/1.1.1.zip";
     const BASE: &str = "https://code.dlang.org/packages/base/0.2.3.zip";
@@ -54,26 +53,15 @@ mod tests {
         }
     }
 
-    fn set(manifest: &str) -> TempDir {
+    fn set(manifest: &str) -> dx_lock_testing::TempDir {
         let hub = dx_families::hub("dub").expect("dub is registered");
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
-        dir
+        dx_lock_testing::dir_with(&[(&hub.manifest, manifest)])
     }
 
     fn lock(dir: &Path, registry: &Registry) -> Result<Outcome, Error> {
         let hub = dx_families::hub("dub").expect("dub is registered");
         let spec = Dub::spec(hub);
-        run(
-            &spec,
-            &Args {
-                dir: dir.to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
-            &Dub::new(&spec, registry),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Dub::new(&spec, registry), &NoFetch)
     }
 
     #[test]
@@ -83,12 +71,11 @@ mod tests {
         assert_eq!(lock(dir.path(), &registry), Ok(Outcome::Written));
         let hub = dx_families::hub("dub").expect("dub is registered");
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("d/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "d/private/tools/lock/testdata/golden.lock.json",
+        );
         let state = fs::read_to_string(dir.path().join("dub.selections.json")).expect("state");
         assert_eq!(
             state,
@@ -136,13 +123,9 @@ mod tests {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("dub").expect("dub is registered");
         let spec = Dub::spec(hub);
-        let error = run(
+        let error = dx_lock_testing::lock(
             &spec,
-            &Args {
-                dir: dir.path().to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
+            dir.path(),
             &Dub::new(&spec, &OversizedManifest),
             &NoFetch,
         )

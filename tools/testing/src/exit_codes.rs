@@ -14,7 +14,7 @@ impl Cli {
     #[inline]
     pub fn assert_fails(&self, args: &[&str], code: i32, reason: &str) {
         let run = self.run(args, None);
-        assert_eq!(run.status.code(), Some(code));
+        crate::assert_exit_code(&run, code);
         assert_eq!(stderr(&run), format!("{}: {reason}\n", self.name));
     }
 
@@ -34,7 +34,7 @@ impl Cli {
     #[inline]
     pub fn assert_usage_exits_2(&self, args: &[&str]) {
         let run = self.run(args, None);
-        assert_eq!(run.status.code(), Some(2i32));
+        crate::assert_exit_code(&run, 2);
         assert!(stderr(&run).starts_with("usage:"));
     }
 

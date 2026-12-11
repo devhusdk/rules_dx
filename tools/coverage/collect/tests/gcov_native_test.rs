@@ -121,11 +121,7 @@ mod tests {
     fn reports_hit_and_missed_lines() {
         let run = setup("report");
         let out = collect(&run);
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        dx_testing::assert_success(&out);
         let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
         assert!(
             lcov.contains("SF:cc/tests/fixtures/gcc_coverage/lib.c"),
@@ -143,11 +139,7 @@ mod tests {
     fn reports_shared_library_lines() {
         let run = setup("shared");
         let out = collect(&run);
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        dx_testing::assert_success(&out);
         let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
         let record = lcov
             .split("end_of_record")
@@ -189,11 +181,7 @@ mod tests {
         for name in ["first", "second"] {
             let run = setup(name);
             let out = collect(&run);
-            assert!(
-                out.status.success(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
-            );
+            dx_testing::assert_success(&out);
             let lcov = fs::read_to_string(run.coverage_dir.join("coverage.dat")).unwrap();
             fs::write(merge_dir.join(format!("{name}.dat")), &lcov).unwrap();
             single = line_counts(&lcov, source);

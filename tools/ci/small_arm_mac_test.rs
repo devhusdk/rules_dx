@@ -21,11 +21,7 @@ mod tests {
             .env("GITHUB_ENV", &env_file)
             .run_output()
             .expect("run script");
-        assert!(
-            done.status.success(),
-            "{}",
-            String::from_utf8_lossy(&done.stderr)
-        );
+        dx_testing::assert_success(&done);
         (
             fs::read_to_string(&rc).expect("rc"),
             fs::read_to_string(&env_file).expect("env file"),

@@ -83,7 +83,7 @@ mod tests {
     }
 
     fn assert_code(output: &Output, code: i32) {
-        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        dx_testing::assert_exit_code(output, code);
     }
 
     #[test]

@@ -9,6 +9,6 @@ fn a_child_can_start_with_a_signal_ignored() {
     let _unused = command.args(["-c", "kill -HUP $$; echo alive"]);
     ignore_signal(&mut command, SIGHUP);
     let output = command.run_output().expect("sh");
-    assert!(output.status.success(), "{output:?}");
+    dx_testing::assert_success(&output);
     assert_eq!(output.stdout, b"alive\n");
 }

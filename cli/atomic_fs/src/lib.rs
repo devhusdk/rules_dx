@@ -684,7 +684,7 @@ mod tests {
                 .expect("spawn bare-path child")
         };
         let ok = spawn();
-        assert!(ok.status.success(), "{ok:?}");
+        dx_testing::assert_success(&ok);
         assert!(
             scratch.path().join("dx-atomic-fs-bare-child-ok").exists(),
             "child ran the assertions"

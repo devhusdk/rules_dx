@@ -240,7 +240,6 @@ pub(crate) fn env_test_in_child(test: &str) -> bool {
     if env::var_os(ENV_CHILD).is_some() {
         return false;
     }
-    let _guard = dx_testing::serial();
     let mut before: Vec<_> = env::vars_os().collect();
     before.sort();
     let run = process::Command::new(env::current_exe().expect("test binary"))
@@ -640,7 +639,6 @@ mod tests {
                 panic!("child panics inside a mutated environment")
             });
         }
-        let _guard = dx_testing::serial();
         let mut before: Vec<_> = env::vars_os().collect();
         before.sort();
         let run = process::Command::new(env::current_exe().expect("test binary"))

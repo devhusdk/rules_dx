@@ -1044,3 +1044,40 @@ fn a_refused_change_ends_the_phase_as_findings() {
         }
     );
 }
+
+#[test]
+fn file_no_target_uses_selects_nothing_and_succeeds() {
+    for command in ["format", "lint", "typecheck"] {
+        let harness = Harness::new(&format!("unowned-{command}"));
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
+        harness.write_source("pkg/notes.cfg", "x\n");
+        harness
+            .query
+            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+        let (code, out, err) = harness.run(&[command, "pkg/notes.cfg", "--output=text"]);
+        assert_eq!(code, 0i32, "{command}: {out}{err}");
+        assert!(out.contains("no affected targets"), "{command}: {out}{err}");
+    }
+}
+
+#[test]
+fn unowned_file_beside_an_owned_one_checks_only_the_owned_one() {
+    let mut harness = Harness::new("unowned-beside-owned");
+    harness.write_source("pkg/BUILD.bazel", "");
+    harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
+    harness.write_source("pkg/notes.cfg", "x\n");
+    harness
+        .query
+        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+    harness.query.stand_sources(0, &["//pkg:src/lib.rs"]);
+    drop(
+        harness
+            .results
+            .insert("//pkg:lib".to_owned(), harness.valid_result(vec![], vec![])),
+    );
+    let (code, out, err) =
+        harness.run(&["lint", "pkg/src/lib.rs", "pkg/notes.cfg", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!out.contains("no affected targets"), "{out}{err}");
+}

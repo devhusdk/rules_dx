@@ -2051,7 +2051,7 @@ mod tests {
         drop(stub_tool(&runfiles, "npm"));
         fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
         let args_file = runfiles.join("args.txt");
-        let npm_rloc = format!("npm{}", env::consts::EXE_SUFFIX);
+        let npm_rloc = dx_path::host::host_filename("npm");
         let pinned = NpmApiSettings {
             api_compat: "off",
             api_baseline: "registry",
@@ -2147,7 +2147,7 @@ mod tests {
             })
             .expect("pack"),
         );
-        let extractor_rloc = format!("api-extractor{}", env::consts::EXE_SUFFIX);
+        let extractor_rloc = dx_path::host::host_filename("api-extractor");
         drop(stub_tool(&runfiles, "api-extractor"));
         let marker = runfiles.join("extractor-ran");
         let path = env::join_paths(

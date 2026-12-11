@@ -44,7 +44,7 @@ impl Watch {
         dx_testing::empty_git_repo(&workspace);
         let _unused = fs::copy(
             dx_testing::process_probe(),
-            bin.join(format!("bazel{}", env::consts::EXE_SUFFIX)),
+            bin.join(dx_path::host::host_filename("bazel")),
         )
         .expect("fake bazel");
         let mut command = Command::new(dx_binary());

@@ -354,7 +354,7 @@ fn no_cache_dir_means_no_disk_cache() {
 
 #[test]
 fn configure_real_under_bazel_test_stays_hermetic() {
-    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = dx_testing::serial();
     configure_real(Path::new("/nonexistent-dx-workspace"));
     assert_eq!(current(), &BazelRcPolicy::hermetic());
     assert_eq!(build_verb_options("build", &[]), <[String; 0]>::default());

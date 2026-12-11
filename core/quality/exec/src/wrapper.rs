@@ -188,7 +188,8 @@ mod tests {
                     let mut failed = Vec::new();
                     for round in 0..40 {
                         let name = format!("tool{worker}_{round}");
-                        let wrote = super::write_path_wrapper(&dir, &name, "/bin/true", &[], &[]);
+                        let wrote =
+                            super::write_path_wrapper(&dir, &name, "/usr/bin/true", &[], &[]);
                         let ran = wrote.map_err(std::io::Error::other).and_then(|()| {
                             crate::spawn::run(
                                 &[dir.join(&name).into_os_string()],

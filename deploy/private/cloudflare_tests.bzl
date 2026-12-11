@@ -1,7 +1,7 @@
 """Unit and analysis tests for the Cloudflare Pages publisher."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":cloudflare.bzl", "cloudflare_pages_intent")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
@@ -101,9 +101,8 @@ _closure_aspect = aspect(
     attr_aspects = ["*"],
 )
 
-def _program_closure_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    labels = analysistest.target_under_test(env)[_ClosureInfo].labels.to_list()
+def _program_closure_test_impl(env, target):
+    labels = target[_ClosureInfo].labels.to_list()
     asserts.true(
         env,
         Label("//deploy/private:dx_deploy_tools") in labels,
@@ -114,9 +113,8 @@ def _program_closure_test_impl(ctx):
         Label("//deploy/private:cloudflare_demo_site") in labels,
         "deploy tool closure reaches //deploy/private:cloudflare_demo_site",
     )
-    return analysistest.end(env)
 
-_program_closure_test = analysistest.make(
+_program_closure_test = target_test(
     _program_closure_test_impl,
     extra_target_under_test_aspects = [_closure_aspect],
 )

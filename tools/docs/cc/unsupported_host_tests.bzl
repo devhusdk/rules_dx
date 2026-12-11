@@ -1,18 +1,16 @@
 """Analysis tests that the C, C++ and CUDA docs aspect analyzes and makes no shard on hosts without Doxygen."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core/private/testing:defs.bzl", "target_test")
 load(":aspect.bzl", "real_cc_docs_aspect")
 
-def _impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _impl(env, target):
     groups = dir(target[OutputGroupInfo]) if OutputGroupInfo in target else []
     asserts.false(env, "dx_docs_shards" in groups, "no docs shard without Doxygen, got output groups " + repr(groups))
-    return analysistest.end(env)
 
 def _unsupported_exec_test(platform):
-    return analysistest.make(
+    return target_test(
         _impl,
         config_settings = {"//command_line_option:extra_execution_platforms": [str(platform)]},
         extra_target_under_test_aspects = [real_cc_docs_aspect],

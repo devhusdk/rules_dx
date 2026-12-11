@@ -7,7 +7,7 @@ load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIE
 load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test", "target_test")
 
 _VC = "windows_support++msvc_runtime+msvc_runtime"
 _SDK = "windows_support++windows_sdk+windows_sdk"
@@ -95,9 +95,7 @@ def msvc_unsupported_tests(name):
         expected_failure_substring = UNSUPPORTED,
     )
 
-def _unaccepted_directory_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _unaccepted_directory_impl(env, target):
     directory = target[DirectoryInfo]
     files = target[DefaultInfo].files.to_list()
     asserts.equals(env, 1, len(files))
@@ -112,9 +110,8 @@ def _unaccepted_directory_impl(ctx):
     asserts.true(env, action.argv[-2].endswith(".txt"), action.argv[-2])
     writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
     asserts.equals(env, [UNACCEPTED + "\n"], [a.content for a in writes])
-    return analysistest.end(env)
 
-_unaccepted_directory_test = analysistest.make(_unaccepted_directory_impl)
+_unaccepted_directory_test = target_test(_unaccepted_directory_impl)
 
 def msvc_unaccepted_directory_tests(name):
     """Declares the test that an unaccepted directory analyses and fails only in its own action."""

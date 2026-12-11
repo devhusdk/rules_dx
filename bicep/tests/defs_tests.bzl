@@ -1,31 +1,27 @@
 """bicep_library ownership and provider proofs."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//bicep:extensions.bzl", "bicep_impl", "lock_failure")
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//bicep/private:registry.bzl", "blob_url", "cache_directory", "fetch_failure", "is_digest", "manifest_url", "module_layer")
 load("//core:owns_class_test.bzl", "owns_class_test")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
 owns_bicep_class_test = owns_class_test("bicep", ["app.bicep"])
 
-def _transitive_context_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[BicepInfo]
+def _transitive_context_impl(env, target):
+    info = target[BicepInfo]
     asserts.equals(env, ["app.bicep", "lib.bicep"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
     asserts.equals(env, ["data.json"], [f.basename for f in info.transitive_data.to_list()])
-    return analysistest.end(env)
 
-transitive_context_test = analysistest.make(_transitive_context_impl)
+transitive_context_test = target_test(_transitive_context_impl)
 
-def _registry_deps_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[BicepInfo]
+def _registry_deps_impl(env, target):
+    info = target[BicepInfo]
     asserts.equals(env, ["main.json", "manifest"], sorted([f.basename for f in info.transitive_registry.to_list()]))
     asserts.equals(env, ["registry_app.bicep"], [f.basename for f in info.transitive_srcs.to_list()])
-    return analysistest.end(env)
 
-registry_deps_test = analysistest.make(_registry_deps_impl)
+registry_deps_test = target_test(_registry_deps_impl)
 
 _REF = "br:mcr.microsoft.com/bicep/avm/res/storage/storage-account:0.14.3"
 _DIGEST = "sha256:" + "a" * 64

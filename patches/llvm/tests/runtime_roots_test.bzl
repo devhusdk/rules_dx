@@ -1,6 +1,7 @@
 """Tests that runtimes built for two platforms of one name get an output root each."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 
 RuntimeRootsInfo = provider(
     doc = "Output roots of the files of each runtime.",
@@ -19,17 +20,15 @@ runtime_roots = rule(
     attrs = {"runtimes": attr.label_list(doc = "Runtimes to report.", mandatory = True)},
 )
 
-def _runtime_roots_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    roots = analysistest.target_under_test(env)[RuntimeRootsInfo].roots
+def _runtime_roots_test_impl(env, target):
+    roots = target[RuntimeRootsInfo].roots
     asserts.true(env, all(roots), "a runtime has no outputs: " + repr(roots))
     every = [root for runtime in roots for root in runtime]
     asserts.equals(env, len(every), len({root: None for root in every}), "runtimes share an output root: " + repr(roots))
-    return analysistest.end(env)
 
-runtime_roots_test = analysistest.make(_runtime_roots_test_impl)
+runtime_roots_test = target_test(_runtime_roots_test_impl)
 
-runtime_roots_macos_test = analysistest.make(
+runtime_roots_macos_test = target_test(
     _runtime_roots_test_impl,
     config_settings = {"//command_line_option:macos_minimum_os": "14.0"},
 )

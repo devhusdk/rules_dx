@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
@@ -880,15 +881,13 @@ _tool_flag_probe = rule(
     },
 )
 
-def _exec_scope_impl(ctx):
+def _exec_scope_impl(env, target):
     """Asserts the ruff override reaches the target configuration and stops at the exec transition."""
-    env = analysistest.begin(ctx)
-    probe = analysistest.target_under_test(env)[_ToolFlagProbeInfo]
+    probe = target[_ToolFlagProbeInfo]
     asserts.equals(env, "alternate_ruff_bin", probe.seen)
     asserts.true(env, probe.exec_seen in ["ruff", "ruff.exe"], "exec ruff must be the managed binary, got " + str(probe.exec_seen))
-    return analysistest.end(env)
 
-_exec_scope_test = analysistest.make(
+_exec_scope_test = target_test(
     _exec_scope_impl,
     config_settings = {str(Label(_TOOL_FLAG)): str(Label("//core/quality/testdata:alternate_ruff_tool"))},
 )
@@ -948,16 +947,14 @@ def tool_override_tests(name, subject):
         ":" + name + "_rejects_raw_test",
     ]
 
-def _off_flag_impl(ctx):
+def _off_flag_impl(env, target):
     """Asserts a tool flag set off resolves to the one-file unavailable stub."""
-    env = analysistest.begin(ctx)
-    tool = quality_tool_binary(analysistest.target_under_test(env), "ruff")
+    tool = quality_tool_binary(target, "ruff")
     asserts.true(env, DxUnavailableToolInfo in tool, "want DxUnavailableToolInfo")
     asserts.equals(env, 1, len(tool[DefaultInfo].files.to_list()))
     asserts.true(env, tool[DefaultInfo].files_to_run.executable != None, "want an executable")
-    return analysistest.end(env)
 
-_off_flag_test = analysistest.make(_off_flag_impl, config_settings = _PYTHON_TOOLS_OFF)
+_off_flag_test = target_test(_off_flag_impl, config_settings = _PYTHON_TOOLS_OFF)
 
 def _python_off_impl(ctx):
     """Asserts the python aspects analyze with every python tool flag set off."""
@@ -1175,17 +1172,15 @@ def sorbet_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _dart_config_deps_impl(ctx):
+def _dart_config_deps_impl(env, target):
     """Asserts a dart_config carries the lints package and its recommended.yaml."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[DartConfigInfo]
+    info = target[DartConfigInfo]
     names = [pkg.package_name for pkg in info.packages.to_list()]
     asserts.true(env, "lints" in names, "want lints in the config packages, got %s" % names)
     paths = [f.path for f in info.resources.to_list()]
     asserts.true(env, [p for p in paths if p.endswith("lints/lib/recommended.yaml")], "want recommended.yaml in the config resources, got %s" % paths)
-    return analysistest.end(env)
 
-dart_config_deps_test = analysistest.make(_dart_config_deps_impl)
+dart_config_deps_test = target_test(_dart_config_deps_impl)
 
 def tool_override_suite(name):
     """Instantiates every tool override proof and a test_suite named name over them."""

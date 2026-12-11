@@ -1,8 +1,9 @@
 """Analysis test that a Python tool built in the exec configuration keeps the rules_dx Python version."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core/modules:python.bzl", "PYTHON_VERSION")
+load("//core/private/testing:defs.bzl", "target_test")
 
 _PythonVersionInfo = provider(doc = "The Python version flag of a configuration.", fields = ["version"])
 
@@ -24,12 +25,10 @@ exec_tool = rule(
     attrs = {"tool": attr.label(cfg = "exec", mandatory = True, providers = [_PythonVersionInfo])},
 )
 
-def _exec_python_version_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.equals(env, PYTHON_VERSION, analysistest.target_under_test(env)[_PythonVersionInfo].version)
-    return analysistest.end(env)
+def _exec_python_version_test_impl(env, target):
+    asserts.equals(env, PYTHON_VERSION, target[_PythonVersionInfo].version)
 
-exec_python_version_test = analysistest.make(
+exec_python_version_test = target_test(
     _exec_python_version_test_impl,
     config_settings = {str(Label("//config:python_version")): PYTHON_VERSION},
 )

@@ -1,7 +1,8 @@
 """Building blocks for proofs that a non-default SDK gets its own toolchain."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core/private/testing:defs.bzl", "target_test")
 
 visibility("//...")
 
@@ -24,14 +25,12 @@ def probe_rule(toolchain_type):
 
     return rule(implementation = impl, toolchains = [toolchain_type])
 
-def _resolves_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.equals(env, "other", analysistest.target_under_test(env)[SdkInfo].sdk)
-    return analysistest.end(env)
+def _resolves_impl(env, target):
+    asserts.equals(env, "other", target[SdkInfo].sdk)
 
 def resolves_test_rule(flag, toolchain):
     """An analysis test that a probe resolves the toolchain."""
-    return analysistest.make(
+    return target_test(
         _resolves_impl,
         config_settings = {
             flag: "other",

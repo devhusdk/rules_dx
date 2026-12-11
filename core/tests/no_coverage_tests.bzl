@@ -1,8 +1,9 @@
 """Analysis tests that no_coverage_transition turns coverage off on its edge."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core/private/testing:defs.bzl", "target_test")
 
 _CoverageSeenInfo = provider(doc = "Coverage state a target was built with.", fields = ["enabled"])
 
@@ -22,13 +23,10 @@ _probe = rule(
     attrs = {"dep": attr.label(cfg = no_coverage_transition)},
 )
 
-def _off_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _off_impl(env, target):
     asserts.false(env, target[_CoverageSeenInfo].enabled, "dependency built with coverage on")
-    return analysistest.end(env)
 
-_off_test = analysistest.make(
+_off_test = target_test(
     _off_impl,
     config_settings = {"//command_line_option:collect_code_coverage": True},
 )
@@ -43,13 +41,10 @@ _launcher_probe = rule(
     attrs = NATIVE_LAUNCHER_ATTRS,
 )
 
-def _launcher_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _launcher_impl(env, target):
     asserts.true(env, target[_LauncherEdgeInfo].transitioned, "native launcher attr has no transition")
-    return analysistest.end(env)
 
-_launcher_test = analysistest.make(
+_launcher_test = target_test(
     _launcher_impl,
     config_settings = {"//command_line_option:collect_code_coverage": True},
 )
@@ -79,13 +74,10 @@ _covered_build_scripts_aspect = aspect(
     attr_aspects = ["*"],
 )
 
-def _build_scripts_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _build_scripts_impl(env, target):
     asserts.equals(env, [], target[_CoveredBuildScriptsInfo].labels.to_list(), "cargo_build_script configured with coverage on")
-    return analysistest.end(env)
 
-_build_scripts_test = analysistest.make(
+_build_scripts_test = target_test(
     _build_scripts_impl,
     config_settings = {"//command_line_option:collect_code_coverage": True},
     extra_target_under_test_aspects = [_covered_build_scripts_aspect],

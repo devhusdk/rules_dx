@@ -1,21 +1,19 @@
 """Analysis test that a pipelined rust_library exposes its hollow _meta.rlib rustc output."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect")
+load("//core/private/testing:defs.bzl", "target_test")
 
 visibility("private")
 
-def _rmeta_impl(ctx):
+def _rmeta_impl(env, target):
     """Checks the rustc_rmeta_output group holds one hollow _meta.rlib.rustc-output file."""
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
     rmeta = target[OutputGroupInfo]["rustc_rmeta_output"].to_list()
     asserts.equals(env, 1, len(rmeta), "want one rustc_rmeta_output file")
     if len(rmeta) == 1:
         asserts.true(env, rmeta[0].basename.endswith("_meta.rlib.rustc-output"), "unexpected file: " + rmeta[0].basename)
-    return analysistest.end(env)
 
-rmeta_typecheck_test = analysistest.make(
+rmeta_typecheck_test = target_test(
     _rmeta_impl,
     config_settings = {
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,
@@ -23,18 +21,16 @@ rmeta_typecheck_test = analysistest.make(
     },
 )
 
-def _clippy_rmeta_impl(ctx):
+def _clippy_rmeta_impl(env, target):
     """Checks the Clippy action reads the dependency hollow _meta.rlib and not its full .rlib."""
-    env = analysistest.begin(ctx)
-    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    clippy = [a for a in target.actions if a.mnemonic == "Clippy"]
     asserts.equals(env, 1, len(clippy), "want one Clippy action")
     if len(clippy) == 1:
         names = [f.basename for f in clippy[0].inputs.to_list()]
         asserts.true(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith("_meta.rlib") for n in names]), "no library _meta.rlib input")
         asserts.false(env, any([n.startswith("libfixture_upstream_rust-") and n.endswith(".rlib") and not n.endswith("_meta.rlib") for n in names]), "unexpected library .rlib input")
-    return analysistest.end(env)
 
-clippy_rmeta_inputs_test = analysistest.make(
+clippy_rmeta_inputs_test = target_test(
     _clippy_rmeta_impl,
     config_settings = {
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,
@@ -43,10 +39,9 @@ clippy_rmeta_inputs_test = analysistest.make(
     extra_target_under_test_aspects = [rust_clippy_aspect],
 )
 
-def _rmeta_paths_impl(ctx):
+def _rmeta_paths_impl(env, target):
     """Checks the Rustc action emits no metadata and shares no output with the RustcMetadata action."""
-    env = analysistest.begin(ctx)
-    actions = analysistest.target_under_test(env).actions
+    actions = target.actions
     full = [a for a in actions if a.mnemonic == "Rustc"]
     meta = [a for a in actions if a.mnemonic == "RustcMetadata"]
     asserts.equals(env, 1, len(full), "want one Rustc action")
@@ -56,9 +51,8 @@ def _rmeta_paths_impl(ctx):
         asserts.false(env, any([a.startswith("--emit=") and "metadata" in a for a in argv]), "metadata emit: %s" % argv)
         shared = [f.path for f in full[0].outputs.to_list() if f in meta[0].outputs.to_list()]
         asserts.equals(env, [], shared, "outputs shared with RustcMetadata")
-    return analysistest.end(env)
 
-pipelined_rmeta_paths_test = analysistest.make(
+pipelined_rmeta_paths_test = target_test(
     _rmeta_paths_impl,
     config_settings = {
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,

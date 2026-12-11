@@ -1,10 +1,11 @@
 """Analysis tests for upstream-forwarding quality aspects on a target whose transitioned upstream is unset."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform.bzl", "platform_transition")
 load("//go/private:go_analysis.bzl", "GoAnalysisInfo", "go_analysis_aspect")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 load(":compile_check.bzl", "CompileCheckInfo", "compile_check_aspect")
+load("//core/private/testing:defs.bzl", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -20,14 +21,11 @@ unset_upstream_fixture = rule(
     },
 )
 
-def _unset_upstream_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _unset_upstream_impl(env, target):
     for name, provider in [("GoAnalysisInfo", GoAnalysisInfo), ("TscInfo", TscInfo), ("CompileCheckInfo", CompileCheckInfo)]:
         asserts.false(env, provider in target, "an unset upstream forwards no " + name)
-    return analysistest.end(env)
 
-_unset_upstream_test = analysistest.make(
+_unset_upstream_test = target_test(
     _unset_upstream_impl,
     extra_target_under_test_aspects = [compile_check_aspect, go_analysis_aspect, tsc_aspect],
 )

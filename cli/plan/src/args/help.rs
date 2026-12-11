@@ -65,6 +65,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
             "bench //...",
             "bench //app:parse_bench --output=json",
             "bench --compare main --max-regression 20",
+            "bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1",
         ],
     ),
     (

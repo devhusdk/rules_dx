@@ -245,7 +245,9 @@ pub fn effective_arch(
     if on_apple_silicon { "aarch64" } else { arch }
 }
 
-fn read_sysctl(key: &str) -> Option<String> {
+#[inline]
+#[must_use]
+pub fn read_sysctl(key: &str) -> Option<String> {
     let path = env::var_os("PATH").unwrap_or_default();
     let mut dirs: Vec<_> = env::split_paths(&path).collect();
     dirs.extend(["/usr/sbin".into(), "/sbin".into()]);

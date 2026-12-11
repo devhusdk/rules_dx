@@ -6,6 +6,7 @@ Use `dx bench` to run your benchmarks, see their numbers, and catch a change tha
 dx bench //...
 dx bench //app:parse_bench --output=json
 dx bench --compare main --max-regression=20
+dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
 ```
 
 `dx bench` runs the tests tagged `dx-bench` and prints the numbers each one reports. A *test* here is a Bazel test target. A *tag* is a word in the target's `tags` list.
@@ -40,9 +41,17 @@ A scope is a label such as `//app:parse_bench`, a pattern such as `//pkg/...`, o
 
 ## How it runs
 
-`dx bench` runs each `dx-bench` test once, alone, and without cached results. It passes Bazel `--runs_per_test=1 --nocache_test_results --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1`.
+`dx bench` runs each `dx-bench` test once, alone. It passes Bazel `--runs_per_test=1 --local_test_jobs=1 --test_output=errors --test_env=DX_BENCH=1 --test_env=DX_BENCH_HOST=<host>`.
 
-Bazel options after `--` are passed on. Options that change how often or how many tests run (`--runs_per_test`, `--cache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
+`<host>` is `<os>-<arch>-<cpu model>-<cores>`, for example `linux-x86_64-amd-epyc-7b13-16`. It holds no hostname, user name, or path.
+
+Bazel caches bench results like test results. A cached result is reused only for the same inputs on the same host class, and Bazel prints `(cached)` for it. To measure again with unchanged inputs, pass a new nonce:
+
+```sh
+dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
+```
+
+Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
 `dx test //...` also runs `dx-bench` tests, as plain tests.
 

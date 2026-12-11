@@ -19,7 +19,6 @@ rust_library(
     deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen"],
 )
 
-# keep
 rust_wasm_bindgen_binary(
     name = "consumer_web_bin",
     testonly = True,
@@ -36,7 +35,6 @@ rust_test(
     crate = ":consumer_web",
 )
 
-# keep
 rust_wasm_bindgen_test(
     name = "consumer_web_browser_test",
     srcs = ["src/browser_test.rs"],

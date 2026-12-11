@@ -43,7 +43,6 @@ sh_rustc_env(
     testonly = True,
 )
 
-# keep
 rust_binary(
     name = "nested_probe",
     testonly = True,

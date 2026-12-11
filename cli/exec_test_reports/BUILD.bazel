@@ -1,3 +1,4 @@
+load("@dx_crates//dx_exec_test_reports:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -16,12 +17,11 @@ rust_library(
         "src/live.rs",
         "src/report.rs",
     ],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_test_reports",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/bep:dx_bep",
         "//cli/error:dx_error",
@@ -32,7 +32,6 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -49,13 +48,15 @@ rust_test(
         "src/report.rs",
         "src/test_reports_tests.rs",
     ],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     coverage_lib = ":dx_exec_test_reports",
     crate_name = "dx_exec_test_reports",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/adopt:dx_adopt",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
@@ -69,8 +70,6 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

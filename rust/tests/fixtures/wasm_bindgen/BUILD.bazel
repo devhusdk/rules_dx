@@ -19,7 +19,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 rust_library(
     name = "wasm_hello_lib",
     srcs = ["src/lib.rs"],
@@ -29,13 +28,11 @@ rust_library(
     deps = ["@rules_rs//rs/private/wasm_bindgen"],
 )
 
-# keep
 rust_test(
     name = "wasm_hello_test",
     crate = ":wasm_hello_lib",
 )
 
-# keep
 rust_binary(
     name = "wasm_hello_bin",
     srcs = [
@@ -59,7 +56,6 @@ rust_wasm_bindgen(
     wasm_file = ":wasm_hello_web_wasm_input",
 )
 
-# keep
 rust_wasm_bindgen_binary(
     name = "wasm_hello_web",
     srcs = [
@@ -78,7 +74,6 @@ rust_browser_binary_tests(
     target = ":wasm_hello_web",
 )
 
-# keep
 rust_wasm_bindgen_binary(
     name = "wasm_implicit_web",
     srcs = ["src/implicit_web.rs"],
@@ -87,7 +82,6 @@ rust_wasm_bindgen_binary(
     edition = "2021",
 )
 
-# keep
 rust_test(
     name = "wasm_implicit_bundle_test",
     size = "small",
@@ -116,7 +110,6 @@ rust_wasm_bindgen(
     wasm_file = ":wasm_hello_web_wasm_input",
 )
 
-# keep
 javascript_library(
     name = "wasm_helper_lib",
     srcs = ["helper.js"],
@@ -277,7 +270,6 @@ failure_test(
     target = ":wasm_missing_snippets_js",
 )
 
-# keep
 rust_library(
     name = "wasm_stale_lib",
     srcs = ["src/stale_lib.rs"],
@@ -288,7 +280,6 @@ rust_library(
     deps = ["@dx_crates//wasm-bindgen-0.2.130"],
 )
 
-# keep
 rust_wasm_bindgen_binary(
     name = "wasm_stale_bin",
     srcs = ["src/stale_main.rs"],
@@ -299,7 +290,6 @@ rust_wasm_bindgen_binary(
     deps = [":wasm_stale_lib"],
 )
 
-# keep
 rust_test(
     name = "wasm_hello_bundle_test",
     srcs = ["src/bundle_check.rs"],

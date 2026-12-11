@@ -14,7 +14,6 @@ platform_settings(
     names = SUPPORTED_PLATFORMS,
 )
 
-# keep
 rust_library(
     name = "conformance_quality",
     testonly = True,

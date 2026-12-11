@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//android:__subpackages__"])
 
-# keep
 rust_library(
     name = "ops",
     srcs = [

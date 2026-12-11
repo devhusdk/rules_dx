@@ -142,7 +142,6 @@ filegroup(
     output_group = "patches",
 )
 
-# keep
 rust_library(
     name = "dx_user_patches",
     srcs = [":user_patches_rs"],

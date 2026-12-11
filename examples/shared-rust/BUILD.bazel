@@ -182,7 +182,6 @@ android_adb_log(
     serial = "emulator-5554",
 )
 
-# keep
 rust_binary(
     name = "tasks_wasi",
     srcs = ["cli/main.rs"],

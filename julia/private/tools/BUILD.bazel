@@ -77,7 +77,6 @@ rust_test(
     ],
 )
 
-# keep
 rust_binary(
     name = "julia_src_gen",
     srcs = ["julia_src_gen.rs"],
@@ -86,7 +85,6 @@ rust_binary(
     deps = ["//cli/process_core:dx_process_core"],
 )
 
-# keep
 rust_test(
     name = "julia_src_gen_test",
     size = "small",

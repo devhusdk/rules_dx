@@ -9,7 +9,6 @@ _SUPPORTED = select({
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
-# keep
 rust_binary(
     name = "instrument",
     srcs = ["instrument/main.rs"],

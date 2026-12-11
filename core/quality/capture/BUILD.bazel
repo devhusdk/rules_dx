@@ -23,7 +23,6 @@ rust_binary(
     deps = [":capture_lib"],
 )
 
-# keep
 rust_binary(
     name = "fake_tool",
     testonly = True,

@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
-# keep
 rust_library(
     name = "diff_lib",
     srcs = ["src/lib.rs"],

@@ -1,3 +1,4 @@
+load("@dx_crates//dx_exec_bench:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -8,12 +9,11 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_bench",
     srcs = ["src/lib.rs"],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_bench",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
@@ -25,20 +25,19 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 
 rust_test(
     name = "dx_exec_bench_test",
     size = "small",
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate = ":dx_exec_bench",
-    # keep
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
@@ -50,9 +49,6 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

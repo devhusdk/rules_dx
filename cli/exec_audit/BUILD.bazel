@@ -1,3 +1,4 @@
+load("@dx_crates//dx_exec_audit:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,12 +18,11 @@ rust_library(
         "src/audit_uncovered.rs",
         "src/lib.rs",
     ],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -42,11 +42,6 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
-        "@dx_crates//chrono",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
-        "@dx_crates//tracing",
     ],
 )
 
@@ -65,7 +60,7 @@ rust_test(
         "src/audit_uncovered.rs",
         "src/lib.rs",
     ],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = [
         "clippy.toml",
         "//haskell/tests/fixtures/stack:stack.yaml.lock",
@@ -74,8 +69,10 @@ rust_test(
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",
     data = ["//docs:support-matrix.md"],
-    # keep
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/adopt:dx_adopt",
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -98,11 +95,6 @@ rust_test(
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
         "//tools/testing:dx_testing",
-        "@dx_crates//chrono",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
-        "@dx_crates//tracing",
     ],
 )
 

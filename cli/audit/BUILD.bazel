@@ -75,7 +75,6 @@ rust_library(
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
     ],
-    # keep
     deps = [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -101,7 +100,7 @@ rust_library(
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
         "@dx_crates//spdx",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
         "@dx_crates//toml",
         "@dx_crates//url",
         "@dx_crates//yaml_serde",
@@ -182,7 +181,6 @@ rust_test(
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
     ],
-    # keep
     deps = [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -210,7 +208,7 @@ rust_test(
         "@dx_crates//serde_json",
         "@dx_crates//spdx",
         "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
         "@dx_crates//toml",
         "@dx_crates//url",
         "@dx_crates//yaml_serde",

@@ -12,7 +12,6 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_env",
     crate_root = "src/lib.rs",
-    # keep
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -21,7 +20,7 @@ rust_library(
         "//rust:prost",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
     ],
 )
 
@@ -33,7 +32,6 @@ rust_binary(
     crate_root = "src/main.rs",
     data = ["//core/env:default_tree"],
     visibility = ["//visibility:public"],
-    # keep
     deps = [
         ":dx_env",
         "//cli/error:dx_error",
@@ -64,7 +62,6 @@ rust_test(
         "DX_POSIX_METADATA": "$(rootpath //core/env:posix_metadata)",
         "DX_WINDOWS_METADATA": "$(rootpath //core/env:windows_metadata)",
     },
-    # keep
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -75,17 +72,20 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
     ],
 )
 
-# keep
 rust_test(
     name = "env_bin_test",
+    size = "small",
+    aliases = aliases(),
     crate = ":env",
     deps = [
         ":dx_env",
         "//cli/error:dx_error",
+        "@dx_crates//clap",
+        "@dx_crates//tracing",
         "@rules_rust//rust/runfiles",
     ],
 )

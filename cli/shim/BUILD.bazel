@@ -34,7 +34,6 @@ rust_binary(
     aliases = aliases(),
     crate_name = "dx",
     crate_root = "src/main.rs",
-    # keep
     deps = [
         ":dx_shim",
     ],
@@ -88,7 +87,6 @@ rust_test(
     aliases = aliases(),
     crate_name = "fetch_test",
     crate_root = "tests/fetch.rs",
-    # keep
     deps = [
         ":dx_shim",
         ":release_server",
@@ -112,7 +110,6 @@ rust_test(
         "DX_FAKE_BIN": "$(rootpath :fake_dx)",
         "DX_SHIM_BIN": "$(rootpath :dx_shim_bin)",
     },
-    # keep
     deps = [
         ":dx_shim",
         ":release_server",
@@ -151,13 +148,13 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-# keep
 rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
     aliases = aliases(),
     crate_name = "fake_dx",
     crate_root = "fake/fake_dx.rs",
+    deps = [],
 )
 
 exports_files(

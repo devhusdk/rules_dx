@@ -2,18 +2,12 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":corpus.bzl", "qt_corpus")
-load(":coverage.bzl", "qt_coverage_probe")
 
 package(default_visibility = [
     "//:__pkg__",
     "//qt:__subpackages__",
     "//tools/ci:__pkg__",
 ])
-
-qt_coverage_probe(
-    name = "coverage_probe",
-    visibility = ["//:__subpackages__"],
-)
 
 exports_files([
     "bundle.bzl",

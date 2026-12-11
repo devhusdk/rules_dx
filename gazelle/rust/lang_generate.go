@@ -651,21 +651,21 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-type srcsExpr struct {
-	files []string
+type selectKeepingList struct {
+	items []string
 }
 
-func (c srcsExpr) BzlExpr() bzl.Expr {
-	return rule.ExprFromValue(c.files)
+func (c selectKeepingList) BzlExpr() bzl.Expr {
+	return rule.ExprFromValue(c.items)
 }
 
-func (c srcsExpr) Merge(other bzl.Expr) bzl.Expr {
+func (c selectKeepingList) Merge(other bzl.Expr) bzl.Expr {
 	selects := handSelects(other, nil)
 	gated := selectLabels(selects)
-	items := make(map[string]bzl.Expr, len(c.files))
-	for _, file := range c.files {
-		if !gated[file] {
-			items[file] = &bzl.StringExpr{Value: file}
+	items := make(map[string]bzl.Expr, len(c.items))
+	for _, item := range c.items {
+		if !gated[item] {
+			items[item] = &bzl.StringExpr{Value: item}
 		}
 	}
 	for _, kept := range keptStrings(other) {
@@ -731,23 +731,37 @@ func selectLabels(selects []bzl.Expr) map[string]bool {
 		if !ok {
 			continue
 		}
-		for _, arg := range call.List {
-			dict, ok := arg.(*bzl.DictExpr)
-			if !ok {
-				continue
-			}
-			for _, kv := range dict.List {
-				if list, ok := kv.Value.(*bzl.ListExpr); ok {
-					for _, item := range list.List {
-						if str, ok := item.(*bzl.StringExpr); ok {
-							labels[str.Value] = true
-						}
+		for _, branch := range selectBranches(call) {
+			if list, ok := branch.(*bzl.ListExpr); ok {
+				for _, item := range list.List {
+					if str, ok := item.(*bzl.StringExpr); ok {
+						labels[str.Value] = true
 					}
 				}
 			}
 		}
 	}
 	return labels
+}
+
+func isSelectCall(call *bzl.CallExpr) bool {
+	id, ok := call.X.(*bzl.Ident)
+	return ok && (id.Name == "select" || id.Name == "on_windows")
+}
+
+func selectBranches(call *bzl.CallExpr) []bzl.Expr {
+	var out []bzl.Expr
+	for _, arg := range call.List {
+		dict, ok := arg.(*bzl.DictExpr)
+		if !ok {
+			out = append(out, arg)
+			continue
+		}
+		for _, kv := range dict.List {
+			out = append(out, kv.Value)
+		}
+	}
+	return out
 }
 
 type depsConcatExpr struct {
@@ -874,7 +888,7 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 				walk(e.Y)
 			}
 		case *bzl.CallExpr:
-			if id, ok := e.X.(*bzl.Ident); ok && id.Name == "select" && !selectNamesManaged(e, managed) {
+			if isSelectCall(e) && !selectNamesManaged(e, managed) {
 				out = append(out, e)
 			}
 		}
@@ -886,17 +900,11 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 }
 
 func selectNamesManaged(sel *bzl.CallExpr, managed map[string]bool) bool {
-	for _, arg := range sel.List {
-		dict, ok := arg.(*bzl.DictExpr)
-		if !ok {
-			continue
-		}
-		for _, kv := range dict.List {
-			if list, ok := kv.Value.(*bzl.ListExpr); ok {
-				for _, item := range list.List {
-					if s, ok := item.(*bzl.StringExpr); ok && managed[s.Value] {
-						return true
-					}
+	for _, branch := range selectBranches(sel) {
+		if list, ok := branch.(*bzl.ListExpr); ok {
+			for _, item := range list.List {
+				if s, ok := item.(*bzl.StringExpr); ok && managed[s.Value] {
+					return true
 				}
 			}
 		}
@@ -1052,7 +1060,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
 	}
 	sort.Strings(srcs)
-	r.SetAttr("srcs", srcsExpr{files: srcs})
+	r.SetAttr("srcs", selectKeepingList{items: srcs})
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
 	if kind == testKind {

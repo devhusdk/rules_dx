@@ -154,7 +154,6 @@ rust_binary(
         "//cli/http:dx_http",
         "//cli/merge:dx_merge",
         "//cli/ocaml_cc_driver",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
@@ -224,7 +223,14 @@ rust_binary(
         "//tools/docs/zig/extract:dx_docs_zig_extract",
         "//zig/private/tools/lock:zig_lock_lib",
         "@dx_crates//tracing",
-    ],
+    ] + on_windows(
+        [],
+        [
+            "//appimage/private/tools/packer:appimage_packer_lib",
+            "//apple/private/tools/ops",
+            "//cli/os_sys:dx_os_sys",
+        ],
+    ),
 )
 
 filegroup(
@@ -388,7 +394,6 @@ rust_test(
         "//cli/ide:dx_ide",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
@@ -412,7 +417,10 @@ rust_test(
         "@dx_crates//sevenz-rust2",
         "@dx_crates//tempfile",
         "@dx_crates//tracing",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/os_sys:dx_os_sys"],
+    ),
 )
 
 rust_library(

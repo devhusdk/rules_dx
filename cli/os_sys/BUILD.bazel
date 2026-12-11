@@ -68,7 +68,10 @@ rust_test(
     ) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
-    ],
+    ] + on_windows(
+        [],
+        ["//cli/test_wait:dx_test_wait"],
+    ),
 )
 
 host_build_test(

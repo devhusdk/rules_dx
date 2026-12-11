@@ -256,7 +256,9 @@ cache with `--repo_contents_cache_gc_max_size=52G`, so that the two share
 100 GB of the repository cache directory. Bazel limits the file contents, and
 the many small files of fetched repositories take about a third more on disk,
 so 52 GB of contents fill about 70 GB. It also sets
-`--repo_contents_cache_gc_idle_delay=2m`. With
+`--repo_contents_cache_gc_idle_delay=2m` and
+`--experimental_repository_cache_gc_idle_delay=2m`, so both caches are
+collected once the server has idled for 2 minutes. With
 `--experimental_repo_contents_cache_read_only`, a fetched repository becomes
 read-only when it enters the repository contents cache, so a build cannot edit
 the shared copy through `external/`. A build step that writes into an external

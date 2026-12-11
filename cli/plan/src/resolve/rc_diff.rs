@@ -20,6 +20,7 @@ const NO_BUILD_EFFECT: &[&str] = &[
     "experimental_disk_cache_gc_idle_delay",
     "experimental_disk_cache_gc_max_age",
     "experimental_disk_cache_gc_max_size",
+    "experimental_repository_cache_gc_idle_delay",
     "experimental_repository_cache_hardlinks",
     "experimental_ui_max_stdouterr_bytes",
     "jobs",

@@ -80,12 +80,9 @@ mod tests {
                 if path.is_dir() {
                     stack.push(path);
                 } else {
-                    out.push(
-                        path.strip_prefix(root)
-                            .expect("under root")
-                            .to_string_lossy()
-                            .replace('\\', "/"),
-                    );
+                    out.push(dx_testing::posix(
+                        path.strip_prefix(root).expect("under root"),
+                    ));
                 }
             }
         }
@@ -151,10 +148,7 @@ mod tests {
         ] {
             let found = asset(&root, logical).expect("find the asset");
             let relative = found.strip_prefix(&root).expect("asset under the site");
-            let target = format!(
-                "/rules_dx/{}",
-                relative.to_string_lossy().replace('\\', "/")
-            );
+            let target = format!("/rules_dx/{}", dx_testing::posix(relative));
             let response = server.get(&target);
             let _unused9 = response.expect_ok(&target);
         }

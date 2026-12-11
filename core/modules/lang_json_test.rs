@@ -402,7 +402,7 @@ mod tests {
             }
             if path.file_name().is_some_and(|name| name == "pins.json") {
                 let relative = path.strip_prefix(base).expect("under base");
-                found.extend([relative.to_string_lossy().replace('\\', "/")]);
+                found.extend([dx_testing::posix(relative)]);
             }
         }
     }

@@ -184,7 +184,7 @@ fn project(name: &str, options: &str, source: &str) -> (TempDir, PathBuf) {
 }
 
 fn file_uri(path: &Path) -> String {
-    format!("file://{}", path.to_string_lossy().replace('\\', "/"))
+    format!("file://{}", dx_testing::posix(path))
 }
 
 fn analyzer_lints() -> Set {

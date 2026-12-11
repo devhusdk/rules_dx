@@ -49,3 +49,10 @@ def target_is_os(ctx, attr_name = "_windows_os"):
 def target_is_windows(ctx):
     """Reports whether the target platform is Windows."""
     return target_is_os(ctx)
+
+def platform_name(key, scheme, default = None):
+    """Returns the name a platform key has in an ecosystem's naming scheme, or default when it has none."""
+    name = PLATFORMS.get(key, {}).get("names", {}).get(scheme, default)
+    if name == None:
+        fail("platform " + repr(key) + " has no " + repr(scheme) + " name in platforms/platforms.json")
+    return name

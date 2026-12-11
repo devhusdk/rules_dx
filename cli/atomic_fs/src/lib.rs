@@ -1,4 +1,5 @@
 pub mod commit;
+pub mod json;
 pub mod lease;
 pub mod managed;
 pub mod path_io;

@@ -82,8 +82,14 @@ fn run(args: &[String]) -> Result<(), String> {
     )
     .map_err(|error| format!("{error}; pass --//cli/prebuilt:drop_stale_prebuilts to accept"))?;
     let inputs = BTreeMap::from([(archive.as_str(), fingerprint.as_str())]);
-    write(inputs_out, &fill_pins::render_json(&inputs)?)?;
-    write(index_out, &fill_pins::render_json(&fresh)?)
+    write(
+        inputs_out,
+        &dx_atomic_fs::json::render_json(&inputs).map_err(|err| err.to_string())?,
+    )?;
+    write(
+        index_out,
+        &dx_atomic_fs::json::render_json(&fresh).map_err(|err| err.to_string())?,
+    )
 }
 
 fn write(path: &str, text: &str) -> Result<(), String> {

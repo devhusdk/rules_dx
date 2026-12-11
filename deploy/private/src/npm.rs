@@ -9,7 +9,7 @@ use crate::run::{
     print_redacted, run_publish, scrubbed_command,
 };
 use crate::stage::{
-    package_relative_paths, plain_token_refusal, render_json, resolve_runfile, tempfile_stage_dir,
+    package_relative_paths, plain_token_refusal, resolve_runfile, tempfile_stage_dir,
     write_secure_file,
 };
 use alloc::collections::BTreeMap;
@@ -892,7 +892,7 @@ pub(crate) fn npm_create_pack(pack: &NpmPack<'_>) -> io::Result<String> {
     let digest = dx_digest::sha256_file_hex(tgz_out)?;
     let names: Vec<String> = members.keys().cloned().collect();
     let tgz_base = basename(tgz_out)?;
-    let feed = render_json(&serde_json::json!({
+    let feed = dx_atomic_fs::json::render_json(&serde_json::json!({
         "access": access,
         "files": names,
         "name": package,

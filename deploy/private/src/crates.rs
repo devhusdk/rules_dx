@@ -7,9 +7,7 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::{
-    StageError, package_relative_paths, render_json, stage_mapped, tempfile_stage_dir,
-};
+use crate::stage::{StageError, package_relative_paths, stage_mapped, tempfile_stage_dir};
 use alloc::fmt;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -268,7 +266,7 @@ pub(crate) fn crates_build_vendor(
         let (ref base, ref digest) = *base_row;
         let _unused16 = files.insert(base.clone(), serde_json::Value::String(digest.clone()));
     }
-    let checksum_body = render_json(&serde_json::json!({
+    let checksum_body = dx_atomic_fs::json::render_json(&serde_json::json!({
         "files": serde_json::Value::Object(files),
         "package": package_digest,
     }))?;
@@ -276,7 +274,7 @@ pub(crate) fn crates_build_vendor(
         vendor_dir.join(".cargo-checksum.json"),
         checksum_body.as_bytes(),
     )?;
-    let index_body = render_json(&serde_json::json!({
+    let index_body = dx_atomic_fs::json::render_json(&serde_json::json!({
         "files": entries
             .iter()
             .map(|base_row| { let (ref base, ref digest) = *base_row; serde_json::json!({"name": base, "sha256": digest}) })

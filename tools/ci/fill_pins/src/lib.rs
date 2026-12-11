@@ -151,7 +151,7 @@ pub fn fill_from_manifests(
     }
     Ok(Pinned {
         pins_bzl: replace_pins(&pins_for_repo, &render_pins(&pins))?,
-        runtimes: render_json(&index)?,
+        runtimes: dx_atomic_fs::json::render_json(&index).map_err(|err| err.to_string())?,
     })
 }
 
@@ -218,12 +218,6 @@ pub fn same_inputs(tag: &str, tagged: &str, current: &str) -> Result<(), String>
         "{tag} built {} from other inputs than //cli/prebuilt:inputs_generated of the default branch, so its prebuilts do not apply; release from a commit with these inputs",
         differ.join(", ")
     ))
-}
-
-pub fn render_json<T: serde::Serialize>(value: &T) -> Result<String, String> {
-    serde_json::to_string_pretty(value)
-        .map(|text| format!("{text}\n"))
-        .map_err(|err| err.to_string())
 }
 
 pub fn fresh_index(

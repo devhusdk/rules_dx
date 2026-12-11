@@ -57,7 +57,7 @@ mod tests {
             .into_iter()
             .map(|entry| (entry.tool, FINGERPRINT))
             .collect();
-        fill_pins::render_json(&fingerprints).unwrap()
+        dx_atomic_fs::json::render_json(&fingerprints).unwrap()
     }
 
     fn of_tool<T>(tool: &str, field: fn(fill_pins::Entry) -> T) -> Vec<T> {
@@ -748,9 +748,9 @@ mod tests {
         let entries = archives();
         let platforms: Vec<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
         let fresh = fill_pins::fresh_index(&runtimes, FINGERPRINT, &platforms, false).unwrap();
-        assert_eq!(fill_pins::render_json(&fresh).unwrap(), runtimes);
+        assert_eq!(dx_atomic_fs::json::render_json(&fresh).unwrap(), runtimes);
         let stale = fill_pins::fresh_index(&runtimes, "beef", &platforms, true).unwrap();
-        assert_eq!(fill_pins::render_json(&stale).unwrap(), "{}\n");
+        assert_eq!(dx_atomic_fs::json::render_json(&stale).unwrap(), "{}\n");
     }
 
     #[test]
@@ -797,7 +797,7 @@ mod tests {
         let fresh = fill_pins::fresh_index(&index, FINGERPRINT, &["p1", "p2"], true).unwrap();
         assert_eq!(fresh.keys().collect::<Vec<_>>(), ["p1"]);
         let kept = fill_pins::fresh_index(
-            &fill_pins::render_json(&fresh).unwrap(),
+            &dx_atomic_fs::json::render_json(&fresh).unwrap(),
             FINGERPRINT,
             &["p1", "p2"],
             false,

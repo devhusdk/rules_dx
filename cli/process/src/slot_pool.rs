@@ -201,12 +201,6 @@ pub fn available_memory() -> Option<u64> {
     dx_os_sys::win32::total_physical_memory().ok()
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-#[must_use]
-pub fn available_memory() -> Option<u64> {
-    None
-}
-
 #[cfg(target_os = "linux")]
 #[must_use]
 #[inline]

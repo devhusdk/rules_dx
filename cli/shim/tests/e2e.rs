@@ -285,20 +285,7 @@ mod tests {
 
     #[cfg(unix)]
     fn git(root: &Path, args: &[&str]) {
-        let output = Command::new("git")
-            .args([
-                "-c",
-                "user.name=dx",
-                "-c",
-                "user.email=dx@example.com",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(args)
-            .current_dir(root)
-            .run_output()
-            .expect("git");
-        assert!(output.status.success(), "{}", stderr(&output));
+        drop(dx_test_scratch::git(root, root, args).expect("git"));
     }
 
     #[cfg(unix)]

@@ -302,6 +302,6 @@ mod tests {
             .args(["--api", "x.json"])
             .run_output()
             .expect("run the mapper");
-        assert_eq!(usage.status.code(), Some(2i32));
+        dx_testing::assert_exit_code(&usage, 2);
     }
 }

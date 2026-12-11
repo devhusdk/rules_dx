@@ -101,7 +101,7 @@ mod tests {
             .wait_with_output()
             .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()));
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1i32), "{stderr}");
+        dx_testing::assert_exit_code(&output, 1);
         assert_eq!(output.stdout, Vec::<u8>::new());
         assert!(
             stderr.starts_with("starlark_harness: missing environment"),

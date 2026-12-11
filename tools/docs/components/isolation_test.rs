@@ -59,7 +59,7 @@ mod tests {
                 "src/Hostile.vue",
             ],
         );
-        assert_eq!(output.status.code(), Some(1i32), "{}", text(&output));
+        dx_testing::assert_exit_code(&output, 1);
         assert!(
             text(&output).contains("vueCompilerOptions.plugins"),
             "{}",
@@ -277,7 +277,7 @@ mod tests {
                 .run_output()
                 .expect("run the launcher");
             if name == "side effect import" {
-                assert_eq!(output.status.code(), Some(0i32), "{}", text(&output));
+                dx_testing::assert_exit_code(&output, 0);
                 fs::remove_file(root.join("out.json")).expect("out.json");
             } else {
                 assert_eq!(

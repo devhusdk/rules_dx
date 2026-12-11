@@ -1372,7 +1372,7 @@ mod tests {
         let path = String::from_utf8_lossy(&output.stdout).into_owned();
         let dx_ran = root.join("dx-ran").exists();
         scratch.close().expect("cleanup");
-        assert!(output.status.success(), "{}", output.status);
+        dx_testing::assert_success(&output);
         assert!(path.ends_with("/.dx/local/bin:/fake/bin"), "{path}");
         assert!(!dx_ran);
     }

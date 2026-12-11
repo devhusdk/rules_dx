@@ -501,7 +501,7 @@ fn workspace_path_with_spaces_installs() {
     let output = Command::new(&link)
         .run_output()
         .expect("run installed tool");
-    assert!(output.status.success());
+    dx_testing::assert_success(&output);
     assert_eq!(refresh_ok(&opts), RefreshOutcome::AlreadyCurrent);
     dx_atomic_fs::discard_dir(&root);
 }

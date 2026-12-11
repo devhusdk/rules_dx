@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn second_run_is_offline() {
         let fixture = Fixture::new();
-        assert!(fixture.run(&["one"]).status.success());
+        dx_testing::assert_success(&fixture.run(&["one"]));
         let output = fixture
             .command(fixture.workspace.path(), &["two"])
             .env(
@@ -271,13 +271,13 @@ mod tests {
             ),
         )
         .expect("override");
-        assert!(fixture.run_with_bazel(bin.path(), &["a"]).status.success());
+        dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["a"]));
         fs::write(
             root.join("MODULE.bazel"),
             format!("module(name = \"rules_dx\")\n{}", module(VERSION)),
         )
         .expect("override");
-        assert!(fixture.run_with_bazel(bin.path(), &["b"]).status.success());
+        dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["b"]));
         let calls = fs::read_to_string(log).expect("log");
         assert_eq!(calls, "run @rules_dx//:dx -- a\nrun //cli/cli:dx -- b\n");
         assert_eq!(fixture.server.hits(), 0usize);

@@ -1,3 +1,5 @@
+use core::time::Duration;
+use dx_process_core::capture;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -6,6 +8,7 @@ use std::process::{Command, ExitCode};
 
 const REFRESH: &str = "dx check --apply";
 const LOCK: &str = "MODULE.bazel.lock";
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn check_command(args: &[String]) -> Result<Vec<String>, String> {
     let mut parts = args.splitn(2, |arg| arg == "--");
@@ -22,18 +25,13 @@ fn check_command(args: &[String]) -> Result<Vec<String>, String> {
         .collect())
 }
 
-#[expect(clippy::disallowed_methods, reason = "Bazel exits on its own")]
 fn bazel(workspace: &Path, args: &[String]) -> Result<(), String> {
-    let status = Command::new("bazel")
-        .args(args)
-        .current_dir(workspace)
-        .status()
-        .map_err(|error| format!("cannot run bazel: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("`bazel {}` failed", args.join(" ")))
-    }
+    capture::run_checked(
+        Command::new("bazel").args(args).current_dir(workspace),
+        BAZEL_TIMEOUT,
+    )
+    .map(drop)
+    .map_err(|error| format!("`bazel {}` failed: {error}", args.join(" ")))
 }
 
 fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<(), String> {

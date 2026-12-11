@@ -1,7 +1,7 @@
 use super::test_support::{
-    Harness, coverage_minimums, cut_off_bep, event, events_of_kind, graph_rule, json_events,
-    test_flaky_summary_line, test_result_full_line, test_result_identity_line, test_result_line,
-    test_summary_line, write_bep_artifact, write_manifest_sources,
+    Harness, TestResultArgs, coverage_minimums, cut_off_bep, event, events_of_kind, graph_rule,
+    json_events, test_flaky_summary_line, test_result_full_line, test_result_identity_line,
+    test_result_line, test_summary_line, write_bep_artifact, write_manifest_sources,
 };
 use core::fmt::Write as _;
 use dx_plan::args;
@@ -1852,20 +1852,20 @@ fn bytestream_outputs_resolve_through_configuration_mnemonic() {
     let harness_58 = Harness {
         raw_bep: Some(vec![
             configuration,
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                1,
-                "PASSED",
-                Some("cfgST"),
-                None,
-                None,
-                &[(
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "PASSED",
+                configuration: Some("cfgST"),
+                cached: None,
+                duration_millis: None,
+                entries: &[(
                     String::from("test.xml"),
                     "bytestream://remote.buildbuddy.io/blobs/abc/10".to_owned(),
                 )],
-            ),
+            }),
         ]),
         ..harness
     };
@@ -2061,28 +2061,28 @@ fn outcomes_carry_bep_status_cache_and_timing() {
     let cached_uri = write_bep_artifact(&harness, "cached.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_51 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(
-                "//a:ok",
-                1,
-                1,
-                1,
-                "PASSED",
-                Some("cfg-one"),
-                Some(false),
-                Some(12),
-                &[(String::from("test.xml"), ok_uri)],
-            ),
-            test_result_full_line(
-                "//a:cached",
-                2,
-                3,
-                1,
-                "FAILED",
-                None,
-                Some(true),
-                None,
-                &[(String::from("test.xml"), cached_uri)],
-            ),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:ok",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "PASSED",
+                configuration: Some("cfg-one"),
+                cached: Some(false),
+                duration_millis: Some(12),
+                entries: &[(String::from("test.xml"), ok_uri)],
+            }),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:cached",
+                run: 2,
+                shard: 3,
+                attempt: 1,
+                status: "FAILED",
+                configuration: None,
+                cached: Some(true),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), cached_uri)],
+            }),
         ]),
         ..harness
     };
@@ -2170,17 +2170,17 @@ fn outcome_counts_cases_by_severity() {
     let harness = Harness::new("test-outcome-cases");
     let uri = write_bep_artifact(&harness, "mixed.xml", MIXED_TEST_XML.as_bytes());
     let harness_49 = Harness {
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     let (code, out, _) = harness_49.run(&["test", "--output=json"]);
@@ -2210,28 +2210,28 @@ fn flaky_result_reports_passed_after_retry() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_48 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                1,
-                "FAILED",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), first_uri)],
-            ),
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                2,
-                "FLAKY",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), retry_uri)],
-            ),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "FAILED",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), first_uri)],
+            }),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 2,
+                status: "FLAKY",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), retry_uri)],
+            }),
         ]),
         ..harness
     };
@@ -2288,28 +2288,28 @@ fn flaky_summary_marks_retried_pass_distinctly() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_47 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                1,
-                "FAILED",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), first_uri)],
-            ),
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                2,
-                "PASSED",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), retry_uri)],
-            ),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "FAILED",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), first_uri)],
+            }),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 2,
+                status: "PASSED",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), retry_uri)],
+            }),
             test_flaky_summary_line("//a:t"),
         ]),
         ..harness
@@ -2339,28 +2339,28 @@ fn flaky_success_is_visible_in_text_summary() {
     let retry_uri = write_bep_artifact(&harness, "retry.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_46 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                1,
-                "FAILED",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), first_uri)],
-            ),
-            test_result_full_line(
-                "//a:t",
-                1,
-                1,
-                2,
-                "PASSED",
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), retry_uri)],
-            ),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "FAILED",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), first_uri)],
+            }),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:t",
+                run: 1,
+                shard: 1,
+                attempt: 2,
+                status: "PASSED",
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), retry_uri)],
+            }),
             test_flaky_summary_line("//a:t"),
         ]),
         ..harness
@@ -2439,28 +2439,28 @@ fn timeout_and_failure_outcomes_stay_distinct() {
     let failed_uri = write_bep_artifact(&harness, "failed.xml", MINIMAL_TEST_XML.as_bytes());
     let harness_43 = Harness {
         raw_bep: Some(vec![
-            test_result_full_line(
-                "//a:slow",
-                1,
-                1,
-                1,
-                "TIMEOUT",
-                None,
-                None,
-                None,
-                &[(String::from("test.xml"), timeout_uri)],
-            ),
-            test_result_full_line(
-                "//a:bad",
-                1,
-                1,
-                1,
-                "FAILED",
-                None,
-                None,
-                None,
-                &[(String::from("test.xml"), failed_uri)],
-            ),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:slow",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "TIMEOUT",
+                configuration: None,
+                cached: None,
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), timeout_uri)],
+            }),
+            test_result_full_line(&TestResultArgs {
+                label: "//a:bad",
+                run: 1,
+                shard: 1,
+                attempt: 1,
+                status: "FAILED",
+                configuration: None,
+                cached: None,
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), failed_uri)],
+            }),
         ]),
         ..harness
     };
@@ -2530,17 +2530,17 @@ fn cached_no_cases_result_counts_cached_and_no_cases() {
     let harness = Harness::new("test-outcome-cached-zero");
     let uri = write_bep_artifact(&harness, "empty.xml", b"<testsuites></testsuites>");
     let harness_40 = Harness {
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "PASSED",
-            None,
-            Some(true),
-            None,
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "PASSED",
+            configuration: None,
+            cached: Some(true),
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     let (code, out, _) = harness_40.run(&["test", "--output=json"]);
@@ -2751,17 +2751,17 @@ fn failing_run(name: &str, statuses: &[&str]) -> (i32, String, String) {
                 &format!("{index}.xml"),
                 MINIMAL_TEST_XML.as_bytes(),
             );
-            test_result_full_line(
-                &format!("//a:t{index}"),
-                1,
-                1,
-                1,
+            test_result_full_line(&TestResultArgs {
+                label: &format!("//a:t{index}"),
+                run: 1,
+                shard: 1,
+                attempt: 1,
                 status,
-                None,
-                None,
-                None,
-                &[(String::from("test.xml"), uri)],
-            )
+                configuration: None,
+                cached: None,
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), uri)],
+            })
         })
         .collect();
     let harness_35 = Harness {
@@ -2831,17 +2831,17 @@ fn attempts_run(
                 &format!("{index}.xml"),
                 MINIMAL_TEST_XML.as_bytes(),
             );
-            test_result_full_line(
-                entry.0,
-                1,
-                1,
-                entry.1,
-                entry.2,
-                None,
-                Some(false),
-                None,
-                &[(String::from("test.xml"), uri)],
-            )
+            test_result_full_line(&TestResultArgs {
+                label: entry.0,
+                run: 1,
+                shard: 1,
+                attempt: entry.1,
+                status: entry.2,
+                configuration: None,
+                cached: Some(false),
+                duration_millis: None,
+                entries: &[(String::from("test.xml"), uri)],
+            })
         })
         .collect();
     lines.extend(flaky.iter().map(|label| test_flaky_summary_line(label)));
@@ -2984,17 +2984,17 @@ fn exit_three_without_failed_results_keeps_bazel_failed() {
 fn server_crash_reports_server_crashed() {
     let harness = Harness::new("test-server-crash");
     let uri = write_bep_artifact(&harness, "0.xml", MINIMAL_TEST_XML.as_bytes());
-    let line = test_result_full_line(
-        "//a:t0",
-        1,
-        1,
-        1,
-        "PASSED",
-        None,
-        None,
-        None,
-        &[(String::from("test.xml"), uri)],
-    );
+    let line = test_result_full_line(&TestResultArgs {
+        label: "//a:t0",
+        run: 1,
+        shard: 1,
+        attempt: 1,
+        status: "PASSED",
+        configuration: None,
+        cached: None,
+        duration_millis: None,
+        entries: &[(String::from("test.xml"), uri)],
+    });
     let harness_33 = Harness {
         bazel_code: 37,
         raw_bep: Some(vec![line]),
@@ -3131,17 +3131,17 @@ fn readable_reports_emit_each_case_with_its_identity() {
     let uri = write_bep_artifact(&harness, "cases.xml", MIXED_CASES_XML.as_bytes());
     let harness_30 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            2,
-            1,
-            "FAILED",
-            Some("cfg1"),
-            Some(true),
-            Some(40),
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 2,
+            attempt: 1,
+            status: "FAILED",
+            configuration: Some("cfg1"),
+            cached: Some(true),
+            duration_millis: Some(40),
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     let (code, out, _) = harness_30.run(&["test", "--output=json", "--report=results=res.json"]);
@@ -3222,9 +3222,17 @@ fn failing_outcome_carries_log_path_and_tail() {
     let files = failing_result_files(&harness, true);
     let harness_29 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t", 1, 1, 1, "FAILED", None, None, None, &files,
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &files,
+        })]),
         ..harness
     };
     let (_, out, _) = harness_29.run(&["test", "--output=json"]);
@@ -3253,9 +3261,17 @@ fn text_mode_names_failing_cases_and_log() {
     let files = failing_result_files(&harness, true);
     let harness_28 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t", 1, 1, 1, "FAILED", None, None, None, &files,
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &files,
+        })]),
         ..harness
     };
     let (_, _, err) = harness_28.run(&["test", "--output=text"]);
@@ -3275,9 +3291,17 @@ fn coverage_failing_outcome_carries_failing_cases_and_log() {
     let files = failing_result_files(&harness, true);
     let harness_27 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t", 1, 1, 1, "FAILED", None, None, None, &files,
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &files,
+        })]),
         ..harness
     };
     let (_, out, _) = harness_27.run(&["coverage", "--output=json"]);
@@ -3310,9 +3334,17 @@ fn coverage_failing_outcome_without_test_xml_stays_complete() {
     let files = failing_result_files(&harness, false);
     let harness_26 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t", 1, 1, 1, "FAILED", None, None, None, &files,
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &files,
+        })]),
         ..harness
     };
     let (_, out, _) = harness_26.run(&["coverage", "--output=json"]);
@@ -3338,12 +3370,28 @@ fn passed_count_is_per_run_and_shard() {
         for shard in 1..=2 {
             let attempt_two = run == 1 && shard == 1;
             if attempt_two {
-                lines.push(test_result_full_line(
-                    "//a:t", run, shard, 1, "FAILED", None, None, None, &xml,
-                ));
-                lines.push(test_result_full_line(
-                    "//a:t", run, shard, 2, "PASSED", None, None, None, &xml,
-                ));
+                lines.push(test_result_full_line(&TestResultArgs {
+                    label: "//a:t",
+                    run,
+                    shard,
+                    attempt: 1,
+                    status: "FAILED",
+                    configuration: None,
+                    cached: None,
+                    duration_millis: None,
+                    entries: &xml,
+                }));
+                lines.push(test_result_full_line(&TestResultArgs {
+                    label: "//a:t",
+                    run,
+                    shard,
+                    attempt: 2,
+                    status: "PASSED",
+                    configuration: None,
+                    cached: None,
+                    duration_millis: None,
+                    entries: &xml,
+                }));
             } else {
                 lines.push(test_result_identity_line("//a:t", run, shard, 1, &xml));
             }
@@ -3383,17 +3431,17 @@ fn failing_case_past_the_case_limit_is_still_reported() {
     let uri = write_bep_artifact(&harness, "late.xml", xml.as_bytes());
     let harness_24 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     let (_, out, _) = harness_24.run(&["test", "--output=json"]);
@@ -3434,17 +3482,17 @@ fn default_results_report_failure_keeps_the_bazel_code() {
     let uri = write_bep_artifact(&harness, "bad.xml", MIXED_TEST_XML.as_bytes());
     let harness_22 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     fs::create_dir_all(harness_22.workspace.join(".dx/local/results.json")).expect("block");
@@ -3523,17 +3571,17 @@ fn case_detail_is_bounded_and_says_so() {
     let uri = write_bep_artifact(&harness, "many.xml", xml.as_bytes());
     let harness_19 = Harness {
         bazel_code: 3,
-        raw_bep: Some(vec![test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        )]),
+        raw_bep: Some(vec![test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })]),
         ..harness
     };
     let (_, out, _) = harness_19.run(&["test", "--output=json", "--report=results=res.json"]);

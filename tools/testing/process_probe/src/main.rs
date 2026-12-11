@@ -1,7 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
@@ -372,28 +368,18 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
     } else {
         staged
     };
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("cannot spawn a descendant: {err}"))?;
     if let Some(lock) = plan.descendant_alive_lock.as_ref() {
-        let mut child = command
-            .spawn()
-            .map_err(|err| format!("cannot spawn a descendant: {err}"))?;
         wait_for_lock(lock)?;
-        if plan.detached_descendant {
-            return Ok(plan.exit_code);
-        }
-        let status = child
-            .wait()
-            .map_err(|err| format!("cannot wait for the descendant: {err}"))?;
-        return Ok(status.code().unwrap_or(EXIT_USAGE));
     }
     if plan.detached_descendant {
-        return command
-            .spawn()
-            .map(|_| plan.exit_code)
-            .map_err(|err| format!("cannot spawn a descendant: {err}"));
+        return Ok(plan.exit_code);
     }
-    let status = command
-        .status()
-        .map_err(|err| format!("cannot spawn a descendant: {err}"))?;
+    let status = child
+        .wait()
+        .map_err(|err| format!("cannot wait for the descendant: {err}"))?;
     Ok(status.code().unwrap_or(EXIT_USAGE))
 }
 

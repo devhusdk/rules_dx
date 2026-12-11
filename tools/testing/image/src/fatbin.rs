@@ -492,11 +492,6 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
 }
 
 #[track_caller]
-#[expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     let archives = env::var("DX_CUDA_ARCHIVES").unwrap();
@@ -525,10 +520,6 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
 
 #[must_use]
 #[track_caller]
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
     let binary = dx_testing::read_runfile(&env::var("DX_CUDA_BINARY").unwrap());
@@ -541,10 +532,6 @@ pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
 
 #[must_use]
 #[track_caller]
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn static_runtime_needed(binary: &[u8], what: &str) -> Vec<String> {
     let needed = needed_libraries(binary).unwrap();
@@ -559,10 +546,6 @@ pub fn static_runtime_needed(binary: &[u8], what: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "fixture sizes fit the narrower header fields"
-)]
 mod tests {
     use super::*;
 
@@ -584,7 +567,7 @@ mod tests {
         let mut out = Vec::new();
         out.extend(FATBIN_MAGIC.to_le_bytes());
         out.extend(FATBIN_VERSION.to_le_bytes());
-        out.extend((FATBIN_HEADER_SIZE as u16).to_le_bytes());
+        out.extend(u16::try_from(FATBIN_HEADER_SIZE).unwrap().to_le_bytes());
         out.extend((body.len() as u64).to_le_bytes());
         out.extend(body);
         out
@@ -594,11 +577,11 @@ mod tests {
         let mut names = vec![0u8];
         let mut name_offsets = Vec::new();
         for (name, _, _, _) in sections {
-            name_offsets.push(names.len() as u32);
+            name_offsets.push(u32::try_from(names.len()).unwrap());
             names.extend(name.as_bytes());
             names.push(0);
         }
-        let shstrtab_name = names.len() as u32;
+        let shstrtab_name = u32::try_from(names.len()).unwrap();
         names.extend(b".shstrtab\0");
         let mut out = vec![0u8; 64];
         out[0..4].copy_from_slice(b"\x7fELF");
@@ -631,7 +614,7 @@ mod tests {
         header[0x18..0x20].copy_from_slice(&names_at.to_le_bytes());
         header[0x20..0x28].copy_from_slice(&(names.len() as u64).to_le_bytes());
         out.extend(header);
-        let shnum = sections.len() as u16 + 2;
+        let shnum = u16::try_from(sections.len()).unwrap() + 2;
         out[0x28..0x30].copy_from_slice(&shoff.to_le_bytes());
         out[0x3A..0x3C].copy_from_slice(&64u16.to_le_bytes());
         out[0x3C..0x3E].copy_from_slice(&shnum.to_le_bytes());

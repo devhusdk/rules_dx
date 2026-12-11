@@ -739,8 +739,9 @@ fn emit_build_completion(
 mod tests {
     use super::super::print_actions;
     use super::super::test_support::{
-        Harness, build_metrics_line, finished_actions, graph_rule, graph_rule_of_kind, invocation,
-        test_result_full_line, test_result_line, write_bep_artifact,
+        Harness, TestResultArgs, build_metrics_line, finished_actions, graph_rule,
+        graph_rule_of_kind, invocation, test_result_full_line, test_result_line,
+        write_bep_artifact,
     };
     use core::fmt::Write as _;
     use dx_config::CoverageConfig;
@@ -912,17 +913,17 @@ mod tests {
             "fail.xml",
             br#"<testsuites><testsuite name="s"><testcase name="fails" classname="c"><failure message="boom">t</failure></testcase></testsuite></testsuites>"#,
         );
-        lines.push(test_result_full_line(
-            "//pkg:bad",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        ));
+        lines.push(test_result_full_line(&TestResultArgs {
+            label: "//pkg:bad",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        }));
         let failing = Harness {
             bazel_code: 3,
             raw_bep: Some(lines),

@@ -1,9 +1,9 @@
 use super::super::test_support::{
     AspectRunner, FORMAT_ASPECT, FakeRunner, Harness, LAST_EVENT, LINT_ASPECT, RENDERED_E0308,
-    SeenEnv, TYPECHECK_ASPECT, aspect_events, build_metrics_line, encode_bep, event,
-    events_of_kind, failed_action, failed_target, finished_actions, graph_rule, intended_modify,
-    intended_witness, intended_witness_failed, invocation, json_events, stderr_file, temp_dir,
-    test_result_full_line, write_bep_artifact,
+    SeenEnv, TYPECHECK_ASPECT, TestResultArgs, aspect_events, build_metrics_line, encode_bep,
+    event, events_of_kind, failed_action, failed_target, finished_actions, graph_rule,
+    intended_modify, intended_witness, intended_witness_failed, invocation, json_events,
+    stderr_file, temp_dir, test_result_full_line, write_bep_artifact,
 };
 use super::*;
 use alloc::collections::BTreeMap;
@@ -2734,17 +2734,17 @@ fn run_test_phase(harness: &Harness) -> (i32, PhaseKind) {
 fn phase_reads_dx_test_completeness() {
     const FAILING_XML: &str = r#"<testsuites><testsuite name="s"><testcase name="fails" classname="c"><failure message="boom"/></testcase></testsuite></testsuites>"#;
     let failed_line = |uri: String| {
-        test_result_full_line(
-            "//a:t",
-            1,
-            1,
-            1,
-            "FAILED",
-            None,
-            None,
-            None,
-            &[(String::from("test.xml"), uri)],
-        )
+        test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })
     };
     let harness = Harness::new("umbrella-test-phase-findings");
     let uri = write_bep_artifact(&harness, "test.xml", FAILING_XML.as_bytes());

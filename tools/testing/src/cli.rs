@@ -36,7 +36,6 @@ pub fn graph_stdout(lines: &[String]) -> String {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn json_events(out: &str) -> Vec<serde_json::Value> {
     out.lines()
@@ -47,7 +46,6 @@ pub fn json_events(out: &str) -> Vec<serde_json::Value> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn event_kinds(events: &[serde_json::Value]) -> Vec<&str> {
     events
@@ -62,7 +60,6 @@ pub fn event_kinds(events: &[serde_json::Value]) -> Vec<&str> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn event<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json::Value {
     events

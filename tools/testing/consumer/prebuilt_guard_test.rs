@@ -1,9 +1,3 @@
-#![expect(
-    clippy::indexing_slicing,
-    clippy::panic,
-    reason = "test helper: a failed case fails the test"
-)]
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested::Case;
 use prebuilt_guard::{

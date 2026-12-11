@@ -1,15 +1,11 @@
 #![cfg(unix)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 use serde_json as _;
 use tempfile as _;
 
 #[cfg(test)]
 mod tests {
     use core::slice;
+    use dx_testing::CommandExt as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -28,7 +24,7 @@ mod tests {
         if macos {
             let id = Command::new("/usr/bin/id")
                 .arg("-u")
-                .output()
+                .run_output()
                 .expect("id -u");
             String::from_utf8_lossy(&id.stdout).trim().to_owned()
         } else {

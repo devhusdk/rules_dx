@@ -1,14 +1,10 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 use crate::fatbin::{library_search_paths, needed_libraries};
 use crate::machine;
 use core::any::Any;
 use core::fmt::{self, Debug};
 use core::iter;
 use dx_deploy_tools::{archive_extract, archive_listing};
+use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -40,7 +36,6 @@ pub struct GccArchive<'a> {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn must<T, E>(result: Result<T, E>, what: &str) -> T
 where
     E: Debug,
@@ -72,7 +67,6 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
 }
 
 #[must_use]
-#[expect(clippy::panic, reason = "test helper: a malformed line fails the test")]
 #[inline]
 pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
     identity
@@ -156,7 +150,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive<'_>) {
         Command::new(&app)
             .env_clear()
             .current_dir(&unpacked.scratch)
-            .output(),
+            .run_output(),
         "run app",
     );
     assert!(out.status.success(), "app failed: {out:?}");

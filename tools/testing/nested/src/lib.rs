@@ -1,8 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 extern crate alloc;
 
 pub mod compose;
@@ -25,6 +20,7 @@ mod signal;
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
 
     const LOCK: &str = r#"{
   "lockFileVersion": 28,
@@ -85,7 +81,7 @@ mod tests {
             .env("PATH", &path)
             .current_dir(scratch.path())
             .args(["-c", "ln -s Contents/Home/* ."]);
-        let out = run.output().expect("bash");
+        let out = dx_testing::CommandExt::run_output(&mut run).expect("bash");
         assert!(
             out.status.success(),
             "{}",
@@ -1195,7 +1191,6 @@ use dx_testing::Run;
 use std::env;
 use std::env::consts::EXE_SUFFIX;
 #[cfg(unix)]
-use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
@@ -1536,7 +1531,9 @@ impl Server {
     pub fn shutdown(&mut self) -> Vec<u32> {
         let root = self.workspace();
         if root.is_dir() && !self.servers().is_empty() {
-            drop(self.bazel_command(&root, &["shutdown"]).output());
+            drop(dx_testing::CommandExt::run_output(
+                &mut self.bazel_command(&root, &["shutdown"]),
+            ));
         }
         kill_slot_servers(&self.user_root(), &self.home.join(WORKSPACES))
     }
@@ -1615,7 +1612,6 @@ impl Case {
 
     #[must_use]
     #[track_caller]
-    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     #[inline]
     pub fn command(&self, bin: &Path, envs: &[(&str, &str)]) -> Command {
         self.server()
@@ -1625,7 +1621,6 @@ impl Case {
 
     #[must_use]
     #[track_caller]
-    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     #[inline]
     pub fn command_with_shim(&self, bin: &Path, envs: &[(&str, &str)], shim_dir: &Path) -> Command {
         self.server()
@@ -1643,7 +1638,6 @@ impl Case {
     }
 
     #[must_use]
-    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     #[inline]
     pub fn consumer_at(name: &str, rules: &Path, extra_module: &str) -> Self {
         let case = case(name);
@@ -1723,10 +1717,6 @@ impl Case {
 
     #[must_use]
     #[track_caller]
-    #[expect(
-        clippy::expect_used,
-        reason = "test helper: a failed setup fails the test"
-    )]
     #[inline]
     pub fn refetched_after_restart(&self, args: &[&str], log: &str) -> Vec<String> {
         self.shutdown_server();
@@ -1791,7 +1781,6 @@ impl Case {
     }
 
     #[track_caller]
-    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     fn server(&self) -> Ref<'_, Server> {
         Ref::map(self.lease.borrow(), |guard| {
             guard
@@ -1807,7 +1796,6 @@ impl Case {
     }
 
     #[track_caller]
-    #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
     #[inline]
     pub fn shutdown_server(&self) {
         let mut guard = self.lease.borrow_mut();
@@ -2079,15 +2067,13 @@ pub fn shim_main() -> i32 {
         ));
         return 2;
     };
-    let mut command = Command::new(&program);
-    let _args = command.args(&args);
-    run_launcher(command, &program)
+    run_launcher(&program, &args)
 }
 
 #[cfg(unix)]
-fn run_launcher(mut command: Command, program: &OsStr) -> i32 {
+fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
     use std::os::unix::process::CommandExt as _;
-    let error = command.exec();
+    let error = Command::new(program).args(args).exec();
     shared::warn(&format!(
         "nested bazel shim: cannot run {}: {error}",
         program.to_string_lossy()
@@ -2096,9 +2082,21 @@ fn run_launcher(mut command: Command, program: &OsStr) -> i32 {
 }
 
 #[cfg(not(unix))]
-fn run_launcher(mut command: Command, program: &std::ffi::OsStr) -> i32 {
-    match command.status() {
-        Ok(status) => status.code().unwrap_or(1),
+fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
+    use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+    let cwd = env::current_dir().unwrap_or_default();
+    let argv = core::iter::once(program.to_owned())
+        .chain(args.iter().cloned())
+        .collect();
+    let spec = StreamSpec::new(
+        argv,
+        cwd,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        lifecycle::stream_group(),
+    );
+    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
+        Ok(StreamOutcome::Exited(exit)) => exit.code().unwrap_or(1),
+        Ok(_) => 1,
         Err(error) => {
             shared::warn(&format!(
                 "nested bazel shim: cannot run {}: {error}",
@@ -2122,7 +2120,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         clean_old_shims(parent, dst);
     }
     if fs::symlink_metadata(dst).is_ok() {
-        make_file_writable(dst);
+        dx_os_sys::fs::make_writable(dst);
         if fs::remove_file(dst).is_err() {
             let aside = old_shim(dst, process::id());
             fs::rename(dst, &aside)
@@ -2130,7 +2128,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         }
     }
     fs::write(dst, &wanted).map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
-    make_file_writable(dst);
+    dx_os_sys::fs::make_writable(dst);
     #[cfg(unix)]
     make_executable(dst)?;
     Ok(())
@@ -2154,24 +2152,8 @@ fn clean_old_shims(dir: &Path, dst: &Path) {
     };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_name().to_string_lossy().starts_with(&name) {
-            make_file_writable(&entry.path());
+            dx_os_sys::fs::make_writable(&entry.path());
             dx_atomic_fs::discard_file(entry.path());
-        }
-    }
-}
-
-fn make_file_writable(path: &Path) {
-    if let Ok(meta) = fs::metadata(path) {
-        let mut permissions = meta.permissions();
-        if permissions.readonly() {
-            #[expect(
-                clippy::permissions_set_readonly_false,
-                reason = "the file must be writable"
-            )]
-            permissions.set_readonly(false);
-            if let Err(error) = fs::set_permissions(path, permissions) {
-                shared::warn(&format!("cannot make {} writable: {error}", path.display()));
-            }
         }
     }
 }
@@ -2281,7 +2263,7 @@ fn owned_in(processes: &Processes, pid: u32, user_root: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[cfg_attr(not(unix), expect(dead_code, reason = "only the unix tests call it"))]
+#[cfg(unix)]
 fn owned_by(pid: u32, user_root: &Path) -> bool {
     owned_in(&Processes::snapshot(), pid, user_root)
 }
@@ -2619,7 +2601,6 @@ fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn capture(mut command: Command, what: &str) -> Run {
     let limit = call_deadline(env::var("TEST_TIMEOUT").ok().as_deref());
@@ -2700,7 +2681,6 @@ pub fn seed_lock_json(lock: &str) -> Result<String, String> {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn seed_rules_dx_lock(root: &Path, rules: &Path) {
     let source = rules.join("MODULE.bazel.lock");
@@ -2718,7 +2698,6 @@ pub fn seed_rules_dx_lock(root: &Path, rules: &Path) {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn write_rules_dx_config(root: &Path) {
     let dir = root.join("config");
@@ -2738,7 +2717,6 @@ pub fn write_rules_dx_config(root: &Path) {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn case(name: &str) -> Case {
     let held = HELD.with(|held| held.borrow().upgrade());
@@ -2771,7 +2749,6 @@ pub fn case(name: &str) -> Case {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn bazel_in(root: &Path, args: &[&str]) -> Run {
     let home = HOME
@@ -2798,7 +2775,6 @@ fn files_under(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn collect_files(dir: &Path, root: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
     let mut entries: Vec<_> = fs::read_dir(dir)
         .unwrap_or_else(|error| panic!("list {}: {error}", dir.display()))

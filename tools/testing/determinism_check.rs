@@ -1,10 +1,9 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
+use dx_process_core::lifecycle::{
+    self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamSpec,
+};
 use dx_testing_exec_log as exec_log;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -36,15 +35,16 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
 
 fn run(argv: &[String], workspace: &Path) -> Result<(), String> {
     let (program, tail) = argv.split_first().ok_or("empty command")?;
-    let status = Command::new(program)
-        .args(tail)
-        .current_dir(workspace)
-        .status()
-        .map_err(|err| format!("{program}: {err}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("`{}` exited with {status}", tail.join(" ")))
+    let spec = StreamSpec::new(
+        argv.iter().map(OsString::from).collect(),
+        workspace.to_path_buf(),
+        EnvPolicy::Inherited { extra: Vec::new() },
+        lifecycle::stream_group(),
+    );
+    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
+        Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
+        Ok(outcome) => Err(format!("`{}` ended with {outcome:?}", tail.join(" "))),
+        Err(err) => Err(format!("{program}: {err}")),
     }
 }
 

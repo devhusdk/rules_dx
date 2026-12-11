@@ -841,7 +841,7 @@ pub fn default_disk_cache(cache: &Path) -> PathBuf {
 }
 
 fn home_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    crate::home_with(env_get).map(PathBuf::from)
+    dx_path::host::home_with(env_get).map(PathBuf::from)
 }
 
 pub(crate) fn system_rc(

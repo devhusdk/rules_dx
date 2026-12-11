@@ -1286,10 +1286,7 @@ fn list_servers_with(ps: &str) -> Option<String> {
 }
 
 fn home(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    env_get("HOME")
-        .or_else(|| env_get("USERPROFILE"))
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+    dx_path::host::home_with(env_get).map(PathBuf::from)
 }
 
 fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {

@@ -133,6 +133,18 @@ pub fn executable_suffix(name: &str) -> Option<&'static str> {
         .find(|suffix| lower.ends_with(suffix))
 }
 
+/// Finds the first non-empty of HOME then USERPROFILE.
+#[must_use]
+#[inline]
+pub fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
+where
+    T: AsRef<std::ffi::OsStr>,
+{
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .find_map(|name| env_get(name).filter(|value| !value.as_ref().is_empty()))
+}
+
 #[must_use]
 #[inline]
 pub fn is_reserved_device(name: &str) -> bool {

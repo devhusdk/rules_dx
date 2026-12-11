@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: bazel-contrib/rules_python#4618
 --- a/python/private/BUILD.bazel
 +++ b/python/private/BUILD.bazel
 @@ -278,7 +278,10 @@

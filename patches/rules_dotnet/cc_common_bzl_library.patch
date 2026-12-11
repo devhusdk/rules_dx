@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: bazel-contrib/rules_dotnet#667
 --- a/dotnet/private/rules/publish_binary/BUILD.bazel
 +++ b/dotnet/private/rules/publish_binary/BUILD.bazel
 @@ -117,7 +117,7 @@

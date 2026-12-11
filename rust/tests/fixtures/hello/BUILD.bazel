@@ -6,6 +6,7 @@ load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "r
 load("@rules_dx//rust/private:probe.bzl", "dx_wrapper_cc_subject", "dx_wrapper_subject")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
 load("@rules_rust//rust:defs.bzl", "rust_lint_config")
+load("//core:platform_key.bzl", "on_windows")
 
 package(
     default_testonly = True,
@@ -203,10 +204,10 @@ rust_native_coverage_tests(
     name = "native_coverage_test",
     objects_list = "cc/tests/fixtures/hello/hello_upstreamruntime_objects_list.txt",
     target = ":native_data_test",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 thin_compare_subject(

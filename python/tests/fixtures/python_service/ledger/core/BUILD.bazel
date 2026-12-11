@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:resolve python click @dx_pypi_fixtures//click
@@ -20,10 +21,7 @@ genrule(
     name = "build_info_py",
     srcs = ["items.json"],
     outs = ["build_info.py"],
-    cmd = select({
-        "@platforms//os:windows": "RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info).runfiles_manifest $(execpath :gen_build_info) $(execpath items.json) $@",
-        "//conditions:default": "$(execpath :gen_build_info) $(execpath items.json) $@",
-    }),
+    cmd = on_windows("RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info).runfiles_manifest $(execpath :gen_build_info) $(execpath items.json) $@", "$(execpath :gen_build_info) $(execpath items.json) $@"),
     tools = [":gen_build_info"],
 )
 

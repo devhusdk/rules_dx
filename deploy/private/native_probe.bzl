@@ -1,5 +1,6 @@
 """Platform constraints and wheel tags for the native probe wheel."""
 
+load("//core:platform_key.bzl", "on_windows")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 
@@ -9,10 +10,7 @@ NATIVE_PROBE_COMPATIBLE = select({
     "//conditions:default": ["@platforms//:incompatible"],
 })
 
-NATIVE_PROBE_PLATFORM = select({
-    "@platforms//os:windows": "win_amd64",
-    "//conditions:default": "linux_x86_64",
-})
+NATIVE_PROBE_PLATFORM = on_windows("win_amd64", "linux_x86_64")
 
 def _runtime_files_impl(ctx):
     out = []

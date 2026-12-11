@@ -3,6 +3,7 @@
 # gazelle:dx_ignore_import cc avro/tests/shape_avsc_cc.hh
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
@@ -42,10 +43,10 @@ avro_cc_library(
 cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     linkstatic = True,
     deps = [":shapes_cc"],
 )
@@ -112,10 +113,10 @@ avro_cc_library(
 cc_test(
     name = "cc_shape_avsc_roundtrip_test",
     srcs = ["cc_shape_avsc_roundtrip_test.cc"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     linkstatic = True,
     deps = [":shape_avsc_cc"],
 )

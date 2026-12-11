@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "aliases", "all_crate_deps")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -230,10 +230,10 @@ rust_test(
         "//gazelle/rust:testdata/consumer_root/BUILD.in",
         "//gazelle/rust:testdata/consumer_root/BUILD.out",
         "//gazelle/rust:testdata/consumer_root/src/lib.rs",
-    ] + select({
-        "@platforms//os:windows": [":dx_host_cell_pdb"],
-        "//conditions:default": [],
-    }),
+    ] + on_windows(
+        [":dx_host_cell_pdb"],
+        [],
+    ),
     env = {
         "DX_CONSUMER_TEMPLATE": "$(rootpath consumer/consumer.BUILD.bazel)",
         "DX_CONSUMER_FIXTURE_BUILD_IN": "$(rootpath //gazelle/rust:testdata/consumer_root/BUILD.in)",
@@ -242,10 +242,10 @@ rust_test(
         "DX_HOST_CELL": "$(rootpath :dx_host_cell)",
         "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
         "DX_RELEASE_MATRIX": "$(rootpath :release_matrix)",
-    } | select({
-        "@platforms//os:windows": {"DX_HOST_SYMBOLS": "$(rootpath :dx_host_cell_pdb)"},
-        "//conditions:default": {},
-    }),
+    } | on_windows(
+        {"DX_HOST_SYMBOLS": "$(rootpath :dx_host_cell_pdb)"},
+        {},
+    ),
     deps = [
         ":dx_release_tools",
         "//deploy/private:dx_deploy_tools",

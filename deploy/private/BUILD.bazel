@@ -6,7 +6,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -1146,10 +1146,10 @@ deploy_verify_test(
         "DX_GITHUB_PROG": "$(rootpath //deploy/private/sbom_demo:app_release)",
         "DX_GITHUB_SBOM_PACKAGES": "2",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-    } | select({
-        "@platforms//os:windows": {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
-        "//conditions:default": {"DX_GITHUB_ASSETS": "app app.spdx.json"},
-    }),
+    } | on_windows(
+        {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
+        {"DX_GITHUB_ASSETS": "app app.spdx.json"},
+    ),
     harness = ":helm_demo_verify",
     mode = "github",
     tags = ["no-coverage"],

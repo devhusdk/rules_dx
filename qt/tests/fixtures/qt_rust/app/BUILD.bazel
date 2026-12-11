@@ -1,5 +1,6 @@
 load("@rules_dx//deploy:defs.bzl", "qt_consumer_archive")
 load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
@@ -10,10 +11,10 @@ _QML_META = select({
     "//conditions:default": ["@dx_qt//:quick"],
 })
 
-_NTDLL = select({
-    "@platforms//os:windows": ["ntdll.lib"],
-    "//conditions:default": [],
-})
+_NTDLL = on_windows(
+    ["ntdll.lib"],
+    [],
+)
 
 qt_cc_binary(
     name = "ledger",

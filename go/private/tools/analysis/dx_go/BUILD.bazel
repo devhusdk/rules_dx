@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_go//go:def.bzl", "go_cross_binary")
-load("//core:platform_key.bzl", "exe_name")
+load("//core:platform_key.bzl", "exe_name", "on_windows")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 
 exports_files(
@@ -65,10 +65,10 @@ go_test(
     native_binary(
         name = tool,
         src = ":dx_go",
-        out = select({
-            "@platforms//os:windows": exe_name(tool, True),
-            "//conditions:default": tool,
-        }),
+        out = on_windows(
+            exe_name(tool, True),
+            tool,
+        ),
         visibility = [
             "//:__subpackages__",
             "@dx_prebuilt//:__pkg__",

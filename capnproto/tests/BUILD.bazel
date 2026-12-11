@@ -2,6 +2,7 @@
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
@@ -25,10 +26,10 @@ capnproto_cc_library(
 cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     deps = [":shapes_cc"],
 )
 
@@ -43,10 +44,10 @@ capnproto_cc_library(
 cc_test(
     name = "cc_both_libraries_test",
     srcs = ["cc_roundtrip_test.cc"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     deps = [
         ":shapes_cc",
         ":shapes_cc_again",

@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load(":bundle.bzl", "dx_bundle_tool", "dx_bundle_tree")
 load(":fail.bzl", "dx_unavailable")
@@ -146,10 +147,7 @@ dx_bundle_tree(
 dx_bundle_tool(
     name = "fixture_hello",
     testonly = True,
-    launcher = select({
-        "@platforms//os:windows": "bin/hello.cmd",
-        "//conditions:default": "bin/hello",
-    }),
+    launcher = on_windows("bin/hello.cmd", "bin/hello"),
     tree = ":fixture_bundle",
 )
 

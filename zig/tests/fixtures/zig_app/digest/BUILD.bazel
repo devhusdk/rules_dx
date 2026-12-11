@@ -2,6 +2,7 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
+load("//core:platform_key.bzl", "on_windows")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
 
@@ -19,10 +20,10 @@ cc_library(
     name = "digest_c",
     srcs = ["digest.c"],
     hdrs = ["digest.h"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c11"],
-        "//conditions:default": ["-std=c11"],
-    }),
+    copts = on_windows(
+        ["/std:c11"],
+        ["-std=c11"],
+    ),
     deps = ["@zig_app_xxhash//:xxhash"],
 )
 

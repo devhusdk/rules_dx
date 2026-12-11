@@ -4,6 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_libra
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:platform_key.bzl", "on_windows")
 load(
     "//core:wrapper.bzl",
     "dx_forward_data_attr",
@@ -266,10 +267,7 @@ def _bundle_runpath():
     })
 
 def _no_object_linkopts():
-    return select({
-        "@platforms//os:windows": ["/IGNORE:4001"],
-        "//conditions:default": [],
-    })
+    return on_windows(["/IGNORE:4001"], [])
 
 def _link_static(static):
     return True if static else select({
@@ -279,10 +277,7 @@ def _link_static(static):
     })
 
 def _pic_copts():
-    return select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-fPIC"],
-    })
+    return on_windows([], ["-fPIC"])
 
 def _include_copts(name):
     repository = native.repository_name().lstrip("@")
@@ -448,10 +443,7 @@ _WINDOWS_TEST_CONSOLE = Label("//qt/private:windows_test_console")
 def _windows_console(test, modules):
     if not test or len([module for module in modules if module in _GUI_MODULES]) == 0:
         return []
-    return select({
-        "@platforms//os:windows": [_WINDOWS_TEST_CONSOLE],
-        "//conditions:default": [],
-    })
+    return on_windows([_WINDOWS_TEST_CONSOLE], [])
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
@@ -466,7 +458,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
     _generate(name, qt, effective_deps, hdrs, moc_hdrs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
     _system_headers(upstream_kwargs)
-    upstream_kwargs.setdefault("linkstatic", select({"@platforms//os:windows": True, "//conditions:default": False}))
+    upstream_kwargs.setdefault("linkstatic", on_windows(True, False))
     upstream_kwargs["linkopts"] = upstream_kwargs.get("linkopts", []) + _no_object_linkopts()
     if not test:
         upstream_kwargs["linkopts"] = upstream_kwargs["linkopts"] + _bundle_runpath()

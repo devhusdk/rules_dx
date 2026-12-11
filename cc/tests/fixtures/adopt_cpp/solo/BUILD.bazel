@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -16,10 +17,10 @@ exports_files(
 cc_test(
     name = "pure_test",
     srcs = ["pure_test.cc"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     deps = [
         ":solo",
         "@googletest//:gtest_main",

@@ -2,6 +2,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
@@ -91,10 +92,10 @@ cc_library(
     name = "cxx_adder",
     srcs = ["adder.cc"],
     hdrs = ["adder.h"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
 )
 
 go_library(

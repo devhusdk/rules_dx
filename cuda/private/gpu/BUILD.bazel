@@ -1,6 +1,7 @@
 # gazelle:dx_rust_corpus false
 
 load("//cc:defs.bzl", "cc_library")
+load("//core:platform_key.bzl", "on_windows")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH", "cuda_library")
 load("//cuda/private/toolchain:check.bzl", "cuda_gpu_device")
 
@@ -10,10 +11,10 @@ cc_library(
     name = "gpu_facts",
     srcs = ["gpu_facts.cc"],
     hdrs = ["gpu_facts.h"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
@@ -33,14 +34,14 @@ cc_library(
     name = "gpu_guard",
     srcs = ["gpu_guard.cc"],
     hdrs = ["gpu_guard.h"],
-    copts = select({
-        "@platforms//os:windows": ["/std:c++17"],
-        "//conditions:default": ["-std=c++17"],
-    }),
-    linkopts = select({
-        "@platforms//os:windows": ["dbghelp.lib"],
-        "//conditions:default": [],
-    }),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    linkopts = on_windows(
+        ["dbghelp.lib"],
+        [],
+    ),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 

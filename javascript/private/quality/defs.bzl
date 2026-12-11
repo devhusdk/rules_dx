@@ -1,8 +1,8 @@
 r"""Platform-correct launchers for the generated JavaScript tool binaries."""
 
 load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
+load("//core:platform_key.bzl", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
 
@@ -124,9 +124,6 @@ def js_tool(name, js_binary, entry_point, **kwargs):
         name = name,
         entry_point = entry_point,
         js_binary = js_binary,
-        windows_launcher = select({
-            "@platforms//os:windows": "//javascript/private/quality/launcher:js_launcher",
-            "//conditions:default": None,
-        }),
+        windows_launcher = on_windows("//javascript/private/quality/launcher:js_launcher", None),
         **kwargs
     )

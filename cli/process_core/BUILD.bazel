@@ -35,6 +35,7 @@ rust_library(
         "//appimage/private/tools/packer:__pkg__",
         "//apple/private/tools/ops:__pkg__",
         "//capnproto/private/tools/capnpc_rust_dx:__pkg__",
+        "//cc/private/tools/context:__pkg__",
         "//d/private/tools/coverage:__pkg__",
         "//dotnet/private/fuzz:__pkg__",
         "//dotnet/private/tools/coverage:__pkg__",

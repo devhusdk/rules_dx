@@ -1,13 +1,11 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs the toolchain compiler, which exits on its own"
-)]
 
 use serde as _;
 use std::env;
 use std::fs;
 use std::process::{Command, ExitCode};
+
+use dx_process_core::capture;
 use thiserror as _;
 
 use cc_context::{CompilerBanner, Error};
@@ -40,19 +38,16 @@ fn run(args: &[String]) -> Result<(), Error> {
 }
 
 fn probe(compiler: &str) -> Result<CompilerBanner, Error> {
-    let probe = Command::new(compiler)
-        .args(cc_context::version_probe(compiler))
-        .output()
-        .map_err(|err| Error::Usage(format!("cannot run '{compiler}': {err}")))?;
-    let stdout = String::from_utf8_lossy(&probe.stdout);
-    let stderr = String::from_utf8_lossy(&probe.stderr);
-    if !probe.status.success() {
-        return Err(Error::Usage(format!(
-            "'{compiler}' version probe failed: {stderr}"
-        )));
-    }
+    let probe = capture::run_checked(
+        Command::new(compiler).args(cc_context::version_probe(compiler)),
+        capture::DEFAULT_TIMEOUT,
+    )
+    .map_err(|err| Error::Usage(err.to_string()))?;
     Ok(CompilerBanner {
-        banner: format!("{stdout}{stderr}"),
+        banner: cc_context::normalize_banner(
+            &String::from_utf8_lossy(&probe.stdout),
+            &String::from_utf8_lossy(&probe.stderr),
+        ),
         compiler: compiler.to_owned(),
     })
 }

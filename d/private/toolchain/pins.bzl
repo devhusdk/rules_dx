@@ -1,5 +1,6 @@
 """Pinned LDC compiler and rules_d identities; the archive data is in pins.json."""
 
+load("//core/private:platform_constraints.bzl", "cell_constraints")
 load("//core/private/pins:dx_d.bzl", "DATA")
 
 _PINS = DATA
@@ -31,7 +32,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        exec_compatible_with = cell_constraints("linux_x86_64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
         phobos = "lib/libphobos2-ldc.a",
@@ -50,7 +51,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+        exec_compatible_with = cell_constraints("linux_aarch64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread", "-lrt"],
         phobos = "lib/libphobos2-ldc.a",
@@ -69,7 +70,7 @@ LDC_CELLS = {
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
-        exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+        exec_compatible_with = cell_constraints("macos_aarch64"),
         ldc = "bin/ldc2",
         linkopts = ["-ldl", "-lm", "-lpthread"],
         phobos = "lib/libphobos2-ldc.a",
@@ -88,7 +89,7 @@ LDC_CELLS = {
         data_globs = ["bin/*.dll", "lib-windows-arm64/*.dll"],
         druntime = "lib-windows-arm64/druntime-ldc.lib",
         dub = "bin/dub.exe",
-        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:aarch64", MSVC_ABI],
+        exec_compatible_with = cell_constraints("windows_aarch64") + [MSVC_ABI],
         ldc = "bin/ldc2.exe",
         linkopts = _WINDOWS_LINKOPTS,
         phobos = "lib-windows-arm64/phobos2-ldc.lib",
@@ -107,7 +108,7 @@ LDC_CELLS = {
         data_globs = ["bin/*.dll"],
         druntime = "lib/druntime-ldc.lib",
         dub = "bin/dub.exe",
-        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64", MSVC_ABI],
+        exec_compatible_with = cell_constraints("windows_x86_64") + [MSVC_ABI],
         ldc = "bin/ldc2.exe",
         linkopts = _WINDOWS_LINKOPTS,
         phobos = "lib/phobos2-ldc.lib",

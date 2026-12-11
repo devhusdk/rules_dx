@@ -9,10 +9,7 @@ const ROOT_FLAGS: [&str; 2] = ["--output_user_root", "--output_base"];
 
 fn rc_files(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let mut files = vec![workspace.join(".bazelrc")];
-    if let Some(home) = env_get("HOME")
-        .or_else(|| env_get("USERPROFILE"))
-        .filter(|home| !home.is_empty())
-    {
+    if let Some(home) = dx_path::host::home_with(env_get) {
         files.push(PathBuf::from(home).join(".bazelrc"));
     }
     files.push(PathBuf::from("/etc/bazel.bazelrc"));

@@ -45,10 +45,7 @@ impl Host {
     }
 
     fn home(&self) -> Option<PathBuf> {
-        ["HOME", "USERPROFILE"]
-            .iter()
-            .find_map(|name| self.var(name).filter(|value| !value.is_empty()))
-            .map(PathBuf::from)
+        dx_path::host::home_with(|name| self.var(name)).map(PathBuf::from)
     }
 
     /// A host with these variables, running `exe`.

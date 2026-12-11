@@ -49,7 +49,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("aspect_bazel_lib", "2.22.5"),
     ("jq.bzl", "0.4.0"),
     ("yq.bzl", "0.3.5"),
-    ("rules_pkg", "1.3.0"),
+    ("rules_pkg", "1.4.0"),
     ("hermetic_launcher", "0.0.17"),
     ("rules_py", "2.0.0-alpha.11"),
     ("aspect_rules_js", "3.6.1"),

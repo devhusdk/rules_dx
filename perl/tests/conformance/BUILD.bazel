@@ -36,7 +36,7 @@ perl_binary(
 perl_binary(
     name = "lock_hello",
     srcs = ["lock_main.pl"],
-    deps = ["@perl_cpan//Text-CSV"],  # keep
+    deps = ["@perl_cpan//Text-CSV"],
 )
 
 perl_test(
@@ -61,7 +61,7 @@ perl_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.pl"],
     data = ["data.txt"],
-    deps = ["@rules_perl//perl/runfiles"],  # keep
+    deps = ["@rules_perl//perl/runfiles"],
 )
 
 dx_conformance_suite(

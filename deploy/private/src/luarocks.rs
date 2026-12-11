@@ -1,8 +1,9 @@
+use crate::Env;
 use crate::archive::basename;
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
-    deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
-    run_publish, scrubbed_command,
+    deploy_build_mode, exit_text, pages_redact, placeholder_refusal, print_redacted, run_publish,
+    scrubbed_command,
 };
 use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
 use alloc::fmt;
@@ -184,9 +185,10 @@ pub(crate) fn luarocks_check_identity(
     .map_err(Into::into)
 }
 
-fn luarocks_upload_command(luarocks: &Path, rockspec: &Path, config: &Path) -> Command {
+fn luarocks_upload_command(env: &Env, luarocks: &Path, rockspec: &Path, config: &Path) -> Command {
     let config_next = config.to_string_lossy();
     let mut cmd = scrubbed_command(
+        env,
         luarocks,
         &[PUBLISH_CHILD_ENV_KEEP, LUAROCKS_CHILD_ENV_EXTRA],
         &[("LUAROCKS_CONFIG", config_next.as_ref())],
@@ -201,6 +203,7 @@ fn write_luarocks_config(dir: &PrivateConfigDir, key: &str) -> io::Result<PathBu
 }
 
 fn luarocks_live_upload(
+    env: &Env,
     luarocks: &Path,
     rockspec: &Path,
     key: &str,
@@ -231,7 +234,7 @@ fn luarocks_live_upload(
             return 1;
         }
     };
-    let mut cmd = luarocks_upload_command(luarocks, rockspec, &config);
+    let mut cmd = luarocks_upload_command(env, luarocks, rockspec, &config);
     match run_publish(&mut cmd) {
         Ok(out) if out.success() => {
             print_redacted(&out, key);
@@ -262,6 +265,7 @@ fn luarocks_live_upload(
 }
 
 pub(crate) fn luarocks_main(
+    env: &Env,
     rockspec_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -269,6 +273,7 @@ pub(crate) fn luarocks_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "luarocks_deploy",
         "the upload is exactly the rockspec pinned at analysis time",
         argv,
@@ -291,20 +296,20 @@ pub(crate) fn luarocks_main(
         }
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         let upstream = version.rsplit_once('-').map_or(version, |(value, _)| value);
         if let Some(refusal) = placeholder_refusal("luarocks_deploy", upstream) {
             drop(writeln!(io::stderr(), "{refusal}"));
             return 1;
         }
-        let secrets = match LUAROCKS_GATE.authorize(env_or_empty) {
+        let secrets = match LUAROCKS_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         };
-        let Some(luarocks) = which_on_path("luarocks") else {
+        let Some(luarocks) = which_on_path(env, "luarocks") else {
             drop(writeln!(
                 io::stderr(),
                 "luarocks_deploy: 'luarocks' CLI not found on PATH"
@@ -312,6 +317,7 @@ pub(crate) fn luarocks_main(
             return 1;
         };
         return luarocks_live_upload(
+            env,
             &luarocks,
             &rockspec,
             secrets.get("LUAROCKS_API_TOKEN"),
@@ -331,7 +337,7 @@ pub(crate) fn luarocks_main(
             drop(writeln!(
                 io::stdout(),
                 "luarocks_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode()
+                deploy_build_mode(env)
             ));
             drop(writeln!(io::stdout(), "  rockspec: {}", dest.display()));
             0
@@ -357,6 +363,7 @@ mod tests {
         let private = PrivateConfigDir::create("dx-luarocks-test-").unwrap();
         let config = write_luarocks_config(&private, key).unwrap();
         let mut cmd = luarocks_upload_command(
+            &Env::default(),
             &dir.path().join("no-such-luarocks"),
             Path::new("r.rockspec"),
             &config,
@@ -404,7 +411,8 @@ mod tests {
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
         let private = PrivateConfigDir::create("dx-luarocks-test-").unwrap();
         let config = write_luarocks_config(&private, key).unwrap();
-        let mut cmd = luarocks_upload_command(&stub, Path::new("r.rockspec"), &config);
+        let mut cmd =
+            luarocks_upload_command(&Env::default(), &stub, Path::new("r.rockspec"), &config);
         let out = run_publish(&mut cmd).unwrap();
         assert!(out.success());
         let shown = format!(
@@ -482,11 +490,6 @@ mod tests {
 
     #[test]
     fn default_run_stages_the_rockspec_and_live_run_needs_approval() {
-        if env_test_in_child(
-            "luarocks::tests::default_run_stages_the_rockspec_and_live_run_needs_approval",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -495,15 +498,17 @@ mod tests {
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
         let launch = |live: Option<&str>| {
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("DX_DEPLOY_LIVE", live),
-                    ("LUAROCKS_PUBLISH_APPROVED", None),
-                    ("LUAROCKS_API_TOKEN", None),
-                ],
-                || luarocks_main("demo-1.2.0-1.rockspec", "demo", "demo", "1.2.0", &argv),
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
+                ("DX_DEPLOY_LIVE", live),
+            ]);
+            luarocks_main(
+                &env,
+                "demo-1.2.0-1.rockspec",
+                "demo",
+                "demo",
+                "1.2.0",
+                &argv,
             )
         };
         assert_eq!(launch(None), 0i32);

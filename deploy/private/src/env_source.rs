@@ -28,6 +28,10 @@ impl Env {
         self.var_os(key).and_then(OsStr::to_str)
     }
 
+    pub(crate) fn or_empty(&self, key: &str) -> String {
+        self.var(key).unwrap_or_default().to_owned()
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsStr, &OsStr)> {
         self.vars
             .iter()

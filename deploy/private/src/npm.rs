@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude, fetch_to_with, fetch_with,
     highest_below, previous_git_tag, workspace_dir,
@@ -6,8 +7,8 @@ use crate::archive::{LISTING_LIMITS, archive_extract, basename, tar_archive};
 use crate::config::{stderr_line, stdout_line};
 use crate::http;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    print_redacted, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text, print_redacted,
+    run_publish, scrubbed_command,
 };
 use crate::stage::{
     package_relative_paths, plain_token_refusal, resolve_runfile, tempfile_stage_dir,
@@ -18,7 +19,6 @@ use core::error::Error;
 use core::fmt;
 use dx_ecosystems::Ecosystem;
 use dx_process_core::capture::RunError;
-use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
@@ -225,11 +225,11 @@ pub(crate) fn npm_provenance_error(
     }
 }
 
-pub(crate) fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
+pub(crate) fn npm_provenance_unavailable(env: &Env, provenance: &str) -> Option<String> {
     if provenance != "required" {
         return None;
     }
-    let present = |key: &str| env::var_os(key).is_some_and(|value| !value.is_empty());
+    let present = |key: &str| env.var_os(key).is_some_and(|value| !value.is_empty());
     if present("ACTIONS_ID_TOKEN_REQUEST_URL") || present("SIGSTORE_ID_TOKEN") {
         return None;
     }
@@ -363,11 +363,12 @@ pub(crate) fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Resul
 }
 
 pub(crate) fn npm_find_pack_inputs(
+    env: &Env,
     feed_rloc: &str,
     tarball_rloc: &str,
 ) -> io::Result<(PathBuf, PathBuf)> {
-    let feed_path = resolve_runfile(feed_rloc)?;
-    let tgz_path = resolve_runfile(tarball_rloc)?;
+    let feed_path = resolve_runfile(env, feed_rloc)?;
+    let tgz_path = resolve_runfile(env, tarball_rloc)?;
     Ok((feed_path, tgz_path))
 }
 
@@ -424,6 +425,7 @@ pub fn npm_pack_main(argv: &[String]) -> i32 {
 }
 
 pub(crate) fn npm_run_publish(
+    env: &Env,
     node: &Path,
     npm_cli: &Path,
     host: &str,
@@ -442,11 +444,16 @@ pub(crate) fn npm_run_publish(
         }
     };
     let output = run_publish(
-        scrubbed_command(node, &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA], &[])
-            .arg(npm_cli)
-            .args(args)
-            .arg("--userconfig")
-            .arg(&npmrc),
+        scrubbed_command(
+            env,
+            node,
+            &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA],
+            &[],
+        )
+        .arg(npm_cli)
+        .args(args)
+        .arg("--userconfig")
+        .arg(&npmrc),
     );
     if let Some(dir) = npmrc.parent() {
         dx_atomic_fs::discard_dir(dir);
@@ -511,6 +518,7 @@ fn package_version_and_types(package_dir: &Path) -> Result<(String, Option<Strin
 }
 
 fn extract_api_report(
+    env: &Env,
     api_extractor: &Path,
     work: &Path,
     package_dir: &Path,
@@ -538,7 +546,7 @@ fn extract_api_report(
     let config_path = work.join("api-extractor.json");
     fs::write(&config_path, config.to_string()).map_err(NpmError::WriteConfig)?;
     let output = run_publish(
-        scrubbed_command(api_extractor, &[PUBLISH_CHILD_ENV_KEEP], &[])
+        scrubbed_command(env, api_extractor, &[PUBLISH_CHILD_ENV_KEEP], &[])
             .args(["run", "--local", "--config"])
             .arg(&config_path)
             .current_dir(package_dir),
@@ -575,18 +583,20 @@ fn npm_published(body: &str) -> Vec<(String, String)> {
 }
 
 fn npm_api_check(
+    env: &Env,
     client: &dx_http::Client,
     staged_tgz: &Path,
     name: &str,
     check: &NpmApiCheck<'_>,
 ) -> Result<(String, Outcome), NpmError> {
     let work = tempfile_stage_dir("npm-api-").map_err(NpmError::TempDir)?;
-    let result = npm_api_diff(client, staged_tgz, name, check, &work);
+    let result = npm_api_diff(env, client, staged_tgz, name, check, &work);
     dx_atomic_fs::discard_dir(&work);
     result
 }
 
 fn npm_api_diff(
+    env: &Env,
     client: &dx_http::Client,
     staged_tgz: &Path,
     name: &str,
@@ -612,7 +622,7 @@ fn npm_api_diff(
         Err(error) => return skipped(error.to_string()),
     };
     let previous = if check.baseline == Baseline::Git {
-        match previous_git_tag(&workspace_dir(), &version) {
+        match previous_git_tag(&workspace_dir(env), &version) {
             Ok(tag) => tag.map(|tag_owned| tag_owned.trim_start_matches('v').to_owned()),
             Err(error) => return skipped(error.to_string()),
         }
@@ -642,9 +652,15 @@ fn npm_api_diff(
     let Some(published_types_next) = published_types else {
         return skipped(format!("published {previous_next} has no types entry"));
     };
-    let staged_report =
-        extract_api_report(check.api_extractor, &staged_dir, &staged_pkg, &types_next)?;
+    let staged_report = extract_api_report(
+        env,
+        check.api_extractor,
+        &staged_dir,
+        &staged_pkg,
+        &types_next,
+    )?;
     let published_report = extract_api_report(
+        env,
         check.api_extractor,
         &published_dir,
         &published_pkg,
@@ -661,7 +677,12 @@ fn npm_api_diff(
 }
 
 #[cfg(test)]
-pub(crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
+pub(crate) fn npm_deploy_main(
+    env: &Env,
+    argv: &[String],
+    feed_rloc: &str,
+    tarball_rloc: &str,
+) -> i32 {
     let off = NpmApiSettings {
         api_compat: "off",
         api_baseline: "registry",
@@ -669,10 +690,11 @@ pub(crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &s
         node_rloc: "",
         npm_cli_rloc: "",
     };
-    npm_deploy_main_checked(argv, feed_rloc, tarball_rloc, &off)
+    npm_deploy_main_checked(env, argv, feed_rloc, tarball_rloc, &off)
 }
 
 pub(crate) fn npm_deploy_main_checked(
+    env: &Env,
     argv: &[String],
     feed_rloc: &str,
     tarball_rloc: &str,
@@ -692,13 +714,14 @@ pub(crate) fn npm_deploy_main_checked(
         ));
         return 1;
     };
-    if env::var_os("NPM_PUBLISH_DRY_RUN").is_some() {
+    if env.var_os("NPM_PUBLISH_DRY_RUN").is_some() {
         stderr_line(format_args!(
             "npm_deploy: NPM_PUBLISH_DRY_RUN is not supported; publish with dx deploy --apply"
         ));
         return 1;
     }
     let Some(run) = DeployRun::start(
+        env,
         "npm_deploy",
         "the package is exactly the files pinned at analysis time",
         argv,
@@ -706,7 +729,7 @@ pub(crate) fn npm_deploy_main_checked(
         return 1;
     };
     let outdir = run.outdir();
-    let (feed_path, tgz_path) = match npm_find_pack_inputs(feed_rloc, tarball_rloc) {
+    let (feed_path, tgz_path) = match npm_find_pack_inputs(env, feed_rloc, tarball_rloc) {
         Ok(pair) => pair,
         Err(error) => {
             stderr_line(format_args!("npm_deploy: {error}"));
@@ -735,7 +758,7 @@ pub(crate) fn npm_deploy_main_checked(
             };
             http::client()
                 .map_err(|source| NpmError::ApiCheck(ApiCheckError::Client { source }))
-                .and_then(|client| npm_api_check(&client, &tgz_path, &name, &check))
+                .and_then(|client| npm_api_check(env, &client, &tgz_path, &name, &check))
                 .and_then(|(version, outcome)| {
                     conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
                 })
@@ -781,7 +804,7 @@ pub(crate) fn npm_deploy_main_checked(
             return 1;
         }
     }
-    let build_mode = deploy_build_mode();
+    let build_mode = deploy_build_mode(env);
     stdout_line(format_args!(
         "npm_deploy: released {name} (tag {tag}, access {access}, build_mode: {build_mode})"
     ));
@@ -792,15 +815,15 @@ pub(crate) fn npm_deploy_main_checked(
         outdir.join(&tgz_base).display()
     ));
     stdout_line(format_args!("  feed: {}", feed_dir.display()));
-    if OwnerGate::requested(env_or_empty) {
-        let secrets = match NPM_GATE.authorize(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        let secrets = match NPM_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 stderr_line(format_args!("{error}"));
                 return 1;
             }
         };
-        if let Some(error) = npm_provenance_unavailable(&provenance) {
+        if let Some(error) = npm_provenance_unavailable(env, &provenance) {
             stderr_line(format_args!("{error}"));
             return 1;
         }
@@ -825,6 +848,7 @@ pub(crate) fn npm_deploy_main_checked(
             return 1;
         }
         return npm_run_publish(
+            env,
             &node,
             &npm_cli,
             host,
@@ -922,6 +946,7 @@ mod tests {
     use dx_process_core::capture;
     use dx_testing::CommandExt as _;
     use flate2::read::GzDecoder;
+    use std::env;
     #[cfg(unix)]
     use std::fs::Permissions;
     use std::io::Read as _;
@@ -946,11 +971,6 @@ mod tests {
 
     #[test]
     fn api_check_without_a_published_baseline_is_a_first_release() {
-        if env_test_in_child(
-            "npm::tests::api_check_without_a_published_baseline_is_a_first_release",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let dir = scratch.path();
         let staged = dir.join("staged.tgz");
@@ -972,9 +992,8 @@ mod tests {
             registry: &closed,
             api_extractor: &unused,
         };
-        let outcome = with_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))], || {
-            npm_api_check(&http::test_client(), &staged, "pkg", &check)
-        });
+        let env = fake_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))]);
+        let outcome = npm_api_check(&env, &http::test_client(), &staged, "pkg", &check);
         assert!(
             matches!(outcome, Ok((ref ver, Outcome::Skipped(_))) if ver == "1.0.0"),
             "an unreachable registry skips: {outcome:?}"
@@ -1256,12 +1275,20 @@ mod tests {
     }
 
     fn hermetic_node_npm() -> (PathBuf, PathBuf) {
-        let config =
-            resolve_runfile(&env::var("DX_NPM_CONFIG").unwrap_or_default()).expect("DX_NPM_CONFIG");
+        let config = resolve_runfile(
+            &runfiles_env(&[]),
+            &env::var("DX_NPM_CONFIG").unwrap_or_default(),
+        )
+        .expect("DX_NPM_CONFIG");
         let parsed: serde_json::Value =
             serde_json::from_slice(&fs::read(config).expect("read config")).expect("config json");
-        let tool =
-            |key: &str| resolve_runfile(parsed["config"][key].as_str().expect(key)).expect(key);
+        let tool = |key: &str| {
+            resolve_runfile(
+                &runfiles_env(&[]),
+                parsed["config"][key].as_str().expect(key),
+            )
+            .expect(key)
+        };
         (tool("node_rloc"), tool("npm_cli_rloc"))
     }
 
@@ -1418,9 +1445,6 @@ mod tests {
 
     #[test]
     fn npm_find_pack_inputs_reads_manifest_entries() {
-        if env_test_in_child("npm::tests::npm_find_pack_inputs_reads_manifest_entries") {
-            return;
-        }
         let scratch = scratch_dir();
         let tgz = scratch.path().join("npm_demo.tgz");
         fs::write(&tgz, b"tarball-bytes").expect("write tgz");
@@ -1440,41 +1464,28 @@ mod tests {
             ),
         )
         .expect("write manifest");
-        with_env(
-            &[
-                ("RUNFILES_DIR", None),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                let (found_feed, found_tgz) = npm_find_pack_inputs(
-                    "_main/npm/nested/npm_demo.feed.json",
-                    "_main/npm/nested/npm_demo.tgz",
-                )
-                .expect("pack pair");
-                assert_eq!(found_feed, feed);
-                assert_eq!(found_tgz, tgz);
-                let error = npm_find_pack_inputs("npm_demo.feed.json", "npm_demo.tgz")
-                    .expect_err("basename is not a key");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-                assert!(error.to_string().contains("npm_demo.feed.json"));
-            },
-        );
+        let env = fake_env(&[(
+            "RUNFILES_MANIFEST_FILE",
+            Some(manifest.to_string_lossy().as_ref()),
+        )]);
+        let (found_feed, found_tgz) = npm_find_pack_inputs(
+            &env,
+            "_main/npm/nested/npm_demo.feed.json",
+            "_main/npm/nested/npm_demo.tgz",
+        )
+        .expect("pack pair");
+        assert_eq!(found_feed, feed);
+        assert_eq!(found_tgz, tgz);
+        let error = npm_find_pack_inputs(&env, "npm_demo.feed.json", "npm_demo.tgz")
+            .expect_err("basename is not a key");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(error.to_string().contains("npm_demo.feed.json"));
         let empty_dir = scratch.path().join("empty-runfiles");
         fs::create_dir_all(&empty_dir).expect("empty runfiles");
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(empty_dir.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-            ],
-            || {
-                let error = npm_find_pack_inputs("_main/a.feed.json", "_main/a.tgz")
-                    .expect_err("no feed under runfiles");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-            },
-        );
+        let empty_env = fake_env(&[("RUNFILES_DIR", Some(empty_dir.to_string_lossy().as_ref()))]);
+        let missing = npm_find_pack_inputs(&empty_env, "_main/a.feed.json", "_main/a.tgz")
+            .expect_err("no feed under runfiles");
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]
@@ -1609,15 +1620,11 @@ mod tests {
 
     #[test]
     fn npm_deploy_rejects_former_dry_run_request() {
-        if env_test_in_child("npm::tests::npm_deploy_rejects_former_dry_run_request") {
-            return;
-        }
-        with_env(&[("NPM_PUBLISH_DRY_RUN", Some("1"))], || {
-            assert_eq!(
-                npm_deploy_main(&["prog".to_owned()], "a.feed.json", "a.tgz"),
-                1i32
-            );
-        });
+        let env = fake_env(&[("NPM_PUBLISH_DRY_RUN", Some("1"))]);
+        assert_eq!(
+            npm_deploy_main(&env, &["prog".to_owned()], "a.feed.json", "a.tgz"),
+            1i32
+        );
     }
 
     #[test]
@@ -1787,28 +1794,17 @@ mod tests {
 
     #[test]
     fn npm_deploy_main_releases_a_staged_pack() {
-        if env_test_in_child("npm::tests::npm_deploy_main_releases_a_staged_pack") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "required");
         let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_BUILD_MODE", Some("dx_build_dev")),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", None),
-                ("NPM_PUBLISH_APPROVED", None),
-            ],
-            || {
-                assert_eq!(
-                    npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
-                    0i32
-                );
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("DX_BUILD_MODE", Some("dx_build_dev")),
+        ]);
+        assert_eq!(
+            npm_deploy_main(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz"),
+            0i32
         );
         assert!(outdir.join("npm_demo.tgz").is_file());
         assert!(
@@ -1874,28 +1870,15 @@ mod tests {
 
     #[test]
     fn npm_provenance_unavailable_without_identity() {
-        if env_test_in_child("npm::tests::npm_provenance_unavailable_without_identity") {
-            return;
-        }
-        let none = [
-            ("ACTIONS_ID_TOKEN_REQUEST_URL", None),
-            ("SIGSTORE_ID_TOKEN", None),
-        ];
-        with_env(&none, || {
-            let error = npm_provenance_unavailable("required").expect("unavailable");
-            assert!(error.contains("publishing nothing"));
-            assert!(npm_provenance_unavailable("none").is_none());
-        });
-        with_env(
-            &[
-                (
-                    "ACTIONS_ID_TOKEN_REQUEST_URL",
-                    Some("https://ci.example/token"),
-                ),
-                ("SIGSTORE_ID_TOKEN", None),
-            ],
-            || assert!(npm_provenance_unavailable("required").is_none()),
-        );
+        let env = Env::default();
+        let error = npm_provenance_unavailable(&env, "required").expect("unavailable");
+        assert!(error.contains("publishing nothing"));
+        assert!(npm_provenance_unavailable(&env, "none").is_none());
+        let oidc_env = fake_env(&[(
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            Some("https://ci.example/token"),
+        )]);
+        assert!(npm_provenance_unavailable(&oidc_env, "required").is_none());
     }
 
     fn fake_npm(dir: &Path, exit: i32) -> PathBuf {
@@ -1920,11 +1903,6 @@ mod tests {
 
     #[test]
     fn npm_run_publish_passes_policy_and_keeps_the_token_out_of_args() {
-        if env_test_in_child(
-            "npm::tests::npm_run_publish_passes_policy_and_keeps_the_token_out_of_args",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let npm = fake_npm(scratch.path(), 0);
         let args = npm_publish_args(
@@ -1934,42 +1912,41 @@ mod tests {
             "https://registry.npmjs.org",
             "required",
         );
-        let code = with_env(
-            &[
-                ("DX_LEAK_PROBE", Some("1")),
-                ("NPM_API_TOKEN", Some("sekret")),
-                ("GITHUB_TOKEN", Some("gh-sekret")),
-                ("CI_JOB_TOKEN", Some("job-sekret")),
-                ("CI_PROJECT_URL", Some("https://gitlab.example/p")),
-                (
-                    "ACTIONS_ID_TOKEN_REQUEST_URL",
-                    Some("https://ci.example/token"),
-                ),
-            ],
-            || {
-                npm_run_publish(
-                    &npm,
-                    Path::new("npm-cli.js"),
-                    "registry.npmjs.org",
-                    "sekret",
-                    &args,
-                )
-            },
+        let env = fake_env(&[
+            ("DX_LEAK_PROBE", Some("1")),
+            ("NPM_API_TOKEN", Some("sekret")),
+            ("GITHUB_TOKEN", Some("gh-sekret")),
+            ("CI_JOB_TOKEN", Some("job-sekret")),
+            ("CI_PROJECT_URL", Some("https://gitlab.example/p")),
+            (
+                "ACTIONS_ID_TOKEN_REQUEST_URL",
+                Some("https://ci.example/token"),
+            ),
+        ]);
+        let code = npm_run_publish(
+            &env,
+            &npm,
+            Path::new("npm-cli.js"),
+            "registry.npmjs.org",
+            "sekret",
+            &args,
         );
         assert_eq!(code, 0i32);
         let seen = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
         assert!(seen.contains("--provenance\n"));
         assert!(seen.contains("--userconfig"));
         assert!(!seen.contains("sekret"));
-        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
-        assert!(!env.contains("DX_LEAK_PROBE"), "{env}");
-        assert!(!env.contains("sekret"), "{env}");
+        let child_env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        assert!(!child_env.contains("DX_LEAK_PROBE"), "{child_env}");
+        assert!(!child_env.contains("sekret"), "{child_env}");
         assert!(
-            env.lines()
+            child_env
+                .lines()
                 .any(|line| line == "ACTIONS_ID_TOKEN_REQUEST_URL=https://ci.example/token")
         );
         assert!(
-            env.lines()
+            child_env
+                .lines()
                 .any(|line| line == "CI_PROJECT_URL=https://gitlab.example/p")
         );
     }
@@ -1981,6 +1958,7 @@ mod tests {
         for token in ["tok\nregistry=https://evil.invalid/", "tok en", "tok\r"] {
             assert_eq!(
                 npm_run_publish(
+                    &Env::default(),
                     &npm,
                     Path::new("npm-cli.js"),
                     "registry.npmjs.org",
@@ -2008,16 +1986,31 @@ mod tests {
         );
         let refused = fake_npm(scratch.path(), 1);
         assert_eq!(
-            npm_run_publish(&refused, Path::new("npm-cli.js"), "r", "tok", &args),
+            npm_run_publish(
+                &Env::default(),
+                &refused,
+                Path::new("npm-cli.js"),
+                "r",
+                "tok",
+                &args
+            ),
             1i32
         );
         let failed = fake_npm(scratch.path(), 7);
         assert_eq!(
-            npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
+            npm_run_publish(
+                &Env::default(),
+                &failed,
+                Path::new("npm-cli.js"),
+                "r",
+                "tok",
+                &args
+            ),
             7i32
         );
         assert_eq!(
             npm_run_publish(
+                &Env::default(),
                 &scratch.path().join("absent"),
                 Path::new("npm-cli.js"),
                 "r",
@@ -2042,17 +2035,20 @@ mod tests {
         let killed = scratch.path().join("killed");
         dx_testing::executable_script(&killed, "#!/bin/sh\nkill -9 $$\n");
         assert_eq!(
-            npm_run_publish(&killed, Path::new("npm-cli.js"), "r", "tok", &args),
+            npm_run_publish(
+                &Env::default(),
+                &killed,
+                Path::new("npm-cli.js"),
+                "r",
+                "tok",
+                &args
+            ),
             1i32
         );
     }
 
     #[test]
     fn npm_deploy_main_requires_owner_approval_for_live_publish() {
-        if env_test_in_child("npm::tests::npm_deploy_main_requires_owner_approval_for_live_publish")
-        {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "none");
         drop(stub_tool(&runfiles, "npm"));
@@ -2074,28 +2070,16 @@ mod tests {
         ] {
             let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
             let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("BUILD_WORKSPACE_DIRECTORY", None),
-                    ("DX_DEPLOY_LIVE", Some("1")),
-                    ("NPM_PUBLISH_DRY_RUN", None),
-                    ("NPM_API_TOKEN", Some("sekret")),
-                    ("NPM_PUBLISH_APPROVED", approved),
-                ],
-                || {
-                    assert_eq!(
-                        npm_deploy_main_checked(
-                            &argv,
-                            "npm_demo.feed.json",
-                            "npm_demo.tgz",
-                            &pinned,
-                        ),
-                        want,
-                        "approval {approved:?}"
-                    );
-                },
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+                ("DX_DEPLOY_LIVE", Some("1")),
+                ("NPM_API_TOKEN", Some("sekret")),
+                ("NPM_PUBLISH_APPROVED", approved),
+            ]);
+            assert_eq!(
+                npm_deploy_main_checked(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz", &pinned,),
+                want,
+                "approval {approved:?}"
             );
             fs::remove_dir_all(&outdir).expect("cleanup");
             if want == 1i32 {
@@ -2109,11 +2093,6 @@ mod tests {
 
     #[test]
     fn breaking_api_change_stops_a_live_npm_publish_before_npm_runs() {
-        if env_test_in_child(
-            "npm::tests::breaking_api_change_stops_a_live_npm_publish_before_npm_runs",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         let bin = scratch.path().join("bin");
@@ -2173,19 +2152,14 @@ mod tests {
             node_rloc: "",
             npm_cli_rloc: "",
         };
-        let code = with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("PATH", Some(path.as_str())),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("NPM_PUBLISH_DRY_RUN", None),
-                ("NPM_API_TOKEN", Some("fake")),
-                ("NPM_PUBLISH_APPROVED", Some("1")),
-            ],
-            || npm_deploy_main_checked(&argv, "npm_demo.feed.json", "npm_demo.tgz", &api),
-        );
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("PATH", Some(path.as_str())),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("NPM_API_TOKEN", Some("fake")),
+            ("NPM_PUBLISH_APPROVED", Some("1")),
+        ]);
+        let code = npm_deploy_main_checked(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz", &api);
         assert_eq!(code, 1i32);
         assert!(marker.exists(), "the live run skipped the check");
         assert!(
@@ -2197,32 +2171,19 @@ mod tests {
 
     #[test]
     fn npm_deploy_main_refuses_required_provenance_without_identity() {
-        if env_test_in_child(
-            "npm::tests::npm_deploy_main_refuses_required_provenance_without_identity",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "required");
         let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("NPM_API_TOKEN", Some("tok")),
-                ("NPM_PUBLISH_APPROVED", Some("1")),
-                ("ACTIONS_ID_TOKEN_REQUEST_URL", None),
-                ("SIGSTORE_ID_TOKEN", None),
-            ],
-            || {
-                assert_eq!(
-                    npm_deploy_main(&argv, "npm_demo.feed.json", "npm_demo.tgz"),
-                    1i32
-                );
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("NPM_API_TOKEN", Some("tok")),
+            ("NPM_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            npm_deploy_main(&env, &argv, "npm_demo.feed.json", "npm_demo.tgz"),
+            1i32
         );
         fs::remove_dir_all(&outdir).expect("cleanup");
     }

@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::signing::ImageSigning;
 use alloc::fmt;
@@ -8,8 +9,7 @@ use dx_audit::image_scan::{
 };
 use dx_error::DxError;
 use dx_process_core::capture::RunError;
-use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::io::Write as _;
@@ -185,9 +185,12 @@ pub(crate) fn scan_layout(
     apply_exceptions(findings, label, toml.as_deref(), &today())
 }
 
-pub(crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
-    let binary = env::var_os("DX_TRIVY").unwrap_or_else(|| "trivy".into());
+pub(crate) fn run_trivy(env: &Env, args: &[OsString]) -> Result<String, ScanError> {
+    let binary = env
+        .var_os("DX_TRIVY")
+        .map_or_else(|| "trivy".into(), OsStr::to_os_string);
     let mut cmd = scrubbed_command(
+        env,
         Path::new(&binary),
         &[PUBLISH_CHILD_ENV_KEEP, TRIVY_CHILD_ENV_EXTRA],
         &[],
@@ -205,6 +208,7 @@ pub(crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
 }
 
 pub(crate) fn scan_and_report(
+    env: &Env,
     layout: &Path,
     checks: &OciChecks,
     run: impl Fn(&[OsString]) -> Result<String, ScanError>,
@@ -212,7 +216,7 @@ pub(crate) fn scan_and_report(
     if checks.scan == ScanMode::Off {
         return 0;
     }
-    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
+    let workspace = env.var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
     match scan_layout(
         layout,
         &checks.scan_severity,
@@ -322,17 +326,19 @@ mod tests {
         };
         let layout = Path::new("layout");
         assert_eq!(
-            scan_and_report(layout, &checks, |_| Ok(REPORT.to_owned())),
+            scan_and_report(&Env::default(), layout, &checks, |_| Ok(REPORT.to_owned())),
             1i32
         );
         assert_eq!(
-            scan_and_report(layout, &checks, |_| Ok("{}".to_owned())),
+            scan_and_report(&Env::default(), layout, &checks, |_| Ok("{}".to_owned())),
             0i32
         );
         assert_eq!(
-            scan_and_report(layout, &checks, |_| Err(ScanError::TrivyFailed {
-                stderr: "no trivy".to_owned()
-            })),
+            scan_and_report(&Env::default(), layout, &checks, |_| Err(
+                ScanError::TrivyFailed {
+                    stderr: "no trivy".to_owned()
+                }
+            )),
             1i32
         );
         let warn = OciChecks {
@@ -340,7 +346,7 @@ mod tests {
             ..checks
         };
         assert_eq!(
-            scan_and_report(layout, &warn, |_| Ok(REPORT.to_owned())),
+            scan_and_report(&Env::default(), layout, &warn, |_| Ok(REPORT.to_owned())),
             0i32
         );
     }
@@ -380,27 +386,23 @@ mod tests {
 
     #[test]
     fn trivy_runs_without_the_registry_credentials() {
-        use crate::test_support::{env_test_in_child, stub_tool, with_env};
-        if env_test_in_child("oci_scan::tests::trivy_runs_without_the_registry_credentials") {
-            return;
-        }
+        use crate::test_support::{fake_env, stub_tool};
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "env-dump");
-        let env = with_env(
-            &[
-                ("DX_TRIVY", tool.to_str()),
-                ("OCI_API_TOKEN", Some("fake-oci-token")),
-                ("GH_TOKEN", Some("fake-gh-token")),
-                ("TRIVY_PASSWORD", Some("fake-trivy-password")),
-                ("TRIVY_INSECURE", Some("false")),
-                ("XDG_CACHE_HOME", Some("/cache")),
-            ],
-            || run_trivy(&[]).expect("fake trivy"),
-        );
-        assert!(!env.contains("fake-"), "{env}");
-        assert!(env.contains("TRIVY_INSECURE=false\n"), "{env}");
-        assert!(env.contains("XDG_CACHE_HOME=/cache\n"), "{env}");
-        assert!(env.contains("PATH="), "{env}");
+        let env = fake_env(&[
+            ("DX_TRIVY", tool.to_str()),
+            ("OCI_API_TOKEN", Some("fake-oci-token")),
+            ("GH_TOKEN", Some("fake-gh-token")),
+            ("TRIVY_PASSWORD", Some("fake-trivy-password")),
+            ("TRIVY_INSECURE", Some("false")),
+            ("XDG_CACHE_HOME", Some("/cache")),
+            ("PATH", Some("/fake/bin")),
+        ]);
+        let dump = run_trivy(&env, &[]).expect("fake trivy");
+        assert!(!dump.contains("fake-"), "{dump}");
+        assert!(dump.contains("TRIVY_INSECURE=false\n"), "{dump}");
+        assert!(dump.contains("XDG_CACHE_HOME=/cache\n"), "{dump}");
+        assert!(dump.contains("PATH=/fake/bin\n"), "{dump}");
     }
 
     #[test]

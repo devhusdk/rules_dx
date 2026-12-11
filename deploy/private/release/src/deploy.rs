@@ -70,7 +70,8 @@ mod tests {
         let error = bcr_deploy(&bcr_cfg("1.0.0"), &argv(2), true, &ok).unwrap_err();
         assert!(error.to_string().contains("takes no extra args"), "{error}");
         assert!(matches!(error, DeployError::BcrArgs));
-        let signing_error = signing_deploy(&signing_cfg(), &argv(3), true, &ok).unwrap_err();
+        let signing_error =
+            signing_deploy(&Env::default(), &signing_cfg(), &argv(3), true, &ok).unwrap_err();
         assert!(
             signing_error
                 .to_string()
@@ -78,7 +79,8 @@ mod tests {
             "{signing_error}"
         );
         assert!(matches!(signing_error, DeployError::SigningArgs));
-        let _unused1 = signing_deploy(&signing_cfg(), &argv(2), true, &ok).unwrap();
+        let _unused1 =
+            signing_deploy(&Env::default(), &signing_cfg(), &argv(2), true, &ok).unwrap();
     }
 
     #[test]
@@ -94,8 +96,14 @@ mod tests {
                 ok(rloc)
             }
         };
-        let signing_error =
-            signing_deploy(&signing_cfg(), &argv(1), true, &only_cosign).unwrap_err();
+        let signing_error = signing_deploy(
+            &Env::default(),
+            &signing_cfg(),
+            &argv(1),
+            true,
+            &only_cosign,
+        )
+        .unwrap_err();
         assert_eq!(
             signing_error.to_string(),
             "signing: runfile not found for 'c/cosign'"
@@ -114,7 +122,14 @@ mod tests {
         fn nonexistent(rloc: &str) -> io::Result<PathBuf> {
             Ok(PathBuf::from(format!("/nonexistent/{rloc}")))
         }
-        let error = signing_deploy(&signing_cfg(), &argv(1), false, &nonexistent).unwrap_err();
+        let error = signing_deploy(
+            &Env::default(),
+            &signing_cfg(),
+            &argv(1),
+            false,
+            &nonexistent,
+        )
+        .unwrap_err();
         assert!(
             matches!(error, DeployError::Signing(crate::SigningError::Pin(_))),
             "{error:?}"
@@ -153,11 +168,13 @@ mod tests {
         let resolve = |rloc: &str| -> io::Result<PathBuf> {
             Ok(PathBuf::from(format!("/nonexistent/{rloc}")))
         };
-        let text = signing_deploy(&signing_cfg(), &argv(1), true, &resolve).unwrap();
+        let text =
+            signing_deploy(&Env::default(), &signing_cfg(), &argv(1), true, &resolve).unwrap();
         assert!(text.contains("command: cosign sign-blob"), "{text}");
     }
 }
 use alloc::fmt;
+use dx_deploy_tools::Env;
 use std::io;
 use std::path::PathBuf;
 
@@ -277,6 +294,7 @@ pub fn bcr_deploy(
 
 #[inline]
 pub fn signing_deploy(
+    env: &Env,
     config: &SigningDeployConfig,
     argv: &[String],
     dry_run: bool,
@@ -285,7 +303,7 @@ pub fn signing_deploy(
     if argv.len() > 2 {
         return Err(DeployError::SigningArgs);
     }
-    let outdir = dx_deploy_tools::deploy_outdir(argv);
+    let outdir = dx_deploy_tools::deploy_outdir(env, argv);
     let assets = resolve_all("signing", &config.asset_rlocs, resolve)?;
     let cosign = resolve_all(
         "signing",
@@ -305,16 +323,16 @@ pub fn signing_deploy(
     .map_err(DeployError::Signing)
 }
 
-fn flag(name: &str) -> bool {
-    std::env::var(name).unwrap_or_default() == "1"
+fn flag(env: &Env, name: &str) -> bool {
+    env.var(name).unwrap_or_default() == "1"
 }
 
 #[must_use]
 #[inline]
 pub fn release_deploy_tool_main(argv: &[String]) -> i32 {
-    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>(
-        &dx_deploy_tools::Env::process(),
-    ) {
+    let env = Env::process();
+    let resolve = |rloc: &str| dx_deploy_tools::resolve_runfile(&env, rloc);
+    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>(&env) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("release_deploy_tool: {error}");
@@ -322,17 +340,13 @@ pub fn release_deploy_tool_main(argv: &[String]) -> i32 {
         }
     };
     let result = match &config {
-        ReleaseDeployConfig::Bcr(bcr) => bcr_deploy(
-            bcr,
-            argv,
-            flag("BCR_DRY_RUN"),
-            &dx_deploy_tools::resolve_runfile,
-        ),
+        ReleaseDeployConfig::Bcr(bcr) => bcr_deploy(bcr, argv, flag(&env, "BCR_DRY_RUN"), &resolve),
         ReleaseDeployConfig::Signing(signing) => signing_deploy(
+            &env,
             signing,
             argv,
-            flag("RELEASE_SIGN_DRY_RUN"),
-            &dx_deploy_tools::resolve_runfile,
+            flag(&env, "RELEASE_SIGN_DRY_RUN"),
+            &resolve,
         ),
     };
     match result {

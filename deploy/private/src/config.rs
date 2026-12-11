@@ -400,9 +400,9 @@ fn default_scan_severity() -> String {
     "HIGH".to_owned()
 }
 
-fn oci_sbom_line(rloc: &str) -> String {
+fn oci_sbom_line(env: &Env, rloc: &str) -> String {
     let base = rloc.rsplit('/').next().unwrap_or(rloc);
-    let count = stage::resolve_runfile(rloc)
+    let count = stage::resolve_runfile(env, rloc)
         .ok()
         .and_then(|path| dx_sbom::spdx_package_count(&path));
     count.map_or_else(
@@ -424,7 +424,7 @@ where
     T: DeserializeOwned,
 {
     load_deploy_config_from(env.var_os(DEPLOY_CONFIG_ENV).map(OsString::from), &|rloc| {
-        stage::resolve_runfile_in(env, rloc)
+        stage::resolve_runfile(env, rloc)
     })
 }
 
@@ -459,12 +459,13 @@ where
         .map_err(|error| format!("invalid deploy config {}: {error}", path.display()))
 }
 
-pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
+pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String]) -> i32 {
     match *config {
         DeployConfig::Archive(ref archive) => {
-            crate::archive_main(&archive.app, &archive.tarball, &archive.checksum, argv)
+            crate::archive_main(env, &archive.app, &archive.tarball, &archive.checksum, argv)
         }
         DeployConfig::Github(ref github) => github::github_main_checked(
+            env,
             &github.asset_rlocs,
             &github.deploy_name,
             &github.tag,
@@ -473,22 +474,25 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 attestations: &github.attestations,
                 gh_rloc: &github.gh_rloc,
             },
-            &github::GoApi {
-                mode: &github.api_compat,
-                baseline: &github.api_baseline,
-                apidiff_rloc: &github.apidiff_rloc,
-                go_rloc: &github.go_rloc,
-                modules: &github.go_modules,
-            },
-            &github::Signing {
-                mode: &github.sign,
-                cosign_rloc: &github.cosign_rloc,
-                cosign_version: &github.cosign_version,
-                cosign_sha256: &github.cosign_sha256,
-            },
+            (
+                &github::GoApi {
+                    mode: &github.api_compat,
+                    baseline: &github.api_baseline,
+                    apidiff_rloc: &github.apidiff_rloc,
+                    go_rloc: &github.go_rloc,
+                    modules: &github.go_modules,
+                },
+                &github::Signing {
+                    mode: &github.sign,
+                    cosign_rloc: &github.cosign_rloc,
+                    cosign_version: &github.cosign_version,
+                    cosign_sha256: &github.cosign_sha256,
+                },
+            ),
             argv,
         ),
         DeployConfig::HomebrewTap(ref tap) => crate::homebrew_tap_main(
+            env,
             &crate::HomebrewLaunch {
                 release_rloc: &tap.release_rloc,
                 deploy_name: &tap.deploy_name,
@@ -504,6 +508,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::CloudflarePages(ref pages) => crate::cloudflare_pages_main(
+            env,
             &crate::PagesLaunch {
                 deploy_name: &pages.deploy_name,
                 account_id: &pages.account_id,
@@ -516,6 +521,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Pypi(ref pypi) => crate::pypi_main_checked(
+            env,
             &pypi.wheel_rloc,
             pypi.sdist_rloc.as_deref().unwrap_or(""),
             &pypi.dist_name,
@@ -531,6 +537,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::HelmChart(ref helm) => crate::helm_main(
+            env,
             &crate::HelmLaunch {
                 deploy_name: &helm.deploy_name,
                 version: &helm.version,
@@ -542,6 +549,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Npm(ref npm) => crate::npm_deploy_main_checked(
+            env,
             argv,
             &npm.feed_rloc,
             &npm.tarball_rloc,
@@ -554,10 +562,10 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             },
         ),
         DeployConfig::Nuget(ref nuget) => crate::nuget_main_checked(
+            env,
             &nuget.nupkg_rloc,
             &nuget.deploy_name,
-            &nuget.package_id,
-            &nuget.version,
+            (&nuget.package_id, &nuget.version),
             &nuget.registry_url,
             &crate::NugetApiCheck {
                 mode: &nuget.api_compat,
@@ -568,6 +576,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Cpan(ref cpan) => crate::cpan_main(
+            env,
             &cpan.dist_rloc,
             &cpan.deploy_name,
             &cpan.package,
@@ -575,6 +584,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Conan(ref conan) => crate::conan_main(
+            env,
             &crate::ConanLaunch {
                 recipe_rlocs: &conan.recipe_rlocs,
                 deploy_name: &conan.deploy_name,
@@ -587,6 +597,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Hackage(ref hackage) => crate::hackage_main(
+            env,
             &hackage.sdist_rloc,
             &hackage.deploy_name,
             &hackage.package,
@@ -594,6 +605,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Opam(ref opam) => crate::opam_main(
+            env,
             &opam.opam_rloc,
             &opam.opam_file_rloc,
             &opam.deploy_name,
@@ -602,6 +614,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Packagist(ref packagist) => crate::packagist_main(
+            env,
             &packagist.composer_rloc,
             &packagist.deploy_name,
             &packagist.package,
@@ -609,6 +622,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Luarocks(ref luarocks) => crate::luarocks_main(
+            env,
             &luarocks.rockspec_rloc,
             &luarocks.deploy_name,
             &luarocks.package,
@@ -616,6 +630,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Crates(ref crates) => crate::crates_main_checked(
+            env,
             &crates.crate_rlocs,
             &crates.crate_name,
             &crates.version,
@@ -631,6 +646,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Pub(ref pub_config) => crate::pub_main_checked(
+            env,
             &pub_config.package_rlocs,
             &pub_config.package_name,
             &pub_config.version,
@@ -647,6 +663,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Hex(ref hex) => crate::hex_main(
+            env,
             &hex.package_rlocs,
             &hex.package_name,
             &hex.version,
@@ -654,6 +671,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Rubygems(ref rubygems) => crate::rubygems_main(
+            env,
             &rubygems.gem_rlocs,
             &rubygems.gem_name,
             &rubygems.version,
@@ -661,6 +679,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             argv,
         ),
         DeployConfig::Maven(ref maven) => crate::maven_main(
+            env,
             &crate::MavenLaunch {
                 jar_rloc: &maven.jar_rloc,
                 pom_rloc: &maven.pom_rloc,
@@ -685,9 +704,9 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 return 2;
             };
             let code = crate::oci_main(
+                env,
                 &oci.image_rloc,
-                &oci.registry,
-                &oci.repository,
+                (&oci.registry, &oci.repository),
                 &oci.tag,
                 &oci.platform,
                 &crate::OciChecks {
@@ -705,11 +724,12 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
                 argv,
             );
             if code == 0 && !oci.sbom_rloc.is_empty() {
-                stdout_line(format_args!("{}", oci_sbom_line(&oci.sbom_rloc)));
+                stdout_line(format_args!("{}", oci_sbom_line(env, &oci.sbom_rloc)));
             }
             code
         }
         DeployConfig::Octopus(ref octopus) => crate::octopus_main(
+            env,
             &crate::OctopusLaunch {
                 package_rloc: &octopus.package_rloc,
                 package: &octopus.package,
@@ -734,7 +754,7 @@ pub fn deploy_tool_main(argv: &[String]) -> i32 {
 
 fn deploy_tool_main_in(env: &Env, argv: &[String]) -> i32 {
     match load_deploy_config::<DeployConfig>(env) {
-        Ok(config) => run_deploy_config(&config, argv),
+        Ok(config) => run_deploy_config(env, &config, argv),
         Err(error) => {
             stderr_line(format_args!("deploy_tool: {error}"));
             2
@@ -786,7 +806,7 @@ mod tests {
     #[test]
     fn an_oci_sbom_line_names_an_unreadable_document() {
         assert_eq!(
-            oci_sbom_line("_main/none/s.spdx.json"),
+            oci_sbom_line(&Env::default(), "_main/none/s.spdx.json"),
             "  sbom: s.spdx.json is not a readable SPDX document"
         );
     }
@@ -1351,7 +1371,11 @@ mod tests {
             }),
         ];
         for config in &configs {
-            assert_eq!(run_deploy_config(config, &argv), 1i32, "{config:?}");
+            assert_eq!(
+                run_deploy_config(&Env::default(), config, &argv),
+                1i32,
+                "{config:?}"
+            );
         }
     }
 }

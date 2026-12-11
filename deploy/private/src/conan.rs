@@ -1,6 +1,7 @@
+use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text,
     placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
@@ -131,6 +132,7 @@ fn recipe_version(text: &str, package: &str, version: &str) -> Result<String, Co
 }
 
 fn conan_run(
+    env: &Env,
     conan: &Path,
     home: &Path,
     dir: &Path,
@@ -140,7 +142,7 @@ fn conan_run(
     let home_text = home.to_string_lossy();
     let mut extra = vec![("CONAN_HOME", home_text.as_ref())];
     extra.extend_from_slice(secrets);
-    let mut cmd = scrubbed_command(conan, &[PUBLISH_CHILD_ENV_KEEP], &extra);
+    let mut cmd = scrubbed_command(env, conan, &[PUBLISH_CHILD_ENV_KEEP], &extra);
     let _: &mut Command = cmd.current_dir(dir).args(args);
     let out = run_publish(&mut cmd).map_err(ConanError::Run)?;
     let password = secrets
@@ -158,6 +160,7 @@ fn conan_run(
 }
 
 fn conan_publish(
+    env: &Env,
     conan: &Path,
     staging: &Path,
     spec: &ConanLaunch<'_>,
@@ -179,13 +182,14 @@ fn conan_publish(
         } else {
             &[]
         };
-        conan_run(conan, &home, &source, args, step_secrets)?;
+        conan_run(env, conan, &home, &source, args, step_secrets)?;
     }
     Ok(())
 }
 
-pub(crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn conan_main(env: &Env, spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "conan_deploy",
         "the recipe is exactly the files pinned at analysis time",
         argv,
@@ -206,7 +210,7 @@ pub(crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let result = conan_deploy_checked(&run, spec, &files, &staging);
+    let result = conan_deploy_checked(env, &run, spec, &files, &staging);
     dx_atomic_fs::discard_dir(&staging);
     match result {
         Ok(message) => {
@@ -221,6 +225,7 @@ pub(crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
 }
 
 fn conan_deploy_checked(
+    env: &Env,
     run: &DeployRun,
     spec: &ConanLaunch<'_>,
     files: &[PathBuf],
@@ -233,15 +238,16 @@ fn conan_deploy_checked(
     let text = path_io::read_to_string(&source.join("conanfile.py")).map_err(ConanError::Io)?;
     let version = recipe_version(&text, spec.package, spec.version)?;
     let package = spec.package;
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         if let Some(error) = placeholder_refusal("conan_deploy", &version) {
             return Err(ConanError::Refused(error));
         }
         let secrets = CONAN_GATE
-            .authorize(env_or_empty)
+            .authorize(|key: &str| env.or_empty(key))
             .map_err(ConanError::Refused)?;
         let conan = run.resolve(spec.conan_rloc).ok_or(ConanError::NoConan)?;
         conan_publish(
+            env,
             &conan,
             staging,
             spec,
@@ -268,7 +274,7 @@ fn conan_deploy_checked(
     }
     Ok(format!(
         "conan_deploy: staged {package}/{version} (build_mode: {})\n  recipe: {}",
-        deploy_build_mode(),
+        deploy_build_mode(env),
         dest.display()
     ))
 }
@@ -328,11 +334,6 @@ mod tests {
 
     #[test]
     fn default_run_stages_the_recipe_and_live_run_needs_approval() {
-        if env_test_in_child(
-            "conan::tests::default_run_stages_the_recipe_and_live_run_needs_approval",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(runfiles.join("src")).expect("runfiles");
@@ -352,17 +353,11 @@ mod tests {
             conan_rloc: "",
         };
         let launch = |live: Option<&str>| {
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("DX_DEPLOY_LIVE", live),
-                    ("CONAN_PUBLISH_APPROVED", None),
-                    ("CONAN_LOGIN_USERNAME", None),
-                    ("CONAN_PASSWORD", None),
-                ],
-                || conan_main(&spec, &argv),
-            )
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
+                ("DX_DEPLOY_LIVE", live),
+            ]);
+            conan_main(&env, &spec, &argv)
         };
         assert_eq!(launch(None), 0i32);
         assert!(outdir.join("demo-recipe/conanfile.py").is_file());
@@ -391,6 +386,7 @@ mod tests {
             ("CONAN_PASSWORD", "fake-token"),
         ];
         conan_publish(
+            &Env::default(),
             &conan,
             &scratch.path().join("staging"),
             &spec,

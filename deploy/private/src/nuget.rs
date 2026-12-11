@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch_to_with,
     fetch_with, highest_below, previous_git_tag, workspace_dir,
@@ -6,7 +7,7 @@ use crate::archive::basename;
 use crate::http;
 use crate::run::{
     DOTNET_CHILD_ENV_EXTRA, DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode,
-    env_or_empty, exit_text, print_redacted, run_publish, scrubbed_command,
+    exit_text, print_redacted, run_publish, scrubbed_command,
 };
 use crate::stage::{copy_verified, tempfile_stage_dir};
 use alloc::fmt;
@@ -483,6 +484,7 @@ pub(crate) fn nuget_reads_api_key_env(version_output: &str) -> bool {
 }
 
 pub(crate) fn nuget_live_push(
+    env: &Env,
     dotnet: &Path,
     nupkg: &Path,
     source: &str,
@@ -491,6 +493,7 @@ pub(crate) fn nuget_live_push(
     version: &str,
 ) -> i32 {
     let mut probe = scrubbed_command(
+        env,
         dotnet,
         &[PUBLISH_CHILD_ENV_KEEP, DOTNET_CHILD_ENV_EXTRA],
         &[
@@ -517,6 +520,7 @@ pub(crate) fn nuget_live_push(
         return 1;
     }
     let mut cmd = scrubbed_command(
+        env,
         dotnet,
         &[PUBLISH_CHILD_ENV_KEEP, DOTNET_CHILD_ENV_EXTRA],
         &[("NUGET_API_KEY", token)],
@@ -601,6 +605,7 @@ fn apicompat_changes(output: &str) -> Vec<String> {
 }
 
 fn nuget_api_check(
+    env: &Env,
     client: &dx_http::Client,
     (dotnet, apicompat): (&Path, &Path),
     (package_id, version): (&str, &str),
@@ -668,6 +673,7 @@ fn nuget_api_check(
             let home_owned = home.display().to_string();
             run_publish(
                 scrubbed_command(
+                    env,
                     dotnet,
                     &[PUBLISH_CHILD_ENV_KEEP],
                     &[
@@ -703,6 +709,7 @@ fn nuget_api_check(
 
 #[cfg(test)]
 pub(crate) fn nuget_main(
+    env: &Env,
     nupkg_rloc: &str,
     target_name: &str,
     expected_id: &str,
@@ -717,10 +724,10 @@ pub(crate) fn nuget_main(
         apicompat_rloc: "",
     };
     nuget_main_checked(
+        env,
         nupkg_rloc,
         target_name,
-        expected_id,
-        expected_version,
+        (expected_id, expected_version),
         package_source,
         &off,
         argv,
@@ -728,15 +735,16 @@ pub(crate) fn nuget_main(
 }
 
 pub(crate) fn nuget_main_checked(
+    env: &Env,
     nupkg_rloc: &str,
     target_name: &str,
-    expected_id: &str,
-    expected_version: &str,
+    (expected_id, expected_version): (&str, &str),
     package_source: &str,
     api: &NugetApiCheck<'_>,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "nuget_deploy",
         "the feed is exactly the file pinned at analysis time",
         argv,
@@ -778,12 +786,13 @@ pub(crate) fn nuget_main_checked(
         let outcome = match tools {
             Some((dotnet, apicompat)) => match http::client() {
                 Ok(client) => nuget_api_check(
+                    env,
                     &client,
                     (&dotnet, &apicompat),
                     (package_id, package_version),
                     (&nupkg, package_source),
                     api.baseline,
-                    &workspace_dir(),
+                    &workspace_dir(env),
                 ),
                 Err(error) => Ok(Outcome::Skipped(error.to_string())),
             },
@@ -799,7 +808,7 @@ pub(crate) fn nuget_main_checked(
             return 1;
         }
     }
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         if package_version == "0.0.0" {
             drop(writeln!(
                 io::stderr(),
@@ -807,7 +816,7 @@ pub(crate) fn nuget_main_checked(
             ));
             return 1;
         }
-        let secrets = match NUGET_GATE.authorize(env_or_empty) {
+        let secrets = match NUGET_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -825,6 +834,7 @@ pub(crate) fn nuget_main_checked(
             return 1;
         };
         return nuget_live_push(
+            env,
             &dotnet,
             &nupkg,
             package_source,
@@ -835,7 +845,7 @@ pub(crate) fn nuget_main_checked(
     }
     match nuget_build_feed(&nupkg, outdir, target_name) {
         Ok(feed) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "nuget_deploy: staged {package_id} {package_version} (build_mode: {build_mode})"
@@ -870,20 +880,16 @@ CP0006: Cannot add interface member 'void Demo.IThing.Stop()' to lib/net10.0/Dem
 API breaking changes found. If those are intentional, the APICompat suppression file can be updated by specifying the '--generate-suppression-file' parameter.
 ";
 
-    fn deploy_env<R>(live: bool, body: impl FnOnce() -> R) -> R {
-        let mut vars: Vec<(&str, Option<&str>)> = vec![
-            ("RUNFILES_DIR", None),
-            ("RUNFILES_MANIFEST_FILE", None),
-            ("NUGET_API_TOKEN", None),
-            ("NUGET_PUBLISH_APPROVED", None),
-            ("DX_DEPLOY_LIVE", None),
-        ];
+    fn deploy_env(live: bool) -> Env {
         if live {
-            vars[2] = ("NUGET_API_TOKEN", Some("secret-token"));
-            vars[3] = ("NUGET_PUBLISH_APPROVED", Some("1"));
-            vars[4] = ("DX_DEPLOY_LIVE", Some("1"));
+            Env::from([
+                ("NUGET_API_TOKEN", "secret-token"),
+                ("NUGET_PUBLISH_APPROVED", "1"),
+                ("DX_DEPLOY_LIVE", "1"),
+            ])
+        } else {
+            Env::default()
         }
-        with_env(&vars, body)
     }
 
     #[test]
@@ -942,6 +948,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let source = format!("{registry}/v3/index.json");
         let run = |id: &str, version: &str| {
             nuget_api_check(
+                &Env::default(),
                 &client,
                 (&fake, Path::new("apicompat.dll")),
                 (id, version),
@@ -1118,54 +1125,62 @@ API breaking changes found. If those are intentional, the APICompat suppression 
 
     #[test]
     fn nuget_main_stages_and_reports_the_packaged_identity() {
-        if env_test_in_child("nuget::tests::nuget_main_stages_and_reports_the_packaged_identity") {
-            return;
-        }
         let scratch = scratch_dir();
         let nupkg = scratch.path().join("pkg.nupkg");
         write_nupkg(&nupkg, &[("Real.Pkg.nuspec", &nuspec("Real.Pkg", "2.0.0"))]);
         let outdir = scratch.path().join("out");
         let argv = vec!["launcher".to_owned(), outdir.display().to_string()];
         let rloc = nupkg.display().to_string();
-        deploy_env(false, || {
-            assert_eq!(
-                nuget_main(
-                    &rloc,
-                    "publish",
-                    "Real.Pkg",
-                    "2.0",
-                    "https://nuget.invalid",
-                    &argv
-                ),
-                0i32
-            );
-            assert_eq!(
-                nuget_main(&rloc, "publish", "", "", "https://nuget.invalid", &argv),
-                0i32
-            );
-            assert_eq!(
-                nuget_main(
-                    &rloc,
-                    "publish",
-                    "publish",
-                    "",
-                    "https://nuget.invalid",
-                    &argv
-                ),
-                1i32
-            );
-            assert_eq!(
-                nuget_main(
-                    &rloc,
-                    "publish",
-                    "",
-                    "9.9.9",
-                    "https://nuget.invalid",
-                    &argv
-                ),
-                1i32
-            );
-        });
+        let env = deploy_env(false);
+        assert_eq!(
+            nuget_main(
+                &env,
+                &rloc,
+                "publish",
+                "Real.Pkg",
+                "2.0",
+                "https://nuget.invalid",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            nuget_main(
+                &env,
+                &rloc,
+                "publish",
+                "",
+                "",
+                "https://nuget.invalid",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            nuget_main(
+                &env,
+                &rloc,
+                "publish",
+                "publish",
+                "",
+                "https://nuget.invalid",
+                &argv
+            ),
+            1i32
+        );
+        assert_eq!(
+            nuget_main(
+                &env,
+                &rloc,
+                "publish",
+                "",
+                "9.9.9",
+                "https://nuget.invalid",
+                &argv
+            ),
+            1i32
+        );
+
         let staged = outdir.join("publish-feed/pkg.nupkg");
         assert_eq!(
             fs::read(staged).expect("staged"),
@@ -1175,9 +1190,6 @@ API breaking changes found. If those are intentional, the APICompat suppression 
 
     #[test]
     fn nuget_live_push_checks_the_actual_package_version() {
-        if env_test_in_child("nuget::tests::nuget_live_push_checks_the_actual_package_version") {
-            return;
-        }
         let scratch = scratch_dir();
         let nupkg = scratch.path().join("placeholder.nupkg");
         write_nupkg(&nupkg, &[("P.nuspec", &nuspec("P", "0.0.0"))]);
@@ -1186,17 +1198,24 @@ API breaking changes found. If those are intentional, the APICompat suppression 
             scratch.path().join("out").display().to_string(),
         ];
         let rloc = nupkg.display().to_string();
-        deploy_env(true, || {
-            assert_eq!(
-                nuget_main(&rloc, "p", "", "1.0.0", "https://nuget.invalid", &argv),
-                1i32,
-                "a configured version cannot hide the packaged version"
-            );
-            assert_eq!(
-                nuget_main(&rloc, "p", "", "", "https://nuget.invalid", &argv),
-                1i32
-            );
-        });
+        let env = deploy_env(true);
+        assert_eq!(
+            nuget_main(
+                &env,
+                &rloc,
+                "p",
+                "",
+                "1.0.0",
+                "https://nuget.invalid",
+                &argv
+            ),
+            1i32,
+            "a configured version cannot hide the packaged version"
+        );
+        assert_eq!(
+            nuget_main(&env, &rloc, "p", "", "", "https://nuget.invalid", &argv),
+            1i32
+        );
     }
 
     fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> PathBuf {
@@ -1208,30 +1227,27 @@ API breaking changes found. If those are intentional, the APICompat suppression 
 
     #[test]
     fn nuget_live_push_keeps_the_key_out_of_argv() {
-        if env_test_in_child("nuget::tests::nuget_live_push_keeps_the_key_out_of_argv") {
-            return;
-        }
         let scratch = scratch_dir();
         let dotnet = fake_dotnet(scratch.path(), "7.6.0", 0);
-        with_env(&[("DX_LEAK_PROBE", Some("1"))], || {
-            assert_eq!(
-                nuget_live_push(
-                    &dotnet,
-                    Path::new("a.nupkg"),
-                    "https://n.invalid",
-                    "sekret",
-                    "a",
-                    "1.0.0"
-                ),
-                0i32
-            );
-        });
+        let env = fake_env(&[("DX_LEAK_PROBE", Some("1"))]);
+        assert_eq!(
+            nuget_live_push(
+                &env,
+                &dotnet,
+                Path::new("a.nupkg"),
+                "https://n.invalid",
+                "sekret",
+                "a",
+                "1.0.0"
+            ),
+            0i32
+        );
         let args = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        let child_env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
         assert!(args.contains("push") && args.contains("--skip-duplicate"));
         assert!(!args.contains("sekret") && !args.contains("--api-key"));
-        assert!(env.contains("NUGET_API_KEY=sekret"));
-        assert!(!env.contains("DX_LEAK_PROBE"));
+        assert!(child_env.contains("NUGET_API_KEY=sekret"));
+        assert!(!child_env.contains("DX_LEAK_PROBE"));
     }
 
     #[test]
@@ -1240,6 +1256,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let dotnet = fake_dotnet(scratch.path(), "6.14.0", 0);
         assert_eq!(
             nuget_live_push(
+                &Env::default(),
                 &dotnet,
                 Path::new("a.nupkg"),
                 "https://n.invalid",
@@ -1258,6 +1275,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         let dotnet = fake_dotnet(scratch.path(), "7.6.0", 1);
         assert_eq!(
             nuget_live_push(
+                &Env::default(),
                 &dotnet,
                 Path::new("a.nupkg"),
                 "https://n.invalid",

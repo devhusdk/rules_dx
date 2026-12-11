@@ -1,7 +1,8 @@
+use crate::Env;
 use crate::archive;
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
@@ -243,28 +244,30 @@ fn gem_stream_lines(stdout: &[u8], stderr: &[u8], token: &str) -> Vec<String> {
     run::tail_lines(text.lines(), GEM_FAILURE_LINES)
 }
 
-fn gem_path(program: &Path) -> String {
+fn gem_path(env: &Env, program: &Path) -> String {
     let mut dirs: Vec<PathBuf> = program
         .parent()
         .map(Path::to_path_buf)
         .into_iter()
         .collect();
-    dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    dirs.extend(env::split_paths(env.var_os("PATH").unwrap_or_default()));
     env::join_paths(dirs)
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
 fn gem_build(
+    env: &Env,
     program: &Path,
     staging: &Path,
     gem_name: &str,
     version: &str,
 ) -> Result<PathBuf, RubygemsError> {
     let gem = staging.join(format!("{gem_name}-{version}.gem"));
-    let path = gem_path(program);
+    let path = gem_path(env, program);
     let output = run_publish(
         scrubbed_command(
+            env,
             program,
             &[PUBLISH_CHILD_ENV_KEEP, GEM_CHILD_ENV_EXTRA],
             &[("PATH", path.as_str())],
@@ -286,10 +289,11 @@ fn gem_build(
     Ok(gem)
 }
 
-fn gem_push(program: &Path, gem: &Path, token: &str) -> Result<(), RubygemsError> {
-    let path = gem_path(program);
+fn gem_push(env: &Env, program: &Path, gem: &Path, token: &str) -> Result<(), RubygemsError> {
+    let path = gem_path(env, program);
     let output = run_publish(
         scrubbed_command(
+            env,
             program,
             &[PUBLISH_CHILD_ENV_KEEP, GEM_CHILD_ENV_EXTRA],
             &[("GEM_HOST_API_KEY", token), ("PATH", path.as_str())],
@@ -309,6 +313,7 @@ fn gem_push(program: &Path, gem: &Path, token: &str) -> Result<(), RubygemsError
 }
 
 fn rubygems_build_checked(
+    env: &Env,
     gem_program: &Path,
     mapped: &[(PathBuf, String)],
     staging: &Path,
@@ -319,7 +324,7 @@ fn rubygems_build_checked(
     let gemspec = format!("{gem_name}.gemspec");
     let text = path_io::read_to_string(&staging.join(&gemspec)).map_err(RubygemsError::Io)?;
     let version_checked = gemspec_version(&text, gem_name, version)?;
-    let gem = gem_build(gem_program, staging, gem_name, &version_checked)?;
+    let gem = gem_build(env, gem_program, staging, gem_name, &version_checked)?;
     if let Some(error) = file_list_refusal(&gem_file_list(&gem)?, mapped, &gemspec) {
         return Err(error);
     }
@@ -344,6 +349,7 @@ fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn rubygems_main(
+    env: &Env,
     gem_rlocs: &[String],
     gem_name: &str,
     version: &str,
@@ -351,15 +357,16 @@ pub(crate) fn rubygems_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "rubygems_deploy",
         "the gem is exactly the files pinned at analysis time",
         argv,
     ) else {
         return 1;
     };
-    let live = OwnerGate::requested(env_or_empty);
+    let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let secrets = if live {
-        match RUBYGEMS_GATE.authorize(env_or_empty) {
+        match RUBYGEMS_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => Some(secrets),
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -389,19 +396,19 @@ pub(crate) fn rubygems_main(
     let built = rubygems_package_paths(&files, gem_name)
         .map_err(RubygemsError::Paths)
         .and_then(|mapped| {
-            rubygems_build_checked(&gem_program, &mapped, &staging, gem_name, version)
+            rubygems_build_checked(env, &gem_program, &mapped, &staging, gem_name, version)
         });
     let result = built.and_then(|(gem, version_next)| {
         if let Some(ref secrets_next) = secrets {
             if let Some(error) = placeholder_refusal("rubygems_deploy", &version_next) {
                 return Err(RubygemsError::Refused(error));
             }
-            gem_push(&gem_program, &gem, secrets_next.get("RUBYGEMS_API_TOKEN"))
+            gem_push(env, &gem_program, &gem, secrets_next.get("RUBYGEMS_API_TOKEN"))
                 .map(|()| format!("rubygems_deploy: pushed {gem_name} {version_next}"))
         } else {
             let dest = run.outdir().join(format!("{gem_name}-{version_next}.gem"));
             drop(copy_verified(&gem, &dest).map_err(RubygemsError::Copy)?);
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             Ok(format!(
                 "rubygems_deploy: staged {gem_name} {version_next} (build_mode: {build_mode})\n  gem: {}",
                 dest.display()
@@ -604,7 +611,8 @@ mod tests {
         let build = gem_building(scratch.path(), "good", &prebuilt);
         let staging = scratch.path().join("staging");
         let (gem, version) =
-            rubygems_build_checked(&build, &mapped, &staging, "demo", "").expect("build");
+            rubygems_build_checked(&Env::default(), &build, &mapped, &staging, "demo", "")
+                .expect("build");
         assert_eq!(version, "1.2.3");
         assert_eq!(
             gem.file_name().and_then(|n| n.to_str()),
@@ -614,9 +622,15 @@ mod tests {
         let wrong = scratch.path().join("wrong.gem");
         write_gem(&wrong, &["lib/demo.rb", "secret.rb"]);
         let bad = gem_building(scratch.path(), "bad", &wrong);
-        let error =
-            rubygems_build_checked(&bad, &mapped, &scratch.path().join("s2"), "demo", "1.2.3")
-                .expect_err("file list refused");
+        let error = rubygems_build_checked(
+            &Env::default(),
+            &bad,
+            &mapped,
+            &scratch.path().join("s2"),
+            "demo",
+            "1.2.3",
+        )
+        .expect_err("file list refused");
         assert!(
             matches!(error, RubygemsError::FileListMismatch { .. }),
             "{error:?}"
@@ -627,7 +641,7 @@ mod tests {
         );
 
         let push = stub_tool(scratch.path(), "gem-repush");
-        let error_next = gem_push(&push, &gem, "s3cret").expect_err("push fails");
+        let error_next = gem_push(&Env::default(), &push, &gem, "s3cret").expect_err("push fails");
         assert!(
             matches!(error_next, RubygemsError::GemFailed { .. }),
             "{error_next:?}"
@@ -645,7 +659,7 @@ mod tests {
         let ok_dir = scratch.path().join("ok");
         fs::create_dir_all(&ok_dir).expect("ok dir");
         let ok = stub_tool(&ok_dir, "record-0");
-        gem_push(&ok, &gem, "s3cret").expect("expected success");
+        gem_push(&Env::default(), &ok, &gem, "s3cret").expect("expected success");
         let recorded = fs::read_to_string(ok_dir.join("env.txt")).expect("env");
         assert!(recorded.contains("GEM_HOST_API_KEY=s3cret"), "{recorded}");
     }

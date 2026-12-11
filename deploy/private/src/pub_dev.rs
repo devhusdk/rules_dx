@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir,
     fetch_with, highest_below, previous_git_tag, workspace_dir,
@@ -5,8 +6,8 @@ use crate::api_compat::{
 use crate::http;
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Secrets, deploy_build_mode, env_or_empty,
-    exit_text, placeholder_refusal, resolve_version, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Secrets, deploy_build_mode, exit_text,
+    placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
@@ -256,8 +257,13 @@ fn tool_failed(step: &'static str, status: String, out: &[u8], token: &str) -> P
     }
 }
 
-fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), PubError> {
-    let mut cmd = scrubbed_command(program, &[PUBLISH_CHILD_ENV_KEEP, PUB_CHILD_ENV_EXTRA], &[]);
+fn pub_dry_run(env: &Env, program: &Path, staging: &Path) -> Result<(), PubError> {
+    let mut cmd = scrubbed_command(
+        env,
+        program,
+        &[PUBLISH_CHILD_ENV_KEEP, PUB_CHILD_ENV_EXTRA],
+        &[],
+    );
     let _unused272 = cmd
         .current_dir(staging)
         .args(["pub", "publish", "--dry-run"]);
@@ -272,6 +278,7 @@ fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), PubError> {
 }
 
 fn pub_publish(
+    env: &Env,
     program: &Path,
     staging: &Path,
     cache: &Path,
@@ -280,6 +287,7 @@ fn pub_publish(
 ) -> Result<(), PubError> {
     let command = || {
         let mut cmd = scrubbed_command(
+            env,
             program,
             &[PUBLISH_CHILD_ENV_KEEP, &["FLUTTER_ROOT"]],
             &[
@@ -369,9 +377,9 @@ fn pub_previous_version(body: &[u8], next: &str) -> Option<String> {
 }
 
 fn pub_api_check(
+    env: &Env,
     client: &dx_http::Client,
-    (dart, apitool): (&Path, &Path),
-    flutter: Option<(&Path, &Path)>,
+    ((dart, apitool), flutter): ((&Path, &Path), Option<(&Path, &Path)>),
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (&str, &str),
@@ -397,13 +405,13 @@ fn pub_api_check(
     };
     let result = tools.and_then(|(tree, flutter_root)| {
         pub_api_compare(
+            env,
             client,
             (&tree, apitool, flutter_root),
             (package_name, version),
             (staging, registry_url),
             (parsed_baseline, package_dir),
-            workspace,
-            &work,
+            (workspace, &work),
         )
     });
     dx_atomic_fs::discard_dir(&work);
@@ -494,13 +502,13 @@ fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubErro
 }
 
 fn pub_api_compare(
+    env: &Env,
     client: &dx_http::Client,
     (dart, apitool, flutter_root): (&Path, &Path, Option<&Path>),
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (Baseline, &str),
-    workspace: &Path,
-    work: &Path,
+    (workspace, work): (&Path, &Path),
 ) -> Result<Outcome, PubError> {
     let (previous, old) = if baseline == Baseline::Git {
         let tag = match previous_git_tag(workspace, version) {
@@ -542,18 +550,18 @@ fn pub_api_compare(
     let report = work.join("report.json");
     path_io::create_dir_all(&cache).map_err(PubError::Io)?;
     let mut dirs: Vec<PathBuf> = dart.parent().map(Path::to_path_buf).into_iter().collect();
-    dirs.extend(env::split_paths(&env_or_empty("PATH")));
+    dirs.extend(env::split_paths(&env.or_empty("PATH")));
     let path = env::join_paths(dirs).map_err(PubError::JoinPaths)?;
-    let mut env = vec![
+    let mut vars = vec![
         ("PATH", path.to_str().unwrap_or("")),
         ("PUB_CACHE", cache.to_str().unwrap_or("")),
         ("PUB_HOSTED_URL", registry_url),
     ];
     if let Some(root) = flutter_root {
-        env.push(("FLUTTER_ROOT", root.to_str().unwrap_or("")));
+        vars.push(("FLUTTER_ROOT", root.to_str().unwrap_or("")));
     }
     let output = run_publish(
-        scrubbed_command(dart, &[PUBLISH_CHILD_ENV_KEEP], &env)
+        scrubbed_command(env, dart, &[PUBLISH_CHILD_ENV_KEEP], &vars)
             .current_dir(work)
             .arg(apitool)
             .args(["diff", "--old", &old, "--new"])
@@ -604,6 +612,7 @@ fn pub_tools(
 }
 
 fn pub_api_gate(
+    env: &Env,
     mode: ApiCheckMode,
     (tools, flutter): (Option<&Tools>, Option<&Tools>),
     api: &PubApiCheck<'_>,
@@ -616,13 +625,16 @@ fn pub_api_gate(
     let outcome = match tools {
         Some((dart, apitool)) => match http::client() {
             Ok(client) => pub_api_check(
+                env,
                 &client,
-                (dart, apitool),
-                flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
+                (
+                    (dart, apitool),
+                    flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
+                ),
                 (package_name, version),
                 (staging, registry_url),
                 (api.baseline, api.package_dir),
-                &workspace_dir(),
+                &workspace_dir(env),
             ),
             Err(error) => Ok(Outcome::Skipped(error.to_string())),
         },
@@ -636,6 +648,7 @@ fn pub_api_gate(
 
 #[cfg(test)]
 fn pub_main(
+    env: &Env,
     package_rlocs: &[String],
     package_name: &str,
     version: &str,
@@ -652,6 +665,7 @@ fn pub_main(
         package_dir: "",
     };
     pub_main_checked(
+        env,
         package_rlocs,
         package_name,
         version,
@@ -662,6 +676,7 @@ fn pub_main(
 }
 
 pub(crate) fn pub_main_checked(
+    env: &Env,
     package_rlocs: &[String],
     package_name: &str,
     version: &str,
@@ -670,6 +685,7 @@ pub(crate) fn pub_main_checked(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "pub_deploy",
         "the package is exactly the files pinned at analysis time",
         argv,
@@ -704,6 +720,7 @@ pub(crate) fn pub_main_checked(
     let (tools, flutter) = pub_tools(&run, mode, api);
     let api_check = |stage_dir: &Path, candidate: &str| -> Result<(), PubError> {
         pub_api_gate(
+            env,
             mode,
             (tools.as_ref(), flutter.as_ref()),
             api,
@@ -711,9 +728,9 @@ pub(crate) fn pub_main_checked(
             (stage_dir, candidate),
         )
     };
-    let live = OwnerGate::requested(env_or_empty);
+    let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let secrets = if live {
-        match PUB_GATE.authorize(env_or_empty) {
+        match PUB_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => Some(secrets),
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -731,11 +748,11 @@ pub(crate) fn pub_main_checked(
         }
     };
     let result = pub_run_checked(
+        env,
         &mapped,
         &staging,
         package_name,
-        version,
-        registry_url,
+        (version, registry_url),
         secrets,
         &api_check,
     );
@@ -759,7 +776,7 @@ pub(crate) fn pub_main_checked(
             drop(writeln!(
                 io::stdout(),
                 "pub_deploy: staged {package_name} {published_version} (build_mode: {})",
-                deploy_build_mode()
+                deploy_build_mode(env)
             ));
             drop(writeln!(io::stdout(), "  package: {}", house.display()));
             0
@@ -772,11 +789,11 @@ pub(crate) fn pub_main_checked(
 }
 
 fn pub_run_checked(
+    env: &Env,
     mapped: &[(PathBuf, String)],
     staging: &Path,
     package_name: &str,
-    version: &str,
-    registry_url: &str,
+    (version, registry_url): (&str, &str),
     secrets: Option<Secrets>,
     api_check: &dyn Fn(&Path, &str) -> Result<(), PubError>,
 ) -> Result<String, PubError> {
@@ -789,7 +806,7 @@ fn pub_run_checked(
     }
     api_check(staging, &resolved)?;
     let tool = tool_name(flutter);
-    let Some(program) = which_on_path(tool) else {
+    let Some(program) = which_on_path(env, tool) else {
         if secrets.is_some() {
             return Err(PubError::ToolNotFound { tool });
         }
@@ -800,11 +817,12 @@ fn pub_run_checked(
         return Ok(resolved);
     };
     let Some(live_secrets) = secrets else {
-        return pub_dry_run(&program, staging).map(|()| resolved);
+        return pub_dry_run(env, &program, staging).map(|()| resolved);
     };
-    pub_dry_run(&program, staging)?;
+    pub_dry_run(env, &program, staging)?;
     let cache = tempfile_stage_dir("pub-cache-").map_err(PubError::TempDir)?;
     let published = pub_publish(
+        env,
         &program,
         staging,
         &cache,
@@ -890,46 +908,53 @@ mod tests {
         rlocs
     }
 
-    fn deploy_env<R>(live: bool, body: impl FnOnce() -> R) -> R {
-        let mut vars: Vec<(&str, Option<&str>)> = vec![
-            ("RUNFILES_DIR", None),
-            ("RUNFILES_MANIFEST_FILE", None),
-            ("PUB_API_TOKEN", None),
-            ("PUB_PUBLISH_APPROVED", None),
-            ("DX_DEPLOY_LIVE", None),
-            ("PATH", Some("")),
-        ];
+    fn deploy_env(live: bool) -> Env {
         if live {
-            vars[2] = ("PUB_API_TOKEN", Some("secret-token"));
-            vars[3] = ("PUB_PUBLISH_APPROVED", Some("1"));
-            vars[4] = ("DX_DEPLOY_LIVE", Some("1"));
+            Env::from([
+                ("PUB_API_TOKEN", "secret-token"),
+                ("PUB_PUBLISH_APPROVED", "1"),
+                ("DX_DEPLOY_LIVE", "1"),
+                ("PATH", ""),
+            ])
+        } else {
+            Env::from([("PATH", "")])
         }
-        with_env(&vars, body)
     }
 
     #[test]
     fn pub_main_stages_the_checked_package() {
-        if env_test_in_child("pub_dev::tests::pub_main_stages_the_checked_package") {
-            return;
-        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n- first\n"));
         let outdir = scratch.path().join("out");
         let argv = vec!["launcher".to_owned(), outdir.display().to_string()];
-        deploy_env(false, || {
-            assert_eq!(
-                pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                0i32
-            );
-            assert_eq!(
-                pub_main(&rlocs, "pub_demo", "9.9.9", "https://pub.invalid", &argv),
-                1i32
-            );
-            assert_eq!(
-                pub_main(&rlocs, "pub_demo", "", "https://pub.invalid", &argv),
-                0i32
-            );
-        });
+        let env = deploy_env(false);
+        assert_eq!(
+            pub_main(
+                &env,
+                &rlocs,
+                "pub_demo",
+                "1.2.3",
+                "https://pub.invalid",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            pub_main(
+                &env,
+                &rlocs,
+                "pub_demo",
+                "9.9.9",
+                "https://pub.invalid",
+                &argv
+            ),
+            1i32
+        );
+        assert_eq!(
+            pub_main(&env, &rlocs, "pub_demo", "", "https://pub.invalid", &argv),
+            0i32
+        );
+
         let house = outdir.join("pub_demo-package");
         assert!(house.join(manifest_name()).is_file());
         assert!(house.join("lib/pub_demo.dart").is_file());
@@ -937,28 +962,28 @@ mod tests {
 
     #[test]
     fn pub_main_refuses_a_package_without_changelog() {
-        if env_test_in_child("pub_dev::tests::pub_main_refuses_a_package_without_changelog") {
-            return;
-        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, None);
         let argv = vec![
             "launcher".to_owned(),
             scratch.path().join("out").display().to_string(),
         ];
-        deploy_env(false, || {
-            assert_eq!(
-                pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1i32
-            );
-        });
+        let env = deploy_env(false);
+        assert_eq!(
+            pub_main(
+                &env,
+                &rlocs,
+                "pub_demo",
+                "1.2.3",
+                "https://pub.invalid",
+                &argv
+            ),
+            1i32
+        );
     }
 
     #[test]
     fn live_publish_is_gated() {
-        if env_test_in_child("pub_dev::tests::live_publish_is_gated") {
-            return;
-        }
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n"));
         let argv = vec![
@@ -970,36 +995,42 @@ mod tests {
             "name: pub_demo\nversion: 0.0.0\n",
             Some("## 0.0.0\n"),
         );
-        deploy_env(true, || {
-            assert_eq!(
-                pub_main(
-                    &placeholder,
-                    "pub_demo",
-                    "0.0.0",
-                    "https://pub.invalid",
-                    &argv
-                ),
-                1i32
-            );
-            assert_eq!(
-                pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                1i32,
-                "a live run without dart on PATH fails"
-            );
-        });
-        with_env(
-            &[
-                ("RUNFILES_DIR", None),
-                ("PUB_API_TOKEN", None),
-                ("PUB_PUBLISH_APPROVED", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    pub_main(&rlocs, "pub_demo", "1.2.3", "https://pub.invalid", &argv),
-                    1i32
-                );
-            },
+        let env = deploy_env(true);
+        assert_eq!(
+            pub_main(
+                &env,
+                &placeholder,
+                "pub_demo",
+                "0.0.0",
+                "https://pub.invalid",
+                &argv
+            ),
+            1i32
+        );
+        assert_eq!(
+            pub_main(
+                &env,
+                &rlocs,
+                "pub_demo",
+                "1.2.3",
+                "https://pub.invalid",
+                &argv
+            ),
+            1i32,
+            "a live run without dart on PATH fails"
+        );
+
+        let unapproved_env = fake_env(&[("DX_DEPLOY_LIVE", Some("1"))]);
+        assert_eq!(
+            pub_main(
+                &unapproved_env,
+                &rlocs,
+                "pub_demo",
+                "1.2.3",
+                "https://pub.invalid",
+                &argv
+            ),
+            1i32
         );
     }
 
@@ -1042,11 +1073,6 @@ mod tests {
 
     #[test]
     fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
-        if env_test_in_child(
-            "pub_dev::tests::api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let registry = static_registry(|_| {
             vec![(
@@ -1062,18 +1088,17 @@ mod tests {
         let client = http::test_client();
         let run_with =
             |name: &str, version: &str, tree: &Path, flutter_sdk: Option<(&Path, &Path)>| {
-                with_env(&[("PUB_API_TOKEN", Some("sekret"))], || {
-                    pub_api_check(
-                        &client,
-                        (&fake, Path::new("dart_apitool.dill")),
-                        flutter_sdk,
-                        (name, version),
-                        (tree, &registry),
-                        ("registry", ""),
-                        scratch.path(),
-                    )
-                    .expect("ran")
-                })
+                let env = fake_env(&[("PUB_API_TOKEN", Some("sekret"))]);
+                pub_api_check(
+                    &env,
+                    &client,
+                    ((&fake, Path::new("dart_apitool.dill")), flutter_sdk),
+                    (name, version),
+                    (tree, &registry),
+                    ("registry", ""),
+                    scratch.path(),
+                )
+                .expect("ran")
             };
         let run = |name: &str, version: &str, tree: &Path| run_with(name, version, tree, None);
         let outcome = run("pub_demo", "1.1.0", &staging);
@@ -1142,24 +1167,20 @@ mod tests {
 
     #[test]
     fn publish_keeps_the_token_out_of_argv() {
-        if env_test_in_child("pub_dev::tests::publish_keeps_the_token_out_of_argv") {
-            return;
-        }
         let scratch = scratch_dir();
         let dart = fake_dart(scratch.path(), 0);
         let stage = scratch.path().join("stage");
         fs::create_dir_all(&stage).expect("stage");
         let cache = scratch.path().join("cache");
-        with_env(&[("DX_LEAK_PROBE", Some("1"))], || {
-            pub_publish(&dart, &stage, &cache, "https://pub.invalid", "sekret").expect("publish");
-        });
+        let env = fake_env(&[("DX_LEAK_PROBE", Some("1"))]);
+        pub_publish(&env, &dart, &stage, &cache, "https://pub.invalid", "sekret").expect("publish");
         let args = fs::read_to_string(scratch.path().join("args.txt")).expect("args");
-        let env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
+        let child_env = fs::read_to_string(scratch.path().join("env.txt")).expect("env");
         assert!(args.contains("--force") && args.contains("--env-var"));
         assert!(!args.contains("sekret"));
-        assert!(env.contains("PUB_TOKEN=sekret"));
-        assert!(env.contains(&format!("PUB_CACHE={}", cache.display())));
-        assert!(!env.contains("DX_LEAK_PROBE"));
+        assert!(child_env.contains("PUB_TOKEN=sekret"));
+        assert!(child_env.contains(&format!("PUB_CACHE={}", cache.display())));
+        assert!(!child_env.contains("DX_LEAK_PROBE"));
     }
 
     #[test]
@@ -1168,7 +1189,7 @@ mod tests {
         let dart = fake_dart(scratch.path(), 65);
         let stage = scratch.path().join("stage");
         fs::create_dir_all(&stage).expect("stage");
-        let error = pub_dry_run(&dart, &stage).expect_err("dry run fails");
+        let error = pub_dry_run(&Env::default(), &dart, &stage).expect_err("dry run fails");
         assert!(matches!(
             error,
             PubError::ToolFailed {
@@ -1181,6 +1202,7 @@ mod tests {
             "{error}"
         );
         let token_error = pub_publish(
+            &Env::default(),
             &dart,
             &stage,
             &scratch.path().join("c"),

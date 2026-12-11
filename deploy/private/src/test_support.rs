@@ -1,18 +1,16 @@
+use crate::Env;
 use crate::http;
 use crate::tar_archive;
 use alloc::sync::Arc;
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
 use dx_test_scratch::TempDir;
-use dx_testing::CommandExt as _;
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process;
 use std::sync::Mutex;
 use std::thread;
 
@@ -22,7 +20,6 @@ pub(crate) fn stub_tool(dir: &Path, mode: &str) -> PathBuf {
     stub
 }
 
-const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
 
 type FakeReply = (u16, Vec<(String, String)>, Vec<u8>);
@@ -207,57 +204,21 @@ pub(crate) fn scratch_dir() -> TempDir {
     dx_test_scratch::scratch("dx-deploy-rules-").expect("scratch")
 }
 
-pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
-    assert!(
-        env::var_os(ENV_CHILD).is_some(),
-        "with_env changes the whole test process; start the test with env_test_in_child"
-    );
-    let _guard = dx_testing::serial();
-    let mut saved: Vec<(&str, Option<String>)> = Vec::new();
-    for pair in vars {
-        let key = pair.0;
-        saved.push((key, env::var(key).ok()));
-        match pair.1 {
-            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
-            Some(new_value) => unsafe { env::set_var(key, new_value) },
-            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
-            None => unsafe { env::remove_var(key) },
-        }
-    }
-    let out = body();
-    for (key, previous) in saved {
-        match previous {
-            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
-            Some(old_value) => unsafe { env::set_var(key, old_value) },
-            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
-            None => unsafe { env::remove_var(key) },
-        }
-    }
-    out
+pub(crate) fn fake_env(vars: &[(&str, Option<&str>)]) -> Env {
+    vars.iter()
+        .filter_map(|pair| pair.1.map(|value| (pair.0, value)))
+        .collect()
 }
 
-pub(crate) fn env_test_in_child(test: &str) -> bool {
-    if env::var_os(ENV_CHILD).is_some() {
-        return false;
-    }
-    let mut before: Vec<_> = env::vars_os().collect();
-    before.sort();
-    let run = process::Command::new(env::current_exe().expect("test binary"))
-        .args([test, "--exact"])
-        .env(ENV_CHILD, "1")
-        .run_output()
-        .expect("spawn env child");
-    let stdout = String::from_utf8_lossy(&run.stdout);
-    let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        stdout.contains("running 1 test"),
-        "child did not run exactly one test: {stdout}{stderr}"
-    );
-    assert!(run.status.success(), "{stdout}{stderr}");
-    let mut after: Vec<_> = env::vars_os().collect();
-    after.sort();
-    assert_eq!(after, before, "parent environment changed");
-    true
+pub(crate) fn runfiles_env(vars: &[(&str, Option<&str>)]) -> Env {
+    let process = Env::process();
+    let runfiles = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR"]
+        .into_iter()
+        .filter_map(|key| process.var(key).map(|value| (key, value)));
+    vars.iter()
+        .filter_map(|pair| pair.1.map(|value| (pair.0, value)))
+        .chain(runfiles)
+        .collect()
 }
 
 pub(crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> PathBuf {
@@ -626,38 +587,4 @@ fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> FakeReply {
         return fake_manifest_put(state, call, reference);
     }
     (404, Vec::new(), Vec::new())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn env_child_panic_leaves_parent_environment() {
-        if env::var_os(ENV_CHILD).is_some() {
-            with_env(&[("PATH", Some("poisoned"))], || {
-                panic!("child panics inside a mutated environment")
-            });
-        }
-        let mut before: Vec<_> = env::vars_os().collect();
-        before.sort();
-        let run = process::Command::new(env::current_exe().expect("test binary"))
-            .args([
-                "test_support::tests::env_child_panic_leaves_parent_environment",
-                "--exact",
-            ])
-            .env(ENV_CHILD, "1")
-            .run_output()
-            .expect("spawn panicking child");
-        let stdout = String::from_utf8_lossy(&run.stdout);
-        let stderr = String::from_utf8_lossy(&run.stderr);
-        assert!(
-            stdout.contains("child panics inside a mutated environment"),
-            "child must panic inside with_env: {stdout}{stderr}"
-        );
-        assert!(!run.status.success(), "{stdout}{stderr}");
-        let mut after: Vec<_> = env::vars_os().collect();
-        after.sort();
-        assert_eq!(after, before, "parent environment changed");
-    }
 }

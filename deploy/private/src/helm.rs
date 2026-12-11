@@ -1,6 +1,7 @@
+use crate::Env;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, env_or_empty,
-    exit_text, pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, exit_text,
+    pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
 };
 use crate::stage::copy_verified;
 use core::error;
@@ -83,6 +84,7 @@ impl error::Error for HelmError {
 }
 
 struct Helm {
+    env: Env,
     home: PathBuf,
     program: PathBuf,
     secret: String,
@@ -91,14 +93,14 @@ struct Helm {
 impl Helm {
     fn command(&self) -> process::Command {
         let home = |name: &str| self.home.join(name).to_string_lossy().into_owned();
-        let env = [
+        let homes = [
             ("HELM_CACHE_HOME", home("cache")),
             ("HELM_CONFIG_HOME", home("config")),
             ("HELM_DATA_HOME", home("data")),
             ("HELM_REGISTRY_CONFIG", home("registry.json")),
         ];
-        let extra: Vec<(&str, &str)> = env.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
-        scrubbed_command(&self.program, &[PUBLISH_CHILD_ENV_KEEP], &extra)
+        let extra: Vec<(&str, &str)> = homes.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
+        scrubbed_command(&self.env, &self.program, &[PUBLISH_CHILD_ENV_KEEP], &extra)
     }
 
     fn run(&self, args: &[&OsStr], stdin: Option<&str>) -> bool {
@@ -262,7 +264,7 @@ fn helm_main_with(
     launch: &HelmLaunch<'_>,
     outdir: &Path,
     resolve: &dyn Fn(&str) -> Option<PathBuf>,
-    var: &dyn Fn(&str) -> String,
+    env: &Env,
 ) -> i32 {
     let Some(program) = resolve(launch.helm_rloc) else {
         drop(writeln!(
@@ -300,11 +302,12 @@ fn helm_main_with(
             return 1;
         }
     };
-    let creds = match helm_credentials(var, &version) {
+    let creds = match helm_credentials(&|key| env.or_empty(key), &version) {
         Ok(creds) => creds,
         Err(code) => return code,
     };
     let helm = Helm {
+        env: env.clone(),
         program,
         home: outdir.join(format!("{name}-helm-home")),
         secret: creds
@@ -346,7 +349,7 @@ fn helm_main_with(
         drop(writeln!(
             io::stdout(),
             "helm_chart_deploy: staged {chart}-{version}.tgz (build_mode: {})",
-            deploy_build_mode()
+            deploy_build_mode(env)
         ));
         drop(writeln!(io::stdout(), "  package: {}", package.display()));
         return 0;
@@ -356,20 +359,16 @@ fn helm_main_with(
     i32::from(!pushed)
 }
 
-pub(crate) fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn helm_main(env: &Env, launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "helm_chart_deploy",
         "the chart is exactly the files pinned at analysis time",
         argv,
     ) else {
         return 1;
     };
-    helm_main_with(
-        launch,
-        run.outdir(),
-        &|rloc| run.resolve(rloc),
-        &env_or_empty,
-    )
+    helm_main_with(launch, run.outdir(), &|rloc| run.resolve(rloc), env)
 }
 
 #[cfg(test)]
@@ -432,12 +431,8 @@ mod tests {
                 root.join(rloc)
             })
         };
-        let var = |key: &str| {
-            env.iter()
-                .find(|pair| pair.0 == key)
-                .map_or(String::new(), |pair| pair.1.to_owned())
-        };
-        helm_main_with(&launch, &fx.dir.path().join("out"), &resolve, &var)
+        let env: Env = env.iter().copied().collect();
+        helm_main_with(&launch, &fx.dir.path().join("out"), &resolve, &env)
     }
 
     fn calls(fx: &Fixture) -> String {

@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use core::fmt;
 use std::io;
@@ -13,8 +14,8 @@ use crate::api_compat::{
 };
 use crate::http;
 use crate::run::{
-    OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, placeholder_refusal, resolve_version,
-    run_publish, scrubbed_command,
+    OwnerGate, PUBLISH_CHILD_ENV_KEEP, placeholder_refusal, resolve_version, run_publish,
+    scrubbed_command,
 };
 use crate::{DeployRun, copy_verified, deploy_build_mode, tempfile_stage_dir, zip_archive};
 use core::error::Error;
@@ -783,6 +784,7 @@ fn japicmp_changes(output: &str) -> Vec<String> {
 }
 
 fn maven_api_check(
+    env: &Env,
     (java, japicmp): (&Path, &Path),
     baseline: Baseline,
     (group, artifact, version): (&str, &str, &str),
@@ -796,7 +798,7 @@ fn maven_api_check(
         artifact
     );
     let previous = if baseline == Baseline::Git {
-        match previous_git_tag(&workspace_dir(), version) {
+        match previous_git_tag(&workspace_dir(env), version) {
             Ok(tag) => tag.map(|tag_owned| tag_owned.trim_start_matches('v').to_owned()),
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         }
@@ -814,7 +816,7 @@ fn maven_api_check(
     let staging = tempfile_stage_dir("maven-api-").map_err(MavenError::TempDir)?;
     let baseline_jar = staging.join("baseline.jar");
     let outcome = match fetch_to(&url, &baseline_jar, 512 << 20) {
-        Ok(true) => maven_api_compare((java, japicmp), &previous_next, jar, &baseline_jar),
+        Ok(true) => maven_api_compare(env, (java, japicmp), &previous_next, jar, &baseline_jar),
         Ok(false) => Ok(Outcome::Skipped(format!("{url} not found"))),
         Err(error) => Ok(Outcome::Skipped(error.to_string())),
     };
@@ -823,12 +825,13 @@ fn maven_api_check(
 }
 
 fn maven_api_compare(
+    env: &Env,
     (java, japicmp): (&Path, &Path),
     previous: &str,
     jar: &Path,
     baseline_jar: &Path,
 ) -> Result<Outcome, MavenError> {
-    let mut cmd = scrubbed_command(java, &[PUBLISH_CHILD_ENV_KEEP], &[]);
+    let mut cmd = scrubbed_command(env, java, &[PUBLISH_CHILD_ENV_KEEP], &[]);
     let _unused1 = cmd
         .arg("-jar")
         .arg(japicmp)
@@ -859,7 +862,7 @@ fn maven_api_compare(
     })
 }
 
-pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn maven_main(env: &Env, spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     let MavenLaunch {
         jar_rloc,
         pom_rloc,
@@ -886,6 +889,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         return 1;
     }
     let Some(run) = DeployRun::start(
+        env,
         "maven_deploy",
         "the file repo is exactly the files pinned at analysis time",
         argv,
@@ -937,6 +941,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
             return 1;
         };
         let checked = maven_api_check(
+            env,
             (&java, &japicmp),
             baseline,
             (group, artifact, version_ref),
@@ -960,8 +965,8 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         pom: &pom,
         classified: &classified,
     };
-    if OwnerGate::requested(env_or_empty) {
-        let live = match maven_live_gate(&env_or_empty, version_ref) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        let live = match maven_live_gate(&|key: &str| env.or_empty(key), version_ref) {
             Ok(live) => live,
             Err(error) => {
                 report(&error);
@@ -1035,11 +1040,11 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
             }
         }
     }
-    let key = env_or_empty("MAVEN_GPG_KEY");
+    let key = env.or_empty("MAVEN_GPG_KEY");
     let signer = if key.is_empty() {
         None
     } else {
-        match MavenSigner::from_armored(&key, &env_or_empty("MAVEN_GPG_PASSPHRASE")) {
+        match MavenSigner::from_armored(&key, &env.or_empty("MAVEN_GPG_PASSPHRASE")) {
             Ok(signer) => Some(signer),
             Err(error) => {
                 report(&error);
@@ -1056,7 +1061,7 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         signer.as_ref(),
     ) {
         Ok(house) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             stdout_line(format_args!(
                 "maven_deploy: staged {group}:{artifact}:{version_ref} (build_mode: {build_mode})"
             ));
@@ -1089,7 +1094,7 @@ pub(crate) mod tests {
     use super::*;
 
     use crate::resolve_runfile;
-    use crate::test_support::{env_test_in_child, scratch_dir, stub_tool, with_env};
+    use crate::test_support::{runfiles_env, scratch_dir, stub_tool};
     use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
     use pgp::crypto::sym::SymmetricKeyAlgorithm;
     use pgp::types::{S2kParams, StringToKey};
@@ -1720,9 +1725,6 @@ pub(crate) mod tests {
 
     #[test]
     fn maven_local_staging_needs_no_credentials() {
-        if env_test_in_child("maven::tests::maven_local_staging_needs_no_credentials") {
-            return;
-        }
         let outdir = scratch_dir();
         let argv = vec![
             "prog".to_owned(),
@@ -1730,19 +1732,10 @@ pub(crate) mod tests {
         ];
         let jar = env::var("MAVEN_DEMO_JAR").expect("jar rloc");
         let pom = env::var("MAVEN_DEMO_POM").expect("pom rloc");
-        let cleared = [
-            "DX_DEPLOY_LIVE",
-            "MAVEN_PUBLISH_APPROVED",
-            "MAVEN_USERNAME",
-            "MAVEN_PASSWORD",
-            "MAVEN_GPG_KEY",
-            "MAVEN_GPG_PASSPHRASE",
-            "MAVEN_ALLOW_UNSIGNED",
-        ];
-        let mut vars: Vec<(&str, Option<&str>)> = cleared.iter().map(|key| (*key, None)).collect();
-        vars.push(("DX_BUILD_MODE", Some("dx_build_dev")));
-        let run = || {
+        let mut vars = vec![("DX_BUILD_MODE", Some("dx_build_dev"))];
+        let run = |env: &Env| {
             maven_main(
+                env,
                 &MavenLaunch {
                     jar_rloc: &jar,
                     pom_rloc: &pom,
@@ -1758,7 +1751,7 @@ pub(crate) mod tests {
                 &argv,
             )
         };
-        assert_eq!(with_env(&vars, run), 0i32);
+        assert_eq!(run(&runfiles_env(&vars)), 0i32);
         let dir = outdir
             .path()
             .join("maven_demo-repo/com/example/maven_demo/0.0.0");
@@ -1768,7 +1761,7 @@ pub(crate) mod tests {
         let (secret, public) = test_key(false);
         vars.push(("MAVEN_GPG_KEY", Some(&secret)));
         vars.push(("MAVEN_GPG_PASSPHRASE", Some(PASSPHRASE)));
-        assert_eq!(with_env(&vars, run), 0i32);
+        assert_eq!(run(&runfiles_env(&vars)), 0i32);
         let jar_bytes = fs::read(dir.join("maven_demo-0.0.0.jar")).expect("jar");
         let asc = fs::read_to_string(dir.join("maven_demo-0.0.0.jar.asc")).expect("asc");
         maven_verify_detached(&public, &jar_bytes, &asc).expect("verifies");
@@ -1783,7 +1776,7 @@ pub(crate) mod tests {
         );
         let _unused1 = vars.pop();
         vars.push(("MAVEN_GPG_PASSPHRASE", Some("wrong")));
-        assert_eq!(with_env(&vars, run), 1i32);
+        assert_eq!(run(&runfiles_env(&vars)), 1i32);
     }
 
     #[test]
@@ -1795,7 +1788,9 @@ pub(crate) mod tests {
         let jar = scratch.join("new.jar");
         let old_jar = scratch.join("old.jar");
         fs::write(&old_jar, b"old").expect("old jar");
-        let outcome = maven_api_compare((&java, &japicmp), "1.2.0", &jar, &old_jar).expect("ran");
+        let outcome =
+            maven_api_compare(&Env::default(), (&java, &japicmp), "1.2.0", &jar, &old_jar)
+                .expect("ran");
         assert_eq!(
             outcome,
             Outcome::Compared {
@@ -1828,25 +1823,37 @@ pub(crate) mod tests {
         };
         let resolve = |name: &str| {
             let rloc = env::var(name).expect(name);
-            resolve_runfile(&rloc).expect(name)
+            resolve_runfile(&runfiles_env(&[]), &rloc).expect(name)
         };
         let java_next = java
             .split_whitespace()
             .find(|path| path.ends_with("/bin/java") || path.ends_with("/bin/java.exe"))
             .expect("the runtime lists bin/java");
-        let java_checked = resolve_runfile(java_next).expect("java");
+        let java_checked = resolve_runfile(&runfiles_env(&[]), java_next).expect("java");
         let japicmp = resolve("JAPICMP_JAR");
         let old_jar = resolve("MAVEN_API_OLD_JAR");
         let new_jar = resolve("MAVEN_API_NEW_JAR");
-        let outcome =
-            maven_api_compare((&java_checked, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
+        let outcome = maven_api_compare(
+            &Env::default(),
+            (&java_checked, &japicmp),
+            "1.2.0",
+            &new_jar,
+            &old_jar,
+        )
+        .expect("ran");
         let fail = ApiCheckMode::Fail;
         let refused = conclude("maven_deploy", fail, "1.3.0", outcome)
             .expect_err("minor refused")
             .to_string();
         assert!(refused.contains("1.2.0 -> 1.3.0"), "{refused}");
-        let outcome_next =
-            maven_api_compare((&java_checked, &japicmp), "1.2.0", &new_jar, &old_jar).expect("ran");
+        let outcome_next = maven_api_compare(
+            &Env::default(),
+            (&java_checked, &japicmp),
+            "1.2.0",
+            &new_jar,
+            &old_jar,
+        )
+        .expect("ran");
         conclude("maven_deploy", fail, "2.0.0", outcome_next)
             .expect("a major bump allows the removal");
     }

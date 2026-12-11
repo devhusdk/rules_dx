@@ -1,7 +1,8 @@
+use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    pages_redact, placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text, pages_redact,
+    placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
@@ -171,10 +172,17 @@ fn hex_failure_lines(out: &Captured, key: &str) -> Vec<String> {
     )
 }
 
-fn hex_run(program: &Path, args: &[&str], dir: &Path, key: &str) -> Result<(), HexError> {
+fn hex_run(
+    env: &Env,
+    program: &Path,
+    args: &[&str],
+    dir: &Path,
+    key: &str,
+) -> Result<(), HexError> {
     let home = tempfile_stage_dir("hex-home-").map_err(HexError::TempDir)?;
     let home_text = home.to_string_lossy().into_owned();
     let mut cmd = scrubbed_command(
+        env,
         program,
         &[PUBLISH_CHILD_ENV_KEEP, HEX_CHILD_ENV_EXTRA],
         &[
@@ -225,6 +233,7 @@ fn hex_stage_checked(
 }
 
 pub(crate) fn hex_main(
+    env: &Env,
     package_rlocs: &[String],
     package_name: &str,
     version: &str,
@@ -232,6 +241,7 @@ pub(crate) fn hex_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "hex_deploy",
         "the package is exactly the files pinned at analysis time",
         argv,
@@ -249,8 +259,8 @@ pub(crate) fn hex_main(
         };
         files.push(path);
     }
-    if OwnerGate::requested(env_or_empty) {
-        return hex_publish(&files, package_name, version, tool);
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        return hex_publish(env, &files, package_name, version, tool);
     }
     let house = run.outdir().join(format!("{package_name}-hex"));
     let package_dir = house.join("package");
@@ -266,11 +276,11 @@ pub(crate) fn hex_main(
         }
     };
     let tarball = house.join(format!("{package_name}-{staged_version}.tar"));
-    match which_on_path(tool) {
+    match which_on_path(env, tool) {
         Some(program) => {
             let tarball_text = tarball.to_string_lossy().into_owned();
             let build_args = hex_build_args(tool, &tarball_text);
-            if let Err(error) = hex_run(&program, &build_args, &package_dir, "") {
+            if let Err(error) = hex_run(env, &program, &build_args, &package_dir, "") {
                 stderr_line(format_args!("{error}"));
                 return 1;
             }
@@ -281,7 +291,7 @@ pub(crate) fn hex_main(
     }
     stdout_line(format_args!(
         "hex_deploy: staged {package_name} {staged_version} (build_mode: {})",
-        deploy_build_mode()
+        deploy_build_mode(env)
     ));
     stdout_line(format_args!("  package: {}", package_dir.display()));
     if tarball.is_file() {
@@ -290,15 +300,15 @@ pub(crate) fn hex_main(
     0
 }
 
-fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str) -> i32 {
-    let secrets = match HEX_GATE.authorize(env_or_empty) {
+fn hex_publish(env: &Env, files: &[PathBuf], package_name: &str, version: &str, tool: &str) -> i32 {
+    let secrets = match HEX_GATE.authorize(|key: &str| env.or_empty(key)) {
         Ok(secrets) => secrets,
         Err(error) => {
             stderr_line(format_args!("{error}"));
             return 1;
         }
     };
-    let Some(program) = which_on_path(tool) else {
+    let Some(program) = which_on_path(env, tool) else {
         stderr_line(format_args!(
             "hex_deploy: {tool} not found on PATH; refusing"
         ));
@@ -316,6 +326,7 @@ fn hex_publish(files: &[PathBuf], package_name: &str, version: &str, tool: &str)
             return Err(HexError::Refused(error));
         }
         hex_run(
+            env,
             &program,
             &hex_publish_args(tool),
             &staging,
@@ -451,8 +462,14 @@ mod tests {
     fn hex_run_hides_key_and_uses_empty_home() {
         let scratch = scratch_dir();
         let fake = stub_tool(scratch.path(), "mix-fails");
-        let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
-            .expect_err("publish fails");
+        let error = hex_run(
+            &Env::default(),
+            &fake,
+            &["hex.publish", "--yes"],
+            scratch.path(),
+            "s3cret",
+        )
+        .expect_err("publish fails");
         assert!(
             matches!(error, HexError::ToolFailed { command: ref _command, status: ref _status, lines: ref _lines }),
             "{error:?}"
@@ -466,6 +483,6 @@ mod tests {
         assert!(message.contains("\nhex: home empty"), "{message}");
         assert!(!message.contains("s3cret"), "{message}");
         let passing = stub_tool(scratch.path(), "succeed");
-        hex_run(&passing, &[], scratch.path(), "").expect("tool succeeds");
+        hex_run(&Env::default(), &passing, &[], scratch.path(), "").expect("tool succeeds");
     }
 }

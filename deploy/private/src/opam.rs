@@ -1,7 +1,8 @@
+use crate::Env;
 use crate::http;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    pages_redact, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text, pages_redact,
+    run_publish, scrubbed_command,
 };
 use alloc::fmt;
 use base64::Engine as _;
@@ -214,9 +215,10 @@ pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     branch_owned
 }
 
-fn opam_lint(opam: &Path, file: &Path, home: &Path) -> Result<(), String> {
+fn opam_lint(env: &Env, opam: &Path, file: &Path, home: &Path) -> Result<(), String> {
     let home_text = home.to_string_lossy().into_owned();
     let mut cmd = scrubbed_command(
+        env,
         opam,
         &[PUBLISH_CHILD_ENV_KEEP],
         &[
@@ -374,6 +376,7 @@ fn opam_live_pull_request(
 }
 
 pub(crate) fn opam_main(
+    env: &Env,
     opam_rloc: &str,
     opam_file_rloc: &str,
     target_name: &str,
@@ -382,6 +385,7 @@ pub(crate) fn opam_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "opam_deploy",
         "the pull request adds exactly the opam file pinned at analysis time",
         argv,
@@ -423,15 +427,15 @@ pub(crate) fn opam_main(
         ));
         return 1;
     }
-    if let Err(reason) = opam_lint(&opam, &file, &home) {
+    if let Err(reason) = opam_lint(env, &opam, &file, &home) {
         drop(writeln!(
             io::stderr(),
             "opam_deploy: {target_name}: {reason}"
         ));
         return 1;
     }
-    if OwnerGate::requested(env_or_empty) {
-        let secrets = match OPAM_GATE.authorize(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        let secrets = match OPAM_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -461,7 +465,7 @@ pub(crate) fn opam_main(
         io::stdout(),
         "opam_deploy: would open a pull request to {UPSTREAM} adding {} (build_mode: {})",
         opam_repository_path(package, version),
-        deploy_build_mode()
+        deploy_build_mode(env)
     ));
     0
 }
@@ -571,11 +575,14 @@ mod tests {
         let file = scratch.path().join("demo.opam");
         let failing = stub_opam(scratch.path(), "lint-fails");
         assert_eq!(
-            opam_lint(&failing, &file, scratch.path()),
+            opam_lint(&Env::default(), &failing, &file, scratch.path()),
             Err("opam lint failed with exit status: 3".to_owned())
         );
         let passing = stub_opam(scratch.path(), "succeed");
-        assert_eq!(opam_lint(&passing, &file, scratch.path()), Ok(()));
+        assert_eq!(
+            opam_lint(&Env::default(), &passing, &file, scratch.path()),
+            Ok(())
+        );
     }
 
     #[cfg(unix)]
@@ -586,7 +593,7 @@ mod tests {
         let file = scratch.path().join("demo.opam");
         dx_testing::executable_script(&fake, "#!/bin/sh\nkill -9 $$\n");
         assert_eq!(
-            opam_lint(&fake, &file, scratch.path()),
+            opam_lint(&Env::default(), &fake, &file, scratch.path()),
             Err("opam lint failed with signal".to_owned())
         );
     }

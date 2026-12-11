@@ -1,10 +1,11 @@
+use crate::Env;
 use crate::api_compat::{ApiCheckMode, Baseline, Outcome, conclude};
 use crate::archive::basename;
 use crate::crates;
 use crate::go_api;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, placeholder_refusal,
-    run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, placeholder_refusal, run_publish,
+    scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
 use crate::stage::copy_verified;
@@ -17,8 +18,7 @@ use dx_conventional as conventional;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use std::collections::HashMap;
-use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path;
@@ -283,18 +283,31 @@ fn release_command(tag: &str, asset_bases: &[String], with_notes: bool) -> Strin
     cmd
 }
 
-fn git_output(workspace: Option<&OsString>, args: &[&str]) -> Result<String, GithubError> {
+fn git_output(
+    env: &Env,
+    workspace: Option<&OsString>,
+    args: &[&str],
+) -> Result<String, GithubError> {
     let dir = workspace.map_or_else(|| PathBuf::from("."), PathBuf::from);
-    let out = capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT)
-        .map_err(GithubError::Git)?;
+    let mut git = capture::git(&dir);
+    if let Some(path) = env.var_os("PATH") {
+        let _: &mut std::process::Command = git.env("PATH", path);
+    }
+    let out =
+        capture::run_checked(git.args(args), capture::DEFAULT_TIMEOUT).map_err(GithubError::Git)?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-pub(crate) fn resolve_tag(tag: &str, workspace: Option<&OsString>) -> Result<String, GithubError> {
+pub(crate) fn resolve_tag(
+    env: &Env,
+    tag: &str,
+    workspace: Option<&OsString>,
+) -> Result<String, GithubError> {
     if tag != "current" {
         return Ok(tag.to_owned());
     }
     let out = git_output(
+        env,
         workspace,
         &["tag", "--points-at", "HEAD", "--sort=-v:refname"],
     )?;
@@ -306,11 +319,13 @@ pub(crate) fn resolve_tag(tag: &str, workspace: Option<&OsString>) -> Result<Str
 }
 
 pub(crate) fn commit_notes(
+    env: &Env,
     tag: &str,
     diff_paths: &[String],
     workspace: Option<&OsString>,
 ) -> Result<String, GithubError> {
     let previous = git_output(
+        env,
         workspace,
         &[
             "describe",
@@ -328,19 +343,23 @@ pub(crate) fn commit_notes(
         Some(ref previous_inner) => format!("{previous_inner}..{tag}"),
         None => tag.to_owned(),
     };
-    let log = git_output(workspace, &["log", "--format=%H%x00%s%x00%b%x1e", &range])?;
+    let log = git_output(
+        env,
+        workspace,
+        &["log", "--format=%H%x00%s%x00%b%x1e", &range],
+    )?;
     let commits = conventional::parse(&log);
     let mut notes = conventional::notes(&commits, conventional::DEFAULT_GROUPS);
     if !diff_paths.is_empty() {
         let base = match previous.as_deref() {
             Some(previous_next) => previous_next.to_owned(),
-            None => git_output(workspace, &["hash-object", "-t", "tree", "--stdin"])?
+            None => git_output(env, workspace, &["hash-object", "-t", "tree", "--stdin"])?
                 .trim()
                 .to_owned(),
         };
         let mut args = vec!["diff", base.as_str(), tag, "--"];
         args.extend(diff_paths.iter().map(String::as_str));
-        let diff = git_output(workspace, &args)?;
+        let diff = git_output(env, workspace, &args)?;
         let section = diff_section(diff_paths, previous.as_deref(), &diff);
         if notes.len() + section.len() <= BODY_LIMIT {
             notes.push_str(&section);
@@ -457,10 +476,11 @@ pub(crate) fn github_build_staging_with_notes(
 }
 
 fn previous_release(
+    env: &Env,
     gh: &Path,
     workspace: Option<OsString>,
 ) -> Result<(String, Vec<(String, u64)>), GithubError> {
-    let mut cmd = scrubbed_command(gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
+    let mut cmd = scrubbed_command(env, gh, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
     let _unused1 = cmd.args([
         "release",
         "view",
@@ -495,12 +515,15 @@ fn previous_release(
     Ok((tag_checked, assets))
 }
 
-fn previous_release_lines(gh: Option<&Path>, bases: &[String]) -> Vec<String> {
+fn previous_release_lines(env: &Env, gh: Option<&Path>, bases: &[String]) -> Vec<String> {
     let Some(gh_2) = gh else {
         return vec!["  previous release: unavailable (no pinned gh)".to_owned()];
     };
-    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
-    let (tag, assets) = match previous_release(gh_2, workspace) {
+    let workspace = env
+        .var_os("BUILD_WORKSPACE_DIRECTORY")
+        .filter(|dir| !dir.is_empty())
+        .map(OsStr::to_os_string);
+    let (tag, assets) = match previous_release(env, gh_2, workspace) {
         Ok(found) => found,
         Err(reason) => return vec![format!("  previous release: unavailable ({reason})")],
     };
@@ -537,16 +560,18 @@ fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 pub(crate) fn github_main(
+    env: &Env,
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
     argv: &[String],
 ) -> i32 {
-    github_main_with_notes(asset_rlocs, deploy_name, tag, &Notes::None, argv)
+    github_main_with_notes(env, asset_rlocs, deploy_name, tag, &Notes::None, argv)
 }
 
 #[cfg(test)]
 pub(crate) fn github_main_with_notes(
+    env: &Env,
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
@@ -567,6 +592,7 @@ pub(crate) fn github_main_with_notes(
         cosign_sha256: "",
     };
     github_main_checked(
+        env,
         asset_rlocs,
         deploy_name,
         tag,
@@ -575,23 +601,23 @@ pub(crate) fn github_main_with_notes(
             attestations: &[],
             gh_rloc: "",
         },
-        &go_api,
-        &signing,
+        (&go_api, &signing),
         argv,
     )
 }
 
 pub(crate) fn github_main_checked(
+    env: &Env,
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
     body: &ReleaseBody<'_>,
-    go_api: &GoApi<'_>,
-    signing: &Signing<'_>,
+    (go_api, signing): (&GoApi<'_>, &Signing<'_>),
     argv: &[String],
 ) -> i32 {
     let (notes, attestations) = (body.notes, body.attestations);
     let Some(run) = DeployRun::start(
+        env,
         "github_deploy",
         "the release is exactly the artifacts pinned at analysis time",
         argv,
@@ -628,9 +654,12 @@ pub(crate) fn github_main_checked(
             return 1;
         }
     };
-    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty());
-    let live = OwnerGate::requested(env_or_empty);
-    let (tag_text, tag_error) = match resolve_tag(tag, workspace.as_ref()) {
+    let workspace = env
+        .var_os("BUILD_WORKSPACE_DIRECTORY")
+        .filter(|dir| !dir.is_empty())
+        .map(OsStr::to_os_string);
+    let live = OwnerGate::requested(|key: &str| env.or_empty(key));
+    let (tag_text, tag_error) = match resolve_tag(env, tag, workspace.as_ref()) {
         Ok(resolved) => (resolved, None),
         Err(error) if !live => (tag.to_owned(), Some(error)),
         Err(error) => {
@@ -642,7 +671,7 @@ pub(crate) fn github_main_checked(
     let notes_text: Result<Option<String>, GithubError> = match *notes {
         Notes::None => Ok(None),
         Notes::Commits(ref diff) => match tag_error {
-            None => commit_notes(tag_text_ref, diff, workspace.as_ref()).map(Some),
+            None => commit_notes(env, tag_text_ref, diff, workspace.as_ref()).map(Some),
             Some(error) => Err(error),
         },
         Notes::File(ref rloc) => match run.resolve(rloc) {
@@ -662,7 +691,7 @@ pub(crate) fn github_main_checked(
                 return 1;
             }
         };
-        let repo = env_or_empty("GITHUB_REPOSITORY");
+        let repo = env.or_empty("GITHUB_REPOSITORY");
         if repo.is_empty() && live {
             drop(writeln!(
                 io::stderr(),
@@ -693,7 +722,7 @@ pub(crate) fn github_main_checked(
             return 1;
         }
     };
-    let identity = match plan_identity(sign_mode, &env_or_empty) {
+    let identity = match plan_identity(sign_mode, &|key: &str| env.or_empty(key)) {
         Ok(identity) => identity,
         Err(error) if live => {
             drop(writeln!(io::stderr(), "github_deploy: {error}"));
@@ -733,6 +762,7 @@ pub(crate) fn github_main_checked(
                 return 1;
             };
             go_api::go_api_check(
+                env,
                 (&apidiff, Some(&go)),
                 &root,
                 go_api.modules,
@@ -768,7 +798,7 @@ pub(crate) fn github_main_checked(
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
-        if let Some(error) = GITHUB_GATE.refusal(env_or_empty) {
+        if let Some(error) = GITHUB_GATE.refusal(|key: &str| env.or_empty(key)) {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
@@ -837,7 +867,12 @@ pub(crate) fn github_main_checked(
             }
             None => Vec::new(),
         };
-        let mut cmd = scrubbed_command(gh_ref, &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA], &[]);
+        let mut cmd = scrubbed_command(
+            env,
+            gh_ref,
+            &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
+            &[],
+        );
         let _unused1 = cmd.arg("release").arg("create").arg(release_tag);
         for bundle in &bundles {
             let _unused2 = match path::absolute(bundle) {
@@ -975,7 +1010,7 @@ pub(crate) fn github_main_checked(
                 "  manifest: {}",
                 staging.join("would-run.txt").display()
             ));
-            for line in previous_release_lines(gh_inner.as_deref(), &bases) {
+            for line in previous_release_lines(env, gh_inner.as_deref(), &bases) {
                 drop(writeln!(io::stdout(), "{line}"));
             }
             0
@@ -1015,11 +1050,6 @@ mod tests {
 
     #[test]
     fn breaking_go_api_change_stops_a_live_release_before_gh_runs() {
-        if env_test_in_child(
-            "github::tests::breaking_go_api_change_stops_a_live_release_before_gh_runs",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
@@ -1057,36 +1087,34 @@ mod tests {
             go_rloc: &succeed_rloc,
             modules: &[],
         };
-        let code = with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("GITHUB_TOKEN", Some("fake")),
-                ("GH_TOKEN", Some("fake")),
-                ("GITHUB_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                github_main_checked(
-                    &["asset.tar.gz".to_owned()],
-                    "demo",
-                    "v1.3.0",
-                    &ReleaseBody {
-                        notes: &Notes::None,
-                        attestations: &[],
-                        gh_rloc: &record_rloc,
-                    },
-                    &go_api,
-                    &Signing {
-                        mode: "off",
-                        cosign_rloc: "",
-                        cosign_version: "",
-                        cosign_sha256: "",
-                    },
-                    &argv,
-                )
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("GITHUB_TOKEN", Some("fake")),
+            ("GH_TOKEN", Some("fake")),
+            ("GITHUB_PUBLISH_APPROVED", Some("1")),
+        ]);
+        let code = github_main_checked(
+            &env,
+            &["asset.tar.gz".to_owned()],
+            "demo",
+            "v1.3.0",
+            &ReleaseBody {
+                notes: &Notes::None,
+                attestations: &[],
+                gh_rloc: &record_rloc,
             },
+            (
+                &go_api,
+                &Signing {
+                    mode: "off",
+                    cosign_rloc: "",
+                    cosign_version: "",
+                    cosign_sha256: "",
+                },
+            ),
+            &argv,
         );
         assert_eq!(code, 1i32);
         assert!(marker.exists(), "the live run skipped the check");
@@ -1138,10 +1166,6 @@ mod tests {
 
     #[test]
     fn github_live_run_calls_gh_with_tag_and_absolute_assets() {
-        if env_test_in_child("github::tests::github_live_run_calls_gh_with_tag_and_absolute_assets")
-        {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -1153,40 +1177,37 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let rlocs = ["b.tar.gz".to_owned(), "a.tar.gz".to_owned()];
-        let code = with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("GITHUB_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                github_main_checked(
-                    &rlocs,
-                    "demo",
-                    "v1.2.3",
-                    &ReleaseBody {
-                        notes: &Notes::None,
-                        attestations: &[],
-                        gh_rloc: &gh_rloc,
-                    },
-                    &GoApi {
-                        mode: "off",
-                        baseline: "registry",
-                        apidiff_rloc: "",
-                        go_rloc: "",
-                        modules: &[],
-                    },
-                    &Signing {
-                        mode: "off",
-                        cosign_rloc: "",
-                        cosign_version: "",
-                        cosign_sha256: "",
-                    },
-                    &argv,
-                )
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("GITHUB_PUBLISH_APPROVED", Some("1")),
+        ]);
+        let code = github_main_checked(
+            &env,
+            &rlocs,
+            "demo",
+            "v1.2.3",
+            &ReleaseBody {
+                notes: &Notes::None,
+                attestations: &[],
+                gh_rloc: &gh_rloc,
             },
+            (
+                &GoApi {
+                    mode: "off",
+                    baseline: "registry",
+                    apidiff_rloc: "",
+                    go_rloc: "",
+                    modules: &[],
+                },
+                &Signing {
+                    mode: "off",
+                    cosign_rloc: "",
+                    cosign_version: "",
+                    cosign_sha256: "",
+                },
+            ),
+            &argv,
         );
         assert_eq!(code, 0i32);
         let logged = fs::read_to_string(&log).expect("gh log");
@@ -1237,21 +1258,13 @@ mod tests {
 
     #[test]
     fn github_dry_run_reports_previous_release_asset_sizes() {
-        if env_test_in_child("github::tests::github_dry_run_reports_previous_release_asset_sizes") {
-            return;
-        }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).expect("bin");
         let gh = stub_tool(&bin, "gh-previous-release");
         let bases = ["app.tar.gz".to_owned(), "new.tar.gz".to_owned()];
-        let lines = with_env(
-            &[
-                ("PATH", Some(bin.to_string_lossy().as_ref())),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-            ],
-            || previous_release_lines(Some(&gh), &bases),
-        );
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let lines = previous_release_lines(&env, Some(&gh), &bases);
         assert_eq!(
             lines,
             [
@@ -1264,18 +1277,13 @@ mod tests {
 
     #[test]
     fn github_dry_run_says_when_previous_release_is_unavailable() {
-        if env_test_in_child(
-            "github::tests::github_dry_run_says_when_previous_release_is_unavailable",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
-        let lines = with_env(&[("BUILD_WORKSPACE_DIRECTORY", None)], || {
-            previous_release_lines(
-                Some(&scratch.path().join("missing-gh")),
-                &["app.tar.gz".to_owned()],
-            )
-        });
+        let env = Env::default();
+        let lines = previous_release_lines(
+            &env,
+            Some(&scratch.path().join("missing-gh")),
+            &["app.tar.gz".to_owned()],
+        );
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
             lines[0].starts_with("  previous release: unavailable ("),
@@ -1290,16 +1298,17 @@ mod tests {
 
     #[test]
     fn current_tag_and_commit_notes_come_from_git() {
-        if env_test_in_child("github::tests::current_tag_and_commit_notes_come_from_git") {
-            return;
-        }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fake_git(&bin);
-        let (tag, notes) = with_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))], || {
-            let tag = resolve_tag("current", None).expect("tag");
-            (tag.clone(), commit_notes(&tag, &[], None).expect("notes"))
-        });
+        let (tag, notes) = {
+            let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+            let tag = resolve_tag(&env, "current", None).expect("tag");
+            (
+                tag.clone(),
+                commit_notes(&env, &tag, &[], None).expect("notes"),
+            )
+        };
         assert_eq!(tag, "v1.1.0");
         assert!(
             notes.contains("## Features\n\n- **cli**: add init (aaaaaaa)"),
@@ -1309,21 +1318,19 @@ mod tests {
             notes.contains("## Fixes\n\n- stop crash (bbbbbbb)\n- second (ccccccc)"),
             "{notes}"
         );
-        assert_eq!(resolve_tag("v2", None).ok().as_deref(), Some("v2"));
+        assert_eq!(
+            resolve_tag(&Env::default(), "v2", None).ok().as_deref(),
+            Some("v2")
+        );
     }
 
     #[test]
     fn commit_notes_end_with_the_diff_since_the_previous_tag() {
-        if env_test_in_child("github::tests::commit_notes_end_with_the_diff_since_the_previous_tag")
-        {
-            return;
-        }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fake_git(&bin);
-        let notes = with_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))], || {
-            commit_notes("v1.1.0", &["api/".to_owned()], None).expect("notes")
-        });
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let notes = commit_notes(&env, "v1.1.0", &["api/".to_owned()], None).expect("notes");
         assert!(notes.contains("## Fixes"), "{notes}");
         assert!(
             notes.ends_with(
@@ -1335,16 +1342,11 @@ mod tests {
 
     #[test]
     fn a_diff_past_the_body_limit_becomes_a_git_diff_command() {
-        if env_test_in_child("github::tests::a_diff_past_the_body_limit_becomes_a_git_diff_command")
-        {
-            return;
-        }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fake_git(&bin);
-        let notes = with_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))], || {
-            commit_notes("v1.1.0", &["big/".to_owned()], None).expect("notes")
-        });
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let notes = commit_notes(&env, "v1.1.0", &["big/".to_owned()], None).expect("notes");
         assert!(notes.len() <= BODY_LIMIT, "{}", notes.len());
         assert!(
             notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
@@ -1390,22 +1392,19 @@ mod tests {
 
     #[test]
     fn github_dry_run_stages_the_commit_notes() {
-        if env_test_in_child("github::tests::github_dry_run_stages_the_commit_notes") {
-            return;
-        }
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fake_git(&bin);
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let code = with_env(
-            &[
-                ("PATH", Some(bin.to_string_lossy().as_ref())),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", None),
-                ("GITHUB_PUBLISH_APPROVED", None),
-            ],
-            || github_main_with_notes(&[], "demo", "current", &Notes::Commits(Vec::new()), &argv),
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let code = github_main_with_notes(
+            &env,
+            &[],
+            "demo",
+            "current",
+            &Notes::Commits(Vec::new()),
+            &argv,
         );
         assert_eq!(code, 0i32);
         let staging = outdir.join("demo-release");
@@ -1450,11 +1449,6 @@ mod attestation_tests {
 
     #[test]
     fn github_dry_run_release_body_lists_each_registry_artifact() {
-        if env_test_in_child(
-            "github::attestation_tests::github_dry_run_release_body_lists_each_registry_artifact",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         let manifest = format!("crate/{}", dx_ecosystems::Ecosystem::Cargo.manifest_name());
@@ -1491,41 +1485,36 @@ mod attestation_tests {
         ];
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let code = with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", None),
-                ("GITHUB_PUBLISH_APPROVED", None),
-                ("GITHUB_REPOSITORY", Some("acme/demo")),
-            ],
-            || {
-                github_main_checked(
-                    &[],
-                    "demo",
-                    "v1.2.3",
-                    &ReleaseBody {
-                        notes: &Notes::None,
-                        attestations: &attestations,
-                        gh_rloc: "",
-                    },
-                    &GoApi {
-                        mode: "off",
-                        baseline: "registry",
-                        apidiff_rloc: "",
-                        go_rloc: "",
-                        modules: &[],
-                    },
-                    &Signing {
-                        mode: "off",
-                        cosign_rloc: "",
-                        cosign_version: "",
-                        cosign_sha256: "",
-                    },
-                    &argv,
-                )
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("GITHUB_REPOSITORY", Some("acme/demo")),
+        ]);
+        let code = github_main_checked(
+            &env,
+            &[],
+            "demo",
+            "v1.2.3",
+            &ReleaseBody {
+                notes: &Notes::None,
+                attestations: &attestations,
+                gh_rloc: "",
             },
+            (
+                &GoApi {
+                    mode: "off",
+                    baseline: "registry",
+                    apidiff_rloc: "",
+                    go_rloc: "",
+                    modules: &[],
+                },
+                &Signing {
+                    mode: "off",
+                    cosign_rloc: "",
+                    cosign_version: "",
+                    cosign_sha256: "",
+                },
+            ),
+            &argv,
         );
         assert_eq!(code, 0i32);
         let attached =

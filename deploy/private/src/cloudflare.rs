@@ -1,11 +1,11 @@
+use crate::Env;
 use crate::run::{OwnerGate, pages_redact, run_publish};
 use crate::stage::copy_verified;
 use alloc::fmt;
 use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture;
-use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Error;
 use std::io::{self, Write as _};
@@ -788,13 +788,13 @@ fn pages_deploy_staged(
     )
 }
 
-pub(crate) fn cloudflare_pages_main(launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn cloudflare_pages_main(env: &Env, launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
     // LCOV_EXCL_START - reason: process wiring, issue: 1684
     pages_main_with(
         launch,
         argv,
-        &|key| env::var_os(key),
-        &super::resolve_runfile,
+        &|key| env.var_os(key).map(OsStr::to_os_string),
+        &|rloc: &str| super::resolve_runfile(env, rloc),
         &mut io::stdout(),
         &mut io::stderr(),
     )
@@ -1712,7 +1712,6 @@ mod tests {
     mod unix {
         use super::*;
         use dx_testing::CommandExt as _;
-        use std::ffi::OsStr;
         use std::os::unix::fs::symlink;
 
         #[test]

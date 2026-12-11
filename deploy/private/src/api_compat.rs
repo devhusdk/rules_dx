@@ -1,6 +1,5 @@
 use core::error::Error;
 use core::fmt;
-use std::env;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -8,6 +7,7 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{self, RunError};
 use dx_semver::Version;
 
+use crate::Env;
 use crate::http;
 
 const REPORT_LINES: usize = 40;
@@ -263,10 +263,9 @@ pub(crate) fn changes_or_failure(
     vec![format!("{tool} failed: {tail}")]
 }
 
-pub(crate) fn workspace_dir() -> PathBuf {
-    env::var("BUILD_WORKSPACE_DIRECTORY")
-        .unwrap_or_else(|_| ".".to_owned())
-        .into()
+pub(crate) fn workspace_dir(env: &Env) -> PathBuf {
+    env.var_os("BUILD_WORKSPACE_DIRECTORY")
+        .map_or_else(|| ".".into(), PathBuf::from)
 }
 
 pub(crate) fn previous_git_tag(

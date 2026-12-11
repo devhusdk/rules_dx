@@ -4,7 +4,6 @@ use core::time::Duration;
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::RunError;
-use std::env;
 use std::fs;
 use std::io;
 use std::io::Write as _;
@@ -118,6 +117,7 @@ pub(crate) enum IdentityMismatch {
 
 #[derive(Debug)]
 pub struct DeployRun {
+    env: Env,
     outdir: PathBuf,
     tool: &'static str,
 }
@@ -125,8 +125,14 @@ pub struct DeployRun {
 impl DeployRun {
     #[inline]
     #[must_use]
-    pub const fn new(tool: &'static str, outdir: PathBuf) -> Self {
-        Self { outdir, tool }
+    pub const fn new(env: Env, tool: &'static str, outdir: PathBuf) -> Self {
+        Self { env, outdir, tool }
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn env(&self) -> &Env {
+        &self.env
     }
 
     #[inline]
@@ -138,7 +144,7 @@ impl DeployRun {
     #[inline]
     #[must_use]
     pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
-        match resolve_runfile(rloc) {
+        match resolve_runfile(&self.env, rloc) {
             Ok(path) => Some(path),
             Err(error) => {
                 drop(writeln!(io::stderr(), "{}: {error}", self.tool));
@@ -150,7 +156,7 @@ impl DeployRun {
     #[inline]
     #[must_use]
     pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
-        match resolve_runfile_anchored(&Env::process(), rloc, anchor) {
+        match resolve_runfile_anchored(&self.env, rloc, anchor) {
             Ok(path) => Some(path),
             Err(error) => {
                 drop(writeln!(io::stderr(), "{}: {error}", self.tool));
@@ -170,7 +176,7 @@ impl DeployRun {
 
     #[inline]
     #[must_use]
-    pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
+    pub fn start(env: &Env, tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
         if argv.len() > 2 {
             drop(writeln!(
                 io::stderr(),
@@ -178,7 +184,7 @@ impl DeployRun {
             ));
             return None;
         }
-        let outdir = deploy_outdir(argv);
+        let outdir = deploy_outdir(env, argv);
         if fs::create_dir_all(&outdir).is_err() {
             drop(writeln!(
                 io::stderr(),
@@ -187,7 +193,7 @@ impl DeployRun {
             ));
             return None;
         }
-        Some(Self::new(tool, outdir))
+        Some(Self::new(env.clone(), tool, outdir))
     }
 
     #[inline]
@@ -195,10 +201,6 @@ impl DeployRun {
     pub const fn tool(&self) -> &'static str {
         self.tool
     }
-}
-
-pub(crate) fn env_or_empty(key: &str) -> String {
-    env::var(key).unwrap_or_default()
 }
 
 pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
@@ -267,14 +269,6 @@ fn minimal_env(source: &Env, keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<
 }
 
 pub(crate) fn scrubbed_command(
-    program: &Path,
-    keep: &[&[&str]],
-    extra: &[(&str, &str)],
-) -> Command {
-    scrubbed_command_in(&Env::process(), program, keep, extra)
-}
-
-fn scrubbed_command_in(
     env: &Env,
     program: &Path,
     keep: &[&[&str]],
@@ -357,11 +351,7 @@ fn redacted_streams(out: &Captured, secret: &str) -> (String, String) {
 
 #[inline]
 #[must_use]
-pub fn deploy_build_mode() -> String {
-    deploy_build_mode_in(&Env::process())
-}
-
-fn deploy_build_mode_in(env: &Env) -> String {
+pub fn deploy_build_mode(env: &Env) -> String {
     env.var("DX_BUILD_MODE")
         .map_or_else(|| "<unset>".to_owned(), str::to_owned)
 }
@@ -513,7 +503,7 @@ mod tests {
             ("DXPFX_api_key", "k"),
             ("DX_KEEP_TOKEN", "exact-token"),
         ]);
-        let env = child_env(&mut scrubbed_command_in(
+        let env = child_env(&mut scrubbed_command(
             &source,
             &tool,
             &[&["PATH", "DX_KEEP_EXACT", "DXPFX_", "DX_KEEP_TOKEN"]],
@@ -659,10 +649,15 @@ mod tests {
         let outdir = scratch.path().join("nested").join("out");
         let path = outdir.to_string_lossy().into_owned();
         let extra = vec!["prog".to_owned(), path.clone(), "more".to_owned()];
-        assert!(DeployRun::start("test_deploy", "pinned", &extra).is_none());
+        assert!(DeployRun::start(&Env::default(), "test_deploy", "pinned", &extra).is_none());
         assert!(!outdir.exists());
-        let run =
-            DeployRun::start("test_deploy", "pinned", &["prog".to_owned(), path]).expect("started");
+        let run = DeployRun::start(
+            &Env::default(),
+            "test_deploy",
+            "pinned",
+            &["prog".to_owned(), path],
+        )
+        .expect("started");
         assert!(outdir.is_dir());
         assert_eq!(run.outdir(), outdir);
         assert_eq!(run.tool(), "test_deploy");
@@ -672,9 +667,9 @@ mod tests {
 
     #[test]
     fn deploy_build_mode_reports_unset() {
-        assert_eq!(deploy_build_mode_in(&Env::default()), "<unset>");
+        assert_eq!(deploy_build_mode(&Env::default()), "<unset>");
         let release = Env::from([("DX_BUILD_MODE", "release")]);
-        assert_eq!(deploy_build_mode_in(&release), "release");
+        assert_eq!(deploy_build_mode(&release), "release");
     }
 }
 

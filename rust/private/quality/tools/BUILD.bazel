@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
@@ -32,9 +32,11 @@ alias(
     actual = "//rust/private/tools/topiary:dx_topiary",
 )
 
-config_setting(
-    name = "windows_arm64",
-    constraint_values = platform_constraints("windows_arm64"),
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "windows_arm64",
+    ],
 )
 
 alias(

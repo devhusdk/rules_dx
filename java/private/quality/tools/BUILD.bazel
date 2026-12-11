@@ -1,5 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
@@ -103,9 +103,11 @@ jar_lsp_tool(
     runtime = ":jdk",
 )
 
-config_setting(
-    name = "windows_arm64",
-    constraint_values = platform_constraints("windows_arm64"),
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "windows_arm64",
+    ],
 )
 
 filegroup(

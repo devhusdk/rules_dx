@@ -1,5 +1,5 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//ocaml/private:dune.bzl", "dx_dune_build")
@@ -20,19 +20,13 @@ dx_dune_build(
     workspace = "@dx_ocaml_tools_duniverse//:dune-project",
 )
 
-config_setting(
-    name = "linux_x86_64",
-    constraint_values = platform_constraints("linux_x86_64"),
-)
-
-config_setting(
-    name = "linux_arm64",
-    constraint_values = platform_constraints("linux_arm64"),
-)
-
-config_setting(
-    name = "macos_arm64",
-    constraint_values = platform_constraints("macos_arm64"),
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "linux_x86_64",
+        "linux_arm64",
+        "macos_arm64",
+    ],
 )
 
 selects.config_setting_group(

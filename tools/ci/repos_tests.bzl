@@ -1,7 +1,7 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "ignored_paths", "skipped", "walk", "with_default_modules")
+load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "skipped", "walk", "with_default_modules")
 
 _BAZELIGNORE = """node_modules
 .claude/
@@ -122,6 +122,13 @@ def _checks():
             with_default_modules("cc", {"cc/tests/consumer/consumer.MODULE.bazel": "own"}, "dep {version}\n", "1.2.3"),
             {"cc/tests/consumer/consumer.MODULE.bazel": "own"},
         ),
+        expect_true("e2e preset", e2e_generated("e2e/.dx")),
+        expect_true("e2e sub-workspace preset", e2e_generated("e2e/internal_bzl/.dx")),
+        expect_true("e2e lock", e2e_generated("e2e/root_only_tag/MODULE.bazel.lock")),
+        expect_true("e2e rules_dx wiring", e2e_generated("e2e/third_party/rules_dx")),
+        expect_false("e2e module", e2e_generated("e2e/MODULE.bazel")),
+        expect_false("e2e other third_party", e2e_generated("e2e/third_party/zlib")),
+        expect_false("e2e bazelrc", e2e_generated("e2e/.bazelrc")),
         expect_false("api fixture image", api_skipped("logo.png")),
         expect_true("api fixture consumer module", api_skipped("consumer.MODULE.bazel")),
         expect_equal("listed directories", before.listed, _DIRECTORIES),

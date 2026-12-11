@@ -2620,7 +2620,8 @@ fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
 
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-fn capture(mut command: Command, what: &str) -> Run {
+#[inline]
+pub fn capture(mut command: Command, what: &str) -> Run {
     let limit = call_deadline(env::var("TEST_TIMEOUT").ok().as_deref());
     output_within(&mut command, limit).unwrap_or_else(|error| panic!("run {what}: {error}"))
 }

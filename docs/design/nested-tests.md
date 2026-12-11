@@ -48,7 +48,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - `HOME` and every workspace are under `TEST_TMPDIR`. On Linux and macOS with a shared root (below), the output user root is `<shared>/out/<hash>`, off the tmpfs sandbox; the test deletes it at exit and a starting test deletes the ones no running test holds. Otherwise it is under `TEST_TMPDIR`.
 - No slot root on the host. `DX_NESTED_BAZEL_ROOT`, `DX_NESTED_BAZEL_DISK_CACHE` and `DX_NESTED_BAZEL_REPOSITORY_CACHE` are deleted.
 - The nested Bazel reads one rc file that the harness writes. It reads no host home, system or workspace rc.
-- The nested Bazel uses no remote cache.
+- The nested Bazel uses no remote cache, except in the `e2e` consumer tests in `//tools/ci`. They append the flags in `DX_E2E_BAZEL_FLAGS`, which CI sets to the remote cache and credential helper flags of the job and the tests take through `env_inherit`. The helper reads the key from a file next to it, so the key never reaches the test env. They build the real consumer, so they also pass `--spawn_strategy=processwrapper-sandbox` and the PATH of the test: the stage0 C runtime and path mapping need a sandbox, and Gazelle runs `env` from the host.
 - The root `.bazelrc` passes `DX_NESTED_SHARED`, a root outside the sandbox, as a valued `--test_env` that is the same constant on every host of an OS (`/var/tmp/dx-nested`, `D:/dx-nested` on Windows), so CI and local runs share test cache keys. setup-bazel creates it and makes it writable in the sandbox; `dx test` and `dx coverage` create it and pass `--sandbox_writable_path` on Linux and macOS unless an rc or the command line sets that flag. Plain `bazel` needs `test --sandbox_writable_path=/var/tmp/dx-nested` in your user rc, or a test warns and uses private caches. Servers share its install base, disk cache, repository cache and repo contents cache. A starting test trims it to 20 GB, least recently used first, by whole install base, download or single repository, sparing what running tests hold. The limit stays above what all nested tests fetch together, so a cold output base reuses fetched repositories instead of fetching them again.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 
@@ -61,7 +61,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ### Tags
 
 - No `local`, `no-sandbox`, `no-cache`, `no-remote`, `external` or `manual`.
-- Every nested test has `requires-network` and `network-consumer`, so `dx test` skips it unless `--test_tag_filters=` is empty. `NESTED_BAZEL_NETWORK_ENV` and `STARTER_CONSUMER_TAGS` are deleted.
+- Every nested test has `requires-network` and `network-consumer`, so `dx test` skips it unless `--test_tag_filters=` is empty. CI sets `--test_tag_filters=` on every run, so an affected nested test runs on a pull request. `NESTED_BAZEL_NETWORK_ENV` and `STARTER_CONSUMER_TAGS` are deleted.
 - A nested test keeps `resources:nested_bazel:1`, `resources:cpu:2` and `resources:memory:2560`.
 - The result is cached. Its inputs are the pinned Bazel, the shim, `module_srcs` and the fixture.
 - A nested test that compiles no rules_dx file, like the prebuilt guards and the prebuilt runtimes consumer test, takes `module_srcs` filtered by `analysis_srcs` instead. It keeps files with the extensions `.bazel`, `.build`, `.bzl`, `.json`, `.lock`, `.mod`, `.patch`, `.sum`, `.toml` and `.yaml`, and files named `.bazelignore`, `.bazelversion`, `.npmrc`, `BUILD` and `dscanner_githash.txt`. Every other file becomes a symlink to one empty placeholder file, so globs still match. The consumer reads `rules_dx` from the runfiles tree, so editing a README or a script leaves the test cached and editing a kept file reruns it. The guards fail when a repository records the placeholder as an input; a file a repository reads needs its extension or name on the list.
@@ -69,4 +69,4 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 ### Size
 
 - A nested test is `size = "large"` with `timeout = "moderate"`.
-- A nested test that runs past 60 seconds cold is split or converted.
+- A nested test that runs past 60 seconds cold is split or converted. The `e2e` consumer tests are the exception: they replace the CI steps that ran the `e2e` workspace, and `e2e_consumer_test` is `enormous`.

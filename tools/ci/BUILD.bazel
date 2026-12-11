@@ -4,6 +4,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":foreign_repos.bzl", "foreign_repos", "foreign_repos_test", "reached_llvm_repo_message")
 load(":repos_tests.bzl", "repos_tests")
@@ -71,14 +72,70 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "e2e_scope_test",
-    size = "small",
-    srcs = ["e2e_scope_test.rs"],
+E2E_CONSUMER_DATA = [
+    "//:module_srcs",
+    "//cli/cli:dx",
+    "@dx_consumer_fixtures//:e2e.json",
+]
+
+E2E_CONSUMER_ENV = {
+    "DX_BIN": "$(rootpath //cli/cli:dx)",
+    "DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)",
+}
+
+E2E_CONSUMER_DEPS = [
+    "//tools/testing:dx_testing",
+    "//tools/testing/nested:dx_nested",
+    "@dx_crates//serde_json",
+]
+
+nested_bazel_test(
+    name = "e2e_consumer_test",
+    size = "enormous",
+    srcs = ["e2e_consumer_test.rs"],
     aliases = aliases(),
-    crate_name = "e2e_scope_test",
-    crate_root = "e2e_scope_test.rs",
-    deps = ["//tools/ci/e2e_scope"],
+    args = [
+        "--exact",
+        "tests::generate_keeps_the_committed_files_and_the_consumer_tests_and_checks_clean",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
+    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_internal_bzl_test",
+    srcs = ["e2e_consumer_test.rs"],
+    aliases = aliases(),
+    args = [
+        "--exact",
+        "tests::loading_an_internal_bzl_fails_as_not_visible",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
+    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_root_only_tag_test",
+    srcs = ["e2e_consumer_test.rs"],
+    aliases = aliases(),
+    args = [
+        "--exact",
+        "tests::a_dependency_that_sets_a_root_only_tag_warns_once",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
+    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    deps = E2E_CONSUMER_DEPS,
 )
 
 rust_test(
@@ -506,10 +563,7 @@ rust_test(
     aliases = aliases(),
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
-    data = [
-        "check.sh",
-        "shards.txt",
-    ],
+    data = ["check.sh"],
     env = {
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
     },

@@ -6,21 +6,10 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_call:
-    inputs:
-      mode:
-        description: "main checks //... in shards; full runs every check and test."
-        required: true
-        type: string
     secrets:
       BUILDBUDDY_API_KEY:
         required: false
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "main checks //... in shards; full runs every check and test."
-        default: full
-        type: choice
-        options: [full, main]
 
 permissions:
   contents: read
@@ -31,37 +20,29 @@ env:
   MSYS2_ARG_CONV_EXCL: "//"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ inputs.mode == 'main' && format('main-{0}', github.sha) || inputs.mode == 'full' && format('full-{0}', github.ref) || github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    name: check (${{ matrix.platform }}${{ inputs.mode == 'main' && format(', shard {0}', matrix.shard) || '' }})
+    name: check (${{ matrix.platform }})
     if: ${{ github.event.action != 'closed' }}
-    timeout-minutes: ${{ inputs.mode == 'main' && 120 || fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
+    timeout-minutes: ${{ fromJSON('{"linux_x86_64":50,"linux_arm64":50,"macos_arm64":70,"macos_x86_64":70,"windows_x86_64":80,"windows_arm64":80}')[matrix.platform] }}
     defaults:
       run:
         shell: bash
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.mode == 'full' && 3 || inputs.mode == 'main' && 10 || 20 }}
+      max-parallel: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 20 || 3 }}
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
-        shard: ${{ fromJSON(inputs.mode == 'main' && '[0,1,2,3]' || '[0]') }}
-        exclude:
-          - { platform: macos_arm64, shard: 2 }
-          - { platform: macos_arm64, shard: 3 }
-          - { platform: macos_x86_64, shard: 2 }
-          - { platform: macos_x86_64, shard: 3 }
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       actions: read
       contents: read
     env:
-      CHECK_SHARD: ${{ matrix.shard }}
-      CHECK_SHARDS: ${{ inputs.mode == 'main' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
-      TESTS: ${{ github.event_name == 'pull_request' && '--test_tag_filters=-network-consumer,-requires-network,-audit,-resources:nested_bazel:1 --build_tag_filters=-resources:nested_bazel:1' || (inputs.mode == 'full' && '--test_tag_filters=' || '--test_tag_filters=-network-consumer,-requires-network,-audit') }}
+      TESTS: --test_tag_filters=
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -74,7 +55,7 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         env:
-          SCOPE: ${{ inputs.mode == 'full' && (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') || (inputs.mode == 'main' && '//...' || '--affected --base=HEAD^1') }}
+          SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}
         run: tools/ci/check.sh
       - name: Upload the test logs when dx check failed
         if: ${{ failure() }}
@@ -94,58 +75,3 @@ jobs:
         uses: ./.github/actions/assert-clean-tree
         with:
           path: .dx
-      - name: Give plain Bazel the bash dx runs Bazel with
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        run: |
-          cache="$(cygpath -u "${DX_CACHE_DIR:-$USERPROFILE/.cache/dx}")"
-          set -- "$cache"/portable-git/*/usr/bin/bash.exe
-          if [ -f "${!#}" ]; then
-            echo "BAZEL_SH=$(cygpath -m "${!#}")" >> "$GITHUB_ENV"
-          else
-            echo "::notice::dx did not provision PortableGit; plain Bazel keeps the runner's Git bash"
-          fi
-      - name: List the changes that reach the files the consumer reads
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx build --affected --base=HEAD^1 --output=json //:module_srcs -- "${options[@]}" --nobuild < /dev/null > "$RUNNER_TEMP/affected.jsonl"
-      - name: Decide whether the consumer runs
-        id: e2e_scope
-        if: ${{ !cancelled() }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
-            read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" //tools/ci/e2e_scope:e2e_scope_bin -- "$RUNNER_TEMP/affected.jsonl" >> "$GITHUB_OUTPUT"
-          elif [ "$CHECK_SHARD" = 0 ]; then
-            echo "needed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "needed=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Stop the root workspace server before the consumer starts its own
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        run: bazel shutdown
-      - name: Use the Bazel version of this checkout
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        run: echo "USE_BAZEL_VERSION=$(cat .bazelversion)" >> "$GITHUB_ENV"
-      - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        working-directory: e2e
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
-      - name: Fail if dx generate changed or added a consumer file git keeps
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        uses: ./.github/actions/assert-clean-tree
-        with:
-          path: e2e
-      - name: Test every target
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        working-directory: e2e
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...
-      - name: Fail when a consumer loads an internal .bzl
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        working-directory: e2e
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd internal_bzl && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- fails "is not visible for loading" internal_bzl build //:all && (cd internal_bzl && bazel shutdown)
-      - name: Warn once when a dependency sets a root-only tag
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        working-directory: e2e
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && (cd root_only_tag && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null) && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//tools/ci/e2e_scope:e2e_expect_bin -- warns-once "module 'mid' sets python.toolchain(...), which is ignored" root_only_tag query --color=no --curses=no @@rules_dx++python+dx_python_toolchains//:all && (cd root_only_tag && bazel shutdown)
-      - name: Run dx check
-        if: ${{ !cancelled() && steps.e2e_scope.outputs.needed == 'true' }}
-        working-directory: e2e
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel run "${options[@]}" --remote_download_outputs=minimal @rules_dx//dx/launch:dx -- check -- "${options[@]}"

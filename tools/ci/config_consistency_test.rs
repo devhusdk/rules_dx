@@ -2,7 +2,7 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::{BTreeMap, BTreeSet};
+    use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
@@ -523,19 +523,10 @@ mod tests {
         );
     }
 
-    fn exec_crate_dirs(build: &str) -> BTreeSet<String> {
-        build
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("\"//cli/exec_"))
-            .filter_map(|rest| rest.split_once(':'))
-            .map(|(name, _)| format!("cli/exec_{name}"))
-            .collect()
-    }
-
     #[test]
-    fn the_cli_clippy_configs_extend_the_workspace_one() {
+    fn the_cli_clippy_config_extends_the_workspace_one() {
         let workspace = toml_table(&read_runfiles("clippy.toml"));
-        let cli = toml_table(&read_runfiles("cli/cli/clippy.toml"));
+        let cli = toml_table(&read_runfiles("cli/clippy.toml"));
         for (key, value) in &workspace {
             let kept = match (value.as_array(), cli.get(key)) {
                 (Some(root), Some(own)) => own
@@ -545,20 +536,7 @@ mod tests {
             };
             assert!(
                 kept,
-                "cli/cli/clippy.toml must keep the root clippy.toml's {key} and only append to it"
-            );
-        }
-        let dirs = exec_crate_dirs(&read_runfiles("cli/cli/BUILD.bazel"));
-        assert!(
-            !dirs.is_empty(),
-            "cli/cli/BUILD.bazel names no cli/exec_* crate"
-        );
-        for dir in dirs {
-            let path = format!("{dir}/clippy.toml");
-            assert_eq!(
-                toml_table(&read_runfiles(&path)),
-                cli,
-                "{path} must equal cli/cli/clippy.toml"
+                "cli/clippy.toml must keep the root clippy.toml's {key} and only append to it"
             );
         }
     }

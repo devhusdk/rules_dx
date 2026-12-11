@@ -19,7 +19,7 @@ rust_library(
         "src/lib.rs",
     ],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -62,7 +62,7 @@ rust_test(
     ],
     aliases = aliases(),
     compile_data = [
-        "clippy.toml",
+        "//cli:clippy.toml",
         "//haskell/tests/fixtures/stack:stack.yaml.lock",
     ],
     coverage_lib = ":dx_exec_audit",
@@ -109,14 +109,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 
 exports_files(
     [
         "Cargo.toml",
-        "clippy.toml",
     ],
     visibility = ["//visibility:public"],
 )

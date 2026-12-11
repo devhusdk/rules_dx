@@ -7,3 +7,14 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
+
+exports_files(
+    ["clippy.toml"],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["clippy.toml"],
+)

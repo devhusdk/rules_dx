@@ -47,11 +47,11 @@ def test_crate_flags(flags):
     return [flag for flag in flags if _flag_lint(flag) not in TEST_EXEMPT_LINTS]
 
 def _package_clippy_config(crate_info, label, default):
-    """Returns the clippy.toml a non-test crate lists in compile_data from its own package, else default."""
+    """Returns the clippy.toml a non-test crate lists in compile_data from its own workspace, else default."""
     if crate_info.is_test:
         return default
     for f in crate_info.compile_data.to_list():
-        if f.basename == "clippy.toml" and f.is_source and f.owner.workspace_name == label.workspace_name and f.owner.package == label.package:
+        if f.basename == "clippy.toml" and f.is_source and f.owner.workspace_name == label.workspace_name:
             return f
     return default
 

@@ -20,7 +20,7 @@ rust_library(
     ],
     aliases = aliases(),
     compile_data = [
-        "clippy.toml",
+        "//cli:clippy.toml",
         "//core/platforms:unsupported",
     ],
     crate_name = "dx_exec_reports",
@@ -76,14 +76,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 
 exports_files(
     [
         "Cargo.toml",
-        "clippy.toml",
     ],
     visibility = ["//visibility:public"],
 )

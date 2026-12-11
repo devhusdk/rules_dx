@@ -23,7 +23,7 @@ rust_library(
         "src/results.rs",
     ],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_quality",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -88,7 +88,7 @@ rust_test(
         "src/results_tests.rs",
     ],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_quality",
     crate_name = "dx_exec_quality",
     crate_root = "src/lib.rs",
@@ -137,14 +137,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 
 exports_files(
     [
         "Cargo.toml",
-        "clippy.toml",
     ],
     visibility = ["//visibility:public"],
 )

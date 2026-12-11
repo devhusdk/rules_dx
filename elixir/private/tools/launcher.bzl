@@ -25,6 +25,10 @@ def launcher_key(ctx, version_file):
     """Returns the runfiles key of one toolchain version file."""
     return runfiles_path(ctx.workspace_name, version_file.short_path)
 
+def elixir_root_key(ctx, elixir):
+    """Returns the runfiles key of the launch_root tree artifact of one ElixirInfo."""
+    return runfiles_path(ctx.workspace_name, elixir.launch_root.short_path)
+
 def erl_descriptor_lines(otp_key, elixir, ebins, script, windows, script_lines):
     """Returns the descriptor lines that start erl on the pinned Elixir and run `script` with the `script_lines` items."""
     otp = otp_key.rpartition("/")[0]

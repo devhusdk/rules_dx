@@ -3,7 +3,7 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load(":launcher.bzl", "elixir_descriptor", "launcher_key")
+load(":launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")
 
 def _elixir_driver_impl(ctx):
     otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
@@ -23,11 +23,10 @@ def _elixir_driver_impl(ctx):
             files.append(beam)
     driver = ctx.file.driver
     otp_key = launcher_key(ctx, otp.version_file)
-    elixir_root = launcher_key(ctx, elixir.version_file).rpartition("/")[0]
     driver_key = runfiles_path(ctx.workspace_name, driver.short_path)
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, elixir_descriptor(otp_key, elixir_root, ebins, driver_key, target_is_windows(ctx)))
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, elixir_descriptor(otp_key, elixir_root_key(ctx, elixir), ebins, driver_key, target_is_windows(ctx)))
     runfiles = launcher_runfiles.merge(ctx.runfiles(
-        files = [driver] + files,
+        files = [driver, elixir.launch_root] + files,
         transitive_files = depset(transitive = [otp.tree, elixir.tree]),
     ))
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]

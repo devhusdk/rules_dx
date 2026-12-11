@@ -1,42 +1,13 @@
 package mdx
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func mdxDoc(esm string) string {
 	if esm != "" && !strings.HasSuffix(esm, "\n") {
@@ -47,7 +18,7 @@ func mdxDoc(esm string) string {
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
 	regular := []string{"demo.mdx", "helper.mdx", "notes.txt", "helper.js"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.mdx":   "import helper from \"./helper.mdx\";\nimport fs from \"fs\";\n\n# Demo\n\nContent.\n",
 		"pkg/demo/helper.mdx": "export const label = \"helper\";\n\n# Helper\n",
 		"pkg/demo/notes.txt":  "not a source\n",
@@ -82,7 +53,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 
 func TestGenerateFencedCodeInert(t *testing.T) {
 	regular := []string{"demo.mdx", "helper.mdx"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.mdx":   "import helper from \"./helper.mdx\";\n\n# Demo\n\n```js\nimport fake from \"./fake.mdx\";\n```\n",
 		"pkg/demo/helper.mdx": mdxDoc("export const label = \"helper\";\n"),
 	}, regular)
@@ -97,7 +68,7 @@ func TestGenerateFencedCodeInert(t *testing.T) {
 
 func TestGenerateHeadingBoundary(t *testing.T) {
 	regular := []string{"demo.mdx", "helper.mdx"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.mdx":   "# Demo\n\nimport helper from \"./helper.mdx\";\n",
 		"pkg/demo/helper.mdx": mdxDoc("export const label = \"\";\n"),
 	}, regular)
@@ -112,7 +83,7 @@ func TestGenerateHeadingBoundary(t *testing.T) {
 
 func TestGenerateParagraphContinuationInert(t *testing.T) {
 	regular := []string{"demo.mdx"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.mdx": "Some prose\nimport helper from \"./helper.mdx\";\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
@@ -126,7 +97,7 @@ func TestGenerateParagraphContinuationInert(t *testing.T) {
 
 func TestGenerateMultiImportAndExport(t *testing.T) {
 	regular := []string{"demo.mdx", "client.mdx", "server.mdx"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.mdx":   "import client from \"./client.mdx\";\nexport * from \"./server.mdx\";\nimport fs from \"fs\";\n\n# Demo\n",
 		"pkg/demo/client.mdx": mdxDoc("export const label = \"\";\n"),
 		"pkg/demo/server.mdx": mdxDoc("export const label = \"\";\n"),

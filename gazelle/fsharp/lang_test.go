@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func newLang() *common.SingleLang {
@@ -26,17 +27,6 @@ func newLang() *common.SingleLang {
 func takeErrors(l *common.SingleLang) []string {
 	l.AfterResolvingDeps(context.Background())
 	return common.Messages(common.Errors.Take())
-}
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
@@ -59,21 +49,6 @@ func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
 	}
 }
 
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
-
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
@@ -92,7 +67,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -116,7 +91,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.fs", "Helper.fs", "notes.txt"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.fs":   "namespace Demo\n\nopen Acme.Widget\n\ntype Demo = class end\n",
 		"pkg/demo/Helper.fs": "namespace Demo\n\nopen System.Collections.Generic\n\ntype Helper = class end\n",
 		"pkg/demo/notes.txt": "not a source\n",
@@ -144,7 +119,7 @@ func generatedSrcs(t *testing.T, files map[string]string) string {
 		regular = append(regular, strings.TrimPrefix(name, "pkg/demo/"))
 	}
 	sort.Strings(regular)
-	result := generateFixture(t, files, regular)
+	result := fixture.Generate(t, NewLanguage(), files, regular)
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}
@@ -316,7 +291,7 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 }
 
 func TestFormattedLibraryKeepsCompileOrder(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.fs": "namespace Demo\n\ntype A =\n    static member Value() = B.Value() + \"a\"\n",
 		"pkg/demo/B.fs": "namespace Demo\n\ntype B =\n    static member Value() = C.Value() + \"b\"\n",
 		"pkg/demo/C.fs": "namespace Demo\n\ntype C =\n    static member Value() = \"c\"\n",
@@ -337,7 +312,7 @@ func TestFormattedLibraryKeepsCompileOrder(t *testing.T) {
 
 func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	regular := []string{"Demo.fs", "DemoTest.fs"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.fs":     "namespace Demo\n\ntype Demo = class end\n",
 		"pkg/demo/DemoTest.fs": "namespace Demo\n\nopen Acme.OnlyByTest\n\ntype DemoTest = class end\n",
 	}, regular)
@@ -560,7 +535,7 @@ func TestAspectHintsSurviveRegen(t *testing.T) {
 		"pkg/demo/Demo.fs":   "module Demo\n\nlet current () = ()\n",
 		"pkg/demo/Helper.fs": "module Helper\n\nlet helper () = ()\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	build := `load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
@@ -702,7 +677,7 @@ func generateWithBuild(t *testing.T, files map[string]string, regular []string, 
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(build))
 	if err != nil {

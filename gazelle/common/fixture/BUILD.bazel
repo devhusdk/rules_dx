@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//gazelle:__subpackages__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//gazelle:__subpackages__",
+    ],
+)
+
+go_library(
+    name = "fixture",
+    testonly = True,
+    srcs = ["fixture.go"],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/common/fixture",
+    deps = [
+        "@gazelle//config",
+        "@gazelle//language",
+    ],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

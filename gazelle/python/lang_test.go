@@ -2,7 +2,6 @@ package python
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func importNames(t *testing.T, raw any) []string {
@@ -34,35 +34,9 @@ func importNames(t *testing.T, raw any) []string {
 	return names
 }
 
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateSourceOnlyPackage(t *testing.T) {
 	regular := []string{"demo.py", "demo.pyi", "helper.py", "helper_test.py", "helper_test.pyi", "orphan.pyi"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.py":         "import helper\nfrom helper import suffix\nimport os\n",
 		"pkg/demo/demo.pyi":        "def greet(name: str) -> str: ...\n",
 		"pkg/demo/helper.py":       "def suffix(tag):\n    return tag\n",
@@ -128,7 +102,7 @@ func TestGenerateFailures(t *testing.T) {
 	for _, tc := range cases {
 		root := t.TempDir()
 		for name, content := range tc.files {
-			writeFixture(t, root, name, content)
+			fixture.Write(t, root, name, content)
 		}
 		l := newLang()
 		result := l.GenerateRules(language.GenerateArgs{
@@ -152,7 +126,7 @@ func TestGenerateFixturePathMarksTestonly(t *testing.T) {
 		"pkg/fixtures/demo/demo.py":   "import helper\n",
 		"pkg/fixtures/demo/helper.py": "def suffix(tag):\n    return tag\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	c := &config.Config{RepoRoot: root}
 	common.SetFixtureTestonly(c, true)
@@ -177,8 +151,8 @@ func TestGenerateFixturePathMarksTestonly(t *testing.T) {
 
 func TestGenerateFixturePathSkipsTestonlyOnTests(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/fixtures/demo/demo_test.py", "def test_x():\n    pass\n")
-	writeFixture(t, root, "pkg/fixtures/demo/helper.py", "x = 1\n")
+	fixture.Write(t, root, "pkg/fixtures/demo/demo_test.py", "def test_x():\n    pass\n")
+	fixture.Write(t, root, "pkg/fixtures/demo/helper.py", "x = 1\n")
 	c := &config.Config{RepoRoot: root}
 	common.SetFixtureTestonly(c, true)
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
@@ -403,7 +377,7 @@ func TestUnionStrings(t *testing.T) {
 }
 
 func TestGenerateEntryThinBinary(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/main.py":        "import helper\n",
 		"pkg/demo/helper.py":      "def suffix(tag):\n    return tag\n",
 		"pkg/demo/helper_test.py": "import helper\n",
@@ -460,7 +434,7 @@ func TestGenerateEntryCollision(t *testing.T) {
 		"pkg/demo/main.py":     "x = 1\n",
 		"pkg/demo/main_bin.py": "y = 2\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
@@ -479,7 +453,7 @@ func TestGenerateEntryCollision(t *testing.T) {
 
 func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/main.py", "x = 1\n")
+	fixture.Write(t, root, "pkg/demo/main.py", "x = 1\n")
 	f := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", "main_bin"))
 	l := newLang()
@@ -566,7 +540,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	root := t.TempDir()
 	var regular []string
 	for name, content := range files {
-		writeFixture(t, root, "pkg/demo/"+name, content)
+		fixture.Write(t, root, "pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
@@ -766,7 +740,7 @@ func generatePlain(t *testing.T, file *rule.File, other []*rule.Rule, regular []
 	t.Helper()
 	root := t.TempDir()
 	for _, name := range regular {
-		writeFixture(t, root, "pkg/demo/"+name, "x = 1\n")
+		fixture.Write(t, root, "pkg/demo/"+name, "x = 1\n")
 	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
@@ -845,7 +819,7 @@ func TestGenerateKeepsPlainTestWithoutSource(t *testing.T) {
 }
 
 func TestGeneratePackageLibrary(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/__init__.py":       "",
 		"pkg/demo/__init__.py":  "from .core import run\n",
 		"pkg/demo/core.py":      "from . import util\nfrom ..other import thing\nimport os\n",
@@ -874,7 +848,7 @@ func TestGeneratePackageLibrary(t *testing.T) {
 func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 	lang := newLang()
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/a.py", "from . import b\n")
+	fixture.Write(t, root, "pkg/demo/a.py", "from . import b\n")
 	lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
@@ -905,7 +879,7 @@ func TestGenerateNonASCIIModules(t *testing.T) {
 	for _, n := range names {
 		files["pkg/demo/"+n] = "x = 1\n"
 	}
-	result := generateFixture(t, files, names)
+	result := fixture.Generate(t, NewLanguage(), files, names)
 	var got []string
 	for _, r := range result.Gen {
 		got = append(got, r.Name())
@@ -917,7 +891,7 @@ func TestGenerateNonASCIIModules(t *testing.T) {
 }
 
 func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n",
 		"pkg/demo/b_test.py": "import unittest\nimport pytest\n\n\nclass B(unittest.TestCase):\n    pass\n",
 		"pkg/demo/c_test.py": "import unittest\n\n\ndef test_c():\n    pass\n",
@@ -947,7 +921,7 @@ func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 
 func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/foo_test.py", "import foo\n")
+	fixture.Write(t, root, "pkg/demo/foo_test.py", "import foo\n")
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"foo_test\",\n    srcs = [\"foo_test.py\"],\n    deps = [\":foo\"],\n)\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -972,7 +946,7 @@ func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 
 func TestGenerateKeepsExistingLibraryName(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/foo.py", "x = 1\n")
+	fixture.Write(t, root, "pkg/demo/foo.py", "x = 1\n")
 	file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`python_library(name = "bar", srcs = ["foo.py"])`))
 	if err != nil {
 		t.Fatal(err)
@@ -1006,7 +980,7 @@ exports_files(["proto.py"])
 	} {
 		root := t.TempDir()
 		for _, src := range []string{"tool.py", "proto.py", "b.py"} {
-			writeFixture(t, root, "pkg/demo/"+src, "x = 1\n")
+			fixture.Write(t, root, "pkg/demo/"+src, "x = 1\n")
 		}
 		file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build+tc.extra))
 		if err != nil {
@@ -1032,9 +1006,9 @@ exports_files(["proto.py"])
 
 func TestGenerateSkipsSourcesOwnedByPyUnittest(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/a.py", "x = 1\n")
-	writeFixture(t, root, "pkg/demo/a_test.py", "import unittest\n")
-	writeFixture(t, root, "pkg/demo/b.py", "y = 1\n")
+	fixture.Write(t, root, "pkg/demo/a.py", "x = 1\n")
+	fixture.Write(t, root, "pkg/demo/a_test.py", "import unittest\n")
+	fixture.Write(t, root, "pkg/demo/b.py", "y = 1\n")
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(`load("@rules_py//py:defs.bzl", "py_unittest_test")
 
 py_unittest_test(name = "t", srcs = ["a.py", "a_test.py"])
@@ -1058,7 +1032,7 @@ func generateWithBuild(t *testing.T, files map[string]string, rel, build string,
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	file, err := rule.LoadData("BUILD.bazel", rel, []byte(build))
 	if err != nil {
@@ -1150,8 +1124,8 @@ python_library(name = "gen_lib", srcs = ["gen_build_info.py"], imports = ["../..
 
 func TestGenerateFixtureTestonlySkipsExistingRule(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "tests/fixtures/demo/a.py", "x = 1\n")
-	writeFixture(t, root, "tests/fixtures/demo/b.py", "y = 1\n")
+	fixture.Write(t, root, "tests/fixtures/demo/a.py", "x = 1\n")
+	fixture.Write(t, root, "tests/fixtures/demo/b.py", "y = 1\n")
 	file, err := rule.LoadData("BUILD.bazel", "tests/fixtures/demo", []byte(`python_library(name = "a", srcs = ["a.py"])
 `))
 	if err != nil {

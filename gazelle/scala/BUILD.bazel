@@ -55,6 +55,7 @@ go_test(
     embed = [":scala"],
     pure = "on",
     deps = [
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",

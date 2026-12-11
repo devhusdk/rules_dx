@@ -47,7 +47,7 @@ go_test(
     ],
     embed = [":svelte"],
     pure = "on",
-    deps = ["@gazelle//config"],
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(

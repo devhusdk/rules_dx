@@ -15,39 +15,14 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
 
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
-
 func TestGenerateSourceOnlyPackage(t *testing.T) {
 	regular := []string{"demo.js", "helper.jsx", "helper_test.mjs", "notes.txt", "widget.d.ts"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":             jestManifest,
 		"pkg/demo/demo.js":         "import helper from \"./helper.jsx\";\nimport fs from \"fs\";\n",
 		"pkg/demo/helper.jsx":      "export const suffix = (t) => t;\n",
@@ -101,7 +76,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 }
 
 func TestGenerateRelativeStdlibCollision(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/util.js": "export function fmt(name) { return `hello ${name}`; }\n",
 		"pkg/demo/app.js":  "import { fmt } from \"./util.js\";\nimport fs from \"fs\";\nexport const greeting = fmt(\"ada\");\n",
 	}, []string{"app.js", "util.js"})
@@ -151,7 +126,7 @@ func TestGenerateFailures(t *testing.T) {
 	for _, tc := range cases {
 		root := t.TempDir()
 		for name, content := range tc.files {
-			writeFixture(t, root, name, content)
+			fixture.Write(t, root, name, content)
 		}
 		l := newLang()
 		result := l.GenerateRules(language.GenerateArgs{
@@ -171,7 +146,7 @@ func TestGenerateFailures(t *testing.T) {
 
 func TestGenerateFixturePathMarksTestonly(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/fixtures/demo/demo.js", "export const x = 1;\n")
+	fixture.Write(t, root, "pkg/fixtures/demo/demo.js", "export const x = 1;\n")
 	c := &config.Config{RepoRoot: root}
 	common.SetFixtureTestonly(c, true)
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
@@ -192,7 +167,7 @@ func TestGenerateFixturePathMarksTestonly(t *testing.T) {
 
 func TestGenerateSkipsTestClaimedByOtherPlainRunner(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
@@ -243,7 +218,7 @@ func TestCheckClaims(t *testing.T) {
 
 func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("plain_test"))
 	l := newLang()
@@ -439,7 +414,7 @@ func TestResolveAmbiguous(t *testing.T) {
 }
 
 func TestGenerateEntryThinBinary(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            jestManifest,
 		"pkg/demo/main.js":        "import helper from \"./helper.js\";\nconsole.log(helper);\n",
 		"pkg/demo/helper.js":      "export const helper = 1;\n",
@@ -488,7 +463,7 @@ func TestGenerateEntryCollision(t *testing.T) {
 		"pkg/demo/main.js":     "export const x = 1;\n",
 		"pkg/demo/main_bin.js": "export const y = 2;\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
@@ -544,7 +519,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	root := t.TempDir()
 	var regular []string
 	for name, content := range files {
-		writeFixture(t, root, "pkg/demo/"+name, content)
+		fixture.Write(t, root, "pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
@@ -748,7 +723,7 @@ func TestMatchingIgnoreMiss(t *testing.T) {
 }
 
 func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/main.js": "import { a } from \"../a/util\";\nimport { b } from \"../b/util.js\";\n",
 	}, []string{"main.js"})
 	imports := result.Imports[0]
@@ -787,7 +762,7 @@ func TestResolveIndexDottedAndAssets(t *testing.T) {
 	files := map[string]string{
 		"pkg/demo/app.js": "import c from \"./components\";\nimport p from \"./config.prod\";\nimport d from \"./data.json\";\nimport s from \"./styles.module.css\";\nimport x from \"./x\";\n",
 	}
-	result := generateFixture(t, files, []string{"app.js"})
+	result := fixture.Generate(t, NewLanguage(), files, []string{"app.js"})
 	if len(result.Imports) == 0 {
 		t.Fatal("no imports generated")
 	}
@@ -833,7 +808,7 @@ func TestResolveIndexDottedAndAssets(t *testing.T) {
 }
 
 func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/helper.js":      "export const helper = 1;\n",
 		"pkg/demo/helper_test.js": "import { helper } from \"./helper\";\n",
@@ -853,7 +828,7 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 }
 
 func TestGenerateTestESMOptionAndJestConfig(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":             "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/jest.config.cjs": "module.exports = {};\n",
 		"pkg/demo/helper_test.js":  "export {};\n",
@@ -876,7 +851,7 @@ func TestGenerateTestESMOptionAndJestConfig(t *testing.T) {
 }
 
 func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/helper_test.js": "module.exports = {};\n",
 	}, []string{"helper_test.js"})
@@ -1013,7 +988,7 @@ func nodeRunnerTest(name string) *rule.Rule {
 
 func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/other_test.js", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/other_test.js", "export {};\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("gone_test"))
 	l := newLang()
@@ -1033,7 +1008,7 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 
 func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 	if len(result.Gen) != 1 || result.Gen[0].Kind() != "npm_link_all_packages" || result.Gen[0].Name() != "node_modules" {
@@ -1060,10 +1035,10 @@ func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 
 func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-	writeFixture(t, root, "pnpm-workspace.yaml", "packages:\n  - 'apps/*'\n  - '!apps/skip'\n")
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "pnpm-workspace.yaml", "packages:\n  - 'apps/*'\n  - '!apps/skip'\n")
 	for _, d := range []string{"apps/web", "apps/skip", "libs/x"} {
-		writeFixture(t, root, d+"/package.json", "{}\n")
+		fixture.Write(t, root, d+"/package.json", "{}\n")
 	}
 	lang := NewLanguage()
 	for rel, want := range map[string]bool{"apps/web": true, "apps/skip": false, "libs/x": false} {
@@ -1076,8 +1051,8 @@ func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 
 func TestGenerateJestNeedsRootDevDependencies(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "package.json", "{}\n")
-	writeFixture(t, root, "pkg/demo/helper_test.js", "export {};\n")
+	fixture.Write(t, root, "package.json", "{}\n")
+	fixture.Write(t, root, "pkg/demo/helper_test.js", "export {};\n")
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper_test.js"}})
 	if len(result.Gen) != 0 {
@@ -1090,7 +1065,7 @@ func TestGenerateJestNeedsRootDevDependencies(t *testing.T) {
 
 func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "package.json", "{}\n")
+	fixture.Write(t, root, "package.json", "{}\n")
 	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, Rel: ""})
 	if len(result.Gen) != 1 || result.Gen[0].Kind() != libraryKind || result.Gen[0].Name() != packageJSONName {
 		t.Fatalf("generated %v, want javascript_library(package_json)", result.Gen)
@@ -1121,12 +1096,12 @@ func TestMergeStaleOwnsOnlyRootJsLibraryPackageJSON(t *testing.T) {
 
 func TestGenerateWorkspacePackage(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-	writeFixture(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
-	writeFixture(t, root, "libs/a/package.json", "{}\n")
-	writeFixture(t, root, "libs/a/index.js", "export const a = 1;\n")
-	writeFixture(t, root, "libs/b/package.json", "{}\n")
-	writeFixture(t, root, "libs/b/index.ts", "export const b = 1;\n")
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
+	fixture.Write(t, root, "libs/a/package.json", "{}\n")
+	fixture.Write(t, root, "libs/a/index.js", "export const a = 1;\n")
+	fixture.Write(t, root, "libs/b/package.json", "{}\n")
+	fixture.Write(t, root, "libs/b/index.ts", "export const b = 1;\n")
 	pkgOf := func(rel string, regular ...string) *rule.Rule {
 		result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, rel), Rel: rel, RegularFiles: regular})
 		for _, r := range result.Gen {

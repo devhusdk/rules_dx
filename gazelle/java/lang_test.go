@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -15,32 +16,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
@@ -60,7 +35,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -84,7 +59,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.java", "Helper.java", "notes.txt", "DemoTest.java"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.java":     "package demo;\n\nimport com.example.Widget;\n\npublic class Demo {}\n",
 		"pkg/demo/Helper.java":   "package demo;\n\nimport java.util.List;\n\npublic class Helper {}\n",
 		"pkg/demo/notes.txt":     "not a source\n",
@@ -115,7 +90,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestTarget(t *testing.T) {
 	regular := []string{"Demo.java", "DemoTest.java"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
 		"pkg/demo/DemoTest.java": "package demo;\n\nimport com.example.OnlyByTest;\n\npublic class DemoTest {}\n",
 	}, regular)
@@ -144,7 +119,7 @@ func TestGenerateTestTarget(t *testing.T) {
 }
 
 func TestGenerateTestOnlyDir(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/DemoTest.java": "public class DemoTest {}\n",
 	}, []string{"DemoTest.java"})
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
@@ -163,7 +138,7 @@ func TestGenerateTestOnlyDir(t *testing.T) {
 }
 
 func TestGenerateTestImplicitJUnit(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",
 	}, []string{"DemoTest.java"})
 	if len(result.Imports) != 1 {
@@ -176,8 +151,8 @@ func TestGenerateTestImplicitJUnit(t *testing.T) {
 
 func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
-	writeFixture(t, root, "pkg/demo/DemoTest.java", "package demo;\n\npublic class DemoTest {}\n")
+	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
+	fixture.Write(t, root, "pkg/demo/DemoTest.java", "package demo;\n\npublic class DemoTest {}\n")
 	existing := &rule.File{}
 	suite := rule.NewRule(TestKind, "suite")
 	suite.SetAttr("srcs", []string{"DemoTest.java"})
@@ -198,7 +173,7 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 }
 
 func TestGenerateTestMainAllowed(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
 		"pkg/demo/DemoTest.java": "package demo;\n\npublic class DemoTest {\n  public static void main(String[] args) {}\n}\n",
 	}, []string{"Demo.java", "DemoTest.java"})
@@ -209,8 +184,8 @@ func TestGenerateTestMainAllowed(t *testing.T) {
 
 func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
-	writeFixture(t, root, "pkg/demo/Main.java", "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")
+	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
+	fixture.Write(t, root, "pkg/demo/Main.java", "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")
 	existing := &rule.File{}
 	bin := rule.NewRule("java_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.java"})
@@ -328,8 +303,8 @@ func TestResolveExternalNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 
 func TestResolveStaticImportUsesDeclaringType(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "util/Widget.java", "package com.example;\npublic class Widget { public static int create() { return 1; } }\n")
-	writeFixture(t, root, "other/create.java", "package other;\npublic class create {}\n")
+	fixture.Write(t, root, "util/Widget.java", "package com.example;\npublic class Widget { public static int create() { return 1; } }\n")
+	fixture.Write(t, root, "other/create.java", "package other;\npublic class create {}\n")
 	lang := NewLanguage().(*common.SingleLang)
 	lang.Before(context.Background())
 	cfg := config.New()
@@ -375,9 +350,9 @@ func TestResolveStaticImportUsesDeclaringType(t *testing.T) {
 
 func TestResolveQualifiedImportPrefersPackage(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "a/Util.java", "package com.a;\npublic class Util {}\n")
-	writeFixture(t, root, "b/Util.java", "package com.b;\npublic class Util {}\nclass Helper {}\n")
-	writeFixture(t, root, "nested/Outer.java", "package com.a;\npublic class Outer { public static class Inner {} }\n")
+	fixture.Write(t, root, "a/Util.java", "package com.a;\npublic class Util {}\n")
+	fixture.Write(t, root, "b/Util.java", "package com.b;\npublic class Util {}\nclass Helper {}\n")
+	fixture.Write(t, root, "nested/Outer.java", "package com.a;\npublic class Outer { public static class Inner {} }\n")
 	lang := NewLanguage().(*common.SingleLang)
 	lang.Before(context.Background())
 	cfg := config.New()

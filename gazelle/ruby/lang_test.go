@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
@@ -18,32 +19,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
@@ -63,7 +38,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -87,7 +62,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.rb", "helper.rb", "notes.txt"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.rb":      "require \"acme/widget\"\n\nmodule Demo\n",
 		"pkg/demo/helper.rb":    "require \"json\"\n\nmodule Helper\n",
 		"pkg/demo/notes.txt":    "not a source\n",
@@ -111,7 +86,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	regular := []string{"demo.rb", "demo_spec.rb"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.rb":      "module Demo\n",
 		"pkg/demo/demo_spec.rb": "require \"acme/only_by_test\"\n\nRSpec.describe Demo\n",
 	}, regular)
@@ -135,7 +110,7 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 
 func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	regular := []string{"a.rb", "b.rb"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/a.rb": "require \"alpha\"\n\nmodule A\n",
 		"pkg/demo/b.rb": "require \"beta\"\n\nmodule B\n",
 	}, regular)
@@ -198,7 +173,7 @@ func TestAspectHintsSurviveRegen(t *testing.T) {
 		"pkg/demo/demo.rb":   "module Demo\n",
 		"pkg/demo/helper.rb": "module Helper\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	build := `load("@rules_dx//ruby:defs.bzl", "ruby_library")
 
@@ -246,7 +221,7 @@ func TestGenerateKeepsExistingLibraryName(t *testing.T) {
 		"pkg/demo/greet.rb": "module Greet\nend\n",
 		"pkg/demo/main.rb":  "require_relative \"greet\"\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	build := `load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library")
 

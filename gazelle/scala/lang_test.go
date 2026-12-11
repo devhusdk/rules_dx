@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -15,32 +16,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
@@ -60,7 +35,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -84,7 +59,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.scala", "Helper.scala", "notes.txt"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.scala":   "package demo\n\nimport com.example.Widget\n\nclass Demo\n",
 		"pkg/demo/Helper.scala": "package demo\n\nimport java.util.List\n\nclass Helper\n",
 		"pkg/demo/notes.txt":    "not a source\n",
@@ -107,7 +82,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	regular := []string{"Demo.scala", "DemoTest.scala"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.scala":     "package demo\n\nclass Demo\n",
 		"pkg/demo/DemoTest.scala": "package demo\n\nimport com.example.OnlyByTest\n\nclass DemoTest\n",
 	}, regular)
@@ -240,7 +215,7 @@ func resolveImports(t *testing.T, directives string, srcs map[string]string, imp
 	lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "consumer"), Rel: "consumer"})
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for file, content := range srcs {
-		writeFixture(t, root, file, content)
+		fixture.Write(t, root, file, content)
 		pkg, src := filepath.Dir(file), filepath.Base(file)
 		r := rule.NewRule(LibraryKind, pkg)
 		r.SetAttr("srcs", []string{src})
@@ -347,7 +322,7 @@ func TestGenerateKeepsMappedStdLibLookalike(t *testing.T) {
 	files := map[string]string{"pkg/demo/Demo.scala": "package demo\nimport scala.xml.Elem\n"}
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	cfg := config.New()
 	cfg.RepoRoot = root

@@ -616,10 +616,7 @@ pub fn read(path: &Path) -> String {
 
 #[inline]
 pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
-    let text =
-        fs::read_to_string(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-    serde_json::from_str(&text)
-        .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
+    dx_atomic_fs::json::read_json(path).map_err(|err| err.to_string())
 }
 
 fn read_lines(path: &Path) -> IoResult<Vec<String>> {
@@ -1116,10 +1113,7 @@ pub fn write(path: &Path, text: &str) {
 
 #[inline]
 pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
-    let mut text = serde_json::to_string_pretty(value).map_err(|err| err.to_string())?;
-    text.push('\n');
-    fs::write(path, text.as_bytes())
-        .map_err(|err| format!("cannot write {}: {err}", path.display()))
+    dx_atomic_fs::json::write_json(path, value).map_err(|err| err.to_string())
 }
 
 #[track_caller]

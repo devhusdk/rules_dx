@@ -284,8 +284,7 @@ fn write_data(rendered: &Rendered, outs: &[String]) -> Result<(), String> {
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+    dx_atomic_fs::json::read_json(path).map_err(|error| error.to_string())
 }
 
 fn run(args: &[String]) -> Result<(), String> {

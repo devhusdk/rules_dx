@@ -16,6 +16,7 @@ rust_library(
     crate_name = "dx_fingerprint",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
     ],
@@ -29,7 +30,10 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/digest:dx_digest"],
+    ) + [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+    ],
 )
 
 real_source_target(

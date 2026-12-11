@@ -306,6 +306,7 @@ rust_binary(
     srcs = ["pins_data.rs"],
     visibility = ["//visibility:private"],
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/module_bazel:dx_module_bazel",
         "@dx_crates//serde_json",
     ],

@@ -187,12 +187,6 @@ fn absolute_from_invocation(path: &Path) -> PathBuf {
     base.join(path)
 }
 
-pub(crate) fn render_json(value: &serde_json::Value) -> io::Result<String> {
-    let mut text = serde_json::to_string_pretty(value)?;
-    text.push('\n');
-    Ok(text)
-}
-
 pub(crate) fn write_secure_file(
     directory: &Path,
     name: &str,
@@ -371,17 +365,6 @@ mod tests {
                 "read-only filesystem"
             ),
             1i32
-        );
-    }
-
-    #[test]
-    fn render_json_escapes_control_and_markup() {
-        let value = serde_json::json!({"k": "a\"b\\c\nd\u{1}<&>"});
-        let text = render_json(&value).expect("renders");
-        assert_eq!(text, "{\n  \"k\": \"a\\\"b\\\\c\\nd\\u0001<&>\"\n}\n");
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&text).expect("parses"),
-            value
         );
     }
 

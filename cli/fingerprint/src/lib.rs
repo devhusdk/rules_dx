@@ -47,10 +47,8 @@ pub fn ensure_ascii(text: &str) -> String {
 
 #[inline]
 pub fn to_json_ascii_pretty(value: &serde_json::Value) -> Result<String, FingerprintError> {
-    let pretty = serde_json::to_string_pretty(value).map_err(FingerprintError::from)?;
-    let mut out = ensure_ascii(&pretty);
-    out.push('\n');
-    Ok(out)
+    let pretty = dx_atomic_fs::json::render_json(value).map_err(FingerprintError::from)?;
+    Ok(ensure_ascii(&pretty))
 }
 
 #[cfg(test)]

@@ -2,7 +2,8 @@ use crate::http::{basic_auth, query_escape};
 use alloc::fmt;
 use core::error;
 use core::fmt::Write as _;
-use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_atomic_fs::json::JsonError;
+use dx_atomic_fs::path_io::PathIoError;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -707,10 +708,12 @@ fn read_json(
     path: &Path,
     what: &'static str,
 ) -> Result<(Vec<u8>, serde_json::Value), RegistryError> {
-    let bytes = path_io::read(path).map_err(|source| RegistryError::ReadLayout { source })?;
-    let json = serde_json::from_slice(&bytes)
-        .map_err(|source| RegistryError::MalformedLayout { what, source })?;
-    Ok((bytes, json))
+    dx_atomic_fs::json::read_json_bytes(path).map_err(|error| match error {
+        JsonError::Io(source) => RegistryError::ReadLayout { source },
+        JsonError::Parse { source, .. } | JsonError::Encode { source, .. } => {
+            RegistryError::MalformedLayout { what, source }
+        }
+    })
 }
 
 fn staged_manifest(

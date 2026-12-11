@@ -16,13 +16,18 @@ pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
 pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
-pub const BENCH_FLAGS: [&str; 5] = [
+pub const BENCH_FLAGS: [&str; 4] = [
     "--runs_per_test=1",
-    "--nocache_test_results",
     "--local_test_jobs=1",
     "--test_output=errors",
     "--test_env=DX_BENCH=1",
 ];
+
+#[must_use]
+#[inline]
+pub fn bench_host_flag() -> String {
+    format!("--test_env=DX_BENCH_HOST={}", crate::platform::bench_host())
+}
 
 #[must_use]
 #[inline]
@@ -60,6 +65,7 @@ pub fn workflow_options(
     }
     if verb == WorkflowVerb::Bench {
         required.extend(BENCH_FLAGS.map(ToOwned::to_owned));
+        required.push(bench_host_flag());
     }
     if verb.collects_reports() {
         required.push(download_flag(bazel_options).to_owned());
@@ -93,7 +99,7 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     if verb == WorkflowVerb::Bench {
         for (name, required) in [
             ("runs_per_test", Some("--runs_per_test=1")),
-            ("nocache_test_results", Some("--nocache_test_results")),
+            ("nocache_test_results", None),
             ("cache_test_results", None),
             ("local_test_jobs", Some("--local_test_jobs=1")),
         ] {
@@ -907,9 +913,21 @@ mod tests {
         for flag in BENCH_FLAGS {
             assert!(plan.argv.iter().any(|arg| arg == flag), "{flag}: {plan:?}");
         }
+        assert!(
+            plan.argv.iter().any(|arg| *arg == bench_host_flag()),
+            "{plan:?}"
+        );
+        assert!(
+            !plan
+                .argv
+                .iter()
+                .any(|arg| arg.contains("nocache_test_results")),
+            "{plan:?}"
+        );
         for flag in [
             "--runs_per_test=5",
             "--cache_test_results",
+            "--nocache_test_results",
             "--local_test_jobs=8",
         ] {
             let got = plan_workflow(

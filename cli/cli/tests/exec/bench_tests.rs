@@ -118,12 +118,21 @@ fn bench_prints_the_table_and_writes_last_json() {
         .expect("bazel test");
     for flag in [
         "--runs_per_test=1",
-        "--nocache_test_results",
         "--local_test_jobs=1",
         "--test_env=DX_BENCH=1",
     ] {
         assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
     }
+    assert!(
+        bazel
+            .iter()
+            .any(|arg| arg.starts_with("--test_env=DX_BENCH_HOST=")),
+        "{bazel:?}"
+    );
+    assert!(
+        !bazel.iter().any(|arg| arg.contains("cache_test_results")),
+        "{bazel:?}"
+    );
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
     let last =
         fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json")).expect("last.json");

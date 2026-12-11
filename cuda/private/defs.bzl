@@ -5,7 +5,7 @@ load("@rules_cuda//cuda:defs.bzl", _cuda_library = "cuda_library", _cuda_objects
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
 load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCHAINS")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
@@ -101,10 +101,7 @@ _cuda_forward_test = dx_executable_forward_rule(
 
 _EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 
-_UPSTREAM_ONLY_UNDER_TRANSITION = select({
-    Label("//cuda/private/toolchain:static_runtime_enabled"): [],
-    "//conditions:default": [Label("@platforms//:incompatible")],
-})
+_UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/toolchain:static_runtime_enabled")])
 
 _ALLOW_UNSUPPORTED_COMPILER = select({
     Label("//cc/private/toolchain:gcc_selected"): [],

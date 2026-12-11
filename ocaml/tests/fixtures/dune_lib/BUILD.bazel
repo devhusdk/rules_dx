@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
@@ -57,10 +58,7 @@ ocaml_test(
     name = "greet_dune_run_test",
     size = "small",
     main = ":greet_dune_test_main",
-    target_compatible_with = select({
-        "//ocaml/private/toolchain:emitter_sys": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
 )
 
 sys_cell_test(

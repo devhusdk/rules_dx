@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//core:fuzz.bzl", "dx_fuzz_binary")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "on_os", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary")
 
@@ -29,10 +29,7 @@ cc_binary(
         True,
         macos = False,
     ),
-    target_compatible_with = _SUPPORTED + select({
-        "@llvm//config:fuzzer_enabled": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = _SUPPORTED + only_on(["@llvm//config:fuzzer_enabled"]),
     visibility = ["//visibility:private"],
 )
 

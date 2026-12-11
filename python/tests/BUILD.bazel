@@ -1,7 +1,7 @@
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:python.bzl", "PYTHON_VERSION")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -33,11 +33,10 @@ python_test(
     imports = ["."],
     main = "rust_sdist_test.py",
     runner = "plain",
-    target_compatible_with = select({
-        "//core/env:linux_x86_64": [],
-        "//core/env:windows_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//core/env:linux_x86_64",
+        "//core/env:windows_x86_64",
+    ]),
     deps = ["@rust_sdist_pypi//rpds_py"],
 )
 

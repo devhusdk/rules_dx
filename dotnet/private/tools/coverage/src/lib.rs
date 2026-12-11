@@ -102,6 +102,21 @@ mod tests {
     }
 
     #[test]
+    fn mirror_writes_manifest_inside_and_beside_root() {
+        let base = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join("mirror");
+        let root = base.join("runfiles");
+        let entries = [Entry {
+            rlocation: "_main/a.txt".to_owned(),
+            target: None,
+        }];
+        build_mirror(&root, &entries, &BTreeSet::new()).unwrap();
+        let inside = fs::read_to_string(root.join("MANIFEST")).unwrap();
+        let beside = fs::read_to_string(base.join("runfiles_manifest")).unwrap();
+        assert_eq!(inside, beside);
+        assert!(inside.starts_with("_main/a.txt "), "{inside}");
+    }
+
+    #[test]
     fn maps_exit_codes() {
         assert_eq!(outcome(0), Outcome::Passed);
         assert_eq!(outcome(1), Outcome::TestsFailed(1));
@@ -361,10 +376,21 @@ fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io
         fs::write(place(rlocation)?, b"")?;
     }
     let root_str = root.to_string_lossy();
-    fs::write(
-        root.join("MANIFEST"),
-        plan::render_manifest(entries, &root_str),
-    )
+    let root_str = if cfg!(windows) {
+        root_str.replace('\\', "/")
+    } else {
+        root_str.into_owned()
+    };
+    let manifest = plan::render_manifest(entries, &root_str);
+    fs::write(root.join("MANIFEST"), &manifest)?;
+    fs::write(manifest_beside(root), &manifest)
+}
+
+/// Returns the `<dir>_manifest` path Bazel launchers derive from `RUNFILES_DIR`.
+fn manifest_beside(root: &Path) -> PathBuf {
+    let mut path = root.as_os_str().to_owned();
+    path.push("_manifest");
+    PathBuf::from(path)
 }
 
 fn owner_only_dir(dir: &Path) -> io::Result<()> {
@@ -379,7 +405,7 @@ fn owner_only_dir(dir: &Path) -> io::Result<()> {
 
 fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Result<i32, String> {
     let coverlet = root.join(&config.coverlet).to_string_lossy().into_owned();
-    let manifest = root.join("MANIFEST");
+    let manifest = manifest_beside(root);
     let test_tmp = env::var_os("TEST_TMPDIR").unwrap_or_else(|| tmp.as_os_str().to_owned());
     let home = tmp.join("home");
     owner_only_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;

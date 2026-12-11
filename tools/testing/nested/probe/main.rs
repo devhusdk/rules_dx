@@ -60,6 +60,10 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Some("get") => {
+            writeln!(io::stdout(), "{{}}").map_err(|error| format!("get: {error}"))?;
+            Ok(ExitCode::SUCCESS)
+        }
         Some("exit") => Ok(code(args.get(1))),
         Some(other) => {
             writeln!(io::stderr(), "nested probe: unknown mode {other}")

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -182,9 +183,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	dir := filepath.Join(root, "packages", "web")
 	regular := writeTree(t, dir, map[string]string{"mix.exs": "defmodule Web.MixProject do\n  def project, do: [app: :web]\nend\n"})
 	for _, name := range []string{"lib", "test"} {
-		if err := os.Symlink(filepath.Join("..", "..", "shared", name), filepath.Join(dir, name)); err != nil {
-			t.Skipf("symlinks unavailable: %v", err)
-		}
+		linktest.Link(t, filepath.Join("..", "..", "shared", name), filepath.Join(dir, name))
 	}
 	file := buildFile(t, `elixir_app(name = "web", app_name = "web")
 `)

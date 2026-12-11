@@ -2,7 +2,6 @@
 
 import http.client
 import ipaddress
-import os
 import queue
 import re
 import socket
@@ -215,12 +214,6 @@ class WebServerTest(unittest.TestCase):
         """Check rejects absolute path on posix."""
         secret = str(self.tmp_path / "secret.txt")
         assert web_server.resolve(self.root, "//" + secret) is None
-
-    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
-    def test_keeps_staged_symlinks(self) -> None:
-        """Check keeps staged symlinks."""
-        (Path(self.root) / "linked.txt").symlink_to(self.tmp_path / "secret.txt")
-        assert web_server.resolve(self.root, "/linked.txt") is not None
 
     def test_http_refuses_outside_root(self) -> None:
         """Check http refuses outside root."""

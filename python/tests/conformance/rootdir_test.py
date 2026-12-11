@@ -8,15 +8,11 @@ import pytest
 
 
 @pytest.fixture
-def unreadable_sibling(request: pytest.FixtureRequest) -> Iterator[Path | None]:
+def unreadable_sibling(request: pytest.FixtureRequest) -> Iterator[Path]:
     """Yield an entry beside the test's tree that pytest cannot read."""
     root = Path(request.config.rootpath)
     sibling = root.parent / "unreadable_rootdir_sibling"
-    try:
-        sibling.mkdir()
-    except OSError:
-        yield None
-        return
+    sibling.mkdir()
     sibling.chmod(0)
     try:
         yield sibling

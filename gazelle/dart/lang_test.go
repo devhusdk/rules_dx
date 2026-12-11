@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -228,9 +229,7 @@ func linkTree(t *testing.T, files []string, links map[string]string) string {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(filepath.FromSlash(target), path); err != nil {
-			t.Skipf("symlinks not supported: %v", err)
-		}
+		linktest.Link(t, filepath.FromSlash(target), path)
 	}
 	return dir
 }

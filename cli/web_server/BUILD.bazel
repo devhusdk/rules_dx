@@ -23,6 +23,19 @@ python_test(
     deps = [":web_server"],
 )
 
+python_test(
+    name = "web_server_symlink_test",
+    srcs = ["web_server_symlink_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    runner = "plain",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [":web_server"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

@@ -1,7 +1,6 @@
 """Unit tests of the elixirc replay command."""
 
-load("@bazel_skylib//lib:partial.bzl", "partial")
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//erlang/private/quality:elixirc.bzl", "elixirc_command")
 
 visibility("private")
@@ -18,21 +17,23 @@ def _command():
         srcs = ["a.ex"],
     )
 
-def _host_path_test_impl(ctx):
-    env = unittest.begin(ctx)
-    command = _command()
-    paths = [arg for arg in command if arg.startswith("PATH=")]
-    asserts.equals(env, ["PATH=__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/erlang/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/coreutils_bin"], paths)
-    return unittest.end(env)
-
-def _elixirc_last_test_impl(ctx):
-    env = unittest.begin(ctx)
-    command = _command()
-    asserts.equals(env, ["__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin/elixirc", "-o", "out", "a.ex"], command[-4:])
-    return unittest.end(env)
-
-_host_path_test = unittest.make(_host_path_test_impl)
-_elixirc_last_test = unittest.make(_elixirc_last_test_impl)
-
 def elixirc_script_test_suite(name, size):
-    unittest.suite(name, partial.make(_host_path_test, size = size), partial.make(_elixirc_last_test, size = size))
+    """Declares the elixirc replay command unit test."""
+    command = _command()
+    starlark_test(
+        name = name,
+        mode = "unit",
+        size = size,
+        checks = [
+            expect_equal(
+                "elixirc command sets a host PATH",
+                [arg for arg in command if arg.startswith("PATH=")],
+                ["PATH=__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/erlang/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/coreutils_bin"],
+            ),
+            expect_equal(
+                "elixirc command ends with the elixirc invocation",
+                command[-4:],
+                ["__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin/elixirc", "-o", "out", "a.ex"],
+            ),
+        ],
+    )

@@ -1,8 +1,9 @@
 """Tests that real quality actions carry no workspace path or volatile env in their cache key and stay remote-cacheable."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:real_core.bzl", "quality_execution_requirements")
@@ -60,21 +61,15 @@ quality_cache_key_shared_test = analysistest.make(
 
 _CACHE_SKIPS = ["no-cache", "no-remote", "no-remote-cache"]
 
-def _requirements_impl(ctx):
-    """Checks plan, exec and parse all use the remote cache and plan and parse run as workers."""
-    env = unittest.begin(ctx)
-    for kind in ["plan", "exec", "parse"]:
-        requirements = quality_execution_requirements(kind)
-        asserts.equals(env, [], [tag for tag in _CACHE_SKIPS if tag in requirements], kind + " skips the remote cache")
-    for kind in ["plan", "parse"]:
-        asserts.equals(env, "1", quality_execution_requirements(kind).get("supports-workers"), kind + " runs as a worker")
-    return unittest.end(env)
-
-_requirements_test = unittest.make(_requirements_impl)
-
 def quality_requirements_test(name):
     """Declares the test that plan, exec and parse use the remote cache and plan and parse run as workers."""
-    _requirements_test(name = name, size = "small")
+    checks = []
+    for kind in ["plan", "exec", "parse"]:
+        requirements = quality_execution_requirements(kind)
+        checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
+    for kind in ["plan", "parse"]:
+        checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
+    starlark_test(name = name, mode = "unit", checks = checks)
 
 _PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
 

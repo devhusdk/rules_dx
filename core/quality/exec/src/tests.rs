@@ -1,10 +1,8 @@
 use crate::engine::{ExecError, file_units, without_verbatim};
-#[cfg(unix)]
-use crate::schema::PathTool;
 use crate::schema::{
-    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
-    Rendered, Run, Runfiles, SCHEMA_VERSION, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, SCRATCH_URL,
-    Stage, Step,
+    Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup,
+    PathTool, Plan, Rendered, Run, Runfiles, SCHEMA_VERSION, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT,
+    SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::Scratch;
 #[cfg(unix)]
@@ -16,7 +14,7 @@ use crate::{
 use alloc::collections::BTreeMap;
 use core::iter;
 use core::time::Duration;
-use std::env;
+use std::env::{self, consts::EXE_SUFFIX};
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
@@ -37,6 +35,22 @@ type TokenCase<'case> = (
     &'case str,
     &'case str,
 );
+
+#[cfg(unix)]
+fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+    symlink(target, link)
+}
+
+#[cfg(windows)]
+fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+    dx_testing::junction(target, link)
+}
+
+fn joined(base: &Path, parts: &[&str]) -> PathBuf {
+    parts
+        .iter()
+        .fold(base.to_owned(), |path, part| path.join(part))
+}
 
 fn fake_tool() -> String {
     let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
@@ -387,15 +401,22 @@ fn a_crash_pattern_fails_the_stage_with_the_matching_stderr_line() {
     assert_eq!(unmatched.changed, BTreeMap::new());
 }
 
-#[cfg(unix)]
 #[test]
 fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
     let root = temp("path_tools");
     let mut only = stage(&["a.toml"], None);
+    let wrapper = |name: &str| {
+        if cfg!(windows) {
+            format!("{name}.cmd")
+        } else {
+            name.to_owned()
+        }
+    };
     let mut check = running(vec![
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        "printf '%s|' \"$PATH\" && first PATH && second".to_owned(),
+        fake_tool(),
+        "path-run".to_owned(),
+        wrapper("first"),
+        wrapper("second"),
     ]);
     check.env.push(("PATH".to_owned(), "/ambient".to_owned()));
     let first = PathTool {
@@ -420,7 +441,7 @@ fn path_tools_become_wrappers_on_a_path_that_replaces_any_other() {
     let out = String::from_utf8_lossy(&run.stdout);
     let (path, rest) = out.split_once('|').expect("path");
     assert!(
-        path.ends_with("dx-path-tools") && !path.contains(':'),
+        path.ends_with("dx-path-tools") && env::split_paths(path).count() == 1usize,
         "{path}"
     );
     assert_eq!(rest.trim(), "");
@@ -849,20 +870,17 @@ fn scratch_close_removes_a_read_only_tree() {
     assert!(!tree.exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn scratch_root_resolves_a_symlinked_parent() {
     let base = temp("linked");
     let real = base.join("real");
     fs::create_dir_all(&real).expect("real parent");
     let link = base.join("link");
-    symlink(&real, &link).expect("parent link");
+    link_dir(&real, &link).expect("parent link");
     let scratch = Scratch::create(&link).expect("scratch");
-    assert!(
-        scratch
-            .root()
-            .starts_with(real.canonicalize().expect("canonical real"))
-    );
+    assert!(scratch.root().starts_with(without_verbatim(
+        real.canonicalize().expect("canonical real")
+    )));
     scratch.close().expect("close");
 }
 
@@ -1658,7 +1676,7 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
         panic!("one run")
     };
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
-    let real = fs::canonicalize(fake_tool()).expect("canonical");
+    let real = without_verbatim(fs::canonicalize(fake_tool()).expect("canonical"));
     assert_eq!(printed, real.to_str().expect("utf8"));
 }
 
@@ -1678,15 +1696,17 @@ fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
         panic!("one run")
     };
     let printed = String::from_utf8_lossy(&run.stdout).trim_end().to_owned();
-    let real = fs::canonicalize(fake_tool()).expect("canonical");
+    let real = without_verbatim(fs::canonicalize(fake_tool()).expect("canonical"));
     assert_eq!(printed, real.to_str().expect("utf8"));
     assert_eq!(
         run.args,
-        vec!["echo".to_owned(), format!("{EXECROOT}/linked-launcher")]
+        vec![
+            "echo".to_owned(),
+            format!("{EXECROOT}{MAIN_SEPARATOR}linked-launcher")
+        ]
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
     let root = temp("record-execroot");
@@ -1704,7 +1724,6 @@ fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
     assert_eq!(run.args, vec!["echo".to_owned(), under]);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_scratch_url_spawn_is_recorded_with_the_scratch_url_token() {
     let root = temp("record-scratch-url");
@@ -1958,36 +1977,29 @@ fn scrub_patterns_fix_timestamps_durations_and_ids_in_place() {
     );
 }
 
-#[cfg(unix)]
 #[test]
-fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token() {
+fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     let root = temp("capture-roots");
-    let exec_root = root.join("sandbox/1/execroot/_main");
-    let real = root.join("out/execroot/_main");
-    for dir in [&exec_root, &real] {
-        fs::create_dir_all(dir.join("bin")).expect("bin");
-    }
-    spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join("tool"))
+    let exec_root = joined(&root, &["sandbox", "1", "execroot", "_main"]);
+    let real = joined(&root, &["out", "execroot", "_main"]);
+    let tool_name = format!("tool{EXE_SUFFIX}");
+    fs::create_dir_all(&exec_root).expect("exec root");
+    fs::create_dir_all(real.join("bin")).expect("bin");
+    spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
         .expect("copy tool");
-    symlink(
-        real.join("bin").join("tool"),
-        exec_root.join("bin").join("tool"),
-    )
-    .expect("symlink");
+    link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
-    let tool = format!("{EXECROOT}/bin/tool");
+    let tool = format!("{EXECROOT}/bin/{tool_name}");
     let mut argv0 = running(vec![tool.clone(), "argv0".to_owned()]);
     argv0.resolve_program = true;
     let echo = running(vec![
-        tool.clone(),
+        tool,
         "echo".to_owned(),
         exec_root.join("data").to_str().expect("utf8").to_owned(),
     ]);
-    let mut short = running(vec![tool, "env".to_owned(), "TMPDIR".to_owned()]);
-    short.short_tmp = true;
     let mut only = stage(&["a.toml"], None);
-    only.checks = [argv0, echo, short]
+    only.checks = [argv0, echo]
         .into_iter()
         .enumerate()
         .map(|(at, check)| Step {
@@ -1997,7 +2009,7 @@ fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token()
         .collect();
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
     let capture = execute(&planned, &exec_root, &parent, Duration::from_secs(60)).expect("execute");
-    let printed: Vec<String> = (0..3usize)
+    let printed: Vec<String> = (0..2usize)
         .map(|at| {
             fs::read_to_string(parent.join(format!("printed-{at}.txt")))
                 .expect("printed")
@@ -2007,10 +2019,9 @@ fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token()
         .collect();
     assert_eq!(
         printed[0],
-        real.join("bin").join("tool").to_str().expect("utf8")
+        real.join("bin").join(&tool_name).to_str().expect("utf8")
     );
     assert_eq!(printed[1], exec_root.join("data").to_str().expect("utf8"));
-    assert!(printed[2].contains(SHORT_PREFIX), "{}", printed[2]);
     let stdout: Vec<String> = capture
         .runs
         .iter()
@@ -2018,30 +2029,58 @@ fn a_capture_names_the_exec_root_its_real_copy_and_the_short_tmp_only_by_token()
         .collect();
     assert_eq!(
         stdout,
-        ["${execroot}/bin/tool", "${execroot}/data", "${short_tmp}"]
+        [
+            format!("${{execroot}}{MAIN_SEPARATOR}bin{MAIN_SEPARATOR}{tool_name}"),
+            format!("${{execroot}}{MAIN_SEPARATOR}data"),
+        ]
     );
     let json = capture.to_json();
     assert!(!json.contains(root.to_str().expect("utf8")), "{json}");
-    assert!(!json.contains(SHORT_PREFIX), "{json}");
 }
 
 #[cfg(unix)]
 #[test]
-fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
-    let root = temp("external-tool");
-    let exec_root = root.join("sandbox/1/execroot/_main");
-    let repo = root.join("out/external/repo");
-    fs::create_dir_all(exec_root.join("external")).expect("external");
-    fs::create_dir_all(repo.join("bin")).expect("bin");
-    spawn::copy_executable(Path::new(&fake_tool()), &repo.join("bin").join("tool"))
-        .expect("copy tool");
-    symlink(&repo, exec_root.join("external").join("repo")).expect("symlink");
+fn a_capture_names_the_short_tmp_only_by_token() {
+    let root = temp("capture-short-tmp");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
-    let output = root.join("out/execroot/_main/bazel-out/x");
+    let mut short = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
+    short.short_tmp = true;
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![Step {
+        stdout_to: Some(format!("{SCRATCH_PARENT}/printed.txt")),
+        ..step(short)
+    }];
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let capture = execute(&planned, &root, &parent, Duration::from_secs(60)).expect("execute");
+    let printed = fs::read_to_string(parent.join("printed.txt")).expect("printed");
+    assert!(printed.contains(SHORT_PREFIX), "{printed}");
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].stdout).trim_end(),
+        "${short_tmp}"
+    );
+    assert!(!capture.to_json().contains(SHORT_PREFIX));
+}
+
+#[test]
+fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
+    let root = temp("external-tool");
+    let exec_root = joined(&root, &["sandbox", "1", "execroot", "_main"]);
+    let repo = joined(&root, &["out", "external", "repo"]);
+    fs::create_dir_all(exec_root.join("external")).expect("external");
+    fs::create_dir_all(repo.join("bin")).expect("bin");
+    spawn::copy_executable(
+        Path::new(&fake_tool()),
+        &repo.join("bin").join(format!("tool{EXE_SUFFIX}")),
+    )
+    .expect("copy tool");
+    link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");
+    let parent = root.join("scratch");
+    fs::create_dir_all(&parent).expect("scratch parent");
+    let output = joined(&root, &["out", "execroot", "_main", "bazel-out", "x"]);
     let output_text = output.to_str().expect("utf8").to_owned();
     let mut echo = running(vec![
-        format!("{EXECROOT}/external/repo/bin/tool"),
+        format!("{EXECROOT}/external/repo/bin/tool{EXE_SUFFIX}"),
         "echo".to_owned(),
         output_text.clone(),
     ]);

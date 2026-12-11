@@ -62,6 +62,18 @@ fn copy(paths: &[String]) -> io::Result<i32> {
     Ok(0)
 }
 
+fn path_run(names: &[String]) -> io::Result<i32> {
+    let mut out = io::stdout().lock();
+    write!(out, "{}|", env::var("PATH").unwrap_or_default())?;
+    out.flush()?;
+    for name in names {
+        if !process::Command::new(name).spawn()?.wait()?.success() {
+            return Ok(1);
+        }
+    }
+    Ok(0)
+}
+
 fn check(files: &[String]) -> io::Result<i32> {
     let mut code = 0i32;
     let mut out = io::stdout().lock();
@@ -119,6 +131,7 @@ fn run(args: &[String]) -> io::Result<i32> {
                     "[]",
                 )
         }),
+        "path-run" => path_run(files),
         "env" => {
             let key = files.first().map_or("", String::as_str);
             writeln!(io::stdout(), "{}", env::var(key).unwrap_or_default())?;

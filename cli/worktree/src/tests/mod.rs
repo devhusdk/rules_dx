@@ -8,6 +8,7 @@ mod reclaim;
 mod release;
 mod signals;
 mod support;
+#[cfg(unix)]
 mod symlinked_cache;
 
 pub(crate) use self::support::*;

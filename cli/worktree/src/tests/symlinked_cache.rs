@@ -1,13 +1,10 @@
-#[cfg(unix)]
 use crate::host::Host as _;
-#[cfg(unix)]
 use crate::host::Server;
 use crate::ops;
 use std::fs;
 
 use super::*;
 
-#[cfg(unix)]
 #[test]
 fn a_symlinked_cache_stops_the_server_of_a_released_slot() {
     let fixture = Fixture::linked();
@@ -43,7 +40,6 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
     assert!(plan.caches.is_empty(), "{:?}", plan.caches);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     let fixture = Fixture::linked();
@@ -86,7 +82,6 @@ fn a_symlinked_cache_still_finds_the_slot_output_base_and_prune_deletes_it() {
     assert!(!kept.exists(), "the slot's output base goes with it");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
     let fixture = Fixture::linked();
@@ -112,7 +107,6 @@ fn a_symlinked_cache_counts_the_output_base_in_list_disk() {
     assert_eq!(slot.disk_bytes, Some(8192), "slot plus its output base");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symlinked_cache_gives_the_same_session_its_branch_back() {
     let fixture = Fixture::linked();
@@ -132,7 +126,6 @@ fn a_symlinked_cache_gives_the_same_session_its_branch_back() {
     assert_eq!(taken.path, added.path);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symlinked_cache_sees_the_server_of_a_slot() {
     let fixture = Fixture::linked();

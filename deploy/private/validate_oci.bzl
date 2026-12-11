@@ -1,5 +1,6 @@
 """Validators for the oci deploy rule."""
 
+load("//core:platform_key.bzl", "arch_name")
 load(":validate.bzl", "LOWER_ALNUM", "NAME_CHARS", "only_chars")
 
 _VALID_TAG_CHARS = NAME_CHARS
@@ -115,7 +116,7 @@ def oci_platform(id):
     """Returns the OCI platform of a platform identity, or empty when it has none."""
     if id.os != "linux":
         return ""
-    return "linux/" + {"aarch64": "arm64", "x86_64": "amd64"}.get(id.cpu, id.cpu)
+    return "linux/" + (arch_name(id.cpu, "amd64") or id.cpu)
 
 def oci_image_error(filename, is_directory = False):
     """Validates one image archive filename or layout directory name."""

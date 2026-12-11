@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "unsupported_constraint")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "arch_name", "on_windows")
 load("//powershell:defs.bzl", "powershell_binary")
 load(":pins.bzl", "MAX_VERSION_TESTED", "MIN_VERSION")
 load(":validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
@@ -63,7 +63,7 @@ def _add(ctx, entries, seen, kind, dest, file):
 
 def _msix_impl(ctx):
     identity = platform_identity(ctx)
-    arch = {"aarch64": "arm64", "x86_64": "x64"}.get(identity.cpu, "") if identity.os == "windows" else ""
+    arch = arch_name(identity.cpu, "x64") if identity.os == "windows" else ""
     if not arch:
         fail("msix_package " + str(ctx.label) + ": target platform is unsupported: only windows_x86_64 and windows_arm64 are pinned")
     errors = (

@@ -1,9 +1,10 @@
 """Builds deb, rpm and apk packages with nfpm and attaches them to a GitHub release."""
 
 load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform_key.bzl", "arch_name")
 load(":config.bzl", "deploy_attrs", "deploy_identity")
 load(":github.bzl", "github_deploy")
-load(":validate_linux_package.bzl", "LINUX_PACKAGE_ARCHES", "LINUX_PACKAGE_FORMATS", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
+load(":validate_linux_package.bzl", "LINUX_PACKAGE_FORMATS", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
 
 def linux_package_filename(package, version, arch, fmt):
     """Returns the file name of one built package."""
@@ -59,7 +60,7 @@ def _linux_package_impl(ctx):
     arch_error = linux_package_arch_error(id.os, id.cpu)
     if arch_error != "":
         fail(arch_error + " (in " + str(ctx.label) + ")")
-    arch = LINUX_PACKAGE_ARCHES[id.cpu]
+    arch = arch_name(id.cpu, "amd64")
 
     ctx.actions.write(
         output = config,

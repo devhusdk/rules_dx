@@ -1,5 +1,6 @@
 """Core Lua rules: modules, entry files and the shared launcher."""
 
+load("//core:platform_key.bzl", "exe_name")
 load(":providers.bzl", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
 LUA_TOOLCHAIN_TYPE = Label("//lua:toolchain_type")
@@ -73,9 +74,7 @@ def write_entry(ctx, output, main, source_repo, modules):
 
 def lua_executable_name(name, launcher_basename):
     """Returns the executable file name of one Lua target, keeping the launcher's .exe."""
-    if launcher_basename.endswith(".exe"):
-        return name + ".exe"
-    return name
+    return exe_name(name, launcher_basename.endswith(".exe"))
 
 def _module_map(entries, what):
     by_name = {}

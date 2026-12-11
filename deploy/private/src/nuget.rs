@@ -915,7 +915,6 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert_eq!(nuget_package_base("<html>"), None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
         let scratch = scratch_dir();
@@ -938,15 +937,7 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         });
         let args_log = scratch.path().join("args");
         let env_log = scratch.path().join("env");
-        let fake = scratch.path().join("dotnet");
-        dx_testing::executable_script(
-            &fake,
-            &format!(
-                "#!/bin/sh\necho \"$@\" > {}\nenv > {}\necho \"CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll\"\nexit 1\n",
-                args_log.display(),
-                env_log.display()
-            ),
-        );
+        let fake = stub_tool(scratch.path(), "apicompat");
         let client = http::test_client();
         let source = format!("{registry}/v3/index.json");
         let run = |id: &str, version: &str| {

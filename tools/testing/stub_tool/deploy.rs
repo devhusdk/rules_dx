@@ -1,5 +1,5 @@
 use std::env;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -75,6 +75,96 @@ fn cargo_failure(lines: &[&str]) -> io::Result<ExitCode> {
     Ok(ExitCode::from(101))
 }
 
+fn log_line(name: &str, args: &[String], append: bool) -> io::Result<()> {
+    writeln!(open(name, append)?, "{}", args.join(" "))
+}
+
+fn log_env(name: &str) -> io::Result<()> {
+    let mut vars = open(name, false)?;
+    for (key, value) in env::vars() {
+        writeln!(vars, "{key}={value}")?;
+    }
+    Ok(())
+}
+
+fn flag_value<'a>(flag: &str, args: &'a [String]) -> Option<&'a str> {
+    args.windows(2)
+        .find(|pair| pair[0] == flag)
+        .map(|pair| pair[1].as_str())
+}
+
+fn fail_with(line: &str) -> io::Result<ExitCode> {
+    writeln!(io::stdout(), "{line}")?;
+    Ok(ExitCode::FAILURE)
+}
+
+fn api_extractor(args: &[String]) -> io::Result<ExitCode> {
+    drop(open("extractor-ran", false)?);
+    let config = fs::read_to_string(flag_value("--config", args).unwrap_or_default())?;
+    let folder = config
+        .split_once("\"reportFolder\":\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(value, _)| value.replace("\\\\", "\\"))
+        .ok_or_else(|| io::Error::other("no reportFolder"))?;
+    fs::create_dir_all(&folder)?;
+    let staged = env::current_dir()?
+        .components()
+        .any(|part| part.as_os_str() == "staged");
+    let api = if staged { "b" } else { "a" };
+    fs::write(
+        PathBuf::from(folder).join("pkg.api.md"),
+        format!("export function {api}\n"),
+    )?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn twine(fail_check: bool, args: &[String]) -> io::Result<ExitCode> {
+    if !fail_check {
+        log_line("argv", args, true)?;
+    } else if args.first().is_some_and(|arg| arg == "check") {
+        return Ok(ExitCode::FAILURE);
+    } else {
+        drop(open("uploaded", false)?);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn attest(args: &[String]) -> io::Result<ExitCode> {
+    for file in args.iter().skip(1) {
+        drop(File::create(format!("{file}.publish.attestation"))?);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn semver_checks(args: &[String]) -> io::Result<ExitCode> {
+    log_line("args", args, false)?;
+    if let Some(root) = flag_value("--baseline-root", args) {
+        fs::copy(
+            PathBuf::from(root).join("Cargo.toml"),
+            beside_exe("exported")?,
+        )
+        .map(drop)?;
+    }
+    fail_with("--- failure pub_function_missing: pub fn removed or renamed ---")
+}
+
+fn apitool(args: &[String]) -> io::Result<ExitCode> {
+    log_line("args", args, false)?;
+    log_env("env")?;
+    if let Some(dest) = flag_value("--report-file-path", args) {
+        fs::copy(beside_exe("report.json")?, dest).map(drop)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn apicompat(args: &[String]) -> io::Result<ExitCode> {
+    log_line("args", args, false)?;
+    log_env("env")?;
+    fail_with(
+        "CP0002: Member 'void Demo.Api.Hello()' exists on [Baseline] lib/net10.0/Demo.dll but not on lib/net10.0/Demo.dll",
+    )
+}
+
 pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
     if let Some(code) = mode.strip_prefix("record-").and_then(exit_code) {
         return Some(record(args, false).map(|()| code));
@@ -102,6 +192,16 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
                 &token_line,
             ]))
         }
+        "api-extractor" => Some(api_extractor(args)),
+        "twine" => Some(twine(false, args)),
+        "twine-check-fails" => Some(twine(true, args)),
+        "attest" => Some(attest(args)),
+        "griffe" => Some(log_line("args", args, false).and_then(|()| {
+            fail_with("src/pkg/__init__.py:1: pkg.hello: Public object was removed")
+        })),
+        "apicompat" => Some(apicompat(args)),
+        "semver-checks" => Some(semver_checks(args)),
+        "apitool" => Some(apitool(args)),
         "cargo-no-license" => Some(cargo_failure(&["error: no license or license-file"])),
         _ => None,
     }

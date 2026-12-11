@@ -1186,7 +1186,6 @@ mod tests {
         (devhusdk/rules_dx/.github/workflows/reusable-release.yml@refs/tags/x/y); \
         set PYPI_API_TOKEN or publish from a workflow in acme/widget";
 
-    #[cfg(unix)]
     #[test]
     fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
         if env_test_in_child(
@@ -1209,14 +1208,7 @@ mod tests {
             }
         });
         let args_log = scratch.path().join("args");
-        let fake = scratch.path().join("griffe");
-        dx_testing::executable_script(
-            &fake,
-            &format!(
-                "#!/bin/sh\necho \"$@\" > {}\necho 'src/pkg/__init__.py:1: pkg.hello: Public object was removed'\nexit 1\n",
-                args_log.display()
-            ),
-        );
+        let fake = stub_tool(scratch.path(), "griffe");
         let check = PypiApiCheck {
             mode: "fail",
             baseline: "git",
@@ -1467,19 +1459,6 @@ mod tests {
             .expect_err("expected an error");
     }
 
-    #[cfg(unix)]
-    fn fake_tool(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        dx_testing::executable_script(&path, &format!("#!/bin/sh\n{body}\n"));
-        path
-    }
-
-    #[cfg(unix)]
-    fn fake_twine(dir: &Path, body: &str) -> PathBuf {
-        fake_tool(dir, "twine", body)
-    }
-
-    #[cfg(unix)]
     fn upload_fixture(dir: &Path, sdist_name: &str) -> (PathBuf, PathBuf) {
         let wheel = dir.join("pkg-1.0-py3-none-any.whl");
         fs::write(&wheel, wheel_bytes(&[])).expect("wheel");
@@ -1489,12 +1468,11 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn pypi_live_upload_refuses_mismatch_and_uploads_copies() {
         let scratch = scratch_dir();
         let dir = scratch.path();
         let argv = dir.join("argv");
-        let twine = fake_twine(dir, &format!("echo \"$@\" >> {}", argv.display()));
+        let twine = stub_tool(dir, "twine");
         let stage = dir.join("stage");
         let (wheel, bad) = upload_fixture(dir, "pkg-2.0.tar.gz");
         assert_eq!(
@@ -1537,13 +1515,11 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn pypi_live_upload_stops_on_failed_check() {
         let scratch = scratch_dir();
         let dir = scratch.path();
         let marker = dir.join("uploaded");
-        let body = format!("[ \"$1\" = check ] && exit 1\ntouch {}", marker.display());
-        let twine = fake_twine(dir, &body);
+        let twine = stub_tool(dir, "twine-check-fails");
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let stage = dir.join("stage");
         let code = pypi_upload(
@@ -1600,17 +1576,12 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn pypi_signed_upload_passes_attestations() {
         let scratch = scratch_dir();
         let dir = scratch.path();
         let argv = dir.join("argv");
-        let twine = fake_twine(dir, &format!("echo \"$@\" >> {}", argv.display()));
-        let signer = fake_tool(
-            dir,
-            "pypi_attestations",
-            "shift 1\nfor f in \"$@\"; do : > \"$f.publish.attestation\"; done",
-        );
+        let twine = stub_tool(dir, "twine");
+        let signer = stub_tool(dir, "attest");
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let stage = dir.join("stage");
         let code = pypi_upload(
@@ -1687,7 +1658,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn pypi_token_upload_is_not_attested() {
         let vars = |key: &str| {
             match key {
@@ -1709,7 +1679,7 @@ mod tests {
         let scratch = scratch_dir();
         let dir = scratch.path();
         let argv = dir.join("argv");
-        let twine = fake_twine(dir, &format!("echo \"$@\" >> {}", argv.display()));
+        let twine = stub_tool(dir, "twine");
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let code = pypi_upload(
             &twine,

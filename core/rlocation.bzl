@@ -1,6 +1,6 @@
 """Runfiles-relative paths of files, as the runfiles libraries expect them."""
 
-visibility(["//api_spec/...", "//apple/...", "//cli/...", "//core/...", "//d/...", "//deploy/...", "//dotnet/...", "//dx/...", "//elixir/...", "//erlang/...", "//haskell/...", "//helm/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//powershell/...", "//rego/...", "//ruby/...", "//rust/...", "//swift/...", "//tools/..."])
+visibility(["//api_spec/...", "//apple/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//deploy/...", "//dotnet/...", "//dx/...", "//elixir/...", "//erlang/...", "//haskell/...", "//helm/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//powershell/...", "//rego/...", "//ruby/...", "//rust/...", "//swift/...", "//tools/...", "//typescript/..."])
 
 def rlocation_path(ctx, file):
     """Returns the rlocation path of file, which starts with the repository name."""
@@ -25,3 +25,7 @@ def repo_relative_path(short_path):
         slash = rest.find("/")
         return rest[slash + 1:] if slash >= 0 else ""
     return short_path
+
+def file_path(file):
+    """Returns the exec path of one File for map_each."""
+    return file.path

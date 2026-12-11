@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core:rlocation.bzl", "file_path")
 load(":defs.bzl", "csharp_library")
 
 _PROTO_TOOLCHAIN = "@protobuf//bazel/private:proto_toolchain_type"
@@ -39,9 +40,6 @@ def _paths(proto_info):
         paths.append(path)
     return paths
 
-def _path(file):
-    return file.path
-
 def _csharp_proto_srcs_impl(ctx):
     proto_info = ctx.attr.proto[ProtoInfo]
     protos = _paths(proto_info)
@@ -49,7 +47,7 @@ def _csharp_proto_srcs_impl(ctx):
     descriptors = proto_info.transitive_descriptor_sets
     args = ctx.actions.args()
     args.add("--csharp_out=" + "/".join([ctx.bin_dir.path, ctx.label.package, ctx.label.name]).replace("//", "/"))
-    args.add_joined("--descriptor_set_in", descriptors, join_with = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":", format_each = "%s", omit_if_empty = True, map_each = _path)
+    args.add_joined("--descriptor_set_in", descriptors, join_with = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":", format_each = "%s", omit_if_empty = True, map_each = file_path)
     args.add_all(protos)
     ctx.actions.run(
         executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,

@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core:rlocation.bzl", "repo_relative_path")
+load("//core:rlocation.bzl", "file_path", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
 
 JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
@@ -13,9 +13,6 @@ JVM_LANGUAGES = {
     "kotlin": struct(extension = "kt", mnemonic = "DxDocsDokka"),
     "scala": struct(extension = "scala", mnemonic = "DxDocsScaladoc"),
 }
-
-def _path(file):
-    return file.path
 
 def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, adapter_tool, convert_tool):
     """Runs the language adapter and the DocIr converter for one JVM library."""
@@ -41,7 +38,7 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
     classpath_file = ctx.actions.declare_file(stem + ".classpath.txt")
     classpath_lines = ctx.actions.args()
     classpath_lines.set_param_file_format("multiline")
-    classpath_lines.add_all(classpath, map_each = _path, uniquify = True)
+    classpath_lines.add_all(classpath, map_each = file_path, uniquify = True)
     ctx.actions.write(classpath_file, classpath_lines)
     own_jars_file = ctx.actions.declare_file(stem + ".own_jars.txt")
     ctx.actions.write(own_jars_file, "".join([path + "\n" for path in sorted(own_jars)]))

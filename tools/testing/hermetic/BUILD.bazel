@@ -150,9 +150,7 @@ rust_test(
     crate_root = "isolation_test.rs",
     tags = [
         "hermetic-qualification",
-        "no-cache",
         "no-coverage",
-        "no-remote",
         "no-sandbox",
         "requires-network",
     ],
@@ -218,9 +216,7 @@ rust_test(
     },
     tags = [
         "hermetic-qualification",
-        "no-cache",
         "no-coverage",
-        "no-remote",
         "no-sandbox",
         "requires-network",
     ],

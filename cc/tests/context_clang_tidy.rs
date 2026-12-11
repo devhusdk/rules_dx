@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -118,7 +114,7 @@ mod tests {
             .arg(env.root.path().join(bundle))
             .arg("cc/tests/fixtures/compilation_db/probe.c")
             .current_dir(&env.tree)
-            .output()
+            .run_output()
             .expect("clang-tidy runs");
         (
             output.status.code(),
@@ -403,7 +399,7 @@ mod tests {
             .arg(env.root.path().join("msvc"))
             .arg("a.c")
             .current_dir(&env.tree)
-            .output()
+            .run_output()
             .expect("clang-tidy runs");
         (
             output.status.code(),

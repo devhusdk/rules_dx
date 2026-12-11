@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -92,7 +88,7 @@ mod tests {
         for test in &fixture.tests {
             let status = Command::new(test)
                 .env("GCOV_PREFIX", &coverage_dir)
-                .status()
+                .run_status()
                 .unwrap();
             assert!(status.success(), "{} failed", test.display());
         }
@@ -117,7 +113,7 @@ mod tests {
             .env("ROOT", &run.root)
             .env("COVERAGE_DIR", &run.coverage_dir)
             .env("COVERAGE_MANIFEST", &run.manifest)
-            .output()
+            .run_output()
             .unwrap()
     }
 
@@ -208,7 +204,7 @@ mod tests {
         let status = Command::new(absolute(&env::var("LCOV_MERGER").unwrap()))
             .arg(format!("--coverage_dir={}", merge_dir.display()))
             .arg(format!("--output_file={}", output.display()))
-            .status()
+            .run_status()
             .unwrap();
         assert!(status.success());
         let merged = line_counts(&fs::read_to_string(&output).unwrap(), source);

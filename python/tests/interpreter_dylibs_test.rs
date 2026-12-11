@@ -1,12 +1,8 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use dx_testing::CommandExt as _;
 
 const REPO: &str = "+python+python_3_12_aarch64_apple_darwin";
 const MACHO_MAGIC: [[u8; 4]; 3] = [
@@ -57,7 +53,7 @@ fn otool(flag: &str, image: &Path) -> String {
     let done = Command::new(runfiles().join(llvm_otool))
         .arg(flag)
         .arg(image)
-        .output()
+        .run_output()
         .expect("run otool");
     assert!(done.status.success(), "otool {flag} {}", image.display());
     String::from_utf8_lossy(&done.stdout).into_owned()
@@ -172,7 +168,7 @@ fn interpreter_imports_native_modules() {
         .expect("bin/python3.12 is not in the runfiles");
     let done = Command::new(python)
         .args(["-I", "-c", MODULES])
-        .output()
+        .run_output()
         .expect("run python");
     assert!(
         done.status.success(),

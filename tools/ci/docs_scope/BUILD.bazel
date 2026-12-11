@@ -27,7 +27,10 @@ rust_binary(
     crate_name = "docs_scope_bin",
     crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,
-    deps = [":docs_scope"],
+    deps = [
+        ":docs_scope",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 real_source_target(

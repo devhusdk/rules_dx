@@ -1,8 +1,4 @@
 //! Checks the pinned Qt toolchain, libraries and tools against the host.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 extern crate alloc;
 
@@ -10,6 +6,7 @@ extern crate alloc;
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use core::time::Duration;
+    use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
@@ -717,7 +714,7 @@ mod tests {
             .env_remove("RUNFILES_DIR")
             .env_remove("TEST_SRCDIR")
             .env_remove("RUNFILES_MANIFEST_FILE")
-            .output()
+            .run_output()
             .expect("run launcher copy")
     }
 
@@ -754,7 +751,7 @@ mod tests {
         let output = Command::new("/usr/bin/otool")
             .arg("-L")
             .arg(path)
-            .output()
+            .run_output()
             .expect("run otool");
         assert!(output.status.success(), "{path:?}: {output:?}");
         String::from_utf8_lossy(&output.stdout)

@@ -1,11 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt as _, symlink};
     use std::path::{Path, PathBuf};
@@ -25,7 +21,7 @@ mod tests {
 
     fn run(script: &str, args: &[&str], work: &Path, vars: &[(&str, &str)]) -> Output {
         command(script, args, work, vars)
-            .output()
+            .run_output()
             .expect("run script")
     }
 
@@ -170,7 +166,7 @@ mod tests {
         let pid = dx_testing::read(&work.join("temp/dx-free-disk/pid"));
         let waited = Command::new("tail")
             .args(["--pid", pid.trim(), "-f", "/dev/null"])
-            .output()
+            .run_output()
             .expect("wait for the cleanup");
         assert!(waited.status.success());
         dx_testing::read(&work.join("temp/dx-free-disk/status"))

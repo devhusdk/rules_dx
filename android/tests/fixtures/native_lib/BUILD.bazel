@@ -119,6 +119,7 @@ rust_test(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

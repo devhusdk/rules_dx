@@ -1,11 +1,8 @@
 //! Device, emulator and API 34 libraries carry the architecture and API level they were built for.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::process::Command;
 
@@ -14,7 +11,7 @@ mod tests {
         let path = env::var(library).unwrap_or_else(|_| panic!("{library}"));
         let output = Command::new(tool)
             .args([flag, &path])
-            .output()
+            .run_output()
             .expect("run llvm-readelf");
         assert!(output.status.success(), "llvm-readelf {flag} {path} failed");
         String::from_utf8(output.stdout).expect("utf8 output")

@@ -1,7 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
+use dx_testing::CommandExt as _;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -241,7 +238,7 @@ fn analyze(root: &Path) -> Vec<Value> {
         .args(["--suppress-analytics", "analyze", "--format=json"])
         .arg(format!("--cache={}", root.join(".cache").display()))
         .arg(root)
-        .output()
+        .run_output()
         .expect("spawn dart analyze");
     let report: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|error| {
         panic!(

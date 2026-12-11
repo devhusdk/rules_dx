@@ -13,6 +13,17 @@ const GEOMETRY: &str = "tools/docs/ruby/fixture/lib/geometry.rb";
 const SHAPES: &str = "tools/docs/ruby/fixture/lib/geometry/shapes.rb";
 const CRLF_SHAPES: &str = "tools/docs/ruby/fixture/crlf/shapes.rb";
 
+#[derive(Clone, Copy)]
+struct RunArgs<'paths> {
+    yard_lib: &'paths Path,
+    own: &'paths Path,
+    srcs: &'paths Path,
+    deps: &'paths Path,
+    cwd: &'paths Path,
+    home: &'paths Path,
+    plugin_lib: Option<&'paths Path>,
+}
+
 struct Driver {
     _scratch: dx_test_scratch::TempDir,
     dir: PathBuf,
@@ -61,23 +72,27 @@ impl Driver {
         let srcs = self.manifest("context.tsv", &[])?;
         let deps = self.dir.join("deps.tsv");
         fs::write(&deps, "").map_err(|error| format!("write the deps manifest: {error}"))?;
-        self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
+        self.run_with(RunArgs {
+            yard_lib,
+            own,
+            srcs: &srcs,
+            deps: &deps,
+            cwd,
+            home,
+            plugin_lib,
+        })
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn run_with(
-        &self,
-        yard_lib: &Path,
-        own: &Path,
-        srcs: &Path,
-        deps: &Path,
-        cwd: &Path,
-        home: &Path,
-        plugin_lib: Option<&Path>,
-    ) -> Result<(i32, String), String> {
+    fn run_with(&self, args: RunArgs<'_>) -> Result<(i32, String), String> {
+        let RunArgs {
+            yard_lib,
+            own,
+            srcs,
+            deps,
+            cwd,
+            home,
+            plugin_lib,
+        } = args;
         let mut command = Command::new(dx_testing::env_file("DX_RUBY"));
         let _unused = command.arg("--disable-gems").arg("-I").arg(yard_lib);
         if let Some(lib) = plugin_lib {
@@ -440,15 +455,15 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
     )
     .expect("write the deps manifest");
     let (code, stderr) = driver
-        .run_with(
-            &yard_lib().expect("yard lib"),
-            &own,
-            &srcs,
-            &deps,
-            &driver.dir,
-            &driver.dir,
-            None,
-        )
+        .run_with(RunArgs {
+            yard_lib: &yard_lib().expect("yard lib"),
+            own: &own,
+            srcs: &srcs,
+            deps: &deps,
+            cwd: &driver.dir,
+            home: &driver.dir,
+            plugin_lib: None,
+        })
         .expect("run ruby");
     assert_eq!(code, 0i32, "{stderr}");
     let out = driver.dir.join("out.ir.pb");
@@ -483,15 +498,15 @@ fn a_context_manifest_may_repeat_own_and_dep_files() {
     for context in [&[dep][..], &[dep, own_rel, dep][..]] {
         let srcs = driver.manifest("context.tsv", context).expect("manifest");
         let (code, stderr) = driver
-            .run_with(
-                &yard_lib().expect("yard lib"),
-                &own,
-                &srcs,
-                &deps,
-                &driver.dir,
-                &driver.dir,
-                None,
-            )
+            .run_with(RunArgs {
+                yard_lib: &yard_lib().expect("yard lib"),
+                own: &own,
+                srcs: &srcs,
+                deps: &deps,
+                cwd: &driver.dir,
+                home: &driver.dir,
+                plugin_lib: None,
+            })
             .expect("run ruby");
         assert_eq!(code, 0i32, "{stderr}");
         outputs.push(bytes_of(&driver.out()).expect("read the output"));

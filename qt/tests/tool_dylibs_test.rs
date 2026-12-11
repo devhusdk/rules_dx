@@ -1,13 +1,10 @@
 //! Tests the dynamic libraries of the Qt tools.
 
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use dx_testing::CommandExt as _;
 
 const TOOLS: [&str; 7] = [
     "bin/lrelease",
@@ -50,7 +47,7 @@ fn otool(flag: &str, image: &Path) -> String {
     let done = Command::new(PathBuf::from(runfiles).join(llvm_otool))
         .arg(flag)
         .arg(image)
-        .output()
+        .run_output()
         .expect("run otool");
     assert!(done.status.success(), "otool {flag} {}", image.display());
     String::from_utf8_lossy(&done.stdout).into_owned()

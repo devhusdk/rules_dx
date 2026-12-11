@@ -102,6 +102,7 @@ rust_test(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(

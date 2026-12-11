@@ -1,25 +1,22 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
 use core::fmt;
+use core::time::Duration;
 use std::env;
-use std::io;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 use support_matrix as _;
 use yaml_serde as _;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process_core::capture::{RunError, run_captured};
 use serde_json::Value;
 
 const DIR: &str = "tools/docs/support_matrix";
 const USAGE: &str = "usage: row_tests <bazel> <platform> [bazel flags]";
+const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Debug)]
 enum RowTestsError {
@@ -41,7 +38,7 @@ enum RowTestsError {
     },
     Spawn {
         program: String,
-        source: io::Error,
+        source: RunError,
     },
     Usage,
     Write(PathIoError),
@@ -94,17 +91,19 @@ fn bazel(
     rest: &[&str],
     flags: &[String],
 ) -> Result<String, RowTestsError> {
-    let done = Command::new(program)
-        .current_dir(workspace)
-        .arg(verb)
-        .args(flags)
-        .args(rest)
-        .output()
-        .map_err(|source| RowTestsError::Spawn {
-            program: program.to_owned(),
-            source,
-        })?;
-    if !done.status.success() {
+    let done = run_captured(
+        Command::new(program)
+            .current_dir(workspace)
+            .arg(verb)
+            .args(flags)
+            .args(rest),
+        BAZEL_TIMEOUT,
+    )
+    .map_err(|source| RowTestsError::Spawn {
+        program: program.to_owned(),
+        source,
+    })?;
+    if !done.success() {
         return Err(RowTestsError::Bazel {
             verb: verb.to_owned(),
             stderr: String::from_utf8_lossy(&done.stderr).into_owned(),

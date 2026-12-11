@@ -1,14 +1,10 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 extern crate alloc;
 
 #[cfg(test)]
 mod tests {
     use alloc::collections::BTreeMap;
     use core::slice;
+    use dx_testing::CommandExt as _;
     use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -91,7 +87,7 @@ mod tests {
             .arg(tool("DX_SHELLCHECK"))
             .args(["-pyflakes=", "-no-color", "-oneline"])
             .args(workflows)
-            .output()
+            .run_output()
             .expect("actionlint runs")
     }
 
@@ -279,7 +275,7 @@ mod tests {
             .args(["--builtin-schema", ACTION_SCHEMA])
             .args(["--output-format", "json", "--verbose", "--color", "never"])
             .args(actions.iter().map(|entry| &entry.1))
-            .output()
+            .run_output()
             .expect("check-jsonschema runs");
         let report: serde_json::Value =
             serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {

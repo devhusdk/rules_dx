@@ -187,6 +187,16 @@ impl Locations {
     }
 }
 
+struct Entry<'item> {
+    segments: &'item [String],
+    kind: SymbolKind,
+    signature: String,
+    path: &'item [i32],
+    parent: Option<&'item [String]>,
+    params: Vec<Param>,
+    returns: Option<Returns>,
+}
+
 impl Builder<'_> {
     fn collect_maps(&mut self, prefix: &str, messages: &[DescriptorProto]) {
         for message in messages {
@@ -224,44 +234,44 @@ impl Builder<'_> {
     ) {
         let mut segments = scope.to_vec();
         segments.push(item.name().to_owned());
-        self.push(
-            &segments,
-            SymbolKind::Enum,
-            format!("enum {}", item.name()),
+        self.push(Entry {
+            segments: &segments,
+            kind: SymbolKind::Enum,
+            signature: format!("enum {}", item.name()),
             path,
-            nested.then_some(scope),
-            Vec::new(),
-            None,
-        );
+            parent: nested.then_some(scope),
+            params: Vec::new(),
+            returns: None,
+        });
         for (index, value) in item.value.iter().enumerate() {
             let mut value_path = path.to_vec();
             value_path.extend([ENUM_VALUE, proto_index(index)]);
             let mut value_segments = segments.clone();
             value_segments.push(value.name().to_owned());
-            self.push(
-                &value_segments,
-                SymbolKind::EnumVariant,
-                format!("{} = {};", value.name(), value.number()),
-                &value_path,
-                Some(&segments),
-                Vec::new(),
-                None,
-            );
+            self.push(Entry {
+                segments: &value_segments,
+                kind: SymbolKind::EnumVariant,
+                signature: format!("{} = {};", value.name(), value.number()),
+                path: &value_path,
+                parent: Some(&segments),
+                params: Vec::new(),
+                returns: None,
+            });
         }
     }
 
     fn message(&mut self, scope: &[String], nested: bool, path: &[i32], message: &DescriptorProto) {
         let mut segments = scope.to_vec();
         segments.push(message.name().to_owned());
-        self.push(
-            &segments,
-            SymbolKind::Class,
-            format!("message {}", message.name()),
+        self.push(Entry {
+            segments: &segments,
+            kind: SymbolKind::Class,
+            signature: format!("message {}", message.name()),
             path,
-            nested.then_some(scope),
-            Vec::new(),
-            None,
-        );
+            parent: nested.then_some(scope),
+            params: Vec::new(),
+            returns: None,
+        });
         for (index, field) in message.field.iter().enumerate() {
             let mut field_path = path.to_vec();
             field_path.extend([MESSAGE_FIELD, proto_index(index)]);
@@ -280,15 +290,15 @@ impl Builder<'_> {
                 };
                 format!("{label}{ty} {} = {};", field.name(), field.number())
             };
-            self.push(
-                &field_segments,
-                SymbolKind::Field,
+            self.push(Entry {
+                segments: &field_segments,
+                kind: SymbolKind::Field,
                 signature,
-                &field_path,
-                Some(&segments),
-                Vec::new(),
-                None,
-            );
+                path: &field_path,
+                parent: Some(&segments),
+                params: Vec::new(),
+                returns: None,
+            });
         }
         for (index, child) in message.nested_type.iter().enumerate() {
             if child
@@ -309,20 +319,16 @@ impl Builder<'_> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn push(
-        &mut self,
-        segments: &[String],
-        kind: SymbolKind,
-        signature: String,
-        path: &[i32],
-        parent: Option<&[String]>,
-        params: Vec<Param>,
-        returns: Option<Returns>,
-    ) {
+    fn push(&mut self, entry: Entry<'_>) {
+        let Entry {
+            segments,
+            kind,
+            signature,
+            path,
+            parent,
+            params,
+            returns,
+        } = entry;
         let (doc, line) = self.locations.get(path);
         let id_of = |ids: &[String]| {
             format!(
@@ -374,15 +380,15 @@ impl Builder<'_> {
     ) {
         let mut segments = scope.to_vec();
         segments.push(item.name().to_owned());
-        self.push(
-            &segments,
-            SymbolKind::Interface,
-            format!("service {}", item.name()),
+        self.push(Entry {
+            segments: &segments,
+            kind: SymbolKind::Interface,
+            signature: format!("service {}", item.name()),
             path,
-            nested.then_some(scope),
-            Vec::new(),
-            None,
-        );
+            parent: nested.then_some(scope),
+            params: Vec::new(),
+            returns: None,
+        });
         for (index, method) in item.method.iter().enumerate() {
             let mut method_path = path.to_vec();
             method_path.extend([SERVICE_METHOD, proto_index(index)]);
@@ -404,22 +410,22 @@ impl Builder<'_> {
                 "rpc {}({in_stream}{input}) returns ({out_stream}{output});",
                 method.name()
             );
-            self.push(
-                &method_segments,
-                SymbolKind::Method,
+            self.push(Entry {
+                segments: &method_segments,
+                kind: SymbolKind::Method,
                 signature,
-                &method_path,
-                Some(&segments),
-                vec![Param {
+                path: &method_path,
+                parent: Some(&segments),
+                params: vec![Param {
                     name: "request".to_owned(),
                     r#type: format!("{in_stream}{input}"),
                     doc: String::new(),
                 }],
-                Some(Returns {
+                returns: Some(Returns {
                     r#type: format!("{out_stream}{output}"),
                     doc: String::new(),
                 }),
-            );
+            });
         }
     }
 }

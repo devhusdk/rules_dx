@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(windows))]
+    use dx_testing::CommandExt as _;
     use std::path::PathBuf;
     #[cfg(not(windows))]
     use std::process::Command;
@@ -75,10 +77,6 @@ mod tests {
 
     #[cfg(not(windows))]
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )]
     fn ledger_runs_from_the_extracted_archive() {
         let archive = archives()
             .into_iter()
@@ -98,7 +96,7 @@ mod tests {
             .args(["5", "7"])
             .env_clear()
             .current_dir(scratch)
-            .output()
+            .run_output()
             .expect("run ledger");
         assert!(out.status.success(), "ledger failed: {out:?}");
         assert_eq!(
@@ -108,10 +106,6 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )]
     fn resign(dir: &Path) {
         let mut files = Vec::new();
         collect(dir, &mut files);
@@ -122,7 +116,7 @@ mod tests {
             let out = Command::new("codesign")
                 .args(["--force", "--sign", "-"])
                 .arg(&file)
-                .output()
+                .run_output()
                 .expect("run codesign");
             assert!(out.status.success(), "codesign {}: {out:?}", file.display());
         }

@@ -1,12 +1,9 @@
 //! Drives the managed development server over real HTTP and its negatives.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -147,7 +144,7 @@ mod tests {
         let path = dx_testing::resolve_runfiles(&rel);
         let output = Command::new(&path)
             .args(extra)
-            .output()
+            .run_output()
             .expect("run the server");
         (
             output.status.code(),

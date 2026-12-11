@@ -87,6 +87,7 @@ rust_test(
     deps = [
         "//apple/private/tools/ops",
         "//cli/archive:dx_archive",
+        "//tools/testing:dx_testing",
     ],
 )
 

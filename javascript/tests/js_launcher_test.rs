@@ -1,13 +1,6 @@
-#![cfg_attr(
-    unix,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
-
 #[cfg(unix)]
 mod probe {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
@@ -76,7 +69,7 @@ exit "${PROBE_EXIT:-0}"
         if let Some(working) = cwd {
             let _dir = command.current_dir(working);
         }
-        let status = command.status().expect("run the launcher");
+        let status = command.run_status().expect("run the launcher");
         let text = fs::read_to_string(&out).expect("probe output");
         (parse(&text, status.code().unwrap_or(-1)), fix.entry, out)
     }

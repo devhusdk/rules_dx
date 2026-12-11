@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "compile_env.patch",
+    "dx_providers.patch",
     "empty_glob.patch",
     "hermetic_ocaml.patch",
     "native_cc_env.patch",

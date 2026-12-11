@@ -861,6 +861,7 @@ filegroup(
         "//ocaml:module_srcs",
         "//ocaml/private:module_srcs",
         "//ocaml/private/quality:module_srcs",
+        "//ocaml/private/rules:module_srcs",
         "//ocaml/private/toolchain:module_srcs",
         "//ocaml/private/toolchain/platform/emitter:module_srcs",
         "//ocaml/private/toolchain/platform/executor:module_srcs",

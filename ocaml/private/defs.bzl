@@ -3,18 +3,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(
-    "@rules_ocaml//build:providers.bzl",
-    _OCamlArchiveProvider = "OCamlArchiveProvider",
-    _OCamlCcInfo = "OCamlCcInfo",
-    _OCamlCodepsProvider = "OCamlCodepsProvider",
-    _OCamlDepsProvider = "OCamlDepsProvider",
-    _OCamlLibraryProvider = "OCamlLibraryProvider",
-    _OCamlModuleProvider = "OCamlModuleProvider",
-    _OCamlNsResolverProvider = "OCamlNsResolverProvider",
-    _OCamlSignatureProvider = "OCamlSignatureProvider",
-    _OcamlNsSubmoduleMarker = "OcamlNsSubmoduleMarker",
-)
-load(
     "@rules_ocaml//build:rules.bzl",
     _ocaml_binary = "ocaml_binary",
     _ocaml_library = "ocaml_library",
@@ -32,6 +20,18 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load(
+    "//ocaml/private/rules:providers.bzl",
+    _OCamlArchiveInfo = "OCamlArchiveInfo",
+    _OCamlCcInfo = "OCamlCcInfo",
+    _OCamlCodepsInfo = "OCamlCodepsInfo",
+    _OCamlDepsInfo = "OCamlDepsInfo",
+    _OCamlLibraryInfo = "OCamlLibraryInfo",
+    _OCamlModuleInfo = "OCamlModuleInfo",
+    _OCamlNsResolverInfo = "OCamlNsResolverInfo",
+    _OCamlNsSubmoduleInfo = "OCamlNsSubmoduleInfo",
+    _OCamlSignatureInfo = "OCamlSignatureInfo",
+)
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
 load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 
@@ -57,14 +57,14 @@ _SOURCE_EXTS = [".ml", ".mli"]
 
 _FORWARDED = [
     CcInfo,
-    _OCamlArchiveProvider,
+    _OCamlArchiveInfo,
     _OCamlCcInfo,
-    _OCamlCodepsProvider,
-    _OCamlLibraryProvider,
-    _OCamlModuleProvider,
-    _OCamlNsResolverProvider,
-    _OCamlSignatureProvider,
-    _OcamlNsSubmoduleMarker,
+    _OCamlCodepsInfo,
+    _OCamlLibraryInfo,
+    _OCamlModuleInfo,
+    _OCamlNsResolverInfo,
+    _OCamlSignatureInfo,
+    _OCamlNsSubmoduleInfo,
 ]
 
 def toolchain_choice(current, emitter):
@@ -123,7 +123,7 @@ def _library_forward_rule(provider, name, extra_providers = None, extra_attrs = 
             extra_attrs = extra_attrs,
             extra_providers = extra_providers,
             provides = [provider, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo] + ([OCamlCmtInfo] if extra_providers else []),
-            required_providers = [(provider, name), (_OCamlDepsProvider, "OCamlDepsProvider")],
+            required_providers = [(provider, name), (_OCamlDepsInfo, "OCamlDepsInfo")],
             upstream_providers = [[provider]],
             runtime = "besteffort",
             instrument_srcs = True,
@@ -132,11 +132,11 @@ def _library_forward_rule(provider, name, extra_providers = None, extra_attrs = 
         ),
     )
 
-_module_forward = _library_forward_rule(_OCamlModuleProvider, "OCamlModuleProvider", _cmt_providers, {"instrument_coverage": attr.bool(doc = "Whether to instrument the module for coverage.", default = True)})
+_module_forward = _library_forward_rule(_OCamlModuleInfo, "OCamlModuleInfo", _cmt_providers, {"instrument_coverage": attr.bool(doc = "Whether to instrument the module for coverage.", default = True)})
 
-_signature_forward = _library_forward_rule(_OCamlSignatureProvider, "OCamlSignatureProvider", _cmt_providers)
+_signature_forward = _library_forward_rule(_OCamlSignatureInfo, "OCamlSignatureInfo", _cmt_providers)
 
-_library_forward = _library_forward_rule(_OCamlLibraryProvider, "OCamlLibraryProvider", _library_cmt_providers, {"manifest": attr.label_list(cfg = _toolchain, doc = "The modules and libraries the library bundles; their typed trees are forwarded in OCamlCmtInfo.")})
+_library_forward = _library_forward_rule(_OCamlLibraryInfo, "OCamlLibraryInfo", _library_cmt_providers, {"manifest": attr.label_list(cfg = _toolchain, doc = "The modules and libraries the library bundles; their typed trees are forwarded in OCamlCmtInfo.")})
 
 def launcher_descriptor(ocamlrun, bytecode):
     """Returns the native launcher descriptor that runs one bytecode file on the runfiles ocamlrun."""
@@ -357,7 +357,7 @@ def ocaml_fuzz_test(name, *, main = None, deps = None, visibility = None, tags =
 
 _ocaml_benchmark_lib = dx_private_dep_rule(
     Label("//ocaml/private/bench:dx_bench"),
-    _FORWARDED + [_OCamlDepsProvider, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OCamlCmtInfo, OutputGroupInfo],
+    _FORWARDED + [_OCamlDepsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OCamlCmtInfo, OutputGroupInfo],
     "Provides the Dx_bench module ocaml_bench links.",
 )
 

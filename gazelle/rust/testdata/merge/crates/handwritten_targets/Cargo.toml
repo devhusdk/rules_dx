@@ -1,0 +1,7 @@
+[package]
+name = "handwritten_targets"
+version = "0.0.0"
+
+[lib]
+name = "handwritten_targets"
+path = "src/lib.rs"

@@ -102,3 +102,19 @@ func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 		})
 	}
 }
+
+func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "dub.lock.json", `{"ecosystem": "dub", "packages": []}`)
+	dotFile(t, root, "tests/fixtures/my-app/dub.lock.json", `{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	if errs := ConfigureExternal(cfg, "tests/fixtures/my-app", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	got, _ := ExternalLabels(cfg, "dub", "silly")
+	if want := "@dub_tests.fixtures.my-app//silly"; labelStrings(got) != want {
+		t.Errorf("silly = %q, want %q", labelStrings(got), want)
+	}
+}

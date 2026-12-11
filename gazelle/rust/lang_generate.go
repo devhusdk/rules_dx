@@ -1284,11 +1284,14 @@ func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) 
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || keep(existing) {
+		if hasHandwrittenAttr(existing) || keep(existing) || common.ConsumesGenerated(file, existing) {
 			return true
 		}
 		crate := existing.AttrString("crate")
-		if len(crate) < 2 || crate[0] != ':' || seen[existing.Name()] {
+		if crate != "" && crate[0] != ':' {
+			return true
+		}
+		if len(crate) < 2 || seen[existing.Name()] {
 			return false
 		}
 		seen[existing.Name()] = true

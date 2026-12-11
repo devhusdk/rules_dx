@@ -70,6 +70,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
+		OwnsByName:   true,
 		IsSource: func(file string) bool {
 			return isSupported(file) && !IsTestSource(file) && !IsBuildScript(file)
 		},

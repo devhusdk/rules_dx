@@ -43,7 +43,6 @@ lua_test(
     deps = [":lib"],
 )
 
-# keep
 lua_test(
     name = "coverage_probe_test",
     main = "coverage_probe_test.lua",

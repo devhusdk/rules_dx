@@ -1,0 +1,14 @@
+load("@rules_dx//api_spec:defs.bzl", "api_spec_library")
+load("@rules_dx//terraform:defs.bzl", "terraform_library")
+
+terraform_library(name = "bare")
+
+terraform_library(
+    name = "root",
+    deps = [":bare"],
+)
+
+api_spec_library(
+    name = "shared",
+    refs = ["error.yaml"],
+)

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -22,6 +23,8 @@ const (
 	libraryKind  = "python_library"
 	testKind     = "python_test"
 	binaryKind   = "python_binary"
+
+	runfilesImport = "python.runfiles"
 )
 
 var pythonKinds = map[string]rule.KindInfo{
@@ -138,6 +141,9 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 		}
 		if matches := ix.FindRulesByImportWithConfig(c, imp, languageName); len(matches) > 0 {
 			return common.JSLookup{Matches: matches, Matched: name}
+		}
+		if name == runfilesImport {
+			return common.JSLookup{Override: label.Label{Repo: "rules_python", Pkg: "python/runfiles", Name: "runfiles"}, HasOverride: true, Matched: name}
 		}
 		i := strings.LastIndexByte(name, '.')
 		if i < 0 {

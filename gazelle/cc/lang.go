@@ -151,7 +151,15 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 		DefinesMain:  DefinesMain,
 		MainRule:     "cc_binary",
 		MainPhrase:   "main-defining sources",
-		ParseImports: ParseQuotedIncludes,
+		ParseImports: func(content []byte) []string {
+			imports := ParseQuotedIncludes(content)
+			for _, inc := range ParseSystemIncludes(content) {
+				if common.MappedByOverride(args.Config, languageName, inc.Path) && !slices.Contains(imports, inc.Path) {
+					imports = append(imports, inc.Path)
+				}
+			}
+			return imports
+		},
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			r := rule.NewRule(LibraryKind, name)
 			if len(sources) > 0 {

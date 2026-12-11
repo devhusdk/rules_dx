@@ -1,0 +1,31 @@
+load("@crates//handwritten_targets:data.bzl", "aliases")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "handwritten_targets",
+    srcs = ["src/lib.rs"],
+    aliases = aliases(),
+    crate_name = "handwritten_targets",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+genrule(
+    name = "gen",
+    outs = ["generated/gen.rs"],
+    cmd = "touch $@",
+)
+
+rust_library(
+    name = "generated",
+    srcs = ["generated/gen.rs"],
+    crate_root = "generated/gen.rs",
+)
+
+rust_test(
+    name = "other_unit_test",
+    size = "small",
+    crate = "//other:lib",
+)

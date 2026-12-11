@@ -1,0 +1,17 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+genrule(
+    name = "gen",
+    outs = ["Gen.kt"],
+    cmd = "echo 'class Gen' > $@",
+)
+
+kotlin_library(
+    name = "gen_lib",
+    srcs = ["Gen.kt"],
+)
+
+kotlin_library(
+    name = "from_label",
+    srcs = [":gen"],
+)

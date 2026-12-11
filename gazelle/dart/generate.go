@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -290,12 +291,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
+	handwritten := map[string]bool{}
 	for _, e := range entries {
 		if e.kind == libKind {
 			m := rule.NewRule(MetadataKind, MetadataName)
 			m.SetAttr("package_name", spec.Name)
 			result.Gen = append(result.Gen, m)
 			result.Imports = append(result.Imports, nil)
+			if name := handwrittenLibrary(args.File, e); name != "" {
+				handwritten[name] = true
+				continue
+			}
 		}
 		r := rule.NewRule(e.kind, e.name)
 		if e.kind == testKind {
@@ -312,7 +318,24 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, nil)
+	return common.MergeStaleOwned(args.File, result, kinds, func(r *rule.Rule) bool {
+		return !(r.Kind() == libKind && handwritten[r.Name()])
+	})
+}
+
+func handwrittenLibrary(file *rule.File, e *entry) string {
+	if file == nil {
+		return ""
+	}
+	for _, r := range file.Rules {
+		if r.Kind() != e.kind || r.Name() == e.name {
+			continue
+		}
+		if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
+			return r.Name()
+		}
+	}
+	return ""
 }
 
 func mergeSorted(a, b []string) []string {

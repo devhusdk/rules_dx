@@ -9,7 +9,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-# keep
 lua_test(
     name = "inspect_test",
     main = "inspect_test.lua",

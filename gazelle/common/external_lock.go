@@ -118,7 +118,7 @@ func placeLockManifest(m externalManifest, rel string) externalManifest {
 		return m
 	}
 	placed := *lm
-	placed.repo = lm.entry.Hub + "_" + strings.NewReplacer("/", "_", "-", "_", ".", "_").Replace(rel)
+	placed.repo = lm.entry.Hub + "_" + strings.ReplaceAll(rel, "/", ".")
 	return &placed
 }
 

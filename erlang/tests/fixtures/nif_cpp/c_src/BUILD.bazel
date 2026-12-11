@@ -20,7 +20,7 @@ cc_library(
     ],
     linkstatic = True,
     visibility = ["//visibility:public"],
-    deps = ["@dx_erlang_toolchains//:erl_nif"],  # keep
+    deps = ["@dx_erlang_toolchains//:erl_nif"],
 )
 
 real_source_target(

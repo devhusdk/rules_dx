@@ -16,7 +16,6 @@ exports_files([
     "pubspec.yaml",
 ])
 
-# keep
 dart_library(
     name = "bench",
     srcs = ["lib/dx_bench.dart"],

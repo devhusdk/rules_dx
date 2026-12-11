@@ -1,0 +1,24 @@
+load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "bench",
+)
+
+dart_library(
+    name = "handwritten",
+    srcs = ["lib/bench.dart"],
+    package = ":pubspec-metadata",
+)
+
+genrule(
+    name = "model_gen",
+    outs = ["model.g.dart"],
+    cmd = "touch $@",
+)
+
+dart_library(
+    name = "generated",
+    srcs = [":model_gen"],
+    package = ":pubspec-metadata",
+)

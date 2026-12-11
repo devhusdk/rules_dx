@@ -1348,7 +1348,7 @@ mod tests {
         let _unused9 = write_crate_file(
             &consumer,
             manifest_name(),
-            "[package]\nname = \"consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[dependencies]\ncrates_demo = \"0.0.0\"\n",
+            "[package]\nname = \"consumer\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n[dependencies]\ncrates_demo = \"0.0.0\"\n",
         );
         let _unused8 = write_crate_file(
             &consumer,

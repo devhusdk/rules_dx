@@ -1,6 +1,6 @@
 load("@dx_crates//swift_lock:data.bzl", "aliases", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -36,11 +36,10 @@ dx_subcommand(
     name = "lock",
     path_args = {"--swift": "//swift/private/tools:swift"},
     subcommand = "swift_lock",
-    target_compatible_with = on_os(
-        ["@platforms//:incompatible"],
-        linux = [],
-        macos = [],
-    ),
+    target_compatible_with = only_on([
+        "@platforms//os:linux",
+        "@platforms//os:macos",
+    ]),
     visibility = ["//:__subpackages__"],
 )
 
@@ -66,11 +65,10 @@ rust_test(
         "SWIFT": "$(rootpath //swift/private/tools:swift)",
     },
     tags = ["block-network"],
-    target_compatible_with = on_os(
-        ["@platforms//:incompatible"],
-        linux = [],
-        macos = [],
-    ),
+    target_compatible_with = only_on([
+        "@platforms//os:linux",
+        "@platforms//os:macos",
+    ]),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

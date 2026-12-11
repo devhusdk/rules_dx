@@ -1,6 +1,7 @@
 """The PHP that loads PCOV and the descriptor dx-runtime's php_coverage helper reads under coverage."""
 
 load("//core:cells.bzl", "cell_setting")
+load("//core:platform_key.bzl", "only_on")
 load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
@@ -75,10 +76,7 @@ def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
             interpreter = repo + "//:php.exe",
             libraries = [repo + "//:php8.dll", Label("//cc/private/toolchain:msvc_vcruntime")],
             pcov = repo + "//:php_pcov.dll",
-            target_compatible_with = select({
-                setting: [],
-                "//conditions:default": incompatible,
-            }),
+            target_compatible_with = only_on([setting]),
             visibility = visibility,
         )
         cases[setting] = ":" + name + "_" + cell

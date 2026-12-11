@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//hermetic:data.bzl", "aliases", "all_crate_deps")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -42,18 +42,16 @@ exports_files(
 
 WINDOWS = ["@platforms//os:windows"]
 
-LINUX_MACOS = on_os(
-    ["@platforms//:incompatible"],
-    linux = [],
-    macos = [],
-)
+LINUX_MACOS = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+])
 
-LINUX_MACOS_WINDOWS = on_os(
-    ["@platforms//:incompatible"],
-    linux = [],
-    macos = [],
-    windows = [],
-)
+LINUX_MACOS_WINDOWS = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+    "@platforms//os:windows",
+])
 
 MANIFEST_HOSTS = HERMETIC_COMPATIBLE_WITH
 

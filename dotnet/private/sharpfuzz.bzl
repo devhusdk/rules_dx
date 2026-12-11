@@ -2,14 +2,14 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
 load("//core:fuzz.bzl", "dx_fuzz_target")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "only_on")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
 
 SHARPFUZZ = [
     Label("@nuget//sharpfuzz"),
 ]
 
-_SUPPORTED = on_os(["@platforms//:incompatible"], linux = [], macos = [])
+_SUPPORTED = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos")])
 
 DxSharpFuzzInfo = provider(
     doc = "A target's runtime info with first-party assemblies instrumented by SharpFuzz.",

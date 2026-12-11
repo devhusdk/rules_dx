@@ -4,11 +4,10 @@ load("//core:platform_key.bzl", "on_os", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary")
 
-_SUPPORTED = on_os(
-    ["@platforms//:incompatible"],
-    linux = [],
-    macos = [],
-)
+_SUPPORTED = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+])
 
 rust_binary(
     name = "instrument",

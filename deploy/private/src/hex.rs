@@ -447,15 +447,10 @@ mod tests {
         assert!(error.to_string().contains("no rebar.config"), "{error}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn hex_run_hides_key_and_uses_empty_home() {
         let scratch = scratch_dir();
-        let fake = scratch.path().join("mix");
-        dx_testing::executable_script(
-            &fake,
-            "#!/bin/sh\necho \"key $HEX_API_KEY\" >&2\n[ -z \"$(ls -A \"$HOME\")\" ] && echo \"home empty\" >&2\nexit 1\n",
-        );
+        let fake = stub_tool(scratch.path(), "mix-fails");
         let error = hex_run(&fake, &["hex.publish", "--yes"], scratch.path(), "s3cret")
             .expect_err("publish fails");
         assert!(
@@ -470,7 +465,7 @@ mod tests {
         assert!(message.contains("\nhex: key [redacted]"), "{message}");
         assert!(message.contains("\nhex: home empty"), "{message}");
         assert!(!message.contains("s3cret"), "{message}");
-        fs::write(&fake, "#!/bin/sh\nexit 0\n").expect("rewrite");
-        hex_run(&fake, &[], scratch.path(), "").expect("tool succeeds");
+        let passing = stub_tool(scratch.path(), "succeed");
+        hex_run(&passing, &[], scratch.path(), "").expect("tool succeeds");
     }
 }

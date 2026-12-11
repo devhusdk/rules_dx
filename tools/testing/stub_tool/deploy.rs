@@ -190,6 +190,105 @@ fn apidiff(args: &[String]) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn gem_build(args: &[String]) -> io::Result<ExitCode> {
+    let Some(output) = args
+        .get(3)
+        .filter(|_| args.first().is_some_and(|a| a == "build"))
+    else {
+        return Ok(ExitCode::FAILURE);
+    };
+    fs::copy(beside_exe("gem-payload")?, output).map(drop)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn japicmp_removed(args: &[String]) -> io::Result<ExitCode> {
+    log_line("args", args, false)?;
+    fail_with("---! REMOVED METHOD: PUBLIC(-) void gone()")
+}
+
+fn conan_log(args: &[String]) -> io::Result<ExitCode> {
+    let password = env::var("CONAN_PASSWORD").unwrap_or_else(|_| "none".to_owned());
+    let first = args.first().map_or("", String::as_str);
+    writeln!(open("log", true)?, "{first}:{password}")?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn mix_fails() -> io::Result<ExitCode> {
+    let mut err = io::stderr().lock();
+    writeln!(err, "key {}", env::var("HEX_API_KEY").unwrap_or_default())?;
+    let home = env::var_os("HOME").unwrap_or_default();
+    if fs::read_dir(home)?.next().is_none() {
+        writeln!(err, "home empty")?;
+    }
+    Ok(ExitCode::FAILURE)
+}
+
+fn env_dump() -> io::Result<ExitCode> {
+    let mut out = io::stdout().lock();
+    for (key, value) in env::vars() {
+        writeln!(out, "{key}={value}")?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn gh_previous_release() -> io::Result<ExitCode> {
+    write!(io::stdout(), "tag\tv1.2.2\nasset\tapp.tar.gz\t1234\n")?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn gh_api_put(args: &[String]) -> io::Result<ExitCode> {
+    let token = env::var("GH_TOKEN").unwrap_or_default();
+    writeln!(open("gh.log", true)?, "{token} {}", args.join(" "))?;
+    if args.get(2).is_some_and(|arg| arg == "PUT") {
+        return Ok(ExitCode::SUCCESS);
+    }
+    writeln!(io::stderr(), "gh: Not Found (HTTP 404)")?;
+    Ok(ExitCode::FAILURE)
+}
+
+fn gh_probe(args: &[String]) -> io::Result<ExitCode> {
+    let mut log = open("gh.log", false)?;
+    writeln!(log, "{}", env::current_dir()?.display())?;
+    for arg in args {
+        writeln!(log, "{arg}")?;
+    }
+    log_env("gh.env")?;
+    Ok(ExitCode::SUCCESS)
+}
+
+const GIT_LOG: &str = "aaaaaaa1\0feat(cli): add init\0\u{1e}bbbbbbb2\0fix: stop crash\0\u{1e}ccccccc3\0fix: second\0\u{1e}";
+
+fn git_history(args: &[String]) -> io::Result<ExitCode> {
+    let joined = args.join(" ");
+    let mut out = io::stdout().lock();
+    match args.first().map(String::as_str) {
+        Some("tag") => writeln!(out, "v1.1.0")?,
+        Some("describe") if joined.contains("--match") => writeln!(out, "v1.0.0")?,
+        Some("describe") => writeln!(out, "mirror-php-8.5.12")?,
+        Some("log") if joined.contains("v1.0.0..") => write!(out, "{GIT_LOG}")?,
+        Some("diff") if joined == "diff v1.0.0 v1.1.0 -- api/" => {
+            write!(out, "--- a/api/cli.json\n+++ b/api/cli.json\n-old\n+new\n")?;
+        }
+        Some("diff") if joined == "diff v1.0.0 v1.1.0 -- big/" => {
+            for _ in 0..50_000 {
+                writeln!(out, "+line")?;
+            }
+        }
+        Some("diff") => return Ok(ExitCode::FAILURE),
+        _ => {}
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn gem_repush() -> io::Result<ExitCode> {
+    let token = env::var("GEM_HOST_API_KEY").unwrap_or_default();
+    writeln!(
+        io::stderr(),
+        "Repushing of gem versions is not allowed {token}"
+    )?;
+    Ok(ExitCode::FAILURE)
+}
+
 pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
     if let Some(code) = mode.strip_prefix("record-").and_then(exit_code) {
         return Some(record(args, false).map(|()| code));
@@ -229,6 +328,16 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
         "apidiff" => Some(apidiff(args)),
         "apitool" => Some(apitool(args)),
         "dart" => Some(flutter_dart(args)),
+        "gem-build" => Some(gem_build(args)),
+        "japicmp-removed" => Some(japicmp_removed(args)),
+        "conan-log" => Some(conan_log(args)),
+        "mix-fails" => Some(mix_fails()),
+        "env-dump" => Some(env_dump()),
+        "gh-previous-release" => Some(gh_previous_release()),
+        "gh-api-put" => Some(gh_api_put(args)),
+        "gh-probe" => Some(gh_probe(args)),
+        "git" => Some(git_history(args)),
+        "gem-repush" => Some(gem_repush()),
         "cargo-no-license" => Some(cargo_failure(&["error: no license or license-file"])),
         _ => None,
     }

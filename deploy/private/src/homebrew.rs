@@ -563,7 +563,6 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     }
 
-    #[cfg(unix)]
     #[test]
     fn live_run_pushes_the_formula_through_gh_api() {
         if env_test_in_child("homebrew::tests::live_run_pushes_the_formula_through_gh_api") {
@@ -578,14 +577,9 @@ mod tests {
             r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
         )
         .expect("write release");
-        let log = scratch.path().join("gh.log");
-        dx_testing::executable_script(
-            &runfiles.join("gh"),
-            &format!(
-                "#!/bin/sh\necho \"$GH_TOKEN $*\" >> {}\n[ \"$3\" = PUT ] || {{ echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }}\n",
-                log.display()
-            ),
-        );
+        drop(stub_tool(&runfiles, "gh-api-put"));
+        let gh_rloc = format!("gh-api-put{}", env::consts::EXE_SUFFIX);
+        let log = runfiles.join("gh.log");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let ruby = pinned_ruby();
@@ -599,7 +593,7 @@ mod tests {
             ],
             || {
                 let mut launch = launch();
-                launch.gh_rloc = "gh";
+                launch.gh_rloc = &gh_rloc;
                 launch.ruby_rloc = &ruby;
                 homebrew_tap_main(&launch, &argv)
             },
@@ -621,7 +615,6 @@ mod tests {
         assert!(!lines[1].contains("sha="), "{logged}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn live_run_pushes_nothing_when_the_formula_fails_the_syntax_check() {
         if env_test_in_child(
@@ -638,12 +631,12 @@ mod tests {
             r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
         )
         .expect("write release");
-        let log = scratch.path().join("gh.log");
-        dx_testing::executable_script(
-            &runfiles.join("gh"),
-            &format!("#!/bin/sh\necho \"$*\" >> {}\n", log.display()),
-        );
-        dx_testing::executable_script(&runfiles.join("ruby"), "#!/bin/sh\nexit 1\n");
+        drop(stub_tool(&runfiles, "gh-api-put"));
+        drop(stub_tool(&runfiles, "record-1"));
+        let suffix = env::consts::EXE_SUFFIX;
+        let gh_rloc = format!("gh-api-put{suffix}");
+        let ruby_rloc = format!("record-1{suffix}");
+        let log = runfiles.join("gh.log");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let code = with_env(
@@ -656,8 +649,8 @@ mod tests {
             ],
             || {
                 let mut launch = launch();
-                launch.gh_rloc = "gh";
-                launch.ruby_rloc = "ruby";
+                launch.gh_rloc = &gh_rloc;
+                launch.ruby_rloc = &ruby_rloc;
                 homebrew_tap_main(&launch, &argv)
             },
         );

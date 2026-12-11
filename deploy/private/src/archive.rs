@@ -790,7 +790,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn archive_stage_runs_twice_into_one_outdir() {
         let scratch = scratch_dir();
         let app = scratch.path().join("app_name.txt");
@@ -804,8 +803,8 @@ mod tests {
             format!("{digest}  release_demo.tar.gz\n").as_bytes(),
         )
         .expect("write checksum");
-        set_mode(&tarball, 0o444);
-        set_mode(&checksum, 0o444);
+        set_readonly(&tarball, true);
+        set_readonly(&checksum, true);
         let outdir = scratch.path().join("out");
         let first = archive_stage_release(&app, &tarball, &checksum, &outdir).expect("first stage");
         let second =
@@ -815,8 +814,11 @@ mod tests {
             fs::read(&second.1).expect("read tarball"),
             b"archive-tarball-bytes-v1"
         );
-        assert_eq!(mode_bits(&second.1), 0o644);
-        assert_eq!(mode_bits(&second.2), 0o644);
+        #[cfg(unix)]
+        {
+            assert_eq!(mode_bits(&second.1), 0o644);
+            assert_eq!(mode_bits(&second.2), 0o644);
+        }
     }
 
     #[test]

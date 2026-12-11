@@ -378,16 +378,14 @@ mod tests {
         assert_eq!(scan_recorded(Some(&toml)), []);
     }
 
-    #[cfg(unix)]
     #[test]
     fn trivy_runs_without_the_registry_credentials() {
-        use crate::test_support::{env_test_in_child, with_env};
+        use crate::test_support::{env_test_in_child, stub_tool, with_env};
         if env_test_in_child("oci_scan::tests::trivy_runs_without_the_registry_credentials") {
             return;
         }
         let scratch = scratch_dir();
-        let tool = scratch.path().join("trivy");
-        dx_testing::executable_script(&tool, "#!/bin/sh\nexec env\n");
+        let tool = stub_tool(scratch.path(), "env-dump");
         let env = with_env(
             &[
                 ("DX_TRIVY", tool.to_str()),

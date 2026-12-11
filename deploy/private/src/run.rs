@@ -390,10 +390,9 @@ pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, St
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
-    use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+    use crate::test_support::{env_test_in_child, scratch_dir, stub_tool, with_env};
     use dx_testing::CommandExt as _;
 
     const TEST_GATE: OwnerGate = OwnerGate {
@@ -402,12 +401,6 @@ mod tests {
         credentials: &["TEST_USER", "TEST_TOKEN"],
         approved: "TEST_APPROVED",
     };
-
-    fn env_dumper(dir: &Path) -> PathBuf {
-        let path = dir.join("dump-env");
-        dx_testing::executable_script(&path, "#!/bin/sh\nexec env\n");
-        path
-    }
 
     fn child_env(cmd: &mut Command) -> Vec<String> {
         let out = cmd.run_output().expect("run dumper");
@@ -497,7 +490,7 @@ mod tests {
             return;
         }
         let scratch = scratch_dir();
-        let tool = env_dumper(scratch.path());
+        let tool = stub_tool(scratch.path(), "env-dump");
         with_env(
             &[
                 ("DX_RUN_PROBE", Some("leak")),

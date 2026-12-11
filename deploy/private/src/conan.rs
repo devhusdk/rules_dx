@@ -370,19 +370,11 @@ mod tests {
         assert_eq!(launch(Some("1")), 1i32);
     }
 
-    #[cfg(unix)]
     #[test]
     fn credentials_reach_only_the_upload_step() {
         let scratch = scratch_dir();
         let log = scratch.path().join("log");
-        let conan = scratch.path().join("conan");
-        dx_testing::executable_script(
-            &conan,
-            &format!(
-                "#!/bin/sh\necho \"$1:${{CONAN_PASSWORD:-none}}\" >> {}\n",
-                log.display()
-            ),
-        );
+        let conan = stub_tool(scratch.path(), "conan-log");
         let source = scratch.path().join("staging/recipe");
         fs::create_dir_all(&source).expect("recipe dir");
         let spec = ConanLaunch {

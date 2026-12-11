@@ -15,6 +15,7 @@ use core::fmt::{self, Display};
 use dx_atomic_fs::commit;
 use dx_atomic_fs::commit::TreeSwap;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::host::{Arch, Os};
 use flate2::read::MultiGzDecoder;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -215,15 +216,15 @@ fn oci_layout_json(path: &Path) -> Result<serde_json::Value, OciError> {
 }
 
 fn oci_check_source(image: &Path, platform: &str) -> io::Result<(&'static str, &'static str)> {
-    let (os, architecture) = match platform {
-        "linux/amd64" => ("linux", "amd64"),
-        "linux/arm64" => ("linux", "arm64"),
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("oci image: want platform linux/amd64 or linux/arm64, got '{platform}'"),
-            ));
-        }
+    let os = Os::Linux;
+    let Some(arch) = [Arch::X86_64, Arch::Arm64]
+        .into_iter()
+        .find(|arch| platform == format!("{}/{}", os.as_str(), arch.oci()))
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("oci image: want platform linux/amd64 or linux/arm64, got '{platform}'"),
+        ));
     };
     let src_str = image.to_string_lossy();
     if !(src_str.ends_with(".tar") || src_str.ends_with(".tar.gz") || image.is_dir()) {
@@ -234,7 +235,7 @@ fn oci_check_source(image: &Path, platform: &str) -> io::Result<(&'static str, &
             ),
         ));
     }
-    Ok((os, architecture))
+    Ok((os.as_str(), arch.oci()))
 }
 
 pub(crate) fn oci_build_layout(

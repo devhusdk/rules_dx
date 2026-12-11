@@ -38,7 +38,6 @@ pub(crate) const SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 
 const SKIPPED: &[&str] = &[
     "dx",
-    "dx.exe",
     "sh",
     "bash",
     "zsh",
@@ -46,9 +45,8 @@ const SKIPPED: &[&str] = &[
     "fish",
     "ksh",
     "cmd",
-    "cmd.exe",
-    "powershell.exe",
-    "pwsh.exe",
+    "powershell",
+    "pwsh",
     "timeout",
     "env",
     "nice",
@@ -508,7 +506,8 @@ fn outliving_ancestor(chain: &[(u32, String)], preferred: Option<u32>) -> Option
     }
     let is_skipped = |name: &str| {
         let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        SKIPPED.contains(&base.trim_start_matches('-').to_lowercase().as_str())
+        let stem = dx_path::host::strip_executable_suffix(base.trim_start_matches('-'));
+        SKIPPED.contains(&stem.to_lowercase().as_str())
     };
     let mut hosts = chain.iter().filter(|&&(pid, _)| pid != 1);
     hosts

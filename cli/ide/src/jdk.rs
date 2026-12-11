@@ -15,7 +15,8 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .iter()
         .find(|path| {
             path.file_name()
-                .is_some_and(|name| name == "java" || name == "java.exe")
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| dx_path::host::strip_executable_suffix(name) == "java")
         })
         .and_then(|java| java.parent()?.parent())
         .ok_or_else(|| DxError::failure("the JDK was not built"))?;

@@ -43,6 +43,88 @@ pub fn host_filename_for(name: &str, windows: bool) -> String {
 
 #[must_use]
 #[inline]
+pub fn host_filename(name: &str) -> String {
+    host_filename_for(name, cfg!(windows))
+}
+
+#[must_use]
+#[inline]
+pub fn strip_executable_suffix(name: &str) -> &str {
+    executable_suffix(name)
+        .and_then(|suffix| name.split_at_checked(name.len() - suffix.len()))
+        .map_or(name, |(stem, _)| stem)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Os {
+    Linux,
+    Macos,
+    Windows,
+}
+
+impl Os {
+    #[must_use]
+    #[inline]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.to_lowercase().as_str() {
+            "linux" => Some(Self::Linux),
+            "darwin" | "macos" => Some(Self::Macos),
+            "windows" | "win32" => Some(Self::Windows),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Linux => "linux",
+            Self::Macos => "macos",
+            Self::Windows => "windows",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Arch {
+    X86_64,
+    Arm64,
+}
+
+impl Arch {
+    #[must_use]
+    #[inline]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.to_lowercase().as_str() {
+            "x86_64" | "x64" | "amd64" => Some(Self::X86_64),
+            "aarch64" | "arm64" => Some(Self::Arm64),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::X86_64 => "x86_64",
+            Self::Arm64 => "arm64",
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn oci(self) -> &'static str {
+        match self {
+            Self::X86_64 => "amd64",
+            Self::Arm64 => "arm64",
+        }
+    }
+}
+
+#[must_use]
+#[inline]
 pub fn executable_suffix(name: &str) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
     EXECUTABLE_SUFFIXES
@@ -66,6 +148,39 @@ pub fn is_reserved_device(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_executable_suffix_drops_only_a_known_suffix() {
+        assert_eq!(strip_executable_suffix("git.exe"), "git");
+        assert_eq!(strip_executable_suffix("git.EXE"), "git");
+        assert_eq!(strip_executable_suffix("git"), "git");
+        assert_eq!(strip_executable_suffix("git.sh"), "git.sh");
+    }
+
+    #[test]
+    fn host_filename_follows_the_host() {
+        assert_eq!(
+            host_filename("tool"),
+            host_filename_for("tool", cfg!(windows))
+        );
+    }
+
+    #[test]
+    fn os_and_arch_accept_upstream_spellings() {
+        assert_eq!(Os::parse("Linux"), Some(Os::Linux));
+        assert_eq!(Os::parse("Darwin"), Some(Os::Macos));
+        assert_eq!(Os::parse("win32"), Some(Os::Windows));
+        assert_eq!(Os::parse("solaris"), None);
+        assert_eq!(Arch::parse("AArch64"), Some(Arch::Arm64));
+        assert_eq!(Arch::parse("AMD64"), Some(Arch::X86_64));
+        assert_eq!(Arch::parse("x64"), Some(Arch::X86_64));
+        assert_eq!(Arch::parse("sparc"), None);
+        assert_eq!(Os::Macos.as_str(), "macos");
+        assert_eq!(Arch::Arm64.as_str(), "arm64");
+        assert_eq!(Arch::X86_64.as_str(), "x86_64");
+        assert_eq!(Arch::X86_64.oci(), "amd64");
+        assert_eq!(Arch::Arm64.oci(), "arm64");
+    }
 
     #[test]
     fn a_matched_suffix_is_named() {

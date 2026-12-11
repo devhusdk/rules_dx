@@ -251,14 +251,12 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/output:dx_output",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
         "@rules_rust//rust/runfiles",
-    ] + select({
-        "@platforms//os:windows": ["//cli/path:dx_path"],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 rust_binary(
@@ -404,16 +402,14 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/http:dx_http",
         "//cli/output:dx_output",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@rules_rust//rust/runfiles",
-    ] + select({
-        "@platforms//os:windows": ["//cli/path:dx_path"],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 exports_files([

@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use std::fs;
 
 const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
@@ -64,7 +65,7 @@ const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
 #[must_use]
 pub fn import_allowed(os: &str, needed: &str, runtime: &[String]) -> bool {
     let fold = |text: &str| {
-        if os == "windows" {
+        if os == Os::Windows.as_str() {
             text.to_ascii_lowercase()
         } else {
             text.to_owned()
@@ -90,14 +91,14 @@ fn glob_match(needed: &str, pattern: &str) -> bool {
 
 fn os_for(format: &str) -> &'static str {
     match format {
-        "elf" => "linux",
-        "macho" => "macos",
-        _ => "windows",
+        "elf" => Os::Linux.as_str(),
+        "macho" => Os::Macos.as_str(),
+        _ => Os::Windows.as_str(),
     }
 }
 
 fn matches_pattern(os: &str, needed: &str, pattern: &str) -> bool {
-    if os == "windows" {
+    if os == Os::Windows.as_str() {
         glob_match(&needed.to_ascii_lowercase(), &pattern.to_ascii_lowercase())
     } else {
         glob_match(needed, pattern)

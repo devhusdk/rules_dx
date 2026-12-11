@@ -35,7 +35,8 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .iter()
         .find(|path| {
             path.file_name()
-                .is_some_and(|name| name == "clangd" || name == "clangd.exe")
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| dx_path::host::strip_executable_suffix(name) == "clangd")
         })
         .ok_or_else(|| DxError::failure("clangd was not built"))?;
     let identity_paths: Vec<PathBuf> = ctx

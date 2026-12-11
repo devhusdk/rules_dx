@@ -14,8 +14,7 @@ pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Res
     };
     replace_pointer(target, &dir.join(name), kind)?;
     if cfg!(windows) && kind == PointerKind::File {
-        let mut exe = name.to_os_string();
-        exe.push(".exe");
+        let exe = dx_path::host::host_filename(&name.to_string_lossy());
         replace_pointer(target, &dir.join(exe), kind)?;
     }
     Ok(())

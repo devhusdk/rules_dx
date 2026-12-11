@@ -1,10 +1,3 @@
-#![expect(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "test helper: a failed setup fails the test"
-)]
-
 extern crate alloc;
 
 mod delivery_sink;
@@ -1205,22 +1198,32 @@ pub fn test_result_identity_line(
     .to_string()
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input"
-)]
+#[derive(Clone, Copy, Debug)]
+pub struct TestResultArgs<'a> {
+    pub attempt: u32,
+    pub cached: Option<bool>,
+    pub configuration: Option<&'a str>,
+    pub duration_millis: Option<u64>,
+    pub entries: &'a [(String, String)],
+    pub label: &'a str,
+    pub run: u32,
+    pub shard: u32,
+    pub status: &'a str,
+}
+
 #[must_use]
-pub fn test_result_full_line(
-    label: &str,
-    run: u32,
-    shard: u32,
-    attempt: u32,
-    status: &str,
-    configuration: Option<&str>,
-    cached: Option<bool>,
-    duration_millis: Option<u64>,
-    entries: &[(String, String)],
-) -> String {
+pub fn test_result_full_line(args: &TestResultArgs<'_>) -> String {
+    let TestResultArgs {
+        attempt,
+        cached,
+        configuration,
+        duration_millis,
+        entries,
+        label,
+        run,
+        shard,
+        status,
+    } = *args;
     let outputs: Vec<serde_json::Value> = entries
         .iter()
         .map(|entry| serde_json::json!({"name": entry.0, "uri": entry.1}))

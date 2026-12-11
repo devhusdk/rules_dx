@@ -1,8 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
+use dx_testing::CommandExt as _;
 use std::io::{self, Write as _};
 use std::process::{Command, ExitCode};
 use std::{env, fs};
@@ -35,7 +31,7 @@ fn main() -> ExitCode {
         drop(writeln!(io::stderr(), "{USAGE}"));
         return ExitCode::from(2);
     };
-    let output = match Command::new(&program).args(args).output() {
+    let output = match Command::new(&program).args(args).run_output() {
         Ok(output) => output,
         Err(error) => {
             drop(writeln!(

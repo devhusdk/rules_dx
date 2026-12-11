@@ -86,7 +86,7 @@ def _dx_clippy_aspect_impl(target, ctx):
     use_clippy_error_format = ctx.attr._incompatible_change_clippy_error_format[IncompatibleFlagInfo].enabled
     error_format = get_error_format(ctx.attr, "_clippy_error_format" if use_clippy_error_format else "_error_format")
     flags = ctx.attr._clippy_flags[ClippyFlagsInfo].clippy_flags + ctx.attr._clippy_flag[ClippyFlagsInfo].clippy_flags
-    if crate_info.is_test:
+    if crate_info.is_test or ctx.rule.attr.testonly:
         flags = test_crate_flags(flags)
     lint_config = getattr(ctx.rule.attr, "lint_config", None)
     if lint_config and lint_config.label == UNSAFE_CODE_ALLOWED:

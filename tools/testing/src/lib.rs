@@ -171,7 +171,6 @@ impl Drop for ForkGuard {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn alive_lock_held(lock: &Path) -> bool {
     let file = OpenOptions::new()
@@ -189,7 +188,6 @@ pub fn alive_lock_held(lock: &Path) -> bool {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 #[inline]
 pub fn assert_alive_lock_released(lock: &Path) {
     assert!(lock.exists(), "the probe never armed: {}", lock.display());
@@ -247,7 +245,6 @@ fn child_timeout() -> Duration {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn classpath(vars: &[&str]) -> String {
     let joined = env::join_paths(vars.iter().map(|var| env_file(var)))
@@ -297,10 +294,6 @@ pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn copy_executable(from: &Path, to: &Path) {
     #[cfg(unix)]
@@ -355,7 +348,6 @@ pub fn copy_test_logs(testlogs: &Path, dest: &Path) -> String {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
@@ -399,10 +391,6 @@ where
 }
 
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn empty_git_repo(dir: &Path) {
     let git = dir.join(".git");
@@ -420,7 +408,6 @@ pub fn env_file(var: &str) -> PathBuf {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
     env_text(var)
@@ -442,7 +429,6 @@ pub fn env_files(var: &str) -> Vec<PathBuf> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn env_text(var: &str) -> String {
     env::var(var).unwrap_or_else(|_| panic!("{var} is set"))
@@ -450,10 +436,6 @@ pub fn env_text(var: &str) -> String {
 
 #[cfg(unix)]
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn executable_script(path: &Path, body: &str) {
     use std::io::Write as _;
@@ -482,10 +464,6 @@ pub fn executable_script(path: &Path, body: &str) {
 
 #[cfg(not(unix))]
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 pub fn executable_script(path: &Path, body: &str) {
     fs::write(path, body).expect("write script body");
 }
@@ -544,10 +522,6 @@ pub fn expect_contains(path: &Path, patterns: &[&str]) -> Result<(), String> {
 
 #[must_use]
 #[track_caller]
-#[expect(
-    clippy::expect_used,
-    reason = "test helper: a failed setup fails the test"
-)]
 #[inline]
 pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
     fs::create_dir_all(dir).expect("fake bazel dir");
@@ -594,7 +568,6 @@ pub fn holding() -> ForkGuard {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn must<T, E>(result: Result<T, E>, what: &str) -> T
 where
@@ -636,7 +609,6 @@ pub fn process_probe() -> PathBuf {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
@@ -658,7 +630,6 @@ fn read_lines(path: &Path) -> IoResult<Vec<String>> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn read_runfile(rel: &str) -> Vec<u8> {
     let resolved = resolve_runfiles(rel);
@@ -667,7 +638,6 @@ pub fn read_runfile(rel: &str) -> Vec<u8> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn read_runfiles(rel: &str) -> String {
     let path = resolve_runfiles(rel);
@@ -676,7 +646,6 @@ pub fn read_runfiles(rel: &str) -> String {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn read_text(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
@@ -684,7 +653,6 @@ pub fn read_text(path: &Path) -> String {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn resolve_runfiles(rel: &str) -> PathBuf {
     find_runfile(rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
@@ -852,7 +820,6 @@ pub fn run_within(
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn runfiles_root() -> PathBuf {
     let root = env::var("TEST_SRCDIR").unwrap_or_else(|_| panic!("TEST_SRCDIR is set under Bazel"));
@@ -881,7 +848,6 @@ fn runfiles_tree() -> Option<PathBuf> {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn scratch_dir(name: &str) -> PathBuf {
     let dir = PathBuf::from(env_text("TEST_TMPDIR")).join(name);
@@ -959,7 +925,6 @@ pub fn snapshot_diff(
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn source_paths() -> Vec<String> {
     let key = env_text("DX_PATHS_JSON");
@@ -986,7 +951,6 @@ fn stage_update(actual: &Path, label: &str) -> Option<PathBuf> {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn starlark_const(text: &str, name: &str, file: &str) -> String {
     let prefix = format!("{name} = \"");
@@ -1020,7 +984,6 @@ const fn suffixes() -> &'static [&'static str] {
 
 #[cfg(unix)]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
     unix_symlink(destination, link)
         .unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
@@ -1028,7 +991,6 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
 
 #[cfg(windows)]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
     let result = if source.is_dir() {
         std::os::windows::fs::symlink_dir(destination, link)
@@ -1063,7 +1025,6 @@ fn update_expect() -> bool {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 #[inline]
 pub fn wait_armed(lock: &Path) {
     if let Err(error) = dx_test_wait::path_appears(lock, Duration::from_secs(10)) {
@@ -1083,7 +1044,6 @@ fn wait_for(handle: JoinHandle<()>, limit: Duration) {
 
 #[must_use]
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn workflow_files() -> Vec<String> {
     let list = env::var("DX_WORKFLOWS").unwrap_or_else(|_| {
@@ -1145,7 +1105,6 @@ fn workspace_root() -> Option<PathBuf> {
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -1164,7 +1123,6 @@ pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> 
 }
 
 #[track_caller]
-#[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
 pub fn write_text(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {

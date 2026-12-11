@@ -1,13 +1,9 @@
 #![cfg(windows)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
+use dx_testing::CommandExt as _;
 use hermetic::{AclGroup, Isolation, Net, Outcome, WINDOWS_DENIED_MARKER, capture};
 
 const OUTSIDE: &str = "1.1.1.1:443";
@@ -228,7 +224,7 @@ fn stale_groups_are_removed_when_a_new_group_is_set_up() {
     trail.assert_restored().expect("ACL trail restored");
     let listed = std::process::Command::new("net")
         .args(["localgroup", stale.as_str()])
-        .output()
+        .run_output()
         .expect("net runs");
     assert!(!listed.status.success(), "{stale} is still a local group");
 }
@@ -291,7 +287,7 @@ fn sddl(path: &Path) -> Result<String, String> {
         .arg(path)
         .arg("/save")
         .arg(&file)
-        .output()
+        .run_output()
         .map_err(|err| format!("icacls runs: {err}"))?;
     let bytes = std::fs::read(&file).map_err(|err| {
         format!(
@@ -318,7 +314,7 @@ fn sddl(path: &Path) -> Result<String, String> {
 fn icacls(path: &Path) -> Result<String, String> {
     let out = std::process::Command::new("icacls")
         .arg(path)
-        .output()
+        .run_output()
         .map_err(|err| format!("icacls runs: {err}"))?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

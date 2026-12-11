@@ -19,10 +19,6 @@ impl Cli {
     }
 
     #[track_caller]
-    #[expect(
-        clippy::expect_used,
-        reason = "test helper: a failed setup fails the test"
-    )]
     #[inline]
     pub fn assert_malformed_files(&self, cases: &[(&str, &str)]) {
         for (var, reason) in cases {
@@ -83,10 +79,6 @@ impl Cli {
     }
 
     #[must_use]
-    #[expect(
-        clippy::expect_used,
-        reason = "test helper: a failed spawn fails the test"
-    )]
     #[track_caller]
     #[inline]
     pub fn run_beside(&self, json_var: &str, args: &[&str]) -> Output {
@@ -96,10 +88,6 @@ impl Cli {
     }
 
     #[must_use]
-    #[expect(
-        clippy::expect_used,
-        reason = "test helper: a failed spawn fails the test"
-    )]
     #[inline]
     pub fn run_bin(&self, bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Output {
         self.command(bin, args, working_dir)

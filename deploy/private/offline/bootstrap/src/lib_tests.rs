@@ -8,8 +8,6 @@ use core::error::Error;
 use core::time::Duration;
 use std::fs;
 use std::fs::File;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::time::SystemTime;
 
 #[test]
@@ -396,9 +394,7 @@ fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
 }
 
 #[test]
-#[cfg(unix)]
 fn read_only_advisory_data_copies_twice() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-read-only-", b"launcher");
     let fetched = fetched_day(root.path(), "2026-01-01");
     let asset = host_launcher("linux", "x86_64").expect("launcher");
@@ -406,21 +402,24 @@ fn read_only_advisory_data_copies_twice() {
         root.path().join("bazelisk").join(asset),
         fetched.join("cargo.json"),
     ] {
-        fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("chmod");
+        let mut permissions = fs::metadata(&path).expect("metadata").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).expect("read-only");
     }
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     run(&options, "linux", "x86_64").expect("bootstrap");
     let copied = advisory_dir(&options, "2026-01-01").join("cargo.json");
     assert_eq!(fs::read(&copied).expect("cargo"), b"[]");
-    assert_eq!(
-        fs::metadata(&copied)
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = fs::metadata(&copied)
             .expect("metadata")
             .permissions()
-            .mode()
-            & 0o777,
-        0o644
-    );
+            .mode();
+        assert_eq!(mode & 0o777, 0o644);
+    }
 }
 
 #[test]

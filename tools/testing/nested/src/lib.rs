@@ -371,6 +371,25 @@ mod tests {
     }
 
     #[test]
+    fn the_remote_report_names_flags_and_never_their_values() {
+        let none = remote_report(&[]);
+        assert_eq!(
+            none,
+            "nested bazel remote cache: --remote_cache=<unset> --credential_helper=<unset>"
+        );
+        let flags = [
+            "--remote_cache=grpcs://secret.example".to_owned(),
+            "--credential_helper=secret.example=/bin/true".to_owned(),
+        ];
+        let report = remote_report(&flags);
+        assert_eq!(
+            report,
+            "nested bazel remote cache: --remote_cache=<set> --credential_helper=<set>; credential helper exits 0"
+        );
+        assert!(!report.contains("secret.example"), "{report}");
+    }
+
+    #[test]
     fn a_nested_call_reports_the_program_and_its_first_arguments() {
         let mut command = Command::new("/x/bin/bazel");
         let _args = command.args(["build", "--a", "--b", "--c", "--d", "--e", "//t"]);
@@ -1502,6 +1521,7 @@ impl Server {
         }
         let repository_cache = server.repository_cache();
         write(&rc, &bazelrc(&server.config, &repository_cache))?;
+        shared::warn(&remote_report(&server.config.remote));
         let launcher = server.config.shim.clone().ok_or_else(|| {
             format!(
                 "{SHIM_ENV} is not set; nested Bazel needs the native shim (add NESTED_BAZEL_DATA and NESTED_BAZEL_ENV)"
@@ -2246,6 +2266,33 @@ fn remote_flags(args: &str) -> Vec<String> {
         .filter(|flag| REMOTE_FLAGS.iter().any(|name| flag.starts_with(name)))
         .map(str::to_owned)
         .collect()
+}
+
+fn remote_report(flags: &[String]) -> String {
+    let mut report = String::from("nested bazel remote cache:");
+    for name in REMOTE_FLAGS {
+        let state = if flags.iter().any(|flag| flag.starts_with(name)) {
+            "<set>"
+        } else {
+            "<unset>"
+        };
+        report.extend([format!(" {name}{state}")]);
+    }
+    let program = flags
+        .iter()
+        .find_map(|flag| flag.strip_prefix("--credential_helper="))
+        .and_then(|value| value.split_once('=').map(|(_, path)| path));
+    if let Some(path) = program {
+        let mut probe = Command::new(path);
+        let _get = probe.arg("get").stdin(Stdio::null());
+        let verdict = match dx_testing::CommandExt::run_output(&mut probe) {
+            Ok(out) if out.status.success() => "exits 0".to_owned(),
+            Ok(out) => format!("fails with {}", out.status),
+            Err(_) => "cannot run".to_owned(),
+        };
+        report.extend([format!("; credential helper {verdict}")]);
+    }
+    report
 }
 
 fn slashed(path: &Path) -> String {

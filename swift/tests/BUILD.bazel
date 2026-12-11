@@ -1,4 +1,5 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
@@ -97,16 +98,14 @@ swift_windows_repo_test(
             "@dx_swift_windows_%s//:usr/bin/swiftc.exe" % cpu,
         ],
         env = {"DX_SWIFTC": "$(rlocationpath @dx_swift_windows_%s//:usr/bin/swiftc.exe)" % cpu},
-        target_compatible_with = [
-            "@platforms//os:windows",
-            "@platforms//cpu:" + cpu,
-        ],
+        target_compatible_with = platform_constraints(key),
         deps = ["@rules_powershell//powershell/runfiles"],
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "windows_arm64",
+        "windows_x86_64",
     ]
+    for cpu in [platform_name(key, "swift")]
 ]
 
 [
@@ -122,16 +121,14 @@ swift_windows_repo_test(
         ],
         env = {"LLVM_OBJDUMP": "$(rootpath @dx_swift_linux_%s//:usr/bin/llvm-objdump)" % cpu},
         tags = ["no-coverage"],
-        target_compatible_with = [
-            "@platforms//os:linux",
-            "@platforms//cpu:" + cpu,
-        ],
+        target_compatible_with = platform_constraints(key),
         deps = ["//tools/testing:dx_testing"],
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
     ]
+    for cpu in [platform_name(key, "swift")]
 ]
 
 transition_test_suite(name = "transition_tests")

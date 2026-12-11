@@ -66,7 +66,6 @@ def _tools_impl(rctx):
         urls = [tool["url"]],
         download_as = "appimagetool.AppImage",
         sha256 = tool["sha256"],
-        canonical_id = tool["url"],
         executable = True,
     )
     for arch in ARCHES:
@@ -75,7 +74,6 @@ def _tools_impl(rctx):
             urls = [RUNTIMES[arch]["url"]],
             download_as = "runtime-" + arch,
             sha256 = RUNTIMES[arch]["sha256"],
-            canonical_id = RUNTIMES[arch]["url"],
             executable = True,
         )
     rctx.file("extract/.keep", "")

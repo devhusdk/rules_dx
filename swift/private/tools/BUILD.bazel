@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
-load("//core:platform_key.bzl", "on_os", "platform_constraints")
+load("//core:platform_key.bzl", "on_os", "platform_constraints", "platform_name")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
@@ -48,15 +48,13 @@ native_binary(
         name = "swift_format_windows_" + cpu,
         data = ["@dx_swift_windows_%s//:files" % cpu],
         program = "@dx_swift_windows_%s//:usr/bin/swift-format.exe" % cpu,
-        target_compatible_with = [
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:windows",
-        ],
+        target_compatible_with = platform_constraints(key),
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "windows_arm64",
+        "windows_x86_64",
     ]
+    for cpu in [platform_name(key, "swift")]
 ]
 
 powershell_test(

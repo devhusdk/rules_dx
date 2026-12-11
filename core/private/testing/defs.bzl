@@ -1,7 +1,7 @@
 """Project-owned Starlark testing facade."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
@@ -244,10 +244,7 @@ def _write_harness(ctx, records, observations):
         }) + "\n",
     )
     harness = ctx.executable._harness
-    if target_is_windows(ctx):
-        executable = ctx.actions.declare_file(ctx.label.name + ".exe")
-    else:
-        executable = ctx.actions.declare_file(ctx.label.name)
+    executable = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = executable, target_file = harness)
     transitive = []
     for target in ctx.attr.file_checks.keys() + ctx.attr.file_blocks.keys() + ctx.attr.file_line_endings.keys():

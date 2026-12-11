@@ -14,7 +14,8 @@ def platform_key(key):
 
 def platform_constraints(key):
     """Returns the @platforms os and cpu constraint values a platform key names."""
-    platform_key(key)
+    if key not in PLATFORMS:
+        fail("platform key " + repr(key) + " is not in platforms/platforms.json")
     return list(PLATFORMS[key]["constraints"])
 
 def platform_settings(name, names, visibility = None):

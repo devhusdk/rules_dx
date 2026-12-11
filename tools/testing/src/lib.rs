@@ -1208,7 +1208,6 @@ mod tests {
     use std::fs::File;
     use std::panic;
     use std::sync::mpsc;
-    use std::time::Instant;
 
     #[test]
     fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
@@ -1631,17 +1630,22 @@ mod tests {
 
     #[test]
     fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
-        let started = Instant::now();
+        let dir = scratch("dx-testing-run-within");
+        let lock = dir.path().join("sleeper.alive");
         let error = run_within(
             &process_probe(),
-            &["--stdout-text=partial", "--sleep-ms=60000"],
+            &[
+                "--stdout-text=partial",
+                "--sleep-ms=60000",
+                &format!("--alive-lock={}", lock.display()),
+            ],
             &[],
             Duration::from_millis(500),
         )
         .expect_err("a sleeping child must time out");
         assert_eq!(error.kind(), ErrorKind::TimedOut);
         assert!(error.to_string().contains("partial"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(30));
+        assert_alive_lock_released(&lock);
     }
 
     #[test]

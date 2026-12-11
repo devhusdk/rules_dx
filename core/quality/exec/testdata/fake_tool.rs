@@ -136,9 +136,13 @@ fn run(args: &[String]) -> io::Result<i32> {
             thread::sleep(Duration::from_secs(60));
             Ok(0)
         }
+        "hang" => {
+            thread::sleep(Duration::MAX);
+            Ok(0)
+        }
         "spawn" => {
             let _grandchild = process::Command::new(env::current_exe()?)
-                .arg("sleep")
+                .arg("hang")
                 .spawn()?;
             thread::sleep(Duration::from_secs(60));
             Ok(0)

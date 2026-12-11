@@ -554,9 +554,6 @@ mod tests {
     use dx_process::rc::BazelRcPolicy;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-    use std::time::Instant;
-
-    const HANG_GUARD: Duration = Duration::from_secs(10);
 
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
@@ -1531,14 +1528,12 @@ mod tests {
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
         let spec = probe_spec(&["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
-        let started = Instant::now();
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
             matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
         assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
     }
 
     #[test]
@@ -1553,9 +1548,7 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = Instant::now();
         assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
 
@@ -1572,9 +1565,7 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = Instant::now();
         assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
 

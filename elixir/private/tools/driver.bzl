@@ -1,6 +1,7 @@
 """Elixir driver scripts on the pinned Elixir and OTP runtimes."""
 
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load(":launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")

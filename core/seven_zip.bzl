@@ -3,6 +3,7 @@
 load("//core/private/pins:dx_seven_zip.bzl", "DATA")
 load(":fetch.bzl", "fetch_pinned")
 load(":host.bzl", "host_cell", "host_cell_of")
+load(":platform_key.bzl", "strip_exe")
 
 visibility("public")
 
@@ -17,7 +18,7 @@ _EXTRACTORS = seven_zip_extractors(DATA["cells"])
 
 def seven_zip_reads_rpm(extractor):
     """Returns whether one pinned extractor unpacks the rpm and cpio runtime packages."""
-    return extractor.binary.removesuffix(".exe") != "7zr"
+    return strip_exe(extractor.binary) != "7zr"
 
 def seven_zip_host_unsupported(rctx):
     """Returns why no pinned extractor runs on the repository host, or "" when one does."""

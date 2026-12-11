@@ -1,16 +1,13 @@
 """Shared pieces for rules that run the native launcher."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 
 NATIVE_LAUNCHER_ATTRS = {
     "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
-    "_windows_os": attr.label(default = Label("@platforms//os:windows")),
+    "_windows_os": windows_os_attr(),
 }
-
-def target_is_windows(ctx):
-    """Returns whether the rule builds for a Windows target platform."""
-    return ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
 
 def native_launch_descriptor_path(exe_path):
     """Returns the launcher descriptor path for `exe_path`."""
@@ -20,7 +17,7 @@ def native_launch_descriptor_path(exe_path):
 
 def write_native_launcher(ctx, descriptor_text, launcher_name = None):
     """Writes the native launcher and its descriptor."""
-    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + (".exe" if target_is_windows(ctx) else ""))
+    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + exe_suffix(target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
     ctx.actions.write(descriptor, descriptor_text)
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)

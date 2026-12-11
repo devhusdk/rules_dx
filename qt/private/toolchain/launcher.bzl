@@ -1,5 +1,7 @@
 """Writes the native launcher of a Qt tool and its descriptor."""
 
+load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
+
 _COVERAGE = "//command_line_option:collect_code_coverage"
 
 def _no_coverage_transition_impl(_settings, _attr):
@@ -13,7 +15,7 @@ _no_coverage_transition = transition(
 
 NATIVE_LAUNCHER_ATTRS = {
     "_exec_launcher": attr.label(default = Label("@qt_launcher//:launcher"), executable = True, cfg = _no_coverage_transition, doc = "The native launcher."),
-    "_windows_os": attr.label(default = Label("@platforms//os:windows")),
+    "_windows_os": windows_os_attr(),
 }
 
 def rlocation_path(ctx, file):
@@ -25,8 +27,7 @@ def rlocation_path(ctx, file):
 
 def write_native_launcher(ctx, descriptor_text):
     """Writes `<name>` on Unix or `<name>.exe` on Windows (the native launcher) and `<name>.launch` (its descriptor)."""
-    windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
-    launcher = ctx.actions.declare_file(ctx.label.name + (".exe" if windows else ""))
+    launcher = ctx.actions.declare_file(ctx.label.name + exe_suffix(target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
     ctx.actions.write(descriptor, descriptor_text)
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)

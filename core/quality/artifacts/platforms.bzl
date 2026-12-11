@@ -73,14 +73,6 @@ def identity_error(ident):
     """Returns the explicit diagnostic for an unknown platform identity, or empty."""
     return _key_error(ident.key, ident.raw, ident.role)
 
-def target_is_windows(ctx, windows_os):
-    """Reports whether the target platform is Windows."""
-    return ctx.target_platform_has_constraint(windows_os)
-
-def execution_is_windows(ctx, windows_os):
-    """Reports whether the execution platform is Windows from execution configuration."""
-    return ctx.target_platform_has_constraint(windows_os)
-
 def artifact_platform_key(artifact):
     """Returns the canonical platform key for one artifact metadata record."""
     key = platform_key(artifact["os"], artifact["cpu"])

@@ -25,3 +25,27 @@ def platform_settings(name, names, visibility = None):
             constraint_values = platform_constraints(key),
             visibility = visibility,
         )
+
+def exe_suffix(windows):
+    """Returns `.exe` on Windows and the empty string elsewhere."""
+    return ".exe" if windows else ""
+
+def exe_name(name, windows):
+    """Returns the executable file name of a tool."""
+    return name + exe_suffix(windows)
+
+def strip_exe(name):
+    """Returns the file name without a trailing `.exe`."""
+    return name.removesuffix(".exe")
+
+def windows_os_attr():
+    """Returns the private attr that carries the Windows OS constraint."""
+    return attr.label(default = Label("@platforms//os:windows"))
+
+def target_is_os(ctx, attr_name = "_windows_os"):
+    """Reports whether the target platform has the OS constraint held by the named attr."""
+    return ctx.target_platform_has_constraint(getattr(ctx.attr, attr_name)[platform_common.ConstraintValueInfo])
+
+def target_is_windows(ctx):
+    """Reports whether the target platform is Windows."""
+    return target_is_os(ctx)

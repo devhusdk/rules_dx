@@ -1,5 +1,6 @@
 """Analysis proofs for the consumer-selected workspace policy."""
 
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
@@ -28,7 +29,7 @@ _ExecOsInfo = provider(
 )
 
 def _exec_os_impl(ctx):
-    windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
+    windows = target_is_windows(ctx)
     arm64 = ctx.target_platform_has_constraint(ctx.attr._arm64_cpu[platform_common.ConstraintValueInfo])
     macos = ctx.target_platform_has_constraint(ctx.attr._macos_os[platform_common.ConstraintValueInfo])
     x86_64 = ctx.target_platform_has_constraint(ctx.attr._x86_64_cpu[platform_common.ConstraintValueInfo])
@@ -38,7 +39,7 @@ _exec_os = rule(
     implementation = _exec_os_impl,
     doc = "Reports the operating system of the platform it is built for.",
     attrs = {
-        "_windows_os": attr.label(default = "@platforms//os:windows"),
+        "_windows_os": windows_os_attr(),
         "_arm64_cpu": attr.label(default = "@platforms//cpu:arm64"),
         "_macos_os": attr.label(default = "@platforms//os:macos"),
         "_x86_64_cpu": attr.label(default = "@platforms//cpu:x86_64"),
@@ -88,7 +89,7 @@ def _consumer_policy_impl(ctx):
     if unnoted:
         fail("consumer policy config " + ctx.attr.config + " drops " + str(unnoted) +
              " on this execution platform without a skip note for " + str(subjects))
-    windows = ctx.target_platform_has_constraint(ctx.attr._windows_os[platform_common.ConstraintValueInfo])
+    windows = target_is_windows(ctx)
     out = ctx.actions.declare_file(ctx.label.name + (".bat" if windows else ".sh"))
     ctx.actions.write(
         output = out,
@@ -120,9 +121,7 @@ _consumer_policy_test = rule(
             "macos_x86_64_exec_skipped": attr.string_list(
                 doc = "Further expected results a macOS x86_64 execution platform reports as skipped because a tool has no macos_x86_64 build.",
             ),
-            "_windows_os": attr.label(
-                default = "@platforms//os:windows",
-            ),
+            "_windows_os": windows_os_attr(),
         },
         **{
             _subject_attr(key): attr.label(

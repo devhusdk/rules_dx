@@ -1,6 +1,7 @@
 """Bootstrap environment tool registry."""
 
 load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load(":validate.bzl", "env_collision_error", "env_tool_error")
 
 EnvInfo = provider(
@@ -126,9 +127,7 @@ env_config = rule(
 def _environment_tree_impl(ctx):
     info = ctx.attr.config[EnvInfo]
     records = info.tools.to_list()
-    is_windows = ctx.target_platform_has_constraint(
-        ctx.attr._windows_os[platform_common.ConstraintValueInfo],
-    )
+    is_windows = target_is_windows(ctx)
     links = []
     host_names = {}
     for record in records:
@@ -164,9 +163,7 @@ env_tree = rule(
     implementation = _environment_tree_impl,
     doc = "Builds the bin directory of tool links for one environment.",
     attrs = {
-        "_windows_os": attr.label(
-            default = "@platforms//os:windows",
-        ),
+        "_windows_os": windows_os_attr(),
         "config": attr.label(
             doc = "Environment config whose tools are staged into the tree.",
             mandatory = True,

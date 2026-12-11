@@ -2,13 +2,9 @@ r"""Platform-correct launchers for the generated JavaScript tool binaries."""
 
 load("@bazel_lib//lib:directory_path.bzl", "DirectoryPathInfo")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/quality/artifacts:platforms.bzl", "execution_is_windows")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 
 _NODE_OPTIONS = ["--preserve-symlinks-main"]
-
-def _execution_is_windows(ctx):
-    """Reports whether the wrapped tool executes on Windows."""
-    return execution_is_windows(ctx, ctx.attr._windows_os[platform_common.ConstraintValueInfo])
 
 def _generated_script(executable):
     """Returns the script the generated launcher runs."""
@@ -66,7 +62,7 @@ def _wrapper_key(ctx, target):
 def _js_tool_binary_impl(ctx):
     target = ctx.attr.js_binary[DefaultInfo]
     generated = target.files_to_run
-    if not _execution_is_windows(ctx):
+    if not target_is_windows(ctx):
         script = _generated_script(generated.executable)
         link = ctx.actions.declare_symlink(ctx.label.name + ".sh")
         ctx.actions.symlink(
@@ -117,10 +113,7 @@ js_tool_binary = rule(
             doc = "Launcher run on Windows hosts; js_tool leaves it unset elsewhere so other hosts never build it.",
             executable = True,
         ),
-        "_windows_os": attr.label(
-            default = "@platforms//os:windows",
-            doc = "Constraint marking Windows hosts.",
-        ),
+        "_windows_os": windows_os_attr(),
     },
     executable = True,
 )

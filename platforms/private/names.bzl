@@ -10,7 +10,7 @@ PLATFORMS = {
     for name, row in TABLE.items()
 }
 
-OS_NAMES = ["android", "ios", "linux", "macos", "web", "windows"]
+OS_NAMES = sorted({row.os: True for row in PLATFORMS.values()}.keys())
 
 OS_DEFAULTS = {
     "android": "android_arm64",

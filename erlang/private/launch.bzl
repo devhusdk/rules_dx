@@ -1,6 +1,7 @@
 """Native launcher descriptors for OTP programs and the test runner behind ct and eunit."""
 
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load(":erl_libs.bzl", "path_join")
 load(":providers.bzl", "ErlangAppInfo")

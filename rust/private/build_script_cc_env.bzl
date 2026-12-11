@@ -148,27 +148,39 @@ def _build_script_cc_env_impl(ctx):
         host_cxxflags = ""
     msvc = rust.target_triple.str.endswith("-windows-msvc")
     clang_cl = msvc and paths.basename(target_tools["CC"]).startswith("clang-cl")
+    msvc_tools = [ctx.attr._msvc_lib[DefaultInfo], ctx.attr._clang_cl[DefaultInfo]] if msvc else []
     variables = {
         "DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC": "1" if clang_cl else "",
         "DX_BS_CFLAGS": _UNDEF_ISO_STDIO if coverage and msvc else "",
+        "DX_BS_CLANG_CL": _pwd_tool(ctx.file._clang_cl.path) if msvc else "",
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
+        "DX_BS_MSVC_LIB": _pwd_tool(msvc_tools[0].files_to_run.executable.path) if msvc else "",
     }
     for name in ["AR", "CC", "CXX"]:
         variables["DX_BS_HOST_" + name] = host_tools[name]
         variables["DX_BS_TARGET_" + name] = target_tools[name]
     return [
         platform_common.TemplateVariableInfo({k: v.replace("$", "$$") for k, v in variables.items()}),
-        platform_common.ToolchainInfo(all_files = exec_cc_toolchain.all_files if cross else depset()),
+        platform_common.ToolchainInfo(all_files = depset(transitive = ([exec_cc_toolchain.all_files] if cross else []) + [depset(transitive = [tool.files, tool.default_runfiles.files]) for tool in msvc_tools])),
     ]
 
 build_script_cc_env = rule(
     implementation = _build_script_cc_env_impl,
-    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags for `rust_build_script`.",
+    doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`.",
     attrs = {
+        "_clang_cl": attr.label(
+            default = Label("//rust/private/tools/msvc_paths:clang_cl"),
+            allow_single_file = True,
+            cfg = "exec",
+        ),
         "_exec_cc_toolchain": attr.label(
             default = Label("@rules_cc//cc:current_cc_toolchain"),
+            cfg = "exec",
+        ),
+        "_msvc_lib": attr.label(
+            default = Label("//rust/private/tools/msvc_paths:msvc_lib"),
             cfg = "exec",
         ),
     },

@@ -3,6 +3,7 @@ use core::cell::OnceCell;
 use core::iter;
 use core::mem;
 use core::time::Duration;
+use dx_os_sys::exit;
 use dx_os_sys::host;
 #[cfg(target_os = "macos")]
 use dx_os_sys::macos::{Unread, all_pids, open_paths, parent_and_name};
@@ -30,7 +31,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process;
 use std::thread;
 use std::time;
-use std::time::Instant;
 use std::time::SystemTime;
 
 use dx_process_core::lifecycle::{
@@ -591,16 +591,10 @@ impl Host for System {
         );
         let stop: &dyn Fn() -> Option<i32> = &dx_process_core::interrupted;
         drop(run_within_until(&spec, CleanupBudget::STANDARD, stop));
-        let Some(deadline) = Instant::now().checked_add(EXIT_WAIT) else {
-            return false;
-        };
-        while self.process_alive(server.pid) {
-            if Instant::now() >= deadline || stop().is_some() {
-                return false;
-            }
-            thread::sleep(Duration::from_millis(100));
+        if stop().is_some() {
+            return !self.process_alive(server.pid);
         }
-        true
+        exit::wait_gone(server.pid, EXIT_WAIT).unwrap_or(false)
     }
 
     #[inline]

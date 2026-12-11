@@ -2,7 +2,7 @@
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "target_is_windows", "write_native_launcher")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//elixir/private/tools:launcher.bzl", "erl_descriptor_lines", "launcher_key")
+load("//elixir/private/tools:launcher.bzl", "elixir_root_key", "erl_descriptor_lines", "launcher_key")
 load("//erlang/private:erl_libs.bzl", "erl_libs_contents", "path_join")
 load("//erlang/private:providers.bzl", "ErlangAppInfo", "flat_deps")
 
@@ -27,10 +27,9 @@ def _ex_unit_test_impl(ctx):
         script_lines += ["arg=--opt", "arg=" + opt]
     for f in ctx.files.srcs:
         script_lines += ["arg=--require", "arg=" + _package_relative(ctx, f.path)]
-    elixir_root = launcher_key(ctx, elixir.version_file).rpartition("/")[0]
     lines = erl_descriptor_lines(
         launcher_key(ctx, otp.version_file),
-        elixir_root,
+        elixir_root_key(ctx, elixir),
         [],
         rlocation_path(ctx, ctx.file._driver),
         target_is_windows(ctx),
@@ -43,7 +42,7 @@ def _ex_unit_test_impl(ctx):
         lines.append("env_dir=ERL_LIBS\t" + rlocation_path(ctx, marker[0]))
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
     runfiles = launcher_runfiles.merge(ctx.runfiles(
-        files = [ctx.file._driver] + ctx.files.srcs + ctx.files.data + erl_libs + marker,
+        files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data + erl_libs + marker,
         transitive_files = depset(transitive = [otp.tree, elixir.tree]),
     )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]

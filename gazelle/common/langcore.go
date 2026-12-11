@@ -426,7 +426,16 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	sort.Strings(sources)
 	sort.Strings(headers)
 	sort.Strings(tests)
+	left := handwrittenLibraryTests(args.Dir, args.File, spec, libName)
+	tests = slices.DeleteFunc(tests, func(src string) bool {
+		name, err := spec.Tests.Name(src)
+		return err == nil && left[name]
+	})
 	testOwns := ownsGeneratedTest(spec.Tests)
+	if len(left) > 0 {
+		generated := testOwns
+		testOwns = func(r *rule.Rule) bool { return !left[r.Name()] && generated(r) }
+	}
 	if len(sources) == 0 && len(headers) == 0 && len(tests) == 0 {
 		var owns func(*rule.Rule) bool
 		if spec.OwnsByName {
@@ -555,19 +564,45 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	return MergeStaleOwned(args.File, result, kinds, owns)
 }
 
+func handwrittenLibraryTests(dir string, file *rule.File, spec SingleDirSpec, libName string) map[string]bool {
+	if file == nil || !spec.OwnsByName || spec.Tests == nil {
+		return nil
+	}
+	handwritten := slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return r.Kind() == spec.LibraryKind && r.Name() != libName && hasSourceOnDisk(dir, r)
+	})
+	if !handwritten {
+		return nil
+	}
+	left := make(map[string]bool)
+	for _, r := range file.Rules {
+		if spec.Tests.generatedTest(r) {
+			left[r.Name()] = true
+		}
+	}
+	return left
+}
+
+func hasSourceOnDisk(dir string, r *rule.Rule) bool {
+	for _, attr := range []string{"srcs", "hdrs"} {
+		for _, src := range r.AttrStrings(attr) {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func ownsByName(dir, libName string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if libName != "" && r.Name() == libName {
 			return true
 		}
-		for _, attr := range []string{"srcs", "hdrs"} {
-			for _, src := range r.AttrStrings(attr) {
-				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
-					return false
-				}
-			}
+		if r.Attr("srcs") == nil && r.Attr("hdrs") == nil {
+			return false
 		}
-		return true
+		return !hasSourceOnDisk(dir, r)
 	}
 }
 

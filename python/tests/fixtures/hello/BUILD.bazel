@@ -21,7 +21,6 @@ python_library(
     imports = ["."],
 )
 
-# keep
 python_library(
     name = "incompatible_lib",
     srcs = ["hello.py"],

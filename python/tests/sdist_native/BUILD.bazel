@@ -12,7 +12,6 @@ exports_files([
     "uv.lock",
 ])
 
-# keep
 python_library(
     name = "geohash_stubs",
     testonly = True,
@@ -31,7 +30,7 @@ python_test(
         "//conditions:default": platform_constraints("macos_arm64"),
     }),
     deps = [
-        ":geohash_stubs",  # keep
+        ":geohash_stubs",
         "@dx_pypi_sdist//python_geohash",
     ],
 )

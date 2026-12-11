@@ -15,6 +15,7 @@ type ClassLangSpec struct {
 	Exts           []string
 	TestSuffixes   []string
 	ClassIDs       bool
+	OwnsByName     bool
 	PackageIDs     bool
 	ParsePackage   func(content []byte) (string, error)
 	DefinesMain    func(content []byte) bool
@@ -70,6 +71,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				OrderSrcs:    s.OrderSrcs,
 				MakeRule:     s.MakeRule,
 				Variant:      s.Variant,
+				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
 			}, rep)

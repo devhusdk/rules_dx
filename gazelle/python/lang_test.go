@@ -208,16 +208,18 @@ func TestCheckClaims(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(nil, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(t.TempDir(), nil, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
+	oldLib := rule.NewRule(libraryKind, "old")
+	oldLib.SetAttr("srcs", []string{"old.py"})
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
 	f.Rules = append(f.Rules,
-		rule.NewRule(libraryKind, "old"),
+		oldLib,
 		rule.NewRule("filegroup", "keep"),
 	)
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(f, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(t.TempDir(), f, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}

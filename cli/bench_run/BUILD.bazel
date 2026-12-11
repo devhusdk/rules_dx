@@ -1,0 +1,40 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_bench_run",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_bench_run",
+    crate_root = "src/lib.rs",
+    visibility = [
+        "//cc/private:__pkg__",
+        "//go/private:__pkg__",
+        "//haskell/private:__pkg__",
+        "//zig/private:__pkg__",
+    ],
+    deps = ["//cli/process_core:dx_process_core"],
+)
+
+rust_test(
+    name = "dx_bench_run_test",
+    size = "small",
+    testonly = True,
+    crate = ":dx_bench_run",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

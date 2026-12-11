@@ -41,12 +41,12 @@ rust_binary(
     srcs = ["bench_run.rs"],
     crate_root = "bench_run.rs",
     visibility = ["//:__subpackages__"],
-    deps = ["//cli/process_core:dx_process_core"],
+    deps = ["//cli/bench_run:dx_bench_run"],
 )
 
 rust_test(
     name = "bench_run_test",
     size = "small",
     crate = ":bench_run",
-    deps = ["//cli/process_core:dx_process_core"],
+    deps = ["//cli/bench_run:dx_bench_run"],
 )

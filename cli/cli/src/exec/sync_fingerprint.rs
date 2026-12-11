@@ -2,7 +2,6 @@ use dx_path::state;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 const VERSION: &str = "v2";
 
@@ -99,18 +98,14 @@ pub(crate) fn check(workspace: &Path) -> Check {
 }
 
 fn digest(workspace: &Path, record: &Record) -> String {
-    let mut buf = Vec::new();
-    let mut field = |bytes: &[u8]| {
-        buf.extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
-        buf.extend_from_slice(bytes);
-    };
-    field(VERSION.as_bytes());
-    field(dx_adopt::DX_VERSION.as_bytes());
+    let mut fields = dx_digest::Fields::new();
+    fields.field(VERSION.as_bytes());
+    fields.field(dx_adopt::DX_VERSION.as_bytes());
     match dx_setup::read_current_pair(workspace).ok().flatten() {
-        Some(pair) => field(dx_setup::setup_hex(&pair).as_bytes()),
-        None => field(b"no setup"),
+        Some(pair) => fields.field(dx_setup::setup_hex(&pair).as_bytes()),
+        None => fields.field(b"no setup"),
     }
-    field(record.targets.join(" ").as_bytes());
+    fields.field(record.targets.join(" ").as_bytes());
     let inputs = INPUTS.iter().map(|rel| workspace.join(rel));
     let sources = record.sources.iter().flat_map(|rel| {
         let rel_2 = workspace.join(rel);
@@ -122,26 +117,10 @@ fn digest(workspace: &Path, record: &Record) -> String {
     paths.sort();
     paths.dedup();
     for path in paths {
-        field(path.to_string_lossy().as_bytes());
-        match stat(&path) {
-            Some((len, mtime)) => {
-                field(&len.to_le_bytes());
-                field(&mtime.to_le_bytes());
-            }
-            None => field(b"absent"),
-        }
+        fields.field(path.to_string_lossy().as_bytes());
+        fields.stat(&path);
     }
-    dx_digest::to_hex(&dx_digest::blake3(&buf))
-}
-
-fn stat(path: &Path) -> Option<(u64, u128)> {
-    let metadata = fs::metadata(path).ok()?;
-    let mtime = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_nanos());
-    Some((metadata.len(), mtime))
+    dx_digest::to_hex(&fields.blake3())
 }
 
 #[cfg(test)]

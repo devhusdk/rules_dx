@@ -10,8 +10,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use std::time::UNIX_EPOCH;
-
 use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
@@ -74,7 +72,7 @@ impl Snapshot {
     fn take(root: &Path) -> Result<Self, SyncError> {
         let stats = shared_inputs()
             .iter()
-            .map(|rel| stat(&root.join(rel)))
+            .map(|rel| dx_digest::file_stat(&root.join(rel)))
             .collect();
         let config = read_optional(&root.join("dx.toml"))?;
         let root_files = root_names(root)?;
@@ -411,16 +409,6 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
     }
 }
 
-fn stat(path: &Path) -> Option<(u64, u128)> {
-    let metadata = fs::metadata(path).ok()?;
-    let mtime = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_nanos());
-    Some((metadata.len(), mtime))
-}
-
 fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
     fs::read_dir(root)
         .map_err(io_error(root))?
@@ -477,19 +465,15 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
 }
 
 fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32] {
-    let mut buf = Vec::new();
-    let mut field = |bytes: &[u8]| {
-        buf.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-        buf.extend_from_slice(bytes);
-    };
-    field(VERSION.as_bytes());
-    field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
+    let mut fields = dx_digest::Fields::new();
+    fields.field(VERSION.as_bytes());
+    fields.field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
     match &snapshot.config {
         Some(bytes) => {
-            field(b"present");
-            field(bytes);
+            fields.field(b"present");
+            fields.field(bytes);
         }
-        None => field(b"absent"),
+        None => fields.field(b"absent"),
     }
     let is_output = |name: &str| outputs.iter().any(|output| output == name);
     let names: Vec<&String> = snapshot
@@ -497,23 +481,23 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
         .iter()
         .filter(|name| *name != state::DX_DIR && !is_output(name))
         .collect();
-    field(&(names.len() as u64).to_le_bytes());
+    fields.field(&(names.len() as u64).to_le_bytes());
     for name in names {
-        field(name.as_bytes());
+        fields.field(name.as_bytes());
     }
-    field(&(snapshot.root_texts.len() as u64).to_le_bytes());
+    fields.field(&(snapshot.root_texts.len() as u64).to_le_bytes());
     for (name, text) in &snapshot.root_texts {
-        field(name.as_bytes());
-        field(text.as_bytes());
+        fields.field(name.as_bytes());
+        fields.field(text.as_bytes());
     }
-    field(&(snapshot.dx_refs.len() as u64).to_le_bytes());
+    fields.field(&(snapshot.dx_refs.len() as u64).to_le_bytes());
     for (name, paths) in &snapshot.dx_refs {
-        field(name.as_bytes());
-        field(paths.join("\n").as_bytes());
+        fields.field(name.as_bytes());
+        fields.field(paths.join("\n").as_bytes());
     }
-    field(&(snapshot.files.len() as u64).to_le_bytes());
+    fields.field(&(snapshot.files.len() as u64).to_le_bytes());
     for file in &snapshot.files {
-        field(file.as_bytes());
+        fields.field(file.as_bytes());
     }
     let shared = shared_inputs()
         .into_iter()
@@ -525,20 +509,20 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
         .map(|(rel, stats)| (rel, *stats));
     let written = outputs
         .iter()
-        .map(|rel| (rel.as_str(), stat(&root.join(rel))));
+        .map(|rel| (rel.as_str(), dx_digest::file_stat(&root.join(rel))));
     for (rel, stats) in shared.chain(written) {
-        field(rel.as_bytes());
+        fields.field(rel.as_bytes());
         match stats {
             Some((len, mtime)) => {
-                field(&len.to_le_bytes());
-                field(&mtime.to_le_bytes());
+                fields.field(&len.to_le_bytes());
+                fields.field(&mtime.to_le_bytes());
             }
-            None => field(b"absent"),
+            None => fields.field(b"absent"),
         }
     }
     for config in TOOL_CONFIGS {
-        field(config.id.as_bytes());
-        field(config.shipped.as_bytes());
+        fields.field(config.id.as_bytes());
+        fields.field(config.shipped.as_bytes());
     }
-    dx_digest::blake3(&buf)
+    fields.blake3()
 }

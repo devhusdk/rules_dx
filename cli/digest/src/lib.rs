@@ -222,6 +222,48 @@ pub fn parse_hex(text: &str) -> Result<RawDigest, DigestError> {
     bytes.try_into().ok().ok_or_else(bad)
 }
 
+#[derive(Debug, Default)]
+pub struct Fields(Vec<u8>);
+
+impl Fields {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    pub fn field(&mut self, bytes: &[u8]) {
+        self.0
+            .extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
+        self.0.extend_from_slice(bytes);
+    }
+
+    pub fn stat(&mut self, path: &Path) {
+        match file_stat(path) {
+            Some((len, mtime)) => {
+                self.field(&len.to_le_bytes());
+                self.field(&mtime.to_le_bytes());
+            }
+            None => self.field(b"absent"),
+        }
+    }
+
+    #[must_use]
+    pub fn blake3(&self) -> RawDigest {
+        blake3(&self.0)
+    }
+}
+
+#[must_use]
+pub fn file_stat(path: &Path) -> Option<(u64, u128)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    let mtime = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos());
+    Some((metadata.len(), mtime))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -488,5 +530,25 @@ mod tests {
     fn writer_flush_succeeds() {
         let mut writer = Sha256Writer::new();
         io::Write::flush(&mut writer).unwrap();
+    }
+
+    #[test]
+    fn fields_length_prefix_each_entry() {
+        let mut fields = Fields::new();
+        fields.field(b"ab");
+        let mut expected = 2_u64.to_le_bytes().to_vec();
+        expected.extend_from_slice(b"ab");
+        assert_eq!(fields.blake3(), blake3(&expected));
+    }
+
+    #[test]
+    fn missing_file_stats_as_absent() {
+        let missing = Path::new("/nonexistent/dx_digest_probe");
+        assert_eq!(file_stat(missing), None);
+        let mut fields = Fields::new();
+        fields.stat(missing);
+        let mut expected = 6_u64.to_le_bytes().to_vec();
+        expected.extend_from_slice(b"absent");
+        assert_eq!(fields.blake3(), blake3(&expected));
     }
 }

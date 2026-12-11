@@ -275,6 +275,11 @@ mod tests {
             "hubs are read while other repositories fetch, so they stay uncached",
         ),
         (
+            "tools/testing/hermetic/host_facts.bzl",
+            "dx_isolation_host",
+            "lists host directories, which are environment inputs",
+        ),
+        (
             "haskell/private/toolchain/repos.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",

@@ -288,6 +288,32 @@ pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
 }
 
 #[must_use]
+#[track_caller]
+#[inline]
+pub fn compile_jvm(
+    compiler_var: &str,
+    label: &str,
+    flags: &[&str],
+    sources: &[PathBuf],
+    classpath_vars: &[&str],
+) -> Run {
+    let out = path_text(&scratch_dir(&format!("classes-{label}")));
+    let path = classpath(classpath_vars);
+    let names: Vec<String> = sources
+        .iter()
+        .map(|source| source.to_string_lossy().into_owned())
+        .collect();
+    let mut args: Vec<&str> = flags.to_vec();
+    args.extend(["-d", out.as_str()]);
+    if !classpath_vars.is_empty() {
+        args.extend(["-classpath", path.as_str()]);
+    }
+    args.extend(names.iter().map(String::as_str));
+    run(&env_file(compiler_var), &args, &[])
+        .unwrap_or_else(|err| panic!("{compiler_var} runs: {err}"))
+}
+
+#[must_use]
 #[inline]
 pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)

@@ -4,7 +4,6 @@ load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_rust_apk", "android_sign")
 load("//cc:defs.bzl", "cc_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
@@ -132,7 +131,6 @@ android_apk_set(
     name = "app_apk_set",
     aab = ":app_apk_aab_file",
     device_spec = ":device_x86_64.json",
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 android_adb_install(
@@ -214,7 +212,6 @@ android_check(
 android_check(
     name = "check_app_unsigned_test",
     package = ":app_apk_unsigned_file",
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 sh_test(
@@ -266,7 +263,6 @@ android_check(
         "//android:x86_64",
     ],
     resources = ["string/app_name"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 # rules_android 0.8.0 prefers its Starlark android_platforms flag over the native option.
@@ -284,7 +280,6 @@ android_check(
         "//android:arm64-v8a",
         "//android:x86_64",
     ],
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 sh_test(
@@ -304,7 +299,6 @@ sh_test(
         "//cli/runtime:dx_runtime",
     ],
     env = {"DX_RUNTIME_TOOL": "android_ops"},
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 sh_test(
@@ -324,7 +318,6 @@ sh_test(
         "//cli/runtime:dx_runtime",
     ],
     env = {"DX_RUNTIME_TOOL": "android_ops"},
-    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 [
@@ -347,7 +340,6 @@ sh_test(
             "INSPECT_VERSION_CODE": version_code,
             "INSPECT_VERSION_NAME": version_name,
         },
-        target_compatible_with = platform_constraints("linux_x86_64"),
         deps = [
             "//cli/test_scratch:dx_test_scratch",
             "//tools/testing:dx_testing",
@@ -415,7 +407,6 @@ rust_test(
         "SIGN_UNSIGNED": "$(rootpath :app_apk_unsigned_file)",
         "SIGN_ZIPALIGN": "$(rootpaths @dx_android_sdk//:zipalign)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -514,7 +505,6 @@ rust_test(
         "SIGN_SIGNER": "$(rootpath :sign_app_aab)",
         "SIGN_UNSIGNED": "$(rootpath :app_apk_aab_file)",
     },
-    target_compatible_with = platform_constraints("linux_x86_64"),
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -547,7 +537,6 @@ rust_test(
             "INSPECT_VERSION_CODE": version_code,
             "INSPECT_VERSION_NAME": version_name,
         },
-        target_compatible_with = platform_constraints("linux_x86_64"),
         toolchains = ["@rules_java//toolchains:current_java_runtime"],
         deps = [
             "//tools/testing:dx_testing",

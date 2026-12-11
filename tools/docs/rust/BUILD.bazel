@@ -1,4 +1,3 @@
-load("@dx_crates//docs_rust:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -35,7 +34,6 @@ rust_test(
     name = "rustdoc_json_paths_test",
     size = "small",
     srcs = ["rustdoc_json_paths_test.rs"],
-    aliases = aliases(),
     crate_name = "rustdoc_json_paths_test",
     crate_root = "rustdoc_json_paths_test.rs",
     data = [":fixture_rustdoc_json"],
@@ -47,7 +45,6 @@ rust_test(
     name = "extract_test",
     size = "small",
     srcs = ["extract_test.rs"],
-    aliases = aliases(),
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [

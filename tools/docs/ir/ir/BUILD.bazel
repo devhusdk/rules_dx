@@ -1,4 +1,4 @@
-load("@dx_crates//documentation_ir:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//documentation_ir:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/docs/rust:aspect.bzl", "rust_docs_shard_files")
@@ -17,7 +17,6 @@ rust_library(
         "src/lib.rs",
         "src/tool.rs",
     ],
-    aliases = aliases(),
     crate_name = "documentation_ir",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -42,7 +41,6 @@ rust_library(
 rust_test(
     name = "documentation_ir_test",
     size = "small",
-    aliases = aliases(),
     crate = ":documentation_ir",
     deps = all_crate_deps(
         normal = True,

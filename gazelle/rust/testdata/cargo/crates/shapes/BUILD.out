@@ -1,10 +1,9 @@
-load("@crates//shapes:data.bzl", "aliases", "all_crate_deps")
+load("@crates//shapes:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_test")
 
 rust_library(
     name = "shapes_lib",
     srcs = ["source/lib.rs"],
-    aliases = aliases(),
     crate_name = "shapes_lib",
     crate_root = "source/lib.rs",
     edition = "2021",
@@ -15,7 +14,6 @@ rust_library(
 rust_test(
     name = "shapes_lib_test",
     size = "small",
-    aliases = aliases(),
     crate = ":shapes_lib",
     deps = all_crate_deps(
         normal = True,
@@ -26,7 +24,6 @@ rust_test(
 rust_binary(
     name = "demo_example",
     srcs = ["examples/demo.rs"],
-    aliases = aliases(),
     crate_name = "demo",
     crate_root = "examples/demo.rs",
     edition = "2021",
@@ -39,7 +36,6 @@ rust_binary(
 rust_test(
     name = "demo_example_test",
     size = "small",
-    aliases = aliases(),
     crate = ":demo_example",
     deps = all_crate_deps(
         normal = True,
@@ -50,7 +46,6 @@ rust_test(
 rust_binary(
     name = "plain_example",
     srcs = ["examples/plain.rs"],
-    aliases = aliases(),
     crate_name = "plain",
     crate_root = "examples/plain.rs",
     edition = "2021",
@@ -63,7 +58,6 @@ rust_binary(
 rust_bench(
     name = "criterion_bench",
     srcs = ["benches/criterion.rs"],
-    aliases = aliases(),
     crate_name = "criterion",
     crate_root = "benches/criterion.rs",
     edition = "2021",

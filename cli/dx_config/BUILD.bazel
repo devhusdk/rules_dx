@@ -1,4 +1,4 @@
-load("@dx_crates//dx_config:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_config:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:dx_config_gen.bzl", "dx_config_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -29,7 +29,6 @@ rust_library(
         "src/schema.rs",
         "src/select.rs",
     ],
-    aliases = aliases(),
     compile_data = [":curated_defaults_gen"],
     crate_name = "dx_config",
     crate_root = "src/lib.rs",
@@ -54,7 +53,6 @@ rust_test(
         "src/select.rs",
         "src/select_tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [":curated_defaults_gen"],
     coverage_lib = ":dx_config",
     crate_name = "dx_config",

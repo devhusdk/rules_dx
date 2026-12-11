@@ -1,4 +1,3 @@
-load("@dx_crates//dx_depcheck:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -43,7 +42,6 @@ rust_library(
         "src/usage.rs",
         "src/version.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
     deps = [
@@ -66,7 +64,6 @@ rust_library(
 rust_binary(
     name = "depcheck",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "depcheck",
     crate_root = "src/main.rs",
     deps = [
@@ -116,7 +113,6 @@ rust_test(
         "src/usage.rs",
         "src/version.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":depcheck_lib",
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
@@ -171,7 +167,6 @@ rust_test(
 rust_test(
     name = "depcheck_bin_test",
     size = "small",
-    aliases = aliases(),
     crate = ":depcheck",
     deps = [
         ":depcheck_lib",
@@ -192,7 +187,6 @@ rust_test(
     name = "repo_locks_test",
     size = "small",
     srcs = ["repo_locks_test.rs"],
-    aliases = aliases(),
     crate_name = "repo_locks_test",
     crate_root = "repo_locks_test.rs",
     data = [
@@ -239,7 +233,6 @@ rust_test(
     name = "adopt_locks_test",
     size = "small",
     srcs = ["adopt_locks_test.rs"],
-    aliases = aliases(),
     crate_name = "adopt_locks_test",
     crate_root = "adopt_locks_test.rs",
     data = [

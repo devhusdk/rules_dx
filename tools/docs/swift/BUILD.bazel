@@ -1,4 +1,3 @@
-load("@dx_crates//docs_swift_tests:data.bzl", "aliases")
 load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
@@ -15,7 +14,6 @@ rust_test(
     name = "shard_test",
     size = "small",
     srcs = ["shard_test.rs"],
-    aliases = aliases(),
     crate_name = "shard_test",
     crate_root = "shard_test.rs",
     data = ["//tools/docs/swift/fixture:shapes_docs"],

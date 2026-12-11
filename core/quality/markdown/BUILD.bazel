@@ -1,4 +1,4 @@
-load("@dx_crates//quality_markdown:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_markdown:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,7 +14,6 @@ rust_library(
         "src/frontmatter.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(),
     crate_name = "quality_markdown",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_ENV + ["//cli/cli:__pkg__"],
@@ -27,7 +26,6 @@ rust_library(
 rust_binary(
     name = "quality_markdown",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "quality_markdown",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -53,7 +51,6 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":quality_markdown_lib",
     crate_name = "quality_markdown",
     crate_root = "src/lib.rs",

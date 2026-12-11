@@ -1,4 +1,3 @@
-load("@dx_crates//julia_tools:data.bzl", "aliases")
 load("@rules_julia//julia:defs.bzl", "julia_binary")
 load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", "julia_pkg_resolve")
 load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", "julia_pkg_resolve_test")
@@ -64,7 +63,6 @@ rust_test(
     name = "format_cli_test",
     size = "small",
     srcs = ["format_cli_test.rs"],
-    aliases = aliases(),
     crate_name = "format_cli_test",
     crate_root = "format_cli_test.rs",
     data = [":julia_format"],

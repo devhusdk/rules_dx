@@ -1,4 +1,4 @@
-load("@dx_crates//dx_floor:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_floor:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -12,7 +12,6 @@ rust_library(
     name = "dx_floor",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_floor",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/module_bazel:dx_module_bazel"],
@@ -25,7 +24,6 @@ rust_test(
         "src/lib.rs",
         "src/tests.rs",
     ],
-    aliases = aliases(),
     compile_data = ["testdata/graph_bazel_9_2_0.json"],
     coverage_lib = ":dx_floor",
     crate_name = "dx_floor",

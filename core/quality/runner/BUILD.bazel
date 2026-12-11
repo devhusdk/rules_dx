@@ -1,4 +1,3 @@
-load("@dx_crates//quality_runner:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -54,7 +53,6 @@ rust_library(
         "src/request.rs",
         "src/split.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "//core/quality/configs/cmakelint:config.cmakelintrc",
         "//core/quality/configs/deadnix:config.txt",
@@ -99,7 +97,6 @@ rust_library(
 rust_binary(
     name = "quality_runner",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "quality_runner",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -110,7 +107,6 @@ rust_binary(
     name = "matrix_harness",
     testonly = True,
     srcs = ["src/matrix_harness.rs"],
-    aliases = aliases(),
     crate_name = "matrix_harness",
     crate_root = "src/matrix_harness.rs",
     deps = [
@@ -226,7 +222,6 @@ rust_test(
         "src/split.rs",
         "src/split_tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "//core/quality/configs/cmakelint:config.cmakelintrc",
         "//core/quality/configs/deadnix:config.txt",
@@ -278,7 +273,6 @@ rust_test(
 rust_test(
     name = "matrix_harness_test",
     size = "small",
-    aliases = aliases(),
     crate = ":matrix_harness",
     deps = [
         ":quality_runner_lib",

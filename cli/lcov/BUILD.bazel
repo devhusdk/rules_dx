@@ -1,4 +1,4 @@
-load("@dx_crates//dx_lcov:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_lcov:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -29,7 +29,6 @@ rust_library(
         "src/to_lcov.rs",
         "src/xml.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_lcov",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS + ["//php/private/coverage:__pkg__"],
@@ -69,7 +68,6 @@ rust_test(
         "src/xml.rs",
         "src/xml_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_lcov",
     crate_name = "dx_lcov",
     crate_root = "src/lib.rs",

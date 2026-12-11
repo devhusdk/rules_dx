@@ -1,4 +1,4 @@
-load("@dx_crates//dx_generate:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_generate:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "config_tools_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -33,7 +33,6 @@ rust_library(
         "src/root_block.rs",
         "src/sync.rs",
     ],
-    aliases = aliases(),
     compile_data = ["//core/quality/configs:all"],
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
@@ -66,7 +65,6 @@ rust_test(
         "src/sync.rs",
         "src/sync_tests.rs",
     ],
-    aliases = aliases(),
     compile_data = ["//core/quality/configs:all"],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",

@@ -1,10 +1,9 @@
-load("@crates//flavors-staticlib:data.bzl", "aliases", "all_crate_deps")
+load("@crates//flavors-staticlib:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
 rust_static_library(
     name = "flavors_staticlib",
     srcs = ["source/staticlib.rs"],
-    aliases = aliases(),
     crate_name = "flavors_staticlib",
     crate_root = "source/staticlib.rs",
     edition = "2021",
@@ -15,7 +14,6 @@ rust_static_library(
 rust_test(
     name = "flavors_staticlib_test",
     size = "small",
-    aliases = aliases(),
     crate = ":flavors_staticlib",
     deps = all_crate_deps(
         normal = True,

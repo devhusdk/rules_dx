@@ -1,4 +1,3 @@
-load("@dx_crates//powershell_lock:data.bzl", "aliases")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -9,7 +8,6 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "powershell_lock_lib",
     srcs = ["src/resolve.rs"],
-    aliases = aliases(),
     crate_name = "powershell_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -22,7 +20,6 @@ rust_library(
 rust_binary(
     name = "powershell_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "powershell_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -39,7 +36,6 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [

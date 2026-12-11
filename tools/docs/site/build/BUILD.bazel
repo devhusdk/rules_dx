@@ -1,4 +1,4 @@
-load("@dx_crates//site_build:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//site_build:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -18,7 +18,6 @@ exports_files(
 rust_library(
     name = "dx_site_build",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_site_build",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + [
@@ -47,7 +46,6 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_site_build",
     crate_name = "dx_site_build",
     crate_root = "src/lib.rs",

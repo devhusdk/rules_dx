@@ -1,4 +1,4 @@
-load("@dx_crates//ci_evidence_inputs:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_evidence_inputs:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,7 +9,6 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "evidence_inputs",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "evidence_inputs",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//tools/ci/input_validation"],

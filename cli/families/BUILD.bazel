@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@dx_crates//dx_families:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_families:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -41,7 +41,6 @@ real_source_target(
 rust_library(
     name = "dx_families",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     compile_data = [
         "languages.json",
     ],
@@ -57,7 +56,6 @@ rust_test(
         "src/lib.rs",
         "src/tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "languages.json",
     ],

@@ -1,4 +1,4 @@
-load("@dx_crates//dx_os_sys_core:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_os_sys_core:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:host_build_test.bzl", "host_build_test")
@@ -17,7 +17,6 @@ rust_library(
         "src/sysctl.rs",
         "src/win32.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "dx_os_sys_core",
     crate_root = "src/lib.rs",
@@ -39,7 +38,6 @@ rust_test(
         "src/win32.rs",
         "src/win32_tests.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     coverage_lib = ":dx_os_sys_core",
     crate_name = "dx_os_sys_core",

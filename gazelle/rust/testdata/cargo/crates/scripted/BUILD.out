@@ -1,10 +1,9 @@
-load("@crates//scripted:data.bzl", "aliases", "all_crate_deps")
+load("@crates//scripted:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_test")
 
 rust_library(
     name = "scripted_lib",
     srcs = ["source/lib.rs"],
-    aliases = aliases(),
     crate_name = "scripted_lib",
     crate_root = "source/lib.rs",
     edition = "2021",
@@ -15,7 +14,6 @@ rust_library(
 rust_test(
     name = "scripted_lib_test",
     size = "small",
-    aliases = aliases(),
     crate = ":scripted_lib",
     deps = all_crate_deps(
         normal = True,
@@ -26,7 +24,6 @@ rust_test(
 rust_binary(
     name = "scripted_tool",
     srcs = ["source/main.rs"],
-    aliases = aliases(),
     crate_name = "scripted_tool",
     crate_root = "source/main.rs",
     edition = "2021",
@@ -39,7 +36,6 @@ rust_binary(
 rust_build_script(
     name = "scripted_build_script",
     srcs = ["build/script.rs"],
-    aliases = aliases(),
     crate_features = [],
     crate_name = "scripted_build_script",
     crate_root = "build/script.rs",

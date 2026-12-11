@@ -1,4 +1,4 @@
-load("@dx_crates//collect_native:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//collect_native:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -24,7 +24,6 @@ rust_library(
         "src/lib.rs",
         "src/linemap.rs",
     ],
-    aliases = aliases(),
     crate_name = "collect_native",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
@@ -34,7 +33,6 @@ rust_library(
 rust_binary(
     name = "collect_native",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "collect_native",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -64,7 +62,6 @@ rust_test(
     name = "gcov_native_test",
     size = "small",
     srcs = ["tests/gcov_native_test.rs"],
-    aliases = aliases(),
     crate_name = "gcov_native_test",
     crate_root = "tests/gcov_native_test.rs",
     data = [
@@ -86,7 +83,6 @@ rust_test(
 rust_test(
     name = "collect_native_test",
     size = "small",
-    aliases = aliases(),
     crate = ":collect_native_lib",
     deps = all_crate_deps(
         normal = True,

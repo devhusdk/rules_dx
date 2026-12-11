@@ -1,4 +1,3 @@
-load("@dx_crates//dx_preset:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,7 +9,6 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "dx_preset",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_preset",
     crate_root = "src/lib.rs",
     rustc_env_files = ["@dx_bazel_version//:rustc_env"],
@@ -21,7 +19,6 @@ rust_library(
 rust_test(
     name = "dx_preset_test",
     size = "small",
-    aliases = aliases(),
     compile_data = [
         "//:.bazelrc",
         "//python:pins.json",
@@ -33,7 +30,6 @@ rust_test(
 rust_binary(
     name = "preset_page",
     srcs = ["src/page.rs"],
-    aliases = aliases(),
     crate_name = "preset_page",
     crate_root = "src/page.rs",
     deps = [":dx_preset"],

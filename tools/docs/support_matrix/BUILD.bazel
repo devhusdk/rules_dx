@@ -1,4 +1,4 @@
-load("@dx_crates//support_matrix:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//support_matrix:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -37,7 +37,6 @@ rust_library(
         "src/runfiles_source.rs",
         "src/workflows.rs",
     ],
-    aliases = aliases(),
     crate_name = "support_matrix",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -49,7 +48,6 @@ rust_library(
 rust_test(
     name = "support_matrix_test",
     size = "small",
-    aliases = aliases(),
     crate = ":support_matrix",
     deps = all_crate_deps(
         normal = True,
@@ -61,7 +59,6 @@ rust_test(
     name = "generate_test",
     size = "small",
     srcs = ["src/generate_test.rs"],
-    aliases = aliases(),
     crate_name = "generate_test",
     crate_root = "src/generate_test.rs",
     data = [":inputs"],
@@ -78,7 +75,6 @@ rust_binary(
     name = "update",
     testonly = True,
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "update",
     crate_root = "src/main.rs",
     data = [":inputs"],
@@ -92,7 +88,6 @@ rust_binary(
     name = "row_tests",
     testonly = True,
     srcs = ["src/row_tests.rs"],
-    aliases = aliases(),
     crate_name = "row_tests",
     crate_root = "src/row_tests.rs",
     deps = all_crate_deps(normal = True) + [

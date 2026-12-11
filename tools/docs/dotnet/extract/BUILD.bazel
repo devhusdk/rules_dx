@@ -1,4 +1,4 @@
-load("@dx_crates//dotnet_extract:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dotnet_extract:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -24,7 +24,6 @@ rust_library(
         "src/lib.rs",
         "src/types.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_docs_dotnet_extract",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
@@ -52,7 +51,6 @@ rust_test(
         "src/lib_tests.rs",
         "src/types.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_docs_dotnet_extract",
     crate_name = "dx_docs_dotnet_extract",
     crate_root = "src/lib.rs",

@@ -1,4 +1,3 @@
-load("@dx_crates//devcontainer_tests:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,7 +8,6 @@ rust_test(
     name = "devcontainer_parity_test",
     size = "small",
     srcs = ["devcontainer_parity_test.rs"],
-    aliases = aliases(),
     crate_name = "devcontainer_parity_test",
     crate_root = "devcontainer_parity_test.rs",
     data = [

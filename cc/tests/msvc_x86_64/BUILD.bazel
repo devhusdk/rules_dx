@@ -1,4 +1,3 @@
-load("@dx_crates//cc_tests_msvc_x86_64:data.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "MSVC_CL_BUILD")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary")
@@ -45,7 +44,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    aliases = aliases(),
     crate_name = "archive_test",
     crate_root = "archive_test.rs",
     data = [":hello_msvc_release"],
@@ -62,7 +60,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["imports_test.rs"],
-    aliases = aliases(),
     crate_name = "imports_test",
     crate_root = "imports_test.rs",
     data = [
@@ -85,7 +82,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["producer_test.rs"],
-    aliases = aliases(),
     crate_name = "producer_test",
     crate_root = "producer_test.rs",
     data = [":hello_msvc"],

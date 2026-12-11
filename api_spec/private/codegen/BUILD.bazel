@@ -1,5 +1,4 @@
 # gazelle:ignore
-load("@dx_crates//openapi_codegen_preflight:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -13,7 +12,6 @@ rust_library(
         "oapi_codegen.rs",
         "preflight.rs",
     ],
-    aliases = aliases(),
     crate_name = "api_spec_codegen",
     crate_root = "lib.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -38,7 +36,6 @@ rust_library(
 rust_test(
     name = "codegen_test",
     size = "small",
-    aliases = aliases(),
     crate = ":codegen",
     deps = ["//tools/testing:dx_testing"],
 )

@@ -1,4 +1,4 @@
-load("@dx_crates//quality_parsers_markup:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_parsers_markup:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -34,7 +34,6 @@ rust_library(
         "src/yamlfmt.rs",
         "src/yamllint.rs",
     ],
-    aliases = aliases(),
     crate_name = "quality_parsers_markup",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -46,7 +45,6 @@ rust_library(
 rust_test(
     name = "quality_parsers_markup_test",
     size = "small",
-    aliases = aliases(),
     crate = ":quality_parsers_markup",
     data = [
         "//:biome.json",

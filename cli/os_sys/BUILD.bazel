@@ -1,4 +1,4 @@
-load("@dx_crates//dx_os_sys:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -25,7 +25,6 @@ rust_library(
         "src/spawn.rs",
         "src/tty.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "dx_os_sys",
     crate_root = "src/lib.rs",
@@ -57,7 +56,6 @@ rust_test(
         "src/spawn_tests.rs",
         "src/tty.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     coverage_lib = ":dx_os_sys",
     crate_name = "dx_os_sys",
@@ -86,7 +84,6 @@ rust_test(
     name = "spawn_signal_test",
     size = "small",
     srcs = ["tests/spawn_signal.rs"],
-    aliases = aliases(),
     crate_name = "spawn_signal_test",
     crate_root = "tests/spawn_signal.rs",
     target_compatible_with = except_on(["@platforms//os:windows"]),

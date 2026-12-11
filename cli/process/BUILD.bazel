@@ -1,4 +1,4 @@
-load("@dx_crates//dx_process:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_process:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
@@ -20,7 +20,6 @@ rust_library(
         "src/slot_pool.rs",
         "src/stderr_tail.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_process",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
@@ -56,7 +55,6 @@ rust_test(
         "src/slot_pool_tests.rs",
         "src/stderr_tail.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_process",
     crate_name = "dx_process",
     crate_root = "src/lib.rs",

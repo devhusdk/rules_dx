@@ -1,4 +1,4 @@
-load("@dx_crates//php_lock:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//php_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//php/private/quality:corpus.bzl", "php_corpus")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -9,7 +9,6 @@ package(default_visibility = ["//visibility:private"])
 rust_library(
     name = "php_lock_lib",
     srcs = ["src/resolve.rs"],
-    aliases = aliases(),
     crate_name = "php_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -25,7 +24,6 @@ rust_library(
 rust_binary(
     name = "php_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "php_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -42,7 +40,6 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [

@@ -280,6 +280,9 @@ func TestCargoImportValidationAndExpressions(t *testing.T) {
 	if got := exprString(dashed.Attr("deps")); got != `all_crate_deps(normal = True)` {
 		t.Errorf("dashed deps = %s", got)
 	}
+	if got := dashed.Attr("aliases"); got != nil {
+		t.Errorf("dashed aliases = %s, want none without renamed or path deps", exprString(got))
+	}
 	if got := exactCrateLabels(dashedManifest, false, map[string]bool{"quick_xml": true}, nil, "crates", unversioned(dashedManifest), false); !reflect.DeepEqual(got, map[string]string{"@crates//quick-xml": ""}) {
 		t.Errorf("dashed labels = %v, want the package-name hub label", got)
 	}

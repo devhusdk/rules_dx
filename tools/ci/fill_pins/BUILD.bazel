@@ -1,4 +1,4 @@
-load("@dx_crates//ci_fill_pins:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_fill_pins:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,7 +9,6 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "fill_pins",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     compile_data = [
         "//cli/prebuilt:archives",
         "//cli/prebuilt:registry",
@@ -46,7 +45,6 @@ rust_binary(
 rust_binary(
     name = "fill_pins_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "fill_pins_bin",
     crate_root = "src/main.rs",
     deps = all_crate_deps(normal = True) + [
@@ -59,7 +57,6 @@ rust_test(
     name = "fill_pins_test",
     size = "small",
     srcs = ["tests/fill_pins_test.rs"],
-    aliases = aliases(),
     crate_name = "fill_pins_test",
     crate_root = "tests/fill_pins_test.rs",
     data = ["//.github:workflows"],

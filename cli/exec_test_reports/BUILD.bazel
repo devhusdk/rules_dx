@@ -1,4 +1,4 @@
-load("@dx_crates//dx_exec_test_reports:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_exec_test_reports:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,7 +17,6 @@ rust_library(
         "src/live.rs",
         "src/report.rs",
     ],
-    aliases = aliases(),
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_test_reports",
     crate_root = "src/lib.rs",
@@ -48,7 +47,6 @@ rust_test(
         "src/report.rs",
         "src/test_reports_tests.rs",
     ],
-    aliases = aliases(),
     compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_test_reports",
     crate_name = "dx_exec_test_reports",

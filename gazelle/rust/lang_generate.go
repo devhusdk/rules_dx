@@ -377,15 +377,20 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	if f != nil {
 		old = f.Rules
 	}
-	replaced := make(map[*rule.Rule]bool)
+	replaced := make(map[*rule.Rule]map[string]bool)
 	for _, r := range gen {
-		if prior := matchingRule(old, r); prior != nil && dropsCall[r] && !prior.ShouldKeep() && !keptAttr(prior, "deps") {
-			replaced[prior] = true
+		prior := matchingRule(old, r)
+		if prior == nil || prior.ShouldKeep() {
+			continue
+		}
+		replaced[prior] = map[string]bool{
+			"aliases": prior.Kind() == r.Kind() && rustKinds[r.Kind()].MergeableAttrs["aliases"] && !keptAttr(prior, "aliases"),
+			"deps":    dropsCall[r] && !keptAttr(prior, "deps"),
 		}
 	}
 	for _, r := range old {
 		for _, key := range r.AttrKeys() {
-			if key != "deps" || !replaced[r] {
+			if !replaced[r][key] {
 				markHubCalls(r.Attr(key), use)
 			}
 		}

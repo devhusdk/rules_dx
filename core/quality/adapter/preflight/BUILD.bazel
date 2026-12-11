@@ -1,4 +1,4 @@
-load("@dx_crates//quality_preflight:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_preflight:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -18,7 +18,6 @@ rust_library(
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
     ],
-    aliases = aliases(),
     crate_name = "quality_preflight",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + [
@@ -34,7 +33,6 @@ rust_library(
 rust_test(
     name = "quality_preflight_test",
     size = "small",
-    aliases = aliases(),
     crate = ":quality_preflight",
     deps = all_crate_deps(
         normal = True,

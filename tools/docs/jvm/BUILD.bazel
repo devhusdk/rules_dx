@@ -1,4 +1,3 @@
-load("@dx_crates//jvm_docs_tests:data.bzl", "aliases")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
@@ -26,7 +25,6 @@ rust_test(
     name = "java_extract_test",
     size = "small",
     srcs = ["java_extract_test.rs"],
-    aliases = aliases(),
     crate_name = "java_extract_test",
     crate_root = "java_extract_test.rs",
     data = [
@@ -88,7 +86,6 @@ rust_test(
     name = "kotlin_extract_test",
     size = "small",
     srcs = ["kotlin_extract_test.rs"],
-    aliases = aliases(),
     crate_name = "kotlin_extract_test",
     crate_root = "kotlin_extract_test.rs",
     data = [
@@ -124,7 +121,6 @@ rust_test(
     name = "scala_extract_test",
     size = "small",
     srcs = ["scala_extract_test.rs"],
-    aliases = aliases(),
     crate_name = "scala_extract_test",
     crate_root = "scala_extract_test.rs",
     data = [

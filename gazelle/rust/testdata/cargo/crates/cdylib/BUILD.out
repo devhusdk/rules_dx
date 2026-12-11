@@ -1,10 +1,9 @@
-load("@crates//flavors-cdylib:data.bzl", "aliases", "all_crate_deps")
+load("@crates//flavors-cdylib:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_shared_library", "rust_test")
 
 rust_shared_library(
     name = "flavors_cdylib",
     srcs = ["source/cdylib.rs"],
-    aliases = aliases(),
     crate_name = "flavors_cdylib",
     crate_root = "source/cdylib.rs",
     edition = "2021",
@@ -15,7 +14,6 @@ rust_shared_library(
 rust_test(
     name = "flavors_cdylib_test",
     size = "small",
-    aliases = aliases(),
     crate = ":flavors_cdylib",
     deps = all_crate_deps(
         normal = True,

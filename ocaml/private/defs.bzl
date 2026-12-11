@@ -257,7 +257,6 @@ def _test_attrs():
         "_bisect_collect": attr.label(default = "//ocaml/private/coverage:collect", executable = True, cfg = "target"),
         "_bisect_report": attr.label(default = "//ocaml/private/coverage:report_or_none", cfg = "target"),
         "_bisect_to_lcov": attr.label(default = "//ocaml/private/coverage:to_lcov_or_none", cfg = no_coverage_transition),
-        "_macos": attr.label(default = "@platforms//os:macos"),
     })
 
 _ocaml_forward_test = rule(

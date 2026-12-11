@@ -1,6 +1,6 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
-use dx_os_sys::fs::make_writable;
+use dx_os_sys_core::fs::make_writable;
 use std::env;
 use std::fs;
 use std::io;

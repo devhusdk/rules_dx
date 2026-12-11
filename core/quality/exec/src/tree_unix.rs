@@ -1,4 +1,4 @@
-use dx_os_sys::process::{SIGKILL, signal};
+use dx_os_sys_core::process::{SIGKILL, signal};
 use std::io;
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command};

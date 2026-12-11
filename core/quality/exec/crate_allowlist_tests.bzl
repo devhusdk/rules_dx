@@ -16,7 +16,7 @@ QUALITY_EXEC_CRATES = [
     "cfg_if",
     "crc32fast",
     "dx_archive",
-    "dx_os_sys",
+    "dx_os_sys_core",
     "equivalent",
     "errno",
     "filetime",

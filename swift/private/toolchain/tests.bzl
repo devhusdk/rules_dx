@@ -5,6 +5,7 @@ load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
 
@@ -36,13 +37,13 @@ _cross_runtime_test = analysistest.make(
 )
 
 def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
-    """Asserts a cross toolchain links the target runtime and runs exec tools."""
+    """Asserts a cross toolchain links the target runtime and runs exec tools, under --//config:cross_tests only."""
     _cross_runtime_test(
         name = name,
         size = "small",
         exec_root = Label("@dx_swift_linux_%s//:files" % exec_cpu).repo_root,
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu],
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(),
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_%s_%s" % (exec_cpu, target_cpu),
         **kwargs
     )

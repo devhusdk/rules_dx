@@ -1,6 +1,7 @@
 """Conformance suite: one language's build, test, coverage, lint, format and lock checks over a fixture."""
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
@@ -605,7 +606,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         srcs = [binary],
         target_platform = _cross_select(lambda target: Label(cross_platforms + ":" + target)),
         testonly = True,
-        target_compatible_with = _compatible_with(lang, "cross_test", not_applicable),
+        target_compatible_with = _compatible_with(lang, "cross_test", not_applicable) + cross_tests_compatible_with(),
         visibility = ["//visibility:private"],
     )
     runs = {
@@ -631,7 +632,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             deps = _CROSS_DEPS if mode == "cross" else _RUNNER_DEPS,
             env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}) if text == None else _env(mode, subject, text, failing_pattern),
             size = size,
-            target_compatible_with = _compatible_with(lang, test, not_applicable),
+            target_compatible_with = _compatible_with(lang, test, not_applicable) + (cross_tests_compatible_with() if mode == "cross" else []),
             **kwargs
         )
 

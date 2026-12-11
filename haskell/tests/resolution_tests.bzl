@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 
@@ -31,6 +32,7 @@ def _resolution_test(target):
             "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:linux_x86_64"))],
             "//command_line_option:platforms": [str(Label(target))],
         },
+        cross_tests = True,
     )
 
 _musl_test = _resolution_test("//tools/platforms:linux_x86_64_musl")
@@ -38,10 +40,10 @@ _musl_test = _resolution_test("//tools/platforms:linux_x86_64_musl")
 _glibc_test = _resolution_test("//tools/platforms:linux_x86_64")
 
 def haskell_resolution_tests(name):
-    """Declares tests that the generated toolchain package resolves the most specific GHC."""
+    """Declares tests that the generated toolchain package resolves the most specific GHC; the musl one runs under --//config:cross_tests only."""
     _resolved(name = name + "_subject", tags = ["manual"])
-    _musl_test(name = name + "_musl", target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64_musl/lib")
-    _glibc_test(name = name + "_glibc", target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64/lib")
+    _musl_test(name = name + "_musl", target_compatible_with = cross_tests_compatible_with(), target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64_musl/lib")
+    _glibc_test(name = name + "_glibc", target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = ":" + name + "_subject", suffix = "dx_haskell_toolchains__linux_x86_64/lib")
 
 _MingwInfo = provider(doc = "The ghc_mingw value a dep was configured with.", fields = ["value"])
 

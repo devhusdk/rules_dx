@@ -6,6 +6,7 @@ load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
+load(":cross_tests.bzl", "cross_tests_flag")
 load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
 load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
@@ -23,6 +24,8 @@ config_setting(
     name = "warnings_as_errors_on",
     flag_values = {":warnings_as_errors": "true"},
 )
+
+cross_tests_flag(name = "cross_tests")
 
 label_flag(
     name = "buf_breaking_against",
@@ -879,6 +882,7 @@ test_suite(
 exports_files(
     [
         "config_flags.bzl",
+        "cross_tests.bzl",
         "runtime_reset.bzl",
         "tool_defaults.bzl",
     ],
@@ -899,6 +903,7 @@ real_source_target(
         "subject.bzl",
         "tool_defaults.bzl",
         "tool_flag.bzl",
+        "cross_tests.bzl",
     ],
     tags = ["corpus"],
 )

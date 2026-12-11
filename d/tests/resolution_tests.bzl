@@ -1,6 +1,7 @@
 """Analysis tests that the D toolchain resolved for an exec and target platform does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 
 _TYPE = str(Label("//d:toolchain_type"))
 
@@ -73,7 +74,7 @@ _CASES = [
 ]
 
 def d_resolution_tests(name, size):
-    """Declares one test per D exec and target cell that checks the toolchain it resolves to."""
+    """Declares one test per D exec and target cell that checks the toolchain it resolves to; only the host cell runs without --//config:cross_tests."""
     _resolved(name = name + "_resolved", tags = ["manual"])
     tests = []
     for exec_platform, platform in _CASES:
@@ -87,6 +88,13 @@ def d_resolution_tests(name, size):
             tags = ["manual"],
             testonly = True,
         )
-        _test(name = case + "_test", size = size, exec_cell = exec_platform, target_cell = platform, target_under_test = ":" + case + "_subject")
+        _test(
+            name = case + "_test",
+            size = size,
+            exec_cell = exec_platform,
+            target_cell = platform,
+            target_compatible_with = cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
+            target_under_test = ":" + case + "_subject",
+        )
         tests.append(":" + case + "_test")
     native.test_suite(name = name, tests = tests)

@@ -1,6 +1,7 @@
 """Unit tests for real-adapter pipeline construction."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
@@ -1350,6 +1351,7 @@ def _unsupported_platform_impl(ctx):
 _unsupported_platform_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_arm64"))},
+    cross_tests = True,
 )
 
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])
@@ -1368,6 +1370,7 @@ _marked_tool_test = analysistest.make(_marked_tool_impl)
 _zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64"))},
+    cross_tests = True,
 )
 
 _zanuda_policy_coverage_test = platform_analysistest(
@@ -1376,10 +1379,11 @@ _zanuda_policy_coverage_test = platform_analysistest(
         "//command_line_option:collect_code_coverage": True,
         "//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64")),
     },
+    cross_tests = True,
 )
 
 def unsupported_platform_analysis_tests(name):
-    """Instantiates the forced unsupported platform analysis test as one suite."""
+    """Instantiates the forced unsupported platform analysis test as one suite; the tests on a real foreign exec platform run under --//config:cross_tests only."""
     _haskell_subject(
         name = name + "_hlint_macos_subject",
         config = "shared",
@@ -1389,6 +1393,7 @@ def unsupported_platform_analysis_tests(name):
     _unsupported_platform_test(
         name = name + "_hlint_macos",
         size = "small",
+        target_compatible_with = cross_tests_compatible_with(),
         target_under_test = name + "_hlint_macos_subject",
     )
     _marked_tool_subject(
@@ -1424,11 +1429,13 @@ def unsupported_platform_analysis_tests(name):
     _zanuda_policy_test(
         name = name + "_zanuda_windows",
         size = "small",
+        target_compatible_with = cross_tests_compatible_with(),
         target_under_test = name + "_zanuda_windows_subject",
     )
     _zanuda_policy_coverage_test(
         name = name + "_zanuda_windows_coverage",
         size = "small",
+        target_compatible_with = cross_tests_compatible_with(),
         target_under_test = name + "_zanuda_windows_subject",
     )
     native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])

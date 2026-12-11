@@ -1,12 +1,12 @@
 """Analysis proofs for the declared ruff tool override."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -411,28 +411,24 @@ def _stem(path):
             return name[:-len(suffix)]
     return name
 
-def _subject_under_test(env):
-    """Unwraps the possibly transitioned target under test."""
-    return single_target(env.ctx.attr.target_under_test)
+def _fields_test(check, **kwargs):
+    """Makes an analysis test that runs check(env, fields) against the DxSubjectInfo fields of the subject."""
+    return target_test(lambda env, target: check(env, target[DxSubjectInfo].fields), **kwargs)
 
-def _default_impl(ctx):
+def _default_impl(env, fields):
     """Asserts the managed ruff stays selected without the override flag."""
-    env = analysistest.begin(ctx)
-    ruff = _subject_under_test(env)[DxSubjectInfo].fields["ruff"]
+    ruff = fields["ruff"]
     asserts.true(env, "alternate_ruff" not in ruff, "default ruff must stay managed, got " + ruff)
     asserts.true(env, ruff.split("/")[-1] in ["ruff", "ruff.exe"], "default ruff must be the managed binary, got " + ruff)
-    return analysistest.end(env)
 
-_tool_override_default_test = analysistest.make(_default_impl)
+_tool_override_default_test = _fields_test(_default_impl)
 
-def _selected_impl(ctx):
+def _selected_impl(env, fields):
     """Asserts the flag selects the declared alternate ruff binary."""
-    env = analysistest.begin(ctx)
-    ruff = _subject_under_test(env)[DxSubjectInfo].fields["ruff"]
+    ruff = fields["ruff"]
     asserts.true(env, ruff == _ALTERNATE_SHORT, "want the declared alternate ruff, got " + ruff)
-    return analysistest.end(env)
 
-_tool_override_selected_test = analysistest.make(_selected_impl)
+_tool_override_selected_test = _fields_test(_selected_impl)
 
 def _perl_lint_subject_impl(ctx):
     """Exposes the resolved perlcritic binary and the lint results beside the real aspect."""
@@ -457,26 +453,20 @@ perl_lint_subject = rule(
     },
 )
 
-def _perlcritic_default_impl(ctx):
+def _perlcritic_default_impl(env, fields):
     """Asserts the flag defaults to the shipped perlcritic."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["perlcritic"]) == "perlcritic", "want the shipped perlcritic, got " + fields["perlcritic"])
     asserts.true(env, _stem(fields["wrapper"]) == "perlcritic", "want perlcritic, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the D target")
-    return analysistest.end(env)
 
-_perlcritic_default_test = analysistest.make(_perlcritic_default_impl)
+_perlcritic_default_test = _fields_test(_perlcritic_default_impl)
 
-def _perlcritic_wired_impl(ctx):
+def _perlcritic_wired_impl(env, fields):
     """Asserts the flag wires perlcritic and a lint stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["perlcritic"]) == "perlcritic", "want perlcritic, got " + fields["perlcritic"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the D target")
-    return analysistest.end(env)
 
-_perlcritic_set_test = analysistest.make(_perlcritic_wired_impl)
+_perlcritic_set_test = _fields_test(_perlcritic_wired_impl)
 
 def perlcritic_flag_tests(name, subject):
     """Instantiates the perlcritic flag proofs; Perl targets build only on rules_perl platforms."""
@@ -497,26 +487,20 @@ def perlcritic_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _perltidy_default_impl(ctx):
+def _perltidy_default_impl(env, fields):
     """Asserts an unset flag falls back to the wrapper's perltidy."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["perltidy"])
     asserts.true(env, _stem(fields["wrapper"]).endswith("bin_perltidy"), "want perltidy, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the Perl target")
-    return analysistest.end(env)
 
-_perltidy_default_test = analysistest.make(_perltidy_default_impl)
+_perltidy_default_test = _fields_test(_perltidy_default_impl)
 
-def _perltidy_wired_impl(ctx):
+def _perltidy_wired_impl(env, fields):
     """Asserts the flag wires perltidy and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["perltidy"]).endswith("perltidy"), "want perltidy, got " + fields["perltidy"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the Perl target")
-    return analysistest.end(env)
 
-_perltidy_set_test = analysistest.make(_perltidy_wired_impl)
+_perltidy_set_test = _fields_test(_perltidy_wired_impl)
 
 def perltidy_flag_tests(name, subject):
     """Instantiates the perltidy flag proofs; Perl targets build only on rules_perl platforms."""
@@ -537,26 +521,20 @@ def perltidy_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _zig_default_impl(ctx):
+def _zig_default_impl(env, fields):
     """Asserts an unset flag falls back to the wrapper's compiler."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["zig_fmt"])
     asserts.true(env, fields["wrapper"].endswith("/zig") or fields["wrapper"].endswith("/zig.exe"), "want the zig compiler, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the zig target")
-    return analysistest.end(env)
 
-_zig_fmt_default_test = analysistest.make(_zig_default_impl)
+_zig_fmt_default_test = _fields_test(_zig_default_impl)
 
-def _zig_wired_impl(ctx):
+def _zig_wired_impl(env, fields):
     """Asserts the flag wires the Zig compiler and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["zig_fmt"].endswith("/zig") or fields["zig_fmt"].endswith("/zig.exe"), "want the zig compiler, got " + fields["zig_fmt"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the zig target")
-    return analysistest.end(env)
 
-_zig_fmt_set_test = analysistest.make(_zig_wired_impl)
+_zig_fmt_set_test = _fields_test(_zig_wired_impl)
 
 def zig_fmt_flag_tests(name, subject):
     """Instantiates the zig_fmt flag proofs."""
@@ -575,26 +553,20 @@ def zig_fmt_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _zig_ast_check_default_impl(ctx):
+def _zig_ast_check_default_impl(env, fields):
     """Asserts an unset flag falls back to the wrapper's compiler."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["zig_ast_check"])
     asserts.true(env, fields["wrapper"].endswith("/zig") or fields["wrapper"].endswith("/zig.exe"), "want the zig compiler, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the zig target")
-    return analysistest.end(env)
 
-_zig_ast_check_default_test = analysistest.make(_zig_ast_check_default_impl)
+_zig_ast_check_default_test = _fields_test(_zig_ast_check_default_impl)
 
-def _zig_ast_check_wired_impl(ctx):
+def _zig_ast_check_wired_impl(env, fields):
     """Asserts the flag wires the Zig compiler and a lint stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["zig_ast_check"].endswith("/zig") or fields["zig_ast_check"].endswith("/zig.exe"), "want the zig compiler, got " + fields["zig_ast_check"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the zig target")
-    return analysistest.end(env)
 
-_zig_ast_check_set_test = analysistest.make(_zig_ast_check_wired_impl)
+_zig_ast_check_set_test = _fields_test(_zig_ast_check_wired_impl)
 
 def zig_ast_check_flag_tests(name, subject):
     """Instantiates the zig_ast_check flag proofs."""
@@ -613,26 +585,20 @@ def zig_ast_check_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _dart_default_impl(ctx):
+def _dart_default_impl(env, fields):
     """Asserts an unset flag falls back to the dart binary the wrapper carries."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["dart"])
     asserts.equals(env, "dart", _stem(fields["wrapper"]))
     asserts.true(env, fields["results"] != "", "want a format stage result for the dart target")
-    return analysistest.end(env)
 
-_dart_format_default_test = analysistest.make(_dart_default_impl)
+_dart_format_default_test = _fields_test(_dart_default_impl)
 
-def _dart_wired_impl(ctx):
+def _dart_wired_impl(env, fields):
     """Asserts the flag wires the dart binary and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "dart", _stem(fields["dart"]))
     asserts.true(env, fields["results"] != "", "want a format stage result for the dart target")
-    return analysistest.end(env)
 
-_dart_format_set_test = analysistest.make(_dart_wired_impl)
+_dart_format_set_test = _fields_test(_dart_wired_impl)
 
 def dart_format_flag_tests(name, subject):
     """Instantiates the dart flag proofs."""
@@ -651,26 +617,20 @@ def dart_format_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _julia_default_impl(ctx):
+def _julia_default_impl(env, fields):
     """Asserts an unset flag falls back to the wrapper's formatter."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.equals(env, "", fields["julia_format"])
     asserts.true(env, fields["wrapper"].split("/")[-1].startswith("julia_format"), "want the julia formatter, got " + fields["wrapper"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the julia target")
-    return analysistest.end(env)
 
-_julia_format_default_test = analysistest.make(_julia_default_impl)
+_julia_format_default_test = _fields_test(_julia_default_impl)
 
-def _julia_wired_impl(ctx):
+def _julia_wired_impl(env, fields):
     """Asserts the flag wires the Julia formatter and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["julia_format"].split("/")[-1].startswith("julia_format"), "want the julia formatter, got " + fields["julia_format"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the julia target")
-    return analysistest.end(env)
 
-_julia_format_set_test = analysistest.make(_julia_wired_impl)
+_julia_format_set_test = _fields_test(_julia_wired_impl)
 
 def julia_format_flag_tests(name, subject):
     """Instantiates the julia_format flag proofs."""
@@ -689,17 +649,14 @@ def julia_format_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _erlfmt_wired_impl(ctx):
+def _erlfmt_wired_impl(env, fields):
     """Asserts the flag wires the erlfmt escript and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["erlfmt"]) == "erlfmt", "want the erlfmt escript, got " + fields["erlfmt"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the erlang target")
-    return analysistest.end(env)
 
-_erlfmt_default_test = analysistest.make(_erlfmt_wired_impl)
+_erlfmt_default_test = _fields_test(_erlfmt_wired_impl)
 
-_erlfmt_set_test = analysistest.make(_erlfmt_wired_impl)
+_erlfmt_set_test = _fields_test(_erlfmt_wired_impl)
 
 def erlfmt_flag_tests(name, subject):
     """Instantiates the erlfmt flag proofs."""
@@ -739,17 +696,14 @@ elixir_lint_subject = rule(
     },
 )
 
-def _credo_wired_impl(ctx):
+def _credo_wired_impl(env, fields):
     """Asserts the flag wires the credo launcher and a lint stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["credo"]) == "credo", "want the credo launcher, got " + fields["credo"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the elixir target")
-    return analysistest.end(env)
 
-_credo_default_test = analysistest.make(_credo_wired_impl)
+_credo_default_test = _fields_test(_credo_wired_impl)
 
-_credo_set_test = analysistest.make(_credo_wired_impl)
+_credo_set_test = _fields_test(_credo_wired_impl)
 
 def credo_flag_tests(name, subject):
     """Instantiates the credo flag proofs."""
@@ -768,17 +722,14 @@ def credo_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _elvis_wired_impl(ctx):
+def _elvis_wired_impl(env, fields):
     """Asserts the flag wires the elvis escript and a lint stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["elvis"]) == "elvis", "want the elvis escript, got " + fields["elvis"])
     asserts.true(env, fields["results"] != "", "want a lint stage result for the erlang target")
-    return analysistest.end(env)
 
-_elvis_default_test = analysistest.make(_elvis_wired_impl)
+_elvis_default_test = _fields_test(_elvis_wired_impl)
 
-_elvis_set_test = analysistest.make(_elvis_wired_impl)
+_elvis_set_test = _fields_test(_elvis_wired_impl)
 
 def elvis_flag_tests(name, subject):
     """Instantiates the elvis flag proofs."""
@@ -797,17 +748,14 @@ def elvis_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _mix_format_wired_impl(ctx):
+def _mix_format_wired_impl(env, fields):
     """Asserts the flag wires the mix format launcher and a format stage result."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, _stem(fields["mix_format"]) == "mix_format", "want the mix format launcher, got " + fields["mix_format"])
     asserts.true(env, fields["results"] != "", "want a format stage result for the elixir target")
-    return analysistest.end(env)
 
-_mix_format_default_test = analysistest.make(_mix_format_wired_impl)
+_mix_format_default_test = _fields_test(_mix_format_wired_impl)
 
-_mix_format_set_test = analysistest.make(_mix_format_wired_impl)
+_mix_format_set_test = _fields_test(_mix_format_wired_impl)
 
 def mix_format_flag_tests(name, subject):
     """Instantiates the mix format flag proofs."""
@@ -826,18 +774,15 @@ def mix_format_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _qmllint_default_impl(ctx):
+def _qmllint_default_impl(env, fields):
     """Asserts the defaulted qmllint flag yields a lint stage result, or a skip note where Qt has no cell."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     if fields["unavailable"] == "True":
         asserts.equals(env, "", fields["results"], "want no lint stage result where qmllint is unavailable")
         asserts.true(env, fields["skips"] != "", "want a skip note where qmllint is unavailable")
     else:
         asserts.true(env, fields["results"] != "", "want a lint stage result for the qml target")
-    return analysistest.end(env)
 
-_qmllint_default_test = analysistest.make(_qmllint_default_impl)
+_qmllint_default_test = _fields_test(_qmllint_default_impl)
 
 def qmllint_flag_tests(name, subject):
     """Instantiates the qmllint default proof; the flag defaults to the shipped qmllint, so there is no unset failure."""
@@ -956,14 +901,12 @@ def _off_flag_impl(env, target):
 
 _off_flag_test = target_test(_off_flag_impl, config_settings = _PYTHON_TOOLS_OFF)
 
-def _python_off_impl(ctx):
+def _python_off_impl(env, fields):
     """Asserts the python aspects analyze with every python tool flag set off."""
-    env = analysistest.begin(ctx)
-    ruff = _subject_under_test(env)[DxSubjectInfo].fields["ruff"]
+    ruff = fields["ruff"]
     asserts.true(env, ruff.split("/")[-1] in ["off_tool_stub", "off_tool_stub.exe"], "want the off tool, got " + ruff)
-    return analysistest.end(env)
 
-_python_off_test = analysistest.make(_python_off_impl, config_settings = _PYTHON_OFF_SETTINGS)
+_python_off_test = _fields_test(_python_off_impl, config_settings = _PYTHON_OFF_SETTINGS)
 
 def python_off_tests(name, subject):
     """Instantiates the proofs that the python tool flags accept the off tool."""
@@ -983,16 +926,13 @@ def python_off_tests(name, subject):
         tests.append(":" + test_name)
     return tests
 
-def _dialyzer_wired_impl(ctx):
+def _dialyzer_wired_impl(env, fields):
     """Asserts the flag wires a typecheck stage result for the erlang target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a typecheck stage result for the erlang target")
-    return analysistest.end(env)
 
-_dialyzer_default_test = analysistest.make(_dialyzer_wired_impl)
+_dialyzer_default_test = _fields_test(_dialyzer_wired_impl)
 
-_dialyzer_set_test = analysistest.make(_dialyzer_wired_impl)
+_dialyzer_set_test = _fields_test(_dialyzer_wired_impl)
 
 def dialyzer_flag_tests(name, subject):
     """Instantiates the dialyzer flag proofs."""
@@ -1011,9 +951,9 @@ def dialyzer_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-_dialyzer_elixir_default_test = analysistest.make(_dialyzer_wired_impl)
+_dialyzer_elixir_default_test = _fields_test(_dialyzer_wired_impl)
 
-_dialyzer_elixir_set_test = analysistest.make(_dialyzer_wired_impl)
+_dialyzer_elixir_set_test = _fields_test(_dialyzer_wired_impl)
 
 def dialyzer_elixir_flag_tests(name, subject):
     """Instantiates the dialyzer flag proofs for an elixir_app."""
@@ -1032,16 +972,13 @@ def dialyzer_elixir_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _phpcs_wired_impl(ctx):
+def _phpcs_wired_impl(env, fields):
     """Asserts the flag wires a lint stage result for the php target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a lint stage result for the php target")
-    return analysistest.end(env)
 
-_phpcs_default_test = analysistest.make(_phpcs_wired_impl)
+_phpcs_default_test = _fields_test(_phpcs_wired_impl)
 
-_phpcs_set_test = analysistest.make(_phpcs_wired_impl)
+_phpcs_set_test = _fields_test(_phpcs_wired_impl)
 
 def phpcs_flag_tests(name, subject):
     """Instantiates the phpcs flag proofs."""
@@ -1060,16 +997,13 @@ def phpcs_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _phpstan_wired_impl(ctx):
+def _phpstan_wired_impl(env, fields):
     """Asserts the flag wires a typecheck stage result for the php target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a typecheck stage result for the php target")
-    return analysistest.end(env)
 
-_phpstan_default_test = analysistest.make(_phpstan_wired_impl)
+_phpstan_default_test = _fields_test(_phpstan_wired_impl)
 
-_phpstan_set_test = analysistest.make(_phpstan_wired_impl)
+_phpstan_set_test = _fields_test(_phpstan_wired_impl)
 
 def phpstan_flag_tests(name, subject):
     """Instantiates the phpstan flag proofs."""
@@ -1088,16 +1022,13 @@ def phpstan_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _luals_wired_impl(ctx):
+def _luals_wired_impl(env, fields):
     """Asserts the flag wires a typecheck stage result for the lua target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a typecheck stage result for the lua target")
-    return analysistest.end(env)
 
-_luals_default_test = analysistest.make(_luals_wired_impl)
+_luals_default_test = _fields_test(_luals_wired_impl)
 
-_luals_set_test = analysistest.make(_luals_wired_impl)
+_luals_set_test = _fields_test(_luals_wired_impl)
 
 def luals_flag_tests(name, subject):
     """Instantiates the luals flag proofs."""
@@ -1116,16 +1047,13 @@ def luals_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _jet_wired_impl(ctx):
+def _jet_wired_impl(env, fields):
     """Asserts the flag wires a typecheck stage result for the julia target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a typecheck stage result for the julia target")
-    return analysistest.end(env)
 
-_jet_default_test = analysistest.make(_jet_wired_impl)
+_jet_default_test = _fields_test(_jet_wired_impl)
 
-_jet_set_test = analysistest.make(_jet_wired_impl)
+_jet_set_test = _fields_test(_jet_wired_impl)
 
 def jet_flag_tests(name, subject):
     """Instantiates the jet flag proofs."""
@@ -1144,16 +1072,13 @@ def jet_flag_tests(name, subject):
         ":" + name + "_set_test",
     ]
 
-def _sorbet_wired_impl(ctx):
+def _sorbet_wired_impl(env, fields):
     """Asserts the flag wires a typecheck stage result for the ruby target."""
-    env = analysistest.begin(ctx)
-    fields = _subject_under_test(env)[DxSubjectInfo].fields
     asserts.true(env, fields["results"] != "", "want a typecheck stage result for the ruby target")
-    return analysistest.end(env)
 
-_sorbet_default_test = analysistest.make(_sorbet_wired_impl)
+_sorbet_default_test = _fields_test(_sorbet_wired_impl)
 
-_sorbet_set_test = analysistest.make(_sorbet_wired_impl)
+_sorbet_set_test = _fields_test(_sorbet_wired_impl)
 
 def sorbet_flag_tests(name, subject):
     """Instantiates the sorbet flag proofs."""

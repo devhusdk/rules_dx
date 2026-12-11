@@ -99,22 +99,20 @@ def cc_macos_coverage_tools_test(name, target, size):
         target_compatible_with = ["@platforms//os:macos"],
     )
 
-def _gcc_asan_env_impl(ctx):
-    env = analysistest.begin(ctx)
-    run_env = analysistest.target_under_test(env)[RunEnvironmentInfo].environment
-    if ctx.attr.expect:
-        asserts.equals(env, ctx.attr.expect, run_env.get("ASAN_OPTIONS"))
+def _gcc_asan_env_impl(env, target):
+    run_env = target[RunEnvironmentInfo].environment
+    if env.ctx.attr.expect:
+        asserts.equals(env, env.ctx.attr.expect, run_env.get("ASAN_OPTIONS"))
     else:
         asserts.false(env, "ASAN_OPTIONS" in run_env, "ASAN_OPTIONS set without GCC")
-    return analysistest.end(env)
 
-_gcc_asan_env_gcc_test = analysistest.make(
+_gcc_asan_env_gcc_test = target_test(
     _gcc_asan_env_impl,
     attrs = {"expect": attr.string()},
     config_settings = {str(Label("//cc:compiler")): "gcc"},
 )
 
-_gcc_asan_env_llvm_test = analysistest.make(
+_gcc_asan_env_llvm_test = target_test(
     _gcc_asan_env_impl,
     attrs = {"expect": attr.string()},
     config_settings = {str(Label("//cc:compiler")): "llvm"},
@@ -127,7 +125,7 @@ def cc_gcc_asan_env_tests(name, target, expect, expect_llvm = "", **kwargs):
     native.test_suite(name = name, tests = [name + "_gcc", name + "_llvm"], **kwargs)
 
 def _external_toolchain_asan_test(toolchain):
-    return analysistest.make(
+    return target_test(
         _gcc_asan_env_impl,
         attrs = {"expect": attr.string()},
         config_settings = {
@@ -192,18 +190,16 @@ def objc_library_tests(name, target, **kwargs):
     _objc_library_test(name = name, target_under_test = target, **kwargs)
 
 def _objc_werror_impl(expected):
-    def impl(ctx):
-        env = analysistest.begin(ctx)
-        compiles = [a for a in analysistest.target_actions(env) if a.mnemonic in ("ObjcCompile", "CppCompile")]
+    def impl(env, actions):
+        compiles = [a for a in actions if a.mnemonic in ("ObjcCompile", "CppCompile")]
         asserts.true(env, len(compiles) > 0, "no objc compile actions")
         for action in compiles:
             asserts.equals(env, expected, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
-        return analysistest.end(env)
 
     return impl
 
-_objc_werror_on_test = analysistest.make(_objc_werror_impl(True))
-_objc_werror_off_test = analysistest.make(
+_objc_werror_on_test = actions_test(_objc_werror_impl(True))
+_objc_werror_off_test = actions_test(
     _objc_werror_impl(False),
     config_settings = {str(Label("//config:warnings_as_errors")): False},
 )
@@ -247,15 +243,13 @@ def cc_param_file_test(name, target):
     """Asserts a cc_library with a spaced copt compiles from an inline command line, not a params file."""
     _param_file_test(name = name, size = "small", target_under_test = target)
 
-def _static_link_impl(ctx):
-    env = analysistest.begin(ctx)
-    links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
+def _static_link_impl(env, actions):
+    links = [a for a in actions if a.mnemonic == "CppLink"]
     asserts.equals(env, 1, len(links))
-    dylibs = [f.path for f in links[0].inputs.to_list() if f.path.endswith(tuple(ctx.attr.suffixes))]
+    dylibs = [f.path for f in links[0].inputs.to_list() if f.path.endswith(tuple(env.ctx.attr.suffixes))]
     asserts.equals(env, [], dylibs)
-    return analysistest.end(env)
 
-_static_link_test = analysistest.make(_static_link_impl, attrs = {"suffixes": attr.string_list()})
+_static_link_test = actions_test(_static_link_impl, attrs = {"suffixes": attr.string_list()})
 
 def cc_macos_static_link_test(name, target):
     """Asserts a cc_test link on macOS takes no dynamic library inputs."""

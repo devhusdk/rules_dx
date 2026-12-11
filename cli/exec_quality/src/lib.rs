@@ -351,7 +351,6 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
 fn resolve_owned(
     request: &QualityRequest,
     env: &Env<'_>,
-    bound: &[String],
     memo: &mut ScopeMemo,
 ) -> Result<Option<ResolvedScope>, ResolveError> {
     match memo.resolve(
@@ -362,9 +361,7 @@ fn resolve_owned(
     ) {
         Ok(resolved) => Ok(Some(resolved)),
         Err(ResolveError::NoOwner { files, labels })
-            if !files.is_empty()
-                && files.len() == labels.len()
-                && files.iter().all(|file| bound.contains(file)) =>
+            if !files.is_empty() && files.len() == labels.len() =>
         {
             let kept: Vec<String> = request
                 .targets
@@ -388,10 +385,20 @@ fn resolve_owned(
 }
 
 fn finish_unowned(request: &QualityRequest, env: &mut Env<'_>) -> i32 {
-    if request.common.output == OutputMode::Json
-        && let Err(exit) = emit_event(env.out, &command_finished(0, &FinishedCounts::default()))
-    {
-        return exit;
+    match request.common.output {
+        OutputMode::Json => {
+            if let Err(exit) = emit_event(env.out, &command_finished(0, &FinishedCounts::default()))
+            {
+                return exit;
+            }
+        }
+        OutputMode::Text { quiet: true } => {}
+        OutputMode::Diff => dx_output::write_stderr(env.err, format_args!("no affected targets\n")),
+        OutputMode::Text { quiet: false } => {
+            if writeln!(env.out, "no affected targets").is_err() {
+                return 1;
+            }
+        }
     }
     0
 }
@@ -464,7 +471,7 @@ fn run_quality_request(
     let memo = shared
         .as_deref_mut()
         .map_or(&mut local, SharedChecks::memo_mut);
-    let looked_up = resolve_owned(request, &env, &bound, memo).and_then(|found| {
+    let looked_up = resolve_owned(request, &env, memo).and_then(|found| {
         let marks = found
             .as_ref()
             .map(|scope| {

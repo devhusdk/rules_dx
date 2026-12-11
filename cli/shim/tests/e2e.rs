@@ -113,7 +113,7 @@ mod tests {
             "--flag=x y",
         ];
         let output = fixture.run(&args);
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         let mut want = String::from("shim=1\n");
         for arg in args {
             writeln!(want, "arg=[{arg}]").expect("write");
@@ -134,7 +134,7 @@ mod tests {
             .arg(raw)
             .run_output()
             .expect("run");
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert!(output.stdout.ends_with(b"arg=[\xff\xfe]\n"));
     }
 
@@ -154,7 +154,7 @@ mod tests {
             .write_all(b"piped input\n")
             .expect("write");
         let output = child.wait_with_output().expect("wait");
-        assert!(output.status.success());
+        dx_testing::assert_success(&output);
         assert!(stdout(&output).ends_with("arg=[stdin]\npiped input\n"));
     }
 
@@ -164,7 +164,7 @@ mod tests {
         let codes: [i32; 3] = [0, 3, 42];
         for code in codes {
             let output = fixture.run(&["exit", &code.to_string()]);
-            assert_eq!(output.status.code(), Some(code));
+            dx_testing::assert_exit_code(&output, code);
         }
     }
 
@@ -200,7 +200,7 @@ mod tests {
             )
             .run_output()
             .expect("run");
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert!(stdout(&output).ends_with("arg=[two]\n"));
     }
 
@@ -210,7 +210,7 @@ mod tests {
         let nested = fixture.workspace.path().join("a/b/c");
         fs::create_dir_all(&nested).expect("nested");
         let output = fixture.command(&nested, &["x"]).run_output().expect("run");
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         let (_, file) = release_server::host_asset().expect("supported host");
         assert!(
             fixture
@@ -234,7 +234,7 @@ mod tests {
             .env("DX_VERSION", "4.5.6")
             .run_output()
             .expect("run");
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert!(fixture.cache.path().join("bin/4.5.6").is_dir());
         assert!(!fixture.cache.path().join("bin").join(VERSION).exists());
     }
@@ -252,7 +252,7 @@ mod tests {
         .expect("bump");
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["x", "y"]);
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[x]\narg=[y]\n");
         assert!(fixture.cache.path().join("bin/1.2.4").is_dir());
         assert!(!log.exists(), "bazel must not run for a release");
@@ -309,7 +309,7 @@ mod tests {
                 .env("PATH", &path)
                 .run_output()
                 .expect("run launcher");
-            assert!(output.status.success(), "{}", stderr(&output));
+            dx_testing::assert_success(&output);
             stdout(&output)
         };
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
@@ -377,7 +377,7 @@ mod tests {
         .expect("module");
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["m"]);
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert_eq!(stderr(&output), "");
         assert_eq!(
             fs::read_to_string(log).expect("log"),
@@ -396,7 +396,7 @@ mod tests {
             .env("DX_VERSION", VERSION)
             .run_output()
             .expect("run");
-        assert!(output.status.success(), "{}", stderr(&output));
+        dx_testing::assert_success(&output);
         assert!(fixture.server.hits() >= 2usize);
         let where_output = fixture
             .command(fixture.workspace.path(), &["shim", "where"])
@@ -414,7 +414,7 @@ mod tests {
             .env("DX_VERSION", "../../etc")
             .run_output()
             .expect("run");
-        assert_eq!(output.status.code(), Some(2i32));
+        dx_testing::assert_exit_code(&output, 2);
         assert!(stderr(&output).starts_with("dx: DX_VERSION must be a plain semver"));
         assert_eq!(fixture.server.hits(), 0usize);
     }
@@ -427,7 +427,7 @@ mod tests {
             .env("DX_RELEASE_BASE_URL", "http://example.com/r")
             .run_output()
             .expect("run");
-        assert_eq!(output.status.code(), Some(2i32));
+        dx_testing::assert_exit_code(&output, 2);
         assert!(stderr(&output).starts_with("dx: DX_RELEASE_BASE_URL must use https://"));
     }
 
@@ -440,7 +440,7 @@ mod tests {
             .env("SSL_CERT_FILE", &missing)
             .run_output()
             .expect("run");
-        assert_eq!(output.status.code(), Some(1i32));
+        dx_testing::assert_exit_code(&output, 1);
         assert_eq!(stdout(&output), "");
         let prefix = format!("dx: SSL_CERT_FILE={}: ", missing.display());
         let message = stderr(&output);
@@ -457,7 +457,7 @@ mod tests {
             .server
             .release(VERSION, &asset, b"pwned", &fake_dx());
         let output = fixture.run(&[]);
-        assert_eq!(output.status.code(), Some(1i32));
+        dx_testing::assert_exit_code(&output, 1);
         assert_eq!(stdout(&output), "");
         assert!(stderr(&output).starts_with("dx: sha256 mismatch for "));
         let dir = fixture.cache.path().join("bin").join(VERSION);
@@ -480,7 +480,7 @@ mod tests {
             .collect();
         for (code, child) in (0i32..CHILDREN).zip(children) {
             let output = child.wait_with_output().expect("wait");
-            assert_eq!(output.status.code(), Some(code), "{}", stderr(&output));
+            dx_testing::assert_exit_code(&output, code);
         }
         let dir = fixture.cache.path().join("bin").join(VERSION);
         assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
@@ -498,13 +498,13 @@ mod tests {
     fn shim_version_and_where() {
         let fixture = Fixture::new();
         let output = fixture.run(&["shim", "version"]);
-        assert_eq!(output.status.code(), Some(0i32));
+        dx_testing::assert_exit_code(&output, 0);
         assert_eq!(
             stdout(&output),
             format!("dx-shim {}\n", protocol::SHIM_VERSION)
         );
         let located = fixture.run(&["shim", "where"]);
-        assert_eq!(located.status.code(), Some(0i32), "{}", stderr(&located));
+        dx_testing::assert_exit_code(&located, 0);
         let text = stdout(&located);
         assert!(
             text.starts_with(&format!("version: {VERSION}\nsource: MODULE.bazel\n")),
@@ -528,7 +528,7 @@ mod tests {
             .env("DX_CACHE_DIR", &cache)
             .run_output()
             .expect("run launcher");
-        assert_eq!(output.status.code(), Some(0i32), "{}", stderr(&output));
+        dx_testing::assert_exit_code(&output, 0);
         assert!(
             output
                 .stdout

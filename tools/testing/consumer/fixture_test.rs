@@ -41,7 +41,7 @@ fn fixture(lang: &str) -> Result<BTreeMap<String, String>, String> {
 }
 
 fn workspace(files: &BTreeMap<String, String>) -> PathBuf {
-    let root = PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join(WORKSPACE);
+    let root = dx_testing::scratch_dir(WORKSPACE);
     for (rel, text) in files {
         if !written(rel) {
             dx_testing::write(&root.join(rel), text);

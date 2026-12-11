@@ -170,7 +170,7 @@ mod tests {
             )
             .unwrap();
         }
-        let scratch = PathBuf::from(env::var("TEST_TMPDIR").unwrap()).join("replay");
+        let scratch = dx_testing::scratch_dir("replay");
         let actions = list(&manifest["actions"]);
         let mut problems = Vec::new();
         for (index, action) in actions.iter().enumerate() {

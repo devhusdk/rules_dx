@@ -23,7 +23,10 @@ rust_test(
     coverage_lib = ":quality_worker",
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
-    deps = ["@dx_crates//serde_json"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 real_source_target(

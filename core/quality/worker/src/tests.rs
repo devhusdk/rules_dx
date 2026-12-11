@@ -1,6 +1,5 @@
 use crate::{Handler, main_with, serve};
 use serde_json::Value;
-use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Write};
@@ -12,10 +11,7 @@ const ECHO: Handler = |args| match args.first().map(String::as_str) {
 };
 
 fn temp(name: &str) -> PathBuf {
-    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-    let dir = base.join(name);
-    fs::create_dir_all(&dir).expect("temp dir");
-    dir
+    dx_testing::scratch_dir(name)
 }
 
 #[test]

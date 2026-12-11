@@ -33,7 +33,7 @@ def exe_suffix(windows):
 
 def on_windows(yes, otherwise):
     """Returns a select of yes on Windows and otherwise elsewhere."""
-    return select({"@platforms//os:windows": yes, "//conditions:default": otherwise})
+    return select({Label("@platforms//os:windows"): yes, "//conditions:default": otherwise})
 
 def on_os(default, windows = None, macos = None, linux = None):
     """Returns a select with a value per named OS and `default` for every other OS."""

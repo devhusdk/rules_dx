@@ -97,7 +97,9 @@ mod tests {
                 assert!(!rest.is_empty(), "install-multiple names no apk");
                 for apk in rest.split_whitespace() {
                     assert!(
-                        apk.ends_with(".apk"),
+                        Path::new(apk)
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("apk")),
                         "install-multiple names a non-apk: {apk}"
                     );
                     assert_apk_file(apk, "install-multiple");

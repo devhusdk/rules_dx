@@ -13,13 +13,11 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 use std::sync::Mutex;
-use std::sync::PoisonError;
 use std::thread;
 use tempfile::TempDir;
 
 const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
-static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 type FakeReply = (u16, Vec<(String, String)>, Vec<u8>);
 pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
@@ -194,7 +192,7 @@ pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>
 }
 
 pub(crate) fn scratch_dir() -> TempDir {
-    TempDir::new().expect("scratch")
+    dx_test_scratch::scratch("dx-deploy-rules-").expect("scratch")
 }
 
 pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
@@ -202,24 +200,24 @@ pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> 
         env::var_os(ENV_CHILD).is_some(),
         "with_env changes the whole test process; start the test with env_test_in_child"
     );
-    let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = dx_testing::serial();
     let mut saved: Vec<(&str, Option<String>)> = Vec::new();
     for pair in vars {
         let key = pair.0;
         saved.push((key, env::var(key).ok()));
         match pair.1 {
-            // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
+            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
             Some(new_value) => unsafe { env::set_var(key, new_value) },
-            // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
+            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
             None => unsafe { env::remove_var(key) },
         }
     }
     let out = body();
     for (key, previous) in saved {
         match previous {
-            // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
+            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
             Some(old_value) => unsafe { env::set_var(key, old_value) },
-            // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
+            // SAFETY: the serial guard is held, so no other helper user mutates the environment concurrently.
             None => unsafe { env::remove_var(key) },
         }
     }
@@ -230,7 +228,7 @@ pub(crate) fn env_test_in_child(test: &str) -> bool {
     if env::var_os(ENV_CHILD).is_some() {
         return false;
     }
-    let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = dx_testing::serial();
     let mut before: Vec<_> = env::vars_os().collect();
     before.sort();
     let run = process::Command::new(env::current_exe().expect("test binary"))
@@ -624,7 +622,7 @@ mod tests {
                 panic!("child panics inside a mutated environment")
             });
         }
-        let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let _guard = dx_testing::serial();
         let mut before: Vec<_> = env::vars_os().collect();
         before.sort();
         let run = process::Command::new(env::current_exe().expect("test binary"))

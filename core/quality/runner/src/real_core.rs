@@ -6,7 +6,6 @@ use quality_result::encode_validated;
 use quality_result::proto::Convergence;
 use quality_result::proto::Diagnostic;
 use quality_result::proto::FileEdits;
-use std::env;
 use std::fs;
 
 pub(super) fn markdown_links(
@@ -1049,10 +1048,7 @@ pub(super) fn clippy_delegated_fix_is_check_only() {
 
 #[test]
 pub(super) fn clippy_delegated_missing_file_fails_the_action() {
-    let scratch = tempfile::Builder::new()
-        .prefix("dx-delegated-clippy-")
-        .tempdir_in(env::temp_dir())
-        .expect("scratch");
+    let scratch = dx_test_scratch::scratch("dx-delegated-clippy-").expect("scratch");
     let missing = scratch.path().join("absent");
     let backend = backend_for("clippy", delegated_tool(missing), no_spawn);
     let _unused = backend
@@ -1138,10 +1134,7 @@ pub(super) fn clang_tidy_without_upstream_context_fails_closed() {
 
 #[test]
 pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
-    let scratch = tempfile::Builder::new()
-        .prefix("dx-xml-check-missing-")
-        .tempdir_in(env::temp_dir())
-        .expect("scratch");
+    let scratch = dx_test_scratch::scratch("dx-xml-check-missing-").expect("scratch");
     let tool = RealTool {
         binary: scratch.path().join("quality_xml"),
         ..plain_tool()
@@ -1159,10 +1152,7 @@ pub(super) fn xml_check_without_a_declared_binary_fails_closed() {
 
 #[test]
 pub(super) fn rustc_delegated_missing_file_fails_the_action() {
-    let scratch = tempfile::Builder::new()
-        .prefix("dx-delegated-rustc-")
-        .tempdir_in(env::temp_dir())
-        .expect("scratch");
+    let scratch = dx_test_scratch::scratch("dx-delegated-rustc-").expect("scratch");
     let missing = scratch.path().join("absent");
     let backend = backend_for("rustc", delegated_tool(missing), no_spawn);
     let _unused = backend

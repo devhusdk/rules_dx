@@ -8,7 +8,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc::channel;
-    use std::{env, fs, thread};
+    use std::{env, thread};
 
     use dx_site_browser::{Browser, wait_for};
 
@@ -71,24 +71,6 @@ mod tests {
             .expect("numeric port")
     }
 
-    fn copy_tree(source: &Path, dest: &Path) {
-        fs::create_dir_all(dest).expect("create dest");
-        let mut entries: Vec<_> = fs::read_dir(source)
-            .expect("read source")
-            .map(|entry| entry.expect("dir entry"))
-            .collect();
-        entries.sort_by_key(fs::DirEntry::file_name);
-        for entry in entries {
-            let target = dest.join(entry.file_name());
-            if fs::metadata(entry.path()).expect("file metadata").is_dir() {
-                copy_tree(&entry.path(), &target);
-            } else {
-                let bytes = fs::read(entry.path()).expect("read file");
-                fs::write(target, bytes).expect("write file");
-            }
-        }
-    }
-
     fn firefox_binary() -> PathBuf {
         let path = dx_testing::env_file(FIREFOX);
         assert!(path.is_file(), "not a file: {}", path.display());
@@ -137,7 +119,7 @@ mod tests {
         let root = index.parent().expect("app dir").to_path_buf();
         let scratch = dx_test_scratch::scratch("shared-relocated").unwrap();
         let relocated = scratch.path();
-        copy_tree(&root, relocated);
+        dx_testing::copy_tree(&root, relocated);
         let server = Server::start(relocated);
         let profile_scratch = dx_test_scratch::scratch("firefox-profile").unwrap();
         let profile = profile_scratch.path();

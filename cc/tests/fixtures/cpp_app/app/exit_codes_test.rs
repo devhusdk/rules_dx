@@ -7,9 +7,6 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
-    use std::sync::{Mutex, PoisonError};
-
-    static SPAWN: Mutex<()> = Mutex::new(());
 
     fn isolated(binary: &Path, scratch: &Path) -> PathBuf {
         let dir = scratch.join("isolated");
@@ -20,7 +17,7 @@ mod tests {
     }
 
     fn pantry(args: &[&str], working_dir: Option<&PathBuf>, runfiles: bool) -> Output {
-        let _spawn = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let _spawn = dx_testing::serial();
         let scratch = dx_test_scratch::scratch("pantry").expect("scratch");
         let binary = dx_testing::env_file("PANTRY_BIN");
         let mut command = Command::new(if runfiles {

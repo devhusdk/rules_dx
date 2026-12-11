@@ -11,10 +11,8 @@ mod tests {
 
     const CANDIDATE_VERSION: &str = "1.2.3-rc1";
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("dx-release-verify-")
-            .tempdir()
+    fn scratch() -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch("dx-release-verify-")
             .unwrap_or_else(|error| panic!("test scratch: {error}"))
     }
 

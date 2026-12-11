@@ -8,15 +8,12 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use std::sync::{Mutex, MutexGuard, PoisonError};
 
     const RUN_ENV: [(&str, &str); 3] = [
         ("APPIMAGE_EXTRACT_AND_RUN", "1"),
         ("LD_LIBRARY_PATH", ""),
         ("PATH", ""),
     ];
-
-    static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
     fn built(suffix: &str) -> PathBuf {
         from("DX_APPIMAGE_FILES", suffix)
@@ -31,12 +28,8 @@ mod tests {
         dx_testing::resolve_runfiles(rel)
     }
 
-    fn spawn_guard() -> MutexGuard<'static, ()> {
-        SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn relocate(source: &Path, dir: &str) -> (impl Drop + use<>, PathBuf) {
-        let _guard = spawn_guard();
+        let _guard = dx_testing::serial();
         let scratch_guard = dx_test_scratch::scratch("appimage").unwrap();
         let scratch = scratch_guard.path();
         let moved = scratch.join(dir);
@@ -54,14 +47,14 @@ mod tests {
         let mut envs = RUN_ENV.to_vec();
         envs.push(("TMPDIR", tmp));
         envs.push(("HOME", tmp));
-        let _guard = spawn_guard();
+        let _guard = dx_testing::serial();
         dx_testing::run(image, args, &envs).expect("spawn image")
     }
 
     fn extract(image: &Path) -> PathBuf {
         let dir = image.parent().expect("parent").join("extracted");
         fs::create_dir_all(&dir).expect("create extract dir");
-        let _guard = spawn_guard();
+        let _guard = dx_testing::serial();
         let output = Command::new(image)
             .arg("--appimage-extract")
             .current_dir(&dir)

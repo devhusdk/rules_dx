@@ -369,8 +369,38 @@ pub fn copy_tree(from: &Path, to: &Path) {
         } else {
             let _unused = fs::copy(&source, &target)
                 .unwrap_or_else(|error| panic!("copy {}: {error}", source.display()));
+            make_writable(&target);
         }
     }
+}
+
+#[cfg(unix)]
+#[track_caller]
+fn make_writable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = fs::metadata(path)
+        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .permissions()
+        .mode();
+    fs::set_permissions(path, Permissions::from_mode(mode | 0o200))
+        .unwrap_or_else(|error| panic!("chmod {}: {error}", path.display()));
+}
+
+#[cfg(not(unix))]
+#[track_caller]
+fn make_writable(path: &Path) {
+    let mut perms = fs::metadata(path)
+        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .permissions();
+    perms.set_readonly(false);
+    fs::set_permissions(path, perms)
+        .unwrap_or_else(|error| panic!("chmod {}: {error}", path.display()));
+}
+
+#[inline]
+pub fn serial() -> MutexGuard<'static, ()> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn drain<R>(mut pipe: R, into: Captured) -> JoinHandle<()>

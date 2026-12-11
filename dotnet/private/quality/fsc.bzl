@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:sources.bzl", "forwarded_upstream", "helper_admits", "single_target")
 load("//dotnet/private/quality:roslyn.bzl", "tfm_sort_key")
@@ -70,7 +71,7 @@ def _fsc_impl(target, ctx):
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None:
         fail("fsc: " + str(target.label) + " needs a resolved rules_dotnet toolchain")
-    if ctx.target_platform_has_constraint(attrs._windows_constraint[platform_common.ConstraintValueInfo]):
+    if target_is_windows(ctx):
         return [FscUnsupportedInfo(reason = "the fsc typecheck is linux_x86_64 only and " + str(target.label) + " is built for a Windows target platform")]
     tfm = attrs._target_framework[BuildSettingInfo].value
     fsc = toolchain.fsharp_compiler.files_to_run.executable
@@ -151,6 +152,7 @@ fsc_aspect = aspect(
     attr_aspects = ["upstream", "dx_tfm_variants"],
     propagation_predicate = helper_admits,
     attrs = {
+        "_windows_os": windows_os_attr(),
         "_capture": attr.label(
             default = "@dx_prebuilt//dx:capture",
             executable = True,

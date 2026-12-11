@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran/private:providers.bzl", "FortranToolchainInfo")
+load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 
 PREPROCESSOR_FLAG = "-cpp"
@@ -32,7 +33,7 @@ def _dx_fortran_toolchain_impl(ctx):
     archiver = ctx.executable.archiver
     all_files = depset([compiler, archiver], transitive = [ctx.attr.compiler_files[DefaultInfo].files])
     flags = []
-    if ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]):
+    if target_is_macos(ctx):
         xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
         flags = deployment_flags(str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)))
     info = FortranToolchainInfo(**toolchain_fields(compiler, archiver, all_files, ctx.attr.runtime[CcInfo], flags))
@@ -46,7 +47,7 @@ dx_fortran_toolchain = rule(
         "compiler": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "The Flang driver."),
         "compiler_files": attr.label(mandatory = True, allow_files = True, cfg = "exec", doc = "Files the Flang driver reads."),
         "runtime": attr.label(mandatory = True, providers = [CcInfo], doc = "The flang-rt cc_library."),
-        "_macos": attr.label(default = "@platforms//os:macos"),
+        "_macos": macos_os_attr(),
         "_xcode_config": attr.label(default = configuration_field(fragment = "apple", name = "xcode_config_label")),
     },
     fragments = ["apple"],

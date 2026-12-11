@@ -1,6 +1,7 @@
 """Runs a sancov-instrumented native test and writes its LCOV report for Bazel coverage."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
@@ -17,9 +18,7 @@ def dx_sancov_attrs():
             default = Label("//tools/coverage/sancov:launcher_or_none"),
             cfg = no_coverage_transition,
         ),
-        "_dx_sancov_macos": attr.label(
-            default = Label("@platforms//os:macos"),
-        ),
+        "_macos": macos_os_attr(),
         "_dx_sancov_symbolizer": attr.label(
             default = Label("@llvm//tools:llvm-symbolizer"),
             allow_single_file = True,
@@ -30,7 +29,7 @@ def dx_sancov_attrs():
 
 def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upstream"]):
     """Returns coverage providers that read the sancov PCs the upstream test writes, on macOS only."""
-    if not ctx.target_platform_has_constraint(ctx.attr._dx_sancov_macos[platform_common.ConstraintValueInfo]):
+    if not target_is_macos(ctx):
         return None
     instrumented = coverage_common.instrumented_files_info(
         ctx,

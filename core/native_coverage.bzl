@@ -1,5 +1,6 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
+load(":platform_key.bzl", "macos_os_attr", "target_is_macos")
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
 
 visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
@@ -28,7 +29,7 @@ def dx_toolchain_tool(cc_toolchain, basename):
 def dx_native_coverage_attrs():
     """Returns the attributes native (C/C++/LLVM) coverage collection needs."""
     return dx_collect_cc_coverage_attr() | {
-        "_macos": attr.label(default = Label("@platforms//os:macos")),
+        "_macos": macos_os_attr(),
         "_llvm_cov": attr.label(
             default = Label("@llvm//tools:llvm-cov"),
             executable = True,
@@ -64,7 +65,7 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         llvm_profdata = None
         metadata = [collector, gcov_tool]
     else:
-        macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
+        macos = target_is_macos(ctx)
         toolchain_cov = dx_toolchain_tool(cc_toolchain, "llvm-cov")
         toolchain_profdata = dx_toolchain_tool(cc_toolchain, "llvm-profdata")
         if macos and toolchain_cov and toolchain_profdata:

@@ -17,8 +17,8 @@ python_test(
     imports = ["."],
     deps = [
         ":pure",
-        "@pypi//coverage",  # keep
-        "@pypi//pytest",  # keep
+        "@dx_pypi_fixtures//coverage",  # keep
+        "@dx_pypi_fixtures//pytest",
     ],
 )
 

@@ -1,3 +1,5 @@
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
+
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])

@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-#[cfg(not(windows))]
+#[cfg(unix)]
 use std::os::unix::fs as unix_fs;
 #[cfg(windows)]
 use std::os::windows::fs as windows_fs;
@@ -146,7 +146,7 @@ fn link_file(target: &Path, link: &Path) -> io::Result<()> {
         windows_fs::symlink_file(target, link)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
         unix_fs::symlink(target, link)
     }
@@ -162,7 +162,7 @@ pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::R
         }
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
         let _: PointerKind = kind;
         unix_fs::symlink(target, pointer)
@@ -200,7 +200,7 @@ fn unlink_entry(path: &Path) -> io::Result<()> {
         fs::remove_file(path)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
         fs::remove_file(path)
     }
@@ -223,7 +223,7 @@ mod tests {
         windows_fs::symlink_dir(target, pointer)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn directory_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
         unix_fs::symlink(target, pointer)
     }
@@ -233,7 +233,7 @@ mod tests {
         windows_fs::symlink_file(target, pointer)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn file_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
         unix_fs::symlink(target, pointer)
     }

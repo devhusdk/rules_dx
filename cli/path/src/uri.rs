@@ -260,7 +260,7 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(not(windows))]
     #[test]
     fn uri_to_path_rejects_a_remote_host_on_unix() {
         assert_eq!(

@@ -201,7 +201,7 @@ mod tests {
         std::os::windows::fs::symlink_dir(target, link).expect("stage test link");
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn symlink_dir(target: &Path, link: &Path) {
         std::os::unix::fs::symlink(target, link).expect("stage test link");
     }

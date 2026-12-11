@@ -1,0 +1,173 @@
+#![forbid(unsafe_code)]
+
+use core::fmt::Write as _;
+use core::time::Duration;
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::PathBuf;
+use std::process::{Command, ExitCode};
+
+use dx_process_core::capture::run_captured;
+
+const BENCH_TIMEOUT: Duration = Duration::from_hours(2);
+
+#[derive(Debug)]
+pub struct Row {
+    pub iterations: String,
+    pub mean: String,
+    pub name: String,
+    pub stddev: String,
+    pub unit: String,
+}
+
+#[derive(Debug)]
+pub struct Format {
+    pub args: Vec<OsString>,
+    pub csv: Option<PathBuf>,
+    pub empty: &'static str,
+    pub parse: fn(&str) -> Vec<Row>,
+}
+
+#[must_use]
+pub fn all_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub fn quoted(text: &str, out: &mut String) {
+    for ch in text.chars() {
+        match ch {
+            '\\' | '"' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            ch if ch.is_control() => {
+                let _ignored = write!(out, "\\u{:04x}", u32::from(ch));
+            }
+            ch => out.push(ch),
+        }
+    }
+}
+
+#[must_use]
+pub fn render(rows: &[Row]) -> Option<String> {
+    let mut json = String::from("{\"schema\":\"dx-bench/v1\",\"results\":[");
+    for (index, row) in rows.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str("{\"name\":\"");
+        quoted(&row.name, &mut json);
+        json.push(' ');
+        quoted(&row.unit, &mut json);
+        json.push_str("\",\"unit\":\"");
+        quoted(&row.unit, &mut json);
+        json.push_str("\",\"mean\":");
+        json.push_str(&row.mean);
+        json.push_str(",\"stddev\":");
+        json.push_str(&row.stddev);
+        json.push_str(",\"iterations\":");
+        json.push_str(&row.iterations);
+        json.push('}');
+    }
+    json.push_str("]}\n");
+    (!rows.is_empty()).then_some(json)
+}
+
+#[must_use]
+pub fn failure_byte(code: i32) -> u8 {
+    u8::try_from(code & 0xff).unwrap_or(1).max(1)
+}
+
+fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
+    let (binary, rest) = args
+        .split_first()
+        .ok_or_else(|| (2, "usage: bench_run BINARY [ARGS...]".to_owned()))?;
+    let outputs = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
+        .map(PathBuf::from)
+        .ok_or_else(|| (2, "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned()))?;
+    let output = run_captured(
+        Command::new(binary).args(&format.args).args(rest),
+        BENCH_TIMEOUT,
+    )
+    .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
+    let _ignored: io::Result<()> = io::stderr().write_all(&output.stderr);
+    let stdout = output.stdout_text();
+    let _shown: io::Result<()> = io::stdout().write_all(stdout.as_bytes());
+    if !output.success() {
+        return Err((failure_byte(output.shell_code()), String::new()));
+    }
+    let text = match &format.csv {
+        Some(csv) => fs::read_to_string(csv).unwrap_or_default(),
+        None => stdout,
+    };
+    let json = render(&(format.parse)(&text)).ok_or_else(|| (1, format.empty.to_owned()))?;
+    fs::create_dir_all(&outputs).map_err(|error| (1, error.to_string()))?;
+    fs::write(outputs.join("dx-bench.json"), json)
+        .map_err(|error| (1, format!("could not write dx-bench.json: {error}")))
+}
+
+#[must_use]
+pub fn main(format: &Format) -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match run(&args, format) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err((code, message)) => {
+            if !message.is_empty() {
+                let _ignored: io::Result<()> = writeln!(io::stderr(), "bench_run: {message}");
+            }
+            ExitCode::from(code)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(name: &str) -> Row {
+        Row {
+            iterations: "10".to_owned(),
+            mean: "1.5".to_owned(),
+            name: name.to_owned(),
+            stddev: "0".to_owned(),
+            unit: "ns/op".to_owned(),
+        }
+    }
+
+    #[test]
+    fn renders_the_envelope() {
+        assert_eq!(
+            render(&[row("a"), row("b")]).as_deref(),
+            Some(
+                "{\"schema\":\"dx-bench/v1\",\"results\":[{\"name\":\"a ns/op\",\"unit\":\"ns/op\",\"mean\":1.5,\"stddev\":0,\"iterations\":10},{\"name\":\"b ns/op\",\"unit\":\"ns/op\",\"mean\":1.5,\"stddev\":0,\"iterations\":10}]}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn renders_nothing_without_rows() {
+        assert!(render(&[]).is_none());
+    }
+
+    #[test]
+    fn quotes_backslashes_quotes_and_controls() {
+        let mut out = String::new();
+        quoted("a\"b\\c\td", &mut out);
+        assert_eq!(out, "a\\\"b\\\\c\\u0009d");
+    }
+
+    #[test]
+    fn digits_must_be_nonempty_ascii() {
+        assert!(all_digits("42"));
+        assert!(!all_digits(""));
+        assert!(!all_digits("4x"));
+    }
+
+    #[test]
+    fn exit_codes_never_collapse_to_success() {
+        assert_eq!(failure_byte(256), 1);
+        assert_eq!(failure_byte(3), 3);
+    }
+}

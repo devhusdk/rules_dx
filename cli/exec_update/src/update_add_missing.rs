@@ -202,13 +202,23 @@ fn declare(
             Err(reason) => failures.push(format!("{}:{} ({reason})", item.set, item.name)),
         }
     }
+    let mut pending = Vec::new();
     for manifest in added.iter().map(|done| &done.manifest) {
-        let Some(text) = texts.get(manifest) else {
-            continue;
-        };
-        dx_atomic_fs::write_atomic(&workspace.join(manifest), text.as_bytes())
-            .map_err(|error| DxError::from_io(format!("{manifest}: {error}"), &error))?;
+        if let Some(text) = texts.get(manifest) {
+            pending.push((workspace.join(manifest), text.as_bytes(), manifest));
+        }
     }
+    let batch: Vec<(&Path, &[u8])> = pending
+        .iter()
+        .map(|(path, bytes, _)| (path.as_path(), *bytes))
+        .collect();
+    dx_atomic_fs::write_atomic_all(&batch).map_err(|(path, error)| {
+        let manifest = pending
+            .iter()
+            .find(|(candidate, _, _)| *candidate == path)
+            .map_or_else(|| path.display().to_string(), |&(_, _, name)| name.clone());
+        DxError::from_io(format!("{manifest}: {error}"), &error)
+    })?;
     if failures.is_empty() {
         Ok(added)
     } else {

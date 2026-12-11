@@ -304,6 +304,25 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
         .map(|error| error.to_string())
 }
 
+fn write_failure(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    edit: &DepEdit<'_>,
+    manifest: &str,
+) -> i32 {
+    operational(
+        invocation,
+        out,
+        err,
+        edit.verb.failure_code,
+        &format!(
+            "failed to {} {}: cannot write {manifest}",
+            edit.verb.noun, edit.selector
+        ),
+    )
+}
+
 pub(crate) fn write_and_refresh(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
@@ -320,22 +339,25 @@ pub(crate) fn write_and_refresh(
     } = io;
     let verb = edit.verb;
     let request = edit.target;
-    for manifest_row in planned {
-        let (ref manifest, ref text) = *manifest_row;
-        let written = workspace::resolve_target_in_workspace(workspace, manifest)
-            .and_then(|target| dx_atomic_fs::write_atomic(&target, text.as_bytes()));
-        if written.is_err() {
-            return operational(
-                invocation,
-                out,
-                err,
-                verb.failure_code,
-                &format!(
-                    "failed to {} {}: cannot write {manifest}",
-                    verb.noun, edit.selector
-                ),
-            );
+    let mut targets = Vec::with_capacity(planned.len());
+    for (manifest, text) in planned {
+        match workspace::resolve_target_in_workspace(workspace, manifest) {
+            Ok(target) => targets.push((target, text.as_bytes(), manifest)),
+            Err(_) => {
+                return write_failure(invocation, out, err, edit, manifest);
+            }
         }
+    }
+    let batch: Vec<(&Path, &[u8])> = targets
+        .iter()
+        .map(|(target, bytes, _)| (target.as_path(), *bytes))
+        .collect();
+    if let Err((failed, _)) = dx_atomic_fs::write_atomic_all(&batch) {
+        let manifest = targets
+            .iter()
+            .find(|(target, _, _)| *target == failed)
+            .map_or("the manifests", |&(_, _, name)| name.as_str());
+        return write_failure(invocation, out, err, edit, manifest);
     }
     if request.set == UpdateSet::Pins
         && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())

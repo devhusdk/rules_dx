@@ -313,6 +313,7 @@ fn render_and_write(
         };
         let _unused2 = remove_stale(&dx, state::DX_DIR, &stale, &mut report.deleted)?;
     }
+    let mut pending = Vec::new();
     for (rel, bytes) in &files {
         let path = root.join(rel);
         if fs::read(&path).is_ok_and(|old| old == *bytes) {
@@ -321,9 +322,17 @@ fn render_and_write(
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(io_error(parent))?;
         }
-        dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
-        report.written.push(rel.clone());
+        pending.push((path, bytes.as_slice(), rel));
     }
+    let batch: Vec<(&Path, &[u8])> = pending
+        .iter()
+        .map(|(path, bytes, _)| (path.as_path(), *bytes))
+        .collect();
+    dx_atomic_fs::write_atomic_all(&batch)
+        .map_err(|(path, source)| SyncError::Io { path, source })?;
+    report
+        .written
+        .extend(pending.iter().map(|&(_, _, rel)| rel.clone()));
     Ok((report, files.into_keys().collect()))
 }
 

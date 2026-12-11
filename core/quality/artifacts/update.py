@@ -15,11 +15,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
 import zipfile
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import IO, Any, Literal, NamedTuple
 
 type Json = str | float | bool | list[Json] | dict[str, Json] | None
@@ -31,6 +33,7 @@ FETCH_RETRIES = 3
 FETCH_TIMEOUT = 300
 FETCH_BACKOFF_SECONDS = 2
 FETCH_CHUNK = 65536
+COLLECT_WORKERS = 8
 FETCH_ERRORS = (OSError, http.client.HTTPException, ValueError)
 
 TLNET = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final"
@@ -876,6 +879,7 @@ def pypi_digest_error(metadata: Spec, spec: Spec, digest: str) -> str | None:
 
 
 _TLPDB_CHECKSUMS: dict[str, str] = {}
+_TLPDB_LOCK = threading.Lock()
 
 
 def tlpdb_checksum(package: str, workdir: pathlib.Path) -> str | None:
@@ -894,20 +898,21 @@ def tlpdb_checksum(package: str, workdir: pathlib.Path) -> str | None:
         The container checksum, or None when the package is unknown.
 
     """
-    if not _TLPDB_CHECKSUMS:
-        path = workdir / "texlive.tlpdb.xz"
-        download(TLPDB_URL, path)
-        with lzma.open(path, "rt", encoding="utf-8") as handle:
-            text = handle.read()
-        for block in text.split("\n\n"):
-            name = checksum = ""
-            for line in block.splitlines():
-                if line.startswith(TLPDB_NAME_PREFIX):
-                    name = line[len(TLPDB_NAME_PREFIX) :].strip()
-                elif line.startswith(TLPDB_CHECKSUM_PREFIX):
-                    checksum = line[len(TLPDB_CHECKSUM_PREFIX) :].strip()
-            if name and checksum:
-                _TLPDB_CHECKSUMS[name] = checksum
+    with _TLPDB_LOCK:
+        if not _TLPDB_CHECKSUMS:
+            path = workdir / "texlive.tlpdb.xz"
+            download(TLPDB_URL, path)
+            with lzma.open(path, "rt", encoding="utf-8") as handle:
+                text = handle.read()
+            for block in text.split("\n\n"):
+                name = checksum = ""
+                for line in block.splitlines():
+                    if line.startswith(TLPDB_NAME_PREFIX):
+                        name = line[len(TLPDB_NAME_PREFIX) :].strip()
+                    elif line.startswith(TLPDB_CHECKSUM_PREFIX):
+                        checksum = line[len(TLPDB_CHECKSUM_PREFIX) :].strip()
+                if name and checksum:
+                    _TLPDB_CHECKSUMS[name] = checksum
     return _TLPDB_CHECKSUMS.get(package)
 
 
@@ -1398,15 +1403,23 @@ def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
     return tool, verify_only
 
 
+def _collect_platform(tool: str, spec: Spec) -> Spec:
+    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+        return collect(tool, spec, pathlib.Path(workdir))
+
+
 def _collect_tools(only_tool: str | None, lock: Spec) -> None:
-    for tool, config in TOOLS.items():
-        if only_tool is not None and tool != only_tool:
-            continue
-        artifacts: dict[str, Spec] = {}
-        for platform_key, spec in config["platforms"].items():
-            with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
-                artifacts[platform_key] = collect(tool, spec, pathlib.Path(workdir))
-        lock[tool] = artifacts
+    selected = [tool for tool in TOOLS if only_tool in (None, tool)]
+    with ThreadPoolExecutor(max_workers=COLLECT_WORKERS) as pool:
+        pending = {
+            tool: {
+                platform_key: pool.submit(_collect_platform, tool, spec)
+                for platform_key, spec in TOOLS[tool]["platforms"].items()
+            }
+            for tool in selected
+        }
+        for tool, futures in pending.items():
+            lock[tool] = {key: future.result() for key, future in futures.items()}
 
 
 def main(argv: Sequence[str]) -> None:

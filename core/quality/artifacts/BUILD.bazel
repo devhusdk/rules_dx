@@ -39,7 +39,7 @@ python_test(
 
 python_test(
     name = "pins_upstream_test",
-    size = "large",
+    size = "medium",
     srcs = ["update.py"],
     args = ["--verify-only"],
     data = [

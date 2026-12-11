@@ -189,7 +189,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_cuda`: `coverage_keep.patch`, `toolchain_type_alias.patch`, `bazel_tools_bzl_srcs.patch`, `dlink_external_includes.patch`, `msvc_external_include_paths.patch`
 - `rules_d`: `toolchain_type_alias.patch`
 - `rules_fortran`: `toolchain_type_alias.patch`
-- `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`
+- `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`
 - `rules_haskell`: `coverage_wrapper_no_report.patch`, `prune_dropped_files.patch`, `hermetic_haskell.patch`, `cabal_rules.patch`, `cabal_mingw_transition.patch`, `cc_wrapper_windows_exe.patch`, `cc_toolchain_config_info.patch`, `cabal_llvm_ar.patch`, `cc_wrapper_darwin_ffi.patch`, `cabal_binary_dep_data.patch`, `cabal_static_exe.patch`, `cabal_ghcversion_relpath.patch`, `ghc_xcode_env.patch`, `llvm_backend.patch`, `toolchain_type_alias.patch`, `cabal_windows_relocatable.patch`, `cc_toolchain_inputs.patch`, `cc_wrapper_external_cc.patch`
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `toolchain_type_alias.patch`, `version_alias.patch`
 - `rules_ocaml`: `compile_env.patch`, `empty_glob.patch`, `hermetic_ocaml.patch`, `native_cc_env.patch`, `option_visibility.patch`, `platform_alias.patch`, `platform_names.patch`, `static_cc_deps.patch`, `toolchain_type_alias.patch`, `dx_providers.patch`

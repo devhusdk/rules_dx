@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "bootstrap_module.patch",
+    "exec_compiler_wrapper.patch",
     "fsharp_pdb_path.patch",
     "target_runtime.patch",
     "toolchain_aliases.patch",

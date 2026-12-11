@@ -8,24 +8,6 @@ pub mod http;
 
 pub mod package;
 
-pub fn path_value<I, P>(dirs: I) -> OsString
-where
-    I: IntoIterator<Item = P>,
-    P: AsRef<OsStr>,
-{
-    env::join_paths(dirs).expect("join PATH")
-}
-
-pub fn path_prepended<I, P>(dirs: I) -> OsString
-where
-    I: IntoIterator<Item = P>,
-    P: AsRef<Path>,
-{
-    let ambient = env::var_os("PATH").unwrap_or_default();
-    let front = dirs.into_iter().map(|dir| dir.as_ref().to_path_buf());
-    path_value(front.chain(env::split_paths(&ambient)))
-}
-
 use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::fmt::Write as _;
@@ -61,6 +43,24 @@ use std::sync::OnceLock;
 use std::sync::PoisonError;
 use std::thread;
 use std::thread::JoinHandle;
+
+pub fn path_value<I, P>(dirs: I) -> OsString
+where
+    I: IntoIterator<Item = P>,
+    P: AsRef<OsStr>,
+{
+    env::join_paths(dirs).expect("join PATH")
+}
+
+pub fn path_prepended<I, P>(dirs: I) -> OsString
+where
+    I: IntoIterator<Item = P>,
+    P: AsRef<Path>,
+{
+    let ambient = env::var_os("PATH").unwrap_or_default();
+    let front = dirs.into_iter().map(|dir| dir.as_ref().to_path_buf());
+    path_value(front.chain(env::split_paths(&ambient)))
+}
 
 static FORK_CHANGED: Condvar = Condvar::new();
 

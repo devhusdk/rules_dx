@@ -1,26 +1,16 @@
+use dx_path::host::{Arch, Os, host_arch as host_arch_for};
 use dx_testing::CommandExt as _;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
-#[cfg(not(windows))]
 use std::process::Command;
 
 const DX_USAGE: &str = "dx <command> [flags] [scope ...] [-- bazel-options ...]";
 
 const fn binary_arch() -> &'static str {
     ARCH
-}
-
-fn normalize_arch(raw: &str) -> String {
-    let lower = raw.trim().to_ascii_lowercase();
-    match lower.as_str() {
-        "amd64" | "x86_64" | "x86-64" => "x86_64".to_owned(),
-        "arm64" | "aarch64" => "aarch64".to_owned(),
-        "x86" | "i386" | "i686" => "x86".to_owned(),
-        _ => lower,
-    }
 }
 
 fn parse_sysctl_flag(raw: Option<&str>) -> Option<bool> {
@@ -31,15 +21,6 @@ fn parse_sysctl_flag(raw: Option<&str>) -> Option<bool> {
     }
 }
 
-fn macos_host_arch(arm64: Option<bool>, uname: &str) -> String {
-    if arm64 == Some(true) {
-        "aarch64".to_owned()
-    } else {
-        normalize_arch(uname)
-    }
-}
-
-#[cfg(target_os = "macos")]
 fn sysctl(key: &str) -> Option<String> {
     let output = Command::new("/usr/sbin/sysctl")
         .args(["-n", key])
@@ -51,42 +32,10 @@ fn sysctl(key: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-#[cfg(not(windows))]
-fn uname_m() -> Result<String, String> {
-    let output = Command::new("uname")
-        .arg("-m")
-        .run_output()
-        .map_err(|err| format!("uname -m must execute: {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "uname -m failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-#[cfg(target_os = "macos")]
-fn host_arch() -> Result<String, String> {
-    Ok(macos_host_arch(
-        parse_sysctl_flag(sysctl("hw.optional.arm64").as_deref()),
-        &uname_m()?,
-    ))
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-fn host_arch() -> Result<String, String> {
-    Ok(normalize_arch(&uname_m()?))
-}
-
-#[cfg(windows)]
-fn host_arch() -> Result<String, String> {
-    if let Ok(native) = std::env::var("PROCESSOR_ARCHITEW6432") {
-        return Ok(normalize_arch(&native));
-    }
-    std::env::var("PROCESSOR_ARCHITECTURE")
-        .map(|arch| normalize_arch(&arch))
-        .map_err(|err| format!("PROCESSOR_ARCHITECTURE must be set: {err}"))
+fn host_arch() -> Result<Arch, String> {
+    let binary = Arch::parse(ARCH).ok_or_else(|| format!("unsupported binary arch {ARCH}"))?;
+    let host = Os::parse(OS).ok_or_else(|| format!("unsupported host os {OS}"))?;
+    Ok(host_arch_for(host, binary, &sysctl))
 }
 
 #[cfg(target_os = "macos")]
@@ -116,7 +65,7 @@ fn staged_machine(path: &Path) -> Result<String, String> {
 
 fn assert_native(name: &str, path: &Path) -> Result<(), String> {
     let machine = staged_machine(path)?;
-    if machine == host_arch()? && machine == binary_arch() {
+    if Arch::parse(&machine) == Some(host_arch()?) && machine == binary_arch() {
         return Ok(());
     }
     Err(format!(
@@ -128,7 +77,7 @@ fn assert_native(name: &str, path: &Path) -> Result<(), String> {
 
 fn report() -> Result<String, String> {
     Ok(format!(
-        "preflight host={} translated={} host_arch={} binary_arch={}",
+        "preflight host={} translated={} host_arch={:?} binary_arch={}",
         OS,
         translated(),
         host_arch()?,
@@ -221,14 +170,10 @@ mod tests {
             "unexpected binary arch {binary}"
         );
         let host = host_arch().expect("host arch");
-        assert!(
-            matches!(host.as_str(), "x86_64" | "aarch64"),
-            "unexpected host arch {host}"
-        );
         assert_eq!(
-            host.as_str(),
-            binary,
-            "emulated execution: host {host} differs from binary {binary}"
+            Some(host),
+            Arch::parse(binary),
+            "emulated execution: host {host:?} differs from binary {binary}"
         );
         assert!(
             !translated(),
@@ -251,12 +196,5 @@ mod tests {
         assert_eq!(parse_sysctl_flag(Some("")), None);
         assert_eq!(parse_sysctl_flag(None), None);
         assert_eq!(parse_sysctl_flag(Some("garbage")), None);
-    }
-
-    #[test]
-    fn macos_host_arch_prefers_hw_optional_arm64() {
-        assert_eq!(macos_host_arch(Some(true), "x86_64"), "aarch64");
-        assert_eq!(macos_host_arch(None, "arm64"), "aarch64");
-        assert_eq!(macos_host_arch(Some(false), "x86_64"), "x86_64");
     }
 }

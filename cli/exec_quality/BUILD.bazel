@@ -47,7 +47,7 @@ rust_library(
         "//core/quality/result:quality_result",
         "//core/quality/runner:quality_runner_lib",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//tracing",
     ],
 )
@@ -123,7 +123,7 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//tracing",
     ],
 )

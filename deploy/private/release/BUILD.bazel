@@ -106,7 +106,6 @@ rust_binary(
     deps = [":dx_release_tools"],
 )
 
-# keep
 rust_test(
     name = "dx_release_tools_test",
     size = "small",
@@ -132,9 +131,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = [":host_exe_fixture"],
     env = {"DX_RELEASE_HOST_EXE": "$(rlocationpath :host_exe_fixture)"},
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -150,7 +147,9 @@ rust_test(
         "//cli/sbom/schema:dx_sbom_schema",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
+        "@dx_crates//base64",
         "@dx_crates//serde",
+        "@dx_crates//serde_json",
         "@dx_crates//tempfile",
     ],
 )
@@ -204,7 +203,6 @@ rust_test(
     ],
 )
 
-# keep
 rust_test(
     name = "candidate_identity_test",
     srcs = ["candidate_test.rs"],

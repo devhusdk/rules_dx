@@ -26,6 +26,7 @@ type cargoLockPackage struct {
 type lockedCrate struct {
 	version string
 	sourced bool
+	bare    bool
 }
 
 type lockedCrates map[string][]lockedCrate
@@ -72,6 +73,7 @@ func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
 }
 
 func (lock *cargoLock) dependenciesOf(packageName string) lockedCrates {
+	memberVersions := lock.memberVersions()
 	for _, pkg := range lock.Package {
 		if pkg.Name != packageName || pkg.Source != "" {
 			continue
@@ -86,11 +88,36 @@ func (lock *cargoLock) dependenciesOf(packageName string) lockedCrates {
 			if len(fields) > 1 {
 				crate.version = fields[1]
 			}
+			crate.bare = len(memberVersions[fields[0]]) == 1
 			locked[fields[0]] = append(locked[fields[0]], crate)
 		}
 		return locked
 	}
 	return nil
+}
+
+func (lock *cargoLock) memberVersions() map[string]map[string]bool {
+	versions := make(map[string]map[string]bool)
+	for _, pkg := range lock.Package {
+		if pkg.Source != "" {
+			continue
+		}
+		for _, dep := range pkg.Dependencies {
+			fields := strings.Fields(dep)
+			if len(fields) == 0 {
+				continue
+			}
+			version := ""
+			if len(fields) > 1 {
+				version = fields[1]
+			}
+			if versions[fields[0]] == nil {
+				versions[fields[0]] = make(map[string]bool)
+			}
+			versions[fields[0]][version] = true
+		}
+	}
+	return versions
 }
 
 func (locked lockedCrates) label(hub string, dep cargoDependency) (string, bool) {
@@ -107,7 +134,7 @@ func (locked lockedCrates) label(hub string, dep cargoDependency) (string, bool)
 	switch {
 	case match == nil:
 		return "", false
-	case match.version == "":
+	case match.version == "" || match.bare:
 		return "@" + hub + "//" + dep.label, true
 	default:
 		return "@" + hub + "//" + dep.label + "-" + match.version, true

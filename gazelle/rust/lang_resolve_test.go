@@ -1397,6 +1397,21 @@ func TestLockedCrateLabels(t *testing.T) {
 	}
 }
 
+func TestLockedCrateLabelUsesBareAliasWhenMembersAgree(t *testing.T) {
+	lock := &cargoLock{Package: []cargoLockPackage{
+		{Name: "log", Source: "registry+https://github.com/rust-lang/crates.io-index"},
+		{Name: "app", Dependencies: []string{"log 0.4.20", "rand 0.8.5"}},
+		{Name: "web", Dependencies: []string{"log 0.4.20", "rand 0.9.1"}},
+	}}
+	locked := lock.dependenciesOf("app")
+	if got, ok := locked.label("crates", cargoDependency{label: "log", version: "0.4"}); !ok || got != "@crates//log" {
+		t.Errorf("label(log) = %q, %v, want the bare alias every member agrees on", got, ok)
+	}
+	if got, ok := locked.label("crates", cargoDependency{label: "rand", version: "0.8"}); !ok || got != "@crates//rand-0.8.5" {
+		t.Errorf("label(rand) = %q, %v, want the versioned alias members disagree on", got, ok)
+	}
+}
+
 func TestCargoDepsMergeDropsStaleHubLabels(t *testing.T) {
 	owned := hubCrates{hub: "crates", packages: map[string]bool{"rand": true, "serde": true}}
 	old := rule.ExprFromValue([]string{"//tools:helper", "@crates//rand-0.8.5", "@crates//serde", "@other//x"})
@@ -1424,5 +1439,58 @@ func TestCargoDepsMergeDropsStaleHubLabels(t *testing.T) {
 	kept := depsConcatExpr{policy: cargoDeps{owned: owned}}
 	if got := exprString(kept.Merge(allCrateDepsFileExpr("@crates//rand"))); got != `all_crate_deps(normal = True)` {
 		t.Errorf("kept merge = %s, want the hand call kept", got)
+	}
+}
+
+func TestCargoDepsMergeKeepsHandGatedSelects(t *testing.T) {
+	existing := &bzl.BinaryExpr{
+		X:  rule.ExprFromValue([]string{"//x:hand"}),
+		Op: "+",
+		Y: &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: []*bzl.KeyValueExpr{
+			{Key: &bzl.StringExpr{Value: "@platforms//os:windows"}, Value: rule.ExprFromValue([]string{})},
+			{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: rule.ExprFromValue([]string{"//cli/os_sys:dx_os_sys", "//apple:ops"})},
+		}}}},
+	}
+	merged := depsConcatExpr{extra: []string{"//cli/os_sys:dx_os_sys", "//y:gen"}}.Merge(existing)
+	got := exprString(merged)
+	if !strings.Contains(got, `"//apple:ops"`) || !strings.Contains(got, "select(") {
+		t.Errorf("deps merge = %s, want the hand select kept", got)
+	}
+	if strings.Count(got, "//cli/os_sys:dx_os_sys") != 1 {
+		t.Errorf("deps merge = %s, want the gated label only inside the select", got)
+	}
+	if !strings.Contains(got, `"//y:gen"`) || !strings.Contains(got, `"//x:hand"`) {
+		t.Errorf("deps merge = %s, want generated and hand labels kept", got)
+	}
+}
+
+func TestSrcsMergeKeepsHandSelects(t *testing.T) {
+	existing := &bzl.BinaryExpr{
+		X:  rule.ExprFromValue([]string{"src/lib.rs"}),
+		Op: "+",
+		Y: &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: []*bzl.KeyValueExpr{
+			{Key: &bzl.StringExpr{Value: "@platforms//os:windows"}, Value: rule.ExprFromValue([]string{"src/win.rs"})},
+			{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: rule.ExprFromValue([]string{"src/unix.rs"})},
+		}}}},
+	}
+	got := exprString(srcsExpr{files: []string{"src/lib.rs", "src/unix.rs", "src/util.rs", "src/win.rs"}}.Merge(existing))
+	for _, want := range []string{`"src/lib.rs"`, `"src/util.rs"`, "select("} {
+		if !strings.Contains(got, want) {
+			t.Errorf("srcs merge = %s, missing %s", got, want)
+		}
+	}
+	if strings.Count(got, "src/unix.rs") != 1 || strings.Count(got, "src/win.rs") != 1 {
+		t.Errorf("srcs merge = %s, want select-owned files only inside the select", got)
+	}
+	if got := exprString(srcsExpr{files: []string{"a.rs"}}.Merge(rule.ExprFromValue([]string{"b.rs"}))); got != `["a.rs"]` {
+		t.Errorf("plain srcs merge = %s", got)
+	}
+}
+
+func TestCargoDepsMergeDedupsLocalAlias(t *testing.T) {
+	existing := rule.ExprFromValue([]string{"//cli/codegen_shard"})
+	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{pkg: "cli/codegen_shard"}}.Merge(existing))
+	if got != `[":codegen_shard"]` {
+		t.Errorf("deps merge = %s, want the package-form label to collapse into the local one", got)
 	}
 }

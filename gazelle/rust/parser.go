@@ -403,11 +403,19 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 	if err != nil {
 		return err
 	}
-	for _, field := range []string{"parameters", "return_type", "body"} {
+	for _, field := range []string{"type_parameters", "parameters", "return_type", "body"} {
 		if n := fn.field(field); n.valid() {
 			if err := w.items(n, isTest, true, facts); err != nil {
 				return err
 			}
+		}
+	}
+	for _, c := range fn.children() {
+		if c.kind() != "where_clause" {
+			continue
+		}
+		if err := w.items(c, isTest, true, facts); err != nil {
+			return err
 		}
 	}
 	if isTest {
@@ -606,7 +614,35 @@ func isCfgTestAttr(attr syntaxNode) bool {
 		return false
 	}
 	toks := attr.tokens()
-	return len(toks) == 4 && toks[0] == "cfg" && toks[1] == "(" && toks[2] == "test" && toks[3] == ")"
+	if len(toks) == 4 && toks[0] == "cfg" && toks[1] == "(" && toks[2] == "test" && toks[3] == ")" {
+		return true
+	}
+	return cfgAllRequiresTest(toks)
+}
+
+func cfgAllRequiresTest(toks []string) bool {
+	if len(toks) < 6 || toks[0] != "cfg" || toks[1] != "(" || toks[2] != "all" || toks[3] != "(" || toks[len(toks)-1] != ")" {
+		return false
+	}
+	depth := 0
+	found := false
+	for i := 4; i < len(toks)-2; i++ {
+		switch toks[i] {
+		case "(":
+			depth++
+		case ")":
+			depth--
+			if depth < 0 {
+				return false
+			}
+		case "test":
+			prev, next := toks[i-1], toks[i+1]
+			if depth == 0 && (prev == "(" || prev == ",") && (next == "," || next == ")") {
+				found = true
+			}
+		}
+	}
+	return found && depth == 0 && toks[len(toks)-2] == ")"
 }
 
 func mentionsTest(attr syntaxNode) bool {

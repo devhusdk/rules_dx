@@ -651,6 +651,105 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
+type srcsExpr struct {
+	files []string
+}
+
+func (c srcsExpr) BzlExpr() bzl.Expr {
+	return rule.ExprFromValue(c.files)
+}
+
+func (c srcsExpr) Merge(other bzl.Expr) bzl.Expr {
+	selects := handSelects(other, nil)
+	gated := selectLabels(selects)
+	items := make(map[string]bzl.Expr, len(c.files))
+	for _, file := range c.files {
+		if !gated[file] {
+			items[file] = &bzl.StringExpr{Value: file}
+		}
+	}
+	for _, kept := range keptStrings(other) {
+		items[kept.Value] = kept
+	}
+	names := make([]string, 0, len(items))
+	for name := range items {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out bzl.Expr
+	if len(names) > 0 {
+		list := &bzl.ListExpr{}
+		for _, name := range names {
+			list.List = append(list.List, items[name])
+		}
+		out = list
+	}
+	for _, sel := range selects {
+		out = plusExpr(out, sel)
+	}
+	return out
+}
+
+func keptStrings(e bzl.Expr) []*bzl.StringExpr {
+	var out []*bzl.StringExpr
+	var walk func(e bzl.Expr)
+	walk = func(e bzl.Expr) {
+		switch e := e.(type) {
+		case *bzl.BinaryExpr:
+			walk(e.X)
+			walk(e.Y)
+		case *bzl.ListExpr:
+			for _, item := range e.List {
+				if str, ok := item.(*bzl.StringExpr); ok && hasKeepComment(str) {
+					out = append(out, str)
+				}
+			}
+		}
+	}
+	if e != nil {
+		walk(e)
+	}
+	return out
+}
+
+func hasKeepComment(e bzl.Expr) bool {
+	comments := e.Comment()
+	for _, group := range [][]bzl.Comment{comments.Before, comments.Suffix} {
+		for _, c := range group {
+			if strings.TrimSpace(strings.TrimPrefix(c.Token, "#")) == "keep" || strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(c.Token, "#")), "keep:") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func selectLabels(selects []bzl.Expr) map[string]bool {
+	labels := make(map[string]bool)
+	for _, sel := range selects {
+		call, ok := sel.(*bzl.CallExpr)
+		if !ok {
+			continue
+		}
+		for _, arg := range call.List {
+			dict, ok := arg.(*bzl.DictExpr)
+			if !ok {
+				continue
+			}
+			for _, kv := range dict.List {
+				if list, ok := kv.Value.(*bzl.ListExpr); ok {
+					for _, item := range list.List {
+						if str, ok := item.(*bzl.StringExpr); ok {
+							labels[str.Value] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return labels
+}
+
 type depsConcatExpr struct {
 	base      bzl.Expr
 	extra     []string
@@ -727,12 +826,41 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 			managed[dep] = true
 		}
 	}
+	for dep := range managed {
+		if name, local := strings.CutPrefix(dep, ":"); local && c.policy.pkg != "" {
+			managed["//"+c.policy.pkg+":"+name] = true
+			if c.policy.pkg == name || strings.HasSuffix(c.policy.pkg, "/"+name) {
+				managed["//"+c.policy.pkg] = true
+			}
+		}
+	}
 	base := c.base
 	if base == nil && !c.policy.dropCall {
 		base = handCrateDepsCall(other)
 	}
 	hand := c.policy.owned.without(unmanagedDepsLabels(other, managed))
-	return depsConcatExpr{base: base, extra: unionStrings(c.extra, hand), android: c.android, platform: c.platform, selects: handSelects(other, managed), multiLine: multiLineList(other)}.BzlExpr()
+	selects := handSelects(other, c.gatedLabels())
+	gated := selectLabels(selects)
+	var extra []string
+	for _, dep := range unionStrings(c.extra, hand) {
+		if !gated[dep] {
+			extra = append(extra, dep)
+		}
+	}
+	return depsConcatExpr{base: base, extra: extra, android: c.android, platform: c.platform, selects: selects, multiLine: multiLineList(other)}.BzlExpr()
+}
+
+func (c depsConcatExpr) gatedLabels() map[string]bool {
+	gated := make(map[string]bool)
+	for _, dep := range c.android {
+		gated[dep] = true
+	}
+	for _, deps := range c.platform {
+		for _, dep := range deps {
+			gated[dep] = true
+		}
+	}
+	return gated
 }
 
 func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
@@ -924,7 +1052,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
 	}
 	sort.Strings(srcs)
-	r.SetAttr("srcs", srcs)
+	r.SetAttr("srcs", srcsExpr{files: srcs})
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
 	if kind == testKind {

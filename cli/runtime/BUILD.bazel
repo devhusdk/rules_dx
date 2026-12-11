@@ -4,13 +4,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
 
-# keep
 rust_binary(
     name = "dx_runtime",
     srcs = ["src/main.rs"],
     crate_name = "dx_runtime",
+    crate_root = "src/main.rs",
     deps = [
         "//android/private/packaging/ops",
+        "//apple/private/tools/ops",
         "//cli/fuzz_run:dx_fuzz_run",
         "//cli/hpc_coverage:dx_hpc_coverage",
         "//cli/lcov:dx_lcov",
@@ -21,13 +22,9 @@ rust_binary(
         "//rust/private/tools/bench_report:dx_bench_report",
         "//rust/private/tools/shard_runner:dx_shard_runner",
         "//tools/coverage/sancov:dx_sancov",
-    ] + select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["//apple/private/tools/ops"],
-    }),
+    ],
 )
 
-# keep
 rust_test(
     name = "dx_runtime_test",
     size = "small",

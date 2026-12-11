@@ -1,4 +1,4 @@
-load("@dx_crates//dx_fingerprint:data.bzl", "aliases")
+load("@dx_crates//dx_fingerprint:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -15,13 +15,9 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_fingerprint",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -30,12 +26,10 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":dx_fingerprint",
-    deps = [
-        "//cli/digest:dx_digest",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//cli/digest:dx_digest"],
 )
 
 real_source_target(

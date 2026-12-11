@@ -20,7 +20,7 @@ rust_library(
         "//rust:prost",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -72,7 +72,7 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
     ],
 )
 

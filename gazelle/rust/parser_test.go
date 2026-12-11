@@ -313,6 +313,18 @@ func TestParseInnerCfgTest(t *testing.T) {
 	}
 }
 
+func TestParseCfgAllTestIsTestOnly(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "#[cfg(all(test, not(unix)))]\nuse only_tests::Thing;\n#[cfg(all(unix, test))]\nuse also_tests::Other;\n")
+	if len(facts.Uses) != 2 {
+		t.Fatalf("uses = %+v, want 2", facts.Uses)
+	}
+	for _, u := range facts.Uses {
+		if !u.CfgTest {
+			t.Errorf("use %+v under cfg(all(test, ...)) must be test-only", u)
+		}
+	}
+}
+
 func TestParseAmbiguousCfgFails(t *testing.T) {
 	for _, tc := range []struct {
 		src       string
@@ -320,12 +332,12 @@ func TestParseAmbiguousCfgFails(t *testing.T) {
 		attr      string
 	}{
 		{"#[cfg(any(test, feature = \"x\"))]\nmod maybe;\n", 1, 1, "#[cfg(any(test, feature = \"x\"))]"},
-		{"#[cfg(all(test, unix))]\nuse maybe::Thing;\n", 1, 1, "#[cfg(all(test, unix))]"},
+		{"#[cfg(all(unix, not(test)))]\nuse maybe::Thing;\n", 1, 1, "#[cfg(all(unix, not(test)))]"},
 		{"#[cfg_attr(test, ignore)]\nfn flaky() {}\n", 1, 1, "#[cfg_attr(test, ignore)]"},
 		{"#[cfg(not(test))]\nmod also_mentions;\n", 1, 1, "#[cfg(not(test))]"},
 		{"// c\nconst S: &str = \"a\nb\";\nfn a() {}\n\n#[cfg(any(target_os = \"linux\", test))]\nfn b() {}\n", 6, 1, "#[cfg(any(target_os = \"linux\", test))]"},
 		{"mod x {\n    #[test]\n    #[cfg(any(unix, test))]\n    fn b() {}\n}\n", 3, 5, "#[cfg(any(unix, test))]"},
-		{"const S: &str = \"é\"; #[cfg(all(test, unix))] fn b() {}\n", 1, 23, "#[cfg(all(test, unix))]"},
+		{"const S: &str = \"é\"; #[cfg(all(any(test, unix), unix))] fn b() {}\n", 1, 23, "#[cfg(all(any(test, unix), unix))]"},
 	} {
 		_, err := ParseFacts("src/lib.rs", []byte(tc.src))
 		var amb *AmbiguousError
@@ -803,6 +815,17 @@ mod tests {
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("path refs = %v, want %v", got, want)
+	}
+}
+
+func TestParseFunctionBoundPathRefs(t *testing.T) {
+	facts := mustParse(t, "src/lib.rs", "pub fn a<T>(v: &T) where T: where_crate::Trait {}\npub fn b<T: generic_crate::Trait>(v: &T) {}\n")
+	var got []string
+	for _, ref := range facts.PathRefs {
+		got = append(got, ref.Path)
+	}
+	if strings.Join(got, ",") != "where_crate,generic_crate" {
+		t.Errorf("path refs = %v, want where_crate,generic_crate", got)
 	}
 }
 

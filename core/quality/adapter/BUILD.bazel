@@ -160,7 +160,7 @@ rust_test(
         "@dx_crates//serde",
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//toml_edit",
         "@dx_crates//url",
     ],

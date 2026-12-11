@@ -1,0 +1,18 @@
+load("@crates//gating_tool:data.bzl", "aliases", "all_crate_deps")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "gating_tool",
+    srcs = ["main.rs"] + select({
+        "@platforms//os:windows": ["windows.rs"],
+        "//conditions:default": ["unix.rs"],
+    }),
+    aliases = aliases(),
+    crate_name = "gating_tool",
+    crate_root = "main.rs",
+    edition = "2021",
+    deps = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//hand:unix_only"],
+    }),
+)

@@ -84,7 +84,7 @@ rust_library(
         "@dx_crates//notify-debouncer-mini",
         "@dx_crates//semver",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//toml",
     ],
 )
@@ -188,7 +188,7 @@ rust_test(
         "@dx_crates//notify-debouncer-mini",
         "@dx_crates//semver",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//toml",
     ],
 )

@@ -81,7 +81,7 @@ rust_library(
         "src/startup.rs",
     ],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -344,7 +344,7 @@ rust_test(
     ],
     aliases = aliases(),
     compile_data = [
-        "clippy.toml",
+        "//cli:clippy.toml",
         "src/exec/testdata/bazel_build_metrics.json",
         "src/exec/testdata/bazel_profile.json",
         "//docs:cli/commands/init.md",
@@ -700,7 +700,6 @@ exports_files(
     [
         "BUILD.bazel",
         "Cargo.toml",
-        "clippy.toml",
         "src/bin_man.rs",
         "src/after_first_line.rs",
         "src/lib.rs",
@@ -723,7 +722,6 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 

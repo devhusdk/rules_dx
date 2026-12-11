@@ -10,7 +10,7 @@ rust_library(
     name = "dx_exec_worktree",
     srcs = ["src/lib.rs"],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_worktree",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -26,7 +26,7 @@ rust_test(
     name = "dx_exec_worktree_test",
     size = "small",
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_worktree",
     deps = all_crate_deps(
         normal = True,
@@ -52,14 +52,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 
 exports_files(
     [
         "Cargo.toml",
-        "clippy.toml",
     ],
     visibility = ["//visibility:public"],
 )

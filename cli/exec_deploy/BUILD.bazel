@@ -10,7 +10,7 @@ rust_library(
     name = "dx_exec_deploy",
     srcs = ["src/lib.rs"],
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_deploy",
     crate_root = "src/lib.rs",
     deps = [
@@ -27,7 +27,7 @@ rust_test(
     name = "dx_exec_deploy_test",
     size = "small",
     aliases = aliases(),
-    compile_data = ["clippy.toml"],
+    compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_deploy",
     deps = [
         "//cli/error:dx_error",
@@ -49,14 +49,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
-        "clippy.toml",
     ],
 )
 
 exports_files(
     [
         "Cargo.toml",
-        "clippy.toml",
     ],
     visibility = ["//visibility:public"],
 )

@@ -13,6 +13,14 @@ exports_files([
 
 build_script_cc_env(
     name = "build_script_cc_env",
+    clang_cl = select({
+        "@platforms//os:windows": "//rust/private/tools/msvc_paths:clang_cl",
+        "//conditions:default": None,
+    }),
+    msvc_lib = select({
+        "@platforms//os:windows": "//rust/private/tools/msvc_paths:msvc_lib",
+        "//conditions:default": None,
+    }),
     visibility = ["//visibility:public"],
 )
 

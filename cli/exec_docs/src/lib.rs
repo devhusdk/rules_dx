@@ -7,6 +7,7 @@ use dx_exec_core::common::{
     report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
+use dx_path::host::Os;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
 use dx_plan::resolve::resolve;
@@ -64,9 +65,9 @@ fn preview_url(host: &str, port: u16) -> String {
 }
 
 fn opener_argv_for(os: &str, url: &str) -> Vec<String> {
-    let words: &[&str] = match os {
-        "macos" => &["open"],
-        "windows" => &["cmd", "/c", "start", ""],
+    let words: &[&str] = match Os::parse(os) {
+        Some(Os::Macos) => &["open"],
+        Some(Os::Windows) => &["cmd", "/c", "start", ""],
         _ => &["xdg-open"],
     };
     let mut argv: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();

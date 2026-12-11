@@ -46,7 +46,7 @@ pub struct LaunchError {
 #[non_exhaustive]
 pub struct Platform {
     pub arch: &'static str,
-    pub os: &'static str,
+    pub os: Os,
 }
 
 impl LaunchError {
@@ -211,7 +211,7 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
     let arch = Arch::parse(arch)?;
     Some(Platform {
         arch: arch.as_str(),
-        os: os.as_str(),
+        os,
     })
 }
 
@@ -228,7 +228,7 @@ pub fn effective_arch(
     arch: &'static str,
     sysctl: &dyn Fn(&str) -> Option<String>,
 ) -> &'static str {
-    if os != "macos" || arch != "x86_64" {
+    if Os::parse(os) != Some(Os::Macos) || arch != "x86_64" {
         return arch;
     }
     let on_apple_silicon = ["hw.optional.arm64", "sysctl.proc_translated"]
@@ -261,14 +261,13 @@ pub fn host_platform() -> (&'static str, &'static str) {
 #[inline]
 #[must_use]
 pub fn asset_name(platform: Platform) -> String {
-    format!("dx-{}-{}", platform.os, platform.arch)
+    format!("dx-{}-{}", platform.os.as_str(), platform.arch)
 }
 
 #[inline]
 #[must_use]
 pub fn cache_file_name(platform: Platform) -> String {
-    let exe = if platform.os == "windows" { ".exe" } else { "" };
-    format!("{}{exe}", asset_name(platform))
+    format!("{}{}", asset_name(platform), platform.os.exe_suffix())
 }
 
 #[inline]

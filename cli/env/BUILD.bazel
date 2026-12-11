@@ -34,6 +34,7 @@ rust_binary(
         ":dx_env",
         "//cli/error:dx_error",
         "//cli/output:dx_output",
+        "//cli/path:dx_path",
         "//cli/process:dx_process",
         "@dx_crates//clap",
         "@dx_crates//tracing",

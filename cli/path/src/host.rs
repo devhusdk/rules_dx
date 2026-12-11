@@ -84,6 +84,25 @@ impl Os {
             Self::Windows => "windows",
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Linux => "Linux",
+            Self::Macos => "macOS",
+            Self::Windows => "Windows",
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn exe_suffix(self) -> &'static str {
+        match self {
+            Self::Linux | Self::Macos => "",
+            Self::Windows => ".exe",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

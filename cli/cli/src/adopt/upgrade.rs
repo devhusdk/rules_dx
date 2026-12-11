@@ -889,12 +889,7 @@ mod tests {
     }
 
     fn blob(root: &Path, path: &str) -> String {
-        let out = capture::run_checked(
-            capture::git(root).args(["hash-object", "--", path]),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git");
-        out.stdout_text().trim().to_owned()
+        dx_test_scratch::git(root, root, &["hash-object", "--", path]).expect("git")
     }
 
     fn stale_typos(prefix: &str) -> (impl Sized, PathBuf, String, String) {

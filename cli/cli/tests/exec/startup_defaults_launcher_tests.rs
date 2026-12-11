@@ -1,7 +1,5 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
-use dx_process_core::capture;
-use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -410,11 +408,8 @@ fn no_color_controls_auto_color_and_explicit_modes_win() {
 fn worktree_release_relative_path_uses_the_working_directory() {
     let ws = sample_workspace("dx-startup-wt-release-ws-");
     drop(
-        capture::run_checked(
-            capture::git(ws.path()).args(["init", "--quiet"]),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git init the workspace"),
+        dx_test_scratch::git(ws.path(), ws.path(), &["init", "--quiet"])
+            .expect("git init the workspace"),
     );
     let runfiles = dx_test_scratch::scratch("dx-startup-wt-release-runfiles-").unwrap();
     let outside = dx_test_scratch::scratch("dx-startup-wt-release-outside-").unwrap();

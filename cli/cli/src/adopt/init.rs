@@ -600,8 +600,6 @@ mod tests {
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::pre_exec_code;
-    use dx_process_core::capture;
-    use dx_process_core::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
@@ -988,9 +986,7 @@ mod tests {
     fn init_notes_a_gitignore_that_hides_dx_config() {
         let scratch = dx_test_scratch::scratch("dx-adopt-init-gitignore-config-").unwrap();
         let root = scratch.path().to_path_buf();
-        let _unused =
-            capture::run_checked(capture::git(&root).args(["init", "-q"]), DEFAULT_TIMEOUT)
-                .expect("git init");
+        let _unused = dx_test_scratch::git(&root, &root, &["init", "-q"]).expect("git init");
         fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");

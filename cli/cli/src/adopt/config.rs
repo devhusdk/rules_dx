@@ -421,13 +421,12 @@ mod tests {
     fn override_copies_the_base_behind_a_header() {
         let scratch = workspace(FILES);
         let git = |args: &[&str]| {
-            capture::run_checked(capture::git(scratch.path()).args(args), DEFAULT_TIMEOUT)
-                .expect("git")
+            dx_test_scratch::git(scratch.path(), scratch.path(), args).expect("git")
         };
         let _unused = git(&["init", "-q"]);
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
-        let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]).stdout_text();
+        let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]);
         let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
             text,
@@ -481,11 +480,8 @@ mod tests {
     #[test]
     fn json_override_is_one_event_with_the_written_file() {
         let scratch = workspace(FILES);
-        let _unused = capture::run_checked(
-            capture::git(scratch.path()).args(["init", "-q"]),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git init");
+        let _unused = dx_test_scratch::git(scratch.path(), scratch.path(), &["init", "-q"])
+            .expect("git init");
         let (code, out) = run(
             scratch.path(),
             &["config", "override", "hlint", "--output=json"],
@@ -505,11 +501,8 @@ mod tests {
     #[test]
     fn diff_of_a_fresh_override_shows_no_header() {
         let scratch = workspace(FILES);
-        let _unused = capture::run_checked(
-            capture::git(scratch.path()).args(["init", "-q"]),
-            DEFAULT_TIMEOUT,
-        )
-        .expect("git init");
+        let _unused = dx_test_scratch::git(scratch.path(), scratch.path(), &["init", "-q"])
+            .expect("git init");
         assert_eq!(
             run(scratch.path(), &["config", "override", "hlint"]).0,
             0i32

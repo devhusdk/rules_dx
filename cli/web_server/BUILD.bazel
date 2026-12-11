@@ -20,8 +20,10 @@ python_test(
     srcs = ["web_server_test.py"],
     dep_group = "hello",
     imports = ["."],
-    runner = "plain",
-    deps = [":web_server"],
+    deps = [
+        ":web_server",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_test(
@@ -29,12 +31,14 @@ python_test(
     srcs = ["web_server_symlink_test.py"],
     dep_group = "hello",
     imports = ["."],
-    runner = "plain",
     target_compatible_with = on_windows(
         ["@platforms//:incompatible"],
         [],
     ),
-    deps = [":web_server"],
+    deps = [
+        ":web_server",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 real_source_target(

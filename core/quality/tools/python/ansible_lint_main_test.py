@@ -9,7 +9,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import unittest
 from collections.abc import Mapping, Sequence
 from unittest import mock
 
@@ -20,7 +19,7 @@ import pytest
 WCSWIDTH_WIDE_CELLS = 4
 
 
-class AnsibleLintMainTest(unittest.TestCase):
+class TestAnsibleLintMain:
     """Windows guard and shim layout."""
 
     def test_windows_installs_posix_stand_ins(self) -> None:
@@ -186,7 +185,3 @@ class AnsibleLintMainTest(unittest.TestCase):
         assert install.call_args.args[1] == ansible_lint_main.SHIM_MODULES
         assert argv == ["ansible-lint", "site.yml"]
         assert env["ANSIBLE_COLLECTIONS_PATH"] == "/a"
-
-
-if __name__ == "__main__":
-    unittest.main()

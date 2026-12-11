@@ -5,7 +5,6 @@ import pathlib
 import subprocess
 import sys
 import tempfile
-import unittest
 
 import cmakelint_main
 import pytest
@@ -43,7 +42,7 @@ def run(directory: str, name: str, text: str, *flags: str) -> tuple[int, str, st
     )
 
 
-class CmakelintMainTest(unittest.TestCase):
+class TestCmakelintMain:
     """Exit codes and encoding of the cmakelint wrapper."""
 
     def test_utf8_open_is_strict_utf8(self) -> None:
@@ -86,7 +85,3 @@ class CmakelintMainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             code, out, _ = run(directory, "CMakeLists.txt", "# café ☃\n" + CLEAN)
         assert (code, out) == (0, "")
-
-
-if __name__ == "__main__":
-    unittest.main()

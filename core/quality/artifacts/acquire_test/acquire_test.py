@@ -5,9 +5,9 @@ import hashlib
 import json
 import pathlib
 import tarfile
-import unittest
 import zipfile
 from typing import Literal
+
 import pytest
 
 CHUNK = 65536
@@ -172,7 +172,7 @@ def inner_bytes(name: str, attrs: Attrs) -> bytes:
     raise AssertionError(msg)
 
 
-class AcquireFixtureTest(unittest.TestCase):
+class TestAcquireFixture:
     """Acquisition fixtures match their declared digests."""
 
     def test_fixture_covers_every_supported_archive_kind(self) -> None:
@@ -184,7 +184,9 @@ class AcquireFixtureTest(unittest.TestCase):
 
         """
         kinds = {attrs["archive_format"] for _, attrs in declarations()}
-        assert kinds == {"none", "gzip", "tar.gz", "tar.xz", "zip"}, f"fixture covers {sorted(kinds)}"
+        assert kinds == {"none", "gzip", "tar.gz", "tar.xz", "zip"}, (
+            f"fixture covers {sorted(kinds)}"
+        )
 
     def test_fixture_names_the_success_and_reject_repos(self) -> None:
         """Check that fixture names the success and reject repos.
@@ -195,7 +197,9 @@ class AcquireFixtureTest(unittest.TestCase):
 
         """
         names = [name for name, _ in declarations()]
-        assert sorted(names) == sorted(SUCCESS_REPOS + REJECT_REPOS), f"fixture declares {names}"
+        assert sorted(names) == sorted(SUCCESS_REPOS + REJECT_REPOS), (
+            f"fixture declares {names}"
+        )
 
     def test_success_fixtures_match_their_declared_digests(self) -> None:
         """Check that success fixtures match their declared digests.
@@ -265,8 +269,6 @@ class AcquireFixtureTest(unittest.TestCase):
             member = tar.extractfile(archive["member"])
             assert member is not None
             assert hashlib.sha256(member.read()).hexdigest() == archive["member_sha256"]
-        assert hashlib.sha256(literal["content"].encode()).hexdigest() == literal["sha256"]
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert (
+            hashlib.sha256(literal["content"].encode()).hexdigest() == literal["sha256"]
+        )

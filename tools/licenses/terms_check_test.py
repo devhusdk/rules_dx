@@ -2,7 +2,6 @@
 
 import json
 import tempfile
-import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -11,7 +10,7 @@ import pytest
 import terms_check
 
 
-class TermsCheckTest(unittest.TestCase):
+class TestTermsCheck:
     """Tests for terms_check."""
 
     def test_non_https_url_is_refused(self) -> None:
@@ -41,7 +40,3 @@ class TermsCheckTest(unittest.TestCase):
         """Check html bodies hash their visible text only."""
         body = b"<html><style>p{}</style><p>Terms &amp;\n conditions</p></html>"
         assert terms_check.terms_text(body, "text/html") == b"Terms & conditions"
-
-
-if __name__ == "__main__":
-    unittest.main()

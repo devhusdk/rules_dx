@@ -4,10 +4,7 @@ import importlib
 import os
 import pathlib
 import sys
-import tempfile
-import unittest
-from collections.abc import Iterable
-from typing import override
+from collections.abc import Iterable, Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
@@ -27,23 +24,18 @@ def link_directory(link: pathlib.Path, target: pathlib.Path) -> None:
         importlib.import_module("_winapi").CreateJunction(str(target), str(link))
 
 
-class BootstrapTestCase(unittest.TestCase):
+class TestBootstrap:
     """Isolates the manifest variable, the import path and the probe."""
 
-    @override
-    def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    def _isolate(self, tmp_path: pathlib.Path) -> Iterator[None]:
         """Take a private root, import path and probe identity."""
         self.saved_env = os.environ.pop("RUNFILES_MANIFEST_FILE", None)
         self.saved_dir = os.environ.pop("RUNFILES_DIR", None)
         self.saved_path = list(sys.path)
         sys.modules.pop(PROBE, None)
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = pathlib.Path(temporary.name)
-
-    @override
-    def tearDown(self) -> None:
-        """Restores everything setUp took."""
+        self.root = tmp_path
+        yield
         os.environ.pop("RUNFILES_MANIFEST_FILE", None)
         if self.saved_env is not None:
             os.environ["RUNFILES_MANIFEST_FILE"] = self.saved_env
@@ -66,7 +58,7 @@ class BootstrapTestCase(unittest.TestCase):
         return path
 
 
-class SitePackagesTest(BootstrapTestCase):
+class TestSitePackages(TestBootstrap):
     """Checks which manifest entries become import roots."""
 
     def test_no_manifest_variable_yields_nothing(self) -> None:
@@ -147,7 +139,7 @@ class SitePackagesTest(BootstrapTestCase):
         assert site_packages() == [nested]
 
 
-class ImportToolTest(BootstrapTestCase):
+class TestImportTool(TestBootstrap):
     """Checks when the fallback runs and what it leaves behind."""
 
     def test_importable_module_leaves_the_import_path_alone(self) -> None:
@@ -168,7 +160,3 @@ class ImportToolTest(BootstrapTestCase):
         """Nothing to wire in means the original error stands."""
         with pytest.raises(ModuleNotFoundError):
             import_tool(PROBE, "VALUE")
-
-
-if __name__ == "__main__":
-    unittest.main()

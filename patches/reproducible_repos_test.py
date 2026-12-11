@@ -2,7 +2,6 @@
 
 import os
 import re
-import unittest
 from pathlib import Path
 
 import render
@@ -58,7 +57,7 @@ def files_made_not_reproducible(patch: str) -> set[str]:
     return found
 
 
-class ReproducibleReposTest(unittest.TestCase):
+class TestReproducibleRepos:
     """Tests for reproducible repos."""
 
     def test_patches_keep_repositories_reproducible(self) -> None:
@@ -68,16 +67,17 @@ class ReproducibleReposTest(unittest.TestCase):
         files = patch_files()
         for module in AUDITED_MODULES:
             for patch in applied.get(module, (None, []))[1]:
-                with self.subTest(module=module, patch=patch):
-                    made = files_made_not_reproducible(read(files[(module, patch)]))
-                    assert made - NOT_REPRODUCIBLE.get(module, set()) == set(), (
-                        "keeps a repository out of the remote repo contents cache"
-                    )
+                made = files_made_not_reproducible(read(files[(module, patch)]))
+                assert made - NOT_REPRODUCIBLE.get(module, set()) == set(), (
+                    f"{module} {patch} keeps a repository out of the remote repo contents cache"
+                )
 
     def test_audits_the_patches_of_an_archive(self) -> None:
         """Check audits the patches of an archive."""
         root = read(os.environ["ROOT_MODULE"])
-        assert "reproducible_jvm_import.patch" in archive_patches(root)["rules_scala"][1]
+        assert (
+            "reproducible_jvm_import.patch" in archive_patches(root)["rules_scala"][1]
+        )
 
     def test_detects_a_patch_that_makes_a_repository_not_reproducible(self) -> None:
         """Check detects a patch that makes a repository not reproducible."""
@@ -88,7 +88,3 @@ class ReproducibleReposTest(unittest.TestCase):
         )
         assert files_made_not_reproducible(patch) == {"x/y.bzl"}
         assert files_made_not_reproducible(patch.replace("False", "True")) == set()
-
-
-if __name__ == "__main__":
-    unittest.main()

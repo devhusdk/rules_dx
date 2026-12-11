@@ -3,9 +3,7 @@
 import ast
 import os
 import re
-import unittest
 from pathlib import Path
-from typing import override
 
 
 def read(var: str) -> str:
@@ -35,11 +33,10 @@ def index(source: str, name: str) -> object:
     raise AssertionError(msg)
 
 
-class ShippedIndexTest(unittest.TestCase):
+class TestShippedIndex:
     """Tests for shipped index."""
 
-    @override
-    def setUp(self) -> None:
+    def setup_method(self) -> None:
         """Load the toolchain index source."""
         self.source = read("TOOLCHAIN_INDEXES")
 
@@ -68,7 +65,3 @@ class ShippedIndexTest(unittest.TestCase):
         self.check(
             "PY_PATCH", "py/private/interpreter/pinned_pbs_index.bzl", "PBS_INDEX"
         )
-
-
-if __name__ == "__main__":
-    unittest.main()

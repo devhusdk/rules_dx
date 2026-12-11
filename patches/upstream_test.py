@@ -1,7 +1,6 @@
 """Tests for upstream."""
 
 import tempfile
-import unittest
 from pathlib import Path
 
 import pytest
@@ -27,7 +26,7 @@ def _write(root: str, name: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-class HeaderTest(unittest.TestCase):
+class TestHeader:
     """Tests for header."""
 
     def test_reads_header_above_diff(self) -> None:
@@ -50,7 +49,7 @@ class HeaderTest(unittest.TestCase):
 
     def test_released_without_an_output_path_prints_usage(self) -> None:
         """Check --released without an output path exits with usage."""
-        with pytest.raises(SystemExit, match="usage: upstream.py --released"):
+        with pytest.raises(SystemExit, match=r"usage: upstream\.py --released"):
             upstream.main(["upstream.py", "--released"])
 
     def test_owner_starting_with_none_is_a_ref(self) -> None:
@@ -81,7 +80,7 @@ class HeaderTest(unittest.TestCase):
         assert not upstream.is_carry_file("notes.txt")
 
 
-class ReportTest(unittest.TestCase):
+class TestReport:
     """Tests for report."""
 
     def test_sorts_patches_by_upstream_state(self) -> None:
@@ -179,9 +178,7 @@ class ReportTest(unittest.TestCase):
                 "Upstream: bazelbuild/bazel-central-registry#8\n--- a/x\n",
             )
             _write(root, "m/commit.patch", f"Upstream: o/r@{'1' * 40}\n--- a/x\n")
-            _write(
-                root, "m/unreleased.patch", f"Upstream: o/r@{'2' * 40}\n--- a/x\n"
-            )
+            _write(root, "m/unreleased.patch", f"Upstream: o/r@{'2' * 40}\n--- a/x\n")
             _write(root, "m/unknown.patch", f"Upstream: o/r@{'3' * 40}\n--- a/x\n")
             text = upstream.report(api, root)
         assert (
@@ -201,8 +198,7 @@ class ReportTest(unittest.TestCase):
         assert "bcr_open.patch" not in text
         assert (
             "`patches/m/commit.patch`: "
-            f"[o/r@1111111](https://github.com/o/r/commit/{'1' * 40}) is in v2"
-            in text
+            f"[o/r@1111111](https://github.com/o/r/commit/{'1' * 40}) is in v2" in text
         )
         assert "unreleased.patch" not in text
         assert (
@@ -347,7 +343,3 @@ class ReportTest(unittest.TestCase):
             "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) "
             "is closed\n"
         )
-
-
-if __name__ == "__main__":
-    unittest.main()

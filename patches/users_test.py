@@ -2,7 +2,6 @@
 
 import os
 import re
-import unittest
 from pathlib import Path
 
 import pytest
@@ -36,7 +35,7 @@ single_version_override(
 """
 
 
-class UsersTest(unittest.TestCase):
+class TestUsers:
     """Tests for users."""
 
     def test_patched_modules(self) -> None:
@@ -214,10 +213,8 @@ class UsersTest(unittest.TestCase):
     def test_rust_places_consts_before_types(self) -> None:
         """Check rust places consts before types."""
         text = users.rust([], "copies", "1.0", [])
-        consts = [text.index(name) for name in ("pub const MODULES", "pub const GO_SDKS")]
+        consts = [
+            text.index(name) for name in ("pub const MODULES", "pub const GO_SDKS")
+        ]
         types = [text.index(name) for name in ("pub struct Patch", "pub struct Module")]
         assert max(consts) < min(types)
-
-
-if __name__ == "__main__":
-    unittest.main()

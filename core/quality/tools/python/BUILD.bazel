@@ -2,6 +2,7 @@ load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
@@ -174,7 +175,7 @@ py_binary(
     deps = ["@dx_quality_pypi//cmakelint"],
 )
 
-py_unittest_test(
+python_test(
     name = "cmakelint_main_test",
     srcs = [
         "cmakelint_main.py",
@@ -244,7 +245,7 @@ dx_unavailable_tool(
     tool = "ansible_lint",
 )
 
-py_unittest_test(
+python_test(
     name = "ansible_lint_main_test",
     srcs = [
         "ansible_lint_main.py",
@@ -290,7 +291,7 @@ py_binary(
     deps = ["@dx_quality_pypi//griffelib"],
 )
 
-py_unittest_test(
+python_test(
     name = "griffe_dump_test",
     srcs = [
         "griffe_dump.py",
@@ -317,18 +318,21 @@ py_binary(
     deps = ["@dx_quality_pypi//griffelib"],
 )
 
-py_unittest_test(
+python_test(
     name = "griffe_check_test",
     srcs = [
         "griffe_check.py",
         "griffe_check_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
-    deps = ["@dx_quality_pypi//griffelib"],
+    dep_group = "dx-python-tools-test",
+    deps = [
+        "@dx_quality_pypi//griffelib",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
-py_unittest_test(
+python_test(
     name = "tool_bootstrap_test",
     srcs = [
         "tool_bootstrap.py",

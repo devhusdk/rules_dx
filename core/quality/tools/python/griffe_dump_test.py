@@ -5,10 +5,7 @@ import io
 import json
 import pathlib
 import sys
-import tempfile
-import unittest
 from collections.abc import Sequence
-from typing import override
 from unittest import mock
 
 from tool_bootstrap import Dynamic
@@ -19,15 +16,13 @@ import griffe_dump
 import pytest
 
 
-class GriffeDumpTestCase(unittest.TestCase):
+class TestGriffeDump:
     """Runs the driver over small trees in a private directory."""
 
-    @override
-    def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    def _private_root(self, tmp_path: pathlib.Path) -> None:
         """Take a private root."""
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.base = pathlib.Path(temporary.name)
+        self.base = tmp_path
         self.root = self.base / "root"
         self.root.mkdir()
         self.out = self.base / "out.json"
@@ -138,15 +133,13 @@ class GriffeDumpTestCase(unittest.TestCase):
         assert "pkg" not in sys.modules
 
 
-class StageTestCase(unittest.TestCase):
+class TestStage:
     """Copies candidate sources into the griffe root."""
 
-    @override
-    def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    def _private_execroot(self, tmp_path: pathlib.Path) -> None:
         """Take a private execroot."""
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.base = pathlib.Path(temporary.name)
+        self.base = tmp_path
         self.root = str(self.base / "out" / "x.pyroot")
 
     def source(self, path: str, text: str = "x = 1\n") -> str:
@@ -250,7 +243,3 @@ class StageTestCase(unittest.TestCase):
             == f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"
         )
         assert out.exists()
-
-
-if __name__ == "__main__":
-    unittest.main()

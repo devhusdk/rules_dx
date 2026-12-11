@@ -1261,6 +1261,5 @@ pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
 pub(crate) static SHARE_LOCK: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
-#[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
 #[path = "rc_tests.rs"]
 mod rc_tests;

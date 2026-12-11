@@ -172,7 +172,6 @@ pub(super) fn mark_superseded_attempts(reported: &mut [TestOutcome]) {
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
 #[inline]
 pub fn output_locations(
     invocation: &Invocation,
@@ -181,8 +180,10 @@ pub fn output_locations(
     query_runner: &dyn QueryRunner,
 ) -> OutputLocations {
     let mut locations = OutputLocations::new(workspace);
-    let mut argv = dx_process::startup_argv(&invocation.bazel_startup_options);
-    argv.push("info".to_owned());
+    let mut argv = dx_process::settingless_argv(
+        dx_process::SettinglessVerb::Info,
+        &invocation.bazel_startup_options,
+    );
     if verb != WorkflowVerb::Coverage {
         argv.push(invocation.build_mode().config_flag());
     }

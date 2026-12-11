@@ -49,10 +49,10 @@ impl BazelBuild<'_> {
             .collect())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
     fn info(&self, key: &str) -> Result<PathBuf, DxError> {
-        let mut argv = dx_process::startup_argv(self.startup);
-        argv.extend(["info".to_owned(), key.to_owned()]);
+        let mut argv =
+            dx_process::settingless_argv(dx_process::SettinglessVerb::Info, self.startup);
+        argv.push(key.to_owned());
         let text = self.run(&argv)?;
         Ok(PathBuf::from(text.trim()))
     }

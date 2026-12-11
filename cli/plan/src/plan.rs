@@ -11,7 +11,7 @@ use crate::args;
 use alloc::borrow::Cow;
 use dx_error::DxError;
 use dx_process::rc;
-use dx_process::{ArgvPolicy, ProtectedFlag};
+use dx_process::{ArgvPolicy, ProtectedFlag, SharedSettingGuards, WorkflowArgv};
 pub use dx_process::{
     BAZEL_SETTINGS, CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG, head_settings,
 };
@@ -79,11 +79,6 @@ pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 
-const UPSTREAM_SETTINGS: [&str; 2] = [
-    "--@rules_rust//rust/settings:clippy_output_diagnostics=true",
-    "--@rules_rust//rust/settings:rustc_output_diagnostics=true",
-];
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BuildPlan {
@@ -142,63 +137,15 @@ pub(crate) fn bazel_argv_under(
             None,
         ));
     }
-    bazel_argv_with_policy(
-        policy,
-        rules_dx_repo(),
-        bazel_command,
-        user_options,
-        &required,
-        &guards,
-        pattern_labels,
-        startup_options,
-        rust_settings(),
-    )
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    clippy::too_many_arguments,
-    reason = "the argv carries no build settings; each argument is a distinct input"
-)]
-fn bazel_argv_with_policy(
-    policy: ArgvPolicy<'_>,
-    repo: &str,
-    bazel_command: &str,
-    user_options: &[String],
-    required_options: &[String],
-    protected: &[ProtectedFlag],
-    labels: &[String],
-    startup_options: &[String],
-    rust: bool,
-) -> Result<Vec<String>, DxError> {
-    let settings = settings_in(repo, bazel_command, rust);
-    let mut required = settings.clone();
-    required.extend(required_options.iter().cloned());
-    let mut guards = protected.to_vec();
-    let upstream: &[&str] = if settings.is_empty() {
-        &[]
-    } else {
-        &UPSTREAM_SETTINGS
-    };
-    for setting in settings
-        .iter()
-        .map(String::as_str)
-        .chain(upstream.iter().copied())
-    {
-        guards.push(ProtectedFlag::new(
-            Vec::new(),
-            quality::setting_name(setting)?,
-            Some(setting.to_owned()),
-        ));
-    }
+    let settings = SharedSettingGuards::new(rules_dx_repo(), bazel_command, rust_settings())?;
     dx_process::build_workflow_argv_with(
         policy,
-        bazel_command,
-        user_options,
-        &required,
-        &guards,
-        labels,
-        startup_options,
+        WorkflowArgv::new(bazel_command, settings)
+            .with_user_options(user_options)
+            .with_required_options(&required)
+            .with_protected(&guards)
+            .with_labels(pattern_labels)
+            .with_startup_options(startup_options),
     )
 }
 
@@ -342,25 +289,13 @@ pub fn set_rust_settings(workspace: &Path) {
 #[must_use]
 #[inline]
 pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
-    settings_in(repo, bazel_command, rust_settings())
-}
-
-fn settings_in(repo: &str, bazel_command: &str, rust: bool) -> Vec<String> {
-    if rust && takes_settings(bazel_command) {
-        head_settings(repo)
-    } else {
-        Vec::new()
-    }
+    dx_process::settings_in(repo, bazel_command, rust_settings())
 }
 
 #[must_use]
 #[inline]
 pub fn shared_settings(bazel_command: &str) -> Vec<String> {
     settings_for(rules_dx_repo(), bazel_command)
-}
-
-fn takes_settings(bazel_command: &str) -> bool {
-    dx_process::takes_shared_settings(bazel_command) || matches!(bazel_command, "fetch" | "vendor")
 }
 
 fn target_pattern_file<'src>(
@@ -398,10 +333,11 @@ fn target_pattern_file<'src>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, bazel_argv_with_policy, preset_sets_rust_settings, rules_dx_label,
-        rules_dx_repo_of, settings_for, target_pattern_file, with_global_policy,
+        BAZEL_SETTINGS, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of, settings_for,
+        target_pattern_file, with_global_policy,
     };
     use dx_error::DxError;
+    use dx_process::{SharedSettingGuards, WorkflowArgv};
     use std::fs;
 
     fn argv_in(
@@ -411,7 +347,11 @@ mod tests {
         rust: bool,
     ) -> Result<Vec<String>, DxError> {
         with_global_policy(|policy| {
-            bazel_argv_with_policy(policy, repo, command, user, &[], &[], &[], &[], rust)
+            dx_process::build_workflow_argv_with(
+                policy,
+                WorkflowArgv::new(command, SharedSettingGuards::new(repo, command, rust)?)
+                    .with_user_options(user),
+            )
         })
     }
 

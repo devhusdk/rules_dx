@@ -3,7 +3,9 @@ use super::*;
 use std::collections::HashMap;
 
 use crate::remote_cache;
-use crate::{ArgvPolicy, build_workflow_argv_with, startup_argv_with};
+use crate::{
+    ArgvPolicy, SharedSettingGuards, WorkflowArgv, build_workflow_argv_with, startup_argv_with,
+};
 use std::env::consts::OS;
 use std::ffi::OsStr;
 use std::thread;
@@ -393,6 +395,10 @@ fn local_policy() -> BazelRcPolicy {
     }
 }
 
+fn unguarded(verb: &str) -> SharedSettingGuards {
+    SharedSettingGuards::new("rules_dx", verb, false).expect("guards")
+}
+
 #[test]
 fn local_startup_argv_drops_the_no_rc_flags() {
     assert_eq!(
@@ -408,12 +414,10 @@ fn local_workflow_argv_adds_the_disk_cache_after_the_verb() {
             rc: &local_policy(),
             share: None,
         },
-        "build",
-        &["--disk_cache=".to_owned()],
-        &["--config=dx".to_owned()],
-        &[],
-        &["//...".to_owned()],
-        &[],
+        WorkflowArgv::new("build", unguarded("build"))
+            .with_user_options(&["--disk_cache=".to_owned()])
+            .with_required_options(&["--config=dx".to_owned()])
+            .with_labels(&["//...".to_owned()]),
     )
     .expect("argv");
     assert_eq!(
@@ -436,12 +440,7 @@ fn local_query_argv_gets_no_disk_cache() {
             rc: &local_policy(),
             share: Some(&SHARE_4),
         },
-        "cquery",
-        &[],
-        &[],
-        &[],
-        &["//...".to_owned()],
-        &[],
+        WorkflowArgv::new("cquery", unguarded("cquery")).with_labels(&["//...".to_owned()]),
     )
     .expect("argv");
     assert_eq!(argv, vec!["bazel", "cquery", "//..."]);
@@ -470,12 +469,10 @@ fn workflow(
     let owned_user: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
     build_workflow_argv_with(
         ArgvPolicy { rc: policy, share },
-        verb,
-        &owned_user,
-        &["--config=dx".to_owned()],
-        &[],
-        &["//...".to_owned()],
-        &[],
+        WorkflowArgv::new(verb, unguarded(verb))
+            .with_user_options(&owned_user)
+            .with_required_options(&["--config=dx".to_owned()])
+            .with_labels(&["//...".to_owned()]),
     )
     .expect("argv")
 }

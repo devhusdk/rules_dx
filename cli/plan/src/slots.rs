@@ -418,27 +418,29 @@ impl Admission<'static> {
 
 struct Reading<'a> {
     pressure: Option<&'a dyn Pressure>,
-    #[expect(
-        clippy::option_option,
-        reason = "the outer option is whether the probe ran, the inner whether it found pressure"
-    )]
-    value: Cell<Option<Option<bool>>>,
+    value: Cell<Probed>,
+}
+
+#[derive(Clone, Copy)]
+enum Probed {
+    Pending,
+    Done(Option<bool>),
 }
 
 impl<'a> Reading<'a> {
     fn get(&self) -> Option<bool> {
-        if let Some(value) = self.value.get() {
+        if let Probed::Done(value) = self.value.get() {
             return value;
         }
         let value = self.pressure.and_then(Pressure::high);
-        self.value.set(Some(value));
+        self.value.set(Probed::Done(value));
         value
     }
 
     fn new(pressure: Option<&'a dyn Pressure>) -> Self {
         Self {
             pressure,
-            value: Cell::new(None),
+            value: Cell::new(Probed::Pending),
         }
     }
 }
@@ -948,13 +950,11 @@ trait Warm {
 }
 
 impl Warmth {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the argv carries no build settings"
-    )]
     fn ping_argv(&self) -> Vec<String> {
-        let mut argv = dx_process::startup_argv(&self.startup_options);
-        argv.extend(["--noblock_for_lock", "info", "server_pid"].map(str::to_owned));
+        let mut startup = self.startup_options.clone();
+        startup.push("--noblock_for_lock".to_owned());
+        let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, &startup);
+        argv.push("server_pid".to_owned());
         argv
     }
 }

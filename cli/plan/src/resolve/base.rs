@@ -167,6 +167,7 @@ mod tests {
     use super::*;
     use crate::resolve::QueryResult;
     use dx_test_scratch::write;
+    use dx_testing::CommandExt as _;
     use std::io;
     use std::process::Command as Process;
 
@@ -177,7 +178,7 @@ mod tests {
             let out = Process::new(&argv[0])
                 .args(&argv[1..])
                 .current_dir(cwd)
-                .output()?;
+                .run_output()?;
             Ok(QueryResult {
                 code: out.status.code(),
                 stdout: out.stdout,

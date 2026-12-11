@@ -369,7 +369,8 @@ fn startup_and_binary_args_are_detected() {
 fn internal_errors_render_without_echoing_values() {
     let err = invalid_required_option("keep_going");
     assert!(err.to_string().contains("--keep_going"));
-    let setting_err = invalid_setting("clippy_output_diagnostics=true");
+    let setting_err =
+        setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
     assert!(
         setting_err
             .to_string()
@@ -392,12 +393,15 @@ fn build_workflow_argv(
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     super::build_workflow_argv(
-        bazel_command,
-        user_options,
-        required_options,
-        protected,
-        labels,
-        startup_options,
+        WorkflowArgv::new(
+            bazel_command,
+            SharedSettingGuards::new("rules_dx", bazel_command, false)?,
+        )
+        .with_user_options(user_options)
+        .with_required_options(required_options)
+        .with_protected(protected)
+        .with_labels(labels)
+        .with_startup_options(startup_options),
     )
 }
 

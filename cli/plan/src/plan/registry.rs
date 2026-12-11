@@ -63,10 +63,6 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
 }
 
 #[must_use]
-#[expect(
-    clippy::match_same_arms,
-    reason = "one arm per command keeps each command spec independent"
-)]
 #[inline]
 pub fn spec(command: Command) -> CommandSpec {
     match command {
@@ -83,11 +79,6 @@ pub fn spec(command: Command) -> CommandSpec {
         Command::Format => CommandSpec {
             command,
             aspects: with_languages("format"),
-            reports: &[],
-        },
-        Command::Generate => CommandSpec {
-            command,
-            aspects: &[],
             reports: &[],
         },
         Command::Build => CommandSpec {
@@ -114,16 +105,6 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Results,
             ],
         },
-        Command::Run => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Deploy => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
         Command::Check => CommandSpec {
             command,
             aspects: &[],
@@ -133,17 +114,13 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Sources,
             ],
         },
-        Command::Clean => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Sync => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Bench
+        Command::Generate
+        | Command::Run
+        | Command::Deploy
+        | Command::Clean
+        | Command::Sync
+        | Command::Update
+        | Command::Bench
         | Command::Lock
         | Command::Init
         | Command::Upgrade
@@ -171,11 +148,6 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Spdx,
                 StandardFormat::Cyclonedx,
             ],
-        },
-        Command::Update => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
         },
         Command::Docs => CommandSpec {
             command,

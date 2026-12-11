@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -34,8 +35,7 @@ const UNCHECKED_KINDS: [&str; 5] = [
     "test_suite",
 ];
 
-const QUERY_FLAGS: [&str; 8] = [
-    "query",
+const QUERY_FLAGS: [&str; 7] = [
     "--keep_going",
     "--output=streamed_jsonproto",
     "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
@@ -686,9 +686,8 @@ fn expression(workspace: &Path) -> &'static str {
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
 pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
-    let mut argv = dx_process::startup_argv(startup_options);
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
     argv.push(expression(workspace).to_owned());
     argv
@@ -698,20 +697,20 @@ pub(crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
-    let Some((head_flag, tail)) = QUERY_FLAGS.split_first() else {
-        return false;
-    };
-    let Some(head_len) = flags.len().checked_sub(tail.len()) else {
+    let Some(head_len) = flags.len().checked_sub(QUERY_FLAGS.len()) else {
         return false;
     };
     let (head, have) = flags.split_at(head_len);
     [EXPRESSION, ROOT_EXPRESSION].contains(&last.as_str())
-        && have.iter().zip(tail).all(|(have, want)| have == want)
+        && have
+            .iter()
+            .zip(QUERY_FLAGS)
+            .all(|(have, want)| have == want)
         && head
             .iter()
             .skip(1)
             .find(|arg| !arg.starts_with('-'))
-            .is_some_and(|verb| verb == *head_flag)
+            .is_some_and(|verb| verb == SettinglessVerb::Query.name())
 }
 
 fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {

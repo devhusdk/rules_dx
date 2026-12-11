@@ -158,14 +158,14 @@ fn the_written_helper_prints_the_header_bazel_reads() {
     let helper = state.helper.clone().expect("helper");
     assert!(helper.starts_with(scratch.path()));
     let run = |env: &[(&str, &str)]| {
-        let done = Command::new(&helper)
+        let mut command = Command::new(&helper);
+        let command = command
             .env_remove(KEY_ENV)
             .env_remove(BUILDBUDDY_KEY_ENV)
-            .envs(env.iter().copied())
-            .output()
-            .unwrap();
+            .envs(env.iter().copied());
+        let done = dx_testing::run_command(command, Duration::from_secs(60)).unwrap();
         assert!(done.status.success());
-        String::from_utf8(done.stdout).unwrap()
+        done.stdout
     };
     assert_eq!(
         run(&[]),

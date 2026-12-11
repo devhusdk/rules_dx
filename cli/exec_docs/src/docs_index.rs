@@ -45,14 +45,13 @@ fn tool_path(workspace: &Path, execution_root: Option<&Path>, path: &str) -> Pat
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
 pub(crate) fn execution_root(
     query_runner: &dyn QueryRunner,
     workspace: &Path,
     startup: &[String],
 ) -> Option<PathBuf> {
-    let mut argv = dx_process::startup_argv(startup);
-    argv.extend(["info".to_owned(), "execution_root".to_owned()]);
+    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, startup);
+    argv.push("execution_root".to_owned());
     let result = query_runner.run_info(&argv, workspace).ok()?;
     let text = String::from_utf8_lossy(&result.stdout);
     let line = text.trim();

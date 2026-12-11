@@ -624,12 +624,10 @@ pub fn plan_configured_bazel_lock(
         });
     }
     let tail = strings(&["deps", "--lockfile_mode=update"]);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the argv carries no build settings"
-    )]
-    let mut argv = dx_process::startup_argv(&strings(&["--max_idle_secs=15"]));
-    argv.push("mod".to_owned());
+    let mut argv = dx_process::settingless_argv(
+        dx_process::SettinglessVerb::Mod,
+        &strings(&["--max_idle_secs=15"]),
+    );
     argv.extend(tail);
     Ok(DirRun {
         argv,

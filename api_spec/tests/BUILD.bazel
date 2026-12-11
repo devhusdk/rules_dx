@@ -63,7 +63,10 @@ typescript_test(
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
-    deps = [":client_ts"],
+    deps = [
+        ":client_ts",
+        "//:node_modules/@types/node",
+    ],
 )
 
 starlark_test(

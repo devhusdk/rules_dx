@@ -508,7 +508,7 @@ def apple_ios_app(
     deps = deps or []
     tags = tags or []
     composed = library != None or len(frameworks) > 0 or entry != None
-    environment, arch = split_platform(ios_slice(platform))
+    environment, arch = split_platform(ios_slice(platform and native.package_relative_label(platform)))
     _app_selection(
         name = name + "_selection" if composed else name,
         arch = arch,
@@ -957,7 +957,8 @@ def apple_ios_xcframework(
     deps = deps or []
     tags = tags or []
     module = bundle_name or name
-    slices = [ios_slice(platform) or str(native.package_relative_label(platform)) for platform in platforms]
+    labels = [native.package_relative_label(platform) for platform in platforms]
+    slices = [ios_slice(label) or str(label) for label in labels]
     _framework_selection(
         name = name + "_selection" if library != None else name,
         bundle_id = bundle_id,

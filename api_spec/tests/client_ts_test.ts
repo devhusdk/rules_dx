@@ -1,7 +1,7 @@
+/// <reference types="node" />
 import { createClient, OPERATIONS } from "./client.js";
 import type { Ops } from "./client.js";
 
-// @ts-expect-error node:test ships no local types here; node provides it at runtime.
 import { test } from "node:test";
 
 function equal(actual: unknown, expected: unknown): void {

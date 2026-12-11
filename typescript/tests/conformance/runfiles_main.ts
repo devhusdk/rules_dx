@@ -1,4 +1,4 @@
-// @ts-expect-error
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
 
 declare const process: {

@@ -176,11 +176,23 @@ fn header(source: &str) -> String {
 }
 
 fn render_value(out: &mut String, name: &str, value: &Value) -> Result<(), String> {
-    write!(out, "\n# buildifier: disable=attr-licenses\n{name} = ")
-        .map_err(|error| error.to_string())?;
+    write!(out, "\n{name} = ").map_err(|error| error.to_string())?;
     literal(out, value, 0)?;
     out.push('\n');
     Ok(())
+}
+
+fn render_decoded(
+    out: &mut String,
+    name: &str,
+    table: &BTreeMap<String, Value>,
+) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(table).map_err(|error| error.to_string())?;
+    if json.contains("\"\"\"") {
+        return Err(format!("{name}: a value holds three quotes in a row"));
+    }
+    write!(out, "\n{name} = json.decode(r\"\"\"\n{json}\n\"\"\")\n")
+        .map_err(|error| error.to_string())
 }
 
 fn render_table(
@@ -213,7 +225,7 @@ fn render(tables: &Tables) -> Result<Rendered, String> {
         .map_err(|error| error.to_string())?;
     }
     render_table(&mut main, "PINS", &tables.pins)?;
-    main.push_str("\n# buildifier: disable=attr-licenses\nDATA = {");
+    main.push_str("\nDATA = {");
     for name in data.keys() {
         write!(main, "\n    \"{name}\": _{name},").map_err(|error| error.to_string())?;
     }
@@ -221,7 +233,7 @@ fn render(tables: &Tables) -> Result<Rendered, String> {
     render_table(&mut main, "ARCHIVES", &tables.archives)?;
     render_table(&mut main, "TOOLCHAINS", &tables.toolchains)?;
     let mut quality_text = header(AGGREGATE);
-    render_table(&mut quality_text, "QUALITY_DATA", &quality)?;
+    render_decoded(&mut quality_text, "QUALITY_DATA", &quality)?;
     let mut files = BTreeMap::new();
     for (name, value) in data {
         let mut text = header(ENTRY);
@@ -391,7 +403,7 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert!(
             rendered
                 .quality
-                .contains("QUALITY_DATA = {\n    \"dx_quality_big\": {\n")
+                .contains("QUALITY_DATA = json.decode(r\"\"\"\n{\n  \"dx_quality_big\": {\n")
         );
         assert!(!rendered.quality.contains("dx_data"));
         assert!(!rendered.main.contains("dx_quality_big"));

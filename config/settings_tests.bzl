@@ -10,7 +10,7 @@ load(":rust_settings.bzl", "rust_settings_bzl")
 
 visibility("private")
 
-_CANONICAL_PREFIX = "@@"  # buildifier: disable=canonical-repository
+_CANONICAL_PREFIX = "@@"
 
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
 field python_version=3.12

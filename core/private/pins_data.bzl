@@ -22,7 +22,6 @@ load("//core/private/pins:dx_playwright.bzl", _dx_playwright = "DATA")
 load("//core/private/pins:dx_ruby.bzl", _dx_ruby = "DATA")
 load("//core/private/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
-# buildifier: disable=attr-licenses
 PINS = {
     "dx_coreutils": {
         "cells": {
@@ -596,7 +595,6 @@ PINS = {
     },
 }
 
-# buildifier: disable=attr-licenses
 DATA = {
     "dx_android": _dx_android,
     "dx_appimage": _dx_appimage,
@@ -621,7 +619,6 @@ DATA = {
     "dx_seven_zip": _dx_seven_zip,
 }
 
-# buildifier: disable=attr-licenses
 ARCHIVES = {
     "apicompat_tool": {
         "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
@@ -1619,7 +1616,6 @@ ARCHIVES = {
     },
 }
 
-# buildifier: disable=attr-licenses
 TOOLCHAINS = {
     "dx_coreutils": {
         "compatible_with": "exec",

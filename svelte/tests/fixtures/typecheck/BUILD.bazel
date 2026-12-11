@@ -11,6 +11,7 @@ package(
 )
 
 tsc_framework_cases(
+    name = "lib",
     srcs = {
         "bad": "bad.svelte",
         "broken": "broken.svelte",

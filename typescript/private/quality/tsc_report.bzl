@@ -40,8 +40,7 @@ def tsc_stdout_test(name, report, expected, diagnostics = "", size = "small"):
         testonly = True,
     )
 
-# buildifier: disable=unnamed-macro
-def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected = {}, deps = [], diagnostics = {}):
+def tsc_framework_cases(name, library_rule, lib, srcs, exit_expected, stdout_expected = {}, deps = [], diagnostics = {}):
     """Declares a lib library and one library per case of a framework with their tsc reports and tests."""
     for case in srcs:
         if case not in exit_expected:
@@ -49,7 +48,7 @@ def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected 
         if (case in stdout_expected) == (case in diagnostics):
             fail("tsc_framework_cases case %r needs exactly one of stdout_expected or diagnostics" % case)
     javascript_library(
-        name = "lib",
+        name = name,
         srcs = [lib],
         testonly = True,
     )
@@ -57,7 +56,7 @@ def tsc_framework_cases(library_rule, lib, srcs, exit_expected, stdout_expected 
         library_rule(
             name = case,
             srcs = [src],
-            deps = [":lib"] + deps,
+            deps = [":" + name] + deps,
             tags = ["manual"] if case in diagnostics else [],
             testonly = True,
         )

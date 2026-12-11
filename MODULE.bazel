@@ -2924,6 +2924,12 @@ use_repo(dx_quality_uv, "dx_quality_pypi")
 dx_grpc_uv = use_extension("//python:extensions.bzl", "grpc_uv")
 dx_grpc_uv.declare_hub(hub_name = "dx_grpc_pypi")
 dx_grpc_uv.project(
+    default_build_dependencies = [
+        "build",
+        "cython",
+        "setuptools",
+        "wheel",
+    ],
     hub_name = "dx_grpc_pypi",
     lock = "//python/private/grpc_tools:uv.lock",
     pyproject = "//python/private/grpc_tools:pyproject.toml",
@@ -2933,6 +2939,12 @@ use_repo(dx_grpc_uv, "dx_grpc_pypi")
 uv_fixtures = use_extension("@rules_py//uv:extensions.bzl", "uv", dev_dependency = True)
 uv_fixtures.declare_hub(hub_name = "dx_pypi_tests")
 uv_fixtures.project(
+    default_build_dependencies = [
+        "build",
+        "cython",
+        "setuptools",
+        "wheel",
+    ],
     hub_name = "dx_pypi_tests",
     lock = "//gazelle/protobuf/tests/grpc:uv.lock",
     pyproject = "//gazelle/protobuf/tests/grpc:pyproject.toml",

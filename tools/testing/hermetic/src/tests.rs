@@ -924,11 +924,11 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
     assert!(isolation.home_dirs.is_empty() && isolation.home_files.is_empty());
 }
 
-#[cfg(unix)]
 #[test]
 fn capture_keeps_exit_and_both_streams() {
-    let mut command = Command::new("/bin/sh");
-    let _unused1 = command.args(["-c", "printf out; printf err >&2; exit 3"]);
+    let dir = dx_test_scratch::scratch("dx-hermetic-capture-").unwrap();
+    let tool = dx_testing::sidecar_tool(dir.path(), "out", "err", 3);
+    let command = Command::new(&tool);
     let outcome = capture(command).unwrap();
     assert_eq!(
         (

@@ -820,14 +820,16 @@ mod tests {
         let error = verifier.read_text(&missing).expect_err("missing");
         assert_eq!(error.path(), missing);
         assert!(!verifier.have("/nonexistent-dx-tool"));
-        #[cfg(unix)]
-        {
-            assert!(verifier.have("/usr/bin/true"));
-            assert!(verifier.cosign_verify("/usr/bin/true", &file, "ID", "ISS", &file));
-            assert!(!verifier.cosign_verify("/usr/bin/false", &file, "ID", "ISS", &file));
-            assert!(verifier.gh_verify("/usr/bin/true", &file, &file, "ID", "ISS", "owner"));
-            assert!(!verifier.gh_verify("/usr/bin/false", &file, &file, "ID", "ISS", "owner"));
-        }
+        let tools = scratch.path().join("tools");
+        let accepts = dx_testing::sidecar_tool(&tools.join("accepts"), "", "", 0);
+        let rejects = dx_testing::sidecar_tool(&tools.join("rejects"), "", "", 1);
+        let accepts = accepts.to_str().expect("utf-8 path");
+        let rejects = rejects.to_str().expect("utf-8 path");
+        assert!(verifier.have(accepts));
+        assert!(verifier.cosign_verify(accepts, &file, "ID", "ISS", &file));
+        assert!(!verifier.cosign_verify(rejects, &file, "ID", "ISS", &file));
+        assert!(verifier.gh_verify(accepts, &file, &file, "ID", "ISS", "owner"));
+        assert!(!verifier.gh_verify(rejects, &file, &file, "ID", "ISS", "owner"));
     }
 
     #[test]

@@ -383,7 +383,6 @@ mod tests {
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
-    #[cfg(unix)]
     #[test]
     fn dx_version_env_still_uses_the_sidecar() {
         let fixture = Fixture::new();

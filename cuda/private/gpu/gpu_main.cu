@@ -71,7 +71,8 @@ struct Versions {
 
 // Runs in the probe child. Each record is sent before the call it names, so
 // after a crash the parent knows which call was reached.
-void ReadVersions(const dx_gpu_probe_sink *sink, unsigned /*selector*/) {
+void ReadVersions(const dx_gpu_probe_sink *sink,
+                  unsigned /*selector*/) noexcept {
   Versions versions{ProbeCall::kRuntimeGetVersion, cudaSuccess, 0, 0, 0};
   dx_gpu_probe_write(sink, &versions, sizeof(versions));
   int runtime = 0;

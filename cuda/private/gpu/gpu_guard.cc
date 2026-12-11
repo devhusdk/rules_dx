@@ -263,7 +263,7 @@ void WriteReport(std::string_view text) {
   CloseHandle(file);
 }
 
-LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) {
+LONG CALLBACK OnFault(EXCEPTION_POINTERS *info) noexcept {
   if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
     static Report report;
     report = Report{};

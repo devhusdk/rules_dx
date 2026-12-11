@@ -20,7 +20,7 @@ constexpr int kReached = 7;
 
 // The test binary doubles as the probe child. Faulting here, outside any gtest
 // body, matters because gtest would otherwise catch the exception itself.
-void TestProbe(const dx_gpu_probe_sink *sink, unsigned selector) {
+void TestProbe(const dx_gpu_probe_sink *sink, unsigned selector) noexcept {
   const int reached = kReached;
   dx_gpu_probe_write(sink, &reached, sizeof(reached));
 #ifdef _WIN32

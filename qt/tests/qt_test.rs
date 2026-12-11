@@ -71,14 +71,8 @@ mod tests {
     #[cfg(windows)]
     const LOADER_TRACE: (&str, &str) = ("DX_QT_TRACE_MODULES", "1");
 
-    #[cfg(target_os = "linux")]
-    const OFFSCREEN: &str = "libqoffscreen.so";
-
     #[cfg(target_os = "macos")]
     const OFFSCREEN: &str = "libqoffscreen.dylib";
-
-    #[cfg(windows)]
-    const OFFSCREEN: &str = "qoffscreen.dll";
 
     #[cfg(target_os = "linux")]
     const PROBE_LOADS: &[&str] = &[
@@ -194,46 +188,37 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn runnable(variable: &str) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
-        let exe = env_file(variable);
-        let scratch = dx_test_scratch::scratch("qt-exe").unwrap();
-        let dir = scratch.path();
-        let copy = dir.join(exe.file_name().expect("executable name"));
-        let _bytes = fs::copy(&exe, &copy).expect("copy executable");
-        let paths = env::var("DX_QT_VCRUNTIME").expect("DX_QT_VCRUNTIME must name files");
-        for path in paths.split_whitespace().filter(|path| {
-            Path::new(path)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
-        }) {
-            let source = dx_testing::resolve_runfiles(path);
-            let _runtime_bytes =
-                fs::copy(&source, dir.join(file_name(path))).expect("copy MSVC runtime");
-        }
-        (Some(scratch), copy)
+    fn files_with_extension(variable: &str, extension: &str) -> Vec<PathBuf> {
+        env::var(variable)
+            .unwrap_or_else(|_| panic!("{variable} must name files"))
+            .split_whitespace()
+            .filter(|path| {
+                Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+            })
+            .map(dx_testing::resolve_runfiles)
+            .collect()
     }
 
     #[cfg(windows)]
-    fn pinned_platforms() -> (Option<dx_test_scratch::TempDir>, String) {
-        let paths = env::var("DX_QT_PLATFORMS").expect("DX_QT_PLATFORMS must name files");
-        let scratch = dx_test_scratch::scratch("qt-platforms").unwrap();
-        for path in paths.split_whitespace() {
-            let source = dx_testing::resolve_runfiles(path);
-            let _bytes = fs::copy(&source, scratch.path().join(file_name(path)))
-                .expect("copy pinned platform plugin");
-        }
-        let dir = scratch.path().to_str().expect("utf-8 path").to_owned();
-        (Some(scratch), dir)
-    }
-
-    #[cfg(not(windows))]
-    fn pinned_platforms() -> (Option<dx_test_scratch::TempDir>, String) {
-        (None, directory_of("DX_QT_PLATFORMS", OFFSCREEN))
+    fn runnable(variable: &str) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
+        let exe = env_file(variable);
+        let name = exe.file_name().expect("executable name").to_owned();
+        let mut files = vec![exe];
+        files.extend(files_with_extension("DX_QT_VCRUNTIME", "dll"));
+        let (scratch, dir) = dx_testing::pinned_dir(&files);
+        (scratch, dir.join(name))
     }
 
     #[cfg(not(windows))]
     fn runnable(variable: &str) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
         (None, env_file(variable))
+    }
+
+    fn pinned_platforms() -> (Option<dx_test_scratch::TempDir>, String) {
+        let (scratch, dir) = dx_testing::pinned_dir(&dx_testing::env_files("DX_QT_PLATFORMS"));
+        (scratch, dir.to_str().expect("utf-8 path").to_owned())
     }
 
     fn scratch_file(name: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf) {
@@ -343,7 +328,7 @@ mod tests {
     #[test]
     fn probe_evaluates_qml_against_only_pinned_libraries() {
         let (_scratch, probe) = runnable("DX_QT_PROBE");
-        let path = runtime_path();
+        let (_path_scratch, path) = runtime_path();
         let mut envs = vec![("PATH", path.as_str())];
         envs.extend(&HOST_ROUTES[1..]);
         let run = dx_testing::run(&probe, &[], &envs).expect("run probe");
@@ -362,27 +347,33 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn runtime_path() -> String {
+    fn runtime_path() -> (Vec<dx_test_scratch::TempDir>, String) {
         let paths = env::var("DX_QT_RUNTIME").expect("DX_QT_RUNTIME must name files");
         let core = paths
             .split_whitespace()
             .find(|path| file_name(path) == "Qt6Core.dll")
             .unwrap_or_else(|| panic!("DX_QT_RUNTIME holds no Qt6Core.dll: {paths}"));
-        let bin = dx_testing::resolve_runfiles(core)
-            .parent()
-            .expect("runtime directory")
-            .to_str()
-            .expect("utf-8 path")
-            .to_owned();
-        let runtime_dir = directory_of("DX_QT_VCRUNTIME", "vcruntime140.dll");
-        let redist = dx_testing::resolve_runfiles(&runtime_dir)
-            .to_str()
-            .expect("utf-8 path")
-            .to_owned();
-        match env::var("PATH") {
+        let (bin_rel, _) = core.rsplit_once('/').expect("runtime directory");
+        let bin_files: Vec<PathBuf> = paths
+            .split_whitespace()
+            .filter(|path| path.rsplit_once('/').is_some_and(|(dir, _)| dir == bin_rel))
+            .map(dx_testing::resolve_runfiles)
+            .collect();
+        let (bin_scratch, bin) = dx_testing::pinned_dir(&bin_files);
+        let (redist_scratch, redist) =
+            dx_testing::pinned_dir(&files_with_extension("DX_QT_VCRUNTIME", "dll"));
+        let (bin, redist) = (bin.display(), redist.display());
+        let path = match env::var("PATH") {
             Ok(path) => format!("{bin};{redist};{path}"),
             Err(_) => format!("{bin};{redist}"),
-        }
+        };
+        (
+            [bin_scratch, redist_scratch]
+                .into_iter()
+                .flatten()
+                .collect(),
+            path,
+        )
     }
 
     #[cfg(windows)]
@@ -399,8 +390,8 @@ mod tests {
     }
 
     #[cfg(not(windows))]
-    fn runtime_path() -> String {
-        env::var("PATH").unwrap_or_default()
+    fn runtime_path() -> (Vec<dx_test_scratch::TempDir>, String) {
+        (Vec::new(), env::var("PATH").unwrap_or_default())
     }
 
     fn directory_of(variable: &str, name: &str) -> String {
@@ -421,13 +412,14 @@ mod tests {
             .then(|| directory_of("DX_QT_FONTS", "fonts.conf"));
         let (_platforms_scratch, platforms) = pinned_platforms();
         #[cfg(windows)]
-        let font_dir = directory_of("DX_QT_FONTS", "DejaVuSans.ttf");
+        let (_font_scratch, font_dir) =
+            dx_testing::pinned_dir(&files_with_extension("DX_QT_FONTS", "ttf"));
         let qmldir = env::var("DX_QT_QMLDIR_PATH").expect("DX_QT_QMLDIR_PATH");
         let imports = Path::new(&qmldir)
             .parent()
             .and_then(Path::parent)
             .expect("import root");
-        let path = runtime_path();
+        let (_path_scratch, path) = runtime_path();
         let mut envs = vec![
             ("PATH", path.as_str()),
             LOADER_TRACE,
@@ -440,7 +432,7 @@ mod tests {
             envs.push(("FONTCONFIG_PATH", font_conf));
         }
         #[cfg(windows)]
-        envs.push(("QT_QPA_FONTDIR", font_dir.as_str()));
+        envs.push(("QT_QPA_FONTDIR", font_dir.to_str().expect("utf-8 path")));
         envs.extend(&HOST_ROUTES[2..]);
         let (_scratch, gui) = runnable("DX_QT_GUI");
         let mut command = dx_testing::command_for(&gui, &envs).expect("prepare the gui command");
@@ -495,8 +487,8 @@ mod tests {
     #[test]
     fn qt_cc_test_without_a_console_exits_on_a_missing_platform_plugin() {
         use std::os::windows::process::CommandExt as _;
-        let platforms = directory_of("DX_QT_PLATFORMS", OFFSCREEN);
-        let path = runtime_path();
+        let (_platforms_scratch, platforms) = pinned_platforms();
+        let (_path_scratch, path) = runtime_path();
         let envs = [
             ("PATH", path.as_str()),
             ("QT_QPA_PLATFORM", "xcb"),

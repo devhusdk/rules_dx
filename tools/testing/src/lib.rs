@@ -651,6 +651,34 @@ pub fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+#[cfg(windows)]
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn pinned_dir(paths: &[PathBuf]) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
+    let scratch = dx_test_scratch::scratch("pinned").expect("pinned scratch");
+    for path in paths {
+        let name = path.file_name().expect("pinned file name");
+        let _bytes = fs::copy(path, scratch.path().join(name))
+            .unwrap_or_else(|error| panic!("copy {}: {error}", path.display()));
+    }
+    let dir = scratch.path().to_path_buf();
+    (Some(scratch), dir)
+}
+
+#[cfg(not(windows))]
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn pinned_dir(paths: &[PathBuf]) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
+    let dir = paths
+        .first()
+        .and_then(|path| path.parent())
+        .expect("pinned files have a directory")
+        .to_path_buf();
+    (None, dir)
+}
+
 #[must_use]
 #[inline]
 pub fn preset_rc() -> String {

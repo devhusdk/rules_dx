@@ -1,6 +1,7 @@
 use quality_adapter::json_schema::{self, Filetype, declared_schema};
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
+use quality_exec::file_url;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -631,6 +632,7 @@ pub(super) fn taplo_typecheck_invocations(
     files: &[(String, Vec<u8>)],
 ) -> Result<Vec<Invocation>, RunnerError> {
     let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
+    let root_url = file_url(&input.scratch_root.to_string_lossy());
     let mut plain: Vec<PathBuf> = Vec::new();
     let mut pinned: Vec<(PathBuf, String)> = Vec::new();
     for file in files {
@@ -643,11 +645,14 @@ pub(super) fn taplo_typecheck_invocations(
             .as_ref()
             .and_then(|config| json_schema::stand_in_url(config, &url))
         {
-            if !local.contains(&*input.scratch_root.to_string_lossy()) {
+            if !local
+                .strip_prefix(&root_url)
+                .is_some_and(|rest| rest.starts_with('/'))
+            {
                 return Err(execution(
                     "taplo",
                     format!(
-                        "the stand-in for {url} is {local}, which does not name the scratch root as a path"
+                        "the stand-in for {url} is {local}, which is not under the scratch root {root_url}"
                     ),
                 ));
             }

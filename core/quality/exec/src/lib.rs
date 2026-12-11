@@ -14,6 +14,7 @@ mod tests;
 pub mod wrapper;
 
 use core::cmp::Reverse;
+use core::fmt::Write as _;
 pub use engine::{ExecError, crash_line};
 use engine::{TIMEOUT, execute};
 use std::env;
@@ -145,8 +146,40 @@ pub fn expanded(template: &str, scratch: &str, exec_root: &str) -> String {
     template
         .replace(schema::SCRATCH_PARENT, parent)
         .replace(schema::SCRATCH_JSON, &json_escaped(scratch))
+        .replace(schema::SCRATCH_URL, &file_url(scratch))
         .replace(schema::SCRATCH, scratch)
         .replace(schema::EXECROOT, exec_root)
+}
+
+#[inline]
+#[must_use]
+pub fn file_url(path: &str) -> String {
+    let mut url = String::from("file://");
+    for segment in path
+        .split(['/', '\\'])
+        .filter(|segment| !segment.is_empty())
+    {
+        url.push('/');
+        for byte in segment.bytes() {
+            if url_safe(byte) {
+                url.push(char::from(byte));
+            } else {
+                write!(url, "%{byte:02X}").unwrap_or_default();
+            }
+        }
+    }
+    if url.len() == "file://".len() {
+        url.push('/');
+    }
+    url
+}
+
+const fn url_safe(byte: u8) -> bool {
+    byte.is_ascii_graphic()
+        && !matches!(
+            byte,
+            b'"' | b'#' | b'%' | b'<' | b'>' | b'?' | b'`' | b'{' | b'}'
+        )
 }
 
 fn slash_escaped(text: &str) -> String {

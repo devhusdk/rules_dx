@@ -6,10 +6,11 @@ use super::{
     cleaned, commands, exec, execution, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
-use quality_exec::Root;
 use quality_exec::schema::{
-    Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, Stage, Step,
+    Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
+    Stage, Step,
 };
+use quality_exec::{Root, file_url};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -246,7 +247,9 @@ fn text<'os>(tool_id: &str, value: &'os OsStr) -> Result<&'os str, RunnerError> 
 }
 
 pub(super) fn tokenized(tool_id: &str, root: &str, value: &OsStr) -> Result<String, RunnerError> {
-    Ok(text(tool_id, value)?.replace(root, SCRATCH))
+    Ok(text(tool_id, value)?
+        .replace(&file_url(root), SCRATCH_URL)
+        .replace(root, SCRATCH))
 }
 
 fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, RunnerError> {

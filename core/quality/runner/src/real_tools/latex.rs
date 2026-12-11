@@ -295,9 +295,16 @@ fn chktex_junk_output(
     })
 }
 
+fn chktex_in_tree() -> RealTool {
+    RealTool {
+        binary: PathBuf::from("texlive/bin/arch/chktex"),
+        ..plain_tool()
+    }
+}
+
 #[test]
 fn chktex_reports_findings_by_workspace_path_per_file() {
-    let backend = backend_for("chktex", plain_tool(), chktex_tool);
+    let backend = backend_for("chktex", chktex_in_tree(), chktex_tool);
     let mut files = single("docs/a.tex", CHKTEX_DIRTY);
     let _unused_39 = files.insert("docs/b.tex".to_owned(), LATEX_CLEAN.to_owned());
     let findings = backend
@@ -310,7 +317,7 @@ fn chktex_reports_findings_by_workspace_path_per_file() {
 
 #[test]
 fn chktex_clean_file_has_no_findings() {
-    let backend = backend_for("chktex", plain_tool(), chktex_tool);
+    let backend = backend_for("chktex", chktex_in_tree(), chktex_tool);
     assert_eq!(
         backend
             .diagnose("chktex", "lint", &single("docs/b.tex", LATEX_CLEAN))

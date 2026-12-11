@@ -6,9 +6,7 @@ const NO_XCODE: Placeholders<'_> = Placeholders {
     sdkroot: None,
 };
 
-fn strings(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 fn fake_tool() -> String {
     dx_testing::env_file("FAKE_TOOL")

@@ -6,9 +6,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    fn strings(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
-    }
+    use dx_testing::cli::strings;
 
     #[test]
     fn adb_flags_let_the_last_one_win() {

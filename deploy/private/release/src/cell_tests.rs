@@ -1055,9 +1055,7 @@ fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     assert!(missing[0].starts_with("cannot read records"), "{missing:?}");
 }
 
-fn strings(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(ToString::to_string).collect()
-}
+use dx_testing::cli::strings;
 
 #[test]
 fn parse_flags_rejects_unknown_missing_repeated_and_valueless_flags() {

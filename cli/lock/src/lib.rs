@@ -80,9 +80,7 @@ mod tests {
         }
     }
 
-    fn strings(args: &[&str]) -> Vec<String> {
-        args.iter().map(|arg| (*arg).to_owned()).collect()
-    }
+    use dx_testing::cli::strings;
 
     #[test]
     fn tool_paths_splits_tool_flags_from_the_rest() {

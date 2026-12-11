@@ -613,9 +613,7 @@ fn duplicate_records_union_with_max_hits() {
     assert_eq!((result.covered_lines, result.eligible_lines), (2, 3));
 }
 
-fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(|item| (*item).to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 #[test]
 fn orphan_candidates_keep_covered_languages_only() {

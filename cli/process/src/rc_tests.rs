@@ -544,9 +544,7 @@ fn idle_delay(secs: u64) -> String {
     format!("--experimental_disk_cache_gc_idle_delay={secs}s")
 }
 
-fn strings(args: &[&str]) -> Vec<String> {
-    args.iter().map(|arg| (*arg).to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 #[test]
 fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {

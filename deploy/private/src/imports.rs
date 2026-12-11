@@ -321,9 +321,7 @@ mod tests {
         assert!(!import_allowed("solaris", "libc.so.6", &[]));
     }
 
-    fn strings(names: &[&str]) -> Vec<String> {
-        names.iter().map(|name| (*name).to_owned()).collect()
-    }
+    use dx_testing::cli::strings;
 
     #[test]
     fn missing_imports_reports_unshipped_and_honours_provides() {

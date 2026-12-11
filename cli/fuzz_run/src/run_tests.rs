@@ -2,9 +2,7 @@ use super::run::*;
 use std::fs;
 use std::path::Path;
 
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|value| (*value).to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 #[test]
 fn options_default_to_sixty_seconds() {

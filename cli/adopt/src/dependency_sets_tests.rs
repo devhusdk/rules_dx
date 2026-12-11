@@ -117,9 +117,7 @@ const GO_MOD_TEXT: &str =
 
 type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);
 
-fn strings(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 fn try_registry(specs: &[Spec<'_>]) -> Result<Registry, DependencySetsError> {
     let mut sets = Vec::new();

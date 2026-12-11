@@ -120,9 +120,7 @@ fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn strings(items: &[&str]) -> Vec<String> {
-        items.iter().map(|item| (*item).to_owned()).collect()
-    }
+    use dx_testing::cli::strings;
 
     #[test]
     fn coverage_skips_tests_with_an_excluded_tag() {

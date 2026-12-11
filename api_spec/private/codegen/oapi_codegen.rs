@@ -96,9 +96,7 @@ pub fn run_process(args: &[String]) -> i32 {
 mod tests {
     use super::*;
 
-    fn strings(args: &[&str]) -> Vec<String> {
-        args.iter().map(|arg| (*arg).to_owned()).collect()
-    }
+    use dx_testing::cli::strings;
 
     #[test]
     fn parse_takes_go_tool_out_and_the_generator_arguments() {

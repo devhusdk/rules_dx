@@ -339,9 +339,7 @@ fn a_malformed_record_fails_closed() {
     assert!(matches!(error, Error::Malformed(_)), "{error}");
 }
 
-fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(ToString::to_string).collect()
-}
+use dx_testing::cli::strings;
 
 fn windows(text: &str) -> Vec<String> {
     tokenize_response("x.rsp", text, Quoting::Windows).expect("tokens")

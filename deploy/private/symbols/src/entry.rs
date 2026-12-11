@@ -12,51 +12,60 @@ const SPLIT_TIMEOUT: Duration = Duration::from_secs(600);
 const DSYM_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[inline]
-#[must_use]
-pub fn split(argv: &[String]) -> i32 {
+pub fn try_split(argv: &[String]) -> Result<(), String> {
     let rest = argv.get(1..).unwrap_or_default();
-    let paths = match parse_flags(
+    let paths = parse_flags(
         rest,
         ["--objcopy", "--in", "--stripped", "--debug", "--manifest"],
-    ) {
-        Ok(paths) => paths,
-        Err(error) => return fail("split", &error),
-    };
-    match split_paths(&paths) {
-        Ok(()) => 0,
-        Err(error) => {
-            let [_, _, ref stripped, ref debug, ref manifest] = paths;
-            for path in [stripped, debug, manifest] {
-                dx_atomic_fs::discard_file(path);
-            }
-            fail("split", &error)
+    )
+    .map_err(|error| error.to_string())?;
+    split_paths(&paths).map_err(|error| {
+        let [_, _, ref stripped, ref debug, ref manifest] = paths;
+        for path in [stripped, debug, manifest] {
+            dx_atomic_fs::discard_file(path);
         }
-    }
+        error.to_string()
+    })
+}
+
+#[inline]
+pub fn try_dsym(argv: &[String]) -> Result<(), String> {
+    let rest = argv.get(1..).unwrap_or_default();
+    dsym_args(rest).map_err(|error| error.to_string())
+}
+
+#[inline]
+pub fn try_pdb(argv: &[String]) -> Result<(), String> {
+    let rest = argv.get(1..).unwrap_or_default();
+    pdb_args(rest).map_err(|error| error.to_string())
+}
+
+#[inline]
+#[must_use]
+pub fn split(argv: &[String]) -> i32 {
+    finish("split", try_split(argv))
 }
 
 #[inline]
 #[must_use]
 pub fn dsym(argv: &[String]) -> i32 {
-    let rest = argv.get(1..).unwrap_or_default();
-    match dsym_args(rest) {
-        Ok(()) => 0,
-        Err(error) => fail("dsym", &error),
-    }
+    finish("dsym", try_dsym(argv))
 }
 
 #[inline]
 #[must_use]
 pub fn pdb(argv: &[String]) -> i32 {
-    let rest = argv.get(1..).unwrap_or_default();
-    match pdb_args(rest) {
-        Ok(()) => 0,
-        Err(error) => fail("pdb", &error),
-    }
+    finish("pdb", try_pdb(argv))
 }
 
-fn fail(tool: &str, error: &CliError) -> i32 {
-    let _ignored: io::Result<()> = writeln!(io::stderr(), "{tool}: {error}");
-    1
+fn finish(tool: &str, result: Result<(), String>) -> i32 {
+    match result {
+        Ok(()) => 0,
+        Err(error) => {
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "{tool}: {error}");
+            1
+        }
+    }
 }
 
 fn split_paths([objcopy, input, stripped, debug, manifest]: &[PathBuf; 5]) -> Result<(), CliError> {

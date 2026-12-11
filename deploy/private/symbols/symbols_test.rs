@@ -1,15 +1,9 @@
 #[cfg(test)]
 mod tests {
-    use core::iter;
     use dx_testing::env_file;
     use std::env;
     use std::fs;
     use std::path::PathBuf;
-
-    fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-        let full: Vec<&str> = iter::once(subcommand).chain(args.iter().copied()).collect();
-        dx_testing::run(&env_file("DX"), &full, &[]).unwrap()
-    }
 
     fn contains(haystack: &[u8], needle: &str) -> bool {
         haystack
@@ -134,10 +128,11 @@ mod tests {
             "--manifest".to_owned(),
             out("manifest"),
         ];
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let run = run_dx("symbols_split", &refs);
-        assert!(!run.status.success());
-        assert!(run.stderr.contains("build-id"), "{}", run.stderr);
+        let full: Vec<String> = core::iter::once("symbols_split".to_owned())
+            .chain(args)
+            .collect();
+        let error = dx_symbols::entry::try_split(&full).unwrap_err();
+        assert!(error.contains("build-id"), "{error}");
         for name in ["stripped", "debug", "manifest"] {
             assert!(!tmp.join(name).exists(), "{name} was written");
         }
@@ -151,6 +146,7 @@ mod tests {
         let out = |name: &str| tmp.join(name).to_str().unwrap().to_owned();
         let objcopy = env_file("DX_LLVM_OBJCOPY");
         let args = [
+            "symbols_split",
             "--objcopy",
             objcopy.to_str().unwrap(),
             "--in",
@@ -162,8 +158,8 @@ mod tests {
             "--manifest",
             &out("manifest"),
         ];
-        let run = run_dx("symbols_split", &args);
-        assert!(!run.status.success());
+        let error = dx_symbols::entry::try_split(&args.map(str::to_owned)).unwrap_err();
+        assert!(error.contains("no such file"), "{error}");
         for name in ["stripped", "debug", "manifest"] {
             assert!(!tmp.join(name).exists(), "{name} was written");
         }

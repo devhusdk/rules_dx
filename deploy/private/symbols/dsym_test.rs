@@ -1,13 +1,6 @@
 use dx_testing::{env_file, must};
 use std::path::PathBuf;
 
-fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-    let full: Vec<&str> = core::iter::once(subcommand)
-        .chain(args.iter().copied())
-        .collect();
-    must(dx_testing::run(&env_file("DX"), &full, &[]), subcommand)
-}
-
 fn entry(var: &str, suffix: &str) -> PathBuf {
     let list = must(std::env::var(var), &format!("{var} must list the symbols"));
     let rel = must(
@@ -111,6 +104,7 @@ fn missing_dsym_fails_and_writes_nothing() {
     let dsymutil = env_file("DX_DSYMUTIL");
     let binary = env_file("DX_KNOWN_BINARY");
     let args = [
+        "symbols_dsym",
         "--dsymutil",
         dsymutil.to_str().unwrap(),
         "--in",
@@ -120,8 +114,7 @@ fn missing_dsym_fails_and_writes_nothing() {
         "--manifest",
         manifest.to_str().unwrap(),
     ];
-    let run = run_dx("symbols_dsym", &args);
-    assert!(!run.status.success());
-    assert!(run.stderr.contains("cannot read dSYM"), "{}", run.stderr);
+    let error = dx_symbols::entry::try_dsym(&args.map(str::to_owned)).unwrap_err();
+    assert!(error.contains("cannot read dSYM"), "{error}");
     assert!(!manifest.exists());
 }

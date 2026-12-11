@@ -338,6 +338,11 @@ def wrapper_shape_kwargs_tests(name):
                 [DX_UPSTREAM_TAG, "dx:no-format"],
             ),
             expect_equal(
+                "upstream tags drop run-only no-sandbox",
+                dx_upstream_tags(["no-sandbox", "requires-network"]),
+                ["requires-network", DX_UPSTREAM_TAG],
+            ),
+            expect_equal(
                 "upstream tags append manual to a new list",
                 upstream_tags_output,
                 ["dx:no-lint", DX_UPSTREAM_TAG],

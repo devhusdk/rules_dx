@@ -68,13 +68,13 @@ mod tests {
             .find_map(|(key, value)| (key == "PATH").then_some(value).flatten())
             .expect("PATH")
             .to_owned();
-        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        let dirs: Vec<PathBuf> = env::split_paths(&path).collect();
         assert!(dirs.contains(&PathBuf::from("/bin")), "{dirs:?}");
         assert!(dirs.contains(&PathBuf::from("/usr/bin")), "{dirs:?}");
         let scratch = scratch("nested-patch-cmd-");
         let work = scratch.path().join("Contents/Home");
-        std::fs::create_dir_all(&work).expect("mkdir");
-        std::fs::write(work.join("release"), "").expect("write");
+        fs::create_dir_all(&work).expect("mkdir");
+        fs::write(work.join("release"), "").expect("write");
         let mut run = Command::new("/bin/bash");
         let _unused = run
             .env_clear()
@@ -368,6 +368,18 @@ mod tests {
             "{rc}"
         );
         assert!(!rc.contains("common --remote_cache=\n"), "{rc}");
+    }
+
+    #[test]
+    fn a_credential_helper_without_a_remote_cache_names_the_cache_host() {
+        assert_eq!(
+            remote_flags("--credential_helper=r.example=/t/helper.sh"),
+            [
+                "--remote_cache=grpcs://r.example",
+                "--credential_helper=r.example=/t/helper.sh"
+            ]
+        );
+        assert_eq!(remote_flags("--jobs=3"), Vec::<String>::new());
     }
 
     #[test]
@@ -2151,11 +2163,11 @@ fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
 fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
     use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
     let cwd = env::current_dir().unwrap_or_default();
-    let argv = core::iter::once(program.to_owned())
+    let command_line = iter::once(program.to_owned())
         .chain(args.iter().cloned())
         .collect();
     let spec = StreamSpec::new(
-        argv,
+        command_line,
         cwd,
         EnvPolicy::Inherited { extra: Vec::new() },
         lifecycle::stream_group(),
@@ -2262,10 +2274,20 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
 
 #[must_use]
 fn remote_flags(args: &str) -> Vec<String> {
-    args.split_whitespace()
+    let mut flags: Vec<String> = args
+        .split_whitespace()
         .filter(|flag| REMOTE_FLAGS.iter().any(|name| flag.starts_with(name)))
         .map(str::to_owned)
-        .collect()
+        .collect();
+    let has_cache = flags.iter().any(|flag| flag.starts_with("--remote_cache="));
+    let helper_host = flags
+        .iter()
+        .find_map(|flag| flag.strip_prefix("--credential_helper="))
+        .and_then(|value| value.split_once('=').map(|(host, _)| host.to_owned()));
+    if let Some(host) = helper_host.filter(|host| !has_cache && !host.is_empty()) {
+        flags.insert(0, format!("--remote_cache=grpcs://{host}"));
+    }
+    flags
 }
 
 fn remote_report(flags: &[String]) -> String {

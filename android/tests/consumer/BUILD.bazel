@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//android:defs.bzl", "android_java_library")
 
 # dx: written once, yours to edit
@@ -7,6 +6,9 @@ android_java_library(
     name = "my_project",
     srcs = ["Greeting.java"],
     custom_package = "consumer",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
     visibility = ["//visibility:public"],
 )

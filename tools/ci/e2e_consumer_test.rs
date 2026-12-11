@@ -12,7 +12,11 @@ mod tests {
 
     const ROOT_ONLY_WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
 
-    const SANDBOXED: &str = "--spawn_strategy=processwrapper-sandbox";
+    const SPAWN_STRATEGY: &str = if cfg!(windows) {
+        "--spawn_strategy=local"
+    } else {
+        "--spawn_strategy=processwrapper-sandbox"
+    };
 
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
@@ -38,7 +42,7 @@ mod tests {
                 case.write(&rel, &text);
                 drop(kept.insert(rel, text));
             }
-            let flags = iter::once(SANDBOXED.to_owned())
+            let flags = iter::once(SPAWN_STRATEGY.to_owned())
                 .chain(
                     env::var("DX_E2E_BAZEL_FLAGS")
                         .unwrap_or_default()
@@ -76,7 +80,7 @@ mod tests {
                 self.flags
                     .iter()
                     .map(String::as_str)
-                    .filter(|&flag| builds || flag != SANDBOXED),
+                    .filter(|&flag| builds || flag != SPAWN_STRATEGY),
             );
             if builds {
                 args.push(MINIMAL);

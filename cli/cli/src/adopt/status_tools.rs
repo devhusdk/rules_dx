@@ -124,31 +124,12 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_os_sys_core::fs::{symlink_dir, symlink_file};
     use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const GEN: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const SETUP: &str = "3b047baa3764c0439825877a47aabce13030571807c14b34ba597ca402021770";
-
-    #[cfg(unix)]
-    fn link_dir(target: &Path, link: &Path) {
-        std::os::unix::fs::symlink(target, link).expect("symlink");
-    }
-
-    #[cfg(unix)]
-    fn link_file(target: &Path, link: &Path) {
-        std::os::unix::fs::symlink(target, link).expect("symlink");
-    }
-
-    #[cfg(windows)]
-    fn link_dir(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_dir(target, link).expect("symlink");
-    }
-
-    #[cfg(windows)]
-    fn link_file(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_file(target, link).expect("symlink");
-    }
 
     fn select(root: &Path) -> PathBuf {
         let env = root.join(".dx/local/environments").join(ENV);
@@ -156,22 +137,24 @@ mod tests {
         fs::create_dir_all(root.join(".dx/local/generated").join(GEN)).expect("gen");
         let record = root.join(".dx/local/setups").join(SETUP);
         fs::create_dir_all(&record).expect("record");
-        link_dir(
+        symlink_dir(
             Path::new(&format!("../../environments/{ENV}/")),
             &record.join("environment"),
-        );
-        link_dir(
+        )
+        .expect("symlink");
+        symlink_dir(
             Path::new(&format!("../../generated/{GEN}/")),
             &record.join("generated"),
-        );
-        link_dir(Path::new(SETUP), &root.join(".dx/local/setups/current"));
+        )
+        .expect("symlink");
+        symlink_dir(Path::new(SETUP), &root.join(".dx/local/setups/current")).expect("symlink");
         env
     }
 
     fn install(env: &Path, root: &Path, key: &str) -> PathBuf {
         let artifact = root.join(format!("bazel-out-{key}"));
         fs::write(&artifact, "#!/bin/sh\n").expect("artifact");
-        link_file(&artifact, &env.join("artifacts").join(key));
+        symlink_file(&artifact, &env.join("artifacts").join(key)).expect("symlink");
         artifact
     }
 

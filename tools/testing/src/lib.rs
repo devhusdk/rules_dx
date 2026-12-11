@@ -12,6 +12,7 @@ use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::fmt::Write as _;
 use core::time::Duration;
+use dx_os_sys_core::fs::{symlink_dir, symlink_file};
 use dx_path::host::EXECUTABLE_SUFFIXES;
 pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
@@ -1184,22 +1185,14 @@ const fn suffixes() -> &'static [&'static str] {
     }
 }
 
-#[cfg(unix)]
 #[track_caller]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
-    unix_symlink(destination, link)
-        .unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
-}
-
-#[cfg(windows)]
-#[track_caller]
-fn symlink(destination: &Path, link: &Path, source: &Path) {
-    let result = if source.is_dir() {
-        std::os::windows::fs::symlink_dir(destination, link)
+    let make = if source.is_dir() {
+        symlink_dir
     } else {
-        std::os::windows::fs::symlink_file(destination, link)
+        symlink_file
     };
-    result.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
+    make(destination, link).unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
 #[cfg(unix)]

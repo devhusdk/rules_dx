@@ -3,6 +3,7 @@ mod tests;
 mod write;
 
 use core::fmt::Display;
+use dx_os_sys_core::fs::{symlink_dir, symlink_file};
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -11,7 +12,7 @@ use std::fs::OpenOptions;
 #[cfg(unix)]
 use std::fs::Permissions;
 use std::io::{self, Read, Seek, Write as _};
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR_STR, Path};
 pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
 use zip::result::ZipError;
 
@@ -21,7 +22,6 @@ const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
 
 const MAX_LINK_HOPS: usize = 40;
 
-#[cfg(windows)]
 const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
 
 const MAX_LINK_TARGET: u64 = 4096;
@@ -478,22 +478,11 @@ fn create_parent(path: &Path) -> io::Result<()> {
     path.parent().map_or(Ok(()), fs::create_dir_all)
 }
 
-#[cfg(unix)]
-fn symlink(target: &str, path: &Path, _dir: bool) -> io::Result<()> {
-    use std::os::unix::fs::symlink as make_link;
-    make_link(target, path)
-}
-
-#[cfg(windows)]
 fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
-    let native = target.replace('/', "\\");
-    let made = if dir {
-        std::os::windows::fs::symlink_dir(&native, path)
-    } else {
-        std::os::windows::fs::symlink_file(&native, path)
-    };
-    made.map_err(|error| {
-        if error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
+    let native = target.replace('/', MAIN_SEPARATOR_STR);
+    let make = if dir { symlink_dir } else { symlink_file };
+    make(Path::new(&native), path).map_err(|error| {
+        if cfg!(windows) && error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
             io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Windows may not create symlinks for this user; turn on Developer Mode (Settings > System > For developers)",

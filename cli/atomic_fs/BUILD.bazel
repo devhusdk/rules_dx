@@ -43,7 +43,10 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_atomic_fs",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["//cli/path:dx_path"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path:dx_path",
+    ],
 )
 
 rust_test(
@@ -55,6 +58,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",

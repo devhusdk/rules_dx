@@ -8,6 +8,7 @@ use dx_atomic_fs::commit::{
     CommitError, LockError, ManagedRoot, TreeSwap, acquire_commit_lock, busy_message,
     publish_tree_swap, recover_tree_swap,
 };
+use dx_os_sys_core::fs::symlink_file;
 use dx_path::{host, state};
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
 use prost::Message as _;
@@ -328,21 +329,9 @@ pub fn probe_symlink(dir: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    symlink_entry(&PathBuf::from("symlink.target"), &link)?;
+    symlink_file(&PathBuf::from("symlink.target"), &link)?;
     dx_atomic_fs::discard_file(&link);
     Ok(())
-}
-
-#[cfg(windows)]
-fn symlink_entry(target: &Path, link: &Path) -> io::Result<()> {
-    use std::os::windows::fs::symlink_file;
-    symlink_file(target, link)
-}
-
-#[cfg(not(windows))]
-fn symlink_entry(target: &Path, link: &Path) -> io::Result<()> {
-    use std::os::unix::fs::symlink;
-    symlink(target, link)
 }
 
 fn symlink_guidance(os: &str) -> &'static str {
@@ -549,7 +538,7 @@ fn stage_tree(
     // LCOV_EXCL_STOP - reason: end freshly created staging dir, issue: 1055
     for pair in staged {
         let name = &pair.0;
-        symlink_entry(&pair.1, &stage_dir.join(name)).map_err(|error| EnvError::Install {
+        symlink_file(&pair.1, &stage_dir.join(name)).map_err(|error| EnvError::Install {
             reason: format!("cannot stage host name '{name}': {error}"),
         })?;
     }

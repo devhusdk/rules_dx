@@ -106,6 +106,24 @@ pub fn make_writable(path: &Path) {
     }
 }
 
+/// Creates a symbolic link to a file; on Windows a file symlink, which may need privileges.
+#[inline]
+pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+}
+
+/// Creates a symbolic link to a directory; on Windows a directory symlink, which may need privileges.
+#[inline]
+pub fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_dir(target, link);
+}
+
 #[cfg(windows)]
 fn clear_readonly(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt as _;

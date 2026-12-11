@@ -246,12 +246,8 @@ fn publish_tree_swap_with(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use std::os::unix::fs as unix_fs;
-    #[cfg(windows)]
-    use std::os::windows::fs as windows_fs;
-
     use super::*;
+    use dx_os_sys_core::fs::{symlink_dir, symlink_file};
 
     fn root_at(dir: &Path) -> ManagedRoot {
         ManagedRoot::new(dir.to_path_buf())
@@ -351,26 +347,6 @@ mod tests {
         drop(file);
         drop(acquire_commit_lock(&root, Duration::ZERO).expect("dropped handle releases"));
         scratch.close().expect("cleanup");
-    }
-
-    #[cfg(windows)]
-    fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
-        windows_fs::symlink_dir(target, link)
-    }
-
-    #[cfg(unix)]
-    fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
-        unix_fs::symlink(target, link)
-    }
-
-    #[cfg(windows)]
-    fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
-        windows_fs::symlink_file(target, link)
-    }
-
-    #[cfg(unix)]
-    fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
-        unix_fs::symlink(target, link)
     }
 
     fn links_allowed(probe: &io::Result<()>) -> bool {

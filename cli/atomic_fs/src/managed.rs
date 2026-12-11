@@ -1,9 +1,6 @@
+use dx_os_sys_core::fs::{symlink_dir, symlink_file};
 use std::fs;
 use std::io;
-#[cfg(unix)]
-use std::os::unix::fs as unix_fs;
-#[cfg(windows)]
-use std::os::windows::fs as windows_fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +48,7 @@ pub fn materialize_file(
     destination: &Path,
     policy: LinkPolicy,
 ) -> io::Result<Mechanism> {
-    materialize_file_with(source, destination, policy, &link_file)
+    materialize_file_with(source, destination, policy, &symlink_file)
 }
 
 #[inline]
@@ -140,32 +137,11 @@ fn copy_file(source: &Path, destination: &Path) -> io::Result<Mechanism> {
         .map(|()| Mechanism::Copied)
 }
 
-fn link_file(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        windows_fs::symlink_file(target, link)
-    }
-
-    #[cfg(unix)]
-    {
-        unix_fs::symlink(target, link)
-    }
-}
-
 #[inline]
 pub fn create_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        match kind {
-            PointerKind::File => windows_fs::symlink_file(target, pointer),
-            PointerKind::Directory => windows_fs::symlink_dir(target, pointer),
-        }
-    }
-
-    #[cfg(unix)]
-    {
-        let _: PointerKind = kind;
-        unix_fs::symlink(target, pointer)
+    match kind {
+        PointerKind::File => symlink_file(target, pointer),
+        PointerKind::Directory => symlink_dir(target, pointer),
     }
 }
 
@@ -218,26 +194,6 @@ mod tests {
         ))
     }
 
-    #[cfg(windows)]
-    fn directory_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
-        windows_fs::symlink_dir(target, pointer)
-    }
-
-    #[cfg(unix)]
-    fn directory_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
-        unix_fs::symlink(target, pointer)
-    }
-
-    #[cfg(windows)]
-    fn file_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
-        windows_fs::symlink_file(target, pointer)
-    }
-
-    #[cfg(unix)]
-    fn file_pointer(target: &Path, pointer: &Path) -> io::Result<()> {
-        unix_fs::symlink(target, pointer)
-    }
-
     fn skip_without_link_privileges(result: &io::Result<()>) -> bool {
         if result.is_ok() {
             return false;
@@ -277,9 +233,9 @@ mod tests {
         let file_link = scratch.path().join("file-link");
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
-        file_pointer(&file, &file_link).expect("file link");
-        directory_pointer(&outside, &dir_link).expect("dir link");
-        file_pointer(&scratch.path().join("gone"), &dangling).expect("dangling");
+        symlink_file(&file, &file_link).expect("file link");
+        symlink_dir(&outside, &dir_link).expect("dir link");
+        symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
         assert_eq!(classify(&file_link).expect("file link"), EntryKind::Link);
         assert_eq!(
             classify(&dir_link).expect("dir link"),
@@ -432,7 +388,7 @@ mod tests {
         let probe_source = scratch.path().join("probe.bin");
         fs::write(&probe_source, b"probe\n").expect("probe source");
         let probe_link = scratch.path().join("probe-link");
-        if skip_without_link_privileges(&file_pointer(&probe_source, &probe_link)) {
+        if skip_without_link_privileges(&symlink_file(&probe_source, &probe_link)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
@@ -497,7 +453,7 @@ mod tests {
         let outside = scratch.path().join("outside.toml");
         fs::write(&outside, b"secret\n").expect("outside");
         let destination = scratch.path().join("current.toml");
-        if skip_without_link_privileges(&file_pointer(&outside, &destination)) {
+        if skip_without_link_privileges(&symlink_file(&outside, &destination)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
@@ -668,9 +624,9 @@ mod tests {
         let file_link = scratch.path().join("file-link");
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
-        file_pointer(&outside_file, &file_link).expect("file link");
-        directory_pointer(&outside_dir, &dir_link).expect("dir link");
-        file_pointer(&scratch.path().join("gone"), &dangling).expect("dangling");
+        symlink_file(&outside_file, &file_link).expect("file link");
+        symlink_dir(&outside_dir, &dir_link).expect("dir link");
+        symlink_file(&scratch.path().join("gone"), &dangling).expect("dangling");
         for link in [&file_link, &dir_link, &dangling] {
             remove_managed(link).expect("remove link");
             assert_eq!(classify(link).expect("link gone"), EntryKind::Missing);
@@ -690,7 +646,7 @@ mod tests {
         let first = scratch.path().join("first");
         fs::create_dir_all(&first).expect("first dir");
         let pointer = scratch.path().join("current");
-        if skip_without_link_privileges(&directory_pointer(&first, &pointer)) {
+        if skip_without_link_privileges(&symlink_dir(&first, &pointer)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;
@@ -727,7 +683,7 @@ mod tests {
         let other = scratch.path().join("other");
         fs::create_dir_all(&other).expect("other dir");
         let link = scratch.path().join("link");
-        if skip_without_link_privileges(&directory_pointer(&target, &link)) {
+        if skip_without_link_privileges(&symlink_dir(&target, &link)) {
             // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
             scratch.close().expect("cleanup");
             return;

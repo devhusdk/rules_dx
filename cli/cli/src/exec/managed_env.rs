@@ -1,7 +1,8 @@
-use super::managed_staging::{ensure_generation_dir, symlink_leaf};
+use super::managed_staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
+use dx_os_sys_core::fs::symlink_file;
 use std::fs;
 use std::path::Path;
 
@@ -96,7 +97,7 @@ pub(crate) fn stage_env_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|err| {
+            symlink_file(artifact, &leaf).map_err(|err| {
                 dx_error::DxError::failure(format!("cannot link {}: {err}", leaf.display()))
             })?;
         }
@@ -225,7 +226,7 @@ mod tests {
             first
         );
         fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
-        symlink_leaf(&second, &dir.join("artifacts/k1")).expect("stale leaf");
+        symlink_file(&second, &dir.join("artifacts/k1")).expect("stale leaf");
         drop(stage_env_generation(&workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
             fs::read_link(dir.join("artifacts/k1")).expect("leaf"),

@@ -192,17 +192,6 @@ fn shaped_options(
     required
 }
 
-pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
-    let bare = option
-        .strip_prefix("--")
-        .ok_or_else(|| dx_process::invalid_setting(option))?;
-    let name = bare.split('=').next().unwrap_or("");
-    if name.is_empty() {
-        return Err(dx_process::invalid_setting(option));
-    }
-    Ok(name.to_owned())
-}
-
 #[inline]
 pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxError> {
     let keep_going = required
@@ -1152,12 +1141,6 @@ mod tests {
         assert!(
             err.kind() == ErrorKind::Failure,
             "missing keep_going produced {err:?}"
-        );
-        let err_second =
-            setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
-        assert!(
-            err_second.kind() == ErrorKind::Failure,
-            "malformed setting produced {err_second:?}"
         );
     }
 

@@ -1,3 +1,4 @@
+use dx_process::SettinglessVerb;
 use std::path::Path;
 
 use super::graph_cache::GraphCache;
@@ -21,10 +22,8 @@ pub(crate) fn quote_label(label: &str) -> String {
     dx_codegen::quote_label(label)
 }
 
-#[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
 fn query_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
-    let mut argv = dx_process::startup_argv(startup_options);
-    argv.push("query".to_owned());
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.push("--".to_owned());
     argv.push(expression.to_owned());
     argv
@@ -41,7 +40,6 @@ pub(crate) fn run_label_query(
     parse_owners(&result.stdout, expression)
 }
 
-#[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
 #[inline]
 pub fn run_label_query_file(
     expression: &str,
@@ -51,14 +49,12 @@ pub fn run_label_query_file(
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
     run_query_file(expression, label, workspace, runner, None, |file| {
-        let mut argv = dx_process::startup_argv(startup_options);
-        argv.push("query".to_owned());
+        let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
         argv.push(format!("--query_file={}", file.display()));
         Ok(argv)
     })
 }
 
-#[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
 pub(crate) fn run_partial_label_query_file(
     expression: &str,
     label: &str,
@@ -66,15 +62,14 @@ pub(crate) fn run_partial_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    let mut key = dx_process::startup_argv(startup_options);
+    let mut key = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     key.push(expression.to_owned());
     let cache = GraphCache::new(workspace, SCOPED_SOURCES, &key);
     if let Some(stdout) = cache.read() {
         return parse_owners(&stdout, label);
     }
     let file = write_query_file(expression, label)?;
-    let mut argv = dx_process::startup_argv(startup_options);
-    argv.push("query".to_owned());
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.push("--keep_going".to_owned());
     argv.push(format!("--query_file={}", file.path().display()));
     let result = ResolveError::run_partial(runner, &argv, workspace, label)?;

@@ -25,9 +25,10 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     if !invocation.clean_bazel && !invocation.expunge {
         return None;
     }
-    #[expect(clippy::disallowed_methods, reason = "clean takes no build settings")]
-    let mut argv = dx_process::startup_argv(&invocation.bazel_startup_options);
-    argv.push("clean".to_owned());
+    let mut argv = dx_process::settingless_argv(
+        dx_process::SettinglessVerb::Clean,
+        &invocation.bazel_startup_options,
+    );
     if invocation.expunge {
         argv.push("--expunge".to_owned());
     }

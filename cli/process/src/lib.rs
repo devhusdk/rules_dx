@@ -1,8 +1,4 @@
 #![forbid(unsafe_code)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 #[cfg(test)]
 macro_rules! runner_head {
     () => {
@@ -95,7 +91,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use core::time::Duration;
-use dx_process_core::{interrupted, launcher_argv0, lifecycle};
+use dx_process_core::{capture, interrupted, launcher_argv0, lifecycle};
 use rc::{BazelRcPolicy, LocalShare, build_verb_options, current, share, user_cache_dir};
 use std::env;
 use std::fs;
@@ -785,9 +781,39 @@ pub fn validate_startup_option(token: &str) -> Result<String, StartupOptionError
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SettinglessVerb {
+    Clean,
+    Info,
+    Mod,
+    Query,
+}
+
+impl SettinglessVerb {
+    #[must_use]
+    #[inline]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Clean => "clean",
+            Self::Info => "info",
+            Self::Mod => "mod",
+            Self::Query => "query",
+        }
+    }
+}
+
 #[must_use]
 #[inline]
-pub fn startup_argv(startup_options: &[String]) -> Vec<String> {
+pub fn settingless_argv(verb: SettinglessVerb, startup_options: &[String]) -> Vec<String> {
+    let mut argv = startup_argv(startup_options);
+    argv.push(verb.name().to_owned());
+    argv
+}
+
+#[must_use]
+#[inline]
+pub(crate) fn startup_argv(startup_options: &[String]) -> Vec<String> {
     launcher_head(current(), startup_options)
 }
 
@@ -796,6 +822,39 @@ pub fn startup_argv(startup_options: &[String]) -> Vec<String> {
 #[inline]
 pub fn startup_argv_with(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
     launcher_head(policy, startup_options)
+}
+
+const UPSTREAM_SETTINGS: [&str; 2] = [
+    "--@rules_rust//rust/settings:clippy_output_diagnostics=true",
+    "--@rules_rust//rust/settings:rustc_output_diagnostics=true",
+];
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[must_use]
+#[inline]
+pub fn settings_in(repo: &str, bazel_command: &str, rust: bool) -> Vec<String> {
+    if rust && takes_settings(bazel_command) {
+        head_settings(repo)
+    } else {
+        Vec::new()
+    }
+}
+
+#[inline]
+pub fn setting_name(option: &str) -> Result<String, DxError> {
+    let bare = option
+        .strip_prefix("--")
+        .ok_or_else(|| invalid_setting(option))?;
+    let name = bare.split('=').next().unwrap_or("");
+    if name.is_empty() {
+        return Err(invalid_setting(option));
+    }
+    Ok(name.to_owned())
+}
+
+fn takes_settings(bazel_command: &str) -> bool {
+    takes_shared_settings(bazel_command) || matches!(bazel_command, "fetch" | "vendor")
 }
 
 #[must_use]
@@ -993,44 +1052,140 @@ pub fn check_protected(
     Ok(kept)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the banned wrapper delegates to its policy form"
-)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SharedSettingGuards {
+    guards: Vec<ProtectedFlag>,
+    required: Vec<String>,
+}
+
+impl SharedSettingGuards {
+    #[inline]
+    pub fn new(repo: &str, bazel_command: &str, rust: bool) -> Result<Self, DxError> {
+        let required = settings_in(repo, bazel_command, rust);
+        let upstream: &[&str] = if required.is_empty() {
+            &[]
+        } else {
+            &UPSTREAM_SETTINGS
+        };
+        let mut guards = Vec::with_capacity(required.len().saturating_add(upstream.len()));
+        for setting in required
+            .iter()
+            .map(String::as_str)
+            .chain(upstream.iter().copied())
+        {
+            guards.push(ProtectedFlag::new(
+                Vec::new(),
+                setting_name(setting)?,
+                Some(setting.to_owned()),
+            ));
+        }
+        Ok(Self { guards, required })
+    }
+}
+
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct WorkflowArgv<'req> {
+    pub bazel_command: &'req str,
+    pub labels: &'req [String],
+    pub protected: &'req [ProtectedFlag],
+    pub required_options: &'req [String],
+    pub settings: SharedSettingGuards,
+    pub startup_options: &'req [String],
+    pub user_options: &'req [String],
+}
+
+impl<'req> WorkflowArgv<'req> {
+    #[must_use]
+    #[inline]
+    pub const fn new(bazel_command: &'req str, settings: SharedSettingGuards) -> Self {
+        Self {
+            bazel_command,
+            labels: &[],
+            protected: &[],
+            required_options: &[],
+            settings,
+            startup_options: &[],
+            user_options: &[],
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_labels(self, labels: &'req [String]) -> Self {
+        Self { labels, ..self }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_protected(self, protected: &'req [ProtectedFlag]) -> Self {
+        Self { protected, ..self }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_required_options(self, required_options: &'req [String]) -> Self {
+        Self {
+            required_options,
+            ..self
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_startup_options(self, startup_options: &'req [String]) -> Self {
+        Self {
+            startup_options,
+            ..self
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_user_options(self, user_options: &'req [String]) -> Self {
+        Self {
+            user_options,
+            ..self
+        }
+    }
+}
+
 #[inline]
-pub fn build_workflow_argv(
-    bazel_command: &str,
-    user_options: &[String],
-    required_options: &[String],
-    protected: &[ProtectedFlag],
-    labels: &[String],
-    startup_options: &[String],
-) -> Result<Vec<String>, DxError> {
+pub fn build_workflow_argv(request: WorkflowArgv<'_>) -> Result<Vec<String>, DxError> {
     let share = share();
     build_workflow_argv_with(
         ArgvPolicy {
             rc: current(),
             share: share.as_ref(),
         },
-        bazel_command,
-        user_options,
-        required_options,
-        protected,
-        labels,
-        startup_options,
+        request,
     )
 }
 
 #[inline]
 pub fn build_workflow_argv_with(
     policy: ArgvPolicy<'_>,
-    bazel_command: &str,
-    user_options: &[String],
-    required_options: &[String],
-    protected: &[ProtectedFlag],
-    labels: &[String],
-    startup_options: &[String],
+    request: WorkflowArgv<'_>,
 ) -> Result<Vec<String>, DxError> {
+    let WorkflowArgv {
+        bazel_command,
+        labels,
+        protected: caller_guards,
+        required_options: caller_required,
+        settings,
+        startup_options,
+        user_options,
+    } = request;
+    let SharedSettingGuards {
+        guards: setting_guards,
+        required: mut required_all,
+    } = settings;
+    required_all.extend(caller_required.iter().cloned());
+    let required_options = required_all.as_slice();
+    let mut protected_all = caller_guards.to_vec();
+    protected_all.extend(setting_guards);
+    let protected = protected_all.as_slice();
     for arg in user_options {
         if is_startup_option(arg) {
             let flag = flag_name(arg).unwrap_or_default();
@@ -1185,22 +1340,13 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    let mut command = Command::new(program);
+    let command = command.args(args).stdin(Stdio::null());
+    capture::run_checked(command, PROBE_TIMEOUT)
+        .ok()
+        .map(|done| done.stdout_text())
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the argv carries no build settings"
-)]
 #[path = "lib_tests.rs"]
 mod lib_tests;

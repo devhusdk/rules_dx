@@ -913,13 +913,12 @@ fn collect_run(
     );
     let out = &mut *env.out;
     let err = &mut *env.err;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "dump_repo_mapping takes no build settings"
-    )]
     let repo_mapping = || {
-        let mut argv = dx_process::startup_argv(&request.bazel_startup_options);
-        argv.extend(["mod", "dump_repo_mapping", ""].map(str::to_owned));
+        let mut argv = dx_process::settingless_argv(
+            dx_process::SettinglessVerb::Mod,
+            &request.bazel_startup_options,
+        );
+        argv.extend(["dump_repo_mapping", ""].map(str::to_owned));
         let result = query_runner.run_query(&argv, workspace).ok()?;
         (result.code == Some(0i32))
             .then(|| invert_repo_mapping(&result.stdout))

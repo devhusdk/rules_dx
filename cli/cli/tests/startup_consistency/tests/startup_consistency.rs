@@ -115,10 +115,12 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
     fn query_and_shutdown_share_the_startup_prefix() {
         local();
-        assert_eq!(dx_process::startup_argv(&startup()), ["bazel", OUTPUT_BASE]);
+        assert_eq!(
+            dx_process::settingless_argv(dx_process::SettinglessVerb::Info, &startup()),
+            ["bazel", OUTPUT_BASE, "info"]
+        );
         assert!(
             dx_process::rc::current().startup_opts().is_empty(),
             "{:?}",

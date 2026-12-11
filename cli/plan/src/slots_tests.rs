@@ -10,6 +10,7 @@ use dx_os_sys::process;
 use dx_os_sys::process::Presence;
 use dx_process::rc::sections::StartupPaths;
 use dx_process::slot_pool;
+use dx_testing::CommandExt as _;
 #[cfg(unix)]
 use std::fs::Permissions;
 use std::io::Read;
@@ -282,8 +283,7 @@ fn alone(test: &str, body: impl FnOnce()) {
         .arg(format!("slots::tests::{test}"))
         .arg("--exact")
         .env(ALONE_ENV, "1")
-        .stdout(Stdio::null())
-        .status()
+        .run_status()
         .expect("spawn");
     assert!(status.success(), "{test} failed in its own process");
 }

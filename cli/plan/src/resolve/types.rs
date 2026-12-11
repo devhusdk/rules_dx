@@ -199,13 +199,9 @@ pub struct NeverQuery;
 
 #[cfg(test)]
 impl QueryRunner for NeverQuery {
-    #[expect(
-        clippy::panic_in_result_fn,
-        reason = "any query in a resolve test is a bug"
-    )]
     #[inline]
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        panic!("resolve tests must not run queries");
+        Err(io::Error::other("resolve tests must not run queries"))
     }
 }
 // LCOV_EXCL_STOP - reason: end test guard, issue: 1055

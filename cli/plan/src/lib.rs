@@ -1,11 +1,4 @@
 //! Plans which targets a dx command builds and tests.
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
 
 extern crate alloc;
 

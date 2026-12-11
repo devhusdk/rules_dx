@@ -668,10 +668,6 @@ fn npm_env() -> Vec<(String, String)> {
     ]
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test compares against the backend argv"
-)]
 fn npm_call(
     harness: &Harness,
     startup: &[String],
@@ -679,14 +675,12 @@ fn npm_call(
     dir: &str,
     command: &[&str],
 ) -> Vec<String> {
-    let mut argv = dx_process::startup_argv(startup);
-    argv.push("run".to_owned());
-    argv.extend(dx_process::rc::build_verb_options(
-        "run",
-        &["--config=dx_build_dev".to_owned()],
-    ));
-    argv.push("--config=dx_build_dev".to_owned());
-    argv.extend(plan::shared_settings("run"));
+    let mut argv = dx_process::BazelHead::new(
+        vec!["--config=dx_build_dev".to_owned()],
+        plan::shared_settings("run"),
+        startup.to_vec(),
+    )
+    .argv("run");
     if offline {
         argv.push("--repository_disable_download".to_owned());
     }
@@ -1050,19 +1044,13 @@ fn cargo_harness(name: &str) -> Harness {
     harness
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test compares against the backend argv"
-)]
 fn bazel_verb(startup: &[String], verb: &str) -> Vec<String> {
-    let mut argv = dx_process::startup_argv(startup);
-    argv.push(verb.to_owned());
-    argv.extend(dx_process::rc::build_verb_options(
-        verb,
-        &["--config=dx_build_dev".to_owned()],
-    ));
-    argv.push("--config=dx_build_dev".to_owned());
-    argv
+    dx_process::BazelHead::new(
+        vec!["--config=dx_build_dev".to_owned()],
+        Vec::new(),
+        startup.to_vec(),
+    )
+    .argv(verb)
 }
 
 fn cargo_call(startup: &[String], offline: bool, repository: &str) -> Vec<String> {
@@ -1358,14 +1346,8 @@ fn maven_harness(name: &str) -> Harness {
     harness
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test compares against the backend argv"
-)]
 fn maven_pin_call(repository: &str) -> Vec<String> {
-    let mut argv = dx_process::startup_argv(&[]);
-    argv.push("run".to_owned());
-    argv.push("--config=dx_build_dev".to_owned());
+    let mut argv = bazel_verb(&[], "run");
     argv.push(format!("@{repository}//:pin"));
     argv
 }
@@ -1672,18 +1654,8 @@ fn consumer_go_check_runs_go_in_scratch_with_forced_env_and_cleans_up() {
     let launches = runner.launches.borrow();
     assert_eq!(launches.len(), 1);
     let argv = &launches[0].argv;
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test compares against the backend argv"
-    )]
-    let mut head = dx_process::startup_argv(&[]);
-    head.extend(strings_of(&[
-        "run",
-        "--config=dx_build_dev",
-        "@rules_dx//go/private/tools:go",
-        "--",
-        "-C",
-    ]));
+    let mut head = bazel_verb(&[], "run");
+    head.extend(strings_of(&["@rules_dx//go/private/tools:go", "--", "-C"]));
     assert_eq!(argv[..head.len()], head[..], "{argv:?}");
     assert_eq!(
         argv[head.len() + 1..],

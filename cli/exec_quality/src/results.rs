@@ -191,24 +191,28 @@ fn fold_diagnostics(held: &mut Vec<DiagnosticEvent>, more: Vec<DiagnosticEvent>)
     }
 }
 
-#[expect(
-    clippy::option_option,
-    reason = "None skips the finding, Some(None) removes the entry"
-)]
-fn build_dep_fix(dep: &proto::BuildDep) -> Option<Option<Insert>> {
+enum DepFix {
+    Insert(Insert),
+    Remove,
+    Skip,
+}
+
+fn build_dep_fix(dep: &proto::BuildDep) -> DepFix {
     if !dep.missing {
-        return Some(None);
+        return DepFix::Remove;
     }
     let label = if let Some(label) = build_deps::short_label(&dep.package, &dep.label, None) {
         label
     } else {
-        let _unused1 = build_deps::canonical_repo(&dep.label)?;
+        let Some(_unused1) = build_deps::canonical_repo(&dep.label) else {
+            return DepFix::Skip;
+        };
         dep.label.clone()
     };
-    Some(Some(Insert {
+    DepFix::Insert(Insert {
         target: dep.target.clone(),
         label,
-    }))
+    })
 }
 
 fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: &DiagnosticEvent) {
@@ -218,9 +222,15 @@ fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: 
     if !diagnostic.path.is_empty() {
         return;
     }
-    if let (Some(key), Some(fix)) = (build_dep_key(mapped), build_dep_fix(dep)) {
-        let _unused2 = staged.build_deps.insert(key, fix);
-    }
+    let Some(key) = build_dep_key(mapped) else {
+        return;
+    };
+    let fix = match build_dep_fix(dep) {
+        DepFix::Insert(insert) => Some(insert),
+        DepFix::Remove => None,
+        DepFix::Skip => return,
+    };
+    let _unused2 = staged.build_deps.insert(key, fix);
 }
 
 fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {

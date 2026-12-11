@@ -99,13 +99,11 @@ impl Drop for GroupLease {
     }
 }
 
-#[cfg_attr(
-    all(not(unix), not(test)),
-    expect(dead_code, reason = "only unix observes a present or absent leader")
-)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Leader {
+    #[cfg(any(unix, test))]
     Absent,
+    #[cfg(any(unix, test))]
     Present(String),
     Unknown,
 }
@@ -190,9 +188,12 @@ fn verdict(recorded: &Recorded, now: &Observed) -> Verdict {
         return Verdict::Drop;
     }
     match now.leader {
+        #[cfg(any(unix, test))]
         Leader::Present(ref start) if *start == recorded.start => Verdict::Stop,
+        #[cfg(any(unix, test))]
         Leader::Present(_) => Verdict::Drop,
         Leader::Unknown => Verdict::Keep,
+        #[cfg(any(unix, test))]
         Leader::Absent => Verdict::Stop,
     }
 }

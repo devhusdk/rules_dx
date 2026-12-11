@@ -38,16 +38,11 @@ fn a_read_only_slot_file_still_takes_a_shared_lock() {
     fs::write(&path, "").expect("file");
     let mut permissions = fs::metadata(&path).expect("metadata").permissions();
     permissions.set_readonly(true);
-    fs::set_permissions(&path, permissions.clone()).expect("read-only");
+    fs::set_permissions(&path, permissions).expect("read-only");
     let reserve = hold_reserve(scratch.path(), 0..1);
     assert_eq!((reserve.held.len(), reserve.busy.len()), (1, 0));
     drop(reserve);
-    #[expect(
-        clippy::permissions_set_readonly_false,
-        reason = "the test restores write access"
-    )]
-    permissions.set_readonly(false);
-    fs::set_permissions(&path, permissions).expect("writable again");
+    dx_os_sys::fs::make_writable(&path);
 }
 
 #[test]
@@ -187,18 +182,13 @@ fn a_read_only_slot_file_locks_exclusive_and_reports_contention() {
     fs::write(&path, "").expect("file");
     let mut permissions = fs::metadata(&path).expect("metadata").permissions();
     permissions.set_readonly(true);
-    fs::set_permissions(&path, permissions.clone()).expect("read-only");
+    fs::set_permissions(&path, permissions).expect("read-only");
     let first = lock_slot(&path, false).expect("lock").expect("held");
     assert!(matches!(lock_slot(&path, false), Ok(None)));
     assert!(matches!(lock_slot(&path, true), Ok(None)));
     drop(first);
     assert!(matches!(lock_slot(&path, true), Ok(Some(_))));
-    #[expect(
-        clippy::permissions_set_readonly_false,
-        reason = "the test restores write access"
-    )]
-    permissions.set_readonly(false);
-    fs::set_permissions(&path, permissions).expect("writable again");
+    dx_os_sys::fs::make_writable(&path);
 }
 
 fn budget(gib: u64, with_nested: bool, setting: Option<usize>) -> Budget {

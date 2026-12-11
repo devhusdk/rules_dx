@@ -524,17 +524,13 @@ fn build<'a>(
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the execution root takes no build settings"
-)]
 fn execution_root(
     query: &dyn QueryRunner,
     workspace: &Path,
     head: &BazelHead,
 ) -> Result<String, String> {
-    let mut argv = dx_process::startup_argv(&head.startup);
-    argv.extend(["info".to_owned(), "execution_root".to_owned()]);
+    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, &head.startup);
+    argv.push("execution_root".to_owned());
     let result = query
         .run_info(&argv, workspace)
         .map_err(|error| format!("bazel info did not start: {error}"))?;

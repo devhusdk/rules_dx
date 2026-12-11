@@ -63,10 +63,9 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
 }
 
 impl QueryBazel<'_> {
-    #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
     fn info(&self, key: &str) -> Result<String, ResolveError> {
-        let mut argv = dx_process::startup_argv(self.startup);
-        argv.push("info".to_owned());
+        let mut argv =
+            dx_process::settingless_argv(dx_process::SettinglessVerb::Info, self.startup);
         argv.push(key.to_owned());
         let failed = |detail: String| ResolveError::InfoFailed {
             key: key.to_owned(),

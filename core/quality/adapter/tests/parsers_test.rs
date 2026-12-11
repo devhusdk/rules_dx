@@ -1541,6 +1541,30 @@ mod tests {
         jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
     }
 
+    fn jdeps_entry(path: &str, kind: u8) -> Vec<u8> {
+        let mut inner = vec![0x0a, u8::try_from(path.len()).unwrap()];
+        inner.extend_from_slice(path.as_bytes());
+        inner.extend_from_slice(&[0x10, kind]);
+        let mut entry = vec![0x0a, u8::try_from(inner.len()).unwrap()];
+        entry.extend(inner);
+        entry
+    }
+
+    #[test]
+    fn missing_dependencies_ignore_jars_javac_only_loaded_implicitly() {
+        let map = concat!(
+            "{\"label\":\"//a:cli\",\"package\":\"a\",\"target\":\"cli\"}\n",
+            "{\"jar\":\"out/annotations.jar\",\"label\":\"@m//:annotations\"}\n",
+            "{\"jar\":\"out/gson.jar\",\"label\":\"@m//:gson\"}\n",
+        );
+        let mut jdeps = jdeps_entry("out/annotations.jar", 1);
+        jdeps.extend(jdeps_entry("out/gson.jar", 0));
+        let missing =
+            jvm_unused_deps::parse_missing_dependencies("javac", map.as_bytes(), &jdeps).unwrap();
+        let labels: Vec<&str> = missing.iter().map(|dep| dep.label.as_str()).collect();
+        assert_eq!(labels, ["@m//:gson"]);
+    }
+
     fn fuzz_jvm_missing_dependencies(
         input: &[u8],
         _code: Option<i32>,

@@ -9,6 +9,10 @@ pub const RULE_ID: &str = "unused_deps";
 
 const UPSTREAM_SUFFIX: &str = "_upstream";
 
+const UNUSED_KINDS: [u64; 2] = [2, 3];
+
+const NOT_NAMED_IN_SOURCE_KINDS: [u64; 3] = [1, 2, 3];
+
 const SCALAC_UNUSED_DEP_CODE: &str = "scalac.unused.dep";
 
 const SCALAC_MISSING_DEP_CODE: &str = "scalac.missing.dep";
@@ -142,7 +146,7 @@ pub fn parse_unused_dependencies(
     jdeps: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let deps_map = read_map(tool, map)?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
+    let used = used_jars(jdeps, &UNUSED_KINDS).map_err(|detail| ParseError::Shape { detail, tool })?;
     Ok(deps_map
         .deps
         .iter()
@@ -165,7 +169,8 @@ pub fn parse_missing_dependencies(
     jdeps: &[u8],
 ) -> Result<Vec<MissingDependency>, ParseError> {
     let deps_map = read_map(tool, map)?;
-    let used = used_jars(jdeps).map_err(|detail| ParseError::Shape { detail, tool })?;
+    let used = used_jars(jdeps, &NOT_NAMED_IN_SOURCE_KINDS)
+        .map_err(|detail| ParseError::Shape { detail, tool })?;
     let mut labels = BTreeSet::new();
     for item in deps_map
         .indirect
@@ -277,8 +282,7 @@ pub fn parse_scalac_missing_dependencies(
         .collect())
 }
 
-fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
-    const NOT_USED: [u64; 2] = [2, 3];
+fn used_jars(bytes: &[u8], not_used: &[u64]) -> Result<BTreeSet<String>, String> {
     let mut used = BTreeSet::new();
     let mut rest = bytes;
     while !rest.is_empty() {
@@ -297,7 +301,7 @@ fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
                 _ => {}
             }
         }
-        if let Some(found_path) = path.filter(|_| !NOT_USED.contains(&kind)) {
+        if let Some(found_path) = path.filter(|_| !not_used.contains(&kind)) {
             let _: bool = used.insert(config_free(&found_path));
         }
     }

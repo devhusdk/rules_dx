@@ -27,7 +27,7 @@ ruby_test(
     deps = [
         ":spec_helper",
         "@gems",
-    ],  # keep
+    ],
 )
 
 rspec_owns_spec_test(

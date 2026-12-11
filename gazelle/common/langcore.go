@@ -151,7 +151,7 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if hasExcludedSource(existing, excluded) || ConsumesGenerated(file, existing) {
+		if hasExcludedSource(existing, excluded) || HasComputedSources(existing) || ConsumesGenerated(file, existing) {
 			continue
 		}
 		if owns != nil && !owns(existing) {
@@ -170,6 +170,18 @@ func excludePatterns(file *rule.File) []string {
 		}
 	}
 	return patterns
+}
+
+func HasComputedSources(r *rule.Rule) bool {
+	for _, attr := range r.AttrKeys() {
+		if !strings.HasSuffix(attr, "srcs") && !strings.HasSuffix(attr, "hdrs") {
+			continue
+		}
+		if _, literal := r.Attr(attr).(*build.ListExpr); !literal {
+			return true
+		}
+	}
+	return false
 }
 
 func hasExcludedSource(r *rule.Rule, patterns []string) bool {
@@ -899,6 +911,7 @@ type ResolveSpec struct {
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
+	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	IsStdLib            func(name string) bool
 	Candidates          func(name string) []string
@@ -1014,6 +1027,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailAmbiguous(from, name, FormatMatches(matches))
 		}
+	}
+	for _, dep := range spec.Implicit {
+		deps[dep] = true
 	}
 	if len(deps) == 0 {
 		return

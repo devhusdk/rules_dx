@@ -21,7 +21,6 @@ filegroup(
     }),
 )
 
-# keep
 cc_library(
     name = "libfuzzer",
     testonly = True,
@@ -33,7 +32,6 @@ cc_library(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# keep
 cc_library(
     name = "asan_archives",
     testonly = True,
@@ -60,7 +58,6 @@ cc_library(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# keep
 cc_library(
     name = "asan_runtime",
     testonly = True,
@@ -71,7 +68,6 @@ cc_library(
     }),
 )
 
-# keep
 cc_library(
     name = "profile_runtime",
     testonly = True,

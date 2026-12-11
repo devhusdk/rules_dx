@@ -7,6 +7,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+const preludeDep = "@dx_haskell_toolchains//lib:base"
+
 const languageName = "haskell"
 
 var haskellKinds = map[string]rule.KindInfo{
@@ -36,6 +38,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		ImplicitDeps:   []string{preludeDep},
 		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping",
 		Generate:       generateRules,
 	})}

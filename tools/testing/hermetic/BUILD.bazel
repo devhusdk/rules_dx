@@ -1126,29 +1126,31 @@ compiler_fixture(
     target_compatible_with = WINDOWS,
 )
 
-# keep
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "compilers.bzl",
-        "consumers/cc_fixture/c_probe.BUILD.bazel",  # keep
-        "consumers/cc_fixture/cpp_probe.BUILD.bazel",  # keep
-        "consumers/cpp_rust/apps/c_cli.BUILD.bazel",  # keep
-        "consumers/cpp_rust/apps/c_store.BUILD.bazel",  # keep
-        "consumers/cpp_rust/apps/cpp_app.BUILD.bazel",  # keep
-        "consumers/cpp_rust/apps/cpp_core.BUILD.bazel",  # keep
-        "consumers/cpp_rust/root.BUILD.bazel",  # keep
-        "consumers/cuda/apps/format.BUILD.bazel",  # keep
-        "consumers/msix/apps/app.BUILD.bazel",  # keep
-        "consumers/msix/apps/greet.BUILD.bazel",  # keep
-        "consumers/qt_rust/root.BUILD.bazel",  # keep
-        "consumers/qt_tasks/root.BUILD.bazel",  # keep
-        "consumers/rust_wasi/app.BUILD.bazel",  # keep
-        "consumers/rust_wasm/root.BUILD.bazel",  # keep
-        "consumers/zig/apps/catalog.BUILD.bazel",  # keep
-        "consumers/zig/apps/digest.BUILD.bazel",  # keep
         "defs.bzl",
+        "consumers/cc_fixture/c_probe.BUILD.bazel",
+        "consumers/cc_fixture/cpp_probe.BUILD.bazel",
+        "consumers/cpp_rust/apps/c_cli.BUILD.bazel",
+        "consumers/cpp_rust/apps/c_store.BUILD.bazel",
+        "consumers/cpp_rust/apps/cpp_app.BUILD.bazel",
+        "consumers/cpp_rust/apps/cpp_core.BUILD.bazel",
+        "consumers/cpp_rust/root.BUILD.bazel",
+        "consumers/cuda/apps/format.BUILD.bazel",
+        "consumers/msix/apps/app.BUILD.bazel",
+        "consumers/msix/apps/greet.BUILD.bazel",
+        "consumers/prose/root.BUILD.bazel",
+        "consumers/qt_rust/root.BUILD.bazel",
+        "consumers/qt_tasks/root.BUILD.bazel",
+        "consumers/rust_wasi/app.BUILD.bazel",
+        "consumers/rust_wasi/root.BUILD.bazel",
+        "consumers/rust_wasm/root.BUILD.bazel",
+        "consumers/zig/apps/catalog.BUILD.bazel",
+        "consumers/zig/apps/digest.BUILD.bazel",
+        "host_facts.bzl",
     ],
     tags = ["corpus"],
 )

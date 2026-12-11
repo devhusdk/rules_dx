@@ -4,5 +4,8 @@ haskell_library(
     name = "app",
     srcs = ["App.hs"],
     visibility = ["//visibility:public"],
-    deps = ["//Lib"],
+    deps = [
+        "//Lib",
+        "@dx_haskell_toolchains//lib:base",
+    ],
 )

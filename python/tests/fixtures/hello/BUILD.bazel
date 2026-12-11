@@ -114,7 +114,7 @@ python_test(
     imports = ["."],
     main = "venv_rerun_test.py",
     runner = "plain",
-    deps = [":hello_lib"],  # keep
+    deps = [":hello_lib"],
 )
 
 exports_files([

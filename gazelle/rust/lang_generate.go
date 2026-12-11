@@ -1284,7 +1284,7 @@ func staleRules(file *rule.File, desired map[string]bool, keep func(*rule.Rule) 
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || keep(existing) || common.ConsumesGenerated(file, existing) {
+		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || common.ConsumesGenerated(file, existing) {
 			return true
 		}
 		crate := existing.AttrString("crate")

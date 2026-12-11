@@ -16,7 +16,7 @@ haskell_library(
     testonly = True,
     srcs = ["Greet.hs"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],  # keep
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(

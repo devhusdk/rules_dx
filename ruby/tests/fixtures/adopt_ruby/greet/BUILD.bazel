@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//ruby:defs.bzl", "ruby_library", "ruby_test")
 
+# gazelle:resolve ruby rspec @gems
+
 package(default_visibility = ["//visibility:public"])
 
 ruby_library(
@@ -17,7 +19,7 @@ ruby_test(
     main = "@gems//bin:rspec",
     deps = [
         ":greet",
-        "@gems",  # keep
+        "@gems",
     ],
 )
 

@@ -49,6 +49,8 @@ rust_test(
     coverage_lib = ":dx_site_browser",
     crate_name = "dx_site_browser",
     crate_root = "src/lib.rs",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

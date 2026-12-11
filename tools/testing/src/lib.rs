@@ -960,6 +960,19 @@ pub fn shell_script(path: &Path, body: &str) {
     executable_script(path, &format!("#!/bin/sh\n{body}"));
 }
 
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBuf {
+    fs::create_dir_all(dir).unwrap_or_else(|error| panic!("mkdir {}: {error}", dir.display()));
+    let tool = dir.join(dx_path::host::host_filename("sidecar"));
+    copy_executable(&env_file("DX_STUB_TOOL"), &tool);
+    write(&tool.with_extension("stdout"), stdout);
+    write(&tool.with_extension("stderr"), stderr);
+    write(&tool.with_extension("exit"), &exit.to_string());
+    tool
+}
+
 #[inline]
 pub fn snapshot_diff(
     expected: &Path,

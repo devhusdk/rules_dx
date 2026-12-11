@@ -213,6 +213,24 @@ mod tests {
         (Some(scratch), copy)
     }
 
+    #[cfg(windows)]
+    fn pinned_platforms() -> (Option<dx_test_scratch::TempDir>, String) {
+        let paths = env::var("DX_QT_PLATFORMS").expect("DX_QT_PLATFORMS must name files");
+        let scratch = dx_test_scratch::scratch("qt-platforms").unwrap();
+        for path in paths.split_whitespace() {
+            let source = dx_testing::resolve_runfiles(path);
+            let _bytes = fs::copy(&source, scratch.path().join(file_name(path)))
+                .expect("copy pinned platform plugin");
+        }
+        let dir = scratch.path().to_str().expect("utf-8 path").to_owned();
+        (Some(scratch), dir)
+    }
+
+    #[cfg(not(windows))]
+    fn pinned_platforms() -> (Option<dx_test_scratch::TempDir>, String) {
+        (None, directory_of("DX_QT_PLATFORMS", OFFSCREEN))
+    }
+
     #[cfg(not(windows))]
     fn runnable(variable: &str) -> (Option<dx_test_scratch::TempDir>, PathBuf) {
         (None, env_file(variable))
@@ -401,7 +419,7 @@ mod tests {
             .split_whitespace()
             .any(|path| file_name(path) == "fonts.conf")
             .then(|| directory_of("DX_QT_FONTS", "fonts.conf"));
-        let platforms = directory_of("DX_QT_PLATFORMS", OFFSCREEN);
+        let (_platforms_scratch, platforms) = pinned_platforms();
         #[cfg(windows)]
         let font_dir = directory_of("DX_QT_FONTS", "DejaVuSans.ttf");
         let qmldir = env::var("DX_QT_QMLDIR_PATH").expect("DX_QT_QMLDIR_PATH");

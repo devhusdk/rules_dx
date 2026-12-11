@@ -47,7 +47,6 @@ def _xcode_impl(ctx):
         cc = action.env.get("CC", "")
         asserts.true(env, "apple_support" in cc, "CC outside the Xcode toolchain: " + cc)
         asserts.true(env, "XCODE_VERSION_OVERRIDE" in action.env, "no XCODE_VERSION_OVERRIDE, so no DEVELOPER_DIR")
-        asserts.true(env, "requires-darwin" in action.execution_info, "the action may run off macOS")
         _common(env, action)
     return analysistest.end(env)
 

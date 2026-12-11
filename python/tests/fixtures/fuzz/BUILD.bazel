@@ -1,7 +1,7 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//python:defs.bzl", "python_fuzz_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -16,23 +16,15 @@ python_fuzz_test(
     deps = ["@dx_pypi_fixtures//atheris"],
 )
 
-sh_test(
+dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
     timeout = "short",
-    srcs = ["//core/tests/fixtures/fuzz:run_test.sh"],
-    args = [
-        "$(rlocationpath //cli/runtime:dx_runtime)",
-        "--seed",
-        "$(rootpath corpus/planted)",
+    commands = [[
         "libfuzzer",
         "$(rootpath :parse_fuzz)",
-    ],
-    data = [
-        "corpus/planted",
-        ":parse_fuzz",
-        "//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "fuzz_run"},
+    ]],
+    data = [":parse_fuzz"],
+    seed = "corpus/planted",
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",

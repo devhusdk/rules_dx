@@ -2,11 +2,17 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["run_test.sh"])
+exports_files([
+    "run_test.bzl",
+    "run_test.rs",
+])
 
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "run_test.bzl",
+    ],
     tags = ["corpus"],
 )

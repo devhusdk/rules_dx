@@ -1,6 +1,6 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//go:defs.bzl", "go_fuzz_test", "go_library")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -20,25 +20,23 @@ go_fuzz_test(
     target = "FuzzParse",
 )
 
-sh_test(
+dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
-    env = {"DX_RUNTIME_TOOL": "fuzz_run"},
-    srcs = ["//core/tests/fixtures/fuzz:run_test.sh"],
-    args = [
-        "$(rlocationpath //cli/runtime:dx_runtime)",
+    timeout = "short",
+    commands = [[
         "go",
         "$(rootpath :parse_fuzz)",
         "FuzzParse",
-    ],
-    data = [
-        ":parse_fuzz",
-        "//cli/runtime:dx_runtime",
-    ],
-    timeout = "short",
+    ]],
+    data = [":parse_fuzz"],
 )
 
 dx_runner_attr_test(
     name = "parse_fuzz_run_attrs",
-    expected = {"args": ["go", "$(rootpath :parse_fuzz)", "FuzzParse"]},
+    expected = {"args": [
+        "go",
+        "$(rootpath :parse_fuzz)",
+        "FuzzParse",
+    ]},
     runner = "parse_fuzz_run",
 )

@@ -1,0 +1,78 @@
+//! Runs fuzz targets through the dx fuzz runner and checks that each finds and reproduces the planted crash.
+
+#[cfg(test)]
+mod tests {
+    use dx_testing::CommandExt as _;
+    use dx_testing::exit_codes::{stderr, text};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    const PLANTED_CRASH_STATUS: i32 = 77;
+
+    fn runner(words: &[&str]) -> Command {
+        let mut command = Command::new(dx_testing::env_file("FUZZ_RUN"));
+        let _args = command.args(words);
+        command
+    }
+
+    fn describe(run: &Output) -> String {
+        format!("{}\n{}", text(&run.stdout), stderr(run))
+    }
+
+    fn crash_file(out: &Path) -> PathBuf {
+        fs::read_dir(out)
+            .unwrap_or_else(|error| panic!("no output directory {}: {error}", out.display()))
+            .map(|entry| entry.expect("output entry").path())
+            .find(|path| {
+                path.is_file()
+                    && path
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().starts_with("crash-"))
+            })
+            .unwrap_or_else(|| panic!("no crash file in {}", out.display()))
+    }
+
+    #[test]
+    fn finds_and_reproduces_the_planted_crash() {
+        let scratch = dx_test_scratch::scratch("fuzz-run").expect("scratch");
+        let seeds = std::env::var("FUZZ_SEED").ok().map(|rel| {
+            dx_testing::resolve_runfiles(&rel)
+                .parent()
+                .expect("seed directory")
+                .to_path_buf()
+        });
+        let commands = dx_testing::env_text("FUZZ_COMMANDS");
+        for (index, line) in commands.split(';').enumerate() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let out = scratch.path().join(format!("out-{index}"));
+            let mut find = runner(&words);
+            let _time = find.args(["--time", "10"]);
+            if let Some(corpus) = &seeds {
+                let _corpus = find.arg("--corpus").arg(corpus);
+            }
+            let found = find
+                .arg("--out")
+                .arg(&out)
+                .run_output()
+                .expect("runner starts");
+            assert_eq!(
+                found.status.code(),
+                Some(PLANTED_CRASH_STATUS),
+                "runner exit for {line}, want {PLANTED_CRASH_STATUS}:\n{}",
+                describe(&found)
+            );
+            let crash = crash_file(&out);
+            let repro = runner(&words)
+                .arg("--repro")
+                .arg(&crash)
+                .run_output()
+                .expect("repro starts");
+            assert!(
+                !repro.status.success(),
+                "repro of {line} did not fail:\n{}",
+                describe(&repro)
+            );
+        }
+    }
+}

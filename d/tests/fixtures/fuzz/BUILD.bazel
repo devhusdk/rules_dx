@@ -1,7 +1,7 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//d:defs.bzl", "d_fuzz_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -14,24 +14,16 @@ d_fuzz_test(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
-sh_test(
+dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
-    env = {"DX_RUNTIME_TOOL": "fuzz_run"},
-    srcs = ["//core/tests/fixtures/fuzz:run_test.sh"],
-    args = [
-        "$(rlocationpath //cli/runtime:dx_runtime)",
-        "--seed",
-        "$(rootpath corpus/planted)",
+    timeout = "short",
+    commands = [[
         "libfuzzer",
         "$(rootpath :parse_fuzz)",
-    ],
-    data = [
-        "corpus/planted",
-        ":parse_fuzz",
-        "//cli/runtime:dx_runtime",
-    ],
+    ]],
+    data = [":parse_fuzz"],
+    seed = "corpus/planted",
     target_compatible_with = ["@platforms//os:linux"],
-    timeout = "short",
 )
 
 d_fuzz_test(
@@ -55,6 +47,9 @@ dx_runner_attr_test(
 
 dx_runner_attr_test(
     name = "parse_fuzz_run_attrs",
-    expected = {"args": ["libfuzzer", "$(rootpath :parse_fuzz)"]},
+    expected = {"args": [
+        "libfuzzer",
+        "$(rootpath :parse_fuzz)",
+    ]},
     runner = "parse_fuzz_run",
 )

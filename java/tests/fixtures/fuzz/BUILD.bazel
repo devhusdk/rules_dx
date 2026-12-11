@@ -1,7 +1,7 @@
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("@rules_dx//java:defs.bzl", "java_fuzz_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(
     default_testonly = True,
@@ -14,24 +14,16 @@ java_fuzz_test(
     target_class = "tests.fixtures.fuzz.ParseFuzz",
 )
 
-sh_test(
+dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
     timeout = "short",
-    srcs = ["@rules_dx//core/tests/fixtures/fuzz:run_test.sh"],
-    args = [
-        "$(rlocationpath @rules_dx//cli/runtime:dx_runtime)",
-        "--seed",
-        "$(rootpath corpus/planted)",
+    commands = [[
         "jazzer",
         "$(rootpath :parse_fuzz)",
         "tests.fixtures.fuzz.ParseFuzz",
-    ],
-    data = [
-        "corpus/planted",
-        ":parse_fuzz",
-        "@rules_dx//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "fuzz_run"},
+    ]],
+    data = [":parse_fuzz"],
+    seed = "corpus/planted",
     target_compatible_with = ["@platforms//os:linux"],
 )
 

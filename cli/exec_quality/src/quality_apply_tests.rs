@@ -1,10 +1,8 @@
 use super::apply_collected_changes;
 use dx_apply::RealFileSystem;
 use dx_digest::blake3 as digest;
-#[cfg(unix)]
-use dx_exec_core::common;
 use dx_exec_core::common::{
-    FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
+    self, FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
     REASON_STALE_SOURCE, REASON_WRITE_FAILED,
 };
 use dx_exec_quality_testing::{FailingWrites, temp_dir};
@@ -152,12 +150,25 @@ fn failed_write_keeps_other_written_files() {
 }
 
 #[cfg(unix)]
+fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_file(target, link)
+}
+
 #[test]
 fn symlinked_source_is_written_through_the_link() {
     let workspace = write_workspace("apply-link", &[("common/shared.py", b"BAD\n")]);
     fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
-    std::os::unix::fs::symlink("../common/shared.py", &link).expect("symlink");
+    file_link(
+        &std::path::Path::new("..").join("common").join("shared.py"),
+        &link,
+    )
+    .expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
         &RealFileSystem,
@@ -181,14 +192,13 @@ fn symlinked_source_is_written_through_the_link() {
     assert!(outcome.not_applied.is_empty(), "{:?}", outcome.not_applied);
 }
 
-#[cfg(unix)]
 #[test]
 fn symlink_leaving_workspace_is_not_applied() {
     let outside = write_workspace("apply-link-outside", &[("shared.py", b"BAD\n")]);
     let workspace = write_workspace("apply-link-inside", &[]);
     fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
-    std::os::unix::fs::symlink(outside.path().join("shared.py"), &link).expect("symlink");
+    file_link(&outside.path().join("shared.py"), &link).expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
         &RealFileSystem,

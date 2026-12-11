@@ -464,9 +464,12 @@ mod tests {
     use core::error::Error;
     use core::fmt::Write as _;
     #[cfg(unix)]
-    use std::os::unix::fs::symlink;
-
+    use std::os::unix::fs::symlink as symlink_dir;
     #[cfg(unix)]
+    use std::os::unix::fs::symlink as symlink_file;
+    #[cfg(windows)]
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+
     #[test]
     fn apply_within_refuses_a_directory_link_out_of_the_workspace() {
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
@@ -474,7 +477,7 @@ mod tests {
         fs::write(outside.path().join("BUILD.bazel"), b"abc\n").unwrap();
         let parent = dir.path().join("rust/tests/fixtures");
         fs::create_dir_all(&parent).unwrap();
-        symlink(outside.path(), parent.join("hello")).unwrap();
+        symlink_dir(outside.path(), parent.join("hello")).unwrap();
         let mut manifest = checked(dir.path());
         apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
         let file = &manifest.files[0];
@@ -525,14 +528,13 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn apply_within_writes_through_a_file_link_inside_the_workspace() {
         let dir = workspace_with(b"");
         let hello = dir.path().join("rust/tests/fixtures/hello");
         fs::write(hello.join("real.bazel"), b"abc\n").unwrap();
         fs::remove_file(hello.join("BUILD.bazel")).unwrap();
-        symlink("real.bazel", hello.join("BUILD.bazel")).unwrap();
+        symlink_file("real.bazel", hello.join("BUILD.bazel")).unwrap();
         let mut manifest = checked(dir.path());
         apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
         assert_eq!(manifest.files[0].outcome, i32::from(WriteOutcome::Applied));

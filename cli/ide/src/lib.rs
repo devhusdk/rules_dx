@@ -463,7 +463,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn cc_writes_the_database_and_links_clangd_once() {
         let scratch = dx_test_scratch::scratch("dx-ide-cc-").unwrap();
         let root = scratch.path();
@@ -571,7 +570,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_deleted_output_reruns_the_refresh_and_is_reported() {
         let scratch = dx_test_scratch::scratch("dx-ide-missing-").unwrap();
         let root = scratch.path();
@@ -579,7 +577,8 @@ mod tests {
         let runner = fake(root);
         let _unused = refresh(root, &runner).expect("first");
         assert_eq!(missing_outputs(root), Vec::<String>::new());
-        std::fs::remove_file(root.join(".dx/local/ide/typescript/lib")).expect("delete");
+        dx_test_scratch::remove_directory_link(&root.join(".dx/local/ide/typescript/lib"))
+            .expect("delete");
         assert_eq!(missing_outputs(root), [".dx/local/ide/typescript/lib"]);
         assert!(refresh(root, &runner).expect("second").ran);
         assert_eq!(missing_outputs(root), Vec::<String>::new());
@@ -873,7 +872,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_changed_python_lock_runs_the_refresh_again() {
         let scratch = dx_test_scratch::scratch("dx-ide-py-lock-").unwrap();
         let root = scratch.path();

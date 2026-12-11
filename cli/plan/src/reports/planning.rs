@@ -833,10 +833,12 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn planning_rejects_symlink_alias_collisions() {
+        #[cfg(unix)]
         use std::os::unix::fs::symlink;
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_file as symlink;
         let workspace = workspace();
         fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
         symlink(

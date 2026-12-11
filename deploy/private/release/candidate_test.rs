@@ -765,13 +765,28 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         assert!(non_repo_error.contains("is not in"), "{non_repo_error}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn archive_rejects_symlinks() {
         let fixture = Fixture::new();
-        std::os::unix::fs::symlink("MODULE.bazel", fixture.repo.join("link")).expect("symlink");
-        let _unused26 =
-            dx_test_scratch::git(&fixture.repo, &fixture.repo, &["add", "link"]).unwrap();
+        let target = fixture.path("link-target");
+        write(&target, b"MODULE.bazel");
+        let blob = dx_test_scratch::git(
+            &fixture.repo,
+            &fixture.repo,
+            &["hash-object", "-w", target.to_str().expect("utf8")],
+        )
+        .unwrap();
+        let _unused26 = dx_test_scratch::git(
+            &fixture.repo,
+            &fixture.repo,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("120000,{blob},link"),
+            ],
+        )
+        .unwrap();
         let _unused27 = dx_test_scratch::git(
             &fixture.repo,
             &fixture.repo,

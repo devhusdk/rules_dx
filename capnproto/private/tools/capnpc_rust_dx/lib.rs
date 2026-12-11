@@ -1,8 +1,4 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
 extern crate alloc;
 
@@ -11,13 +7,16 @@ use capnp::message::ReaderOptions;
 use capnp::serialize;
 use capnpc::codegen::CodeGenerationCommand;
 use core::fmt::Write as _;
+use core::time::Duration;
+use dx_process_core::capture::run_checked;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use capnp::schema_capnp::{code_generator_request, node};
 
+const CAPNP_TIMEOUT: Duration = Duration::from_mins(10);
 const STD_PREFIX: &str = "capnp/";
 const STD_SCHEMA: &str = "capnp/schema.capnp";
 
@@ -215,18 +214,11 @@ fn run(args: &Args) -> Result<(), String> {
                 .iter()
                 .map(|path_value| format!("--import-path={}", path_value.display())),
         )
-        .arg(format!("--src-prefix={}", args.root.display()))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
+        .arg(format!("--src-prefix={}", args.root.display()));
     for path in &args.own {
         let _unused6 = command.arg(args.root.join(path));
     }
-    let output = command
-        .output()
-        .map_err(|error_value| format!("cannot run {}: {error_value}", args.capnp.display()))?;
-    if !output.status.success() {
-        return Err(format!("capnp compile failed with {}", output.status));
-    }
+    let output = run_checked(&mut command, CAPNP_TIMEOUT).map_err(|error| error.to_string())?;
 
     let message = serialize::read_message(output.stdout.as_slice(), ReaderOptions::new()).map_err(
         |error_value| format!("capnp wrote an unreadable CodeGeneratorRequest: {error_value}"),

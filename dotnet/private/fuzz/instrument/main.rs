@@ -1,12 +1,14 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
+use core::time::Duration;
+use std::env;
+use std::fs::File;
 use std::io::{self, Write as _};
 use std::process::{Command, ExitCode};
-use std::{env, fs};
+
+use dx_process_core::capture::run_checked;
+
+const SHARPFUZZ_TIMEOUT: Duration = Duration::from_mins(30);
 
 fn report(message: &str) {
     let _ignored: io::Result<()> = writeln!(io::stderr(), "{message}");
@@ -18,26 +20,16 @@ fn main() -> ExitCode {
         report("usage: instrument <sharpfuzz> <input> <output>");
         return ExitCode::from(2);
     };
-    if let Err(err) = fs::copy(&input, &output).and_then(|_| {
-        let mut perms = fs::metadata(&output)?.permissions();
-        #[expect(
-            clippy::permissions_set_readonly_false,
-            reason = "the copy only has to be writable, and on Windows the read-only flag is the whole mode"
-        )]
-        perms.set_readonly(false);
-        fs::set_permissions(&output, perms)
-    }) {
+    if let Err(err) =
+        File::open(&input).and_then(|mut source| io::copy(&mut source, &mut File::create(&output)?))
+    {
         report(&format!("instrument: copying {input} to {output}: {err}"));
         return ExitCode::from(1);
     }
-    match Command::new(&sharpfuzz).arg(&output).status() {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(status) => {
-            report(&format!("instrument: sharpfuzz failed: {status}"));
-            ExitCode::from(1)
-        }
+    match run_checked(Command::new(&sharpfuzz).arg(&output), SHARPFUZZ_TIMEOUT) {
+        Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
-            report(&format!("instrument: running {sharpfuzz}: {err}"));
+            report(&format!("instrument: {err}"));
             ExitCode::from(1)
         }
     }

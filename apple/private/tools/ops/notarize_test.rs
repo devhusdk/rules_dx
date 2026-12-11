@@ -1,10 +1,8 @@
-mod fake;
-
 use dx_apple_ops::notarize::run;
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, PLUTIL, SPCTL, Tools, XCRUN};
+use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{scratch, write};
-use fake::{Fake, args, env, fail, ok};
 
 const DETAILS: &str =
     "CodeDirectory v=20500 flags=0x10000(runtime) hashes=1\nSignature size=9000\n";

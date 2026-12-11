@@ -23,7 +23,7 @@ rust_library(
     crate_name = "dx_coverlet",
     crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
-    deps = [],
+    deps = ["//cli/process_core:dx_process_core"],
 )
 
 rust_test(

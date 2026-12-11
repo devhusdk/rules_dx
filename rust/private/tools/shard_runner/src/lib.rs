@@ -1,16 +1,19 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
+use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use dx_process_core::capture::run_checked;
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+
 const BATCH_BYTES: usize = 24 * 1024;
+
+const LIST_TIMEOUT: Duration = Duration::from_mins(5);
+
+const HIDDEN_ENV: &str = "DX_RUNTIME_TOOL";
 
 #[derive(Debug, PartialEq)]
 struct Shard {
@@ -70,11 +73,7 @@ fn run() -> Result<ExitCode, String> {
     let binary = test_binary()?;
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(shard) = Shard::from_env()? else {
-        return status(
-            Command::new(&binary)
-                .env_remove("DX_RUNTIME_TOOL")
-                .args(&args),
-        );
+        return status(&binary, args);
     };
     if let Some(status_file) = env::var_os("TEST_SHARD_STATUS_FILE") {
         drop(
@@ -82,31 +81,22 @@ fn run() -> Result<ExitCode, String> {
                 .map_err(|error| format!("cannot touch TEST_SHARD_STATUS_FILE: {error}"))?,
         );
     }
-    let listing = Command::new(&binary)
-        .env_remove("DX_RUNTIME_TOOL")
-        .args(&args)
-        .args(["--list", "--format", "terse"])
-        .output()
-        .map_err(|error| format!("cannot list {}: {error}", binary.display()))?;
-    if !listing.status.success() {
-        return Err(format!(
-            "{} --list failed with {}:\n{}",
-            binary.display(),
-            listing.status,
-            String::from_utf8_lossy(&listing.stderr)
-        ));
-    }
-    let listed = String::from_utf8_lossy(&listing.stdout);
+    let listing = run_checked(
+        Command::new(&binary)
+            .env_remove(HIDDEN_ENV)
+            .args(&args)
+            .args(["--list", "--format", "terse"]),
+        LIST_TIMEOUT,
+    )
+    .map_err(|error| format!("cannot list {}: {error}", binary.display()))?;
+    let listed = listing.stdout_text();
     let names = shard.select(&test_names(&listed));
     let mut code = ExitCode::SUCCESS;
     for batch in batches(&names, BATCH_BYTES) {
-        let batch_code = status(
-            Command::new(&binary)
-                .env_remove("DX_RUNTIME_TOOL")
-                .args(&args)
-                .arg("--exact")
-                .args(batch),
-        )?;
+        let mut batch_args = args.clone();
+        batch_args.push(OsString::from("--exact"));
+        batch_args.extend(batch.into_iter().map(OsString::from));
+        let batch_code = status(&binary, batch_args)?;
         if batch_code != ExitCode::SUCCESS {
             code = batch_code;
         }
@@ -125,16 +115,29 @@ fn test_binary() -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{key} is not in the runfiles"))
 }
 
-fn status(command: &mut Command) -> Result<ExitCode, String> {
-    let status = command.status().map_err(|error| {
-        format!(
-            "cannot run {}: {error}",
-            command.get_program().to_string_lossy()
-        )
-    })?;
-    Ok(match status.code() {
+fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {
+    let command_line = std::iter::once(binary.as_os_str().to_owned())
+        .chain(args)
+        .collect();
+    let vars = env::vars_os()
+        .filter(|(name, _)| name != HIDDEN_ENV)
+        .collect();
+    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
+    let spec = StreamSpec::new(
+        command_line,
+        cwd,
+        EnvPolicy::Controlled { vars },
+        lifecycle::stream_group(),
+    );
+    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+        .map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
+    let code = match outcome {
+        StreamOutcome::Exited(exit) => exit.code(),
+        _ => None,
+    };
+    Ok(match code {
         Some(0) => ExitCode::SUCCESS,
-        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Some(other) => ExitCode::from(u8::try_from(other).unwrap_or(1)),
         None => ExitCode::FAILURE,
     })
 }

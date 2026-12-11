@@ -1,11 +1,9 @@
-mod fake;
-
 use std::path::PathBuf;
 
 use dx_apple_ops::swift::run;
 use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::{Tools, XCRUN};
-use fake::{Fake, args, fail, ok};
+use dx_apple_ops_fake::{Fake, args, fail, ok};
 
 fn tools(fake: &Fake) -> Tools<'_> {
     Tools {

@@ -1,19 +1,20 @@
-#![expect(dead_code, reason = "each test uses a subset of the helpers")]
-
 use core::cell::RefCell;
+use core::fmt;
 use std::collections::HashMap;
 
 use dx_apple_ops::util::{Cmd, Output, Runner};
 
-type Handler = Box<dyn Fn(&Cmd) -> Output>;
+pub type Handler = Box<dyn Fn(&Cmd) -> Output>;
 
-pub(crate) struct Fake {
-    pub(crate) calls: RefCell<Vec<Cmd>>,
-    handler: Handler,
+pub struct Fake {
+    pub calls: RefCell<Vec<Cmd>>,
+    pub handler: Handler,
 }
 
 impl Fake {
-    pub(crate) fn log(&self) -> Vec<String> {
+    #[inline]
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()
@@ -21,7 +22,8 @@ impl Fake {
             .collect()
     }
 
-    pub(crate) fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Self {
+    #[inline]
+    pub fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Self {
         Self {
             calls: RefCell::new(Vec::new()),
             handler: Box::new(handler),
@@ -29,19 +31,32 @@ impl Fake {
     }
 }
 
+impl fmt::Debug for Fake {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Fake")
+            .field("calls", &self.calls)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Runner for Fake {
+    #[inline]
     fn capture(&self, cmd: &Cmd) -> Output {
         self.calls.borrow_mut().push(cmd.clone());
         (self.handler)(cmd)
     }
 
+    #[inline]
     fn inherit(&self, cmd: &Cmd) -> Option<i32> {
         self.calls.borrow_mut().push(cmd.clone());
         (self.handler)(cmd).code
     }
 }
 
-pub(crate) fn ok(stdout: &str) -> Output {
+#[inline]
+#[must_use]
+pub fn ok(stdout: &str) -> Output {
     Output {
         code: Some(0),
         stderr: String::new(),
@@ -49,7 +64,9 @@ pub(crate) fn ok(stdout: &str) -> Output {
     }
 }
 
-pub(crate) fn fail(code: i32, stderr: &str) -> Output {
+#[inline]
+#[must_use]
+pub fn fail(code: i32, stderr: &str) -> Output {
     Output {
         code: Some(code),
         stderr: stderr.to_owned(),
@@ -57,11 +74,14 @@ pub(crate) fn fail(code: i32, stderr: &str) -> Output {
     }
 }
 
-pub(crate) fn args(values: &[&str]) -> Vec<String> {
+#[inline]
+#[must_use]
+pub fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
-pub(crate) fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+#[inline]
+pub fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs
         .iter()
         .map(|&(key, value)| (key.to_owned(), value.to_owned()))

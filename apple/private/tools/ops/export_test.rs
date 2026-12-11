@@ -1,13 +1,11 @@
-mod fake;
-
 use std::path::Path;
 
 use dx_apple_ops::export::run;
 use dx_apple_ops::export::{build_version, listing, now};
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools, XCRUN};
+use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{scratch, write};
-use fake::{Fake, args, env, fail, ok};
 
 const SHA1: &str = "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567";
 const DETAILS: &str =

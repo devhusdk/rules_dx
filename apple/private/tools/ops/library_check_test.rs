@@ -1,9 +1,7 @@
-mod fake;
-
 use dx_apple_ops::library_check::run;
 use dx_apple_ops::xcode::{Tools, XCRUN};
+use dx_apple_ops_fake::{Fake, args, fail, ok};
 use dx_test_scratch::scratch;
-use fake::{Fake, args, fail, ok};
 use std::path::PathBuf;
 
 const SIM_LOADS: &str = "libledger.a(ledger.o):

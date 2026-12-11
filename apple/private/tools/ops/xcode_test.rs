@@ -1,13 +1,11 @@
-mod fake;
-
 use std::path::PathBuf;
 
 use dx_apple_ops::xcode::{
     CODESIGN, DITTO, PLUTIL, SECURITY, Tools, XCRUN, developer_dir, for_test_runner, short_version,
     version_matches,
 };
+use dx_apple_ops_fake::{Fake, env, ok};
 use dx_test_scratch::{scratch, write};
-use fake::{Fake, env, ok};
 
 const PLIST: &str = "<plist><dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>15.2</string>\n</dict></plist>";
 

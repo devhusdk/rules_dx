@@ -1,12 +1,10 @@
-mod fake;
-
 use std::path::{Path, PathBuf};
 
 use dx_apple_ops::app_check::{parse_loads, run};
 use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::{CODESIGN, PLUTIL, Tools, XCRUN};
+use dx_apple_ops_fake::{Fake, args, fail, ok};
 use dx_test_scratch::scratch;
-use fake::{Fake, args, fail, ok};
 
 const WANT: Want<'static> = Want {
     bundle_id: "com.example.ledger",

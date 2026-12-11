@@ -1,12 +1,10 @@
-mod fake;
-
 use std::path::PathBuf;
 
 use dx_apple_ops::simctl::{device, run};
 use dx_apple_ops::util::Cmd;
 use dx_apple_ops::xcode::Tools;
+use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{scratch, write};
-use fake::{Fake, args, env, fail, ok};
 
 const DEVICES: &str = "== Devices ==
 -- iOS 18.5 --

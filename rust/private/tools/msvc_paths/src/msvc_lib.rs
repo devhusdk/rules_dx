@@ -1,15 +1,14 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
+use core::time::Duration;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::{self, Path};
 use std::process::{Command, ExitCode};
 
-use msvc_paths::{Rewriter, edit_args, execroot, exit_code};
+use msvc_paths::{Rewriter, edit_args, execroot, exit_code, run_bounded};
+
+const TOOL_LIMIT: Duration = Duration::from_hours(1);
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|err| {
@@ -31,6 +30,6 @@ fn run() -> io::Result<ExitCode> {
             *arg = format!("@{}", rewriter.rewrite(&absolute.to_string_lossy()));
         }
     }
-    let status = Command::new(ar).args(&args).current_dir(&root).status()?;
+    let status = run_bounded(Command::new(ar).args(&args).current_dir(&root), TOOL_LIMIT)?;
     Ok(exit_code(status))
 }

@@ -1,8 +1,13 @@
+use core::time::Duration;
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+
+use dx_process_core::capture::run_captured;
+
+const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -102,12 +107,12 @@ pub(crate) fn caller_path(value: &str) -> PathBuf {
 }
 
 pub(crate) fn capture(command: &mut Command) -> Captured {
-    match command.stdin(Stdio::null()).output() {
+    match run_captured(command, TOOL_TIMEOUT) {
         Ok(output) => {
-            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            let mut text = output.stdout_text();
             text.push_str(&String::from_utf8_lossy(&output.stderr));
             Captured {
-                code: output.status.code(),
+                code: output.code,
                 text,
             }
         }
@@ -119,10 +124,17 @@ pub(crate) fn capture(command: &mut Command) -> Captured {
 }
 
 pub(crate) fn passes(command: &mut Command) -> bool {
-    command
-        .stdin(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    match run_captured(command, TOOL_TIMEOUT) {
+        Ok(output) => {
+            let _shown: io::Result<()> = io::stdout().write_all(&output.stdout);
+            let _ignored: io::Result<()> = io::stderr().write_all(&output.stderr);
+            output.success()
+        }
+        Err(error) => {
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "{error}");
+            false
+        }
+    }
 }
 
 pub(crate) fn apks_in(dir: &Path) -> Vec<PathBuf> {

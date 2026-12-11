@@ -16,6 +16,7 @@ rust_library(
     crate_root = "lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
+        "//cli/process_core:dx_process_core",
         "@dx_capnproto_rust//:capnp",
         "@dx_capnproto_rust//:capnpc",
     ],

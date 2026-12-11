@@ -1,15 +1,13 @@
 extern crate alloc;
 
-mod fake;
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcframework_check::{parse_slice, run};
 use dx_apple_ops::xcode::{PLUTIL, Tools, XCRUN};
+use dx_apple_ops_fake::{Fake, args, fail, ok};
 use dx_test_scratch::scratch;
-use fake::{Fake, args, fail, ok};
 
 const ROOT_PLIST: &str = "XCFrameworkFormatVersion=1.0
 AvailableLibraries.0.LibraryIdentifier=ios-arm64

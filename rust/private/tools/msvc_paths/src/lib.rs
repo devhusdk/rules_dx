@@ -161,11 +161,14 @@ mod tests {
 }
 
 use core::error::Error;
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{ExitCode, ExitStatus};
+use std::process::{Command, ExitCode, ExitStatus};
+use std::thread;
+use std::time::Instant;
 
 #[derive(Debug)]
 pub struct Rewriter {
@@ -425,5 +428,29 @@ pub fn exit_code(status: ExitStatus) -> ExitCode {
         Some(0) => ExitCode::SUCCESS,
         Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1).max(1)),
         None => ExitCode::FAILURE,
+    }
+}
+
+#[inline]
+pub fn run_bounded(command: &mut Command, limit: Duration) -> io::Result<ExitStatus> {
+    let mut child = command.spawn()?;
+    let deadline = Instant::now().checked_add(limit);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        if deadline.is_some_and(|end| Instant::now() >= end) {
+            child.kill()?;
+            let _killed: ExitStatus = child.wait()?;
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!(
+                    "{} did not finish within {}s",
+                    command.get_program().to_string_lossy(),
+                    limit.as_secs()
+                ),
+            ));
+        }
+        thread::sleep(Duration::from_millis(20));
     }
 }

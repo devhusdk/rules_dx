@@ -10,7 +10,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 csharp_library(
     name = "greet",
     srcs = ["Greet.cs"],

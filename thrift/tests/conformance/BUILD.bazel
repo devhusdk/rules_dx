@@ -15,7 +15,6 @@ thrift_library(
     srcs = ["clean.thrift"],
 )
 
-# keep
 thrift_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.thrift"],

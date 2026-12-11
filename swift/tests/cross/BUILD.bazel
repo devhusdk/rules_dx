@@ -18,7 +18,6 @@ package(default_testonly = True)
     ]
 ]
 
-# keep
 swift_library(
     name = "tool_inputs",
     srcs = ["tool_inputs.swift"],

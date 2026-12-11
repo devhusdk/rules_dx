@@ -34,7 +34,6 @@ nif_define_test(
     target = ":_defined_nif_c_upstream",
 )
 
-# keep
 cc_library(
     name = "declared_header",
     testonly = True,

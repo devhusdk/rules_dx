@@ -15,7 +15,6 @@ capnproto_library(
     srcs = ["clean.capnp"],
 )
 
-# keep
 capnproto_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.capnp"],

@@ -10,7 +10,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 fsharp_library(
     name = "greet",
     srcs = ["Greet.fs"],

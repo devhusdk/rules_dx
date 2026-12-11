@@ -3,7 +3,6 @@ load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_library")
 
 # gazelle:exclude fuzz_driver.d
 
-# keep
 d_library(
     name = "fuzz_driver",
     testonly = True,

@@ -1183,6 +1183,23 @@ filegroup(name = "other")
 	}
 }
 
+func TestMergeStaleOwnedKeepsExcludedSources(t *testing.T) {
+	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`# gazelle:exclude dirty.*
+
+dot_library(name = "dirty", srcs = ["dirty.dot"])
+
+dot_library(name = "stale", srcs = ["gone.dot"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
+	result := MergeStale(file, language.GenerateResult{}, kinds)
+	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
+		t.Errorf("MergeStale empties = %v, want only the stale rule", result.Empty)
+	}
+}
+
 func bareRefs(names []string) []ImportRef {
 	var refs []ImportRef
 	for _, name := range names {

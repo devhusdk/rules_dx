@@ -17,14 +17,12 @@ scala_library(
     srcs = ["Greet.scala"],
 )
 
-# keep
 scala_library(
     name = "format_dirty",
     srcs = ["FormatDirty.scala"],
     tags = ["manual"],
 )
 
-# keep
 scala_library(
     name = "lint_dirty",
     srcs = ["LintDirty.scala"],

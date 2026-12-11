@@ -3,7 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
-# keep
 cc_library(
     name = "probe_c",
     srcs = ["src/probe.c"],
@@ -11,7 +10,6 @@ cc_library(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
-# keep
 haskell_library(
     name = "probe",
     srcs = ["src/Probe.hs"],
@@ -29,7 +27,6 @@ haskell_library(
     ],
 )
 
-# keep
 haskell_binary(
     name = "probe_bin",
     srcs = ["src/Main.hs"],
@@ -43,7 +40,6 @@ haskell_binary(
     }),
 )
 
-# keep
 haskell_test(
     name = "probe_test",
     srcs = ["test/ProbeTest.hs"],

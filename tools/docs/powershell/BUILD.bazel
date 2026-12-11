@@ -4,6 +4,8 @@ load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
+# gazelle:resolve powershell Pester //powershell/private/gallery:pester
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
@@ -45,7 +47,6 @@ rust_test(
     ],
 )
 
-# keep
 powershell_test(
     name = "extract_script_test",
     size = "medium",

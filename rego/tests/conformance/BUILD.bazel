@@ -32,21 +32,18 @@ rego_test(
     target_compatible_with = subject_compatible_with(),
 )
 
-# keep
 rego_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.rego"],
     tags = ["manual"],
 )
 
-# keep
 rego_library(
     name = "type_dirty",
     srcs = ["type_dirty.rego"],
     tags = ["manual"],
 )
 
-# keep
 rego_library(
     name = "format_dirty",
     srcs = ["format_dirty.rego"],

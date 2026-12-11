@@ -17,14 +17,12 @@ avro_library(
     srcs = ["greet.avsc"],
 )
 
-# keep
 avro_library(
     name = "format_dirty",
     srcs = ["format_dirty.avsc"],
     tags = ["manual"],
 )
 
-# keep
 avro_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.avsc"],

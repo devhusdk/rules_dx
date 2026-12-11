@@ -1076,7 +1076,6 @@ fn streamed_stderr_reaches_its_own_sink() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
     let _fork = dx_testing::forking();
@@ -1134,7 +1133,6 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     assert_eq!(out.bytes(), Vec::<u8>::new());
 }
 
-#[cfg(unix)]
 #[test]
 fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
     let _fork = dx_testing::forking();
@@ -1355,7 +1353,6 @@ fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
     assert_cut_short(&lock, &marker);
 }
 
-#[cfg(unix)]
 #[test]
 fn streamed_self_exit_stops_a_descendant_holding_stdout() {
     let _fork = dx_testing::forking();
@@ -1855,13 +1852,12 @@ fn windows_has_no_terminal_job_and_no_signals() {
     assert!(!backend::tree_alive(1));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     let _fork = dx_testing::forking();
-    let mut command = Command::new("/bin/sh");
+    let mut command = Command::new(dx_testing::process_probe());
     let _: &mut Command = command
-        .args(["-c", "printf '%s' \"${DX_PREPARED_PROBE-unset}\""])
+        .arg("--print-env=DX_PREPARED_PROBE")
         .env("DX_PREPARED_PROBE", "leaked")
         .env_remove("DX_PREPARED_PROBE");
     let outcome = run_command_until(
@@ -1874,16 +1870,14 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     )
     .expect("runs");
     let (_, stdout, _) = finished(outcome, "unexpected outcome");
-    assert_eq!(stdout, b"unset");
+    assert_eq!(stdout, b"<unset>\n");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-lifecycle-").unwrap();
-    let mut command = Command::new("/bin/sh");
-    let _: &mut Command = command.args(["-c", &blocked(scratch.path())]);
+    let mut command = Command::new(dx_testing::process_probe());
+    let _: &mut Command = command.arg("--sleep-ms=30000");
     let outcome = run_command_until(
         &mut command,
         &CapturePolicy { max_bytes: 1024 },

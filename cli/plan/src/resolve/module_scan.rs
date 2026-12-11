@@ -442,15 +442,13 @@ mod tests {
         assert_ne!(key(&e2e, &[flag.as_str()]).unwrap(), before);
     }
 
-    #[cfg(unix)]
     #[test]
     fn convenience_links_below_an_ancestor_override_are_not_keyed() {
-        use std::os::unix::fs::symlink;
         let scratch = outer();
         let e2e = scratch.path().join("e2e");
         let built = dx_test_scratch::scratch("dx-resolve-module-built-").unwrap();
         write(built.path(), "out.txt", "1\n").unwrap();
-        symlink(built.path().join("out.txt"), e2e.join("bazel-out")).unwrap();
+        dx_testing::link_dir(built.path(), &e2e.join("bazel-out")).unwrap();
         let before = key(&e2e, &[]).unwrap();
         write(built.path(), "out.txt", "22\n").unwrap();
         assert_eq!(key(&e2e, &[]).unwrap(), before, "a build output");

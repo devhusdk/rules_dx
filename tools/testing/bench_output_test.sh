@@ -26,11 +26,12 @@ mkdir -p "${TEST_UNDECLARED_OUTPUTS_DIR}"
 "$@" >/dev/null
 
 json="${TEST_UNDECLARED_OUTPUTS_DIR}/dx-bench.json"
-oldifs="${IFS}"
-IFS='
-'
-set -f
-# shellcheck disable=SC2086
-set -- ${names}
-IFS="${oldifs}"
+set --
+while IFS= read -r name; do
+	if [ -n "${name}" ]; then
+		set -- "$@" "${name}"
+	fi
+done <<EOF
+${names}
+EOF
 exec "${check}" "${json}" "$@"

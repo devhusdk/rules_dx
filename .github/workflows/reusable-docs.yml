@@ -105,20 +105,20 @@ jobs:
         env:
           DX_DOCS_SCOPE: ${{ inputs.docs_scope }}
         run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           bazel run "$@" @rules_dx//tools/ci/docs_scope:docs_scope_bin
       - name: Check the docs site sources
         if: inputs.site_check != ''
         run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE_CHECK" -- "$@"
       - name: Render and validate the rendered site
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE" -- "$@"
           stage="$RUNNER_TEMP/pages"
           site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
@@ -155,14 +155,14 @@ jobs:
       - *remote-cache-helper
       - name: Build rendered site
         run: |
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE" -- "$@"
       - name: Stage rendered site in a temp dir
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           stage="$RUNNER_TEMP/pages"
           site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
           test -f "$site/index.html"
@@ -173,8 +173,8 @@ jobs:
       - name: Validate staged site
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2086
-          set -- $BAZEL_CONFIG $BB_ARGS
+          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+          set -- "${bazel_args[@]}"
           check=()
           if [ "$DX_DOCS_LANDING" = true ]; then
             check+=(--landing)
@@ -206,8 +206,8 @@ jobs:
           test -n "$PAGES_URL"
           curl --fail --silent --show-error --location --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "${PAGES_URL%/}/index.html"
           if [ -n "$DX_DOCS_SMOKE_TEST" ]; then
-            # shellcheck disable=SC2086
-            set -- $BAZEL_CONFIG $BB_ARGS
+            read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+            set -- "${bazel_args[@]}"
             bazel test "$@" --sandbox_default_allow_network --test_env=DX_PAGES_URL="$PAGES_URL" "$DX_DOCS_SMOKE_TEST"
           fi
       - name: Prove checkout left clean

@@ -379,10 +379,7 @@ fn made_by_check(
             tokenized(
                 tool_id,
                 root,
-                input
-                    .scratch_root
-                    .join(super::cfn_lint::EMPTY_CONFIG_REL)
-                    .as_os_str(),
+                super::cfn_lint::empty_config(input.scratch_root).as_os_str(),
             )?,
             String::new(),
         ));

@@ -1,7 +1,7 @@
 use dx_error::DxError;
 use dx_http::Method;
 use dx_http::github::{GitHub as Api, encode, encode_path};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const PAGE: usize = 100;
 const MAX_PAGES: usize = 10;
@@ -29,10 +29,13 @@ pub(super) trait Forge {
     fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError>;
     fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError>;
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError>;
+    fn tag_listing(&self, repo: &str) -> Result<String, DxError>;
 }
 
 pub(super) struct GitHub {
     api: Api,
+    git: PathBuf,
+    root: PathBuf,
 }
 impl GitHub {
     fn call(
@@ -64,6 +67,8 @@ impl GitHub {
     pub(super) fn from_env(root: &Path, git: &Path) -> Self {
         Self {
             api: Api::from_env(dx_process::github_token(), root, git),
+            git: git.to_path_buf(),
+            root: root.to_path_buf(),
         }
     }
 
@@ -175,6 +180,15 @@ impl Forge for GitHub {
                 DISABLE_AUTO_MERGE
             },
             id,
+        )
+    }
+
+    fn tag_listing(&self, repo: &str) -> Result<String, DxError> {
+        let url = format!("https://github.com/{repo}");
+        super::update_pr::program(
+            &self.git,
+            &self.root,
+            &["ls-remote", "--tags", "--refs", &url],
         )
     }
 }

@@ -29,6 +29,8 @@ fn a_missing_token_is_reported_before_any_request() {
     let github = GitHub {
         api: Api::new("http://127.0.0.1:1", None, Path::new("."), Path::new("git"))
             .with_repo("o/r"),
+        git: PathBuf::from("git"),
+        root: PathBuf::from("."),
     };
     let error = github.list_open("main").expect_err("no token");
     assert!(

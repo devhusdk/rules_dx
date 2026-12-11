@@ -1808,7 +1808,11 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     let command = &planned.stages[0].checks[0].command;
     assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
     assert_eq!(command.make_dirs, vec![joined(".dx-pkl-lsp/home")]);
-    let java = format!("{EXECROOT}/external/java/java");
+    let java = Path::new(EXECROOT)
+        .join("external/java/java")
+        .to_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(command.argv[4], java);
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(

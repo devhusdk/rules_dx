@@ -4,8 +4,6 @@ use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 
 use super::*;
 
@@ -40,8 +38,7 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     )
     .expect("tag");
-    #[cfg(unix)]
-    symlink(&real, path.join(".dx").join("link")).expect("link");
+    dx_testing::link_dir(&real, &path.join(".dx").join("link")).expect("link");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert!(plan.caches.is_empty(), "{:?}", plan.caches);
 }

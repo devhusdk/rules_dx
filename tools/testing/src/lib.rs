@@ -1092,6 +1092,18 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
     result.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
+#[cfg(unix)]
+#[inline]
+pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
+    unix_symlink(target, link)
+}
+
+#[cfg(windows)]
+#[inline]
+pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
+    junction(target, link)
+}
+
 #[cfg(windows)]
 #[inline]
 pub fn junction(target: &Path, link: &Path) -> IoResult<()> {

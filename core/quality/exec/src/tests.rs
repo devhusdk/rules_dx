@@ -36,16 +36,6 @@ type TokenCase<'case> = (
     &'case str,
 );
 
-#[cfg(unix)]
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
-    symlink(target, link)
-}
-
-#[cfg(windows)]
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
-    dx_testing::junction(target, link)
-}
-
 fn joined(base: &Path, parts: &[&str]) -> PathBuf {
     parts
         .iter()
@@ -876,7 +866,7 @@ fn scratch_root_resolves_a_symlinked_parent() {
     let real = base.join("real");
     fs::create_dir_all(&real).expect("real parent");
     let link = base.join("link");
-    link_dir(&real, &link).expect("parent link");
+    dx_testing::link_dir(&real, &link).expect("parent link");
     let scratch = Scratch::create(&link).expect("scratch");
     assert!(scratch.root().starts_with(without_verbatim(
         real.canonicalize().expect("canonical real")
@@ -1987,7 +1977,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     fs::create_dir_all(real.join("bin")).expect("bin");
     spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
         .expect("copy tool");
-    link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
+    dx_testing::link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let tool = format!("{EXECROOT}/bin/{tool_name}");
@@ -2074,7 +2064,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
         &repo.join("bin").join(format!("tool{EXE_SUFFIX}")),
     )
     .expect("copy tool");
-    link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");
+    dx_testing::link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let output = joined(&root, &["out", "execroot", "_main", "bazel-out", "x"]);

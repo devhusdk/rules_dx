@@ -2116,7 +2116,6 @@ pub(crate) mod tests {
         assert!(both.contains("missing: sources, javadoc"), "{both}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn maven_file_repo_rejects_symlinked_parents() {
         let scratch = scratch_dir();
@@ -2129,7 +2128,7 @@ pub(crate) mod tests {
         let outside = scratch.path().join("outside");
         fs::create_dir_all(&outside).expect("outside");
         fs::write(outside.join("sentinel"), b"keep").expect("sentinel");
-        symlink(&outside, outdir.join("demo-repo")).expect("link");
+        dx_testing::link_dir(&outside, &outdir.join("demo-repo")).expect("link");
         let error = maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,

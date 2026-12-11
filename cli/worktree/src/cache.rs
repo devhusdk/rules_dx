@@ -58,8 +58,6 @@ fn tagged(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
 
     fn tag(dir: &Path) {
         fs::create_dir_all(dir).unwrap();
@@ -119,7 +117,6 @@ mod tests {
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
-    #[cfg(unix)]
     #[test]
     fn never_follows_symlinks() {
         let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
@@ -127,7 +124,7 @@ mod tests {
         tag(&real);
         let dx = temp.path().join("slot").join(".dx");
         fs::create_dir_all(&dx).unwrap();
-        symlink(&real, dx.join("link")).unwrap();
+        dx_testing::link_dir(&real, &dx.join("link")).unwrap();
         assert_eq!(
             slot_caches(&temp.path().join("slot")),
             Vec::<PathBuf>::new()
@@ -135,7 +132,7 @@ mod tests {
 
         let other = temp.path().join("other");
         fs::create_dir_all(&other).unwrap();
-        symlink(real.parent().unwrap(), other.join(".dx")).unwrap();
+        dx_testing::link_dir(real.parent().unwrap(), &other.join(".dx")).unwrap();
         tag(&real.join("c"));
         assert_eq!(slot_caches(&other), Vec::<PathBuf>::new());
     }

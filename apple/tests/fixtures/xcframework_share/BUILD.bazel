@@ -1,8 +1,13 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//rust:defs.bzl", "rust_static_library")
 load("//apple:defs.bzl", "apple_ios_xcframework")
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+load("//rust:defs.bzl", "rust_static_library")
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
 
 _MACOS_ARM64 = [
     "@platforms//os:macos",
@@ -11,18 +16,18 @@ _MACOS_ARM64 = [
 
 rust_static_library(
     name = "share_rust",
-    allow_unsafe_code = True,
     srcs = ["share.rs"],
+    allow_unsafe_code = True,
     edition = "2021",
     target_compatible_with = APPLE_HOSTS,
 )
 
 apple_ios_xcframework(
     name = "share",
+    hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
     bundle_name = "Share",
     deployment = "17.0",
-    hdrs = ["share_api.h"],
     library = ":share_rust",
     platforms = [
         "@apple_support//platforms:ios_arm64",

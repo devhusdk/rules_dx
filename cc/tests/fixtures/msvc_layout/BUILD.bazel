@@ -5,6 +5,15 @@ package(default_visibility = [
     "//python/tests/sdist_native/msvc:__pkg__",
 ])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//cc/tests:__pkg__",
+        "//python/tests/sdist_native/msvc:__pkg__",
+    ],
+)
+
 msvc_cc_toolchain(
     name = "toolchain",
     msvc_version = "14.44.35207",
@@ -13,24 +22,24 @@ msvc_cc_toolchain(
 
 msvc_cc_toolchain(
     name = "toolchain_x64_arm64",
+    exec_cpu = "x64",
     msvc_version = "14.44.35207",
     sdk_version = "10.0.26100.0",
-    exec_cpu = "x64",
     target_cpu = "arm64",
 )
 
 msvc_cc_toolchain(
     name = "toolchain_arm64_arm64",
+    exec_cpu = "arm64",
     msvc_version = "14.44.35207",
     sdk_version = "10.0.26100.0",
-    exec_cpu = "arm64",
     target_cpu = "arm64",
 )
 
 msvc_cc_toolchain(
     name = "toolchain_arm64_x64",
+    exec_cpu = "arm64",
     msvc_version = "14.44.35207",
     sdk_version = "10.0.26100.0",
-    exec_cpu = "arm64",
     target_cpu = "x64",
 )

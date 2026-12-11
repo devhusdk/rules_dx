@@ -1,2 +1,8 @@
 # Sources the emulator run copies onto a `dx init` project.
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 exports_files(glob(["**/*.fixture"]))

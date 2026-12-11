@@ -13,6 +13,14 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    [
+        "toolchain_test.bzl",
+        "unsupported_tests.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
 _UNIX = select({
     "@platforms//os:linux": [],
     "@platforms//os:macos": [],

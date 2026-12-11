@@ -1,17 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//d:defs.bzl", "d_test")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
-load("//haskell:defs.bzl", "haskell_test")
-load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
+load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
-load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality:__subpackages__",
+    ],
+)
 
 rust_library(
     name = "split_lib",
@@ -95,7 +101,6 @@ zig_test(
 haskell_test(
     name = "haskell_probe_test",
     srcs = ["haskell_probe.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
@@ -107,7 +112,6 @@ powershell_test(
 d_test(
     name = "d_probe_test",
     srcs = ["d_probe.d"],
-    target_compatible_with = D_COMPATIBLE_WITH,
 )
 
 fortran_library(

@@ -1,1 +1,6 @@
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 exports_files(["dub.lock.json"])

@@ -1,10 +1,18 @@
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("//cc:defs.bzl", "cc_objc_library", dx_cc_library = "cc_library")
 load("//core/quality:native_config.bzl", "clang_tidy_config")
-load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//core/quality/testdata:consumer_forward.bzl", "consumer_cc_forward")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
 
 quality_family(
     name = "cc_syntax_family",
@@ -19,11 +27,11 @@ quality_family(
 
 workspace_policy(
     name = "cc_syntax_policy",
+    families = [":cc_syntax_family"],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
     ],
-    families = [":cc_syntax_family"],
 )
 
 quality_family(
@@ -37,7 +45,10 @@ quality_family(
 
 workspace_policy(
     name = "objc_policy",
-    configs = ["//core/quality/configs/clang_format:config","//core/quality/configs/clang_tidy:config"],
+    configs = [
+        "//core/quality/configs/clang_format:config",
+        "//core/quality/configs/clang_tidy:config",
+    ],
     families = [":objc_family"],
 )
 
@@ -59,11 +70,11 @@ quality_family(
 
 workspace_policy(
     name = "cc_tidy_policy",
+    families = [":cc_tidy_family"],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
     ],
-    families = [":cc_tidy_family"],
 )
 
 cc_library(
@@ -92,8 +103,8 @@ cc_library(
 cc_library(
     name = "header_only_cpp_dep",
     hdrs = ["widget.h"],
-    visibility = ["//core/quality/tests:__pkg__"],
     tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
     deps = [":cpp_dep"],
 )
 
@@ -104,8 +115,8 @@ cc_library(
         "@platforms//os:windows": ["/std:c++17"],
         "//conditions:default": ["-std=c++17"],
     }),
-    visibility = ["//core/quality/tests:__pkg__"],
     tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 cc_library(
@@ -139,15 +150,15 @@ dx_cc_library(
 
 cc_library(
     name = "windows_param_file",
-    visibility = ["//core/quality/tests:__pkg__"],
     srcs = ["clean.c"],
     tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 cc_library(
     name = "clean",
-    aspect_hints = [":tidy_config"],
     srcs = ["clean.c"],
+    aspect_hints = [":tidy_config"],
     copts = ["-DCLEAN_OFFSET=1"],
     deps = [":dep"],
 )
@@ -170,13 +181,13 @@ cc_library(
 
 cc_library(
     name = "dirty",
+    srcs = ["dirty.c"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    tags = ["manual"],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
     ],
-    srcs = ["dirty.c"],
-    copts = ["-DCLEAN_OFFSET=1"],
-    tags = ["manual"],
     deps = [":dep"],
 )
 
@@ -205,14 +216,14 @@ cc_objc_library(
 cc_import(
     name = "imported",
     hdrs = ["dep.h"],
-    visibility = ["//core/quality/tests:__pkg__"],
     tags = ["manual"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 consumer_cc_forward(
     name = "consumer_forwarded",
     srcs = ["clean.c"],
+    tags = ["manual"],
     upstream = ":clean",
     visibility = ["//core/quality/tests:__pkg__"],
-    tags = ["manual"],
 )

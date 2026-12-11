@@ -1,11 +1,19 @@
 # gazelle:dx_rust_corpus false
 # gazelle:ignore
-load("//android:defs.bzl", "android_check", "android_adb_install", "android_adb_log", "android_adb_start", "android_sign", "android_rust_apk")
+load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_check", "android_rust_apk", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 
 package(
     default_visibility = ["//android:__subpackages__"],
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//android:__subpackages__",
+    ],
 )
 
 rust_static_library(
@@ -26,26 +34,26 @@ rust_test(
 
 cc_library(
     name = "consumer_android_activity",
-    tags = ["manual"],
     srcs = ["activity.c"],
     linkopts = [
         "-landroid",
         "-llog",
     ],
+    tags = ["manual"],
     deps = [":consumer_android"],
     alwayslink = True,
 )
 
 android_rust_apk(
     name = "consumer_android_apk",
-    tags = ["manual"],
+    api_level = 31,
+    app_id = "com.example.consumer_android",
     platforms = [
         "//android:arm64-v8a",
         "//android:x86_64",
     ],
-    api_level = 31,
-    app_id = "com.example.consumer_android",
     resource_files = ["res/values/strings.xml"],
+    tags = ["manual"],
     version_code = 1,
     version_name = "1.0",
     deps = [":consumer_android_activity"],

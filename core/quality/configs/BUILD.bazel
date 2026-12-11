@@ -119,6 +119,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "corpora.bzl",
+        "//core/quality/configs/graphql_eslint:BUILD.bazel",
     ],
     tags = ["corpus"],
 )

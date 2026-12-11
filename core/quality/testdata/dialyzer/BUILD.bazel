@@ -3,6 +3,14 @@ load("//erlang:defs.bzl", "erlang_app")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
 erlang_app(
     name = "erlang_dirty",
     app_name = "dx_dialyzer_dirty",

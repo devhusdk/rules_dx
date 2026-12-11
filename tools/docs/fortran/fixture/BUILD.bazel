@@ -6,6 +6,11 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(default_visibility = VIS_TOOLS)
 
 exports_files(
+    ["BUILD.bazel"],
+    visibility = VIS_TOOLS + ["//:__pkg__"],
+)
+
+exports_files(
     ["src/geom.f90"],
     visibility = VIS_TOOLS,
 )

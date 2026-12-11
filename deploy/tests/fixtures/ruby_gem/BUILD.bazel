@@ -1,3 +1,8 @@
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "rubygems_demo_gem",
     srcs = [

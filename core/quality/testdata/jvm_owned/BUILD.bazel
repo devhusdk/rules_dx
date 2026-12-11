@@ -4,6 +4,14 @@ load("//scala:defs.bzl", "scala_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
 java_library(
     name = "kept_helper",
     srcs = ["KeptHelper.java"],
@@ -19,11 +27,11 @@ java_library(
 java_library(
     name = "java_unused_dep",
     srcs = ["JavaUnusedDep.java"],
+    tags = ["manual"],
     deps = [
         ":kept_helper",
         "//core/quality/testdata/jvm_owned:dropped_helper",
     ],
-    tags = ["manual"],
 )
 
 kotlin_library(
@@ -41,11 +49,11 @@ kotlin_library(
 kotlin_library(
     name = "kotlin_unused_dep",
     srcs = ["KotlinUnusedDep.kt"],
-    deps = [
-        ":kt_kept_helper",
-        ":kt_dropped_helper",
-    ],
     tags = ["manual"],
+    deps = [
+        ":kt_dropped_helper",
+        ":kt_kept_helper",
+    ],
 )
 
 kotlin_library(
@@ -58,15 +66,15 @@ kotlin_library(
 kotlin_library(
     name = "kt_wrapper",
     srcs = ["KtWrapper.kt"],
-    deps = [":kt_kept_helper"],
     tags = ["manual"],
+    deps = [":kt_kept_helper"],
 )
 
 kotlin_library(
     name = "kotlin_missing_dep",
     srcs = ["KotlinMissingDep.kt"],
-    deps = [":kt_wrapper"],
     tags = ["manual"],
+    deps = [":kt_wrapper"],
 )
 
 scala_library(
@@ -82,20 +90,20 @@ scala_library(
 scala_library(
     name = "scala_unused_dep",
     srcs = ["ScalaUnusedDep.scala"],
+    tags = ["manual"],
     unused_dependency_checker_mode = "off",
     deps = [
-        ":sc_kept_helper",
         ":sc_dropped_helper",
+        ":sc_kept_helper",
     ],
-    tags = ["manual"],
 )
 
 scala_library(
     name = "sc_wrapper",
     srcs = ["ScWrapper.scala"],
+    tags = ["manual"],
     unused_dependency_checker_mode = "off",
     deps = [":sc_kept_helper"],
-    tags = ["manual"],
 )
 
 scala_library(

@@ -6,6 +6,15 @@ package(default_visibility = [
     "//core/quality/tests/fixtures/consumer_policy:__pkg__",
 ])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests/fixtures/consumer_policy:__pkg__",
+    ],
+)
+
 quality_family(
     name = "cuda_family",
     disabled = [
@@ -41,19 +50,19 @@ cuda_library(
     name = "clean",
     srcs = ["clean.cu"],
     hdrs = ["clean.cuh"],
-    gpu_archs = ["sm_89"],
     copts = ["-DCLEAN_OFFSET=1"],
+    gpu_archs = ["sm_89"],
     deps = [":dep"],
 )
 
 cuda_library(
     name = "two_archs",
     srcs = ["two_archs.cu"],
+    copts = ["-DCLEAN_OFFSET=1"],
     gpu_archs = [
         "sm_80",
         "sm_89",
     ],
-    copts = ["-DCLEAN_OFFSET=1"],
     tags = ["manual"],
     deps = [":dep"],
 )

@@ -11,6 +11,11 @@ load(":platforms_tests.bzl", "android_platform_tests")
 load(":rotation_tests.bzl", "keystore_properties_test")
 load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests", "android_toolchain_tests")
 
+exports_files(
+    ["ndk_runtime_libs_tests.bzl"],
+    visibility = ["//:__pkg__"],
+)
+
 build_test(
     name = "androidsdk_build_test",
     size = "small",

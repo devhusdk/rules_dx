@@ -2,11 +2,16 @@
 load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
 load("//swift:defs.bzl", "swift_library")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 swift_library(
     name = "ledger_main",
-    tags = ["manual"],
     srcs = ["LedgerAppDelegate.swift"],
     module_name = "LedgerApp",
+    tags = ["manual"],
     target_compatible_with = APPLE_HOSTS,
     visibility = ["//apple/tests/fixtures/swift_app:__pkg__"],
     deps = [

@@ -1,13 +1,20 @@
-load("//java:defs.bzl", "java_library")
 load("//core/quality:native_config.bzl", "scalafix_config")
 load("//core/quality:policy.bzl", "quality_family")
+load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_test")
 load("//scala:defs.bzl", "scala_library", "scala_test")
 load(":results.bzl", "scalafix_results")
 
+exports_files(
+    [
+        "BUILD.bazel",
+        "results.bzl",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 quality_family(
     name = "scala_family",
-    visibility = ["//core/quality/tests/fixtures/consumer_policy:__pkg__"],
     disabled = [
         "audit",
         "format",
@@ -15,6 +22,7 @@ quality_family(
     family_id = "scala",
     lint = ["scalafix"],
     typecheck = ["scalac"],
+    visibility = ["//core/quality/tests/fixtures/consumer_policy:__pkg__"],
 )
 
 scalafix_config(
@@ -44,10 +52,10 @@ scalafix_config(
 
 scala_library(
     name = "unused_lib",
-    visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Unused.scala"],
     aspect_hints = [":unused"],
     tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
     warnings_as_errors = False,
 )
 
@@ -62,9 +70,9 @@ scala_library(
 
 scala_library(
     name = "core",
-    visibility = ["//core/quality/testdata:__pkg__"],
     srcs = ["Core.scala"],
     aspect_hints = [":types"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 scala_test(
@@ -75,9 +83,9 @@ scala_test(
     deps = [
         ":core",
         "@maven//:org_scalactic_scalactic_2_13",
-        "@maven//:org_scalatest_scalatest_flatspec_2_13",
         "@maven//:org_scalatest_scalatest_compatible",
         "@maven//:org_scalatest_scalatest_core_2_13",
+        "@maven//:org_scalatest_scalatest_flatspec_2_13",
     ],
 )
 
@@ -116,6 +124,9 @@ rust_test(
 
 filegroup(
     name = "module_srcs",
-    srcs = ["BUILD.bazel", "results.bzl"],
+    srcs = [
+        "BUILD.bazel",
+        "results.bzl",
+    ],
     visibility = ["//:__subpackages__"],
 )

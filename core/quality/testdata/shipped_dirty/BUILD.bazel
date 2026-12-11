@@ -4,6 +4,14 @@ load("//sql:defs.bzl", "sql_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
 sql_library(
     name = "sql",
     srcs = ["dirty.sql"],

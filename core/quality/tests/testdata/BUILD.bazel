@@ -3,6 +3,14 @@ load("//dart:defs.bzl", "dart_config")
 package(default_visibility = ["//visibility:private"])
 
 exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//visibility:private",
+    ],
+)
+
+exports_files(
     [
         "dart_cfg/analysis_options.yaml",
         "dart_cfg/bad_analysis_options.yaml",

@@ -16,7 +16,7 @@ rust_library(
     crate_name = "consumer_web",
     crate_root = "src/lib.rs",
     edition = "2021",
-    deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen"],
+    deps = ["@rules_rs//rs/private/wasm_bindgen"],
 )
 
 # keep
@@ -53,5 +53,8 @@ exports_files(
         "src/lib.rs",
         "src/main.rs",
     ],
-    visibility = ["@rules_dx//cli/cli:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "@rules_dx//cli/cli:__pkg__",
+    ],
 )

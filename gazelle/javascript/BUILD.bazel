@@ -5,6 +5,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
+exports_files(
+    ["testdata/npm_workspace_hub/MODULE.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//visibility:private",
+    ],
+)
+
 go_library(
     name = "javascript",
     srcs = [

@@ -1,5 +1,10 @@
 load("//java:defs.bzl", "java_library")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 java_library(
     name = "lib",
     srcs = ["Shape.java"],

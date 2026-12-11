@@ -7,6 +7,14 @@ package(
     default_visibility = ["//core/quality/testdata:__pkg__"],
 )
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
 capnproto_library(
     name = "capnp_base",
     srcs = ["base.capnp"],

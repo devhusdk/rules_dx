@@ -5,6 +5,17 @@ load(":android_library_tests.bzl", "android_library_providers_test", "android_sd
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
+exports_files(
+    [
+        "BUILD.bazel",
+        "android_library_tests.bzl",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//android/tests:__pkg__",
+    ],
+)
+
 android_java_library(
     name = "java_screen",
     testonly = True,

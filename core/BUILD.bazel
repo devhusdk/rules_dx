@@ -105,6 +105,7 @@ real_source_target(
         "root_only.bzl",
         "seven_zip.bzl",
         "ghcr.bzl",
+        "deploy_pins.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

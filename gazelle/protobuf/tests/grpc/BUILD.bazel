@@ -12,6 +12,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    ["package_tests.bzl"],
+    visibility = ["//:__subpackages__"],
+)
+
 proto_library(
     name = "greeter_proto",
     srcs = ["v1/greeter.proto"],
@@ -35,9 +40,9 @@ py_proto_library(
 
 python_grpc_library(
     name = "greeter_py_grpc",
+    testonly = True,
     proto = ":greeter_proto",
     py_proto = ":greeter_py_proto",
-    testonly = True,
 )
 
 go_binary(
@@ -81,9 +86,9 @@ py_proto_library(
 
 python_grpc_library(
     name = "echo_py_grpc",
+    testonly = True,
     proto = ":echo_proto",
     py_proto = ":echo_py_proto",
-    testonly = True,
 )
 
 proto_library(
@@ -99,9 +104,9 @@ py_proto_library(
 
 python_grpc_library(
     name = "ping_py_grpc",
+    testonly = True,
     proto = ":ping_proto",
     py_proto = ":ping_py_proto",
-    testonly = True,
 )
 
 proto_package_tests(name = "other_package_tests")

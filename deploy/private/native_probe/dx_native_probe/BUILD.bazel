@@ -1,11 +1,19 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
-load("//deploy/private:native_runtime.bzl", "native_runtime")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
-load("//deploy/private:native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "dx_native_probe_runtime_files")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//deploy/private:native_probe.bzl", "NATIVE_PROBE_COMPATIBLE", "dx_native_probe_runtime_files")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//deploy/private:__pkg__",
+    ],
+)
 
 py_extension(
     name = "ext_core",
@@ -21,8 +29,8 @@ cc_library(
 
 cc_shared_library(
     name = "dx_probe_helper",
-    deps = [":helper"],
     target_compatible_with = ["@platforms//os:linux"],
+    deps = [":helper"],
 )
 
 native_runtime(
@@ -56,8 +64,8 @@ py_extension(
 filegroup(
     name = "linked_srcs",
     srcs = [
-        ":ext_linked",
         ":dx_probe_helper_runtime",
+        ":ext_linked",
     ],
     target_compatible_with = [
         "@platforms//os:linux",

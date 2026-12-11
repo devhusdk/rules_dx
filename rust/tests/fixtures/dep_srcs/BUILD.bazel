@@ -5,6 +5,14 @@ package(
     default_visibility = ["//rust/tests:__pkg__"],
 )
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//rust/tests:__pkg__",
+    ],
+)
+
 rust_library(
     name = "inner",
     srcs = ["inner.rs"],

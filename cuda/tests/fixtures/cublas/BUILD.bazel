@@ -2,6 +2,14 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library")
 
 package(default_visibility = ["//cuda/tests:__subpackages__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//cuda/tests:__subpackages__",
+    ],
+)
+
 cuda_library(
     name = "cublas",
     srcs = ["cublas_saxpy.cu"],

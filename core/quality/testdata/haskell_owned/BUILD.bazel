@@ -1,12 +1,21 @@
-load("//haskell:defs.bzl", "haskell_library")
-load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//core/quality:policy.bzl", "quality_family")
+load("//haskell:defs.bzl", "haskell_library")
 
 package(default_visibility = [
     "//core/quality/testdata:__pkg__",
     "//core/quality/tests/all_languages:__pkg__",
     "//core/quality/tests/fixtures/consumer_policy:__pkg__",
 ])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests/all_languages:__pkg__",
+        "//core/quality/tests/fixtures/consumer_policy:__pkg__",
+    ],
+)
 
 quality_family(
     name = "haskell_family",
@@ -24,7 +33,6 @@ haskell_library(
     name = "clean",
     srcs = ["Clean.hs"],
     ghcopts = ["-Wall"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
@@ -32,29 +40,25 @@ haskell_library(
     name = "dirty",
     srcs = ["Dirty.hs"],
     ghcopts = ["-Wall"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
     warnings_as_errors = False,
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(
     name = "redundant",
     srcs = ["Redundant.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
-    deps = ["@dx_haskell_toolchains//lib:base"],
     warnings_as_errors = False,
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(
     name = "weeds",
     srcs = ["Weeds.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_library(
     name = "rooted",
     srcs = ["Main.hs"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )

@@ -9,7 +9,7 @@ fn argv_strings(invocation: &Invocation) -> Vec<String> {
     invocation
         .argv
         .iter()
-        .map(|arg| arg.to_string_lossy().replace('\\', "/"))
+        .map(|arg| dx_testing::posix(Path::new(arg)))
         .collect()
 }
 

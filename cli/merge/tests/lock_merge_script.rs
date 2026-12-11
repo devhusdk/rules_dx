@@ -35,7 +35,7 @@ mod tests {
         }
         let script = dx_testing::env_file("DX_LOCK_MERGE");
         Command::new("sh")
-            .arg(script.to_str().unwrap().replace('\\', "/"))
+            .arg(dx_testing::posix(&script))
             .args(["base", "ours", "theirs", "MODULE.bazel.lock"])
             .current_dir(dir)
             .env("DX_STUB_EXIT", stub_exit.to_string())

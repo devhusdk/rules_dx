@@ -227,7 +227,7 @@ fn expected_args(root: &Path, with_junit: bool) -> Vec<OsString> {
 
 fn slashed(args: &[OsString]) -> Vec<String> {
     args.iter()
-        .map(|arg| arg.to_string_lossy().replace('\\', "/"))
+        .map(|arg| dx_testing::posix(Path::new(arg)))
         .collect()
 }
 

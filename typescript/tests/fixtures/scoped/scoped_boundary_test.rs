@@ -34,11 +34,11 @@ mod tests {
             &[],
         )
         .expect("tsc must execute");
-        let root = dir.to_string_lossy().replace('\\', "/");
+        let root = dx_testing::posix(dir);
         let files = run
             .stdout
             .lines()
-            .map(|line| line.trim().replace('\\', "/"))
+            .map(|line| dx_testing::posix_str(line.trim()))
             .filter_map(|line| {
                 line.strip_prefix(root.as_str())
                     .map(|rest| rest.trim_start_matches('/').to_owned())

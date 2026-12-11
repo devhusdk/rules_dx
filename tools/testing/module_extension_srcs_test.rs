@@ -305,7 +305,7 @@ mod tests {
             let below = inside || name == "private";
             if below && path.join("BUILD.bazel").is_file() {
                 let rel = path.strip_prefix(root).expect("a package below the root");
-                found.push(rel.to_string_lossy().replace('\\', "/"));
+                found.push(dx_testing::posix(rel));
             }
             if inside || dir == root || name == "private" {
                 private_packages(root, &path, below, found);

@@ -106,12 +106,9 @@ mod tests {
                     continue;
                 }
                 if path.extension().is_some_and(|ext| ext == "html") {
-                    out.push(
-                        path.strip_prefix(root)
-                            .expect("under root")
-                            .to_string_lossy()
-                            .replace('\\', "/"),
-                    );
+                    out.push(dx_testing::posix(
+                        path.strip_prefix(root).expect("under root"),
+                    ));
                 }
             }
         }

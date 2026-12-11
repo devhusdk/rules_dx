@@ -13,7 +13,7 @@ use core::fmt::Debug;
 use core::fmt::Write as _;
 use core::time::Duration;
 use dx_path::host::EXECUTABLE_SUFFIXES;
-pub use dx_path::without_verbatim;
+pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
 pub use serde_json;

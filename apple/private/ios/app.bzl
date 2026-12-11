@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:apple.bzl", "apple_xcframework")
 load("@rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
-load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
+load("@rules_apple//apple:providers.bzl", "AppleBundleInfo", "AppleDeviceTestRunnerInfo", "AppleTestRunnerInfo", "apple_provider")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
@@ -13,8 +13,8 @@ load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "NO_PATH", "
 load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:resources.bzl", "dx_heavy_resources", "dx_test_resource_tags")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_test_resource_tags")
+load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(
@@ -697,6 +697,37 @@ def ios_xctest_selection(name, deployment, device_type, os_version, srcs, deps):
         visibility = ["//visibility:private"],
     )
 
+def _cpu_runner_impl(ctx):
+    runner = ctx.attr.runner
+    info = runner[AppleTestRunnerInfo]
+    requirements = dict(getattr(info, "execution_requirements", None) or {})
+    if ctx.attr.test_cpu:
+        requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
+    providers = [
+        runner[DefaultInfo],
+        apple_provider.make_apple_test_runner_info(
+            execution_environment = getattr(info, "execution_environment", None),
+            execution_requirements = requirements,
+            test_environment = getattr(info, "test_environment", None),
+            test_runner_template = info.test_runner_template,
+        ),
+    ]
+    if AppleDeviceTestRunnerInfo in runner:
+        providers.append(runner[AppleDeviceTestRunnerInfo])
+    return providers
+
+_cpu_runner = rule(
+    implementation = _cpu_runner_impl,
+    doc = "Forwards an Apple test runner and adds the test CPU reservation to the test action alone.",
+    attrs = {
+        "runner": attr.label(
+            doc = "Upstream Apple test runner.",
+            mandatory = True,
+            providers = [AppleTestRunnerInfo],
+        ),
+    } | dx_test_cpu_attr(),
+)
+
 def apple_ios_app_test(
         name,
         app,
@@ -748,6 +779,14 @@ def apple_ios_app_test(
         testonly = True,
         visibility = ["//visibility:private"],
     )
+    _cpu_runner(
+        name = name + "_cpu_runner",
+        runner = ":" + name + "_runner",
+        test_cpu = dx_test_cpu(kwargs.get("size", "medium"), tags),
+        tags = ["manual"],
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
     env = kwargs.pop("env", {})
     compatible_with = kwargs.pop("target_compatible_with", None) or []
     kwargs.update(ios_test_coverage_kwargs(env))
@@ -756,7 +795,7 @@ def apple_ios_app_test(
     ios_unit_test(
         name = name,
         minimum_os_version = deployment,
-        runner = ":" + name + "_runner",
+        runner = ":" + name + "_cpu_runner",
         test_host = host,
         deps = test_deps,
         tags = dx_test_resource_tags(kwargs.get("size", "medium"), tags),

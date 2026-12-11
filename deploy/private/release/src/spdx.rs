@@ -41,15 +41,7 @@ impl fmt::Display for SpdxError {
     }
 }
 
-impl core::error::Error for SpdxError {
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
-}
+impl core::error::Error for SpdxError {}
 
 pub(crate) fn document_error(
     document: &SpdxDocument,

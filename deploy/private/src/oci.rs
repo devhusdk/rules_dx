@@ -98,10 +98,6 @@ impl Display for OciError {
 }
 
 impl error::Error for OciError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::DockerConfigDir(ref source) | Self::Layout(ref source) => Some(source),

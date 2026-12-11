@@ -73,22 +73,7 @@ impl fmt::Display for ProvenanceError {
     }
 }
 
-impl core::error::Error for ProvenanceError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
-}
+impl core::error::Error for ProvenanceError {}
 
 pub(crate) fn statement_error(
     statement: &Statement,

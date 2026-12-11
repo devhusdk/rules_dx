@@ -214,11 +214,6 @@ impl fmt::Display for SymbolsError {
 
 impl Error for SymbolsError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Corrupt { ref source, .. } | Self::Unreadable { ref source, .. } => Some(source),

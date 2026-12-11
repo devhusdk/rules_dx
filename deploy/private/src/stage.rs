@@ -24,11 +24,6 @@ impl Display for StageError {
 
 impl Error for StageError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(&self.source)
     }

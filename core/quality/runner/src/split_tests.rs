@@ -1228,7 +1228,7 @@ fn lychee_stages_markdown_siblings_as_context() {
         0i32,
         Vec::new(),
     )]);
-    clean.runs[0].stdout = br#"{"fail_map":{}}"#.to_vec();
+    clean.runs[0].stdout = br#"{"error_map":{}}"#.to_vec();
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(

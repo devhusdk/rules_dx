@@ -104,16 +104,6 @@ impl fmt::Display for SwiftExtractError {
 
 impl Error for SwiftExtractError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Io(ref error) => Some(error),

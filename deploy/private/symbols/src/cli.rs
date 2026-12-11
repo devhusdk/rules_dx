@@ -51,10 +51,6 @@ impl fmt::Display for CliError {
 }
 
 impl Error for CliError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Encode(ref error) => Some(error),

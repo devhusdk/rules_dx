@@ -334,12 +334,7 @@ impl fmt::Display for Error {
     }
 }
 
-impl error::Error for Error {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        None
-    }
-}
+impl error::Error for Error {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Spec {

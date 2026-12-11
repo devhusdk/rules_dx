@@ -75,11 +75,6 @@ impl fmt::Display for DExtractError {
 
 impl Error for DExtractError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Malformed(ref error) => Some(error),

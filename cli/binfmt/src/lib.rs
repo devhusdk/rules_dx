@@ -50,22 +50,7 @@ impl fmt::Display for Error {
     }
 }
 
-impl core::error::Error for Error {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
-}
+impl core::error::Error for Error {}
 
 impl Format {
     #[must_use]

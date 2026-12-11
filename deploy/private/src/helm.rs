@@ -71,10 +71,6 @@ impl fmt::Display for HelmError {
 }
 
 impl error::Error for HelmError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Stage { ref source } | Self::ReadChart { ref source } => Some(source),

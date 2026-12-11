@@ -188,10 +188,6 @@ impl fmt::Display for NugetError {
 }
 
 impl error::Error for NugetError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::VersionPartTooLarge { ref source, .. } => Some(source),

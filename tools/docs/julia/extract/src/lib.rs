@@ -64,14 +64,6 @@ impl fmt::Display for JuliaExtractError {
 }
 
 impl Error for JuliaExtractError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),

@@ -31,22 +31,7 @@ impl Display for FlagError {
     }
 }
 
-impl Error for FlagError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for FlagError {}
 
 impl From<FlagError> for String {
     #[inline]
@@ -111,22 +96,7 @@ impl Display for SourcesError {
     }
 }
 
-impl Error for SourcesError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for SourcesError {}
 
 impl From<SourcesError> for String {
     #[inline]
@@ -153,16 +123,6 @@ impl Display for WriteShardError {
 }
 
 impl Error for WriteShardError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {

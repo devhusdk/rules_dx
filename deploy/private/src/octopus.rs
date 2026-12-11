@@ -173,11 +173,6 @@ impl fmt::Display for OctopusError {
 
 impl Error for OctopusError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),

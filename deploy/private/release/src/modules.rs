@@ -137,22 +137,7 @@ impl fmt::Display for ModuleError {
     }
 }
 
-impl core::error::Error for ModuleError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
-}
+impl core::error::Error for ModuleError {}
 
 type Call = Vec<(String, String)>;
 

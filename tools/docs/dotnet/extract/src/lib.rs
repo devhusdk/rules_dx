@@ -122,14 +122,6 @@ impl fmt::Display for DotnetExtractError {
 }
 
 impl Error for DotnetExtractError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Flag(ref error) = *self {
             return Some(error);

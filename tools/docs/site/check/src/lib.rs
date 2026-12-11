@@ -51,12 +51,7 @@ impl Display for ArgsError {
     }
 }
 
-impl Error for ArgsError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for ArgsError {}
 
 #[derive(Debug)]
 pub enum CheckError {

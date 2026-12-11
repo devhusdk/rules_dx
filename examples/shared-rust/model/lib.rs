@@ -131,12 +131,7 @@ impl fmt::Display for ParseError {
     }
 }
 
-impl Error for ParseError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        None
-    }
-}
+impl Error for ParseError {}
 
 /// Trims a title and validates it.
 ///

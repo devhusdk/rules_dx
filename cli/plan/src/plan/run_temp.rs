@@ -55,10 +55,7 @@ pub fn run_id(pid: u32, nonce: u64, temp_dir: &Path) -> String {
     let suffix = temp_dir
         .file_name()
         .and_then(|name| name.to_str())
-        .and_then(|name| {
-            name.strip_prefix(&format!("dx-run-{pid}-"))
-                .or_else(|| name.strip_prefix("dx-run-"))
-        })
+        .and_then(|name| name.strip_prefix(&format!("dx-run-{pid}-")))
         .filter(|suffix| !suffix.is_empty());
     suffix.map_or_else(
         || format!("{pid}-{nonce}"),
@@ -150,7 +147,6 @@ mod tests {
     fn run_id_is_stable_per_run_and_differs_by_nonce() {
         let dir = Path::new("/tmp/dx-run-7-AbC123");
         assert_eq!(run_id(7, 1, dir), "7-1-AbC123");
-        assert_eq!(run_id(7, 1, Path::new("/tmp/dx-run-AbC123")), "7-1-AbC123");
         assert_eq!(run_id(7, 1, dir), run_id(7, 1, dir));
         assert_ne!(run_id(7, 1, dir), run_id(7, 2, dir));
         assert_eq!(run_id(7, 1, Path::new("/tmp/harness")), "7-1");
@@ -181,15 +177,12 @@ mod tests {
         let (live, _) = create_run_temp_dir(base_second, process::id()).expect("live dir");
         let unlocked = base_second.join("dx-run-1-nolock");
         fs::create_dir_all(&unlocked).expect("nolock dir");
-        let old_format = base_second.join("dx-run-abcdef");
-        fs::create_dir_all(&old_format).expect("old dir");
         let bep = base_second.join("dx-bep-1-0.bin");
         fs::write(&bep, b"{}").expect("bep");
         remove_stale_run_dirs(base_second);
         assert!(!gone.exists(), "a dir with an unlocked owner must go");
         assert!(live.path().is_dir(), "a held dir must stay");
         assert!(unlocked.is_dir(), "a dir without owner.lock must stay");
-        assert!(old_format.is_dir(), "an old-format dir must stay");
         assert!(bep.is_file(), "other dx files must stay");
         live.close().expect("close live");
     }

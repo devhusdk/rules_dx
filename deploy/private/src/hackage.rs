@@ -118,10 +118,6 @@ impl fmt::Display for HackageError {
 }
 
 impl Error for HackageError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Open {

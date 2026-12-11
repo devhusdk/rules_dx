@@ -80,16 +80,6 @@ impl fmt::Display for OcamlExtractError {
 
 impl error::Error for OcamlExtractError {
     #[inline]
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Io(ref error) => Some(error),

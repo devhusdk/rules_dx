@@ -97,11 +97,6 @@ impl fmt::Display for LuarocksError {
 
 impl Error for LuarocksError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),

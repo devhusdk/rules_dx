@@ -742,16 +742,6 @@ impl fmt::Display for PublishError {
 
 impl core::error::Error for PublishError {
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Read { ref source, .. } => Some(source),

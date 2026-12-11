@@ -78,11 +78,6 @@ impl fmt::Display for BeamExtractError {
 
 impl Error for BeamExtractError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Json(ref error) => Some(error),

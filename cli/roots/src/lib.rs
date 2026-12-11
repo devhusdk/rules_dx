@@ -25,22 +25,7 @@ impl Display for ExactScopeError {
     }
 }
 
-impl Error for ExactScopeError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for ExactScopeError {}
 
 #[inline]
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {

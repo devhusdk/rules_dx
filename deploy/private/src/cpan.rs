@@ -135,10 +135,6 @@ impl fmt::Display for CpanError {
 }
 
 impl error::Error for CpanError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::Open { ref source, .. } | Self::InvalidDist { ref source, .. } => Some(source),

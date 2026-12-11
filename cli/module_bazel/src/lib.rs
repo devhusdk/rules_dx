@@ -1805,12 +1805,7 @@ impl<E: Display> Display for LoadError<E> {
     }
 }
 
-impl<E: Debug + Display> error::Error for LoadError<E> {
-    #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        None
-    }
-}
+impl<E: Debug + Display> error::Error for LoadError<E> {}
 
 const fn dialect() -> Dialect {
     Dialect {

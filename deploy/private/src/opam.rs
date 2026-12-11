@@ -92,11 +92,6 @@ impl fmt::Display for OpamError {
 
 impl Error for OpamError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Client(ref source) => Some(source),

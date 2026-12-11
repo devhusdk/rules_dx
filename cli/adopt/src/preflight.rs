@@ -78,7 +78,6 @@ pub enum Kind {
     BazelrcConflict,
     OverrideConflict,
     ToolchainConflict,
-    WorkspaceIgnored,
 }
 
 impl Kind {
@@ -89,7 +88,6 @@ impl Kind {
             Self::OverrideConflict => "override_conflict",
             Self::ToolchainConflict => "toolchain_conflict",
             Self::BazelrcConflict => "bazelrc_conflict",
-            Self::WorkspaceIgnored => "workspace_ignored",
         }
     }
 }
@@ -181,24 +179,6 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
         .extend(toolchain_conflicts(&sources, snippet_module.as_ref()));
     result.findings.extend(bazelrc_conflicts(root));
     result
-}
-
-#[must_use]
-#[inline]
-pub fn workspace_finding(root: &Path) -> Option<Finding> {
-    let file = ["WORKSPACE", "WORKSPACE.bazel"]
-        .into_iter()
-        .find(|name| root.join(name).is_file())?;
-    Some(Finding {
-        after: "ignored by Bazel 9".to_owned(),
-        before: "read by Bazel 7".to_owned(),
-        file: file.to_owned(),
-        hard: false,
-        hint: "WORKSPACE is not read by Bazel 9; move its repos to MODULE.bazel".to_owned(),
-        kind: Kind::WorkspaceIgnored,
-        line: 1,
-        subject: file.to_owned(),
-    })
 }
 
 fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
@@ -621,17 +601,6 @@ mod tests {
             assert_eq!(plan.findings.len(), 1, "{text}");
             assert!(!plan.findings[0].hard);
         }
-    }
-
-    #[test]
-    fn workspace_file_is_an_advisory_finding() {
-        for name in ["WORKSPACE", "WORKSPACE.bazel"] {
-            let dir = scratch(&[(name, "")]);
-            let finding = workspace_finding(dir.path()).expect("finding");
-            assert_eq!(finding.kind.id(), "workspace_ignored");
-            assert_eq!((finding.file.as_str(), finding.hard), (name, false));
-        }
-        assert!(workspace_finding(scratch(&[("MODULE.bazel", "")]).path()).is_none());
     }
 
     #[test]

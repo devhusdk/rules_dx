@@ -5,6 +5,7 @@ load("//bicep/private/quality:bicep_tools.bzl", _BICEP = "TOOLS")
 load("//cc/private/quality:cc_tools.bzl", _CC = "TOOLS")
 load("//cloudformation/private/quality:cloudformation_tools.bzl", _CLOUDFORMATION = "TOOLS")
 load("//cmake/private/quality:cmake_tools.bzl", _CMAKE = "TOOLS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:families/core_tools.bzl", _CORE = "TOOLS")
 load("//core/quality:families/cue_tools.bzl", _CUE = "TOOLS")
 load("//core/quality:families/html_template_tools.bzl", _HTML_TEMPLATE = "TOOLS")
@@ -92,8 +93,32 @@ FAMILY_TOOLS = {
     "zig": _ZIG,
 }
 
+def _compact_platforms(families):
+    """Returns families with each support entry's platforms list swapped for a placeholder, plus the one-line renderings."""
+    lines = {}
+    out = {}
+    for family, rows in families.items():
+        new_rows = []
+        for row in rows:
+            new_row = json.decode(json.encode(row))
+            for entry in new_row.get("support", []):
+                platforms = entry["platforms"]
+                unknown = [p for p in platforms if p not in HOST_PLATFORMS]
+                if unknown:
+                    fail("tool {} of family {} lists platforms outside HOST_PLATFORMS: {}".format(new_row.get("id"), family, unknown))
+                key = "@@platforms:{}@@".format(len(lines))
+                lines[key] = "[" + ", ".join([json.encode(p) for p in platforms]) + "]"
+                entry["platforms"] = key
+            new_rows.append(new_row)
+        out[family] = new_rows
+    return out, lines
+
 def tools_registry_bzl():
     """Returns the source of //core/quality:tools_registry.bzl."""
+    compact, lines = _compact_platforms(FAMILY_TOOLS)
+    body = json.encode_indent(compact, indent = "  ")
+    for key, line in lines.items():
+        body = body.replace('"' + key + '"', line)
     return ('"""Generated from every family tool in //tools/quality:family_tools.bzl by //core/quality:tools_registry; refresh with bazel run //core/quality:tools_registry."""\n\n' +
             'visibility("private")\n\n' +
-            'FAMILY_TOOL_ROWS = json.decode(r"""' + json.encode_indent(FAMILY_TOOLS, indent = "  ") + '""")\n')
+            'FAMILY_TOOL_ROWS = json.decode(r"""' + body + '""")\n')

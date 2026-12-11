@@ -1,8 +1,8 @@
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary")
 load("//swift/tests:defs_tests.bzl", "swift_binary_dynamic_crt_test", "swift_binary_provider_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(
@@ -43,31 +43,39 @@ dx_hello_output_test(
     tags = ["block-network"],
 )
 
-sh_test(
+rust_test(
     name = "usage_test",
-    srcs = ["usage_test.sh"],
-    args = ["$(rootpath :ledger)"] + on_windows(
-        ["160"],
-        ["64"],
-    ),
+    srcs = ["usage_test.rs"],
     data = [":ledger"],
+    env = on_windows(
+        {
+            "LEDGER": "$(rlocationpath :ledger)",
+            "WANT_EXIT": "160",
+        },
+        {
+            "LEDGER": "$(rlocationpath :ledger)",
+            "WANT_EXIT": "64",
+        },
+    ),
     tags = ["block-network"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
-sh_test(
+rust_test(
     name = "relocate_test",
     size = "small",
-    srcs = ["relocate_test.sh"],
-    args = [
-        "$(rootpath @llvm//tools:llvm-readelf)",
-        "$(rootpath :ledger)",
-    ],
+    srcs = ["relocate_test.rs"],
     data = [
         ":ledger",
         "@llvm//tools:llvm-readelf",
     ],
+    env = {
+        "LEDGER": "$(rlocationpath :ledger)",
+        "READELF": "$(rlocationpath @llvm//tools:llvm-readelf)",
+    },
     tags = ["block-network"],
     target_compatible_with = _LINUX,
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

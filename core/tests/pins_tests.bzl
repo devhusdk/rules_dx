@@ -2,6 +2,7 @@
 
 load("//core:pinned_archive.bzl", "ARCHIVE_TYPES")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
@@ -44,7 +45,7 @@ def _checks():
             entries += cell.get("components", {}).values()
         checks += [
             expect_true(name + " has entries", len(entries) > 0),
-            expect_true(name + " cells are host cells", all([cell in ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"] for cell in pins.get("cells", {})])),
+            expect_true(name + " cells are host cells", all([cell in HOST_PLATFORMS for cell in pins.get("cells", {})])),
         ]
     checks.append(expect_true("archives are read", len(ARCHIVES) > 0))
     for name, pin in ARCHIVES.items():

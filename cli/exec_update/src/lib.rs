@@ -4,7 +4,6 @@ mod github;
 mod patch_drop;
 mod staged;
 #[cfg(test)]
-#[cfg(unix)]
 mod test_env;
 mod update;
 mod update_add_missing;

@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/bazel-gazelle#1215
+Upstream: bazel-contrib/bazel-gazelle#1215, bazel-contrib/bazel-gazelle#2528
 diff --git a/v2/rule/expr.go b/v2/rule/expr.go
 index 0c57106..7f1a2e9 100644
 --- a/v2/rule/expr.go

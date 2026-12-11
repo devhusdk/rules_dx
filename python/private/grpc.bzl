@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core:platform_key.bzl", "path_list_separator")
 load(":defs.bzl", "python_binary", "python_library")
 
 def _out_dir(ctx, info):
@@ -35,7 +36,7 @@ def _srcs_impl(ctx):
     args = ctx.actions.args()
     args.add_joined(
         info.transitive_descriptor_sets,
-        join_with = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":",
+        join_with = path_list_separator(ctx.attr._exec_os[ExecOsInfo].windows),
         format_joined = "--descriptor_set_in=%s",
     )
     args.add("--grpc_python_out=" + _out_dir(ctx, info))

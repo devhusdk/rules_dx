@@ -4,7 +4,7 @@ load("@rules_ruby//ruby:defs.bzl", _rb_binary = "rb_binary", _rb_library = "rb_l
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
@@ -63,7 +63,7 @@ def _ruby_test_coverage(ctx, upstream):
         )
     gems = ctx.files._ruby_coverage_gems
     upstream_env = dx_forwarded_run_environment(upstream).environment
-    sep = ";" if target_is_windows(ctx) else ":"
+    sep = path_list_separator(target_is_windows(ctx))
     dirs = ruby_coverage_lib_dirs([f.short_path for f in gems])
     if upstream_env.get("RUBYLIB"):
         dirs.append(upstream_env["RUBYLIB"])

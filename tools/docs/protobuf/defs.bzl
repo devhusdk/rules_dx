@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -27,7 +28,7 @@ def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extra
     names = [_root_relative(src, root) for src in sources]
     args = ctx.actions.args()
     args.add("--proto_path=" + (root if root else "."))
-    args.add_joined("--descriptor_set_in", descriptor_sets, join_with = ";" if windows else ":", map_each = file_path, omit_if_empty = True)
+    args.add_joined("--descriptor_set_in", descriptor_sets, join_with = path_list_separator(windows), map_each = file_path, omit_if_empty = True)
     args.add("--include_source_info")
     args.add("--descriptor_set_out", descriptor)
     args.add_all(sources)

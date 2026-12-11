@@ -2,14 +2,14 @@
 use crate::fs;
 #[cfg(unix)]
 use crate::process;
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use crate::spawn;
 use std::fs::File;
 use std::path::Path;
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[inline]
 pub fn watch_parent(command: &mut Command) {
     spawn::die_with_parent(command, process::SIGTERM);

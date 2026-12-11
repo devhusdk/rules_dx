@@ -59,8 +59,9 @@ def _elixir_ebin_dir_impl(ctx):
     out = ctx.actions.declare_directory(ctx.attr.dest)
     tools = coreutils(ctx)
     args = ctx.actions.args()
+    args.add("-r")
     args.add("-t", out.path)
-    args.add_all([ctx.file.beam_files_dir], expand_directories = True)
+    args.add(ctx.file.beam_files_dir.path + "/.")
     args.add(ctx.file.app_file)
     ctx.actions.run(
         mnemonic = "DxElixirEbin",

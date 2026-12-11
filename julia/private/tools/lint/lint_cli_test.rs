@@ -35,12 +35,7 @@ mod tests {
             .env("TMPDIR", dir)
             .run_output()
             .unwrap_or_else(|error| panic!("spawn: {error}"));
-        assert_eq!(
-            out.status.code(),
-            Some(0i32),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        assert_exit_code(&out, 0);
         fs::read_to_string(report).unwrap()
     }
 

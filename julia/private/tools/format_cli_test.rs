@@ -35,7 +35,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("julia-format").unwrap();
         let file = source(scratch.path(), "clean", CLEAN);
         let out = run("--check", &[&file]);
-        assert_eq!(out.status.code(), Some(0i32), "{}", text(&out.stderr));
+        assert_exit_code(&out, 0);
         assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
     }
 
@@ -50,7 +50,7 @@ mod tests {
         let fixed = run("--apply", &[&file]);
         assert_exit_code(&fixed, 0);
         assert_eq!(fs::read_to_string(&file).unwrap(), CLEAN);
-        assert_eq!(run("--check", &[&file]).status.code(), Some(0i32));
+        assert_exit_code(&run("--check", &[&file]), 0);
     }
 
     #[test]

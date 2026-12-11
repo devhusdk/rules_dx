@@ -33,12 +33,7 @@ mod tests {
     fn clean_file_gives_an_empty_report() {
         let scratch = dx_test_scratch::scratch("julia-jet").unwrap();
         let (out, report) = run(scratch.path(), "clean.jl");
-        assert_eq!(
-            out.status.code(),
-            Some(0i32),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        assert_exit_code(&out, 0);
         assert_eq!(fs::read_to_string(report).unwrap(), "");
     }
 
@@ -46,12 +41,7 @@ mod tests {
     fn undefined_global_is_reported_at_its_line() {
         let scratch = dx_test_scratch::scratch("julia-jet").unwrap();
         let (out, report) = run(scratch.path(), "buggy.jl");
-        assert_eq!(
-            out.status.code(),
-            Some(0i32),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        assert_exit_code(&out, 0);
         let body = fs::read_to_string(report).unwrap();
         assert!(body.contains("\"v\":1"), "{body}");
         assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");

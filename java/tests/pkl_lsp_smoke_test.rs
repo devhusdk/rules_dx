@@ -1,4 +1,5 @@
 use dx_testing::CommandExt as _;
+use dx_testing::assert_exit_code;
 use dx_testing::{env_file, resolve_runfiles, scratch_dir};
 use std::process::{Command, Output};
 
@@ -21,12 +22,7 @@ fn run(fixture: &str) -> Output {
 fn clean_file_has_no_diagnostics() {
     let out = run("clean.pkl");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(
-        out.status.code(),
-        Some(0i32),
-        "{stdout}{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert_exit_code(&out, 0);
     assert_eq!(stdout.trim(), "");
 }
 
@@ -34,11 +30,6 @@ fn clean_file_has_no_diagnostics() {
 fn unused_local_is_reported_on_its_line() {
     let out = run("unused.pkl");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(
-        out.status.code(),
-        Some(1i32),
-        "{stdout}{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert_exit_code(&out, 1);
     assert!(stdout.contains("\"line\":2"), "{stdout}");
 }

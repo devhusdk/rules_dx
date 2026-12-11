@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::env_file;
     use serde_json as _;
     use std::fs;
@@ -45,7 +46,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dart-format").unwrap();
         let file = source(scratch.path(), "clean", CLEAN);
         let out = run(&CHECK, &file);
-        assert_eq!(out.status.code(), Some(0i32), "{}", text(&out.stderr));
+        assert_exit_code(&out, 0);
     }
 
     #[test]
@@ -53,10 +54,10 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dart-format").unwrap();
         let file = source(scratch.path(), "dirty", DIRTY);
         let out = run(&CHECK, &file);
-        assert_eq!(out.status.code(), Some(1i32), "{}", text(&out.stderr));
+        assert_exit_code(&out, 1);
         assert!(text(&out.stdout).contains(&format!("Changed {}", file.display())));
         let fixed = run(&[], &file);
-        assert_eq!(fixed.status.code(), Some(0i32), "{}", text(&fixed.stderr));
+        assert_exit_code(&fixed, 0);
         assert_eq!(fs::read_to_string(&file).expect("read"), CLEAN);
     }
 
@@ -65,7 +66,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dart-format").unwrap();
         let file = source(scratch.path(), "broken", BROKEN);
         let out = run(&CHECK, &file);
-        assert_eq!(out.status.code(), Some(65i32));
+        assert_exit_code(&out, 65);
         let stderr = text(&out.stderr);
         assert!(stderr.contains("broken.dart:"), "{stderr}");
     }

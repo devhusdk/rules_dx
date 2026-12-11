@@ -6,6 +6,8 @@ pub mod exit_codes;
 
 pub mod http;
 
+pub mod package;
+
 use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::fmt::Write as _;

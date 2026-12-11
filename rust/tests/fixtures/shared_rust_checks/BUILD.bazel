@@ -9,69 +9,44 @@ exports_files([
     "check_lifecycle.sh",
 ])
 
-sh_test(
-    name = "inspect_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath //examples/shared-rust:tasks_apk_file)",
-        "com.example.dxsharedtasks",
-        "tasks_apk_bin",
-        "arm64-v8a,x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "31",
-        "'DX Shared Tasks'",
-        "$(rootpath //examples/shared-rust:assets/board.txt)",
-        "$(rootpath //examples/shared-rust:assets/notes.txt)",
-    ],
-    data = [
-        "//examples/shared-rust:assets/board.txt",
-        "//examples/shared-rust:assets/notes.txt",
-        "//examples/shared-rust:tasks_apk_file",
-        "@android_ndk_toolchain//:llvm_readelf",
-        "@dx_android_sdk//:aapt",
-        "@dx_android_sdk//:apksigner_jar",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
-        "DX_JAVA": "$(JAVA_ROOTPATH)",
-    },
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-)
-
-sh_test(
-    name = "inspect_consumer_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath @shared_consumer//:consumer_apk_file)",
-        "org.example.consumer.tasks",
-        "consumer_apk_bin",
-        "x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "33",
-        "'Consumer Tasks'",
-        "$(rootpath @shared_consumer//:assets/board.txt)",
-        "$(rootpath @shared_consumer//:assets/notes.txt)",
-    ],
-    data = [
-        "@android_ndk_toolchain//:llvm_readelf",
-        "@dx_android_sdk//:aapt",
-        "@dx_android_sdk//:apksigner_jar",
-        "@rules_java//toolchains:current_java_runtime",
-        "@shared_consumer//:assets/board.txt",
-        "@shared_consumer//:assets/notes.txt",
-        "@shared_consumer//:consumer_apk_file",
-    ],
-    env = {
-        "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
-        "DX_JAVA": "$(JAVA_ROOTPATH)",
-    },
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-)
+[
+    rust_test(
+        name = name,
+        size = "small",
+        srcs = ["tests/inspect_apk_test.rs"],
+        crate_root = "tests/inspect_apk_test.rs",
+        data = [
+            apk,
+            board,
+            notes,
+            "@dx_android_sdk//:aapt",
+            "@dx_android_sdk//:apksigner_jar",
+            "@rules_java//toolchains:current_java_runtime",
+        ],
+        env = {
+            "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
+            "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
+            "DX_JAVA": "$(JAVA_ROOTPATH)",
+            "INSPECT_ABIS": abis,
+            "INSPECT_APK": "$(rootpath %s)" % apk,
+            "INSPECT_APP_ID": app_id,
+            "INSPECT_BOARD": "$(rootpath %s)" % board,
+            "INSPECT_LABEL": label,
+            "INSPECT_LIB": lib,
+            "INSPECT_MIN_SDK": min_sdk,
+            "INSPECT_NOTES": "$(rootpath %s)" % notes,
+        },
+        target_compatible_with = platform_constraints("linux_x86_64"),
+        toolchains = ["@rules_java//toolchains:current_java_runtime"],
+        deps = [
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, apk, app_id, lib, abis, min_sdk, label, board, notes in [
+        ("inspect_apk_test", "//examples/shared-rust:tasks_apk_file", "com.example.dxsharedtasks", "tasks_apk_bin", "arm64-v8a,x86_64", "31", "DX Shared Tasks", "//examples/shared-rust:assets/board.txt", "//examples/shared-rust:assets/notes.txt"),
+        ("inspect_consumer_apk_test", "@shared_consumer//:consumer_apk_file", "org.example.consumer.tasks", "consumer_apk_bin", "x86_64", "33", "Consumer Tasks", "@shared_consumer//:assets/board.txt", "@shared_consumer//:assets/notes.txt"),
+    ]
+]
 
 sh_test(
     name = "lifecycle_check_test",

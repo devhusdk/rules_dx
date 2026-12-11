@@ -112,7 +112,7 @@ impl Driver {
             .arg(self.dir.join("out.json"))
             .current_dir(cwd)
             .env_clear()
-            .env("HOME", home)
+            .envs(dx_testing::hermetic_vars(home))
             .env("PATH", self.dir.join("bin"))
             .run_output()
             .map_err(|error| format!("run ruby: {error}"))?;

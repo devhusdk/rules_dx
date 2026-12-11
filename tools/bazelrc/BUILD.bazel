@@ -47,18 +47,17 @@ genrule(
     visibility = ["//docs:__pkg__"],
 )
 
-nested_bazel_test(
-    name = "ci_remote_outage_test",
-    size = "large",
-    timeout = "moderate",
-    srcs = ["ci_remote_outage_test.rs"],
-    crate_name = "ci_remote_outage_test",
-    crate_root = "ci_remote_outage_test.rs",
-    target_compatible_with = ["@platforms//os:linux"],
+rust_test(
+    name = "remote_cache_rc_test",
+    size = "small",
+    srcs = ["remote_cache_rc_test.rs"],
+    crate_name = "remote_cache_rc_test",
+    crate_root = "remote_cache_rc_test.rs",
+    data = ["//:.bazelrc"],
+    env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
     deps = [
         ":dx_preset",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
     ],
 )
 
@@ -95,9 +94,9 @@ exports_files(
 test_suite(
     name = "all",
     tests = [
-        ":ci_remote_outage_test",
         ":contributor_remote_cache_test",
         ":dx_preset_test",
+        ":remote_cache_rc_test",
     ],
 )
 

@@ -145,32 +145,12 @@ PREBUILT_GUARD_ENV = {
 }
 
 nested_bazel_test(
-    name = "go_prebuilt_guard_test",
-    srcs = ["go_prebuilt_guard_test.rs"],
-    crate_name = "go_prebuilt_guard_test",
-    crate_root = "go_prebuilt_guard_test.rs",
+    name = "prebuilt_guard_consumer_test",
+    srcs = ["prebuilt_guard_consumer_test.rs"],
+    crate_name = "prebuilt_guard_consumer_test",
+    crate_root = "prebuilt_guard_consumer_test.rs",
     data = PREBUILT_GUARD_DATA,
-    env = PREBUILT_GUARD_ENV | {"DX_GO_GUARD_LANGS": " ".join(GO_GUARD_LANGS)},
-    deps = [":consumer_network"],
-)
-
-nested_bazel_test(
-    name = "rust_prebuilt_guard_test",
-    srcs = ["rust_prebuilt_guard_test.rs"],
-    crate_name = "rust_prebuilt_guard_test",
-    crate_root = "rust_prebuilt_guard_test.rs",
-    data = PREBUILT_GUARD_DATA,
-    env = PREBUILT_GUARD_ENV | {"DX_RUST_GUARD_LANGS": " ".join(RUST_GUARD_LANGS)},
-    deps = [":consumer_network"],
-)
-
-nested_bazel_test(
-    name = "java_prebuilt_guard_test",
-    srcs = ["java_prebuilt_guard_test.rs"],
-    crate_name = "java_prebuilt_guard_test",
-    crate_root = "java_prebuilt_guard_test.rs",
-    data = PREBUILT_GUARD_DATA,
-    env = PREBUILT_GUARD_ENV | {"DX_JAVA_GUARD_LANGS": " ".join(JAVA_GUARD_LANGS)},
+    env = PREBUILT_GUARD_ENV | {"DX_GUARD_LANGS": " ".join(GO_GUARD_LANGS + RUST_GUARD_LANGS + JAVA_GUARD_LANGS)},
     deps = [":consumer_network"],
 )
 
@@ -184,11 +164,7 @@ real_source_target(
     tags = ["corpus"],
 )
 
-PREBUILT_GUARD_TESTS = [
-    "//tools/testing/consumer:go_prebuilt_guard_test",
-    "//tools/testing/consumer:java_prebuilt_guard_test",
-    "//tools/testing/consumer:rust_prebuilt_guard_test",
-]
+PREBUILT_GUARD_TESTS = ["//tools/testing/consumer:prebuilt_guard_consumer_test"]
 
 genquery(
     name = "prebuilt_guard_plan_deps",

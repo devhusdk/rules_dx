@@ -96,7 +96,23 @@ nested_bazel_test(
     aliases = aliases(),
     args = [
         "--exact",
-        "tests::generate_keeps_the_committed_files_and_the_consumer_tests_and_checks_clean",
+        "tests::dx_check_passes_on_the_generated_consumer",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
+    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_generate_clean_test",
+    srcs = ["e2e_consumer_test.rs"],
+    aliases = aliases(),
+    args = [
+        "--exact",
+        "tests::generate_keeps_the_committed_files",
     ],
     crate_name = "e2e_consumer_test",
     crate_root = "e2e_consumer_test.rs",

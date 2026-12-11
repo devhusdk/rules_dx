@@ -118,10 +118,10 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let external = external_dir(&case);
     problems.extend(eager_repos(&fetched_repos(&external), &lazy, &langs));
     problems.extend(placeholder_inputs(&case, &external, &rules));
-    if let [lang] = langs.as_slice()
-        && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
-    {
-        problems.extend(foreign_docs_problems(&case, lang, fragments, &targets));
+    for lang in &langs {
+        if let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang) {
+            problems.extend(foreign_docs_problems(&case, lang, fragments, &targets));
+        }
     }
     assert!(
         problems.is_empty(),

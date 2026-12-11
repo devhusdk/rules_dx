@@ -23,6 +23,8 @@ load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core/private:platform_constraints.bzl", "cell_constraints")
+load("//core/private:toolchain_target.bzl", "toolchain_target")
 
 _AUTO_BINARY_PREFIX = "auto"
 
@@ -354,11 +356,14 @@ def _gcc_toolchains_hub_impl(rctx):
 
     toolchain_repo = rctx.attr.toolchain_repo
     content = [_HUB_BUILD_FILE_HEADER]
-    content.append(_HUB_TOOLCHAIN_TEMPLATE.format(
+    content.append(toolchain_target(
+        name = "cc_toolchain",
+        exec_compatible_with = cell_constraints("linux_x86_64"),
         target_compatible_with = target_compatible_with,
         target_settings = target_settings,
-        toolchain_repo = toolchain_repo,
-    ))
+        toolchain = "@{}//:_cc_toolchain".format(toolchain_repo),
+        toolchain_type = "@rules_cc//cc:toolchain_type",
+    ).rstrip("\n"))
     for target in _HUB_ALIASED_TARGETS:
         content.append(_HUB_ALIAS_TEMPLATE.format(target = target, actual = "@{}//:{}".format(toolchain_repo, target)))
 
@@ -496,19 +501,6 @@ _HUB_ALIASED_TARGETS = [
 ]
 
 _HUB_BUILD_FILE_HEADER = '''package(default_visibility = ["//visibility:public"])'''
-
-_HUB_TOOLCHAIN_TEMPLATE = '''\
-toolchain(
-    name = "cc_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = {target_compatible_with},
-    target_settings = {target_settings},
-    toolchain = "@{toolchain_repo}//:_cc_toolchain",
-    toolchain_type = "@rules_cc//cc:toolchain_type",
-)'''
 
 _TOOLCHAIN_BUILD_FILE_CONTENT = """\
 load("@rules_cc//cc:defs.bzl", "cc_toolchain", "cc_library")

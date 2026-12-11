@@ -73,10 +73,21 @@ mod tests {
         let line: usize = line_text.parse().unwrap();
         assert!(line > 0, "{}", symbolized.stdout);
         let source = String::from_utf8(read(&env_file("DX_KNOWN_SOURCE"))).unwrap();
-        let text = source.lines().nth(line - 1).unwrap_or("");
+        let source_lines: Vec<&str> = source.lines().collect();
+        let start = source_lines
+            .iter()
+            .position(|text| text.contains("dx_known_function(int value)"))
+            .expect("dx_known_function in known.c");
+        let end = source_lines
+            .iter()
+            .skip(start)
+            .position(|text| *text == "}")
+            .expect("end of dx_known_function")
+            .saturating_add(start);
         assert!(
-            text.contains("dx_known_function") || text.contains("x * 7"),
-            "line {line} is {text:?}"
+            (start..=end).contains(&(line - 1)),
+            "line {line} is {:?}, outside dx_known_function",
+            source_lines.get(line - 1)
         );
     }
 

@@ -130,6 +130,25 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
     )
     dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, visibility = visibility)
 
+def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
+    """Declares `<name>_fuzz_driver` with `driver_rule` and returns the struct(flags, driver) the libFuzzer binary adds."""
+    flags = select({
+        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
+        "//conditions:default": [],
+    })
+    driver_rule(
+        name = name + "_fuzz_driver",
+        testonly = True,
+        tags = driver_tags,
+        visibility = ["//visibility:private"],
+        **driver_kwargs
+    )
+    driver = select({
+        Label("@llvm//config:fuzzer_enabled"): [],
+        "//conditions:default": [":" + name + "_fuzz_driver"],
+    })
+    return struct(flags = flags, driver = driver)
+
 def dx_fuzz_test(
         name,
         binary_rule,

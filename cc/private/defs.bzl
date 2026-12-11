@@ -5,7 +5,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
-load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
@@ -314,21 +314,8 @@ _cc_driver_lib = dx_private_dep_rule(
 
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer."""
-    flags = select({
-        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
-        "//conditions:default": [],
-    })
-    _cc_driver_lib(
-        name = name + "_fuzz_driver",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    driver = select({
-        Label("@llvm//config:fuzzer_enabled"): [],
-        "//conditions:default": [":" + name + "_fuzz_driver"],
-    })
-    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + driver, "copts": flags + (copts or []), "linkopts": flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    fuzzer = dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.flags + (copts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):
     """A Google Benchmark binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

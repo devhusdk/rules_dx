@@ -363,11 +363,21 @@ fn strict_every_command_help_pins_usage_scopes_exits_output() {
 }
 
 #[cfg(unix)]
+fn non_utf8_arg() -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt as _;
+    std::ffi::OsString::from_vec(vec![0xff])
+}
+
+#[cfg(windows)]
+fn non_utf8_arg() -> std::ffi::OsString {
+    use std::os::windows::ffi::OsStringExt as _;
+    std::ffi::OsString::from_wide(&[0xd800])
+}
+
 #[test]
 fn strict_non_utf8_argv_fails_as_invalid_scope() {
     use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt as _;
-    let raw = OsString::from_vec(vec![0xff]);
+    let raw = non_utf8_arg();
     let lossy = raw.to_string_lossy().into_owned();
     assert!(raw.to_str().is_none(), "fixture must be non-UTF8");
     let argv = vec![OsString::from("lint"), raw.clone()];

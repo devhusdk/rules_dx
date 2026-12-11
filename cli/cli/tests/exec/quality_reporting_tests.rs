@@ -518,7 +518,6 @@ fn alias_reports_are_rejected_before_any_write() {
 }
 
 #[test]
-#[cfg(unix)]
 fn unwritable_report_destination_fails_with_cause() {
     let mut harness = Harness::new("report-unwritable");
     harness.write_source("src/a.py", "x = 1\n");

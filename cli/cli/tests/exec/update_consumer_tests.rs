@@ -1780,7 +1780,6 @@ fn consumer_go_layout_refusal_never_launches() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn consumer_check_with_a_lock_linking_outside_fails_before_launch() {
     for (argv, lock) in [
@@ -1796,7 +1795,7 @@ fn consumer_check_with_a_lock_linking_outside_fails_before_launch() {
         fs::write(&outside, b"outside\n").expect("outside");
         let at = harness.workspace.join(lock);
         fs::remove_file(&at).expect("remove lock");
-        std::os::unix::fs::symlink(&outside, &at).expect("link");
+        dx_testing::link_file(&outside, &at).expect("link");
         let runner = ScriptRunner::new(&[]);
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_eq!(code, 1i32, "{out}{err}");
@@ -1806,14 +1805,13 @@ fn consumer_check_with_a_lock_linking_outside_fails_before_launch() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn consumer_check_that_writes_through_an_inside_link_is_restored() {
     let harness = cargo_harness("link-in");
     let at = harness.workspace.join("consumer-rs/crates/Cargo.lock");
     let real = harness.workspace.join("consumer-rs/crates/real.lock");
     fs::rename(&at, &real).expect("rename");
-    std::os::unix::fs::symlink(&real, &at).expect("link");
+    dx_testing::link_file(&real, &at).expect("link");
     let before = fs::read(&real).expect("real");
     let runner = ScriptRunner::new(&[]);
     runner

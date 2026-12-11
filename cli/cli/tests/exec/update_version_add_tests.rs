@@ -114,7 +114,6 @@ fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn apply_refuses_a_manifest_linking_outside_the_workspace() {
     let harness = Harness::new("update-add-link-out");
@@ -128,7 +127,7 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
     fs::write(&outside, before).expect("outside");
     let at = harness.workspace.join(CARGO_PATH);
     fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
-    std::os::unix::fs::symlink(&outside, &at).expect("link");
+    dx_testing::link_file(&outside, &at).expect("link");
     let (code, out, err) = harness.run(&["update", "dx_crates:serde", "1.0.200", "--apply"]);
     assert_ne!(code, 0i32, "{out}{err}");
     assert!(

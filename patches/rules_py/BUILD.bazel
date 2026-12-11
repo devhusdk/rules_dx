@@ -5,6 +5,7 @@ exports_files([
     "external_repo_pytest_paths.patch",
     "host_interpreter_windows_arm64.patch",
     "host_libc_glibc.patch",
+    "hub_unknown_dep_group.patch",
     "interpreter_exports_python_bin.patch",
     "native_sdist_toolchain_env.patch",
     "native_sdist_toolchain_flags.patch",

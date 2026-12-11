@@ -4,13 +4,12 @@ import os
 import subprocess
 
 import grpc
-from grpc_test.stripped.v1 import ping_pb2_grpc
-
 from gazelle.protobuf.tests.grpc.v1 import (
     echo_pb2_grpc,
     greeter_pb2,
     greeter_pb2_grpc,
 )
+from grpc_test.stripped.v1 import ping_pb2_grpc
 
 
 def test_unary_call_to_go_server() -> None:

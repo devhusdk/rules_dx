@@ -1084,10 +1084,7 @@ pub(super) fn clippy_delegated_fix_applies_maybe_incorrect_only_with_unsafe() {
     assert_eq!(safe.terminal_diagnostics.len(), 1);
     assert!(!safe.initial_diagnostics[0].fixable);
     assert_eq!(safe.initial_diagnostics[0].unfixable_reason, "no_change");
-    assert_eq!(
-        risky.replacements[0].edits[0].replacement,
-        b"!v.is_empty()"
-    );
+    assert_eq!(risky.replacements[0].edits[0].replacement, b"!v.is_empty()");
     assert!(risky.initial_diagnostics[0].fixable);
     assert_eq!(risky.terminal_diagnostics, Vec::<Diagnostic>::new());
 }

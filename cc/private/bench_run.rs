@@ -111,7 +111,7 @@ fn run(args: &[String]) -> Result<(), (u8, String)> {
     let stdout = output.stdout_text();
     let _shown: io::Result<()> = io::stdout().write_all(stdout.as_bytes());
     if !output.success() {
-        return Err((failure_byte(output.code.unwrap_or(1)), String::new()));
+        return Err((failure_byte(output.shell_code()), String::new()));
     }
     let json =
         render(&stdout).ok_or_else(|| (1, "no benchmark results in the output".to_owned()))?;

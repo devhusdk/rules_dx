@@ -73,7 +73,7 @@ pub enum ArgsError {
     MissingValue { option: String },
     #[error("option {option:?} requires --output=json")]
     NeedsJson { option: &'static str },
-    #[error("option \"--plan-only\" requires \"--affected\"")]
+    #[error("option \"--plan-only\" requires \"--affected\" or a scope")]
     PlanOnlyNeedsAffected,
     #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
     PlatformsNeedCheck,

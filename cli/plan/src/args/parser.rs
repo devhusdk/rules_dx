@@ -440,7 +440,7 @@ where
     if lint_scope.is_some() && !affected {
         return Err(ArgsError::LintScopeNeedsAffected);
     }
-    if plan_only && !affected {
+    if plan_only && !affected && (command == Command::Check || targets.is_empty()) {
         return Err(ArgsError::PlanOnlyNeedsAffected);
     }
     if affected && here {

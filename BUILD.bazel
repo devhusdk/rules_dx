@@ -1349,7 +1349,6 @@ real_source_target(
         "//tools/testing/hermetic:consumers/python/service.BUILD.bazel",
         "//tools/testing/hermetic:consumers/scala_scalafix/app.BUILD.bazel",
         "//tools/testing/hermetic:consumers/scala_scalafix/root.BUILD.bazel",
-        "//deploy/private/pins:archives.bzl",
     ],
     tags = ["corpus"],
 )

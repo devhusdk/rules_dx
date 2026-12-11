@@ -611,7 +611,7 @@ flag_group! {
 flag_group! {
     const
     PlanOnlyFlag, {
-        #[arg(long = "plan-only", overrides_with = "plan_only", help = "With --affected, print the affected plan and exit without building")]
+        #[arg(long = "plan-only", overrides_with = "plan_only", help = "Print the targets that would run (affected, or the given scopes) and exit without building")]
         plan_only: bool,
     }
 }

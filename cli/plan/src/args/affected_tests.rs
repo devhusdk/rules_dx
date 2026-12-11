@@ -221,6 +221,22 @@ fn plan_only_needs_affected_and_only_build_test_coverage_and_check_take_it() {
 }
 
 #[test]
+fn plan_only_takes_file_and_label_scopes_on_build_test_and_coverage_only() {
+    for command in ["build", "test", "coverage"] {
+        for scope in ["cli/path/src/lib.rs", "//cli/path:path_test"] {
+            let listed = parse(&strings(&[command, scope, "--plan-only"])).expect("plan-only");
+            assert!(listed.plan_only, "{command} {scope}");
+            assert!(!listed.affected, "{command} {scope}");
+            assert_eq!(listed.targets, vec![scope.to_owned()]);
+        }
+    }
+    assert_eq!(
+        parse(&strings(&["check", "cli/path/src/lib.rs", "--plan-only"])),
+        Err(ArgsError::PlanOnlyNeedsAffected)
+    );
+}
+
+#[test]
 fn check_coverage_takes_the_affected_or_the_whole_repository_scope() {
     for words in [
         &["check", "--coverage"][..],

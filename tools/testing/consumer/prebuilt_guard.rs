@@ -870,7 +870,7 @@ mod tests {
     fn guard_aspects_follow_the_consumer_languages() {
         let key = dx_testing::env_text("DX_GUARD_INPUTS");
         let path = dx_testing::rlocation(key.trim()).expect("guard inputs runfile");
-        let table = dx_testing::read_text(&path);
+        let table = dx_testing::read(&path);
         let aspects =
             |marks: &BTreeSet<String>| guard_aspects(&table, marks).expect("guard inputs table");
         let go = BTreeSet::from([".go".to_owned()]);

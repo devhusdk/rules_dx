@@ -1,15 +1,11 @@
 use dx_testing::{env_file, must};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
     let full: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
     must(dx_testing::run(&env_file("DX"), &full, &[]), subcommand)
-}
-
-fn read(path: &Path) -> Vec<u8> {
-    must(std::fs::read(path), &path.display().to_string())
 }
 
 fn entry(var: &str, suffix: &str) -> PathBuf {
@@ -66,7 +62,7 @@ fn symbolizes_known_function_from_the_dsym_alone() {
         "{file}"
     );
     assert!(line > 0, "{}", sym.stdout);
-    let source = String::from_utf8(read(&env_file("DX_KNOWN_SOURCE"))).unwrap();
+    let source = String::from_utf8(dx_testing::read_bytes(&env_file("DX_KNOWN_SOURCE"))).unwrap();
     let source_lines: Vec<&str> = source.lines().collect();
     let start = source_lines
         .iter()
@@ -89,7 +85,7 @@ fn symbolizes_known_function_from_the_dsym_alone() {
 fn manifest_matches_the_binary_and_its_dsym() {
     let binary = env_file("DX_KNOWN_BINARY");
     let dwarf = dx_symbols::dwarf_file(&known_bundle()).unwrap();
-    let pair = dx_symbols::check_dsym(&read(&binary), &read(&dwarf)).unwrap();
+    let pair = dx_symbols::check_dsym(&dx_testing::read_bytes(&binary), &dx_testing::read_bytes(&dwarf)).unwrap();
     let json = dx_testing::read_json(&known_manifest()).unwrap();
     assert_eq!(json["uuid"], pair.uuid);
     assert_eq!(json["arch"], pair.arch);

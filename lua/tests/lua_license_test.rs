@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{env_file, read_text};
+    use dx_testing::{env_file, read};
 
     fn copyright_block(header: &str) -> String {
         let normalized = header.replace("\r\n", "\n");
@@ -34,14 +34,14 @@ mod tests {
 
     #[test]
     fn lua_licence_matches_lua_h() {
-        let expected = copyright_block(&read_text(&env_file("LUA_H")));
-        let shipped = read_text(&env_file("LUA_LICENSE")).replace("\r\n", "\n");
+        let expected = copyright_block(&read(&env_file("LUA_H")));
+        let shipped = read(&env_file("LUA_LICENSE")).replace("\r\n", "\n");
         assert_eq!(shipped, expected);
     }
 
     #[test]
     fn luafilesystem_exports_its_licence() {
-        let licence = read_text(&env_file("LUAFILESYSTEM_LICENSE"));
+        let licence = read(&env_file("LUAFILESYSTEM_LICENSE"));
         assert!(
             licence.contains("Permission is hereby granted"),
             "{licence}"

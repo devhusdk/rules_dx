@@ -659,9 +659,6 @@ fn lossy(path: &Path) -> String {
 
 fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("parent");
-    }
-    fs::write(&path, body).expect("write");
+    dx_testing::write(&path, body);
     path
 }

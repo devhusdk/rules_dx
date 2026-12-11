@@ -463,7 +463,7 @@ mod tests {
     fn every_hub_subcommand_is_a_dx_subcommand() {
         let key = dx_testing::env_text("DX_HUB_TARGETS");
         let path = dx_testing::rlocation(key.trim()).expect("dx_hub_targets.txt is a runfile");
-        let text = dx_testing::read_text(&path);
+        let text = dx_testing::read(&path);
         let names: Vec<&str> = text
             .lines()
             .map(str::trim)

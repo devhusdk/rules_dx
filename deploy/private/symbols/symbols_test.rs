@@ -4,15 +4,11 @@ mod tests {
     use dx_testing::env_file;
     use std::env;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
         let full: Vec<&str> = iter::once(subcommand).chain(args.iter().copied()).collect();
         dx_testing::run(&env_file("DX"), &full, &[]).unwrap()
-    }
-
-    fn read(path: &Path) -> Vec<u8> {
-        fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
     }
 
     fn contains(haystack: &[u8], needle: &str) -> bool {
@@ -72,7 +68,8 @@ mod tests {
         );
         let line: usize = line_text.parse().unwrap();
         assert!(line > 0, "{}", symbolized.stdout);
-        let source = String::from_utf8(read(&env_file("DX_KNOWN_SOURCE"))).unwrap();
+        let source =
+            String::from_utf8(dx_testing::read_bytes(&env_file("DX_KNOWN_SOURCE"))).unwrap();
         let source_lines: Vec<&str> = source.lines().collect();
         let start = source_lines
             .iter()
@@ -94,7 +91,7 @@ mod tests {
     #[test]
     fn stripped_binary_has_no_debug_info_and_runs_the_same() {
         let (stripped, _, _) = known_split();
-        let bytes = read(&stripped);
+        let bytes = dx_testing::read_bytes(&stripped);
         assert!(!contains(&bytes, ".debug_info"));
         assert!(!contains(&bytes, ".symtab"));
         let stripped_run = dx_testing::run(&stripped, &[], &[]).unwrap();
@@ -106,7 +103,11 @@ mod tests {
     #[test]
     fn manifest_matches_the_binary() {
         let (stripped, debug, manifest) = known_split();
-        let pair = dx_symbols::check_pair(&read(&stripped), &read(&debug)).unwrap();
+        let pair = dx_symbols::check_pair(
+            &dx_testing::read_bytes(&stripped),
+            &dx_testing::read_bytes(&debug),
+        )
+        .unwrap();
         let json = dx_testing::read_json(&manifest).unwrap();
         assert_eq!(json["build_id"], pair.build_id);
         assert_eq!(json["arch"], pair.arch);
@@ -171,9 +172,9 @@ mod tests {
     #[test]
     fn check_pair_rejects_bad_pairs() {
         let (stripped, debug, _) = known_split();
-        let stripped_bytes = read(&stripped);
-        let debug_bytes = read(&debug);
-        let other = read(&symbols("DX_OTHER_SYMBOLS", ".debug"));
+        let stripped_bytes = dx_testing::read_bytes(&stripped);
+        let debug_bytes = dx_testing::read_bytes(&debug);
+        let other = dx_testing::read_bytes(&symbols("DX_OTHER_SYMBOLS", ".debug"));
         let error = dx_symbols::check_pair(&stripped_bytes, &other)
             .unwrap_err()
             .to_string();

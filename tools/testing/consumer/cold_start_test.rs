@@ -20,7 +20,7 @@ mod tests {
     fn runfile(key: &str) -> String {
         let path =
             dx_testing::rlocation(key.trim()).unwrap_or_else(|error| panic!("{key}: {error}"));
-        dx_testing::read_text(&path)
+        dx_testing::read(&path)
     }
 
     fn recorded_lists() -> BTreeMap<String, String> {

@@ -41,7 +41,7 @@ mod tests {
     }
 
     fn contributor_rc() -> String {
-        let root = dx_testing::read_text(&env_file("DX_ROOT_BAZELRC"));
+        let root = dx_testing::read(&env_file("DX_ROOT_BAZELRC"));
         let lines: Vec<&str> = root
             .lines()
             .filter(|line| {
@@ -70,7 +70,7 @@ mod tests {
         case.write(".dx/local/remote_cache.bazelrc", "common --config=bb-ro\n");
         case.write(
             "tools/buildbuddy-credential-helper.sh",
-            &dx_testing::read_text(&env_file("DX_BUILDBUDDY_HELPER_SH")),
+            &dx_testing::read(&env_file("DX_BUILDBUDDY_HELPER_SH")),
         );
         executable(&case.join("tools/buildbuddy-credential-helper.sh"));
         case.write("stamp.bzl", STAMP_BZL);
@@ -109,7 +109,7 @@ mod tests {
             "a circuit breaker opened:\n{output}"
         );
         let stamps: Vec<String> = (0..ACTIONS)
-            .map(|index| dx_testing::read_text(&case.join(format!("bazel-bin/s{index}.txt"))))
+            .map(|index| dx_testing::read(&case.join(format!("bazel-bin/s{index}.txt"))))
             .collect();
         drop(case);
         for (index, stamp) in stamps.iter().enumerate() {

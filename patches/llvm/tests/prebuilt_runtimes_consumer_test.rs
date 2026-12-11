@@ -76,7 +76,7 @@ cc_static_library(
             }
         }
         if rest.as_os_str().is_empty() {
-            dx_testing::write_text(&to.join(first), text);
+            dx_testing::write(&to.join(first), text);
         } else {
             shadow(&from.join(first), &to.join(first), rest, text);
         }

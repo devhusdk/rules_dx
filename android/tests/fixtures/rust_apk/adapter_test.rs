@@ -28,9 +28,7 @@ mod tests {
     }
 
     fn captured(capture: &Path) -> String {
-        dx_testing::read_text(capture)
-            .trim_end_matches('\n')
-            .to_owned()
+        dx_testing::read(capture).trim_end_matches('\n').to_owned()
     }
 
     fn assert_apk_file(apk: &str, what: &str) {

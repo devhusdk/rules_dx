@@ -41,7 +41,7 @@ mod tests {
         );
         let found =
             cobertura(out).unwrap_or_else(|| panic!("no cobertura.xml under {}", out.display()));
-        dx_testing::read_text(&found)
+        dx_testing::read(&found)
     }
 
     fn tools() -> (PathBuf, PathBuf) {

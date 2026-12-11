@@ -31,9 +31,8 @@ fn workspace_path(rel: &str) -> &str {
 fn fixture(lang: &str) -> Result<BTreeMap<String, String>, String> {
     let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
         .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
-    let files: BTreeMap<String, String> =
-        serde_json::from_str(&dx_testing::read_text(&snapshot))
-            .map_err(|error| format!("{}: {error}", snapshot.display()))?;
+    let files: BTreeMap<String, String> = serde_json::from_str(&dx_testing::read(&snapshot))
+        .map_err(|error| format!("{}: {error}", snapshot.display()))?;
     let prefix = format!("{lang}/tests/consumer/");
     Ok(files
         .into_iter()
@@ -45,7 +44,7 @@ fn workspace(files: &BTreeMap<String, String>) -> PathBuf {
     let root = PathBuf::from(dx_testing::env_text("TEST_TMPDIR")).join(WORKSPACE);
     for (rel, text) in files {
         if !written(rel) {
-            dx_testing::write_text(&root.join(rel), text);
+            dx_testing::write(&root.join(rel), text);
         }
     }
     root
@@ -132,7 +131,7 @@ mod tests {
         let root = workspace(&files);
         let run = init(&root, &accepted_ids(&files)).expect("consumer init");
         let line = format!("init {lang}");
-        let pending = dx_testing::read_text(&dx_testing::env_file("DX_CONSUMER_PENDING"))
+        let pending = dx_testing::read(&dx_testing::env_file("DX_CONSUMER_PENDING"))
             .lines()
             .any(|entry| entry == line);
         assert!(

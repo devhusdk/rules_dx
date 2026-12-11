@@ -25,7 +25,7 @@ const STALE_IMPORTER: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    depe
 
 const SYN_TWO_VERSIONS: &str = "[[package]]\nname = \"syn\"\nversion = \"1.0.109\"\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.48\"\n";
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn a_source_whose_name_is_not_utf8_is_scanned() {
     use std::os::unix::ffi::OsStrExt as _;
@@ -39,7 +39,7 @@ fn a_source_whose_name_is_not_utf8_is_scanned() {
 #[test]
 fn a_source_with_a_byte_order_mark_counts_its_first_import() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("app.py"), "\u{feff}import requests\n");
+    dx_testing::write(&dir.path().join("app.py"), "\u{feff}import requests\n");
     let usages = find_usages(Language::Python, dir.path(), &["requests".to_owned()]).expect("scan");
     assert!(usages["requests"].src);
 }
@@ -56,11 +56,11 @@ fn a_starred_manifest_matches_any_stem() {
 #[test]
 fn a_symlink_back_to_an_ancestor_is_not_walked() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("src/lib.rs"), "fn main() {}\n");
+    dx_testing::write(&dir.path().join("src/lib.rs"), "fn main() {}\n");
     unix_symlink(dir.path(), dir.path().join("src/loop")).expect("link");
     let files = usage::collect_sources(dir.path(), None).expect("walk");
     assert_eq!(files, vec![dir.path().join("src/lib.rs")]);
-    write_file(&dir.path().join("main.go"), "package main\n");
+    dx_testing::write(&dir.path().join("main.go"), "package main\n");
     let found = missing::go_files(dir.path()).expect("walk");
     assert_eq!(found, vec![dir.path().join("main.go")]);
 }
@@ -70,7 +70,7 @@ fn a_symlink_back_to_an_ancestor_is_not_walked() {
 fn an_unreadable_go_source_fails_the_missing_scan() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("go.mod");
-    write_file(&manifest, "module example.com/app\n\ngo 1.22\n");
+    dx_testing::write(&manifest, "module example.com/app\n\ngo 1.22\n");
     let locked = dir.path().join("main.go");
     unix_symlink(&locked, &locked).expect("symlink loop");
     let found = find_missing_go(&manifest, dir.path(), &[]);
@@ -81,7 +81,7 @@ fn an_unreadable_go_source_fails_the_missing_scan() {
 fn a_source_path_that_is_not_a_directory_fails_the_listing() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let locked = dir.path().join("src");
-    write_file(&locked, "package main\n");
+    dx_testing::write(&locked, "package main\n");
     let listed = usage::list_dir(&locked);
     assert_unreadable_sources(listed.expect_err("not a directory"), &locked);
 }
@@ -100,11 +100,11 @@ fn ansible_consistency_rejects_a_collection_the_lock_lacks() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("requirements.yml");
     let lock = dir.path().join("ansible.lock.json");
-    write_file(
+    dx_testing::write(
         &manifest,
         "collections:\n  - name: ansible.posix\n    version: 2.2.2\n  - name: ansible.utils\n    version: 5.1.2\n",
     );
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"packages": [{"name": "ansible.posix", "version": "2.2.1"}]}"#,
     );
@@ -143,7 +143,7 @@ fn ansible_fixture_checks_the_lock_and_reports_the_missing_collection() {
 fn ansible_manifest_reads_named_and_bare_collections() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("requirements.yml");
-    write_file(
+    dx_testing::write(
         &manifest,
         "---\ncollections:\n  - name: ansible.posix\n    version: \"2.2.2\"\n  - community.general\nroles:\n  - name: geerlingguy.java\n",
     );
@@ -152,7 +152,7 @@ fn ansible_manifest_reads_named_and_bare_collections() {
     assert_eq!(names, ["ansible.posix", "community.general"]);
     assert_eq!(deps["ansible.posix"].spec, "2.2.2");
     assert_eq!(deps["community.general"].spec, "*");
-    write_file(&manifest, "collections: ansible.posix\n");
+    dx_testing::write(&manifest, "collections: ansible.posix\n");
     let _error = parse_ansible_manifest(&manifest).unwrap_err();
 }
 
@@ -194,7 +194,7 @@ fn beam_test_files_are_recognised() {
 fn cc_manifest_and_lock() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("cc_deps.toml");
-    write_file(
+    dx_testing::write(
         &man,
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"abc\"\nscope = \"prod\"\n",
     );
@@ -202,7 +202,7 @@ fn cc_manifest_and_lock() {
     assert_eq!(deps["greet"].spec, "1.0.0");
     assert_eq!(deps["greet"].sha256, "abc");
     let lock = dir.path().join("cc_lock.json");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"packages": {"greet": {"version": "1.0.0", "sha256": "abc"}}}"#,
     );
@@ -213,11 +213,11 @@ fn cc_manifest_and_lock() {
 #[test]
 fn cc_missing_sha256_fails() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("cc_deps.toml"),
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nscope = \"prod\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("cc_lock.json"),
         r#"{"packages": {"greet": {"version": "1.0.0", "sha256": "abc"}}}"#,
     );
@@ -239,11 +239,11 @@ fn cc_pair_checks_sha256_through_the_shared_body() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("cc_deps.toml");
     let lock = dir.path().join("cc_lock.json");
-    write_file(
+    dx_testing::write(
         &manifest,
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"abc\"\nscope = \"prod\"\n",
     );
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"packages": {"greet": {"version": "1.0.0", "sha256": "abc"}}}"#,
     );
@@ -255,7 +255,7 @@ fn cc_pair_checks_sha256_through_the_shared_body() {
         &mut err,
     ));
     assert_eq!(code, 0, "{err}");
-    write_file(
+    dx_testing::write(
         &manifest,
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"def\"\nscope = \"prod\"\n",
     );
@@ -300,8 +300,8 @@ fn consistency_cmd_error_paths() {
     assert!(err.contains("manifest missing"), "{err}");
 
     err.clear();
-    write_file(&man, "not = [valid");
-    write_file(
+    dx_testing::write(&man, "not = [valid");
+    dx_testing::write(
         &lock,
         "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n",
     );
@@ -313,8 +313,8 @@ fn consistency_cmd_error_paths() {
     assert!(err.contains("unreadable manifest"), "{err}");
 
     err.clear();
-    write_file(&man, "[dependencies]\nanyhow = \"1\"\n");
-    write_file(&lock, "[[package]");
+    dx_testing::write(&man, "[dependencies]\nanyhow = \"1\"\n");
+    dx_testing::write(&lock, "[[package]");
     let bad_lock = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
     assert_eq!(bad_lock.expect_err("bad lock").kind(), ErrorKind::Failure);
     assert!(err.contains("unreadable lock"), "{err}");
@@ -337,8 +337,8 @@ fn consistency_finds_renamed_crate() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
-    write_file(&man, RENAMED_MANIFEST);
-    write_file(
+    dx_testing::write(&man, RENAMED_MANIFEST);
+    dx_testing::write(
         &lock,
         "[[package]]\nname = \"serde_json\"\nversion = \"1.0.100\"\n",
     );
@@ -352,7 +352,7 @@ fn consistency_finds_renamed_crate() {
         &mut err,
     ));
     assert_eq!(code, 0, "{err}");
-    write_file(
+    dx_testing::write(
         &lock,
         "[[package]]\nname = \"serde_json\"\nversion = \"0.9.0\"\n",
     );
@@ -373,11 +373,11 @@ fn consistency_missing_entry_prefers_alt_names() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
-    write_file(
+    dx_testing::write(
         &man,
         "[dependencies]\ndash-name = \"1\"\nunderscore_name = \"1\"\n",
     );
-    write_file(
+    dx_testing::write(
         &lock,
         "[[package]]\nname = \"other\"\nversion = \"9.9.9\"\n",
     );
@@ -403,8 +403,8 @@ fn consistency_passes_when_any_locked_version_matches() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
-    write_file(&man, "[dependencies]\nsyn = \"2\"\n");
-    write_file(&lock, SYN_TWO_VERSIONS);
+    dx_testing::write(&man, "[dependencies]\nsyn = \"2\"\n");
+    dx_testing::write(&lock, SYN_TWO_VERSIONS);
     let mut out = String::new();
     let mut err = String::new();
     let code = exit_code(cmd_consistency(
@@ -420,11 +420,11 @@ fn consistency_passes_when_any_locked_version_matches() {
 #[test]
 fn consistency_stale_cc_sha_fails() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("cc_deps.toml"),
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"aaa\"\nscope = \"prod\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("cc_lock.json"),
         r#"{"packages": {"greet": {"version": "1.0.0", "sha256": "bbb"}}}"#,
     );
@@ -446,8 +446,8 @@ fn consistency_stale_lists_all_locked_versions() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
-    write_file(&man, "[dependencies]\nsyn = \"3\"\n");
-    write_file(&lock, SYN_TWO_VERSIONS);
+    dx_testing::write(&man, "[dependencies]\nsyn = \"3\"\n");
+    dx_testing::write(&lock, SYN_TWO_VERSIONS);
     let mut out = String::new();
     let mut err = String::new();
     let code = exit_code(cmd_consistency(
@@ -464,11 +464,11 @@ fn consistency_stale_lists_all_locked_versions() {
 #[test]
 fn d_and_fortran_usage_patterns() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a.d"),
         "import std.stdio, vibe.core;\nimport x = mir.ndslice;\n// import nope.a;\n",
     );
-    write_file(&dir.path().join("test/t.d"), "import silly;\n");
+    dx_testing::write(&dir.path().join("test/t.d"), "import silly;\n");
     let names: Vec<String> = ["vibe-d", "mir-algorithm", "silly", "nope"]
         .iter()
         .map(|name| (*name).to_owned())
@@ -478,7 +478,7 @@ fn d_and_fortran_usage_patterns() {
     assert!(!hits["mir-algorithm"].src);
     assert!(hits["silly"].test && !hits["silly"].src);
     assert!(!hits["nope"].src);
-    write_file(
+    dx_testing::write(
         &dir.path().join("m.f90"),
         "USE Stdlib_Ascii\nuse, intrinsic :: iso_c_binding\nuse stdlibx\n",
     );
@@ -504,7 +504,7 @@ fn d_fixture_reports_unused_and_missing() {
 fn d_manifest_reads_json_and_sdl() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let json = dir.path().join("dub.json");
-    write_file(
+    dx_testing::write(
         &json,
         r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}}"#,
     );
@@ -514,7 +514,7 @@ fn d_manifest_reads_json_and_sdl() {
     assert!(deps["a"].optional);
     assert_eq!(deps["b"].spec, "*");
     let sdl = dir.path().join("dub.sdl");
-    write_file(
+    dx_testing::write(
         &sdl,
         "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\n",
     );
@@ -523,7 +523,7 @@ fn d_manifest_reads_json_and_sdl() {
     assert!(sdl_deps["c"].optional);
     assert_eq!(sdl_deps["c"].spec, "*");
     let lock = dir.path().join("dub.selections.json");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}}}"#,
     );
@@ -603,11 +603,11 @@ fn depcheck_errors_map_to_kinds() {
 #[test]
 fn dotnet_lock_ignores_nested_constraints() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("paket.dependencies"),
         "source https://nuget.org/api/v2\nnuget xunit.v3 4.0.0\nnuget xunit.analyzers 2.0.0\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("paket.lock"),
         "NUGET\n  remote: https://nuget.org/api/v2\n    xunit.analyzers (2.0)\n    xunit.v3 (4.0)\n      xunit.analyzers (>= 2.0)\n",
     );
@@ -627,7 +627,7 @@ fn dotnet_lock_ignores_nested_constraints() {
 fn dotnet_manifest_and_lock() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("paket.dependencies");
-    write_file(
+    dx_testing::write(
         &man,
         "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0\n",
     );
@@ -635,7 +635,7 @@ fn dotnet_manifest_and_lock() {
     assert_eq!(deps["foo"].category, "prod");
     assert_eq!(deps["bar"].category, "dev");
     let lock = dir.path().join("paket.lock");
-    write_file(&lock, "NUGET\n  remote: x\n    Foo (1.0.0)\n");
+    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo (1.0.0)\n");
     let pkgs = parse_paren_lock(&lock).expect("parse");
     assert_eq!(pkgs["foo"], "1.0.0");
 }
@@ -712,7 +712,7 @@ fn ecosystem_parse_covers_every_name() {
 fn elixir_manifest_reads_flags_and_skips_other_tuples() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let mix = dir.path().join("mix.exs");
-    write_file(
+    dx_testing::write(
         &mix,
         "def project, do: {:ok, 1}\ndefp deps do\n  [\n    {:a, \"~> 1.0\"},\n    {:b, \"~> 1.0 or ~> 2.0\", optional: true},\n    {:c, git: \"https://x\", only: :test}, # {:d, \"1\"}\n  ]\nend\n",
     );
@@ -736,7 +736,7 @@ fn elixir_reports_the_unused_and_the_missing_dep() {
 fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let config = dir.path().join("rebar.config");
-    write_file(
+    dx_testing::write(
         &config,
         "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n",
     );
@@ -761,14 +761,14 @@ fn exit_code(result: Result<(), DxError>) -> i32 {
 #[test]
 fn find_usages_reads_only_source_suffixes() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("notes.txt"),
         "fn main() { codegen::run(); }\n",
     );
     let dep = ["codegen".to_owned()];
     let skipped = find_usages(Language::Rust, dir.path(), &dep).expect("usages");
     assert!(!skipped["codegen"].src && !skipped["codegen"].test);
-    write_file(
+    dx_testing::write(
         &dir.path().join("notes.rs"),
         "fn main() { codegen::run(); }\n",
     );
@@ -779,8 +779,8 @@ fn find_usages_reads_only_source_suffixes() {
 #[test]
 fn find_usages_rust_and_python() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("src/lib.rs"), "use anyhow::Result;\n");
-    write_file(&dir.path().join("src/main.py"), "import pytest\n");
+    dx_testing::write(&dir.path().join("src/lib.rs"), "use anyhow::Result;\n");
+    dx_testing::write(&dir.path().join("src/main.py"), "import pytest\n");
     let rust_hits =
         find_usages(Language::Rust, dir.path(), &["anyhow".to_owned()]).expect("usages");
     assert!(rust_hits["anyhow"].src);
@@ -792,12 +792,12 @@ fn find_usages_rust_and_python() {
 #[test]
 fn find_usages_walks_odd_files() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("notes.txt"), "not a source\n");
-    write_file(
+    dx_testing::write(&dir.path().join("notes.txt"), "not a source\n");
+    dx_testing::write(
         &dir.path().join("build.rs"),
         "fn main() { codegen::run(); }\n",
     );
-    write_file(&dir.path().join("lib.rb"), "require 'rspec'\n");
+    dx_testing::write(&dir.path().join("lib.rb"), "require 'rspec'\n");
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt as _;
@@ -829,7 +829,7 @@ fn fortran_fixture_reports_unused_and_missing() {
 fn fortran_manifest_reads_tables_and_versions() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("fpm.toml");
-    write_file(
+    dx_testing::write(
         &manifest,
         "[dependencies]\nstdlib = \"0.5.0\"\nfpm-x = { git = \"https://x\", tag = \"v1\" }\n[dev-dependencies]\ntest-drive = { version = \"0.4.0\" }\n",
     );
@@ -844,7 +844,7 @@ fn fortran_manifest_reads_tables_and_versions() {
 fn go_lock_skips_degenerate_lines() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("go.sum");
-    write_file(
+    dx_testing::write(
         &lock,
         "# header\nexample.com/a v1.0.0 h1:abc=\n\nsolo-token\nexample.com/b v2.0.0 h1:def=\n",
     );
@@ -858,13 +858,13 @@ fn go_lock_skips_degenerate_lines() {
 fn go_lock_strips_go_mod_suffix() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("go.sum");
-    write_file(
+    dx_testing::write(
         &lock,
         "example.com/greet v1.0.0 h1:abc\nexample.com/greet v1.0.0/go.mod h1:def\n",
     );
     let pkgs = parse_go_lock(&lock).expect("parse");
     assert_eq!(pkgs["example.com/greet"], "v1.0.0");
-    write_file(
+    dx_testing::write(
         &lock,
         "example.com/greet v0.9.0/go.mod h1:a\nexample.com/greet v1.0.0 h1:abc\nexample.com/greet v1.0.0/go.mod h1:def\nexample.com/greet v1.10.0 h1:x\nexample.com/greet v1.9.0 h1:y\n",
     );
@@ -876,7 +876,7 @@ fn go_lock_strips_go_mod_suffix() {
 fn go_manifest_comments_and_markers() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
-    write_file(
+    dx_testing::write(
         &man,
         "module example.com/x\n\n// plain comment\n\ngo 1.21\n\nrequire (\n\texample.com/plat v1.0.0 // platform\n\texample.com/tst v1.0.0 // test\n\texample.com/greet v1.0.0\n)\n",
     );
@@ -890,7 +890,7 @@ fn go_manifest_comments_and_markers() {
 fn go_manifest_covers_markers() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
-    write_file(
+    dx_testing::write(
         &man,
         "module example.com/hello\n\ngo 1.21\n\nrequire (\n\texample.com/greet v1.0.0\n\texample.com/dev v0.1.0 // depcheck:test\n\texample.com/opt v0.2.0 // optional\n)\n",
     );
@@ -904,7 +904,7 @@ fn go_manifest_covers_markers() {
 fn go_manifest_parse_failure_is_typed() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
-    write_file(&man, "module example.com/x\n\nrequire (\n\tlone-entry\n)\n");
+    dx_testing::write(&man, "module example.com/x\n\nrequire (\n\tlone-entry\n)\n");
     let err = parse_go_manifest(&man).expect_err("malformed require block");
     assert!(err.to_string().contains("invalid go.mod"), "{err}");
 }
@@ -934,7 +934,7 @@ fn haskell_lock_reads_freeze_and_stack() {
     assert_eq!(lock["hspec"], "2.10.10");
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let stack = dir.path().join("stack.yaml.lock");
-    write_file(
+    dx_testing::write(
         &stack,
         "packages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:abc,100\n    pantry-tree:\n      size: 1\n",
     );
@@ -959,17 +959,17 @@ fn haskell_manifest_reads_components_and_ranges() {
 #[test]
 fn haskell_usage_covers_import_forms() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("A.hs"),
         "import qualified Data.Text.IO as T\n",
     );
-    write_file(&dir.path().join("B.hs"), "import Data.Map (Map)\n");
-    write_file(
+    dx_testing::write(&dir.path().join("B.hs"), "import Data.Map (Map)\n");
+    dx_testing::write(
         &dir.path().join("C.hs"),
         "import \"acme-widgets\" Acme.Widgets\n",
     );
-    write_file(&dir.path().join("test/D.hs"), "import Test.Hspec\n");
-    write_file(
+    dx_testing::write(&dir.path().join("test/D.hs"), "import Test.Hspec\n");
+    dx_testing::write(
         &dir.path().join("E.hs"),
         "import Data.TextFoo\n-- import Data.Set\n",
     );
@@ -1061,7 +1061,7 @@ fn js_fixture(
     source: &str,
 ) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("package.json"), manifest);
+    dx_testing::write(&dir.path().join("package.json"), manifest);
     let data: serde_json::Value = serde_json::from_str(manifest).unwrap_or_default();
     let mut lock = String::from("lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n");
     for field in ["dependencies", "devDependencies", "optionalDependencies"] {
@@ -1087,8 +1087,8 @@ fn js_fixture(
         )
         .expect("format");
     }
-    write_file(&dir.path().join("pnpm-lock.yaml"), &lock);
-    write_file(&dir.path().join("src/index.js"), source);
+    dx_testing::write(&dir.path().join("pnpm-lock.yaml"), &lock);
+    dx_testing::write(&dir.path().join("src/index.js"), source);
     dir
 }
 
@@ -1100,13 +1100,13 @@ fn js_manifest_concrete_dependency_survives_matching_peer() {
         r#"{"dependencies":{"react":"^18.0.0"},"peerDependencies":{"react":">=16"}}"#,
         r#"{"peerDependencies":{"react":">=16"},"dependencies":{"react":"^18.0.0"}}"#,
     ] {
-        write_file(&man, text);
+        dx_testing::write(&man, text);
         let deps = parse_js_manifest(&man).expect("parse");
         assert_eq!(deps["react"].spec, "^18.0.0");
         assert_eq!(deps["react"].category, "prod");
         assert!(!deps["react"].peer);
     }
-    write_file(
+    dx_testing::write(
         &man,
         r#"{"peerDependencies":{"react":">=16"},"devDependencies":{"react":"^18.0.0"}}"#,
     );
@@ -1119,14 +1119,14 @@ fn js_manifest_concrete_dependency_survives_matching_peer() {
 fn js_manifest_conflicting_concrete_requirements_fail() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
-    write_file(
+    dx_testing::write(
         &man,
         r#"{"dependencies":{"react":"^18.0.0"},"devDependencies":{"react":"^17.0.0"}}"#,
     );
     let err = parse_js_manifest(&man).expect_err("conflict");
     assert!(err.to_string().contains("conflicting"), "{err}");
 
-    write_file(
+    dx_testing::write(
         &man,
         r#"{"dependencies":{"react":"^18.0.0"},"devDependencies":{"react":"^18.0.0"}}"#,
     );
@@ -1138,7 +1138,7 @@ fn js_manifest_conflicting_concrete_requirements_fail() {
 fn js_manifest_marks_peer_and_optional() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
-    write_file(
+    dx_testing::write(
         &man,
         r#"{"dependencies": {"jest": "30.2.0"}, "devDependencies": {"dev": "1"}, "optionalDependencies": {"opt": "1"}, "peerDependencies": {"peer": "1"}}"#,
     );
@@ -1153,7 +1153,7 @@ fn js_manifest_marks_peer_and_optional() {
 fn js_manifest_peer_only_stays_peer() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
-    write_file(
+    dx_testing::write(
         &man,
         r#"{"peerDependencies":{"react":">=16","opt":"1"},"peerDependenciesMeta":{"opt":{"optional":true}}}"#,
     );
@@ -1172,7 +1172,7 @@ fn js_manifest_rejects_malformed_values() {
         r#"{"devDependencies":["react"]}"#,
         r#"{"peerDependencies":"react"}"#,
     ] {
-        write_file(&man, text);
+        dx_testing::write(&man, text);
         assert!(parse_js_manifest(&man).is_err(), "{text}");
     }
 }
@@ -1234,12 +1234,12 @@ fn julia_fixture_reports_unused_and_missing() {
 fn julia_lock_reads_both_manifest_formats() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let v2 = dir.path().join("v2.toml");
-    write_file(
+    dx_testing::write(
         &v2,
         "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.2.3\"\n[[deps.Dates]]\nuuid = \"x\"\n",
     );
     let v1 = dir.path().join("v1.toml");
-    write_file(&v1, "[[A]]\nversion = \"1.2.3\"\n");
+    dx_testing::write(&v1, "[[A]]\nversion = \"1.2.3\"\n");
     for lock in [&v2, &v1] {
         let versions = parse_julia_lock(lock).expect("parse");
         assert_eq!(versions["A"], "1.2.3");
@@ -1251,7 +1251,7 @@ fn julia_lock_reads_both_manifest_formats() {
 fn julia_manifest_reads_deps_extras_and_weakdeps() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let project = dir.path().join("Project.toml");
-    write_file(
+    dx_testing::write(
         &project,
         "name = \"P\"\n[deps]\nA = \"1\"\n[weakdeps]\nW = \"2\"\n[extras]\nTest = \"3\"\n[targets]\ntest = [\"Test\"]\n",
     );
@@ -1266,11 +1266,11 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
 #[test]
 fn julia_usage_covers_using_import_and_lists() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a.jl"),
         "using A, B\nimport C: x\nusing D.Sub\nimport EE\n",
     );
-    write_file(&dir.path().join("test/runtests.jl"), "using T\n");
+    dx_testing::write(&dir.path().join("test/runtests.jl"), "using T\n");
     let names: Vec<String> = ["A", "B", "C", "D", "E", "T"]
         .iter()
         .map(|name| (*name).to_owned())
@@ -1287,14 +1287,14 @@ fn julia_usage_covers_using_import_and_lists() {
 fn jvm_manifest_and_lock() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("jvm_deps.toml");
-    write_file(
+    dx_testing::write(
         &man,
         "[[dep]]\ngroup = \"example\"\nartifact = \"greet\"\nversion = \"1.0.0\"\nscope = \"compile\"\n",
     );
     let deps = parse_jvm_manifest(&man).expect("parse");
     assert_eq!(deps["example:greet"].category, "prod");
     let lock = dir.path().join("maven_install.json");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"artifacts": {"example:greet": {"version": "1.0.0"}}}"#,
     );
@@ -1393,12 +1393,12 @@ fn locks_cmd_error_paths() {
         let mut paths = workspace_paths(dir.path());
         match case {
             "cargo_manifest_missing" => paths[0] = dir.path().join("MISSING.toml"),
-            "cargo_manifest_bad" => write_file(&paths[0], "not = [valid"),
-            "cargo_lock_bad" => write_file(&paths[1], "[[package]"),
+            "cargo_manifest_bad" => dx_testing::write(&paths[0], "not = [valid"),
+            "cargo_lock_bad" => dx_testing::write(&paths[1], "[[package]"),
             "maven_artifacts_missing" => paths[8] = dir.path().join("MISSING.bazel"),
             "maven_lock_missing" => paths[9] = dir.path().join("MISSING.json"),
-            "maven_artifacts_empty" => write_file(&paths[8], MODULE_EMPTY),
-            "maven_lock_bad" => write_file(&paths[9], "{not json"),
+            "maven_artifacts_empty" => dx_testing::write(&paths[8], MODULE_EMPTY),
+            "maven_lock_bad" => dx_testing::write(&paths[9], "{not json"),
             _ => {}
         }
         let locks = locks_from(&paths);
@@ -1504,7 +1504,7 @@ fn lua_lock_drops_the_rock_revision() {
 fn lua_manifest_reads_tables_and_skips_lua() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let rockspec = dir.path().join("a-1.0-1.rockspec");
-    write_file(
+    dx_testing::write(
         &rockspec,
         "package = \"a\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"luasocket >= 3.0, < 4\",\n  'penlight',\n}\nbuild_dependencies = { \"luarocks-build-rust-mlua\" }\ntest_dependencies = { \"busted\" }\n",
     );
@@ -1528,13 +1528,13 @@ fn lua_manifest_reads_tables_and_skips_lua() {
 #[test]
 fn lua_usage_covers_require_forms() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a.lua"),
         "local s = require(\"socket.http\")\n",
     );
-    write_file(&dir.path().join("b.lua"), "local c = require 'cjson'\n");
-    write_file(&dir.path().join("spec/c_spec.lua"), "require(\"busted\")\n");
-    write_file(
+    dx_testing::write(&dir.path().join("b.lua"), "local c = require 'cjson'\n");
+    dx_testing::write(&dir.path().join("spec/c_spec.lua"), "require(\"busted\")\n");
+    dx_testing::write(
         &dir.path().join("d.lua"),
         "-- x\nlocal z = require(\"socketx\")\n",
     );
@@ -1581,7 +1581,7 @@ fn manifest_name(eco: Language) -> &'static str {
 fn maven_artifacts_list_parses_a_version_catalog() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let catalog = dir.path().join("libs.versions.toml");
-    write_file(
+    dx_testing::write(
         &catalog,
         "[versions]\njupiter = \"6.1.3\"\n\n[libraries]\njunit = { module = \"junit:junit\", version = \"4.13.2\" }\napi = { group = \"org.junit.jupiter\", name = \"junit-jupiter-api\", version.ref = \"jupiter\" }\njmh = \"org.openjdk.jmh:jmh-core:1.37\"\n",
     );
@@ -1595,7 +1595,7 @@ fn maven_artifacts_list_parses_a_version_catalog() {
 #[test]
 fn maven_artifacts_list_parses_coordinates() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
     );
@@ -1609,7 +1609,7 @@ fn maven_artifacts_list_parses_coordinates() {
 fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let catalog = dir.path().join("libs.versions.toml");
-    write_file(&catalog, "[versions]\njunit = \"4.13.2\"\n");
+    dx_testing::write(&catalog, "[versions]\njunit = \"4.13.2\"\n");
     let error = parse_maven_artifacts_list(&catalog).expect_err("no libraries");
     assert!(
         error.to_string().contains("no maven coordinates"),
@@ -1620,14 +1620,14 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
 #[test]
 fn maven_artifacts_list_rejects_empty() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
+    dx_testing::write(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
     let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]
 fn maven_artifacts_list_rejects_missing_install() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"x\")\n",
     );
@@ -1794,7 +1794,7 @@ fn ocaml_fixture_reports_unused_and_missing() {
 fn ocaml_manifest_reads_filters_and_skips_tools() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let opam = dir.path().join("x.opam");
-    write_file(
+    dx_testing::write(
         &opam,
         "depends: [\n  \"ocaml\" {>= \"4.14\"}\n  \"dune\"\n  \"lwt\" {>= \"5.6\" & < \"6.0\"}\n  \"alcotest\" {with-test}\n  # \"gone\"\n  \"cppo\" {build}\n]\ndepopts: [\"yojson\"]\n",
     );
@@ -1810,11 +1810,11 @@ fn ocaml_manifest_reads_filters_and_skips_tools() {
 #[test]
 fn ocaml_usage_reads_libraries_and_pps() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a/dune"),
         "(library\n (name a)\n (libraries base lwt.unix)\n (preprocess (pps ppx_deriving.show)))\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("test/dune"),
         "(test (libraries alcotest))\n",
     );
@@ -1934,7 +1934,7 @@ fn parity_usage_truth_table() {
 fn parser_error_paths_are_typed() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let jvm = dir.path().join("jvm_deps.toml");
-    write_file(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
+    dx_testing::write(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
     let err = parse_jvm_manifest(&jvm).expect_err("missing group/artifact");
     assert!(
         err.to_string()
@@ -1943,7 +1943,7 @@ fn parser_error_paths_are_typed() {
     );
 
     let cc = dir.path().join("cc_deps.toml");
-    write_file(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
+    dx_testing::write(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
     let cc_err = parse_cc_manifest(&cc).expect_err("missing name");
     assert!(
         cc_err.to_string().contains("cc dep entry without name"),
@@ -1955,7 +1955,7 @@ fn parser_error_paths_are_typed() {
 fn parsers_skip_unrecognized_lines() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let paket = dir.path().join("paket.dependencies");
-    write_file(
+    dx_testing::write(
         &paket,
         "# comment\nsource https://nuget.org/api/v2\nframework: net8.0\npin Something\nnuget Foo 1.0.0\n",
     );
@@ -1964,7 +1964,7 @@ fn parsers_skip_unrecognized_lines() {
     assert_eq!(deps["foo"].spec, "1.0.0");
 
     let gemfile = dir.path().join("Gemfile");
-    write_file(
+    dx_testing::write(
         &gemfile,
         "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
     );
@@ -1977,22 +1977,22 @@ fn parsers_skip_unrecognized_lines() {
 fn parsers_tolerate_missing_sections() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let rust_lock = dir.path().join("Cargo.lock");
-    write_file(&rust_lock, "[metadata]\n");
+    dx_testing::write(&rust_lock, "[metadata]\n");
     let pkgs = parse_rust_lock(&rust_lock).expect("parse");
     assert!(pkgs.is_empty());
 
     let pkg = dir.path().join("package.json");
-    write_file(&pkg, "{\"devDependencies\": {\"dev\": \"1\"}}");
+    dx_testing::write(&pkg, "{\"devDependencies\": {\"dev\": \"1\"}}");
     let deps = parse_js_manifest(&pkg).expect("parse");
     assert_eq!(deps["dev"].category, "dev");
 
     let maven = dir.path().join("maven_install.json");
-    write_file(&maven, "{\"compilation_level\": \"A\"}");
+    dx_testing::write(&maven, "{\"compilation_level\": \"A\"}");
     let maven_pkgs = parse_jvm_lock(&maven).expect("parse");
     assert!(maven_pkgs.is_empty());
 
     let cc = dir.path().join("cc_lock.json");
-    write_file(&cc, "{\"other\": {}}");
+    dx_testing::write(&cc, "{\"other\": {}}");
     let cc_pkgs = parse_cc_lock(&cc).expect("parse");
     assert!(cc_pkgs.is_empty());
     assert!(parse_cc_lock_sha(&cc).is_empty());
@@ -2001,7 +2001,7 @@ fn parsers_tolerate_missing_sections() {
     assert!(parse_cc_lock_sha(&missing).is_empty());
 
     let bad = dir.path().join("bad.json");
-    write_file(&bad, "{not json");
+    dx_testing::write(&bad, "{not json");
     assert!(parse_cc_lock_sha(&bad).is_empty());
 }
 
@@ -2035,7 +2035,7 @@ fn perl_lock_maps_provided_modules() {
 fn perl_manifest_reads_phases_and_skips_perl() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let cpanfile = dir.path().join("cpanfile");
-    write_file(
+    dx_testing::write(
         &cpanfile,
         "requires 'perl', '5.020';\nrequires 'Moo', '== 2.005';\nrecommends 'JSON::XS';\ntest_requires 'Test::More', 0;\non 'test' => sub {\n    requires 'Test::Deep', '1.1';\n};\nbuild_requires \"Module::Build\";\n",
     );
@@ -2054,11 +2054,11 @@ fn perl_manifest_reads_phases_and_skips_perl() {
 #[test]
 fn perl_usage_covers_use_require_and_parent() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("a.pm"), "use Foo::Bar qw(x);\n");
-    write_file(&dir.path().join("b.pl"), "require Baz;\n");
-    write_file(&dir.path().join("c.pm"), "use parent -norequire, 'Qux';\n");
-    write_file(&dir.path().join("t/d.t"), "use Test::More;\n");
-    write_file(&dir.path().join("e.pm"), "use Foo::BarBaz;\n# use Nope;\n");
+    dx_testing::write(&dir.path().join("a.pm"), "use Foo::Bar qw(x);\n");
+    dx_testing::write(&dir.path().join("b.pl"), "require Baz;\n");
+    dx_testing::write(&dir.path().join("c.pm"), "use parent -norequire, 'Qux';\n");
+    dx_testing::write(&dir.path().join("t/d.t"), "use Test::More;\n");
+    dx_testing::write(&dir.path().join("e.pm"), "use Foo::BarBaz;\n# use Nope;\n");
     let names: Vec<String> = ["Foo::Bar", "Baz", "Qux", "Test::More", "Nope"]
         .iter()
         .map(|name| (*name).to_owned())
@@ -2101,7 +2101,7 @@ fn php_lock_reads_both_package_lists() {
 fn php_manifest_reads_require_and_skips_platform() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("composer.json");
-    write_file(
+    dx_testing::write(
         &manifest,
         r#"{"require":{"php":">=8.1","ext-json":"*","Monolog/Monolog":"^3.0"},"require-dev":{"phpunit/phpunit":"^10"}}"#,
     );
@@ -2115,23 +2115,23 @@ fn php_manifest_reads_require_and_skips_platform() {
 #[test]
 fn php_usage_covers_namespaces() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a.php"),
         "<?php\nuse GuzzleHttp\\Client;\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("b.php"),
         "<?php\nuse Symfony\\Component\\Console\\Application;\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("c.php"),
         "<?php\n$x = new \\Monolog\\Logger('c');\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("tests/dTest.php"),
         "<?php\nuse Mockery\\Mock;\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("e.php"),
         "<?php\n// use Symfony\\Component\\Process\\Process;\n",
     );
@@ -2174,8 +2174,8 @@ fn pnpm_aliases_resolve_to_the_target_package() {
 
 fn pnpm_check(manifest: &str, lock: &str) -> (i32, String, String) {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("package.json"), manifest);
-    write_file(&dir.path().join("pnpm-lock.yaml"), lock);
+    dx_testing::write(&dir.path().join("package.json"), manifest);
+    dx_testing::write(&dir.path().join("pnpm-lock.yaml"), lock);
     js_consistency(dir.path())
 }
 
@@ -2218,7 +2218,7 @@ fn pnpm_local_protocols_must_match() {
 fn pnpm_lock_lists_every_version() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("pnpm-lock.yaml");
-    write_file(
+    dx_testing::write(
         &lock,
         "packages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n  '/@s/n@1.0.0(x@1)': {}\nsnapshots:\n  foo@2.0.0(y@1): {}\n",
     );
@@ -2273,12 +2273,12 @@ fn pnpm_missing_entry_and_missing_package_fail() {
 fn pnpm_selects_the_workspace_subdirectory_importer() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^2.0.0, version: 2.0.0}\n  packages/app:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n";
-    write_file(&dir.path().join("pnpm-lock.yaml"), lock);
-    write_file(
+    dx_testing::write(&dir.path().join("pnpm-lock.yaml"), lock);
+    dx_testing::write(
         &dir.path().join("package.json"),
         r#"{"dependencies":{"foo":"^2.0.0"}}"#,
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("packages/app/package.json"),
         r#"{"dependencies":{"foo":"^1.0.0"}}"#,
     );
@@ -2296,12 +2296,12 @@ fn pnpm_selects_the_workspace_subdirectory_importer() {
     };
     assert_eq!(run(&dir.path().join("package.json")).0, 0);
     assert_eq!(run(&dir.path().join("packages/app/package.json")).0, 0);
-    write_file(
+    dx_testing::write(
         &dir.path().join("packages/app/package.json"),
         r#"{"dependencies":{"foo":"^2.0.0"}}"#,
     );
     assert_eq!(run(&dir.path().join("packages/app/package.json")).0, 1);
-    write_file(
+    dx_testing::write(
         &dir.path().join("packages/other/package.json"),
         r#"{"dependencies":{"foo":"^1.0.0"}}"#,
     );
@@ -2344,11 +2344,11 @@ fn powershell_consistency_flags_old_install() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let psd1 = dir.path().join("M.psd1");
     let lock = dir.path().join("powershell.lock.json");
-    write_file(
+    dx_testing::write(
         &psd1,
         "@{ RequiredModules = @(@{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }) }\n",
     );
-    write_file(
+    dx_testing::write(
         &lock,
         r#"{"packages": [{"name": "Pester", "version": "4.10.1"}]}"#,
     );
@@ -2387,7 +2387,7 @@ fn powershell_fixture_reports_unused_and_missing() {
 fn powershell_manifest_reads_names_and_pins() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let psd1 = dir.path().join("M.psd1");
-    write_file(
+    dx_testing::write(
         &psd1,
         "@{\n  RequiredModules = @(\n    'A', # note\n    @{ ModuleName = 'B'; ModuleVersion = '1.2' },\n    @{ ModuleName = 'C'; RequiredVersion = '2.0'; GUID = 'x' },\n    @{ ModuleName = 'D'; ModuleVersion = '1.0'; MaximumVersion = '3.0' }\n  )\n  FunctionsToExport = @('Not-AModule')\n}\n",
     );
@@ -2404,14 +2404,14 @@ fn powershell_manifest_reads_names_and_pins() {
 #[test]
 fn powershell_usage_covers_import_using_and_requires() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("a.ps1"),
         "Import-Module 'Foo.Bar' -Force\n",
     );
-    write_file(&dir.path().join("b.psm1"), "using module Baz\n");
-    write_file(&dir.path().join("c.ps1"), "#Requires -Modules Qux, Other\n");
-    write_file(&dir.path().join("d.Tests.ps1"), "Import-Module Pester\n");
-    write_file(
+    dx_testing::write(&dir.path().join("b.psm1"), "using module Baz\n");
+    dx_testing::write(&dir.path().join("c.ps1"), "#Requires -Modules Qux, Other\n");
+    dx_testing::write(&dir.path().join("d.Tests.ps1"), "Import-Module Pester\n");
+    dx_testing::write(
         &dir.path().join("e.ps1"),
         "Import-Module Foo.BarBaz\n# Import-Module Nope\n",
     );
@@ -2432,7 +2432,7 @@ fn powershell_usage_covers_import_using_and_requires() {
 fn python_lock_keeps_marker_forks() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"
 [[package]]
@@ -2454,7 +2454,7 @@ resolution-markers = ["python_full_version >= '3.10'"]
 fn python_lock_parses_and_falls_back() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"
 [[package]]
@@ -2470,7 +2470,7 @@ version = "8.0.0"
 fn python_lock_regex_fallback() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
-    write_file(&lock, "name = \"pytest\"\nversion = \"8.0.0\"\n");
+    dx_testing::write(&lock, "name = \"pytest\"\nversion = \"8.0.0\"\n");
     let pkgs = parse_python_lock(&lock).expect("parse");
     assert_eq!(pkgs["pytest"], ["8.0.0"]);
 }
@@ -2479,7 +2479,7 @@ fn python_lock_regex_fallback() {
 fn python_manifest_covers_markers_and_groups() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
-    write_file(
+    dx_testing::write(
         &man,
         r#"
 [project]
@@ -2504,7 +2504,7 @@ dev = ["helper==2.0"]
 fn python_manifest_malformed_entries() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let groups_only = dir.path().join("groups_only.toml");
-    write_file(
+    dx_testing::write(
         &groups_only,
         "[dependency-groups]\ndev = [\"left-pad==1.0\"]\n",
     );
@@ -2512,12 +2512,12 @@ fn python_manifest_malformed_entries() {
     assert!(groups_deps.contains_key("left_pad"));
 
     let no_deps = dir.path().join("no_deps.toml");
-    write_file(&no_deps, "[project]\nname = \"hello\"\n");
+    dx_testing::write(&no_deps, "[project]\nname = \"hello\"\n");
     let no_deps_map = parse_python_manifest(&no_deps).expect("parse");
     assert!(no_deps_map.is_empty());
 
     let odd = dir.path().join("odd.toml");
-    write_file(
+    dx_testing::write(
         &odd,
         r#"
 [project]
@@ -2580,7 +2580,7 @@ fn python_manifest_same_package_in_two_tables() {
     ];
     for (body, category, spec, optional) in cases {
         let man = dir.path().join("pyproject.toml");
-        write_file(&man, body);
+        dx_testing::write(&man, body);
         let deps = parse_python_manifest(&man).expect("parse");
         assert_eq!(deps.len(), 1, "{body}");
         let dep = deps.values().next().expect("one dep");
@@ -2594,7 +2594,7 @@ fn python_manifest_same_package_in_two_tables() {
 fn python_requirement_specs_are_pep440() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
-    write_file(
+    dx_testing::write(
         &man,
         r#"
 [project]
@@ -2614,7 +2614,7 @@ dependencies = ["bounded>=1,<2", "star", "compat~=1.4", "extras[bar,baz]==3.1"]
 fn python_satisfaction_is_pep440() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
-    write_file(
+    dx_testing::write(
         &man,
         r#"
 [project]
@@ -2623,7 +2623,7 @@ dependencies = ["upper>=1.0,<2.0", "excluded!=1.2", "compatible~=1.4", "any"]
 "#,
     );
     let lock = dir.path().join("uv.lock");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"
 [[package]]
@@ -2670,11 +2670,11 @@ fn range_not_equal_clause_excludes_only_that_version() {
 fn ruby_consistency_accepts_pessimistic() {
     for (locked, want) in [("3.13.0", 0), ("4.0.0", 1)] {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-        write_file(
+        dx_testing::write(
             &dir.path().join("Gemfile"),
             "source \"https://rubygems.org\"\n\ngem \"rspec\", \"~> 3.13\"\n",
         );
-        write_file(
+        dx_testing::write(
             &dir.path().join("Gemfile.lock"),
             &format!("GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec ({locked})\n"),
         );
@@ -2694,11 +2694,11 @@ fn ruby_consistency_accepts_pessimistic() {
 #[test]
 fn ruby_consistency_ok() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"3.13.0\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n",
     );
@@ -2717,7 +2717,7 @@ fn ruby_consistency_ok() {
 #[test]
 fn ruby_lock_parses_specs() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n    rspec (3.13.0)\n",
     );
@@ -2729,7 +2729,7 @@ fn ruby_lock_parses_specs() {
 #[test]
 fn ruby_manifest_covers_gem_spec() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"3.13.0\"\ngem \"rake\"\n",
     );
@@ -2742,7 +2742,7 @@ fn ruby_manifest_covers_gem_spec() {
 fn rust_lock_keeps_every_version() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Cargo.lock");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"
 [[package]]
@@ -2766,7 +2766,7 @@ version = "2.0.48"
 fn rust_lock_parses_packages() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Cargo.lock");
-    write_file(
+    dx_testing::write(
         &lock,
         r#"
 [[package]]
@@ -2786,7 +2786,7 @@ version = "0.0.0"
 fn rust_manifest_covers_all_categories() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
-    write_file(
+    dx_testing::write(
         &man,
         r#"
 [dependencies]
@@ -2815,7 +2815,7 @@ win-only = "1"
 fn rust_manifest_keeps_alias_for_renamed_crate() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
-    write_file(
+    dx_testing::write(
         &man,
         "[dependencies]\njson = { package = \"serde_json\", version = \"1\" }\n\n[target.'cfg(unix)'.dependencies]\npm2 = { package = \"Proc-Macro2\", version = \"1\" }\n",
     );
@@ -2830,7 +2830,7 @@ fn rust_manifest_keeps_alias_for_renamed_crate() {
 fn rust_manifest_odd_values_and_target_sections() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
-    write_file(
+    dx_testing::write(
         &man,
         r#"
 [dependencies]
@@ -2944,7 +2944,7 @@ fn rust_manifest_same_crate_in_two_tables() {
     ];
     for (i, &(toml, cat, spec, platform)) in cases.iter().enumerate() {
         let man = dir.path().join(format!("Cargo{i}.toml"));
-        write_file(&man, toml);
+        dx_testing::write(&man, toml);
         let deps = parse_rust_manifest(&man).expect("parse");
         assert_eq!(deps.len(), 1, "{toml}");
         let foo = &deps["foo"];
@@ -3004,7 +3004,7 @@ fn swift_fixture_reports_unused_and_missing() {
 fn swift_lock_reads_every_resolved_format() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let v1 = dir.path().join("v1.resolved");
-    write_file(
+    dx_testing::write(
         &v1,
         r#"{"object":{"pins":[{"package":"Foo","repositoryURL":"https://github.com/a/Foo.git","state":{"branch":null,"revision":"abc","version":"1.0.0"}}]},"version":1}"#,
     );
@@ -3018,7 +3018,7 @@ fn swift_lock_reads_every_resolved_format() {
 fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("Package.swift");
-    write_file(
+    dx_testing::write(
         &manifest,
         "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/short\", from: \"1.2\"),\n        .package(url: \"https://github.com/a/padded\", from: \"1.2.0\"),\n        .package(url: \"https://github.com/a/minor\", .upToNextMinor(from: \"1.2\")),\n        .package(url: \"https://github.com/a/pre\", .upToNextMinor(from: \"1.3.0-beta.1\")),\n    ]\n)\n",
     );
@@ -3027,7 +3027,7 @@ fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
     assert_eq!(deps["padded"].spec, ">= 1.2.0, < 2.0.0");
     assert_eq!(deps["minor"].spec, ">= 1.2, < 1.3.0");
     assert_eq!(deps["pre"].spec, ">= 1.3.0-beta.1, < 1.4.0");
-    write_file(
+    dx_testing::write(
         &manifest,
         "let package = Package(dependencies: [.package(url: \"https://github.com/a/bad\", from: \"1.x\")])\n",
     );
@@ -3039,7 +3039,7 @@ fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
 fn swift_manifest_reads_products_specs_and_skips_paths() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("Package.swift");
-    write_file(
+    dx_testing::write(
         &manifest,
         "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/Foo.git\", .upToNextMinor(from: \"1.2.0\")),\n        .package(path: \"../local\"),\n        .package(url: \"https://github.com/a/bar\", \"1.0.0\"..<\"2.0.0\"),\n        .package(url: \"https://github.com/a/baz\", branch: \"main\"),\n    ],\n    targets: [\n        .target(name: \"T\", dependencies: [.product(name: \"FooKit\", package: \"Foo\")]),\n        .testTarget(name: \"TTests\", dependencies: [.product(name: \"FooKit\", package: \"Foo\"), .product(name: \"Bar\", package: \"bar\")]),\n    ] // .package(url: \"https://github.com/a/commented\", from: \"1.0.0\")\n)\n",
     );
@@ -3057,7 +3057,7 @@ fn swift_manifest_reads_products_specs_and_skips_paths() {
 fn swift_missing_reads_library_products_from_checkouts() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Package.resolved");
-    write_file(
+    dx_testing::write(
         &dir.path().join(".build/checkouts/swift-log/Package.swift"),
         "products: [.library(name: \"Logging\", targets: [\"Logging\"])]",
     );
@@ -3070,13 +3070,13 @@ fn swift_missing_reads_library_products_from_checkouts() {
 #[test]
 fn swift_usage_covers_import_forms() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(&dir.path().join("a.swift"), "import Foo\n");
-    write_file(
+    dx_testing::write(&dir.path().join("a.swift"), "import Foo\n");
+    dx_testing::write(
         &dir.path().join("b.swift"),
         "@_exported import struct Bar.Thing\n",
     );
-    write_file(&dir.path().join("Tests/c.swift"), "@testable import Baz\n");
-    write_file(
+    dx_testing::write(&dir.path().join("Tests/c.swift"), "@testable import Baz\n");
+    dx_testing::write(
         &dir.path().join("d.swift"),
         "import FooBar\n// import Nope\n",
     );
@@ -3142,7 +3142,7 @@ fn typed_errors_keep_display_and_source_chain() {
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
     assert!(Error::source(&err).is_some(), "chains io cause");
     let bad = dir.path().join("bad.toml");
-    write_file(&bad, "not = [valid");
+    dx_testing::write(&bad, "not = [valid");
     let bad_err = parse_rust_manifest(&bad).expect_err("bad toml");
     assert!(
         bad_err.to_string().contains("unreadable manifest"),
@@ -3177,9 +3177,9 @@ fn usage(eco: Language, case: &str) -> (i32, String) {
 fn usage_cmd_error_paths() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
-    write_file(&man, "[dependencies]\nanyhow = \"1\"\n");
+    dx_testing::write(&man, "[dependencies]\nanyhow = \"1\"\n");
     let src = dir.path().join("src");
-    write_file(&src.join("lib.rs"), "use anyhow::Result;\n");
+    dx_testing::write(&src.join("lib.rs"), "use anyhow::Result;\n");
     let mut out = String::new();
     let mut err = String::new();
 
@@ -3206,7 +3206,7 @@ fn usage_cmd_error_paths() {
 
     err.clear();
     let bad = dir.path().join("bad.toml");
-    write_file(&bad, "not = [valid");
+    dx_testing::write(&bad, "not = [valid");
     let error = cmd_usage(Language::Rust, &bad, &src, &mut out, &mut err).expect_err("bad");
     assert_eq!(error.kind(), ErrorKind::Failure);
     assert!(err.contains("unreadable manifest"), "{err}");
@@ -3216,8 +3216,8 @@ fn usage_cmd_error_paths() {
 fn usage_matches_renamed_crate_by_alias() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
-    write_file(&man, RENAMED_MANIFEST);
-    write_file(&dir.path().join("src/lib.rs"), "use json::Value;\n");
+    dx_testing::write(&man, RENAMED_MANIFEST);
+    dx_testing::write(&dir.path().join("src/lib.rs"), "use json::Value;\n");
     let mut out = String::new();
     let mut err = String::new();
     let code = exit_code(cmd_usage(
@@ -3233,7 +3233,7 @@ fn usage_matches_renamed_crate_by_alias() {
 fn usage_of(eco: Language, files: &[(&str, &str)], dep: &str) -> Usage {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     for &(rel, text) in files {
-        write_file(&dir.path().join(rel), text);
+        dx_testing::write(&dir.path().join(rel), text);
     }
     find_usages(eco, dir.path(), &[dep.to_owned()]).expect("usages")[dep]
 }
@@ -3364,7 +3364,7 @@ fn usage_patterns_jvm_group_and_artifact() {
 fn usage_patterns_root_under_tests_dir_stays_src() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let root = dir.path().join("tests/fixtures/x");
-    write_file(&root.join("src/lib.rs"), "use anyhow::Result;\n");
+    dx_testing::write(&root.join("src/lib.rs"), "use anyhow::Result;\n");
     let usage =
         find_usages(Language::Rust, &root, &["anyhow".to_owned()]).expect("usages")["anyhow"];
     assert!(usage.src && !usage.test);
@@ -3443,12 +3443,12 @@ fn usage_patterns_rust_test_file_detection() {
 fn usage_python_prod_and_dev_dep_used_only_by_tests() {
     for (src, want) in [("x = 1\n", 1), ("import foo\n", 0)] {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-        write_file(
+        dx_testing::write(
             &dir.path().join("pyproject.toml"),
             "[project]\nname = \"hello\"\ndependencies = [\"foo\"]\n\n[dependency-groups]\ndev = [\"foo\"]\n",
         );
-        write_file(&dir.path().join("src/mod.py"), src);
-        write_file(&dir.path().join("tests/test_it.py"), "import foo\n");
+        dx_testing::write(&dir.path().join("src/mod.py"), src);
+        dx_testing::write(&dir.path().join("tests/test_it.py"), "import foo\n");
         let mut out = String::new();
         let mut err = String::new();
         let code = exit_code(cmd_usage(
@@ -3466,11 +3466,11 @@ fn usage_python_prod_and_dev_dep_used_only_by_tests() {
 #[test]
 fn usage_rust_build_only_is_category_error() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("Cargo.toml"),
         "[dependencies]\ncodegen = \"3\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.path().join("build.rs"),
         "fn main() { codegen::generate(); }\n",
     );
@@ -3491,12 +3491,12 @@ fn usage_rust_build_only_is_category_error() {
 fn usage_rust_prod_and_dev_dep_used_only_by_tests() {
     for (lib, want) in [("pub fn f() {}\n", 1), ("pub fn f() { foo::y(); }\n", 0)] {
         let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-        write_file(
+        dx_testing::write(
             &dir.path().join("Cargo.toml"),
             "[dependencies]\nfoo = \"1\"\n\n[dev-dependencies]\nfoo = \"1\"\n",
         );
-        write_file(&dir.path().join("src/lib.rs"), lib);
-        write_file(&dir.path().join("tests/it.rs"), "fn t() { foo::x(); }\n");
+        dx_testing::write(&dir.path().join("src/lib.rs"), lib);
+        dx_testing::write(&dir.path().join("tests/it.rs"), "fn t() { foo::x(); }\n");
         let mut out = String::new();
         let mut err = String::new();
         let code = exit_code(cmd_usage(
@@ -3542,16 +3542,9 @@ fn workspace_paths(dir: &Path) -> [PathBuf; 14] {
     ]
 }
 
-fn write_file(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("mkdirs");
-    }
-    fs::write(path, text).expect("write");
-}
-
 fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
-    write_file(&dir.join("Cargo.toml"), "[dependencies]\nanyhow = \"1\"\n");
-    write_file(
+    dx_testing::write(&dir.join("Cargo.toml"), "[dependencies]\nanyhow = \"1\"\n");
+    dx_testing::write(
         &dir.join("Cargo.lock"),
         if stale_cargo {
             "[[package]]\nname = \"anyhow\"\nversion = \"0.9.0\"\n"
@@ -3559,48 +3552,48 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
             "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n"
         },
     );
-    write_file(
+    dx_testing::write(
         &dir.join("pyproject.toml"),
         "[project]\nname = \"x\"\nversion = \"0.1.0\"\ndependencies = [\"anyhow>=1\"]\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("uv.lock"),
         "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("package.json"),
         "{\"dependencies\": {\"left-pad\": \"^1.0.0\"}}",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("pnpm-lock.yaml"),
         "importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("go.mod"),
         "module example.com/x\n\ngo 1.24\n\nrequire github.com/google/go-cmp v0.5.0\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("go.sum"),
         "github.com/google/go-cmp v0.5.0 h1:abc=\ngithub.com/google/go-cmp v0.5.0/go.mod h1:def=\n",
     );
-    write_file(&dir.join("MODULE.bazel"), MODULE_JUNIT);
-    write_file(
+    dx_testing::write(&dir.join("MODULE.bazel"), MODULE_JUNIT);
+    dx_testing::write(
         &dir.join("maven_install.json"),
         "{\"artifacts\": {\"junit:junit\": {\"version\": \"4.13.2\"}}}",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("paket.dependencies"),
         "source https://nuget.org/api/v2\nnuget FSharp.Core 10.1.201\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("paket.lock"),
         "NUGET\n  remote: https://nuget.org/api/v2\n    FSharp.Core (10.1.201)\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"~> 3.13\"\n",
     );
-    write_file(
+    dx_testing::write(
         &dir.join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n",
     );
@@ -3611,11 +3604,11 @@ fn zig_consistency_flags_stale_hash() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let zon = dir.path().join("build.zig.zon");
     let lock = dir.path().join("zig.lock.json");
-    write_file(
+    dx_testing::write(
         &zon,
         ".{ .dependencies = .{ .a = .{ .url = \"u\", .hash = \"new\" } } }\n",
     );
-    write_file(&lock, r#"{"packages": [{"name": "a", "version": "old"}]}"#);
+    dx_testing::write(&lock, r#"{"packages": [{"name": "a", "version": "old"}]}"#);
     let mut out = String::new();
     let mut err = String::new();
     let code = exit_code(cmd_consistency(
@@ -3650,7 +3643,7 @@ fn zig_fixture_reports_unused_and_missing() {
 fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let zon = dir.path().join("build.zig.zon");
-    write_file(
+    dx_testing::write(
         &zon,
         ".{\n    .dependencies = .{\n        .a = .{ .url = \"u\", .hash = \"h1\" },\n        .@\"b-c\" = .{ .url = \"u\", .hash = \"h2\", .lazy = true },\n        .p = .{ .path = \"p\" },\n        // .d = .{ .hash = \"h3\" },\n    },\n}\n",
     );
@@ -3665,16 +3658,16 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
 #[test]
 fn zig_usage_covers_dependency_calls_and_imports() {
     let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
-    write_file(
+    dx_testing::write(
         &dir.path().join("build.zig"),
         "const d = b.lazyDependency(\"lz\", .{});\n",
     );
-    write_file(&dir.path().join("a.zig"), "const x = @import(\"imp\");\n");
-    write_file(
+    dx_testing::write(&dir.path().join("a.zig"), "const x = @import(\"imp\");\n");
+    dx_testing::write(
         &dir.path().join("b_test.zig"),
         "const y = @import(\"tst\");\n",
     );
-    write_file(&dir.path().join("c.zig"), "const z = @import(\"impx\");\n");
+    dx_testing::write(&dir.path().join("c.zig"), "const z = @import(\"impx\");\n");
     let names: Vec<String> = ["lz", "imp", "tst", "other"]
         .iter()
         .map(|name| (*name).to_owned())

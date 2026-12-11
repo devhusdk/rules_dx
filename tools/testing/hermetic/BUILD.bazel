@@ -121,7 +121,6 @@ rust_test(
         "//tools/testing/floor:dx_floor",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

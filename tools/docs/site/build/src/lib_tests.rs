@@ -17,10 +17,7 @@ fn write(dir: &Path, name: &str, text: &str) -> String {
     let path = name
         .split('/')
         .fold(dir.to_path_buf(), |joined, part| joined.join(part));
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("a writable parent");
-    }
-    fs::write(&path, text).expect("a writable file");
+    dx_testing::write(&path, text);
     path.to_string_lossy().into_owned()
 }
 

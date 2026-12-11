@@ -420,14 +420,18 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn own_sources_and_direct_users(&self, scopes: &[String]) -> Vec<String> {
-        let owned = self.owned(scopes);
-        let mut pending: Vec<&str> = owned
+        let mut reached = self.owned(scopes);
+        reached.extend(self.direct_users(&reached));
+        self.keep(reached, |rule| !self.manual.contains(rule))
+    }
+
+    fn direct_users<'a>(&'a self, rules: &HashSet<&str>) -> HashSet<&'a str> {
+        let mut pending: Vec<&str> = rules
             .iter()
             .filter_map(|rule| self.users.get(*rule))
             .flatten()
             .map(String::as_str)
             .collect();
-        let mut reached = owned;
         let mut users: HashSet<&str> = HashSet::new();
         while let Some(user) = pending.pop() {
             if users.insert(user) && self.is_kind(user, "alias") {
@@ -440,8 +444,24 @@ impl RuleGraph {
                 );
             }
         }
-        reached.extend(users);
-        self.keep(reached, |rule| !self.manual.contains(rule))
+        users
+    }
+
+    pub(crate) fn near_test_candidates(&self, owners: &[String]) -> Vec<String> {
+        let owner_set: HashSet<&str> = owners.iter().map(String::as_str).collect();
+        let packages: HashSet<&str> = owners
+            .iter()
+            .filter_map(|owner| owner.rsplit_once(':').map(|(package, _)| package))
+            .collect();
+        let mut near = self.direct_users(&owner_set);
+        near.extend(owner_set.iter().copied());
+        near.extend(self.inputs.keys().map(String::as_str).filter(|rule| {
+            rule.rsplit_once(':')
+                .is_some_and(|(package, _)| packages.contains(package))
+        }));
+        self.keep(near, |label| {
+            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
+        })
     }
 
     fn owned<'a>(&'a self, scopes: &[String]) -> HashSet<&'a str> {
@@ -612,12 +632,6 @@ impl RuleGraph {
 
     pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
         self.inputs.keys().any(|rule| matches_scope(scope, rule))
-    }
-
-    pub(crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
-        self.keep(self.reach(owners), |label| {
-            !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
-        })
     }
 
     #[must_use]
@@ -1906,19 +1920,35 @@ mod tests {
     }
 
     #[test]
-    fn owners_stay_test_candidates_even_when_manual() {
+    fn near_candidates_are_owners_direct_users_and_same_package_rules() {
         let graph = sample();
         assert_eq!(
-            graph.test_candidates(&strings(&["//c:m"])),
+            graph.near_test_candidates(&strings(&["//c:m"])),
             ["//c:m", "//c:t"]
         );
-        let candidates = graph.test_candidates(&strings(&["//a:lib"]));
-        assert!(candidates.contains(&"//a:t".to_owned()), "{candidates:?}");
-        assert!(candidates.contains(&"//c:t".to_owned()), "{candidates:?}");
-        assert!(!candidates.contains(&"//c:m".to_owned()), "{candidates:?}");
         assert_eq!(
-            graph.test_candidates(&strings(&["//x:gone"])),
+            graph.near_test_candidates(&strings(&["//a:lib"])),
+            ["//a:lib", "//a:t", "//b:t"],
+            "manual users and depth-two users are left out"
+        );
+        assert_eq!(
+            graph.near_test_candidates(&strings(&["//x:gone"])),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn near_candidates_look_through_aliases_and_include_the_whole_package() {
+        let graph = graph(&[
+            rule("//a:lib", &["//a:a.rs"], &[]),
+            graph_rule_of_kind("//a:lib_alias", "alias", &["//a:lib"], &[]),
+            rule("//c:via_alias", &["//a:lib_alias"], &[]),
+            rule("//a:sibling", &["//a:other.rs"], &[]),
+            rule("//d:far", &["//c:via_alias"], &[]),
+        ]);
+        assert_eq!(
+            graph.near_test_candidates(&strings(&["//a:lib"])),
+            ["//a:lib", "//a:lib_alias", "//a:sibling", "//c:via_alias"]
         );
     }
 

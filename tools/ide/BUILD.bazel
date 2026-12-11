@@ -56,9 +56,6 @@ rust_test(
     env = {
         "DX_LSP_TOOLCHAIN_FILES": "$(rootpaths @rules_rust//rust/toolchain:current_rust_analyzer_toolchain)",
     },
-    tags = [
-        "cpu:4",
-    ],
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",

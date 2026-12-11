@@ -7,13 +7,10 @@ use std::path::Path;
 use std::process::ExitCode;
 use yaml_serde as _;
 
-use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_atomic_fs::path_io::PathIoError;
 
 use support_matrix::runfiles_source::RunfilesSource;
-use support_matrix::{
-    Facts, Source as _, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate,
-    parse_facts, unsupported_json,
-};
+use support_matrix::{Source as _, SupportMatrixError, generate};
 
 const FACTS: &str = "tools/docs/support_matrix/facts.json";
 
@@ -21,8 +18,6 @@ const FACTS: &str = "tools/docs/support_matrix/facts.json";
 enum UpdateError {
     Io(PathIoError),
     Matrix(SupportMatrixError),
-    NoWorkspace,
-    Unlisted(Vec<String>),
     Usage(String),
 }
 
@@ -31,15 +26,9 @@ impl fmt::Display for UpdateError {
         match *self {
             Self::Matrix(ref source) => source.fmt(f),
             Self::Io(ref source) => source.fmt(f),
-            Self::NoWorkspace => write!(f, "--write needs `{UPDATE_COMMAND}`"),
-            Self::Unlisted(ref dirs) => write!(
-                f,
-                "top-level dirs {dirs:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
-            ),
-            Self::Usage(ref got) => write!(
-                f,
-                "usage: support_matrix --write | --matrix OUT (got {got:?})"
-            ),
+            Self::Usage(ref got) => {
+                write!(f, "usage: support_matrix --matrix OUT (got {got:?})")
+            }
         }
     }
 }
@@ -49,7 +38,7 @@ impl error::Error for UpdateError {
         match *self {
             Self::Matrix(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
-            Self::NoWorkspace | Self::Unlisted(_) | Self::Usage(_) => None,
+            Self::Usage(_) => None,
         }
     }
 }
@@ -74,27 +63,6 @@ fn write(workspace: &Path, path: &str, text: &str) -> Result<(), PathIoError> {
     })
 }
 
-fn unlisted_dirs(workspace: &Path, facts: &Facts) -> Result<Vec<String>, PathIoError> {
-    let mut out = Vec::new();
-    for path in path_io::read_dir(workspace)? {
-        let Some(name) = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-        else {
-            continue;
-        };
-        if !path.is_dir() || name.starts_with('.') || name.starts_with("bazel-") {
-            continue;
-        }
-        let listed =
-            facts.rows.iter().any(|row| row.name == name) || facts.not_languages.contains(&name);
-        if !listed {
-            out.push(name);
-        }
-    }
-    Ok(out)
-}
-
 fn run() -> Result<ExitCode, UpdateError> {
     let mut args = env::args().skip(1);
     let mode = args.next().unwrap_or_default();
@@ -102,19 +70,6 @@ fn run() -> Result<ExitCode, UpdateError> {
     let facts = source.read(FACTS)?;
     let matrix = generate(&facts, &source)?;
     match mode.as_str() {
-        "--write" => {
-            let Ok(workspace_dir) = env::var("BUILD_WORKSPACE_DIRECTORY") else {
-                return Err(UpdateError::NoWorkspace);
-            };
-            let workspace = Path::new(&workspace_dir);
-            let parsed = parse_facts(&facts)?;
-            let unlisted = unlisted_dirs(workspace, &parsed)?;
-            if !unlisted.is_empty() {
-                return Err(UpdateError::Unlisted(unlisted));
-            }
-            write(workspace, UNSUPPORTED_PATH, &unsupported_json(&parsed))?;
-            Ok(ExitCode::SUCCESS)
-        }
         "--matrix" => {
             let out = args
                 .next()

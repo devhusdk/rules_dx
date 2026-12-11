@@ -212,7 +212,7 @@ _DOXYGEN_NOT_APPLICABLE = {
     if platform["id"] not in DATA["cells"]
 }
 
-def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_code = None, unsupported = None, not_applicable = None):
+def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_code = None, not_applicable = None):
     return struct(
         name = name,
         bench = bench,
@@ -220,14 +220,12 @@ def _language(name, bench = None, fuzz = None, deps = None, doc = None, dead_cod
         deps = deps,
         doc = doc,
         dead_code = dead_code,
-        unsupported = unsupported,
         not_applicable = not_applicable,
     )
 
 LANGUAGES = [
     _language(
         "android",
-        unsupported = "//core/platforms:android_unsupported",
     ),
     _language(
         "appimage",
@@ -324,14 +322,12 @@ LANGUAGES = [
         deps = "`pub`",
         doc = struct(tool = "dart doc", shard = "dart_doc_shard"),
         dead_code = ["dart unused_element"],
-        unsupported = "//core/platforms:flutter_unsupported",
     ),
     _language(
         "fortran",
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford", shard = "fortran_doc_shard"),
         dead_code = ["fortitude C191 unreachable-statement"],
-        unsupported = "//core/platforms:fortran_unsupported",
     ),
     _language(
         "fsharp",
@@ -355,7 +351,6 @@ LANGUAGES = [
         deps = "`hackage` from `" + LOCK_REGISTRY["cabal"]["state"] + "`; none for `stack.yaml.lock`",
         doc = struct(tool = "haddock", shard = "haskell_doc_shard"),
         dead_code = ["ghc -Wunused-local-binds, -Wunused-matches (-Wall)"],
-        unsupported = "//core/platforms:haskell_unsupported",
     ),
     _language(
         "java",
@@ -379,7 +374,6 @@ LANGUAGES = [
         deps = "`julia`",
         doc = struct(tool = "documenter", shard = "julia_doc_shard"),
         dead_code = ["none"],
-        unsupported = "//core/platforms:julia_unsupported",
     ),
     _language(
         "kotlin",
@@ -404,7 +398,6 @@ LANGUAGES = [
     ),
     _language(
         "msix",
-        unsupported = "//core/platforms:msix_unsupported",
     ),
     _language(
         "nix",
@@ -417,7 +410,6 @@ LANGUAGES = [
         deps = "`opam`",
         doc = struct(tool = "odoc", shard = "ocaml_doc_shard"),
         dead_code = ["ocamlc warnings 26, 27, 32 to 39"],
-        unsupported = "//core/platforms:ocaml_unsupported",
     ),
     _language(
         "perl",
@@ -432,7 +424,6 @@ LANGUAGES = [
         deps = "`packagist`",
         doc = struct(tool = "phpdocumentor", shard = "php_doc_shard"),
         dead_code = ["phpcs Generic.CodeAnalysis.UnusedFunctionParameter"],
-        unsupported = "//core/platforms:php_unsupported",
     ),
     _language(
         "powershell",
@@ -534,7 +525,6 @@ BENCH = _view("bench")
 FUZZ = _view("fuzz")
 DEPENDENCIES = _view("deps")
 DEAD_CODE = _view("dead_code")
-UNSUPPORTED_CONSTRAINTS = _view("unsupported")
 PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {name: LANGS[name]["unsupported"] for name in LANGS if "unsupported" in LANGS[name]}
 DOC_TOOLS = {
     lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})

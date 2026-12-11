@@ -6,16 +6,12 @@ pub mod workflows;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
-use core::fmt::{self, Write as _};
+use core::fmt;
 use dx_atomic_fs::path_io::PathIoError;
 
 use serde::Deserialize;
 
 pub use workflows::WorkflowError;
-
-pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
-
-pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";
 
 const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
 
@@ -252,8 +248,6 @@ pub struct Facts {
     pub support: Vec<Support>,
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
-    #[serde(default)]
-    pub unsupported_constraints: BTreeMap<String, String>,
 }
 
 pub trait Source {
@@ -542,96 +536,4 @@ pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, Support
     check_conformance(&facts)?;
     let platforms = row_platforms(&facts, source)?;
     Ok(render::render(&facts, &platforms))
-}
-
-#[must_use]
-#[inline]
-pub fn unsupported_json(facts: &Facts) -> String {
-    let mut out = serde_json::Map::new();
-    for row in &facts.rows {
-        let (Some(label), Some(reasons)) = (
-            facts.unsupported_constraints.get(&row.name),
-            facts.platform_not_applicable.get(&row.name),
-        ) else {
-            continue;
-        };
-        let platforms: serde_json::Map<String, serde_json::Value> = facts
-            .platforms
-            .iter()
-            .filter_map(|platform| {
-                let reason = reasons.get(&platform.id)?;
-                Some((platform.id.clone(), reason.clone().into()))
-            })
-            .collect();
-        let _unused7 = out.insert(
-            label.clone(),
-            serde_json::json!({"title": row.title, "platforms": platforms}),
-        );
-    }
-    let mut text = serde_json::to_string_pretty(&out).unwrap_or_default();
-    text.push('\n');
-    text
-}
-
-#[must_use]
-#[inline]
-pub fn diff(have: &str, want: &str) -> Option<String> {
-    if have == want {
-        return None;
-    }
-    let have_lines: Vec<&str> = have.lines().collect();
-    let want_lines: Vec<&str> = want.lines().collect();
-    let mut out = String::new();
-    for index in 0..have_lines.len().max(want_lines.len()) {
-        let (old, new) = (have_lines.get(index), want_lines.get(index));
-        if old == new {
-            continue;
-        }
-        if let Some(old_line) = old {
-            writeln!(out, "-{}: {old_line}", index + 1).unwrap_or_default();
-        }
-        if let Some(new_line) = new {
-            writeln!(out, "+{}: {new_line}", index + 1).unwrap_or_default();
-        }
-    }
-    if out.is_empty() {
-        out.push_str("line endings differ\n");
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unsupported_json_lists_declared_reasons() {
-        let facts = parse_facts(
-            r#"{
-              "platforms": [{"id": "a", "os": "x", "cpu": "y"}, {"id": "b", "os": "x", "cpu": "z"}],
-              "sections": [],
-              "rows": [
-                {"name": "hs", "title": "Haskell", "section": "languages", "families": [],
-                 "workflows": []},
-                {"name": "go", "title": "Go", "section": "languages", "families": [],
-                 "workflows": []}
-              ],
-              "quality": {}, "support": [],
-              "platform_not_applicable": {"hs": {"b": "no bindist"}, "go": {"a": "x"}},
-              "unsupported_constraints": {"hs": "//core/platforms:haskell_unsupported"},
-              "not_languages": []
-            }"#,
-        )
-        .expect("facts");
-        assert_eq!(
-            unsupported_json(&facts),
-            "{\n  \"//core/platforms:haskell_unsupported\": {\n    \"platforms\": {\n      \"b\": \"no bindist\"\n    },\n    \"title\": \"Haskell\"\n  }\n}\n"
-        );
-    }
-
-    #[test]
-    fn diff_names_changed_lines() {
-        assert_eq!(diff("a\nb\n", "a\nb\n"), None);
-        assert_eq!(diff("a\nb\n", "a\nc\n").expect("diff"), "-2: b\n+2: c\n");
-    }
 }

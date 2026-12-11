@@ -20,10 +20,13 @@ rust_library(
     aliases = {},  # keep
     compile_data = [
         "clippy.toml",
-        "src/unsupported.json",
+        "//core/platforms:unsupported",
     ],
     crate_name = "dx_exec_reports",
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_UNSUPPORTED_JSON": "$(execpath //core/platforms:unsupported)",
+    },
     # keep
     deps = [
         "//cli/bep:dx_bep",
@@ -43,8 +46,11 @@ rust_test(
     name = "dx_exec_reports_test",
     size = "small",
     aliases = {},  # keep
-    compile_data = ["src/unsupported.json"],
+    compile_data = ["//core/platforms:unsupported"],
     crate = ":dx_exec_reports",
+    rustc_env = {
+        "DX_UNSUPPORTED_JSON": "$(execpath //core/platforms:unsupported)",
+    },
     # keep
     deps = [
         "//cli/bep:dx_bep",
@@ -81,7 +87,6 @@ exports_files(
     [
         "Cargo.toml",
         "clippy.toml",
-        "src/unsupported.json",
     ],
     visibility = ["//visibility:public"],
 )

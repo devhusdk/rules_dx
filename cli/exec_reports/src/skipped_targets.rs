@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
 
-const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
+const UNSUPPORTED_JSON: &str = include_str!(env!("DX_UNSUPPORTED_JSON"));
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkipGroup {
@@ -512,14 +512,6 @@ mod tests {
         assert_eq!(language_in_message(&message).unwrap().title, title);
         assert!(language_in_message(&format!("other {constraint}")).is_none());
         assert!(language_in_message("explicitly requested, no constraint").is_none());
-    }
-
-    #[test]
-    fn committed_unsupported_json_parses() {
-        assert!(
-            !known_languages(UNSUPPORTED_JSON).is_empty(),
-            "expected non-empty"
-        );
     }
 
     fn generic(count: usize) -> Vec<SkipGroup> {

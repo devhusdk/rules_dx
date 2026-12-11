@@ -1,6 +1,6 @@
 """The pinned coreutils toolchain: one multicall binary and a directory of applets for PATH."""
 
-load("//core:platform_key.bzl", "strip_exe")
+load("//core:platform_key.bzl", "exe_name", "strip_exe")
 
 COREUTILS_TOOLCHAIN_TYPE = Label("//core/coreutils:toolchain_type")
 
@@ -34,7 +34,7 @@ COREUTILS_APPLETS = [
 
 def applet_file_name(applet, binary_name):
     """Returns the file name of one applet beside a multicall binary of the given name."""
-    return applet + ".exe" if binary_name.endswith(".exe") else applet
+    return exe_name(applet, binary_name.endswith(".exe"))
 
 def _coreutils_toolchain_impl(ctx):
     binary = ctx.file.binary

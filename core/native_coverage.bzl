@@ -1,6 +1,6 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
-load(":platform_key.bzl", "macos_os_attr", "target_is_macos")
+load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
 
 visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
@@ -22,7 +22,7 @@ def dx_toolchain_tool(cc_toolchain, basename):
     if cc_toolchain == None:
         return None
     for f in cc_toolchain.all_files.to_list():
-        if f.basename == basename or f.basename == basename + ".exe":
+        if f.basename == basename or f.basename == exe_name(basename, True):
             return f
     return None
 

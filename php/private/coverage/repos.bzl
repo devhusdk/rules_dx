@@ -1,6 +1,6 @@
 """The Windows coverage PHP: a dynamic PHP with PCOV."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 
 COVERAGE_PREFIX = "dx_php_coverage_"
 
@@ -18,8 +18,7 @@ filegroup(
 
 def _coverage_runtime_impl(rctx):
     for pin in [rctx.attr.php, rctx.attr.pcov]:
-        sha256, urls = pin[0], pin[1:]
-        fetch_pinned(rctx, urls = urls, sha256 = sha256, type = "zip")
+        fetch_pin(rctx, json.decode(pin), type = "zip")
     for path in COVERAGE_RUNTIME_FILES:
         if not rctx.path(path).exists:
             fail(rctx.name + ": the coverage runtime has no " + path)
@@ -31,8 +30,8 @@ php_coverage_runtime = repository_rule(
     implementation = _coverage_runtime_impl,
     doc = "Fetches a dynamic PHP with PCOV.",
     attrs = {
-        "pcov": attr.string_list(mandatory = True, doc = "The PCOV zip: its sha256 and then its URLs."),
-        "php": attr.string_list(mandatory = True, doc = "The PHP zip: its sha256 and then its URLs."),
+        "pcov": attr.string(mandatory = True, doc = "The PCOV zip pin as JSON with urls and sha256."),
+        "php": attr.string(mandatory = True, doc = "The PHP zip pin as JSON with urls and sha256."),
     },
 )
 

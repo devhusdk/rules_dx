@@ -2,7 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 load(
     ":pins.bzl",
     "CELLS",
@@ -157,7 +157,7 @@ def _prune(rctx, windows):
 
 def _otp_repo_impl(rctx):
     cell = CELLS[rctx.attr.cell]
-    fetch_pinned(rctx, urls = cell.otp_urls, sha256 = cell.otp_sha256, strip_prefix = cell.strip_prefix)
+    fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
     if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
         fail("OTP archive is not release " + OTP_VERSION)
     windows = is_windows_cell(cell)

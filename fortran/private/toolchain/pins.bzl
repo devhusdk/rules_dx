@@ -7,11 +7,7 @@ _PINS = DATA
 
 FLANG_VERSION = _PINS["version"]
 
-FLANG_RT_URLS = _PINS["archives"]["flang_rt"]["urls"]
-
-FLANG_RT_SHA256 = _PINS["archives"]["flang_rt"]["sha256"]
-
-FLANG_RT_PREFIX = _PINS["archives"]["flang_rt"]["strip_prefix"]
+FLANG_RT = _PINS["archives"]["flang_rt"]
 
 FORTRAN_CELLS = {
     cell: struct(

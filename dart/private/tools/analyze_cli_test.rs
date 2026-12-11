@@ -2,6 +2,7 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -78,7 +79,7 @@ mod tests {
         let project = Project::new("clean", "");
         let file = project.write("lib/a.dart", CLEAN);
         let out = project.analyze(&[&file]);
-        assert_eq!(out.status.code(), Some(0i32));
+        assert_exit_code(&out, 0);
         assert_eq!(diagnostics(&out), Vec::<serde_json::Value>::new());
     }
 
@@ -87,7 +88,7 @@ mod tests {
         let project = Project::new("severity", "");
         let warn = project.write("lib/w.dart", WARNING);
         let out = project.analyze(&[&warn]);
-        assert_eq!(out.status.code(), Some(2i32));
+        assert_exit_code(&out, 2);
         let found = diagnostics(&out);
         assert_eq!(found[0]["severity"], "WARNING");
         assert_eq!(found[0]["code"], "unused_local_variable");
@@ -97,7 +98,7 @@ mod tests {
         assert_eq!(found[0]["location"]["range"]["start"]["line"], 2i32);
         let bad = project.write("lib/e.dart", ERROR);
         let error_out = project.analyze(&[&bad]);
-        assert_eq!(error_out.status.code(), Some(3i32));
+        assert_exit_code(&error_out, 3);
         let error_found = diagnostics(&error_out);
         assert_eq!(error_found[0]["severity"], "ERROR");
         assert_eq!(error_found[0]["type"], "COMPILE_TIME_ERROR");
@@ -107,7 +108,7 @@ mod tests {
     fn missing_path_exits_64() {
         let project = Project::new("missing", "");
         let out = project.analyze(&[&project.root.join("lib").join("none.dart")]);
-        assert_eq!(out.status.code(), Some(64i32));
+        assert_exit_code(&out, 64);
     }
 
     #[test]
@@ -116,7 +117,7 @@ mod tests {
         let clean = project.write("lib/a.dart", CLEAN);
         drop(project.write("lib/b.dart", ERROR));
         let out = project.analyze(&[&clean]);
-        assert_eq!(out.status.code(), Some(0i32));
+        assert_exit_code(&out, 0);
         assert_eq!(diagnostics(&out), Vec::<serde_json::Value>::new());
     }
 

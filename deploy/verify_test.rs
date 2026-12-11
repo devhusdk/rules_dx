@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
+    use dx_testing::assert_success;
     use dx_testing::env_file;
     use dx_testing::http::{Reply, RequestLog, requests, serve as serve_with};
     use dx_testing::serde_json::{Value, json};
@@ -151,7 +153,7 @@ mod tests {
         );
 
         let bare = dx_testing::run(&prog, &[], &[]).expect("unconfigured run must execute");
-        assert_eq!(bare.status.code(), Some(2i32), "{}", bare.combined());
+        assert_exit_code(&bare, 2);
         assert!(
             bare.stderr
                 .contains("DX_DEPLOY_CONFIG not set: run with bazel run or dx deploy"),
@@ -276,7 +278,7 @@ mod tests {
             ],
         )
         .expect("denied run must execute");
-        assert_eq!(denied.status.code(), Some(9i32), "{}", denied.combined());
+        assert_exit_code(&denied, 9);
         assert!(
             !denied.combined().contains("bad-token"),
             "{}",
@@ -560,7 +562,7 @@ mod tests {
             &[],
         )
         .expect("pypi_deploy program must execute");
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
         let house = outdir.path().join(house_name);
         let index = house.join("simple-index");
         assert!(

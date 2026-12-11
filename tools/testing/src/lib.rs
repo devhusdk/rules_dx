@@ -859,24 +859,68 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     })
 }
 
+/// A finished child process whose status and captured output can be asserted on.
+pub trait Finished {
+    /// The exit status of the child.
+    fn status(&self) -> ExitStatus;
+    /// The captured standard output of the child.
+    fn stdout(&self) -> &[u8];
+    /// The captured standard error of the child.
+    fn stderr(&self) -> &[u8];
+}
+
+impl Finished for Output {
+    #[inline]
+    fn status(&self) -> ExitStatus {
+        self.status
+    }
+
+    #[inline]
+    fn stdout(&self) -> &[u8] {
+        &self.stdout
+    }
+
+    #[inline]
+    fn stderr(&self) -> &[u8] {
+        &self.stderr
+    }
+}
+
+impl Finished for Run {
+    #[inline]
+    fn status(&self) -> ExitStatus {
+        self.status
+    }
+
+    #[inline]
+    fn stdout(&self) -> &[u8] {
+        self.stdout.as_bytes()
+    }
+
+    #[inline]
+    fn stderr(&self) -> &[u8] {
+        self.stderr.as_bytes()
+    }
+}
+
 /// Panics with the status, stdout and stderr of `output` unless the child exited successfully.
 #[track_caller]
-pub fn assert_success(output: &Output) {
-    assert!(output.status.success(), "{}", describe(output));
+pub fn assert_success<T: Finished + ?Sized>(output: &T) {
+    assert!(output.status().success(), "{}", describe(output));
 }
 
 /// Panics with the status, stdout and stderr of `output` unless the child exited with `code`.
 #[track_caller]
-pub fn assert_exit_code(output: &Output, code: i32) {
-    assert_eq!(output.status.code(), Some(code), "{}", describe(output));
+pub fn assert_exit_code<T: Finished + ?Sized>(output: &T, code: i32) {
+    assert_eq!(output.status().code(), Some(code), "{}", describe(output));
 }
 
-fn describe(output: &Output) -> String {
+fn describe<T: Finished + ?Sized>(output: &T) -> String {
     format!(
         "{}\nstdout:\n{}\nstderr:\n{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        output.status(),
+        String::from_utf8_lossy(output.stdout()),
+        String::from_utf8_lossy(output.stderr())
     )
 }
 
@@ -1329,7 +1373,7 @@ mod tests {
             &[],
         )
         .expect("probe runs");
-        assert!(child.status.success(), "{}", child.combined());
+        assert_success(&child);
         let own_text = own.to_string_lossy().into_owned();
         let lines: Vec<&str> = child.stdout.lines().collect();
         if Path::new(&own_text).is_dir() {
@@ -1761,8 +1805,68 @@ mod tests {
             Duration::from_secs(60),
         )
         .expect("fast child");
-        assert_eq!(run.status.code(), Some(3i32));
+        assert_exit_code(&run, 3);
         assert_eq!(run.stdout, "hi");
+    }
+
+    #[test]
+    fn finished_exposes_run_and_output_parts_alike() {
+        let probe = process_probe();
+        let args = ["--stdout-text=out", "--stderr-text=err", "--exit-code=3"];
+        let captured = run(&probe, &args, &[]).expect("run");
+        let raw = Command::new(&probe)
+            .args(args)
+            .run_output()
+            .expect("output");
+        assert_eq!(Finished::status(&captured).code(), Some(3i32));
+        assert_eq!(Finished::status(&raw).code(), Some(3i32));
+        assert_eq!(Finished::stdout(&captured), Finished::stdout(&raw));
+        assert_eq!(Finished::stderr(&captured), Finished::stderr(&raw));
+        assert_eq!(Finished::stdout(&captured), b"out");
+        assert_eq!(Finished::stderr(&captured), b"err");
+    }
+
+    #[test]
+    fn assertions_accept_a_run_and_an_output() {
+        let probe = process_probe();
+        let ok = run(&probe, &["--exit-code=0"], &[]).expect("run");
+        let ok_raw = Command::new(&probe)
+            .arg("--exit-code=0")
+            .run_output()
+            .expect("output");
+        assert_success(&ok);
+        assert_success(&ok_raw);
+        assert_exit_code(&ok, 0);
+        assert_exit_code(&ok_raw, 0);
+    }
+
+    #[test]
+    fn assertion_failures_report_status_stdout_and_stderr() {
+        let probe = process_probe();
+        let args = [
+            "--stdout-text=seen-out",
+            "--stderr-text=seen-err",
+            "--exit-code=3",
+        ];
+        let captured = run(&probe, &args, &[]).expect("run");
+        let text = panic::catch_unwind(|| assert_success(&captured))
+            .expect_err("a failing child panics")
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("panic message");
+        assert!(
+            text.contains("seen-out") && text.contains("seen-err"),
+            "{text}"
+        );
+        let wrong = panic::catch_unwind(|| assert_exit_code(&captured, 4))
+            .expect_err("a different code panics")
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("panic message");
+        assert!(
+            wrong.contains("seen-out") && wrong.contains("seen-err"),
+            "{wrong}"
+        );
     }
 
     #[test]
@@ -1795,7 +1899,7 @@ mod tests {
             &[("DX_HELPER_CHECK", "1")],
         )
         .expect("run");
-        assert!(echo.status.success());
+        assert_success(&echo);
         assert!(echo.combined().contains("hello"));
     }
 

@@ -1547,7 +1547,7 @@ mod tests {
         let dir = root.to_string_lossy().into_owned();
         let run = dx_testing::run(&gazelle, &[repo_root.as_str(), dir.as_str()], &[])
             .expect("gazelle runs");
-        assert!(run.status.success(), "{}", run.combined());
+        dx_testing::assert_success(&run);
         assert_eq!(
             fs::read_to_string(root.join("BUILD.bazel")).expect("build"),
             template,

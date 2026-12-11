@@ -2,6 +2,8 @@
 #[cfg(test)]
 mod tests {
     use core::slice;
+    use dx_testing::assert_exit_code;
+    use dx_testing::assert_success;
     use std::env;
     fn zig(args: &[&str]) -> dx_testing::Run {
         let scratch = dx_test_scratch::scratch("zig-diagnostics").unwrap();
@@ -37,7 +39,7 @@ mod tests {
     #[test]
     fn clean_source_compiles() {
         let run = check("DX_CLEAN");
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
     }
 
     #[test]
@@ -67,7 +69,7 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         let run = fmt_check(slice::from_ref(&path));
-        assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
+        assert_exit_code(&run, 1);
         assert_eq!(run.stdout.trim(), path);
     }
 
@@ -84,6 +86,6 @@ mod tests {
             .collect();
         assert!(paths.len() > 5);
         let run = fmt_check(&paths);
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
     }
 }

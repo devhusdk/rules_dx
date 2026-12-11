@@ -318,7 +318,7 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
                 if write && (!missing.is_empty() || !rules.is_empty()) {
                     match merge(file, &existing) {
                         Ok(merged) => {
-                            dx_atomic_fs::write_atomic(&path, merged.as_bytes())?;
+                            dx_atomic_fs::write_scratch(&path, merged.as_bytes())?;
                             outcome.wrote.push(file.path.to_owned());
                             continue;
                         }
@@ -332,7 +332,7 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
             }
             (false, true) => {
                 if write {
-                    dx_atomic_fs::write_atomic(&path, settings_text(file).as_bytes())?;
+                    dx_atomic_fs::write_scratch(&path, settings_text(file).as_bytes())?;
                 }
                 outcome.wrote.push(file.path.to_owned());
             }

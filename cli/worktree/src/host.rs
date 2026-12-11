@@ -1331,7 +1331,7 @@ pub(crate) fn remember_roots(
             lines.push_str(&root.to_string_lossy());
             lines.push('\n');
         }
-        let _unused = dx_atomic_fs::write_atomic(file, lines.as_bytes());
+        let _unused = dx_atomic_fs::write_scratch(file, lines.as_bytes());
     }
     remembered
 }

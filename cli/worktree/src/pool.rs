@@ -461,7 +461,7 @@ impl Pool {
     pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
         let bytes = serde_json::to_vec_pretty(record)
             .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
-        dx_atomic_fs::write_atomic(&self.record_path(record.slot), &bytes)
+        dx_atomic_fs::write_scratch(&self.record_path(record.slot), &bytes)
             .map_err(WorktreeError::from)
     }
 }
@@ -785,7 +785,7 @@ fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
     static CLAIMS: AtomicU32 = AtomicU32::new(0);
     let claim = CLAIMS.fetch_add(1, Ordering::Relaxed);
     let staged = marker.with_extension(format!("claim-{}-{claim}", process_id()));
-    dx_atomic_fs::write_atomic(&staged, bytes)?;
+    dx_atomic_fs::write_scratch(&staged, bytes)?;
     let linked = fs::hard_link(&staged, marker);
     dx_atomic_fs::discard_file(&staged);
     match linked {

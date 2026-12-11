@@ -1,0 +1,6 @@
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:5.12-5.27: could not merge expression
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:12.12-12.38: could not merge expression
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:22.12-22.31: could not merge expression
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:30.12-30.44: could not merge expression
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:22.12-22.31: could not merge expression
+gazelle: %WORKSPACEPATH%/pkg/demo/BUILD.bazel:30.12-30.44: could not merge expression

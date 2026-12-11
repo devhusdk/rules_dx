@@ -201,7 +201,7 @@ pub fn start_time(pid: u32) -> Option<String> {
 #[must_use]
 #[inline]
 pub fn start_time(pid: u32) -> Option<String> {
-    use crate::macos::start_timeval;
+    use crate::sysctl::start_timeval;
     let (secs, micros) = start_timeval(i32::try_from(pid).ok()?)?;
     Some(format!("{secs}.{micros:06}"))
 }

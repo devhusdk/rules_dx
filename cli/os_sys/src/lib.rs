@@ -8,19 +8,19 @@ pub mod exit;
 #[cfg(unix)]
 pub mod fd;
 #[cfg(any(unix, windows))]
-pub mod fs;
+pub use dx_os_sys_core::fs;
 #[cfg(any(unix, windows))]
 pub mod host;
 #[cfg(unix)]
 pub mod job;
 #[cfg(windows)]
-pub mod job_object;
+pub use dx_os_sys_core::job_object;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(windows)]
 pub mod nt;
 #[cfg(unix)]
-pub mod process;
+pub use dx_os_sys_core::process;
 #[cfg(unix)]
 pub mod signals;
 #[cfg(unix)]
@@ -28,7 +28,7 @@ pub mod spawn;
 #[cfg(unix)]
 pub mod tty;
 #[cfg(windows)]
-pub mod win32;
+pub use dx_os_sys_core::win32;
 
 pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
 
@@ -40,14 +40,8 @@ mod console_tests;
 #[path = "exit_tests.rs"]
 mod exit_tests;
 #[cfg(test)]
-#[path = "job_object_tests.rs"]
-mod job_object_tests;
-#[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;
 #[cfg(test)]
 #[path = "nt_tests.rs"]
 mod nt_tests;
-#[cfg(test)]
-#[path = "win32_tests.rs"]
-mod win32_tests;

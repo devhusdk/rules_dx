@@ -99,6 +99,7 @@ members = [
   "cli/module_bazel",
   "tools/testing/nested",
   "cli/os_sys",
+  "cli/os_sys_core",
   "cli/output",
   "cli/path",
   "cli/plan",

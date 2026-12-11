@@ -3,6 +3,7 @@ use crate::launch::{
     descriptor_path, parse, plan, run, runfiles_env,
 };
 use dx_path::Resolver;
+#[cfg(unix)]
 use dx_testing::CommandExt as _;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};

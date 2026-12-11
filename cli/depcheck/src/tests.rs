@@ -156,7 +156,6 @@ fn ansible_manifest_reads_named_and_bare_collections() {
     let _error = parse_ansible_manifest(&manifest).unwrap_err();
 }
 
-#[cfg(unix)]
 fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
     assert!(
         matches!(&error, DepcheckError::SourcesIo { path: at, .. } if at == path),

@@ -50,7 +50,7 @@ def _checks():
         expect_equal("empty list is kept", toolchain_target(name = "e", toolchain = "@e//:t", toolchain_type = "//t:type", exec_compatible_with = []).count("exec_compatible_with = [],"), 1),
         expect_equal("exec hub", pins_hub("t", ["linux_arm64"], "//t:type"), """toolchain(
     name = "t__linux_arm64",
-    exec_compatible_with = platform_constraints("linux_arm64"),
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
     toolchain = "@t__linux_arm64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -58,7 +58,7 @@ def _checks():
 """),
         expect_equal("target hub", pins_hub("t", ["macos_x86_64"], "//t:type", "target"), """toolchain(
     name = "t__macos_x86_64",
-    target_compatible_with = platform_constraints("macos_x86_64"),
+    target_compatible_with = ["@platforms//os:macos", "@platforms//cpu:x86_64"],
     toolchain = "@t__macos_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -66,7 +66,7 @@ def _checks():
 """),
         expect_equal("target hub with an exec toolchain type", pins_hub("t", ["linux_x86_64"], "//t:type", "target", exec_toolchain_type = "//t:exec_type"), """toolchain(
     name = "t__linux_x86_64",
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     toolchain = "@t__linux_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -74,7 +74,7 @@ def _checks():
 
 toolchain(
     name = "t__linux_x86_64_exec",
-    exec_compatible_with = platform_constraints("linux_x86_64"),
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     toolchain = "@t__linux_x86_64//:toolchain",
     toolchain_type = "//t:exec_type",
     visibility = ["//visibility:public"],
@@ -82,8 +82,8 @@ toolchain(
 """),
         expect_equal("os constraints follow the cell platform", pins_hub("t", ["windows_x86_64", "linux_x86_64"], "//t:type", "both", os_constraints = {"windows": ["//abi:msvc"]}), """toolchain(
     name = "t__linux_x86_64",
-    exec_compatible_with = platform_constraints("linux_x86_64"),
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     toolchain = "@t__linux_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -100,8 +100,8 @@ toolchain(
 """),
         expect_equal("both hub with exec aliases", pins_hub("t", ["linux_x86_64"], "//t:type", "both", ["bin"]), """toolchain(
     name = "t__linux_x86_64",
-    exec_compatible_with = platform_constraints("linux_x86_64"),
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     toolchain = "@t__linux_x86_64//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -109,7 +109,7 @@ toolchain(
 
 config_setting(
     name = "linux_x86_64_exec",
-    constraint_values = platform_constraints("linux_x86_64"),
+    constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
 )
 
 alias(
@@ -139,7 +139,7 @@ toolchain(
 
 config_setting(
     name = "macos_arm64_exec",
-    constraint_values = platform_constraints("macos_arm64"),
+    constraint_values = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
 )
 
 alias(
@@ -150,7 +150,7 @@ alias(
 """),
         expect_equal("cells sharing one repository", pins_hub("t", ["linux_x86_64", "macos_arm64"], "//t:type", repository = "shared"), """toolchain(
     name = "t__linux_x86_64",
-    exec_compatible_with = platform_constraints("linux_x86_64"),
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     toolchain = "@shared//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -158,7 +158,7 @@ alias(
 
 toolchain(
     name = "t__macos_arm64",
-    exec_compatible_with = platform_constraints("macos_arm64"),
+    exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
     toolchain = "@shared//:toolchain",
     toolchain_type = "//t:type",
     visibility = ["//visibility:public"],
@@ -184,12 +184,12 @@ toolchain(
 """),
         expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
     name = "windows_arm64_exec",
-    constraint_values = platform_constraints("windows_arm64"),
+    constraint_values = ["@platforms//os:windows", "@platforms//cpu:aarch64"],
 )
 
 config_setting(
     name = "windows_x86_64_exec",
-    constraint_values = platform_constraints("windows_x86_64"),
+    constraint_values = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
 )
 
 alias(

@@ -1294,8 +1294,8 @@ mod tests {
             "MANIFEST",
             &format!(
                 " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\bd\\ne {}\n_main/pkg/plain.txt {}\n",
-                spaced.display(),
-                escaped.display(),
+                spaced.to_string_lossy().replace('\\', "\\b"),
+                escaped.to_string_lossy().replace('\\', "\\b"),
                 plain.display()
             ),
         );

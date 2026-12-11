@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(cleanup_status(work), "0");
     }
 
-    fn assert_wait_blocks_until(mac: &Mac, work: &Path, unblock: impl FnOnce()) {
+    fn assert_wait_blocks_until(mac: &Mac, work: &Path, dumps: usize, unblock: impl FnOnce()) {
         let vars: Vec<(&str, &str)> = mac
             .vars
             .iter()
@@ -341,7 +341,18 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .expect("spawn wait-xcode");
-        thread::sleep(Duration::from_secs(1));
+        if dumps == 0 {
+            thread::sleep(Duration::from_millis(300));
+        } else {
+            let log = work.join("dump_calls");
+            let polled = dx_test_wait::watch_until(
+                &log,
+                "the wait listing Xcode again",
+                Duration::from_secs(30),
+                || fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= dumps),
+            );
+            assert!(polled.is_ok(), "{polled:?}");
+        }
         assert!(
             waiter.try_wait().expect("poll the wait").is_none(),
             "the wait returned while the Xcode delete was still held"
@@ -369,7 +380,7 @@ mod tests {
         set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
         set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
         assert!(mac_run(&mac, work, "start").status.success());
-        assert_wait_blocks_until(&mac, work, || {
+        assert_wait_blocks_until(&mac, work, 2, || {
             fs::write(work.join("ls_clean"), "").expect("clear the listing");
         });
         assert_eq!(trash_entries(&mac), ["Xcode_15.trash"]);
@@ -385,7 +396,7 @@ mod tests {
         set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
         fs::write(work.join("ls_empty"), "").expect("empty listing");
         assert!(mac_run(&mac, work, "start").status.success());
-        assert_wait_blocks_until(&mac, work, || {
+        assert_wait_blocks_until(&mac, work, 2, || {
             fs::write(work.join("xcode_go"), "").expect("release the delete");
         });
         assert_eq!(trash_entries(&mac), Vec::<String>::new());
@@ -400,7 +411,7 @@ mod tests {
         set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
         set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "0".to_owned());
         assert!(mac_run(&mac, work, "start").status.success());
-        assert_wait_blocks_until(&mac, work, || {
+        assert_wait_blocks_until(&mac, work, 0, || {
             fs::write(work.join("xcode_go"), "").expect("release the delete");
         });
         assert_eq!(trash_entries(&mac), Vec::<String>::new());

@@ -1,6 +1,6 @@
 load("//cc:defs.bzl", "cc_bench")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
 package(
     default_testonly = True,
@@ -12,42 +12,50 @@ cc_bench(
     srcs = ["parse.cc"],
 )
 
-sh_test(
+dx_bench_output_test(
     name = "parse_bench_run_test",
-    srcs = ["//tools/testing:bench_output_test.sh"],
-    args = [
-        "$(rootpath //tools/testing:bench_json_check)",
-        "'BM_Parse ns'",
-        "'BM_Parse/\"a,b\"\\c ns'",
-        "--",
+    command = [
         "$(rootpath //cc/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",
         "--benchmark_min_time=10x",
     ],
     data = [
-        "//tools/testing:bench_json_check",
         ":parse_bench_bin",
         "//cc/private:bench_run.sh",
     ],
+    names = [
+        "BM_Parse ns",
+        "BM_Parse/\"a,b\"\\c ns",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
-    timeout = "short",
 )
 
 cc_bench(
     name = "sized_bench",
-    srcs = ["parse.cc"],
     size = "large",
     timeout = "long",
+    srcs = ["parse.cc"],
     args = ["--benchmark_min_time=1x"],
-    tags = ["dx-bench", "extra"],
+    tags = [
+        "dx-bench",
+        "extra",
+    ],
 )
 
 dx_runner_attr_test(
     name = "sized_bench_attrs",
     expected = {
-        "args": ["$(rootpath :sized_bench_bin)", "--benchmark_min_time=1x"],
+        "args": [
+            "$(rootpath :sized_bench_bin)",
+            "--benchmark_min_time=1x",
+        ],
         "size": "large",
-        "tags": ["dx-bench", "extra", "resources:cpu:2", "resources:memory:2048"],
+        "tags": [
+            "dx-bench",
+            "extra",
+            "resources:cpu:2",
+            "resources:memory:2048",
+        ],
         "timeout": "long",
     },
     runner = "sized_bench",

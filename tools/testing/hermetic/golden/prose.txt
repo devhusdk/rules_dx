@@ -7,7 +7,6 @@ file .bazelrc
 file BUILD.bazel
 file core/quality/tests/fixtures/prose-docs/BUILD.bazel
 file core/quality/tests/fixtures/prose-docs/README.md
-file core/quality/tests/fixtures/prose-docs/bundle_test.sh
 file core/quality/tests/fixtures/prose-docs/docs.vale.ini
 file core/quality/tests/fixtures/prose-docs/drafts/BUILD.bazel
 file core/quality/tests/fixtures/prose-docs/drafts/messy.typ

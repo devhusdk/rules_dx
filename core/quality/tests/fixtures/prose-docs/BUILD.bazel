@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "dx_generated_policy", "latexindent_config", "vale_config")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("@rules_dx//rust:defs.bzl", "rust_test")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -57,15 +57,32 @@ latexindent_config(
     src = "latexindent.yaml",
 )
 
-sh_test(
+rust_test(
     name = "bundle_test",
-    srcs = ["bundle_test.sh"],
+    srcs = ["@rules_dx//tools/testing:runfiles_present_test.rs"],
+    crate_root = "@rules_dx//tools/testing:runfiles_present_test.rs",
     data = [
         "//core/quality/tests/fixtures/prose-docs/guide:pages",
         "//core/quality/tests/fixtures/prose-docs/handbook:pages",
         "//core/quality/tests/fixtures/prose-docs/paper:latex",
         "//core/quality/tests/fixtures/prose-docs/paper:typst",
     ],
+    env = {"DX_RUNFILES_PRESENT": " ".join([
+        "core/quality/tests/fixtures/prose-docs/" + page
+        for page in [
+            "guide/index.rst",
+            "guide/install.rst",
+            "shared/glossary.rst",
+            "handbook/intro.adoc",
+            "handbook/ops.adoc",
+            "shared/terms.adoc",
+            "paper/main.typ",
+            "paper/common.typ",
+            "paper/main.tex",
+            "paper/body.tex",
+        ]
+    ])},
+    deps = ["@rules_dx//tools/testing:dx_testing"],
 )
 
 filegroup(

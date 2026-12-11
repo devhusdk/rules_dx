@@ -19,7 +19,7 @@ exports_files(
     [
         "action_input.bzl",
         "action_replay_test.rs",
-        "bench_output_test.sh",
+        "bench_output_test.rs",
         "cc_windows_facts_test.rs",
         "child_runfiles.bzl",
         "clang_diagnostics_test.rs",
@@ -428,7 +428,10 @@ rust_test(
 )
 
 exports_files(
-    ["hello_output_test.rs"],
+    [
+        "hello_output_test.rs",
+        "runfiles_present_test.rs",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -459,6 +462,7 @@ real_source_target(
         "analysis_srcs.bzl",
         "analysis_srcs_test.bzl",
         "action_replay.bzl",
+        "bench_output.bzl",
     ],
     tags = ["corpus"],
 )

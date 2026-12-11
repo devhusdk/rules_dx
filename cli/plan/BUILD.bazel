@@ -1,4 +1,4 @@
-load("@dx_crates//dx_plan:data.bzl", "aliases")
+load("@dx_crates//dx_plan:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_bench", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -83,8 +83,7 @@ rust_library(
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -109,19 +108,6 @@ rust_library(
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
         "//tools/bazelrc:dx_preset",
-        "@dx_crates//base64",
-        "@dx_crates//clap",
-        "@dx_crates//clap_complete",
-        "@dx_crates//clap_lex",
-        "@dx_crates//clap_mangen",
-        "@dx_crates//line-index",
-        "@dx_crates//quick-junit",
-        "@dx_crates//quick-xml",
-        "@dx_crates//serde",
-        "@dx_crates//serde-sarif",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -223,8 +209,10 @@ rust_test(
     },
     shard_count = 4,
     visibility = VIS_QUALITY_CLI,
-    # keep
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -251,20 +239,6 @@ rust_test(
         "//cli/worktree:dx_worktree",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@dx_crates//base64",
-        "@dx_crates//clap",
-        "@dx_crates//clap_complete",
-        "@dx_crates//clap_lex",
-        "@dx_crates//clap_mangen",
-        "@dx_crates//insta",
-        "@dx_crates//line-index",
-        "@dx_crates//quick-junit",
-        "@dx_crates//quick-xml",
-        "@dx_crates//serde",
-        "@dx_crates//serde-sarif",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
-        "@dx_crates//thiserror",
     ],
 )
 

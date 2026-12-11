@@ -66,7 +66,6 @@ rust_binary(
     deps = [":consumer_wasi_lib"],
 )
 
-# keep
 rust_binary(
     name = "consumer_wasi_module",
     srcs = ["src/main.rs"],

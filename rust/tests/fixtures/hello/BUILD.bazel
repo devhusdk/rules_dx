@@ -63,7 +63,6 @@ rust_binary(
     deps = ["@dx_rust_fixture_crates//anyhow"] + [":hello_lib"],
 )
 
-# keep
 rust_proc_macro(
     name = "hello_derive",
     srcs = ["src/derive.rs"],
@@ -71,7 +70,6 @@ rust_proc_macro(
     crate_root = "src/derive.rs",
 )
 
-# keep
 rust_shared_library(
     name = "hello_cdylib",
     srcs = ["src/cdylib.rs"],
@@ -80,7 +78,6 @@ rust_shared_library(
     crate_root = "src/cdylib.rs",
 )
 
-# keep
 rust_shared_library(
     name = "incompatible_cdylib",
     srcs = ["src/cdylib.rs"],
@@ -90,7 +87,6 @@ rust_shared_library(
     target_compatible_with = ["@platforms//:incompatible"],
 )
 
-# keep
 rust_static_library(
     name = "hello_staticlib",
     srcs = ["src/staticlib.rs"],
@@ -184,7 +180,6 @@ rust_test(
     ),
 )
 
-# keep
 rust_bench(
     name = "hello_bench",
     srcs = ["src/bench.rs"],
@@ -229,7 +224,6 @@ archive_deploy(
     app = ":hello",
 )
 
-# keep
 rust_test(
     name = "release_verify",
     srcs = ["@rules_dx//deploy:verify_test.rs"],
@@ -266,26 +260,22 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-# keep
 rust_library(
     name = "default-lib",
     srcs = ["src/default_lib.rs"],
 )
 
-# keep
 rust_binary(
     name = "default_bin",
     srcs = ["src/default_bin.rs"],
     deps = [":default-lib"],
 )
 
-# keep
 rust_test(
     name = "default-name-test",
     srcs = ["src/default_test.rs"],
 )
 
-# keep
 rust_test(
     name = "sharded_test",
     size = "small",
@@ -300,14 +290,12 @@ rust_shard_runner_tests(
     unsharded = ":default-name-test",
 )
 
-# keep
 rust_proc_macro(
     name = "default-derive",
     srcs = ["src/derive.rs"],
     crate_root = "src/derive.rs",
 )
 
-# keep
 rust_shared_library(
     name = "default-cdylib",
     srcs = ["src/cdylib.rs"],
@@ -315,7 +303,6 @@ rust_shared_library(
     crate_root = "src/cdylib.rs",
 )
 
-# keep
 rust_static_library(
     name = "default-staticlib",
     srcs = ["src/staticlib.rs"],

@@ -96,7 +96,6 @@ rust_binary(
     aliases = aliases(),
     crate_name = "fixture_resolver",
     crate_root = "tests/fixture_resolver.rs",
-    # keep
     deps = [
         "@dx_crates//serde_json",
     ],
@@ -127,7 +126,6 @@ rust_test(
         "MANIFEST": "$(rootpath testdata/set/fixture.json)",
         "REGISTRY_INDEX": "$(rootpath testdata/registry/index.json)",
     },
-    # keep
     deps = [
         ":dx_lock",
         "//cli/digest:dx_digest",

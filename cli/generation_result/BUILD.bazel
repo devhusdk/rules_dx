@@ -15,12 +15,10 @@ rust_library(
     aliases = aliases(),
     crate_name = "generation_result",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
         "//core/codegen/proto:result_proto_rs",
-        "@dx_crates//thiserror",
     ],
 )
 

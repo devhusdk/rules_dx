@@ -20,7 +20,6 @@ rust_binary(
     aliases = aliases(),
     crate_name = "coverage_summary",
     crate_root = "src/main.rs",
-    # keep
     deps = [
         ":dx_coverage_summary",
         "@dx_crates//clap",
@@ -33,7 +32,6 @@ rust_library(
     aliases = aliases(),
     crate_name = "dx_coverage_summary",
     crate_root = "src/lib.rs",
-    # keep
     visibility = VIS_CLI,
     deps = all_crate_deps(normal = True),
 )
@@ -49,11 +47,10 @@ rust_test(
     coverage_lib = ":dx_coverage_summary",
     crate_name = "dx_coverage_summary",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
-        "@dx_crates//clap",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 rust_test(
@@ -66,7 +63,6 @@ rust_test(
     aliases = aliases(),
     crate_name = "coverage_summary",
     crate_root = "src/main.rs",
-    # keep
     deps = [
         ":dx_coverage_summary",
         "//cli/test_scratch:dx_test_scratch",

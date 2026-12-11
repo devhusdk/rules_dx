@@ -1,3 +1,4 @@
+load("@dx_crates//quality_tools_jvm:data.bzl", "aliases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
@@ -31,7 +32,6 @@ unused_deps_map_test(
     target = "//java/tests/fixtures/unused_deps_map:lib",
 )
 
-# keep
 java_test(
     name = "javac_check_test",
     size = "small",
@@ -63,7 +63,6 @@ java_test(
     ],
 )
 
-# keep
 java_test(
     name = "worker_test",
     size = "small",
@@ -74,7 +73,6 @@ java_test(
     deps = ["//java/private/quality/tools/worker"],
 )
 
-# keep
 java_test(
     name = "kotlinc_check_test",
     size = "medium",
@@ -98,7 +96,6 @@ runtime_jars_rule(
     deps = ["@dx_scala3_test//:org_scala_lang_scala3_compiler_3"],
 )
 
-# keep
 java_test(
     name = "scalac_check_test",
     size = "small",
@@ -131,7 +128,6 @@ java_test(
     ],
 )
 
-# keep
 java_test(
     name = "scala3_check_test",
     size = "small",
@@ -191,11 +187,12 @@ rust_test(
     ],
 )
 
-# keep
 rust_test(
     name = "pkl_lsp_smoke_test",
     size = "small",
+    testonly = True,
     srcs = ["pkl_lsp_smoke_test.rs"],
+    aliases = aliases(),
     crate_name = "pkl_lsp_smoke_test",
     crate_root = "pkl_lsp_smoke_test.rs",
     data = [

@@ -24,7 +24,6 @@ rust_static_library(
     ],
 )
 
-# keep
 apple_macos_app(
     name = "conformance",
     srcs = ["main.m"],
@@ -33,7 +32,6 @@ apple_macos_app(
     version = "1.0",
 )
 
-# keep
 apple_macos_app(
     name = "lint_dirty",
     srcs = ["lint_dirty.m"],
@@ -42,7 +40,6 @@ apple_macos_app(
     version = "1.0",
 )
 
-# keep
 apple_macos_app(
     name = "format_dirty",
     srcs = ["format_dirty.m"],
@@ -89,7 +86,6 @@ apple_ios_lib(
     platform = "//apple:ios_sim_arm64",
 )
 
-# keep
 apple_ios_app(
     name = "ios_lint_dirty",
     srcs = ["lint_dirty.m"],
@@ -100,7 +96,6 @@ apple_ios_app(
     version = "1.0",
 )
 
-# keep
 apple_ios_app(
     name = "ios_format_dirty",
     srcs = ["format_dirty.m"],

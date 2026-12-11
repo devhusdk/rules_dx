@@ -1,3 +1,4 @@
+load("@dx_crates//dx_exec_worktree:data.bzl", "aliases", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -8,37 +9,35 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_worktree",
     srcs = ["src/lib.rs"],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_worktree",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/worktree:dx_worktree",
-        "@dx_crates//serde_json",
     ],
 )
 
 rust_test(
     name = "dx_exec_worktree_test",
     size = "small",
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate = ":dx_exec_worktree",
-    # keep
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/worktree:dx_worktree",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
     ],
 )
 

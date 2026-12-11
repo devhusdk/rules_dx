@@ -60,7 +60,6 @@ rust_library(
         "//tools/testing/hermetic:__pkg__",
         "//tools/testing/nested:__pkg__",
     ],
-    # keep
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
@@ -85,7 +84,7 @@ rust_library(
         "@dx_crates//notify-debouncer-mini",
         "@dx_crates//semver",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
         "@dx_crates//toml",
     ],
 )
@@ -163,7 +162,6 @@ rust_test(
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
     ],
-    # keep
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
@@ -190,7 +188,7 @@ rust_test(
         "@dx_crates//notify-debouncer-mini",
         "@dx_crates//semver",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "@dx_crates//thiserror-2.0.20",
         "@dx_crates//toml",
     ],
 )

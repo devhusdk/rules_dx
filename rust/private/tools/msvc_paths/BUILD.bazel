@@ -10,7 +10,6 @@ _RUSTC_FLAGS = select({
     "//conditions:default": [],
 })
 
-# keep
 rust_library(
     name = "msvc_paths",
     srcs = ["src/lib.rs"],

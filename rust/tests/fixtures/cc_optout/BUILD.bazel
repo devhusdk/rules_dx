@@ -17,7 +17,7 @@ cargo_build_script(
     edition = "2021",
     emit_warnings = True,
     pkg_name = "cc_optout",
-    use_cc_toolchain = 0,  # keep
+    use_cc_toolchain = 0,
     use_default_shell_env = 0,
     version = "0.1.0",
 )

@@ -306,7 +306,6 @@ nested_bazel_test(
     ],
 )
 
-# keep
 rust_binary(
     name = "determinism_check",
     testonly = True,
@@ -332,7 +331,6 @@ rust_binary(
     ],
 )
 
-# keep
 rust_test(
     name = "determinism_check_test",
     size = "small",

@@ -1,3 +1,4 @@
+load("@dx_crates//dx_exec_docs:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,11 +12,10 @@ rust_library(
         "src/docs_index.rs",
         "src/lib.rs",
     ],
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate_name = "dx_exec_docs",
     crate_root = "src/lib.rs",
-    # keep
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -35,10 +35,9 @@ rust_library(
 rust_test(
     name = "dx_exec_docs_test",
     size = "small",
-    aliases = {},  # keep
+    aliases = aliases(),
     compile_data = ["clippy.toml"],
     crate = ":dx_exec_docs",
-    # keep
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",

@@ -1,13 +1,10 @@
-use dx_process_core::lifecycle::{
-    self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamSpec,
-};
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamSpec};
 use dx_testing_exec_log as exec_log;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Instant;
 
 const TOP: usize = 20;

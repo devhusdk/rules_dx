@@ -62,7 +62,7 @@ def _checks():
         expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
         expect_equal("non-host keys name their constraints", platform_constraints("android_arm64"), ["@platforms//os:android", "@platforms//cpu:aarch64"]),
         expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),
-        expect_equal("on_windows selects the windows value and falls back to the other", str(on_windows([".exe"], [])), str(select({"@platforms//os:windows": [".exe"], "//conditions:default": []}))),
+        expect_equal("on_windows selects the windows value and falls back to the other", str(on_windows([".exe"], [])), str(select({Label("@platforms//os:windows"): [".exe"], "//conditions:default": []}))),
         expect_equal("on_os selects each named os and falls back to the default", str(on_os([1], windows = [2], macos = [3], linux = [4])), str(select({"//conditions:default": [1], Label("@platforms//os:windows"): [2], Label("@platforms//os:macos"): [3], Label("@platforms//os:linux"): [4]}))),
         expect_equal("on_os leaves unnamed oses to the default", str(on_os([1], macos = [3])), str(select({"//conditions:default": [1], Label("@platforms//os:macos"): [3]}))),
         expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),

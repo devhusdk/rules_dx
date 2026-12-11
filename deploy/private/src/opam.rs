@@ -559,24 +559,36 @@ mod tests {
         assert_eq!(opam_branch_name("demo", "lock"), "demo.lock-release");
     }
 
-    #[cfg(unix)]
+    fn stub_opam(dir: &Path, mode: &str) -> std::path::PathBuf {
+        let stub = dir.join(format!("{mode}{}", std::env::consts::EXE_SUFFIX));
+        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
+        stub
+    }
+
     #[test]
     fn lint_reports_how_opam_ended() {
         let scratch = crate::test_support::scratch_dir();
-        let fake = scratch.path().join("opam");
         let file = scratch.path().join("demo.opam");
-        dx_testing::executable_script(&fake, "#!/bin/sh\n[ \"$1\" = lint ] || exit 9\nexit 3\n");
+        let failing = stub_opam(scratch.path(), "lint-fails");
         assert_eq!(
-            opam_lint(&fake, &file, scratch.path()),
+            opam_lint(&failing, &file, scratch.path()),
             Err("opam lint failed with exit status: 3".to_owned())
         );
+        let passing = stub_opam(scratch.path(), "succeed");
+        assert_eq!(opam_lint(&passing, &file, scratch.path()), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lint_reports_a_signal_death() {
+        let scratch = crate::test_support::scratch_dir();
+        let fake = scratch.path().join("opam");
+        let file = scratch.path().join("demo.opam");
         dx_testing::executable_script(&fake, "#!/bin/sh\nkill -9 $$\n");
         assert_eq!(
             opam_lint(&fake, &file, scratch.path()),
             Err("opam lint failed with signal".to_owned())
         );
-        dx_testing::executable_script(&fake, "#!/bin/sh\nexit 0\n");
-        assert_eq!(opam_lint(&fake, &file, scratch.path()), Ok(()));
     }
 
     #[test]

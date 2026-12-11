@@ -1,5 +1,4 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -29,18 +28,6 @@ rust_library(
 )
 
 rust_binary(
-    name = "check_tools",
-    testonly = True,
-    srcs = ["check_tools.rs"],
-    deps = [
-        ":prebuilt_guard",
-        "//cli/adopt:dx_adopt",
-        "//cli/families:dx_families",
-        "@dx_crates//serde_json",
-    ],
-)
-
-rust_binary(
     name = "guard_inputs_tool",
     testonly = True,
     srcs = ["guard_inputs.rs"],
@@ -57,28 +44,6 @@ run_binary(
     outs = ["generated/guard_inputs.json"],
     args = ["$(execpath generated/guard_inputs.json)"],
     tool = ":guard_inputs_tool",
-)
-
-run_binary(
-    name = "check_tools_generated",
-    testonly = True,
-    srcs = [
-        ":guard_inputs",
-        "//core/quality/testdata:aspect_tools",
-    ],
-    outs = ["generated/check_tools.txt"],
-    args = [
-        "$(execpath //core/quality/testdata:aspect_tools)",
-        "$(execpath :guard_inputs)",
-        "$(execpath generated/check_tools.txt)",
-    ],
-    tool = ":check_tools",
-)
-
-write_source_files(
-    name = "update_check_tools",
-    testonly = True,
-    files = {"check_tools.txt": "generated/check_tools.txt"},
 )
 
 rust_test(

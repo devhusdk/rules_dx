@@ -3,7 +3,7 @@ load("//go:defs.bzl", "go_library", "go_test")
 
 copy_file(
     name = "lock_registry",
-    src = "//gazelle/common:lock_registry.json",
+    src = "//core/modules:generated/lock_registry.json",
     out = "lock_registry.json",
 )
 

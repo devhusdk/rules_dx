@@ -1,4 +1,4 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -13,15 +13,10 @@ exports_files(
     visibility = ["//cli/plan:__pkg__"],
 )
 
-write_source_files(
-    name = "update_lock_registry",
-    files = {"lock_registry.json": "//core/modules:generated/lock_registry.json"},
-    visibility = ["//core/modules:__pkg__"],
-)
-
-exports_files(
-    ["lock_registry.json"],
-    visibility = ["//go/private/tools/gofumpt:__pkg__"],
+copy_file(
+    name = "lock_registry",
+    src = "//core/modules:generated/lock_registry.json",
+    out = "lock_registry.json",
 )
 
 exports_files(

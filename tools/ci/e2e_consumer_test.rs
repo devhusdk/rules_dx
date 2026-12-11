@@ -69,9 +69,9 @@ mod tests {
             );
         }
 
-        fn bazel(&self, workspace: &str, command: &str, rest: &[&str]) -> Run {
-            let mut args = vec![command];
-            let builds = command != "query";
+        fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
+            let mut args = vec![verb];
+            let builds = verb != "query";
             args.extend(
                 self.flags
                     .iter()
@@ -85,8 +85,9 @@ mod tests {
             let wrapper = self.case.wrapper();
             let bin = wrapper.parent().expect("the wrapper sits in a bin dir");
             let host = host_path();
-            let path = env::join_paths(iter::once(bin.to_path_buf()).chain(env::split_paths(&host)))
-                .expect("join PATH");
+            let path =
+                env::join_paths(iter::once(bin.to_path_buf()).chain(env::split_paths(&host)))
+                    .expect("join PATH");
             let mut command = self.case.bazel_command(&args);
             let _configured = command
                 .current_dir(self.case.join(workspace))

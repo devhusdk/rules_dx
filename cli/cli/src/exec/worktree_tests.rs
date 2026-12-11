@@ -141,12 +141,10 @@ fn release_keeps_a_preset_this_dx_would_write_differently() {
             "--path-only",
         ],
     );
-    let stderr = String::from_utf8_lossy(&added.stderr);
-    assert!(added.status.success(), "{stderr}");
+    dx_testing::assert_success(&added);
     let slot = Path::new(String::from_utf8_lossy(&added.stdout).trim()).to_path_buf();
     let released = dx_in(&slot, base, &["worktree", "release"]);
-    let stderr_2 = String::from_utf8_lossy(&released.stderr);
-    assert!(released.status.success(), "{stderr_2}");
+    dx_testing::assert_success(&released);
     assert_eq!(
         fs::read_to_string(slot.join(".dx/bazelrc")).expect("preset"),
         STALE_PRESET

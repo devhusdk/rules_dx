@@ -654,7 +654,7 @@ mod tests {
                 .expect("run input_validation_bin")
         };
         let good = run(r#"["//pkg:npm", "//pkg:gh"]"#);
-        assert!(good.status.success());
+        dx_testing::assert_success(&good);
         assert_eq!(
             String::from_utf8_lossy(&good.stdout),
             "//pkg:npm\n//pkg:gh\n"

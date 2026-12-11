@@ -1,5 +1,6 @@
 mod deploy;
 mod exec;
+mod probe;
 
 use std::env;
 use std::fs;
@@ -146,6 +147,9 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
         }
         other => {
             if let Some(result) = deploy::run(other, args) {
+                return result;
+            }
+            if let Some(result) = probe::run(other) {
                 return result;
             }
             writeln!(io::stderr(), "stub_tool: unknown mode {other}")?;

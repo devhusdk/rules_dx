@@ -10,6 +10,7 @@ rust_binary(
         "deploy.rs",
         "exec.rs",
         "main.rs",
+        "probe.rs",
     ],
     crate_name = "stub_tool",
     crate_root = "main.rs",

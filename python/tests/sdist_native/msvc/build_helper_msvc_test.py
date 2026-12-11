@@ -199,10 +199,13 @@ def check_rustc_remap(helper: ModuleType) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         env = {"RUSTC": echo}
         remap_rust_paths(helper, env, tmp)
-        result = subprocess.run(
-            [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
-        )
-        assert result.stdout == f"{flag} lib.rs\n", result
+        if os.name == "nt":
+            assert env == {"RUSTC": echo}, env
+        else:
+            result = subprocess.run(
+                [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
+            )
+            assert result.stdout == f"{flag} lib.rs\n", result
 
         cases = [
             ({}, None),

@@ -786,10 +786,18 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn the_pinned_dependency_tables_match_the_shipped_frameworks() {
-        let qmldir = fs::canonicalize(dx_testing::env_file("DX_QT_QMLDIR_PATH")).expect("qmldir");
-        let cell = qmldir.ancestors().nth(3).expect("cell root").to_path_buf();
+        let core = PathBuf::from(directory_of("DX_QT_RUNTIME", "QtCore"));
+        let lib = core.ancestors().nth(3).expect("lib").to_path_buf();
+        let platforms = PathBuf::from(directory_of("DX_QT_PLATFORMS", OFFSCREEN));
+        let plugins = platforms.parent().expect("plugins").to_path_buf();
+        let qmldir = env::var("DX_QT_QMLDIR_PATH").expect("DX_QT_QMLDIR_PATH");
+        let qml = Path::new(&qmldir)
+            .ancestors()
+            .nth(2)
+            .expect("qml")
+            .to_path_buf();
         let mut libraries = BTreeMap::new();
-        for entry in fs::read_dir(cell.join("lib")).expect("lib") {
+        for entry in fs::read_dir(&lib).expect("lib") {
             let path = entry.expect("entry").path();
             let name = file_name(&path.to_string_lossy()).to_owned();
             if let Some(stem) = name.strip_suffix(".framework") {
@@ -810,12 +818,12 @@ mod tests {
         let library = table(libraries.into_iter().collect());
 
         let mut files = Vec::new();
-        dylibs(&cell.join("qml"), &mut files);
+        dylibs(&qml, &mut files);
         let plugin = table(
             files
                 .into_iter()
                 .map(|path| {
-                    let relative = path.strip_prefix(cell.join("qml")).expect("below qml");
+                    let relative = path.strip_prefix(&qml).expect("below qml");
                     (relative.to_string_lossy().into_owned(), path)
                 })
                 .collect(),
@@ -834,7 +842,7 @@ mod tests {
                 "tls/libqsecuretransportbackend.dylib",
             ]
             .into_iter()
-            .map(|name| (name.to_owned(), cell.join("plugins").join(name)))
+            .map(|name| (name.to_owned(), plugins.join(name)))
             .collect(),
         );
         assert_eq!(pinned_needs("library"), library);

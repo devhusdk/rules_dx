@@ -838,7 +838,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             fs::read(&archive).expect("archive")
         );
         let config = fs::read_to_string(registry.join("bazel_registry.json")).expect("config");
-        let spelled = registry.to_string_lossy().replace('\\', "/");
+        let spelled = dx_testing::posix(&registry);
         let base = if spelled.starts_with('/') {
             format!("file://{spelled}")
         } else {

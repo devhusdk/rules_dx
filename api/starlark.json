@@ -14422,7 +14422,6 @@
             "attrs": [
               "deps",
               "kotlinc_opts",
-              "main_class",
               "size",
               "srcs",
               "tags",

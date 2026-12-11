@@ -26,6 +26,7 @@ fn usage_errors_print_the_command_usage() {
     let rendered = |argv: &[&str]| -> String {
         let output = assert_cmd::Command::new(&binary)
             .current_dir(scratch.path())
+            .env("BAZEL_SH", "bash")
             .args(argv)
             .assert()
             .code(2i32)
@@ -69,6 +70,7 @@ fn clap_renders_the_error_and_supplies_the_suggestion() {
     let rendered = |argv: &[&str]| -> String {
         let output = assert_cmd::Command::new(&binary)
             .current_dir(scratch.path())
+            .env("BAZEL_SH", "bash")
             .args(argv)
             .assert()
             .code(2i32)

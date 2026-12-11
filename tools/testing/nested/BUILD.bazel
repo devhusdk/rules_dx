@@ -15,7 +15,6 @@ rust_library(
         "src/lib.rs",
         "src/record.rs",
         "src/shared.rs",
-        "src/signal_other.rs",
         "src/signal_unix.rs",
         "src/signal_windows.rs",
     ],

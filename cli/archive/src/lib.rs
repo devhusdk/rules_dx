@@ -504,17 +504,6 @@ fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
     })
 }
 
-#[cfg(not(any(unix, windows)))]
-fn symlink(_target: &str, path: &Path, _dir: bool) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        format!(
-            "cannot extract the archive symlink {} on this platform",
-            path.display()
-        ),
-    ))
-}
-
 #[cfg(unix)]
 fn set_mode(file: &File, executable: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;

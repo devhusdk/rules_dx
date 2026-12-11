@@ -1,3 +1,4 @@
+use crate::env_key;
 use crate::oci;
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Rendered,
@@ -569,18 +570,14 @@ impl Engine<'_> {
             .collect();
         if cfg!(windows) {
             for key in &command.inherit {
-                let present = env
-                    .iter()
-                    .any(|pair| pair.0.to_string_lossy().eq_ignore_ascii_case(key));
-                if let (false, Some(value)) = (present, env::var_os(key)) {
+                if let (false, Some(value)) = (env_key::has(&env, key), env::var_os(key)) {
                     env.push((OsString::from(key), value));
                 }
             }
         }
         if !command.path_tools.is_empty() {
             let dir = self.write_path_tools(tool, command, scratch)?;
-            env.retain(|pair| !pair.0.to_string_lossy().eq_ignore_ascii_case("PATH"));
-            env.push((OsString::from("PATH"), dir.into_os_string()));
+            env_key::set(&mut env, "PATH", dir.into_os_string());
         }
         if let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));

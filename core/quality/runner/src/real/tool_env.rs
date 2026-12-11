@@ -2,8 +2,9 @@ use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, Scratch, TERRAFORM_PLUGIN_DIRS_ENV,
     execution,
 };
+use quality_exec::env_key;
 use quality_exec::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const RUNFILES: &[(&str, Runfiles)] = &[
@@ -238,10 +239,6 @@ fn changes(
     Ok(out)
 }
 
-fn same_key(key: &OsStr, name: &str) -> bool {
-    key.to_string_lossy().eq_ignore_ascii_case(name)
-}
-
 fn utf8<'path>(tool_id: &str, path: &'path Path) -> Result<&'path str, RunnerError> {
     path.to_str()
         .ok_or_else(|| execution(tool_id, format!("path is not UTF-8: {}", path.display())))
@@ -317,11 +314,6 @@ fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<Strin
     })
 }
 
-fn set(env: &mut Vec<(OsString, OsString)>, key: &str, value: OsString) {
-    env.retain(|pair| !same_key(&pair.0, key));
-    env.push((OsString::from(key), value));
-}
-
 fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) {
     match *change {
         Change::Absolute(key) => {
@@ -331,7 +323,7 @@ fn edit(env: &mut Vec<(OsString, OsString)>, change: &Change, exec_root: &Path) 
                 }
             }
         }
-        Change::Unset(name) => env.retain(|pair| !same_key(&pair.0, name)),
+        Change::Unset(name) => env.retain(|pair| !env_key::is(&pair.0, name)),
         Change::UnsetPrefix(prefix) => env.retain(|pair| {
             !pair
                 .0
@@ -379,7 +371,7 @@ pub(super) fn apply(
             },
         };
         prepare(tool_id, value, &resolved)?;
-        set(env, key, resolved.into_os_string());
+        env_key::set(env, key, resolved.into_os_string());
     }
     Ok(())
 }
@@ -441,7 +433,7 @@ pub(super) fn plan(
             Value::ScratchFile(_) => made.files.push((text.clone(), String::new())),
             Value::Scratch(_) | Value::System32 | Value::TexLiveConfig | Value::Text(_) => {}
         }
-        set(env, key, OsString::from(text));
+        env_key::set(env, key, OsString::from(text));
     }
     Ok(made)
 }

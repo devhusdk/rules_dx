@@ -11,8 +11,7 @@ fn mbake_run(
     assert_hermetic(env);
     for key in ["HOME", "XDG_CONFIG_HOME"] {
         fake_check(
-            env.iter()
-                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
+            !quality_exec::env_key::has(env, key),
             &format!("{key} never reaches mbake"),
         )?;
     }

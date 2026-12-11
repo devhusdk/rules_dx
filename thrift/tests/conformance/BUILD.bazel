@@ -60,14 +60,12 @@ real_source_target(
 
 thrift_cc_library(
     name = "conformance_cc",
-    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )
 
 thrift_java_library(
     name = "conformance_java",
-    testonly = True,
     visibility = ["//visibility:public"],
     deps = [":conformance"],
 )

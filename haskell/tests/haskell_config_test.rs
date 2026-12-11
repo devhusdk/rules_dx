@@ -8,6 +8,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+    use std::thread;
 
     use dx_test_scratch::TempDir;
     use dx_testing::{env_file, resolve_runfiles};
@@ -495,24 +496,36 @@ mod tests {
             args: &[],
             files: &[("Style.hs", STYLE_DIRTY)],
         };
-        for trigger in TRIGGERS.iter().chain([&style]) {
-            let mut quiet = vec!["-w", "-Werror"];
-            quiet.extend_from_slice(trigger.args);
-            let (ok, report) = ghc("trigger_quiet", trigger.files, &quiet);
-            assert!(ok, "{} fixture does not compile: {report}", trigger.flag);
-            let mut loud = options.clone();
-            loud.extend_from_slice(trigger.args);
-            let (loud_ok, loud_report) = ghc("trigger", trigger.files, &loud);
-            assert!(!loud_ok, "the ghcopts accept {}", trigger.flag);
-            let flag = trigger
-                .flag
-                .replace("-Wwarnings-deprecations", "-Wdeprecations");
-            assert!(
-                loud_report.contains(&flag),
-                "{}: {loud_report}",
-                trigger.flag
-            );
-        }
+        thread::scope(|scope| {
+            let options = &options;
+            let checks: Vec<_> = TRIGGERS
+                .iter()
+                .chain([&style])
+                .map(|trigger| {
+                    scope.spawn(move || {
+                        let mut quiet = vec!["-w", "-Werror"];
+                        quiet.extend_from_slice(trigger.args);
+                        let (ok, report) = ghc("trigger_quiet", trigger.files, &quiet);
+                        assert!(ok, "{} fixture does not compile: {report}", trigger.flag);
+                        let mut loud = options.clone();
+                        loud.extend_from_slice(trigger.args);
+                        let (loud_ok, loud_report) = ghc("trigger", trigger.files, &loud);
+                        assert!(!loud_ok, "the ghcopts accept {}", trigger.flag);
+                        let flag = trigger
+                            .flag
+                            .replace("-Wwarnings-deprecations", "-Wdeprecations");
+                        assert!(
+                            loud_report.contains(&flag),
+                            "{}: {loud_report}",
+                            trigger.flag
+                        );
+                    })
+                })
+                .collect();
+            for check in checks {
+                check.join().expect("trigger thread");
+            }
+        });
     }
 
     #[test]

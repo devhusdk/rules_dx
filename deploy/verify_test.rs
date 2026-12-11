@@ -13,6 +13,7 @@ mod tests {
     use std::io::{self, Write as _};
     use std::path::{Path, PathBuf};
     use std::process;
+    use std::thread;
 
     macro_rules! note {
         ($($arg:tt)*) => {
@@ -666,17 +667,27 @@ mod tests {
             "dx_pypi_probe",
         );
         let (url, log) = serve(house.clone());
-        for spelling in [
-            "Dx_Pypi.Probe",
-            "dx_pypi_probe",
-            "DX.PYPI.PROBE",
-            "dx--pypi__probe",
-            "dx-pypi-probe",
-        ] {
-            let target_dir = install(&url, spelling);
-            let target = target_dir.path();
-            check_module(target, "dx_pypi_probe", "dx-pypi-probe ok");
-        }
+        thread::scope(|scope| {
+            let url = url.as_str();
+            let installs: Vec<_> = [
+                "Dx_Pypi.Probe",
+                "dx_pypi_probe",
+                "DX.PYPI.PROBE",
+                "dx--pypi__probe",
+                "dx-pypi-probe",
+            ]
+            .into_iter()
+            .map(|spelling| {
+                scope.spawn(move || {
+                    let target_dir = install(url, spelling);
+                    check_module(target_dir.path(), "dx_pypi_probe", "dx-pypi-probe ok");
+                })
+            })
+            .collect();
+            for install in installs {
+                install.join().expect("install thread");
+            }
+        });
         let seen = requests(&log);
         assert!(
             seen.iter()

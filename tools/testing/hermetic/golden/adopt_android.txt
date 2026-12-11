@@ -9,7 +9,7 @@ pattern //android/tests/fixtures/adopt_android/app:report_test
 pattern //android/tests/fixtures/adopt_android/app:start
 file android/tests/fixtures/adopt_android/BUILD.bazel
 file android/tests/fixtures/adopt_android/app/BUILD.bazel
-file android/tests/fixtures/adopt_android/app/inspect_apk.sh
+file android/tests/fixtures/adopt_android/app/inspect_apk_test.rs
 file android/tests/fixtures/adopt_android/app/src/main/AndroidManifest.xml
 file android/tests/fixtures/adopt_android/app/src/main/assets/greeting.txt
 file android/tests/fixtures/adopt_android/app/src/main/java/org/example/adoptandroid/MainActivity.java
@@ -24,6 +24,5 @@ file android/tests/fixtures/adopt_android/native/summary.cc
 file android/tests/fixtures/adopt_android/native/summary.h
 file android/tests/fixtures/adopt_android/native/summary_test.cc
 bazel_dep platforms
-bazel_dep rules_shell
 bazel_dep rules_android
 bazel_dep rules_rs

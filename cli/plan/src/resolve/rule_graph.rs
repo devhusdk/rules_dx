@@ -52,6 +52,7 @@ pub struct RuleGraph {
     inputs: BTreeMap<String, Vec<String>>,
     kinds: HashMap<String, String>,
     manual: HashSet<String>,
+    opt_in: HashSet<String>,
     release: HashSet<String>,
     source_readers: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
@@ -84,6 +85,7 @@ struct Record {
     kind: Option<Kind>,
     manual: bool,
     name: String,
+    opt_in: bool,
     produced: Vec<String>,
     reads: Vec<String>,
     release: bool,
@@ -111,6 +113,17 @@ impl RuleGraph {
     pub fn affected_tests(&self, seeds: &[String], rules: &[String]) -> Vec<String> {
         let reached = self.reach(seeds);
         self.collect_tests(rules, Some(&Reached { reached, seeds }))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn buildable(&self, mut rules: Vec<String>, requested: &[String]) -> Vec<String> {
+        rules.retain(|rule| {
+            !self.manual.contains(rule)
+                || self.opt_in.contains(rule)
+                || requested.iter().any(|label| label == rule)
+        });
+        rules
     }
 
     #[must_use]
@@ -313,6 +326,7 @@ impl RuleGraph {
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
+            opt_in: HashSet::new(),
             release: HashSet::new(),
             kinds: HashMap::new(),
             filter_tags: HashMap::new(),
@@ -329,6 +343,7 @@ impl RuleGraph {
                 reads,
                 generator,
                 manual,
+                opt_in,
                 release,
                 kind,
             } = record;
@@ -358,6 +373,9 @@ impl RuleGraph {
             }
             if manual {
                 let _unused = graph.manual.insert(name.clone());
+            }
+            if opt_in {
+                let _unused = graph.opt_in.insert(name.clone());
             }
             if release {
                 let _unused = graph.release.insert(name.clone());
@@ -824,6 +842,7 @@ fn record_of(value: &Value) -> Option<Record> {
             reads: Vec::new(),
             generator: None,
             manual: false,
+            opt_in: false,
             release: false,
             kind: None,
         });
@@ -852,6 +871,7 @@ fn record_of(value: &Value) -> Option<Record> {
             .and_then(Value::as_str)
             .map(str::to_owned),
         manual: has_manual_tag(rule) || tags.iter().any(|tag| tag == OPT_IN_TAG),
+        opt_in: tags.iter().any(|tag| tag == OPT_IN_TAG),
         release: tags.iter().any(|tag| tag == "release"),
         kind,
         name,
@@ -1133,6 +1153,24 @@ mod tests {
         assert_eq!(
             graph.top_level(&strings(&["//a:all"])),
             ["//a:one", "//a:two"]
+        );
+    }
+
+    #[test]
+    fn buildable_drops_manual_rules_unless_named_but_keeps_opt_in_rules() {
+        let graph = graph(&[
+            rule("//a:lib", &[], &[]),
+            rule("//a:hand", &["//a:lib"], &["manual"]),
+            rule("//a:all_hosts", &["//a:lib"], &["dx-clippy-all-hosts"]),
+        ]);
+        let reached = graph.affected(&strings(&["//a:lib"]));
+        assert_eq!(
+            graph.buildable(reached.clone(), &strings(&["//a:lib"])),
+            ["//a:all_hosts", "//a:lib"]
+        );
+        assert_eq!(
+            graph.buildable(reached, &strings(&["//a:hand"])),
+            ["//a:all_hosts", "//a:hand", "//a:lib"]
         );
     }
 

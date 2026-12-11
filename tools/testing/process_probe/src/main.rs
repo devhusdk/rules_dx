@@ -54,6 +54,7 @@ Usage: process_probe [options]
   --raise-signal=N              die by signal N (unix only)
   --descendant-count-sigint=PATH  the descendant appends one byte to PATH per SIGINT (unix only)
   --count-sigint=PATH           append one byte to PATH per SIGINT instead of dying (unix only)
+  --stop-marker=PATH            append one byte to PATH when SIGTSTP arrives, then stop (unix only)
   --ctrl-c-console=PID          send Ctrl-C to the console of process PID, then exit (windows only)
   --ignore-console-ctrl         ignore console Ctrl-C in this probe and its descendant (windows only)
   --require-foreground          exit 3 unless this probe's group holds the terminal (unix only)
@@ -110,6 +111,7 @@ const VALUE_FLAGS: &[&str] = &[
     "--raise-signal",
     "--count-sigint",
     "--descendant-count-sigint",
+    "--stop-marker",
     "--ctrl-c-console",
 ];
 
@@ -127,6 +129,9 @@ const SWITCH_FLAGS: &[&str] = &[
 
 #[cfg(unix)]
 static SIGINT_LOG: AtomicI32 = AtomicI32::new(-1);
+
+#[cfg(unix)]
+static STOP_LOG: AtomicI32 = AtomicI32::new(-1);
 
 struct Failure {
     code: i32,
@@ -163,6 +168,7 @@ struct Plan {
     required: Vec<(String, Option<String>)>,
     sleep: Duration,
     spawn_descendant: bool,
+    stop_marker: Option<String>,
     started: Option<String>,
     stderr_bytes: usize,
     stderr_text: Vec<u8>,
@@ -271,6 +277,7 @@ fn parse(args: &[String]) -> Result<Plan, String> {
                 plan.descendant_count_sigint = Some(non_empty(value, flag, "a path")?);
             }
             "--count-sigint" => plan.count_sigint = Some(non_empty(value, flag, "a path")?),
+            "--stop-marker" => plan.stop_marker = Some(non_empty(value, flag, "a path")?),
             _ => plan.descendant_stdout_bytes = count(value, flag)?,
         }
     }
@@ -438,7 +445,7 @@ extern "C" fn count_sigint(_signo: i32) {
 fn start_counting_sigint(path: &str) -> io::Result<()> {
     use std::os::fd::IntoRawFd as _;
     unsafe extern "C" {
-        fn signal(signo: i32, handler: extern "C" fn(i32)) -> usize;
+        fn signal(signo: i32, handler: Option<extern "C" fn(i32)>) -> usize;
     }
     const SIGINT: i32 = 2;
     const SIG_ERR: usize = usize::MAX;
@@ -449,7 +456,47 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
         .open(&staging)?;
     SIGINT_LOG.store(log.into_raw_fd(), Ordering::SeqCst);
     // SAFETY: count_sigint is an extern C handler that only calls write.
-    let previous = unsafe { signal(SIGINT, count_sigint) };
+    let previous = unsafe { signal(SIGINT, Some(count_sigint)) };
+    if previous == SIG_ERR {
+        return Err(io::Error::last_os_error());
+    }
+    fs::rename(&staging, path)
+}
+
+#[cfg(unix)]
+extern "C" fn mark_stop(signo: i32) {
+    use core::mem::ManuallyDrop;
+    use std::os::fd::FromRawFd as _;
+    unsafe extern "C" {
+        fn signal(signo: i32, handler: Option<extern "C" fn(i32)>) -> usize;
+        fn raise(signo: i32) -> i32;
+    }
+    let fd = STOP_LOG.load(Ordering::SeqCst);
+    // SAFETY: fd is the open log descriptor stored at startup and ManuallyDrop keeps it open.
+    let mut log = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+    log.write_all(b"T").unwrap_or_default();
+    // SAFETY: signal takes a null handler to restore the default action and is async-signal-safe.
+    let _unused = unsafe { signal(signo, None) };
+    // SAFETY: raise takes a plain integer and is async-signal-safe.
+    let _unused_2 = unsafe { raise(signo) };
+}
+
+#[cfg(unix)]
+fn start_marking_stop(path: &str) -> io::Result<()> {
+    use std::os::fd::IntoRawFd as _;
+    unsafe extern "C" {
+        fn signal(signo: i32, handler: Option<extern "C" fn(i32)>) -> usize;
+    }
+    const SIGTSTP: i32 = if cfg!(target_os = "linux") { 20 } else { 18 };
+    const SIG_ERR: usize = usize::MAX;
+    let staging = format!("{path}.staging");
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&staging)?;
+    STOP_LOG.store(log.into_raw_fd(), Ordering::SeqCst);
+    // SAFETY: mark_stop is an extern C handler that only calls async-signal-safe functions.
+    let previous = unsafe { signal(SIGTSTP, Some(mark_stop)) };
     if previous == SIG_ERR {
         return Err(io::Error::last_os_error());
     }
@@ -667,6 +714,16 @@ fn apply_signal_flags(plan: &Plan) -> Result<(), Failure> {
     #[cfg(not(unix))]
     if plan.count_sigint.is_some() {
         return Err(fail(EXIT_USAGE, "--count-sigint needs unix"));
+    }
+    #[cfg(unix)]
+    if let Some(path) = plan.stop_marker.as_ref()
+        && let Err(error) = start_marking_stop(path)
+    {
+        return Err(fail(EXIT_OUTPUT, &format!("cannot mark SIGTSTP: {error}")));
+    }
+    #[cfg(not(unix))]
+    if plan.stop_marker.is_some() {
+        return Err(fail(EXIT_USAGE, "--stop-marker needs unix"));
     }
     #[cfg(unix)]
     if let Some(signo) = plan.raise_signal

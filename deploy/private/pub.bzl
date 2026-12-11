@@ -10,7 +10,7 @@ load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_reg
 
 _MANIFEST = LOCK_REGISTRY["pub"]["manifest"]
 
-_FLUTTER_TOOLCHAIN = "@rules_flutter//flutter:toolchain_type"
+FLUTTER_TOOLCHAIN = "@rules_flutter//flutter:toolchain_type"
 
 def _pub_config_impl(ctx):
     """Writes the deploy config for one pub.dev deployment."""
@@ -53,7 +53,7 @@ def _pub_config_impl(ctx):
             ctx.runfiles(files = [kernel]),
             ctx.attr._dart[DefaultInfo].default_runfiles,
         ])
-        flutter = ctx.toolchains[_FLUTTER_TOOLCHAIN]
+        flutter = ctx.toolchains[FLUTTER_TOOLCHAIN]
         if flutter:
             sdk = flutter.flutter_sdk_info
             values["flutter_dart_rloc"] = rlocation_path(ctx, sdk.dart)
@@ -70,7 +70,7 @@ def _pub_config_impl(ctx):
 _pub_config = rule(
     implementation = _pub_config_impl,
     doc = "Writes the deploy config for one pub.dev deployment.",
-    toolchains = [config_common.toolchain_type(_FLUTTER_TOOLCHAIN, mandatory = False)],
+    toolchains = [config_common.toolchain_type(FLUTTER_TOOLCHAIN, mandatory = False)],
     attrs = API_COMPAT_ATTRS | {
         "_flutter_root": attr.label(
             default = Label("@flutter_dev_root//:dev_root"),

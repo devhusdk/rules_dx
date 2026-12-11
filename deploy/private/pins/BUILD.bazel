@@ -61,6 +61,14 @@ alias(
     for key, pin in OPAM_PLATFORMS.items()
 ]
 
+config_setting(
+    name = "opam_windows_arm64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
 filegroup(
     name = "opam_none",
     srcs = [],
@@ -71,7 +79,10 @@ alias(
     actual = select({
         ":opam_" + key: "@opam_" + key + "//file"
         for key in OPAM_PLATFORMS
-    } | {"//conditions:default": ":opam_none"}),
+    } | {
+        ":opam_windows_arm64": "@opam_windows_x86_64//file",
+        "//conditions:default": ":opam_none",
+    }),
 )
 
 [

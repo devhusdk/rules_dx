@@ -1145,12 +1145,14 @@ deploy_verify_test(
         "//deploy/private/sbom_demo:app_release_config",
     ],
     env = {
-        "DX_GITHUB_ASSETS": "app app.spdx.json",
         "DX_GITHUB_CONFIG": "$(rootpath //deploy/private/sbom_demo:app_release_config)",
         "DX_GITHUB_PROG": "$(rootpath //deploy/private/sbom_demo:app_release)",
         "DX_GITHUB_SBOM_PACKAGES": "2",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-    },
+    } | select({
+        "@platforms//os:windows": {"DX_GITHUB_ASSETS": "app.exe app.spdx.json"},
+        "//conditions:default": {"DX_GITHUB_ASSETS": "app app.spdx.json"},
+    }),
     harness = ":helm_demo_verify",
     mode = "github",
     tags = ["no-coverage"],
@@ -2260,7 +2262,7 @@ genrule(
         ":oci_demo_etc_layer",
     ],
     outs = ["oci_demo.tar"],
-    cmd = "$(execpath @dx_prebuilt//dx:archiver) archiver --image $@ linux/amd64 /app/hello $(execpath :oci_demo_app_layer) $(execpath :oci_demo_etc_layer)",
+    cmd = "MSYS2_ARG_CONV_EXCL='*' $(execpath @dx_prebuilt//dx:archiver) archiver --image $@ linux/amd64 /app/hello $(execpath :oci_demo_app_layer) $(execpath :oci_demo_etc_layer)",
     tools = ["@dx_prebuilt//dx:archiver"],
 )
 

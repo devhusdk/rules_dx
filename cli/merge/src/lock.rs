@@ -292,8 +292,6 @@ pub fn run_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
-    use std::path::PathBuf;
 
     const BASE_HASHES: [(&str, &str); 2] = [("a/MODULE.bazel", "h1"), ("c/MODULE.bazel", "h3")];
 
@@ -539,18 +537,10 @@ mod tests {
         );
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = env::var_os("TEST_TMPDIR")
-            .map_or_else(env::temp_dir, PathBuf::from)
-            .join(name);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn the_driver_writes_the_merge_to_the_ours_file_even_on_a_conflict() {
-        let dir = scratch("lock-merge-driver");
-        let path = |name: &str| dir.join(name).to_str().unwrap().to_owned();
+        let scratch = dx_test_scratch::scratch("lock-merge-driver-").unwrap();
+        let path = |name: &str| scratch.path().join(name).to_str().unwrap().to_owned();
         let args: Vec<String> = ["base", "ours", "theirs", "MODULE.bazel.lock"]
             .map(path)
             .into();

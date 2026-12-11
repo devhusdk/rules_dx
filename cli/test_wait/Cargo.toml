@@ -10,6 +10,3 @@ path = "src/lib.rs"
 
 [dependencies]
 notify = "8"
-
-[dev-dependencies]
-tempfile = "3"

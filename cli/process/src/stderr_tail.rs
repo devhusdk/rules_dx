@@ -8,8 +8,6 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Write};
 use std::path::Path;
 use std::sync::Mutex;
-#[cfg(test)]
-use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
 const KEEP_BYTES: usize = 256 * 1024;
@@ -52,12 +50,6 @@ impl Write for Tee {
             .map_or(&[][..], |buf| &**buf);
         self.write(first)
     }
-}
-
-#[cfg(test)]
-pub(crate) fn tail_lock() -> MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(crate) fn clear() {
@@ -160,7 +152,7 @@ mod tests {
 
     #[test]
     fn keeps_only_the_last_bytes() {
-        let _tail = tail_lock();
+        let _tail = dx_testing::serial();
         clear();
         push(b"first ");
         push(&vec![b'x'; KEEP_BYTES]);
@@ -173,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_tee_writes_every_byte_through() {
-        let _tail = tail_lock();
+        let _tail = dx_testing::serial();
         let mut tee = Tee;
         assert_eq!(tee.write(b"tee\n").expect("write"), 4);
         tee.flush().expect("flush");

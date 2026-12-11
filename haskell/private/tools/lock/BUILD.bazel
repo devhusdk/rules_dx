@@ -67,6 +67,7 @@ rust_test(
         "//cli/archive:dx_archive_testing",
         "//cli/digest:dx_digest",
         "//cli/lock:dx_lock",
+        "//cli/lock:dx_lock_testing",
     ],
 )
 

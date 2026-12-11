@@ -59,6 +59,7 @@ rust_test(
         ":maven_lock_lib",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock_testing",
         "//tools/testing:dx_testing",
     ],
 )

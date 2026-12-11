@@ -13,6 +13,7 @@ mod tests {
         Archive, Args, Error, Fetch, Lock, Outcome, Package, RESOLVER_TIMEOUT, Resolution,
         Resolver, Scratch, Spec, run,
     };
+    use dx_lock_testing::{TempDir, args};
     use jsonschema::draft202012;
 
     struct Registry {
@@ -164,18 +165,8 @@ mod tests {
         assert!(error.contains("fixture_resolver: "), "{error}");
     }
 
-    fn set() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join("fixture.json"), text(&runfile("MANIFEST"))).expect("manifest");
-        dir
-    }
-
-    fn args(dir: &Path, check: bool) -> Args {
-        Args {
-            check,
-            dir: dir.to_owned(),
-            upgrade: Vec::new(),
-        }
+    fn set() -> TempDir {
+        dx_lock_testing::dir_with(&[("fixture.json", &text(&runfile("MANIFEST")))])
     }
 
     const fn registry() -> Registry {
@@ -557,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_set_without_a_manifest_fails() {
-        let dir = tempfile::tempdir().expect("set directory");
+        let dir = dx_lock_testing::dir_with(&[]);
         let error = run(
             &spec(),
             &args(dir.path(), false),
@@ -575,10 +566,11 @@ mod tests {
 
     #[test]
     fn a_manifest_pattern_takes_every_matching_file() {
-        let dir = tempfile::tempdir().expect("set directory");
-        for name in ["b.fixture", "a.fixture", "other.txt"] {
-            fs::write(dir.path().join(name), name).expect("file");
-        }
+        let dir = dx_lock_testing::dir_with(&[
+            ("b.fixture", "b.fixture"),
+            ("a.fixture", "a.fixture"),
+            ("other.txt", "other.txt"),
+        ]);
         let spec = Spec {
             ecosystem: "fixture".to_owned(),
             manifest: vec!["*.fixture".to_owned()],
@@ -600,10 +592,12 @@ mod tests {
 
     #[test]
     fn every_source_file_is_copied_and_digested() {
-        let dir = tempfile::tempdir().expect("set directory");
-        for name in ["fixture.json", "b.part", "a.part", "other.txt"] {
-            fs::write(dir.path().join(name), name).expect("file");
-        }
+        let dir = dx_lock_testing::dir_with(&[
+            ("fixture.json", "fixture.json"),
+            ("b.part", "b.part"),
+            ("a.part", "a.part"),
+            ("other.txt", "other.txt"),
+        ]);
         let parts = Parts::default();
         let _outcome = run(
             &spec(),

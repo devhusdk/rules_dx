@@ -198,23 +198,23 @@ mod tests {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().expect("scratch")
+    fn scratch() -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch("dx-shard-writer-").expect("scratch")
     }
 
-    fn out_path(dir: &tempfile::TempDir) -> PathBuf {
+    fn out_path(dir: &dx_test_scratch::TempDir) -> PathBuf {
         dir.path().join("shard.pb")
     }
 
-    fn out(dir: &tempfile::TempDir) -> String {
+    fn out(dir: &dx_test_scratch::TempDir) -> String {
         out_path(dir).display().to_string()
     }
 
-    fn written(dir: &tempfile::TempDir) -> String {
+    fn written(dir: &dx_test_scratch::TempDir) -> String {
         fs::read_to_string(out_path(dir)).expect("shard written")
     }
 
-    fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
+    fn minimal(dir: &dx_test_scratch::TempDir, extra: &[&str]) -> Vec<String> {
         let mut argv = args(&["--producer=//x:alpha", "--group=rust", "--entry=K|v"]);
         argv.extend(args(extra));
         argv.push(format!("--output={}", out(dir)));

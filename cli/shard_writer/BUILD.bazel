@@ -43,6 +43,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/output:dx_output",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 

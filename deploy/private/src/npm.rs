@@ -1,9 +1,10 @@
 use crate::api_compat::{
-    ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude, fetch, fetch_to, highest_below,
-    previous_git_tag, workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude, fetch_to_with, fetch_with,
+    highest_below, previous_git_tag, workspace_dir,
 };
 use crate::archive::{LISTING_LIMITS, archive_extract, basename, tar_archive};
 use crate::config::{stderr_line, stdout_line};
+use crate::http;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     print_redacted, run_publish, scrubbed_command,
@@ -574,17 +575,19 @@ fn npm_published(body: &str) -> Vec<(String, String)> {
 }
 
 fn npm_api_check(
+    client: &dx_http::Client,
     staged_tgz: &Path,
     name: &str,
     check: &NpmApiCheck<'_>,
 ) -> Result<(String, Outcome), NpmError> {
     let work = tempfile_stage_dir("npm-api-").map_err(NpmError::TempDir)?;
-    let result = npm_api_diff(staged_tgz, name, check, &work);
+    let result = npm_api_diff(client, staged_tgz, name, check, &work);
     dx_atomic_fs::discard_dir(&work);
     result
 }
 
 fn npm_api_diff(
+    client: &dx_http::Client,
     staged_tgz: &Path,
     name: &str,
     check: &NpmApiCheck<'_>,
@@ -603,7 +606,7 @@ fn npm_api_diff(
         check.registry.trim_end_matches('/'),
         name.replace('/', "%2f")
     );
-    let published = match fetch(&url, 256 << 20) {
+    let published = match fetch_with(client, &url, 256 << 20) {
         Ok(Some(body)) => npm_published(&String::from_utf8_lossy(&body)),
         Ok(None) => Vec::new(),
         Err(error) => return skipped(error.to_string()),
@@ -628,7 +631,7 @@ fn npm_api_diff(
     let tarball = &entry.1;
     let published_tgz = work.join("published.tgz");
     let published_dir = work.join("published");
-    match fetch_to(tarball, &published_tgz, 512 << 20) {
+    match fetch_to_with(client, tarball, &published_tgz, 512 << 20) {
         Ok(true) => {}
         Ok(false) => return skipped(format!("{tarball} not found")),
         Err(error) => return skipped(error.to_string()),
@@ -730,9 +733,12 @@ pub(crate) fn npm_deploy_main_checked(
                 registry: &registry,
                 api_extractor: &api_extractor,
             };
-            npm_api_check(&tgz_path, &name, &check).and_then(|(version, outcome)| {
-                conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
-            })
+            http::client()
+                .map_err(|source| NpmError::ApiCheck(ApiCheckError::Client { source }))
+                .and_then(|client| npm_api_check(&client, &tgz_path, &name, &check))
+                .and_then(|(version, outcome)| {
+                    conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
+                })
         };
         if let Err(message) = checked {
             stderr_line(format_args!("{message}"));
@@ -967,7 +973,7 @@ mod tests {
             api_extractor: &unused,
         };
         let outcome = with_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))], || {
-            npm_api_check(&staged, "pkg", &check)
+            npm_api_check(&http::test_client(), &staged, "pkg", &check)
         });
         assert!(
             matches!(outcome, Ok((ref ver, Outcome::Skipped(_))) if ver == "1.0.0"),

@@ -9,7 +9,7 @@ use dx_atomic_fs::lease;
 use dx_process_core::capture;
 use std::fs;
 use std::path::PathBuf;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::process;
 use std::sync::mpsc;
 use std::thread;

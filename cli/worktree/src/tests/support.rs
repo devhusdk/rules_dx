@@ -23,7 +23,7 @@ use std::io::BufReader;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use std::process;
 use std::sync::Mutex;
 use std::sync::OnceLock;

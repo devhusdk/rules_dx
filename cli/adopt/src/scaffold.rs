@@ -1030,6 +1030,7 @@ pub(crate) fn entries(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use dx_testing::CommandExt as _;
     #[cfg(unix)]
     mod symlinks {

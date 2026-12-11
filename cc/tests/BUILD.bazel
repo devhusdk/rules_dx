@@ -4,6 +4,7 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -55,10 +56,7 @@ rust_test(
         "DX_STRICT_CLANG_CXX": " ".join(CC_STRICT_WARNINGS["clang"].cxx),
     },
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -77,10 +75,7 @@ rust_test(
         "@llvm//tools:clang-tidy",
     ],
     env = {"DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)"},
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -103,10 +98,7 @@ rust_test(
         "DX_FOREIGN_CMAKE_LOG_GCC": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_log_gcc_copy)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -121,10 +113,7 @@ rust_test(
     data = ["//cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl"],
     env = {"DX_FOREIGN_CMAKE_MSVC_LOG": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl)"},
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -145,10 +134,7 @@ rust_test(
         "DX_FOREIGN_CMAKE_WRONG_ARCH_LINK": "$(rootpath //cc/tests/fixtures/foreign_cmake:zlib_arm64_wrong_arch_link)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -211,10 +197,7 @@ rust_test(
         "DX_IDENTITY_EXEC": "$(rootpath //cc/private/tools/context:identity_exec)",
         "DX_GENERATED_HEADER": "$(rootpath //cc/tests/fixtures/compilation_db:limits_h)",
     },
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cc/private/tools/context:cc_context",
         "//cli/test_scratch:dx_test_scratch",
@@ -248,10 +231,7 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 cc_toolchain_identity_subject(
@@ -271,28 +251,19 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_arm64_native",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_msvc",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_msvc_arm64_native",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:windows",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
 )
 
 cc_toolchain_identity_subject(
@@ -319,26 +290,17 @@ gcc_unsupported_tests(name = "gcc_unsupported_test")
         (
             "gcc",
             ["row:cc_gcc"],
-            [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_64",
-            ],
+            platform_constraints("linux_x86_64"),
         ),
         (
             "llvm",
             [],
-            [
-                "@platforms//os:linux",
-                "@platforms//cpu:x86_64",
-            ],
+            platform_constraints("linux_x86_64"),
         ),
         (
             "msvc",
             ["row:cc_msvc"],
-            [
-                "@platforms//os:windows",
-                "@platforms//cpu:x86_64",
-            ],
+            platform_constraints("windows_x86_64"),
         ),
     ]
     for language in [
@@ -352,10 +314,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
 
@@ -364,10 +323,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_test",
 )
 
@@ -376,10 +332,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
 
@@ -388,10 +341,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/shared:shared_test",
 )
 
@@ -400,10 +350,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/shared:dynamic_test",
 )
 
@@ -416,10 +363,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
 
@@ -432,10 +376,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
 
@@ -445,10 +386,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
 
@@ -538,10 +476,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
 
@@ -550,10 +485,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
 
@@ -562,10 +494,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/shared:shared_test",
 )
 
@@ -575,10 +504,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     tags = ["row:cc_gcc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/shared:dynamic_test",
 )
 
@@ -591,10 +517,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
 
@@ -607,10 +530,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
 
@@ -620,10 +540,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
 
@@ -632,10 +549,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
 
@@ -644,10 +558,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_test",
 )
 
@@ -656,10 +567,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
 
@@ -668,10 +576,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
 
@@ -680,10 +585,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:c_test",
 )
 
@@ -692,10 +594,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:spaced_test",
 )
 
@@ -705,10 +604,7 @@ cc_toolchain_test(
     compilation_mode = "dbg",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
 
@@ -718,10 +614,7 @@ cc_toolchain_test(
     compilation_mode = "opt",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
 
@@ -734,10 +627,7 @@ cc_toolchain_test(
         "static_link_msvcrt",
     ],
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
 
@@ -746,10 +636,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
 
@@ -757,10 +644,7 @@ cc_toolchain_test(
     name = "msvc_arm64_hello_c_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
 
@@ -768,10 +652,7 @@ cc_toolchain_test(
     name = "msvc_arm64_shared_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
 
@@ -779,10 +660,7 @@ cc_toolchain_test(
     name = "msvc_arm64_c_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:c_test",
 )
 
@@ -791,10 +669,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:aarch64",
-    ],
+    target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:pe_machine_test",
 )
 
@@ -802,10 +677,7 @@ cc_toolchain_test(
     name = "gcc_hello_c_static_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_static_test",
 )
 
@@ -814,10 +686,7 @@ dx_coverage_test(
     size = "small",
     covered_source = "hello.c",
     subject = ":gcc_hello_c_static_test",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 test_suite(
@@ -947,10 +816,7 @@ resolved_cc_toolchain(
     name = "macos_arm64_cc",
     testonly = True,
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
-    target_compatible_with = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ] if "@platforms//os:macos" in HOST_CONSTRAINTS else ["@platforms//:incompatible"],
+    target_compatible_with = platform_constraints("macos_arm64") if "@platforms//os:macos" in HOST_CONSTRAINTS else ["@platforms//:incompatible"],
 )
 
 resolved_cc_toolchain_analyzes_test(

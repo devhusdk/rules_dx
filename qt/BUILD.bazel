@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "platform_constraints")
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//qt/private:platform.bzl", "QT_MSVC_PLATFORM_FLAGS")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
@@ -25,44 +26,32 @@ filegroup(
 
 platform(
     name = "linux_arm64",
-    constraint_values = [
+    constraint_values = platform_constraints("linux_arm64") + [
         "@llvm//constraints/cxxstdlib:libstdcxx.14.3.0",
         "@llvm//constraints/libc:gnu.2.39",
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
     ],
     visibility = ["//visibility:public"],
 )
 
 platform(
     name = "linux_x86_64",
-    constraint_values = [
+    constraint_values = platform_constraints("linux_x86_64") + [
         "@llvm//constraints/cxxstdlib:libstdcxx.11.5.0",
         "@llvm//constraints/libc:gnu.2.34",
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
     ],
     visibility = ["//visibility:public"],
 )
 
 platform(
     name = "windows_arm64",
-    constraint_values = [
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//cpu:arm64",
-        "@platforms//os:windows",
-    ],
+    constraint_values = platform_constraints("windows_arm64") + ["@llvm//constraints/windows/abi:msvc"],
     flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],
 )
 
 platform(
     name = "windows_x86_64",
-    constraint_values = [
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
-    ],
+    constraint_values = platform_constraints("windows_x86_64") + ["@llvm//constraints/windows/abi:msvc"],
     flags = QT_MSVC_PLATFORM_FLAGS,
     visibility = ["//visibility:public"],
 )

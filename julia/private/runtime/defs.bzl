@@ -4,6 +4,7 @@ load("@dx_prebuilt//:downloads.bzl", "DOWNLOADED")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
@@ -27,10 +28,7 @@ def julia_source_toolchain_target(name):
     native.toolchain(
         name = name,
         exec_compatible_with = SOURCE_EXEC_COMPATIBLE_WITH,
-        target_compatible_with = [
-            "@platforms//os:linux",
-            "@platforms//cpu:x86_64",
-        ],
+        target_compatible_with = platform_constraints("linux_x86_64"),
         target_settings = [
             Label("//config:toolchains_on"),
             Label("//julia/private/runtime:source_runtime"),
@@ -41,14 +39,14 @@ def julia_source_toolchain_target(name):
     )
 
 _STOCK_PLATFORMS = {
-    "aarch64_apple_darwin": ["@platforms//os:macos", "@platforms//cpu:aarch64"],
-    "aarch64_linux_gnu": ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+    "aarch64_apple_darwin": platform_constraints("macos_arm64"),
+    "aarch64_linux_gnu": platform_constraints("linux_arm64"),
     "i686_linux_gnu": ["@platforms//os:linux", "@platforms//cpu:i386"],
     "i686_w64_mingw32": ["@platforms//os:windows", "@platforms//cpu:i386"],
-    "x86_64_apple_darwin": ["@platforms//os:macos", "@platforms//cpu:x86_64"],
-    "x86_64_linux_gnu": ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    "x86_64_apple_darwin": platform_constraints("macos_x86_64"),
+    "x86_64_linux_gnu": platform_constraints("linux_x86_64"),
     "x86_64_unknown_freebsd": ["@platforms//os:freebsd", "@platforms//cpu:x86_64"],
-    "x86_64_w64_mingw32": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+    "x86_64_w64_mingw32": platform_constraints("windows_x86_64"),
 }
 
 def julia_stock_toolchain_targets(name):

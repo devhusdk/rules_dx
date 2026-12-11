@@ -4,6 +4,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
@@ -15,30 +16,15 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
 
-_MACOS_ARM64 = [
-    "@platforms//os:macos",
-    "@platforms//cpu:arm64",
-]
+_MACOS_ARM64 = platform_constraints("macos_arm64")
 
-_LINUX_ARM64 = [
-    "@platforms//os:linux",
-    "@platforms//cpu:arm64",
-]
+_LINUX_ARM64 = platform_constraints("linux_arm64")
 
-_LINUX_X86_64 = [
-    "@platforms//os:linux",
-    "@platforms//cpu:x86_64",
-]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
-_WINDOWS_ARM64 = [
-    "@platforms//os:windows",
-    "@platforms//cpu:arm64",
-]
+_WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
-_WINDOWS_X86_64 = [
-    "@platforms//os:windows",
-    "@platforms//cpu:x86_64",
-]
+_WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 qt_frameworks(
     name = "probe_qt_frameworks",

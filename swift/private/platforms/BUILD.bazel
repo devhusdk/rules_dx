@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
@@ -63,10 +64,7 @@ package(default_visibility = ["//visibility:public"])
 
 config_setting(
     name = "is_macos_aarch64",
-    constraint_values = [
-        "@platforms//cpu:aarch64",
-        "@platforms//os:macos",
-    ],
+    constraint_values = platform_constraints("macos_arm64"),
 )
 
 config_setting(

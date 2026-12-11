@@ -1,8 +1,10 @@
+load("//apple:defs.bzl", "apple_ios_app", "apple_ios_lib", "apple_macos_app")
+
 # gazelle:exclude format_dirty.m
 # gazelle:exclude greet.rs
 # gazelle:exclude lint_dirty.m
 # gazelle:exclude main.m
-load("//apple:defs.bzl", "apple_ios_app", "apple_ios_lib", "apple_macos_app")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
@@ -18,10 +20,7 @@ rust_static_library(
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
     edition = "2024",
-    target_compatible_with = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ],
+    target_compatible_with = platform_constraints("macos_arm64"),
 )
 
 apple_macos_app(

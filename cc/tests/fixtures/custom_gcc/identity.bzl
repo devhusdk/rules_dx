@@ -1,5 +1,6 @@
 """Identity test for the consumer-declared GCC distribution."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "starlark_test")
 
 EXPECTED_OBSERVATIONS = """subject //cc/tests/fixtures/custom_gcc:custom_gcc_subject
@@ -26,5 +27,5 @@ def custom_gcc_identity_test(name, size = "small"):
         mode = "analysis",
         subjects = [":custom_gcc_subject"],
         expected_observations = EXPECTED_OBSERVATIONS,
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        target_compatible_with = platform_constraints("linux_x86_64"),
     )

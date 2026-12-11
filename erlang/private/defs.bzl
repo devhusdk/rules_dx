@@ -1,6 +1,5 @@
 """Erlang/OTP rules: applications, bytecode, NIFs, releases, escripts and tests."""
 
-load("//core:platform_key.bzl", "target_is_windows")
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
@@ -9,6 +8,7 @@ load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -327,7 +327,7 @@ _erlang_nif = rule(
             cfg = CC_COVERAGE_TRANSITION,
             doc = "The shared library built from the NIF sources.",
         ),
-        "_windows_os": attr.label(default = Label("@platforms//os:windows")),
+        "_windows_os": windows_os_attr(),
     },
     provides = [DefaultInfo, ErlangNifInfo, InstrumentedFilesInfo],
 )

@@ -8,6 +8,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core:platform_key.bzl", "platform_constraints")
 load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
 
 package(
@@ -190,10 +191,7 @@ cc_toolchain_test(
     name = "gcc_native_cc_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = ":native_cc_test",
 )
 
@@ -201,10 +199,7 @@ cc_toolchain_test(
     name = "gcc_arm64_native_cc_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = ":native_cc_test",
 )
 
@@ -212,10 +207,7 @@ cc_toolchain_test(
     name = "msvc_native_cc_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":native_cc_test",
 )
 
@@ -295,10 +287,7 @@ cc_toolchain_test(
     name = "gcc_native_call_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     test = ":native_call_test",
 )
 
@@ -306,10 +295,7 @@ cc_toolchain_test(
     name = "gcc_arm64_native_call_test",
     size = "small",
     compiler = "gcc",
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:arm64",
-    ],
+    target_compatible_with = platform_constraints("linux_arm64"),
     test = ":native_call_test",
 )
 
@@ -317,10 +303,7 @@ cc_toolchain_test(
     name = "msvc_native_call_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":native_call_test",
 )
 

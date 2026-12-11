@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private:sdk_not_registered.bzl", "sdk_not_registered")
 
 package(default_visibility = ["//visibility:public"])
@@ -95,14 +96,8 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-arm64_toolchain",
     toolchain_type = ":toolchain_type",
@@ -110,14 +105,8 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-x64_toolchain",
     toolchain_type = ":toolchain_type",
@@ -125,14 +114,8 @@ toolchain(
 
 toolchain(
     name = "linux-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-x64_toolchain",
     toolchain_type = ":toolchain_type",
@@ -140,14 +123,8 @@ toolchain(
 
 toolchain(
     name = "linux-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-arm64_toolchain",
     toolchain_type = ":toolchain_type",
@@ -155,14 +132,8 @@ toolchain(
 
 toolchain(
     name = "windows-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.windows-x64_toolchain",
     toolchain_type = ":toolchain_type",
@@ -170,10 +141,7 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_exec_tools_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-arm64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
@@ -181,10 +149,7 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_exec_tools_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
@@ -192,10 +157,7 @@ toolchain(
 
 toolchain(
     name = "linux-x64_exec_tools_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
@@ -203,10 +165,7 @@ toolchain(
 
 toolchain(
     name = "linux-arm64_exec_tools_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-arm64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
@@ -214,10 +173,7 @@ toolchain(
 
 toolchain(
     name = "windows-x64_exec_tools_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.windows-x64_exec_tools_toolchain",
     toolchain_type = ":exec_tools_toolchain_type",
@@ -225,14 +181,8 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_run_host_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
@@ -240,14 +190,8 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_run_host_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
@@ -255,14 +199,8 @@ toolchain(
 
 toolchain(
     name = "linux-x64_run_host_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
@@ -270,14 +208,8 @@ toolchain(
 
 toolchain(
     name = "linux-arm64_run_host_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
@@ -285,14 +217,8 @@ toolchain(
 
 toolchain(
     name = "windows-x64_run_host_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@bazel_tools//tools/test:empty_toolchain",
     toolchain_type = ":run_host_toolchain_type",
@@ -300,10 +226,7 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_android-arm_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:armv7",
@@ -315,10 +238,7 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_android-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
@@ -330,10 +250,7 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_android-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
@@ -345,10 +262,7 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_ios-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
     target_compatible_with = [
         "@platforms//os:ios",
         "@platforms//cpu:aarch64",
@@ -360,10 +274,7 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_android-arm_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:armv7",
@@ -375,10 +286,7 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_android-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
@@ -390,10 +298,7 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_android-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
@@ -405,10 +310,7 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_ios-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
     target_compatible_with = [
         "@platforms//os:ios",
         "@platforms//cpu:aarch64",
@@ -420,10 +322,7 @@ toolchain(
 
 toolchain(
     name = "linux-x64_to_android-arm_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:armv7",
@@ -435,10 +334,7 @@ toolchain(
 
 toolchain(
     name = "linux-x64_to_android-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
@@ -450,10 +346,7 @@ toolchain(
 
 toolchain(
     name = "linux-x64_to_android-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
@@ -465,10 +358,7 @@ toolchain(
 
 toolchain(
     name = "windows-x64_to_android-arm_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:armv7",
@@ -480,10 +370,7 @@ toolchain(
 
 toolchain(
     name = "windows-x64_to_android-arm64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:aarch64",
@@ -495,10 +382,7 @@ toolchain(
 
 toolchain(
     name = "windows-x64_to_android-x64_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
     target_compatible_with = [
         "@platforms//os:android",
         "@platforms//cpu:x86_64",
@@ -510,14 +394,8 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_linux-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-arm64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -525,14 +403,8 @@ toolchain(
 
 toolchain(
     name = "darwin-arm64_to_windows-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-arm64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -540,14 +412,8 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_linux-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-x64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -555,14 +421,8 @@ toolchain(
 
 toolchain(
     name = "darwin-x64_to_windows-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.darwin-x64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -570,14 +430,8 @@ toolchain(
 
 toolchain(
     name = "linux-x64_to_darwin-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-x64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -585,14 +439,8 @@ toolchain(
 
 toolchain(
     name = "linux-x64_to_windows-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-x64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -600,14 +448,8 @@ toolchain(
 
 toolchain(
     name = "linux-arm64_to_darwin-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-arm64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -615,14 +457,8 @@ toolchain(
 
 toolchain(
     name = "linux-arm64_to_windows-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.linux-arm64_to_windows-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -630,14 +466,8 @@ toolchain(
 
 toolchain(
     name = "windows-x64_to_darwin-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:macos",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.windows-x64_to_darwin-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",
@@ -645,14 +475,8 @@ toolchain(
 
 toolchain(
     name = "windows-x64_to_linux-x64_desktop_toolchain",
-    exec_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [":default_sdk"],
     toolchain = "@flutter_toolchains//:default.windows-x64_to_linux-x64_desktop_toolchain",
     toolchain_type = ":toolchain_type",

@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//rust/tests:fuzz_link_tests.bzl", "fuzz_link_tests")
 
 package(
@@ -24,10 +25,7 @@ dx_fuzz_run_test(
     ]],
     data = [":parse_fuzz"],
     seed = "corpus/planted",
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 real_source_target(

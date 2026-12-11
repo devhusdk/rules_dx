@@ -2,6 +2,7 @@ load("@dx_crates//cc_tests_gcc_linux_x86_64:data.bzl", "aliases")
 load("//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "consumer_archive")
 load("//rust:defs.bzl", "rust_test")
@@ -23,10 +24,7 @@ cc_toolchain_files(
     ],
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 cc_toolchain_binary(
@@ -34,10 +32,7 @@ cc_toolchain_binary(
     binary = ":hello_c",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 consumer_archive(
@@ -47,10 +42,7 @@ consumer_archive(
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
     platform = "//tools/platforms:linux_x86_64",
     runtime = ["//cc/private/toolchain:gcc_linux_glibc"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 cc_binary(
@@ -65,10 +57,7 @@ cc_toolchain_binary(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     platforms = ["//tools/platforms:linux_x86_64"],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 consumer_archive(
@@ -81,10 +70,7 @@ consumer_archive(
         "//cc/private/toolchain:gcc_linux_glibc",
         "//cc/private/toolchain:gcc_linux_libstdcxx",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
 rust_test(
@@ -103,10 +89,7 @@ rust_test(
         "APP": "$(rootpath :hello_cxx_gcc)",
         "ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
     },
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -133,10 +116,7 @@ rust_test(
         "GCC_COPYING3": "$(rootpath @dx_gcc_runtime_notice//:COPYING3)",
         "GCC_RUNTIME_EXCEPTION": "$(rootpath @dx_gcc_runtime_notice//:COPYING.RUNTIME)",
     },
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
@@ -160,10 +140,7 @@ rust_test(
         "GCC_X86_64": "$(rootpaths :gcc_x86_64)",
         "PINS": "$(rootpath //cc/private/toolchain:pins.bzl)",
     },
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",

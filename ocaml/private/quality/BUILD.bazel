@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("@rules_dx//ocaml/private:dune.bzl", "dx_dune_build")
+load("//core:platform_key.bzl", "platform_constraints")
 load(":cmt_list.bzl", "ocaml_cmt_list")
 
 package(default_visibility = ["//visibility:public"])
@@ -32,26 +33,17 @@ alias(
 
 config_setting(
     name = "zanuda_linux_x86_64",
-    constraint_values = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
+    constraint_values = platform_constraints("linux_x86_64"),
 )
 
 config_setting(
     name = "zanuda_linux_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
+    constraint_values = platform_constraints("linux_arm64"),
 )
 
 config_setting(
     name = "zanuda_macos_arm64",
-    constraint_values = [
-        "@platforms//cpu:arm64",
-        "@platforms//os:macos",
-    ],
+    constraint_values = platform_constraints("macos_arm64"),
 )
 
 dx_unavailable_tool(

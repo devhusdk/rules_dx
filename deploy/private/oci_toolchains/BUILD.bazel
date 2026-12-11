@@ -1,10 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-_WINDOWS_ARM64 = [
-    "@platforms//os:windows",
-    "@platforms//cpu:aarch64",
-]
+_WINDOWS_ARM64 = platform_constraints("windows_arm64")
 
 toolchain(
     name = "aspect_jq_windows_arm64",

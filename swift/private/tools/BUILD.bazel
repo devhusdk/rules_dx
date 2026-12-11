@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
@@ -32,20 +33,14 @@ dx_unavailable_tool(
 
 config_setting(
     name = "is_macos_arm64",
-    constraint_values = [
-        "@platforms//cpu:aarch64",
-        "@platforms//os:macos",
-    ],
+    constraint_values = platform_constraints("macos_arm64"),
 )
 
 native_binary(
     name = "swift_format_macos",
     src = "@dx_swift_format//:binary",
     out = "swift_format_macos_bin",
-    target_compatible_with = [
-        "@platforms//cpu:aarch64",
-        "@platforms//os:macos",
-    ],
+    target_compatible_with = platform_constraints("macos_arm64"),
 )
 
 [

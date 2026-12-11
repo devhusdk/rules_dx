@@ -5,6 +5,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:cuda.bzl", "CUDA_CELLS", "CUDA_VERSION", "cuda_qualified_cells")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -462,10 +463,7 @@ cc_toolchain_test(
     name = "msvc_saxpy_device_code_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":saxpy_device_code_test",
 )
 
@@ -473,10 +471,7 @@ cc_toolchain_test(
     name = "msvc_rdc_output_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":rdc_output_test",
 )
 
@@ -484,10 +479,7 @@ cc_toolchain_test(
     name = "msvc_saxpy_gpu_unavailable_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":saxpy_gpu_unavailable_test",
 )
 
@@ -495,10 +487,7 @@ cc_toolchain_test(
     name = "msvc_gpu_guard_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":gpu_guard_test",
 )
 
@@ -506,10 +495,7 @@ cc_toolchain_test(
     name = "msvc_rdc_device_link_hermetic_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":rdc_device_link_hermetic_test",
 )
 
@@ -527,10 +513,7 @@ cc_toolchain_test(
     name = "msvc_hermetic_toolchain_test",
     size = "small",
     compiler = "msvc",
-    target_compatible_with = [
-        "@platforms//os:windows",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":hermetic_toolchain_test",
 )
 

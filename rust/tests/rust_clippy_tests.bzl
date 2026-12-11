@@ -1,25 +1,8 @@
 """Tests of the dx clippy aspect."""
 
-load("@bazel_skylib//lib:partial.bzl", "partial")
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
-
-def _drops_exempt_lints_test_impl(ctx):
-    env = unittest.begin(ctx)
-    asserts.equals(env, [], test_crate_flags([
-        "-Dclippy::unwrap_used",
-        "--deny=clippy::expect_used",
-        "-Wclippy::panic",
-        "--force-warn=clippy::unwrap-in-result",
-        "-Fclippy::indexing_slicing",
-    ]))
-    return unittest.end(env)
-
-def _keeps_other_lints_test_impl(ctx):
-    env = unittest.begin(ctx)
-    flags = ["-Dclippy::todo", "-Dunsafe_op_in_unsafe_fn", "-Dunused_must_use", "-Dwarnings", "--cap-lints=warn"]
-    asserts.equals(env, flags, test_crate_flags(flags))
-    return unittest.end(env)
 
 def _clippy_out_dir_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -35,8 +18,6 @@ def _clippy_out_dir_test_impl(ctx):
             asserts.false(env, out_dirs[0] in crate_dirs, "Clippy writes its .rmeta beside the crate outputs in " + out_dirs[0])
     return analysistest.end(env)
 
-_drops_exempt_lints_test = unittest.make(_drops_exempt_lints_test_impl)
-_keeps_other_lints_test = unittest.make(_keeps_other_lints_test_impl)
 clippy_out_dir_test = analysistest.make(
     _clippy_out_dir_test_impl,
     config_settings = {
@@ -77,8 +58,24 @@ clippy_diagnostics = rule(
 )
 
 def rust_clippy_test_suite(name, size = "small"):
-    unittest.suite(
-        name,
-        partial.make(_drops_exempt_lints_test, size = size),
-        partial.make(_keeps_other_lints_test, size = size),
+    """Declares the unit tests of the clippy test crate flags."""
+    kept = ["-Dclippy::todo", "-Dunsafe_op_in_unsafe_fn", "-Dunused_must_use", "-Dwarnings", "--cap-lints=warn"]
+    starlark_test(
+        name = name,
+        mode = "unit",
+        size = size,
+        checks = [
+            expect_equal(
+                "test crates drop the exempt lints",
+                test_crate_flags([
+                    "-Dclippy::unwrap_used",
+                    "--deny=clippy::expect_used",
+                    "-Wclippy::panic",
+                    "--force-warn=clippy::unwrap-in-result",
+                    "-Fclippy::indexing_slicing",
+                ]),
+                [],
+            ),
+            expect_equal("test crates keep the other lints", test_crate_flags(kept), kept),
+        ],
     )

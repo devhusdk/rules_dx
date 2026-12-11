@@ -1087,12 +1087,7 @@ fn cargo_update(harness: &Harness, dir: &str, packages: &[&str]) -> Vec<String> 
     }
     argv.extend([
         "--manifest-path".to_owned(),
-        harness
-            .workspace
-            .join(dir)
-            .join("Cargo.toml")
-            .to_string_lossy()
-            .into_owned(),
+        format!("{}/Cargo.toml", harness.workspace.join(dir).display()),
     ]);
     argv
 }

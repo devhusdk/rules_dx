@@ -1,4 +1,5 @@
 mod deploy;
+mod exec;
 
 use std::env;
 use std::fs;
@@ -131,6 +132,9 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
         }
         "uv" => marker_beside_binary(),
         "bazel" => {
+            if let Some(result) = exec::bazel(args) {
+                return result;
+            }
             writeln!(io::stderr(), "ERROR: no such repository '@dx_tools'")?;
             status(2)
         }

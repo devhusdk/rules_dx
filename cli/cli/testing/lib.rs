@@ -983,17 +983,9 @@ pub fn encode_bep(lines: &str) -> io::Result<Vec<u8>> {
     dx_bep_testing::encode_stream(lines).map_err(io::Error::other)
 }
 
-#[cfg(unix)]
-#[must_use]
-pub fn printf_octal(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len().saturating_mul(4));
-    for byte in bytes {
-        text.push('\\');
-        for shift in [6u8, 3u8, 0u8] {
-            text.push(char::from(b'0' | ((byte >> shift) & 7u8)));
-        }
-    }
-    text
+pub fn install_fake_bazel(bin: &Path) {
+    let name = format!("bazel{}", std::env::consts::EXE_SUFFIX);
+    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &bin.join(name));
 }
 
 #[must_use]

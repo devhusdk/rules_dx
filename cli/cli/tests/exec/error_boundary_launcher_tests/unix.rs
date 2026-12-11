@@ -1,0 +1,265 @@
+use super::{Consumer, JSON_MODES, Outcome, with_mode};
+use crate::test_support::{closed_pipe, hang_up};
+use core::time::Duration;
+use dx_os_sys::process;
+use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
+use std::fs;
+use std::io;
+use std::io::{BufRead as _, BufReader, Read as _};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::process::Stdio;
+use std::sync::mpsc;
+use std::sync::mpsc::RecvTimeoutError;
+
+fn run_cancelled(consumer: &Consumer, args: &[&str], env: &[(&str, &str)], signo: i32) -> Outcome {
+    let started = consumer.base.join("bazel.log.started");
+    dx_atomic_fs::discard_file(&started);
+    let child = consumer
+        .command(args, env, true)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("dx starts");
+    let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+    assert!(reached.is_ok(), "bazel never started: {reached:?}");
+    let pgid = i32::try_from(child.id()).expect("pid fits i32");
+    process::signal(pgid.saturating_neg(), signo).expect("signal delivered");
+    let output = child.wait_with_output().expect("dx stops");
+    drop(process::signal(pgid.saturating_neg(), SIGKILL));
+    Outcome {
+        bazel: consumer.bazel_calls(),
+        err: String::from_utf8_lossy(&output.stderr).into_owned(),
+        out: String::from_utf8(output.stdout).expect("stdout"),
+        status: output.status,
+    }
+}
+
+fn run_closed_stdout(consumer: &Consumer, args: &[&str], env: &[(&str, &str)]) -> Outcome {
+    let stdout = Stdio::from(closed_pipe());
+    let mut child = consumer
+        .command(args, env, true)
+        .stdout(stdout)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("dx starts");
+    let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits");
+    let mut stderr = Vec::new();
+    if let Some(mut pipe) = child.stderr.take() {
+        drop(pipe.read_to_end(&mut stderr));
+    }
+    Outcome {
+        bazel: consumer.bazel_calls(),
+        err: String::from_utf8_lossy(&stderr).into_owned(),
+        out: String::new(),
+        status,
+    }
+}
+
+fn run_hung_up_after(
+    consumer: &Consumer,
+    args: &[&str],
+    env: &[(&str, &str)],
+    marker: &str,
+) -> Outcome {
+    let started = consumer.base.join("bazel.log.started");
+    let (reader, writer) = io::pipe().expect("pipe");
+    let probe = writer.try_clone().expect("probe writer");
+    let child = consumer
+        .command(args, env, true)
+        .stdout(Stdio::from(writer))
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("dx starts");
+    let pgid = i32::try_from(child.id()).expect("pid fits i32");
+    let (done, watchdog) = mpsc::channel::<()>();
+    drop(std::thread::spawn(move || {
+        if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
+            drop(process::signal(pgid.saturating_neg(), SIGKILL));
+        }
+    }));
+    let mut lines = BufReader::new(reader);
+    let mut seen = String::new();
+    loop {
+        let mut line = String::new();
+        let read = lines.read_line(&mut line).expect("read stdout");
+        assert!(read > 0, "stdout ended before {marker}:\n{seen}");
+        seen.push_str(&line);
+        if line.contains(marker) {
+            break;
+        }
+    }
+    let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+    assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
+    hang_up(lines.into_inner(), &probe);
+    fs::write(consumer.base.join("bazel.log.gate"), "").expect("gate");
+    let output = child.wait_with_output().expect("dx stops");
+    done.send(()).unwrap_or_default();
+    drop(process::signal(pgid.saturating_neg(), SIGKILL));
+    Outcome {
+        bazel: consumer.bazel_calls(),
+        err: String::from_utf8_lossy(&output.stderr).into_owned(),
+        out: seen,
+        status: output.status,
+    }
+}
+
+#[test]
+fn cancellation_ends_without_a_failure_event() {
+    let consumer = Consumer::new();
+    for signo in [SIGINT, SIGTERM] {
+        let outcome = run_cancelled(
+            &consumer,
+            &["build", "src/main.rs", "--output=json"],
+            &[("FAKE_QUERY", "sleep")],
+            signo,
+        );
+        let context = outcome.context();
+        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
+        assert!(outcome.out.is_empty(), "{context}");
+        assert!(!outcome.err.contains("dx: "), "{context}");
+        assert!(!outcome.built(), "{context}");
+        let outcome_3 = run_cancelled(
+            &consumer,
+            &["build", "//...", "--output=json"],
+            &[("FAKE_BUILD", "sleep")],
+            signo,
+        );
+        let context_3 = outcome_3.context();
+        assert_eq!(outcome_3.status.signal(), Some(signo), "{context_3}");
+        assert_eq!(outcome_3.kinds(), ["command_started"], "{context_3}");
+    }
+}
+
+#[test]
+fn a_stopped_test_run_claims_no_results() {
+    let consumer = Consumer::new();
+    let results = consumer.workspace().join(".dx/local/results.json");
+    fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
+    for signo in [SIGINT, SIGTERM] {
+        fs::create_dir_all(results.parent().expect("dir")).expect("dir");
+        fs::write(&results, "stale").expect("stale results");
+        let outcome = run_cancelled(
+            &consumer,
+            &["test", "//...", "--output=json"],
+            &[("FAKE_BUILD", "sleep")],
+            signo,
+        );
+        let context = outcome.context();
+        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
+        assert_eq!(outcome.kinds(), ["command_started"], "{context}");
+        assert!(
+            outcome.bazel.iter().any(|line| line.contains(" test ")),
+            "{context}"
+        );
+        assert!(!results.exists(), "{context}");
+        let outcome_2 = run_cancelled(
+            &consumer,
+            &["test", "//..."],
+            &[("FAKE_BUILD", "sleep")],
+            signo,
+        );
+        let context_2 = outcome_2.context();
+        assert_eq!(outcome_2.status.signal(), Some(signo), "{context_2}");
+        assert!(!outcome_2.err.contains("passed"), "{context_2}");
+    }
+}
+
+#[test]
+fn a_closed_stdout_ends_a_failure_with_the_broken_pipe_exit() {
+    let consumer = Consumer::new();
+    for (flags, env) in JSON_MODES {
+        let mut fail_env = env.to_vec();
+        fail_env.push(("FAKE_QUERY", "fail"));
+        for (args, query) in [
+            (vec!["build", "src/main.rs"], true),
+            (vec!["build", "no/such/path"], false),
+        ] {
+            let run_env = if query { fail_env.as_slice() } else { env };
+            let outcome = run_closed_stdout(&consumer, &with_mode(&args, flags), run_env);
+            assert_eq!(outcome.status.code(), Some(141i32), "{}", outcome.context());
+            assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
+            assert!(!outcome.built(), "{}", outcome.context());
+        }
+    }
+}
+
+#[test]
+fn check_cancellation_stops_before_any_later_phase() {
+    let consumer = Consumer::new();
+    for signo in [SIGINT, SIGTERM] {
+        let outcome = run_cancelled(
+            &consumer,
+            &["check", "//...", "--output=json"],
+            &[("FAKE_BUILD", "sleep")],
+            signo,
+        );
+        let context = outcome.context();
+        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
+        assert_eq!(outcome.kinds(), ["command_started"], "{context}");
+        let builds = outcome
+            .bazel
+            .iter()
+            .filter(|line| line.contains(" build ") || line.contains(" run "))
+            .count();
+        assert_eq!(builds, 1, "{context}");
+    }
+}
+
+#[test]
+fn check_cancellation_during_the_shared_build_stops_before_any_later_phase() {
+    let consumer = Consumer::new();
+    let witness = consumer.stage_findings();
+    for signo in [SIGINT, SIGTERM] {
+        let outcome = run_cancelled(
+            &consumer,
+            &["check", "//...", "--output=json"],
+            &[
+                ("FAKE_BUILD", "findings"),
+                ("FAKE_WITNESS", witness.as_str()),
+                ("FAKE_GATE_AT", "1"),
+            ],
+            signo,
+        );
+        let context = outcome.context();
+        assert_eq!(outcome.status.signal(), Some(signo), "{context}");
+        assert!(
+            outcome.out.contains("\"correlation\":\"check/generate\""),
+            "{context}"
+        );
+        assert!(!outcome.out.contains("check/lint"), "{context}");
+        assert!(!outcome.out.contains("check/typecheck"), "{context}");
+        let builds = outcome
+            .bazel
+            .iter()
+            .filter(|line| line.contains(" build "))
+            .count();
+        assert_eq!(builds, 1, "{context}");
+    }
+}
+
+#[test]
+fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_exit() {
+    let consumer = Consumer::new();
+    let witness = consumer.stage_findings();
+    let outcome = run_hung_up_after(
+        &consumer,
+        &["check", "//...", "--output=json"],
+        &[
+            ("FAKE_BUILD", "findings"),
+            ("FAKE_WITNESS", witness.as_str()),
+            ("FAKE_GATE_AT", "1"),
+        ],
+        "\"correlation\":\"check/generate\",\"event\":\"phase_finished\"",
+    );
+    let context = outcome.context();
+    assert_eq!(outcome.status.code(), Some(141i32), "{context}");
+    assert!(!outcome.out.contains("check/format"), "{context}");
+    let builds = outcome
+        .bazel
+        .iter()
+        .filter(|line| line.contains(" build "))
+        .count();
+    assert_eq!(builds, 1, "{context}");
+}

@@ -8,6 +8,7 @@ rust_binary(
     name = "stub_tool",
     srcs = [
         "deploy.rs",
+        "exec.rs",
         "main.rs",
     ],
     crate_name = "stub_tool",

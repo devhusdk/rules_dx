@@ -270,7 +270,9 @@ mod tests {
         assert_eq!(resolver.lookup("_main/pkg/real.txt").unwrap(), target);
         let tree = Resolver::for_variables(None, Some(dir.clone().into_os_string())).unwrap();
         assert_eq!(tree.source(), dir);
-        assert!(Resolver::for_variables(Some(OsString::new()), None).is_err());
+        let unset = Resolver::for_variables(Some(OsString::new()), None).unwrap_err();
+        assert_eq!(unset.kind(), io::ErrorKind::NotFound);
+        assert!(unset.to_string().contains("RUNFILES_DIR"), "{unset}");
     }
 
     #[test]

@@ -10,7 +10,7 @@ fn test_symlink(target: &Path, link: &Path) -> io::Result<()> {
     symlink_file(target, link)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 fn test_symlink(target: &Path, link: &Path) -> io::Result<()> {
     use std::os::unix::fs::symlink;
     symlink(target, link)

@@ -246,7 +246,7 @@ fn publish_tree_swap_with(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     use std::os::unix::fs as unix_fs;
     #[cfg(windows)]
     use std::os::windows::fs as windows_fs;
@@ -358,7 +358,7 @@ mod tests {
         windows_fs::symlink_dir(target, link)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
         unix_fs::symlink(target, link)
     }
@@ -368,7 +368,7 @@ mod tests {
         windows_fs::symlink_file(target, link)
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
         unix_fs::symlink(target, link)
     }

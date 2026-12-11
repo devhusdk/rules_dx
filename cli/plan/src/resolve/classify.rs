@@ -1032,7 +1032,7 @@ mod tests {
         #[cfg(windows)]
         std::os::windows::fs::symlink_file(workspace.join("target.txt"), workspace.join("link"))
             .expect("link");
-        #[cfg(not(windows))]
+        #[cfg(unix)]
         std::os::unix::fs::symlink(workspace.join("target.txt"), workspace.join("link"))
             .expect("link");
         {

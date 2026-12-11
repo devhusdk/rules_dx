@@ -96,11 +96,14 @@ native_runtime(
     visibility = ["//visibility:public"],
 )
 
-platform_settings(names = [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-])
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+    ],
+)
 
 alias(
     name = "msvc_vcruntime",

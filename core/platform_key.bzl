@@ -17,12 +17,11 @@ def platform_constraints(key):
     platform_key(key)
     return list(PLATFORMS[key]["constraints"])
 
-# buildifier: disable=unnamed-macro
-def platform_settings(names, visibility = None):
-    """Declares one config_setting per platform key, named after the key."""
-    for name in names:
+def platform_settings(name, names, visibility = None):
+    """Declares one config_setting per platform key, named after the key; name only labels the call."""
+    for key in names:
         native.config_setting(
-            name = name,
-            constraint_values = platform_constraints(name),
+            name = key,
+            constraint_values = platform_constraints(key),
             visibility = visibility,
         )

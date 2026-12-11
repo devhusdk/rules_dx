@@ -19,6 +19,7 @@ typescript_test(
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/@types/node"],
 )
 
 exports_files([

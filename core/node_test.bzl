@@ -20,18 +20,15 @@ NODE_JEST_WINDOWS_ARGS = ["--coverageProvider=v8"]
 
 NODE_JEST_COVERAGE_OFF_ARGS = ["--coverage=false"]
 
-# buildifier: disable=unnamed-macro
-def node_jest_chdir(package_json, kwargs):
+def _node_jest_chdir(label, kwargs):
     """Returns the jest working directory: the package of a main-repository package_json below the root, or None."""
-    if package_json == None or "chdir" in kwargs:
+    if label == None or "chdir" in kwargs:
         return None
-    label = native.package_relative_label(package_json)
     if label.repo_name != "" or label.package == "":
         return None
     return label.package
 
-# buildifier: disable=unnamed-macro
-def node_jest_upstream_attrs(node_modules, kwargs, package_json = None):
+def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
     """Returns the jest_test attributes dx sets; pops fixed_args from kwargs."""
     user_args = list(kwargs.pop("fixed_args", None) or [])
     attrs = {
@@ -44,7 +41,7 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json = None):
             "//conditions:default": NODE_JEST_COVERAGE_OFF_ARGS,
         }),
     }
-    chdir = node_jest_chdir(package_json, kwargs)
+    chdir = _node_jest_chdir(package_json_label, kwargs)
     if chdir != None:
         attrs["chdir"] = chdir
     return attrs

@@ -164,8 +164,7 @@ _apk_manifest = rule(
     outputs = {"manifest": "%{name}.xml"},
 )
 
-# buildifier: disable=unnamed-macro
-def abis_for_platforms(platforms):
+def _abis_for_platforms(platforms):
     """Returns the ABI name of each platform label; an unknown label stays as its text for abi_errors."""
     if type(platforms) != "list":
         return platforms
@@ -196,7 +195,7 @@ def android_rust_apk(
     testonly = kwargs.get("testonly", False)
     compatible = kwargs.pop("target_compatible_with", []) + SDK_COMPATIBLE_WITH
     inner = ":" + name + "_bin"
-    abis = abis_for_platforms(platforms)
+    abis = _abis_for_platforms(platforms)
     package = custom_package if custom_package != "" else app_id
     effective_api = api_level if api_level != 0 else api_floor()
     _apk_validation(
@@ -715,7 +714,7 @@ def android_check_selection(name, package, platforms = [], resources = [], targe
     _check_selection(
         name = name + "_selection",
         package = package,
-        abis = abis_for_platforms(platforms),
+        abis = _abis_for_platforms(platforms),
         resources = resources,
         tags = ["manual"],
         target_compatible_with = target_compatible_with,
@@ -757,7 +756,7 @@ _package_check_test = rule(
 
 def android_check(name, package, platforms = [], resources = [], size = "small", tags = None, target_compatible_with = None, visibility = None):
     """Declares a test that the package is an unsigned APK or a valid App Bundle."""
-    abis = abis_for_platforms(platforms)
+    abis = _abis_for_platforms(platforms)
     android_check_selection(
         name = name,
         package = package,

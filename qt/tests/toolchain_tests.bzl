@@ -421,7 +421,6 @@ def _request_checks():
         expect_equal("https mirrors pass", request_errors(_request(mirror = "https://a", runtime_mirror = "https://b")), []),
     ]
 
-# buildifier: disable=attr-licenses
 def _build_checks():
     base = cell_build("linux_x86_64", "qtbase", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
     full = cell_build("linux_x86_64", "qtdeclarative", "@rules_cc//cc:defs.bzl", "//qt/private/toolchain:unsupported.bzl", "//qt/private/toolchain:needs.bzl", "//qt/private/toolchain:tool.bzl")
@@ -439,16 +438,16 @@ def _build_checks():
         expect_equal("hub name", HUB_NAME, "dx_qt"),
         expect_equal("cell repository", cell_repository_name("linux_x86_64"), "dx_qt_linux_x86_64"),
         expect_equal("module repository", module_repository_name("linux_x86_64", "qtdeclarative"), "dx_qt_linux_x86_64_qtdeclarative"),
-        expect_equal("hub target owners", {target: target_module(target) for target in ["licenses", "metatypes", "needs", "qml", "lrelease", "core", "runtime", "sbom"]}, {
-            "core": "qtbase",
-            "licenses": "qttools",
-            "lrelease": "qttools",
-            "metatypes": "qtdeclarative",
-            "needs": "qtbase",
-            "qml": "qtdeclarative",
-            "runtime": "qttools",
-            "sbom": "qttools",
-        }),
+        expect_equal("hub target owners", [(target, target_module(target)) for target in ["core", "licenses", "lrelease", "metatypes", "needs", "qml", "runtime", "sbom"]], [
+            ("core", "qtbase"),
+            ("licenses", "qttools"),
+            ("lrelease", "qttools"),
+            ("metatypes", "qtdeclarative"),
+            ("needs", "qtbase"),
+            ("qml", "qtdeclarative"),
+            ("runtime", "qttools"),
+            ("sbom", "qttools"),
+        ]),
         expect_equal("hub targets", hub_targets(), [
             "core",
             "display_cocoa",

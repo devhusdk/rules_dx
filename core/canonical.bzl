@@ -4,7 +4,7 @@ visibility("public")
 
 def is_canonical(text):
     """Returns whether text starts with the canonical repository marker."""
-    return text.startswith("@@")  # buildifier: disable=canonical-repository
+    return text.startswith("@@")
 
 def strip_canonical(text):
     """Strips one leading canonical-repository marker for readable observations."""

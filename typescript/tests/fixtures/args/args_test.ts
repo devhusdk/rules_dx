@@ -1,9 +1,8 @@
+/// <reference types="node" />
 // Fails unless the wrapped test receives exactly `--marker <path>` and the
 // file holds "dx args marker". See javascript/tests/fixtures/args for the
 // path-resolution notes.
-// @ts-expect-error node types are not installed; node provides them at runtime.
 import { existsSync, readFileSync } from "node:fs";
-// @ts-expect-error node types are not installed; node provides them at runtime.
 import { isAbsolute, join } from "node:path";
 
 declare const process: {

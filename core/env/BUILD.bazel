@@ -212,7 +212,10 @@ env_tool(
     executable = "@llvm//tools:clangd",
 )
 
-platform_settings(names = HOST_PLATFORMS)
+platform_settings(
+    name = "platform_settings",
+    names = HOST_PLATFORMS,
+)
 
 alias(
     name = "node",

@@ -35,7 +35,10 @@ typescript_test(
     runner = "node",
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
-    deps = [":app"],
+    deps = [
+        ":app",
+        "//:node_modules/@types/node",
+    ],
 )
 
 typescript_library(

@@ -9,7 +9,10 @@ load(":defs_tests.bzl", "conformance_defs_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
-platform_settings(names = SUPPORTED_PLATFORMS)
+platform_settings(
+    name = "platform_settings",
+    names = SUPPORTED_PLATFORMS,
+)
 
 # keep
 rust_library(

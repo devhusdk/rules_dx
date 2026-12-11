@@ -8,6 +8,7 @@ package(
 )
 
 tsc_framework_cases(
+    name = "lib",
     srcs = {
         "bad": "bad.astro",
         "broken": "broken.astro",

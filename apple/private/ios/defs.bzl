@@ -52,12 +52,11 @@ def platform_slice(platform):
             return key
     return ""
 
-# buildifier: disable=unnamed-macro
 def ios_slice(platform):
-    """Returns the environment/arch name of a platform label given to a macro, or an empty string."""
+    """Returns the environment/arch name of a resolved platform Label, or an empty string."""
     if platform == None:
         return ""
-    return platform_slice(native.package_relative_label(platform))
+    return platform_slice(platform)
 
 def split_platform(slice):
     """Returns the environment and arch of an environment/arch name, or empty strings."""
@@ -366,7 +365,7 @@ def apple_ios_lib(
         testonly = False,
         visibility = None):
     """Builds one Rust static library for one iOS device or simulator cell and checks its Mach-O."""
-    environment, arch = split_platform(ios_slice(platform))
+    environment, arch = split_platform(ios_slice(platform and native.package_relative_label(platform)))
     _ios_lib_selection(
         name = name + "_selection",
         arch = arch,

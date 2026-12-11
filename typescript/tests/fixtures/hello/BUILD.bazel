@@ -35,7 +35,10 @@ typescript_test(
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
-    deps = [":hello_lib"],
+    deps = [
+        ":hello_lib",
+        "//:node_modules/@types/node",
+    ],
 )
 
 real_source_target(

@@ -71,6 +71,7 @@ config_setting(
 )
 
 platform_settings(
+    name = "platform_settings",
     names = [
         "linux_arm64",
         "linux_x86_64",

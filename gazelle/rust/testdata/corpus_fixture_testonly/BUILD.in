@@ -1,0 +1,2 @@
+# gazelle:dx_rust_corpus true
+# gazelle:dx_fixture_testonly true

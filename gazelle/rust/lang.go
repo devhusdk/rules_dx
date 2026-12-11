@@ -430,11 +430,7 @@ func (l *rustLang) finish(args language.GenerateArgs, result language.GenerateRe
 	for range corpus.gen {
 		result.Imports = append(result.Imports, targetImports{})
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
+	common.MarkFixtureTestonly(args, result.Gen...)
 	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Config, args.Rel, result.Gen)); err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}

@@ -14,7 +14,6 @@ exports_files(
     visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"] + APPS,
 )
 
-# keep
 lua_library(
     name = "report",
     srcs = ["init.lua"],
@@ -23,14 +22,12 @@ lua_library(
     deps = ["@lua_app_inspect//:inspect"],
 )
 
-# keep
 lua_test(
     name = "report_test",
     main = "report_test.lua",
     deps = [":report"],
 )
 
-# keep
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

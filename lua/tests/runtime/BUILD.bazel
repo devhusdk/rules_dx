@@ -26,7 +26,6 @@ lua_binary(
     deps = [":lib"],
 )
 
-# keep
 lua_test(
     name = "probe_test",
     args = [

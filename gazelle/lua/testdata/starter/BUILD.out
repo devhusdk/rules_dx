@@ -15,7 +15,6 @@ lua_binary(
 
 lua_test(
     name = "app_test",
-    size = "small",
     srcs = ["hello_test.lua"],
     main = "hello_test.lua",
     deps = [":app"],

@@ -18,7 +18,6 @@ lua_library(
     tags = ["manual"],
 )
 
-# keep
 lua_library(
     name = "dup_both",
     tags = ["manual"],

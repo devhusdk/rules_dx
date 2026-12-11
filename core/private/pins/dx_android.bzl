@@ -20,6 +20,9 @@ DATA = {
         "build-tools_r35_windows.zip": {
             "sha256": "5753c679a1b90bcf6fbc9945a2ce39dfb9e74f1df0831a1e1866ae5b594326f0",
         },
+        "bundletool-all-1.15.5.jar": {
+            "sha256": "0ebac88764e16b2154aa7506187917d169959338ad9d510e3174bcc96c9d0f40",
+        },
         "emulator-darwin_aarch64-16428233.zip": {
             "sha256": "f4c4a142bda54fcec064bdb32b51f19e25bae0a45ad019197ef968bf7a48979b",
         },

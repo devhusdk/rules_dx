@@ -12,17 +12,12 @@ def _archive(name):
 
 GLIBC_FLOOR = "2.28"
 
-RUNTIME_ARCHIVE = "https://archive.debian.org"
-
-RUNTIME_SNAPSHOT = "https://snapshot.debian.org/archive"
+def _deb(package, cell):
+    return _PINS["archives"]["deb__%s__%s" % (package, cell)]
 
 def runtime_urls(package):
     """Returns the mirror URLs of one pinned runtime .deb."""
-    suite, _, rest = package.deb.partition("/")
-    return [
-        RUNTIME_ARCHIVE + "/" + suite + "/" + rest.partition("/")[2],
-        RUNTIME_SNAPSHOT + "/" + package.deb,
-    ]
+    return package.urls
 
 CELLS = {
     "linux_x86_64": struct(
@@ -40,19 +35,21 @@ CELLS = {
         runtime = [
             struct(
                 copyright = "usr/share/doc/libgmp10/copyright",
-                deb = "debian/20240701T000000Z/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_amd64.deb",
+                deb = _deb("libgmp10", "linux_x86_64")["urls"][-1],
                 libraries = {"libgmp.so.10": "usr/lib/x86_64-linux-gnu/libgmp.so.10"},
                 license = "LGPL-3.0-or-later OR GPL-2.0-or-later",
                 package = "libgmp10",
-                sha256 = "91f8037c4ffaf7937a957a33de939a04ad42d088c07b383c19051dfd8476036b",
+                sha256 = _deb("libgmp10", "linux_x86_64")["sha256"],
+                urls = _deb("libgmp10", "linux_x86_64")["urls"],
             ),
             struct(
                 copyright = "usr/share/doc/libtinfo6/copyright",
-                deb = "debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
+                deb = _deb("libtinfo6", "linux_x86_64")["urls"][-1],
                 libraries = {"libtinfo.so.6": "lib/x86_64-linux-gnu/libtinfo.so.6"},
                 license = "X11",
                 package = "libtinfo6",
-                sha256 = "cdb28b3ff0a280929bc012d15b7474c050ed48e2978a4653c1a83090c25ccdb0",
+                sha256 = _deb("libtinfo6", "linux_x86_64")["sha256"],
+                urls = _deb("libtinfo6", "linux_x86_64")["urls"],
             ),
         ],
     ),
@@ -71,19 +68,21 @@ CELLS = {
         runtime = [
             struct(
                 copyright = "usr/share/doc/libgmp10/copyright",
-                deb = "debian/20240701T000000Z/pool/main/g/gmp/libgmp10_6.1.2+dfsg-4+deb10u1_arm64.deb",
+                deb = _deb("libgmp10", "linux_arm64")["urls"][-1],
                 libraries = {"libgmp.so.10": "usr/lib/aarch64-linux-gnu/libgmp.so.10"},
                 license = "LGPL-3.0-or-later OR GPL-2.0-or-later",
                 package = "libgmp10",
-                sha256 = "5ec3bd481106d1ce7d757f58f29dde5257056fdaa415b7ced01b7ff0bfafab0c",
+                sha256 = _deb("libgmp10", "linux_arm64")["sha256"],
+                urls = _deb("libgmp10", "linux_arm64")["urls"],
             ),
             struct(
                 copyright = "usr/share/doc/libtinfo6/copyright",
-                deb = "debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_arm64.deb",
+                deb = _deb("libtinfo6", "linux_arm64")["urls"][-1],
                 libraries = {"libtinfo.so.6": "lib/aarch64-linux-gnu/libtinfo.so.6"},
                 license = "X11",
                 package = "libtinfo6",
-                sha256 = "1d5068958c16c86586e3f3acaf788a12bbdc12a0a0e07835d578be26c6fb4e9a",
+                sha256 = _deb("libtinfo6", "linux_arm64")["sha256"],
+                urls = _deb("libtinfo6", "linux_arm64")["urls"],
             ),
         ],
     ),

@@ -35,7 +35,6 @@ const FAKE_TREE: Tree = Tree {
 
 static FAKE_ALIVE: AtomicUsize = AtomicUsize::new(0);
 static FAKE_SENT: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
-static FAKE_TREE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -1818,7 +1817,7 @@ fn fake_kill(target: i32) {
 }
 
 fn fake_tree(alive_checks: usize) -> MutexGuard<'static, ()> {
-    let guard = FAKE_TREE_LOCK.lock().unwrap();
+    let guard = dx_testing::serial();
     FAKE_ALIVE.store(alive_checks, Ordering::SeqCst);
     FAKE_SENT.lock().unwrap().clear();
     guard

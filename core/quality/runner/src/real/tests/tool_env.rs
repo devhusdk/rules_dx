@@ -5,8 +5,6 @@ use quality_exec::expanded;
 use quality_exec::schema::{Command, FILES, FILES_COMMA_JOINED, Runfiles, SCRATCH, SCRATCH_JSON};
 use std::sync::{Mutex, PoisonError};
 
-static SERIAL: Mutex<()> = Mutex::new(());
-
 static SPAWNED: Mutex<Vec<Spawned>> = Mutex::new(Vec::new());
 
 static WRAPPERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -1864,7 +1862,7 @@ fn drop_short_tmp(
 
 #[test]
 fn split_commands_spawn_what_the_full_runner_spawns() {
-    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let _serial = dx_testing::serial();
     let exec_root = std::env::current_dir().expect("exec root");
     let exec_root_text = text_of(exec_root.as_os_str());
     let root = dx_test_scratch::scratch("split-spawns").expect("scratch");
@@ -2011,7 +2009,7 @@ fn split_commands_name_the_dirs_and_files_their_tools_need() {
 
 #[test]
 fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
-    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let _serial = dx_testing::serial();
     let root = dx_test_scratch::scratch("split-deps").expect("scratch");
     let staged = vec![
         ("dx-sorbet/dep/b/B.rb".to_owned(), "exec/b".to_owned()),
@@ -2163,7 +2161,7 @@ fn widened_parity(
     make: &dyn Fn() -> RealTool,
     around: &Around<'_>,
 ) -> (Vec<Spawn2>, Vec<Spawn2>) {
-    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let _serial = dx_testing::serial();
     let tool = make();
     let tool_id = case.tool_id;
     let named = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {

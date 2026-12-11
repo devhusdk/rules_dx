@@ -1109,8 +1109,5 @@ pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-pub(crate) static SHARE_LOCK: Mutex<()> = Mutex::new(());
-
-#[cfg(test)]
 #[path = "rc_tests.rs"]
 mod rc_tests;

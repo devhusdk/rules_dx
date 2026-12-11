@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-use std::sync::PoisonError;
 
 #[cfg(windows)]
 const ROOT: &str = "C:";
@@ -361,9 +360,7 @@ fn build_workflow_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let _guard = rc::SHARE_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = dx_testing::serial();
     super::build_workflow_argv(
         WorkflowArgv::new(
             bazel_command,

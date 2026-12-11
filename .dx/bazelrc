@@ -170,6 +170,12 @@ common --remote_cache_compression
 # Give up on a remote cache call after 60 seconds.
 common --remote_timeout=60s
 
+# Retry a failed remote cache call twice.
+common --remote_retries=2
+
+# Ping idle remote cache connections every 30 seconds so dropped ones are found early.
+common --grpc_keepalive_time=30s
+
 # Check up to 64 actions against the remote cache at once. Local actions still wait for a free CPU.
 common --jobs=64
 

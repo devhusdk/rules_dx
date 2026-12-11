@@ -359,7 +359,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const REMOTE_CACHE_FLAGS: [Flag; 3] = [
+const REMOTE_CACHE_FLAGS: [Flag; 5] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
@@ -367,6 +367,14 @@ const REMOTE_CACHE_FLAGS: [Flag; 3] = [
     (
         "common --remote_timeout=60s",
         "Give up on a remote cache call after 60 seconds.",
+    ),
+    (
+        "common --remote_retries=2",
+        "Retry a failed remote cache call twice.",
+    ),
+    (
+        "common --grpc_keepalive_time=30s",
+        "Ping idle remote cache connections every 30 seconds so dropped ones are found early.",
     ),
     (
         "common --jobs=64",

@@ -55,7 +55,7 @@ def _swift_impl(module_ctx):
                 swift_version = pins["swift_windows"]["version"],
             )
         else:
-            hub_repo(name = "dx_swift_windows_" + cpu, files = {"BUILD.bazel": swift_windows_stub_build(cpu)})
+            hub_repo(name = "dx_swift_windows_" + cpu, files = {"BUILD.bazel": swift_windows_stub_build(cpu, pins["swift_windows"]["version"])})
     hub_repo(name = _TOOLCHAIN_REPO, files = {"BUILD.bazel": swift_toolchain_build()})
     return module_ctx.extension_metadata(reproducible = True)
 

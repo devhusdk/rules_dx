@@ -68,7 +68,7 @@ mod tests {
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
             let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
             let log = bin.path().join("calls");
-            let path = bin.path().join(format!("bazel{}", env::consts::EXE_SUFFIX));
+            let path = bin.path().join(dx_path::host::host_filename("bazel"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
             (bin, log)
         }

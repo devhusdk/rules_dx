@@ -104,6 +104,7 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
@@ -136,6 +137,7 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
@@ -224,6 +226,7 @@ rust_test(
     },
     deps = [
         "//cli/digest:dx_digest",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",

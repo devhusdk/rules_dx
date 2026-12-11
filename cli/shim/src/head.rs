@@ -1,5 +1,4 @@
 use core::time::Duration;
-use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
@@ -42,7 +41,7 @@ pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchErr
     let stamp = dir.join("tree");
     let bin = src
         .join("bazel-bin/cli/cli")
-        .join(format!("dx{EXE_SUFFIX}"));
+        .join(dx_path::host::host_filename("dx"));
     if fs::read_to_string(&stamp).is_ok_and(|built| built == tree) && bin.is_file() {
         return Ok(bin);
     }

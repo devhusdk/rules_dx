@@ -52,7 +52,7 @@ python_test(
     name = "native_ext_test",
     testonly = True,
     srcs = ["native_ext_test.py"],
-    data = on_windows(
+    data = [":stubs"] + on_windows(
         ["//cc/private/toolchain:msvc_vcruntime"],
         [],
     ),
@@ -75,11 +75,8 @@ python_test(
     deps = [
         ":dxlinked",
         ":dxnative",
-        ":stubs",
-    ] + on_windows(
-        ["@rules_python//python/runfiles"],
-        [],
-    ),
+        "@rules_python//python/runfiles",
+    ],
 )
 
 cc_toolchain_test(

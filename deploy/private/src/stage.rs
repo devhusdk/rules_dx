@@ -708,8 +708,8 @@ mod tests {
             &manifest,
             format!(
                 " _main/pkg/a\\sb.bin {}\n _main/pkg/c\\bd\\ne {}\n",
-                spaced.display(),
-                slashed.display()
+                spaced.display().to_string().replace('\\', "\\b"),
+                slashed.display().to_string().replace('\\', "\\b")
             ),
         )
         .expect("write manifest");

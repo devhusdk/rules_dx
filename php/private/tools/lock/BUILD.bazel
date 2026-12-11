@@ -58,7 +58,6 @@ rust_test(
         "MESSAGE": "$(rootpath testdata/message.zip)",
     },
     tags = ["block-network"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

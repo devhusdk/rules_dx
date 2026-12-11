@@ -9,6 +9,14 @@ def _config_content(env):
                 return action.content
     return None
 
+def _links_upstream(env, target, exe):
+    """Returns whether exe is the forwarder's link to its upstream test executable."""
+    upstream = target.label.name + "_upstream" + exe.basename[len(target.label.name):]
+    for action in analysistest.target_actions(env):
+        if exe in action.outputs.to_list():
+            return [f.basename for f in action.inputs.to_list()] == [upstream]
+    return False
+
 def _coverage_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -16,7 +24,7 @@ def _coverage_impl(ctx):
     run_env = target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}
     content = _config_content(env)
     if ctx.attr.expect_coverlet:
-        asserts.false(env, exe.basename.endswith(".sh"), "executable is still the upstream launcher: " + exe.basename)
+        asserts.false(env, _links_upstream(env, target, exe), "executable is still the upstream launcher: " + exe.basename)
         asserts.true(env, "DX_COVERLET_CONFIG" in run_env, "DX_COVERLET_CONFIG missing")
         asserts.true(env, content != None, "no coverlet config written")
         if content != None:
@@ -29,7 +37,7 @@ def _coverage_impl(ctx):
         sources = [f.short_path for f in target[InstrumentedFilesInfo].instrumented_files.to_list()]
         asserts.equals(env, [ctx.attr.source], sources)
     else:
-        asserts.true(env, exe.basename.endswith(".dll.sh"), "executable changed without coverage: " + exe.basename)
+        asserts.true(env, _links_upstream(env, target, exe), "executable changed without coverage: " + exe.basename)
         asserts.false(env, "DX_COVERLET_CONFIG" in run_env, "DX_COVERLET_CONFIG set without coverage")
         asserts.equals(env, None, content)
     return analysistest.end(env)

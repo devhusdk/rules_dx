@@ -839,6 +839,25 @@ pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     })
 }
 
+/// Panics with the status, stdout and stderr of `output` unless the child exited successfully.
+pub fn assert_success(output: &Output) {
+    assert!(output.status.success(), "{}", describe(output));
+}
+
+/// Panics with the status, stdout and stderr of `output` unless the child exited with `code`.
+pub fn assert_exit_code(output: &Output, code: i32) {
+    assert_eq!(output.status.code(), Some(code), "{}", describe(output));
+}
+
+fn describe(output: &Output) -> String {
+    format!(
+        "{}\nstdout:\n{}\nstderr:\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
 pub trait CommandExt {
     fn run_output(&mut self) -> IoResult<Output>;
 

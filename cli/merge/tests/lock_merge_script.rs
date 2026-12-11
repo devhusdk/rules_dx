@@ -21,7 +21,7 @@ mod tests {
                 &bin.join(dx_path::host::host_filename("dx")),
             );
             let output = drive(scratch.path(), code);
-            assert_eq!(output.status.code(), Some(code));
+            dx_testing::assert_exit_code(&output, code);
             let args = fs::read_to_string(scratch.path().join("args")).unwrap();
             assert_eq!(args.trim(), "lock_merge base ours theirs MODULE.bazel.lock");
             let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();
@@ -47,7 +47,7 @@ mod tests {
     fn without_a_built_dx_the_driver_takes_the_incoming_lock_and_succeeds() {
         let scratch = dx_test_scratch::scratch("lock-merge-fallback").unwrap();
         let output = drive(scratch.path(), 0);
-        assert!(output.status.success());
+        dx_testing::assert_success(&output);
         let ours = fs::read_to_string(scratch.path().join("ours")).unwrap();
         assert_eq!(ours, THEIRS);
     }

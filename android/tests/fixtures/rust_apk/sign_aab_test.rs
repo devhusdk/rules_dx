@@ -266,7 +266,10 @@ mod tests {
         let outputs: [&Path; 1] = [&signed];
         let fails = |label: &str, pattern: &str, want: i32, changes: &[(&str, Option<&str>)]| {
             let failure = runner.expect_failure(&outputs, label, pattern, want, changes);
-            assert!(!failure.contains(STORE_SECRET), "{label} leaked the password");
+            assert!(
+                !failure.contains(STORE_SECRET),
+                "{label} leaked the password"
+            );
         };
         let wrong_text = path_text(&wrong_pass);
         let missing_jks = path_text(&work.join("missing.jks"));

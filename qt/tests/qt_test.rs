@@ -202,14 +202,15 @@ mod tests {
         let scratch = dx_test_scratch::scratch("qt-exe").unwrap();
         let dir = scratch.path();
         let copy = dir.join(exe.file_name().expect("executable name"));
-        fs::copy(&exe, &copy).expect("copy executable");
+        let _bytes = fs::copy(&exe, &copy).expect("copy executable");
         let paths = env::var("DX_QT_VCRUNTIME").expect("DX_QT_VCRUNTIME must name files");
-        for path in paths
-            .split_whitespace()
-            .filter(|path| path.ends_with(".dll"))
-        {
+        for path in paths.split_whitespace().filter(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+        }) {
             let source = dx_testing::resolve_runfiles(path);
-            fs::copy(&source, dir.join(file_name(path))).expect("copy MSVC runtime");
+            let _bytes = fs::copy(&source, dir.join(file_name(path))).expect("copy MSVC runtime");
         }
         (Some(scratch), copy)
     }
@@ -432,9 +433,9 @@ mod tests {
         let mut command = dx_testing::command_for(&gui, &envs).expect("prepare the gui command");
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
+            use std::os::windows::process::CommandExt as _;
             // Qt shows a blocking MessageBox when there is no console window.
-            command.creation_flags(0x0000_0010);
+            let _command = command.creation_flags(0x0000_0010);
         }
         dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("run gui check")
     }
@@ -480,7 +481,7 @@ mod tests {
     #[cfg(all(windows, target_arch = "x86_64"))]
     #[test]
     fn qt_cc_test_without_a_console_exits_on_a_missing_platform_plugin() {
-        use std::os::windows::process::CommandExt;
+        use std::os::windows::process::CommandExt as _;
         let platforms = directory_of("DX_QT_PLATFORMS", OFFSCREEN);
         let path = runtime_path();
         let envs = [
@@ -491,7 +492,7 @@ mod tests {
         let (_scratch, fixture) = runnable("DX_QT_CONSOLE_FIXTURE");
         let mut command = dx_testing::command_for(&fixture, &envs).expect("command");
         // DETACHED_PROCESS: the child has no console window, as under Bazel.
-        command.creation_flags(0x0000_0008);
+        let _command = command.creation_flags(0x0000_0008);
         let run =
             dx_testing::run_command(&mut command, Duration::from_secs(30)).expect("run fixture");
         assert!(!run.status.success(), "{}", run.combined());
@@ -744,7 +745,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     fn pinned_needs(table: &str) -> BTreeMap<String, BTreeSet<String>> {
-        let text = fs::read_to_string(dx_testing::env_file("DX_QT_NEEDS")).expect("needs tables");
+        let text = fs::read_to_string(env_file("DX_QT_NEEDS")).expect("needs tables");
         let tables: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
             dx_testing::serde_json::from_str(&text).expect("needs JSON");
         tables.get(table).cloned().expect("table")
@@ -801,7 +802,7 @@ mod tests {
             let path = entry.expect("entry").path();
             let name = file_name(&path.to_string_lossy()).to_owned();
             if let Some(stem) = name.strip_suffix(".framework") {
-                libraries.insert(name.clone(), path.join("Versions/A").join(stem));
+                let _previous = libraries.insert(name.clone(), path.join("Versions/A").join(stem));
             }
         }
         let frameworks: BTreeSet<String> = libraries.keys().cloned().collect();
@@ -810,7 +811,7 @@ mod tests {
                 .into_iter()
                 .map(|(name, path)| {
                     let mut needed = dylib_needed(&path, &frameworks);
-                    needed.remove(&name);
+                    let _removed = needed.remove(&name);
                     (name, needed)
                 })
                 .collect()

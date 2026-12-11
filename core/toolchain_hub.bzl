@@ -1,26 +1,12 @@
 """Toolchain hub BUILD file renderers; kept apart from //core:toolchain.bzl, whose test checks pull in test helpers a repository rule must not load."""
 
+load("//core/private:toolchain_target.bzl", _toolchain_target = "toolchain_target")
 load(":cell_archive.bzl", "cell_repo")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 
 visibility(["//android/...", "//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//qt/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
-def toolchain_target(name, toolchain, toolchain_type, exec_compatible_with = None, target_compatible_with = None, target_settings = None, visibility = None):
-    """Returns one toolchain() target; attributes left as None are omitted."""
-    lines = ["toolchain(", "    name = {},".format(repr(name))]
-    for attr, value in [
-        ("exec_compatible_with", exec_compatible_with),
-        ("target_compatible_with", target_compatible_with),
-        ("target_settings", target_settings),
-    ]:
-        if value != None:
-            lines.append("    {} = {},".format(attr, repr(list(value))))
-    lines.append("    toolchain = {},".format(repr(toolchain)))
-    lines.append("    toolchain_type = {},".format(repr(toolchain_type)))
-    if visibility != None:
-        lines.append("    visibility = {},".format(repr(list(visibility))))
-    lines.append(")")
-    return "\n".join(lines) + "\n"
+toolchain_target = _toolchain_target
 
 def _exec_constraints(cells, os_constraints, cell_constraints):
     return {

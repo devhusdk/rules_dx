@@ -1,11 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Args, Error, Outcome, Spec, run};
+    use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
     use hex_lock::Hex;
     use std::fs;
     use std::path::Path;
-    use tempfile::{TempDir, tempdir};
 
     const MIX_EXS: &str = "defmodule Bench.MixProject do
   use Mix.Project
@@ -37,12 +36,8 @@ end
 ].
 "#;
 
-    fn set(files: &[(&str, &str)]) -> TempDir {
-        let dir = tempdir().expect("set directory");
-        for &(name, text) in files {
-            fs::write(dir.path().join(name), text).expect("set file");
-        }
-        dir
+    fn set(files: &[(&str, &str)]) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(files)
     }
 
     fn spec() -> Spec {
@@ -51,25 +46,11 @@ end
 
     fn lock(dir: &Path) -> Result<Outcome, Error> {
         let spec = spec();
-        run(
-            &spec,
-            &Args {
-                dir: dir.to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
-            &Hex::new(&spec),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Hex::new(&spec), &NoFetch)
     }
 
     fn golden(dir: &Path, env: &str, rel: &str) {
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file(env),
-            &dir.join(spec().lock_name()),
-            Some(rel),
-        )
-        .expect("the lock matches the golden");
+        dx_lock_testing::assert_golden(env, &dir.join(spec().lock_name()), rel);
     }
 
     #[test]

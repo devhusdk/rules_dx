@@ -1,4 +1,4 @@
-use dx_lock::{Args, Error, Outcome, run};
+use dx_lock::{Error, Outcome};
 use dx_lock_testing::FixtureFetch;
 use perl_lock::{Cpan, packages, parse_requires, parse_snapshot};
 
@@ -30,30 +30,17 @@ fn archives() -> FixtureFetch {
     ])
 }
 
-fn set() -> tempfile::TempDir {
+fn set() -> dx_lock_testing::TempDir {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
-    let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join(&hub.manifest), CPANFILE).expect("manifest");
-    std::fs::write(
-        dir.path().join(hub.state.as_deref().expect("state")),
-        SNAPSHOT,
-    )
-    .expect("snapshot");
-    dir
+    dx_lock_testing::dir_with(&[
+        (&hub.manifest, CPANFILE),
+        (hub.state.as_deref().expect("state"), SNAPSHOT),
+    ])
 }
 
 fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
-    run(
-        &Cpan::spec(hub),
-        &Args {
-            check: false,
-            dir: dir.to_owned(),
-            upgrade: Vec::new(),
-        },
-        &Cpan::default(),
-        archives,
-    )
+    dx_lock_testing::lock(&Cpan::spec(hub), dir, &Cpan::default(), archives)
 }
 
 #[test]
@@ -63,12 +50,11 @@ fn the_snapshot_writes_the_golden_lock() {
     let archives = archives();
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
     assert_eq!(archives.asked().len(), 2);
-    dx_testing::snapshot_diff(
-        &dx_testing::env_file("GOLDEN"),
+    dx_lock_testing::assert_golden(
+        "GOLDEN",
         &dir.path().join(hub.lock.as_deref().expect("lock")),
-        Some("perl/private/tools/lock/testdata/golden.lock.json"),
-    )
-    .expect("the lock matches the golden");
+        "perl/private/tools/lock/testdata/golden.lock.json",
+    );
 }
 
 #[test]

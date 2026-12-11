@@ -6,7 +6,7 @@ mod tests {
     use std::path::Path;
 
     use dx_archive_testing::RawTar;
-    use dx_lock::{Args, Download, Error, Lock, Outcome, run};
+    use dx_lock::{Download, Error, Lock, Outcome, run};
     use dx_lock_testing::NoFetch;
     use ruby_lock::Ruby;
 
@@ -115,10 +115,8 @@ mod tests {
         tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
     }
 
-    fn set(gemfile: &str) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join("Gemfile"), gemfile).expect("Gemfile");
-        dir
+    fn set(gemfile: &str) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("Gemfile", gemfile)])
     }
 
     fn lock(dir: &Path, index: &Index, check: bool) -> Result<Outcome, Error> {
@@ -126,11 +124,7 @@ mod tests {
         let spec = Ruby::spec(hub);
         run(
             &spec,
-            &Args {
-                check,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
+            &dx_lock_testing::args(dir, check),
             &Ruby::new(&spec, index),
             &NoFetch,
         )

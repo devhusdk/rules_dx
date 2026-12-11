@@ -6,13 +6,11 @@ mod tests {
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
     use dx_families::hub;
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::{FixtureFetch, NoFetch};
-    use dx_testing::{env_file, snapshot_diff};
     use fpm_lock::{Fpm, read_archive};
     use std::fs;
     use std::path::Path;
-    use tempfile::{TempDir, tempdir};
 
     const STDLIB: &str = "https://github.com/fortran-lang/stdlib/archive/v0.7.0.tar.gz";
     const FSPARSE: &str = "https://github.com/jalvesz/FSPARSE/archive/v1.2.0.tar.gz";
@@ -46,26 +44,15 @@ local = { path = \"../local\" }
         }
     }
 
-    fn set(manifest: &str) -> TempDir {
+    fn set(manifest: &str) -> dx_lock_testing::TempDir {
         let family = hub("fpm").expect("fpm is registered");
-        let dir = tempdir().expect("set directory");
-        fs::write(dir.path().join(&family.manifest), manifest).expect("manifest");
-        dir
+        dx_lock_testing::dir_with(&[(&family.manifest, manifest)])
     }
 
     fn lock(dir: &Path, archives: &Archives) -> Result<Outcome, Error> {
         let family = hub("fpm").expect("fpm is registered");
         let spec = Fpm::spec(family);
-        run(
-            &spec,
-            &Args {
-                dir: dir.to_owned(),
-                check: false,
-                upgrade: Vec::new(),
-            },
-            &Fpm::new(&spec, archives),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&spec, dir, &Fpm::new(&spec, archives), &NoFetch)
     }
 
     #[test]
@@ -76,12 +63,11 @@ local = { path = \"../local\" }
         assert_eq!(archives.0.asked(), [FSPARSE, STDLIB]);
         let family = hub("fpm").expect("fpm is registered");
         let actual = dir.path().join(family.lock.as_deref().expect("lock"));
-        snapshot_diff(
-            &env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("fortran/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "fortran/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
     #[test]

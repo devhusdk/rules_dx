@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::FixtureFetch;
     use lua_lock::{BASE, Lua};
     use serde_json as _;
@@ -44,25 +44,14 @@ mod tests {
         FixtureFetch::new(&[("/leaf-1.2.tar.gz", "LEAF"), ("/v2.1.tar.gz", "MID_21")])
     }
 
-    fn set(manifest: &str) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join("app.rockspec"), manifest).expect("manifest");
-        dir
+    fn set(manifest: &str) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("app.rockspec", manifest)])
     }
 
     fn lock(dir: &Path, site: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("luarocks").expect("luarocks is registered");
         let spec = Lua::spec(hub);
-        run(
-            &spec,
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
-            &Lua::new(&spec, BASE, site),
-            &archives(),
-        )
+        dx_lock_testing::lock(&spec, dir, &Lua::new(&spec, BASE, site), &archives())
     }
 
     fn fetched(site: &Site) -> Vec<String> {
@@ -92,12 +81,11 @@ mod tests {
         );
         let hub = dx_families::hub("luarocks").expect("luarocks is registered");
         let actual = dir.path().join(hub.lock.as_deref().expect("lock"));
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &actual,
-            Some("lua/private/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "lua/private/lock/testdata/golden.lock.json",
+        );
     }
 
     #[test]

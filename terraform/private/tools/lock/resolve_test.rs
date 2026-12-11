@@ -4,9 +4,8 @@ mod tests {
     use serde_json as _;
     use std::fs;
     use std::path::Path;
-    use tempfile::tempdir;
 
-    use dx_lock::{Args, Error, Outcome, run};
+    use dx_lock::{Error, Outcome};
     use dx_lock_testing::NoFetch;
     use terraform_lock::{Registry, Terraform, requirements, satisfies};
 
@@ -51,13 +50,9 @@ mod tests {
 
     fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
         let hub = dx_families::hub("terraform").expect("terraform is registered");
-        run(
+        dx_lock_testing::lock(
             &Terraform::spec(hub),
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
+            dir,
             &Terraform::new(site, hub),
             &NoFetch,
         )
@@ -65,9 +60,7 @@ mod tests {
 
     #[test]
     fn the_registry_fixture_writes_the_golden_lock_for_two_platforms() {
-        let dir = tempdir().expect("set directory");
-        fs::write(dir.path().join("main.tf"), MAIN).expect("main.tf");
-        fs::write(dir.path().join("second.tf"), SECOND).expect("second.tf");
+        let dir = dx_lock_testing::dir_with(&[("main.tf", MAIN), ("second.tf", SECOND)]);
         let site = Site(RefCell::default());
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
         assert_eq!(
@@ -78,18 +71,16 @@ mod tests {
                 "https://registry.terraform.io/v1/providers/hashicorp/null/3.2.4/download/linux/amd64",
             ]
         );
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &dir.path().join("terraform.lock.json"),
-            Some("terraform/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock is the golden lock");
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN_STATE"),
+            "terraform/private/tools/lock/testdata/golden.lock.json",
+        );
+        dx_lock_testing::assert_golden(
+            "GOLDEN_STATE",
             &dir.path().join(".terraform.lock.hcl"),
-            Some("terraform/private/tools/lock/testdata/golden.terraform.lock.hcl"),
-        )
-        .expect("the state is the golden state");
+            "terraform/private/tools/lock/testdata/golden.terraform.lock.hcl",
+        );
         site.0.borrow_mut().clear();
         fs::write(dir.path().join("second.tf"), "").expect("second.tf");
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
@@ -98,12 +89,10 @@ mod tests {
 
     #[test]
     fn a_provider_without_a_release_fails() {
-        let dir = tempdir().expect("set directory");
-        fs::write(
-            dir.path().join("a.tf"),
+        let dir = dx_lock_testing::dir_with(&[(
+            "a.tf",
             "terraform { required_providers { null = { version = \"> 9\" } } }\n",
-        )
-        .expect("a");
+        )]);
         let error = lock(dir.path(), &Site(RefCell::default())).expect_err("no release");
         assert!(
             error.to_string().contains("no release satisfies"),

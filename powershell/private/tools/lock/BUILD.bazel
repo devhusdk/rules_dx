@@ -1,4 +1,4 @@
-load("@dx_crates//powershell_lock:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//powershell_lock:data.bzl", "aliases")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -53,15 +53,11 @@ rust_test(
         "PSSA": "$(rootpath testdata/psscriptanalyzer.nupkg)",
     },
     tags = ["block-network"],
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":powershell_lock_lib",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock:dx_lock_testing",
-        "//tools/testing:dx_testing",
     ],
 )
 

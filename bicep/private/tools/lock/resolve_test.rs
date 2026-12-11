@@ -7,10 +7,9 @@ mod tests {
     use dx_testing::env_file;
     use std::fs;
     use std::path::Path;
-    use tempfile::tempdir;
 
     use bicep_lock::{Bicep, Registry, references};
-    use dx_lock::{Args, Error, Outcome, run};
+    use dx_lock::{Error, Outcome};
     use dx_lock_testing::NoFetch;
 
     const MAIN: &str = "// module old 'br:example.com/old:1'
@@ -40,23 +39,12 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
 
     fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
         let family = hub("bicep").expect("bicep is registered");
-        run(
-            &Bicep::spec(family),
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
-            &Bicep::new(site),
-            &NoFetch,
-        )
+        dx_lock_testing::lock(&Bicep::spec(family), dir, &Bicep::new(site), &NoFetch)
     }
 
     #[test]
     fn the_registry_fixture_writes_the_golden_lock() {
-        let dir = tempdir().expect("set directory");
-        fs::write(dir.path().join("main.bicep"), MAIN).expect("main.bicep");
-        fs::write(dir.path().join("second.bicep"), SECOND).expect("second.bicep");
+        let dir = dx_lock_testing::dir_with(&[("main.bicep", MAIN), ("second.bicep", SECOND)]);
         let site = Site(RefCell::default());
         assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
         assert_eq!(
@@ -77,17 +65,10 @@ module vnet 'br/public:avm/res/network/virtual-network:0.1.0' = {
 
     #[test]
     fn two_tags_of_one_module_fail() {
-        let dir = tempdir().expect("set directory");
-        fs::write(
-            dir.path().join("a.bicep"),
-            "module a 'br:example.com/m:1' = {}\n",
-        )
-        .expect("a");
-        fs::write(
-            dir.path().join("b.bicep"),
-            "module b 'br:example.com/m:2' = {}\n",
-        )
-        .expect("b");
+        let dir = dx_lock_testing::dir_with(&[
+            ("a.bicep", "module a 'br:example.com/m:1' = {}\n"),
+            ("b.bicep", "module b 'br:example.com/m:2' = {}\n"),
+        ]);
         let error = lock(dir.path(), &Site(RefCell::default())).expect_err("two tags");
         assert!(
             error

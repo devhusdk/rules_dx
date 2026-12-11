@@ -54,15 +54,11 @@ rust_test(
     },
     tags = ["block-network"],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":perl_lock_lib",
         "//cli/families:dx_families",
         "//cli/lock:dx_lock",
         "//cli/lock:dx_lock_testing",
-        "//tools/testing:dx_testing",
     ],
 )
 

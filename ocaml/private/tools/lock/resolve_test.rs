@@ -1,10 +1,9 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
-    use std::fs;
     use std::path::Path;
 
-    use dx_lock::{Args, Download, Error, Outcome, run};
+    use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::FixtureFetch;
     use opam_lock::{Opam, UNPINNED, parse_depend_names, parse_locked, parse_url};
 
@@ -67,22 +66,15 @@ url {
         FixtureFetch::new(&[("https://example.org/fmt-lite-0.9.0.tbz", "FMT_LITE")])
     }
 
-    fn set() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("set directory");
-        fs::write(dir.path().join("app.opam"), MANIFEST).expect("manifest");
-        fs::write(dir.path().join("app.opam.locked"), LOCKED).expect("state");
-        dir
+    fn set() -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("app.opam", MANIFEST), ("app.opam.locked", LOCKED)])
     }
 
     fn lock(dir: &Path, files: &Files, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("opam").expect("opam is registered");
-        run(
+        dx_lock_testing::lock(
             &Opam::spec(hub),
-            &Args {
-                check: false,
-                dir: dir.to_owned(),
-                upgrade: Vec::new(),
-            },
+            dir,
             &Opam::new(REPOSITORY, files),
             archives,
         )
@@ -97,12 +89,11 @@ url {
         assert_eq!(lock(dir.path(), &files, &archives), Ok(Outcome::Written));
         assert_eq!(files.0.borrow().len(), 2);
         assert_eq!(archives.asked().len(), 1);
-        dx_testing::snapshot_diff(
-            &dx_testing::env_file("GOLDEN"),
+        dx_lock_testing::assert_golden(
+            "GOLDEN",
             &dir.path().join(hub.lock.as_deref().expect("lock")),
-            Some("ocaml/private/tools/lock/testdata/golden.lock.json"),
-        )
-        .expect("the lock matches the golden");
+            "ocaml/private/tools/lock/testdata/golden.lock.json",
+        );
     }
 
     #[test]

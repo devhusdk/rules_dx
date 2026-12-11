@@ -92,12 +92,6 @@ pub enum Error {
     TooManyRounds { found: u32 },
 }
 
-#[must_use]
-#[inline]
-pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    dx_digest::blake3(bytes)
-}
-
 fn check_path(at: &str, path: &str) -> Result<(), Error> {
     match dx_path::reject_reason(path) {
         None => Ok(()),
@@ -452,7 +446,7 @@ mod tests {
             0xc9, 0x49, 0x9b, 0xcb, 0x25, 0xc9, 0xad, 0xc1, 0x12, 0xb7, 0xcc, 0x9a, 0x93, 0xca,
             0xe4, 0x1f, 0x32, 0x62,
         ];
-        assert_eq!(digest(b""), expected);
+        assert_eq!(dx_digest::blake3(b""), expected);
     }
 
     #[test]

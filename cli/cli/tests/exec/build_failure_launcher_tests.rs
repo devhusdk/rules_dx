@@ -1,19 +1,12 @@
-use super::test_support::{encode_bep, printf_octal};
+use super::test_support::{encode_bep, install_fake_bazel};
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::process::{Command, Stdio};
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-const FAKE_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*|*" test "*|*" coverage "*) ;; *) exit 0 ;; esac
-for arg in "$@"; do
-  case "$arg" in --build_event_binary_file=*) bep="${arg#--build_event_binary_file=}" ;; esac
-done
-printf "$FAKE_BEP" > "$bep"
-exit 1
-"#;
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
+#[cfg(unix)]
 const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*) kill -KILL $$ ;; esac
 exit 0
@@ -55,8 +48,12 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         },
     })
     .to_string();
-    let bazel = bin.join("bazel");
-    dx_testing::executable_script(&bazel, FAKE_BAZEL);
+    install_fake_bazel(&bin);
+    fs::write(
+        base.join("failure.bep"),
+        encode_bep(&bep).expect("bep fixture"),
+    )
+    .expect("bep");
     let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
         .arg(verb)
         .args(flags)
@@ -67,10 +64,10 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
-        .env(
-            "FAKE_BEP",
-            printf_octal(&encode_bep(&bep).expect("bep fixture")),
-        )
+        .env("FAKE_BEPS", &base)
+        .env("FAKE_BUILD", "failure")
+        .env("FAKE_EXIT", "1")
+        .env("FAKE_VERBS", "build,test,coverage")
         .stdin(Stdio::null())
         .run_output()
         .expect("dx runs");
@@ -143,6 +140,7 @@ fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     let scratch = dx_test_scratch::scratch("dx-signalled-launcher-").unwrap();

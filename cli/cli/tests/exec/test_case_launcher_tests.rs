@@ -5,19 +5,10 @@ use std::process::{Command, Stdio};
 
 use dx_plan::disk::WARN_BELOW_ENV;
 
-use super::test_support::{encode_bep, printf_octal};
+use super::test_support::{encode_bep, install_fake_bazel};
 use serde_json::{Value, json};
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
-const FAKE_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" test "*) ;; *) exit 0 ;; esac
-for arg in "$@"; do
-  case "$arg" in --build_event_binary_file=*) bep="${arg#--build_event_binary_file=}" ;; esac
-done
-printf "$FAKE_BEP" > "$bep"
-exit "$FAKE_EXIT"
-"#;
 
 const FRESH_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="fresh"><testcase name="adds" classname="math"/><testcase name="divides" classname="math"><failure message="expected 2, got 3">trace</failure></testcase></testsuite></testsuites>"#;
 
@@ -77,8 +68,12 @@ fn run(
         .map(Value::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-    let bazel = bin.join("bazel");
-    dx_testing::executable_script(&bazel, FAKE_BAZEL);
+    install_fake_bazel(&bin);
+    fs::write(
+        base.join("cases.bep"),
+        encode_bep(&bep).expect("bep fixture"),
+    )
+    .expect("bep");
     let output = Command::new(dx_testing::runfiles_root().join("cli/cli/dx"))
         .args([
             "test",
@@ -93,10 +88,9 @@ fn run(
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
-        .env(
-            "FAKE_BEP",
-            printf_octal(&encode_bep(&bep).expect("bep fixture")),
-        )
+        .env("FAKE_BEPS", &base)
+        .env("FAKE_BUILD", "cases")
+        .env("FAKE_VERBS", "test")
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())
         .run_output()

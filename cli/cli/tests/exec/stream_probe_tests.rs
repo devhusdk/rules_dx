@@ -1,3 +1,4 @@
+use super::stream_output_tests::{finished_exit, json_events, run_dirs_in};
 use super::test_support::{closed_pipe, hang_up, reader_gone};
 use alloc::ffi::CString;
 use core::time::Duration;
@@ -274,80 +275,8 @@ fn kill_group(pgid: i32) {
     drop(signal(pgid.saturating_neg(), SIGKILL));
 }
 
-fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
-    String::from_utf8_lossy(stdout)
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("not JSON: {line}")))
-        .collect()
-}
-
-fn finished_exit(events: &[serde_json::Value]) -> Option<i64> {
-    events
-        .iter()
-        .find(|event| event["event"] == "command_finished")
-        .and_then(|event| event["exit_code"].as_i64())
-}
-
 fn run_dirs(run: &Run) -> Vec<PathBuf> {
     run_dirs_in(run.dir())
-}
-
-fn run_dirs_in(base: &Path) -> Vec<PathBuf> {
-    fs::read_dir(base.join("tmp"))
-        .expect("probe tmp")
-        .map(|entry| entry.expect("tmp entry").path())
-        .filter(|path| {
-            path.file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with("dx-run-"))
-        })
-        .collect()
-}
-
-fn zeros(bytes: &[u8]) -> usize {
-    bytes
-        .iter()
-        .fold(0, |count, &byte| count + usize::from(byte == 0))
-}
-
-#[test]
-fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
-    let probe = |_: &Path| "--stdout-bytes=4194304".to_owned();
-    let mut text = Run::start("dx-stream-text-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(0i32), "{}", text.context());
-    assert_eq!(zeros(&text.stdout()), 0x0040_0000);
-    assert_eq!(zeros(&text.stderr()), 0);
-    assert_eq!(run_dirs(&text), Vec::<PathBuf>::new());
-
-    let mut json = Run::start(
-        "dx-stream-json-",
-        &["build", "//...", "--output=json"],
-        &probe,
-    );
-    assert_eq!(json.exit().code(), Some(0i32), "{}", json.context());
-    assert_eq!(zeros(&json.stderr()), 0x0040_0000);
-    assert_eq!(finished_exit(&json_events(&json.stdout())), Some(0));
-    assert_eq!(run_dirs(&json), Vec::<PathBuf>::new());
-}
-
-#[test]
-fn a_failed_build_keeps_its_status_and_reports_it() {
-    let probe = |_: &Path| "--stderr-text=boom --exit-code=3".to_owned();
-    let mut text = Run::start("dx-stream-fail-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(3i32), "{}", text.context());
-    assert!(String::from_utf8_lossy(&text.stderr()).contains("boom"));
-
-    let mut json = Run::start(
-        "dx-stream-fail-json-",
-        &["build", "//...", "--output=json"],
-        &probe,
-    );
-    assert_eq!(json.exit().code(), Some(3i32), "{}", json.context());
-    let events = json_events(&json.stdout());
-    assert!(
-        events.iter().any(|event| event["code"] == "bazel_failed"),
-        "{events:?}"
-    );
-    assert_eq!(finished_exit(&events), Some(3));
 }
 
 #[test]

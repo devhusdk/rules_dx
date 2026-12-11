@@ -1,0 +1,160 @@
+use std::env;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write as _};
+use std::path::Path;
+use std::process::{self, Command, ExitCode};
+
+const BEP_FLAG: &str = "--build_event_binary_file=";
+const QUERY_SLEEP_MS: &str = "--sleep-ms=30000";
+
+fn var(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+fn probe(args: &[String]) -> io::Result<()> {
+    let program = var("FAKE_PROBE").ok_or_else(|| io::Error::other("FAKE_PROBE is not set"))?;
+    let _exit = Command::new(program).args(args).spawn()?.wait()?;
+    Ok(())
+}
+
+fn beside_log(suffix: &str) -> Option<String> {
+    var("FAKE_LOG").map(|log| format!("{log}{suffix}"))
+}
+
+fn started_args() -> Vec<String> {
+    beside_log(".started")
+        .map(|path| format!("--started={path}"))
+        .into_iter()
+        .collect()
+}
+
+fn log_line(args: &[String]) -> io::Result<()> {
+    if let Some(log) = var("FAKE_LOG") {
+        let mut file = OpenOptions::new().create(true).append(true).open(log)?;
+        writeln!(file, "{}", args.join(" "))?;
+    }
+    Ok(())
+}
+
+fn query() -> io::Result<ExitCode> {
+    match var("FAKE_QUERY").as_deref() {
+        Some("fail") => {
+            write!(
+                io::stderr(),
+                "Loading: 1 package\nINFO: still loading\nERROR: no such target //src:gone\n"
+            )?;
+            Ok(ExitCode::from(7))
+        }
+        Some("owner") => {
+            writeln!(
+                io::stdout(),
+                "{{\"type\":\"RULE\",\"rule\":{{\"name\":\"//src:bin\",\"ruleInput\":[\"//:src/main.rs\"]}}}}"
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("sleep") => {
+            let mut args = started_args();
+            args.push(QUERY_SLEEP_MS.to_owned());
+            probe(&args)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Ok(ExitCode::SUCCESS),
+    }
+}
+
+fn builds_logged() -> usize {
+    var("FAKE_LOG")
+        .and_then(|log| fs::read_to_string(log).ok())
+        .map_or(0, |text| {
+            text.lines()
+                .filter(|line| format!(" {line} ").contains(" build "))
+                .count()
+        })
+}
+
+fn findings() -> io::Result<()> {
+    let gate_at = var("FAKE_GATE_AT").and_then(|text| text.parse::<usize>().ok());
+    if gate_at.is_some_and(|at| builds_logged() >= at) {
+        let mut args = started_args();
+        args.push("--sleep-ms=60000".to_owned());
+        args.extend(beside_log(".gate").map(|path| format!("--gate={path}")));
+        probe(&args)?;
+    }
+    if let (Some(intended), Some(witness)) = (var("DX_GENERATE_INTENDED"), var("FAKE_WITNESS")) {
+        fs::write(intended, witness)?;
+    }
+    Ok(())
+}
+
+fn deliver(beps: &Path, name: &str, target: Option<&str>) -> io::Result<()> {
+    let Some(target) = target else {
+        return Ok(());
+    };
+    let source = beps.join(format!("{name}.bep"));
+    if source.is_file() {
+        let _bytes = fs::copy(source, target)?;
+        Ok(())
+    } else {
+        fs::write(target, "")
+    }
+}
+
+fn build(beps: &Path, target: Option<&str>) -> io::Result<()> {
+    let name = var("FAKE_BUILD").unwrap_or_default();
+    match name.as_str() {
+        "nobep" => Ok(()),
+        "sleep" => {
+            if let Some(path) = target {
+                fs::write(path, "")?;
+            }
+            let mut args = started_args();
+            args.push(QUERY_SLEEP_MS.to_owned());
+            probe(&args)
+        }
+        "findings" => {
+            findings()?;
+            deliver(beps, &name, target)
+        }
+        _ => deliver(beps, &name, target),
+    }
+}
+
+fn run_probe(arguments: &str) -> io::Result<ExitCode> {
+    if let Some(log) = var("FAKE_BAZEL_LOG") {
+        let mut file = OpenOptions::new().create(true).append(true).open(log)?;
+        writeln!(file, "start {}", process::id())?;
+    }
+    let program = var("FAKE_PROBE").ok_or_else(|| io::Error::other("FAKE_PROBE is not set"))?;
+    let status = Command::new(program)
+        .args(arguments.split_whitespace())
+        .spawn()?
+        .wait()?;
+    Ok(status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map_or(ExitCode::FAILURE, ExitCode::from))
+}
+
+pub(crate) fn bazel(args: &[String]) -> Option<io::Result<ExitCode>> {
+    let beps = var("FAKE_BEPS")?;
+    Some(fake_bazel(Path::new(&beps), args))
+}
+
+fn fake_bazel(beps: &Path, args: &[String]) -> io::Result<ExitCode> {
+    log_line(args)?;
+    let padded = format!(" {} ", args.join(" "));
+    let has = |verb: &str| padded.contains(&format!(" {verb} "));
+    if has("query") || has("cquery") {
+        return query();
+    }
+    if var("FAKE_VERBS").is_some_and(|verbs| !verbs.split(',').any(has)) {
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Some(arguments) = var("FAKE_PROBE_ARGS") {
+        return run_probe(&arguments);
+    }
+    let target = args.iter().find_map(|arg| arg.strip_prefix(BEP_FLAG));
+    build(beps, target)?;
+    let code = var("FAKE_EXIT").and_then(|text| text.parse::<u8>().ok());
+    Ok(code.map_or(ExitCode::SUCCESS, ExitCode::from))
+}

@@ -74,7 +74,10 @@ go_test(
         "QUALITY_SOURCES_BZL": "$(rlocationpath //core/quality:sources.bzl)",
     },
     pure = "on",
-    deps = ["@com_github_bazelbuild_buildtools//build"],
+    deps = [
+        "//gazelle/common/fixture",
+        "@com_github_bazelbuild_buildtools//build",
+    ],
 )
 
 real_source_target(

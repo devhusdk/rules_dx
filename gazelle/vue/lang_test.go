@@ -1,42 +1,13 @@
 package vue
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func sfc(script string) string {
 	return "<template>\n  <div>hello</div>\n</template>\n\n<script>\n" + script + "</script>\n\n<style>\n.demo {\n  color: black;\n}\n</style>\n"
@@ -44,7 +15,7 @@ func sfc(script string) string {
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
 	regular := []string{"demo.vue", "helper.vue", "notes.txt", "helper.js"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.vue":   sfc("import helper from \"./helper.vue\";\nimport fs from \"fs\";\n"),
 		"pkg/demo/helper.vue": sfc("export default {};\n"),
 		"pkg/demo/notes.txt":  "not a source\n",

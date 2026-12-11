@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -18,32 +19,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
@@ -63,7 +38,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -87,7 +62,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.cc", "helper.cc", "helper.h", "notes.txt"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc":      "#include <string>\n#include \"stuff/thing.h\"\n",
 		"pkg/demo/helper.cc":    "#include \"pkg/demo/helper.h\"\n",
 		"pkg/demo/helper.h":     "#pragma once\n#include <string>\n",
@@ -114,7 +89,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	regular := []string{"demo.cc", "demo_test.cc"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc":      "#include <string>\n",
 		"pkg/demo/demo_test.cc": "#include \"stuff/only_by_test.h\"\nint main() { return 0; }\n",
 	}, regular)
@@ -138,7 +113,7 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 
 func TestGenerateHeaderOnly(t *testing.T) {
 	regular := []string{"helper.h"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/helper.h": "#pragma once\n#include <string>\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
@@ -266,7 +241,7 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 	root := t.TempDir()
 	var regular []string
 	for name, content := range files {
-		writeFixture(t, root, "pkg/demo/"+name, content)
+		fixture.Write(t, root, "pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
@@ -360,7 +335,7 @@ func androidLib(t *testing.T, files map[string]string) *rule.Rule {
 		full["pkg/demo/"+name] = content
 		regular = append(regular, name)
 	}
-	result := generateFixture(t, full, regular)
+	result := fixture.Generate(t, NewLanguage(), full, regular)
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}
@@ -457,8 +432,8 @@ func TestCcKindsLeaveAndroidAttrsUnmergeable(t *testing.T) {
 
 func TestHandwrittenLibraryKeptWhenNamedDifferently(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/demo.cc", "int x;\n")
-	writeFixture(t, root, "pkg/demo/facts.cc", "int y;\n")
+	fixture.Write(t, root, "pkg/demo/demo.cc", "int x;\n")
+	fixture.Write(t, root, "pkg/demo/facts.cc", "int y;\n")
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
 		[]byte("cc_library(name = \"facts\", srcs = [\"facts.cc\"], copts = [\"-O2\"])\n"+
 			"cc_library(name = \"old\", srcs = [\"gone.cc\"])\n"))
@@ -491,7 +466,7 @@ func TestHandwrittenLibraryKeptWhenNamedDifferently(t *testing.T) {
 
 func TestHandwrittenLibraryOwningEverySourceSurvives(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/facts.cc", "int y;\n")
+	fixture.Write(t, root, "pkg/demo/facts.cc", "int y;\n")
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
 		[]byte("cc_library(name = \"facts\", srcs = [\"facts.cc\"])\n"))
 	if err != nil {
@@ -512,7 +487,7 @@ func TestHandwrittenLibraryOwningEverySourceSurvives(t *testing.T) {
 }
 
 func TestGenerateQtIncludeSwitchesKinds(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc":      "#include <QtCore/QString>\n",
 		"pkg/demo/demo_test.cc": "#include <QtCore/QString>\nint main() { return 0; }\n",
 	}, []string{"demo.cc", "demo_test.cc"})
@@ -528,7 +503,7 @@ func TestGenerateQtIncludeSwitchesKinds(t *testing.T) {
 }
 
 func TestGenerateBareQtHeaderKeepsCcKinds(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc":      "#include <QString>\n",
 		"pkg/demo/demo_test.cc": "#include <QString>\nint main() { return 0; }\n",
 	}, []string{"demo.cc", "demo_test.cc"})
@@ -538,7 +513,7 @@ func TestGenerateBareQtHeaderKeepsCcKinds(t *testing.T) {
 }
 
 func TestGenerateQtModulesAndMocHdrs(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.cc":      "#include \"w.h\"\n#include <QtWidgets/QWidget>\n",
 		"pkg/demo/w.h":          "class W { Q_OBJECT };\n",
 		"pkg/demo/p.h":          "// Q_OBJECT\n",
@@ -568,7 +543,7 @@ func TestQtModules(t *testing.T) {
 
 func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/probe_nif.c", "int x;\n")
+	fixture.Write(t, root, "pkg/demo/probe_nif.c", "int x;\n")
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
 		[]byte("erlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
 	if err != nil {

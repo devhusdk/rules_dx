@@ -64,6 +64,7 @@ go_test(
     embed = [":java"],
     pure = "on",
     deps = [
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",

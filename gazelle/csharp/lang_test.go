@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
@@ -17,32 +18,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func refusal(t *testing.T, lang language.Language) string {
 	t.Helper()
@@ -62,7 +37,7 @@ func refuseFixture(t *testing.T, files map[string]string, regular []string) stri
 	t.Helper()
 	root := t.TempDir()
 	for name, content := range files {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -86,7 +61,7 @@ func wantRefusal(t *testing.T, got, want string) {
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.cs", "Helper.cs", "notes.txt"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.cs":   "namespace Demo;\n\nusing Acme.Widget;\n\nclass Demo {}\n",
 		"pkg/demo/Helper.cs": "namespace Demo;\n\nusing System.Collections.Generic;\n\nclass Helper {}\n",
 		"pkg/demo/notes.txt": "not a source\n",
@@ -109,7 +84,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	regular := []string{"Demo.cs", "DemoTest.cs"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.cs":     "namespace Demo;\n\nclass Demo {}\n",
 		"pkg/demo/DemoTest.cs": "namespace Demo;\n\nusing Acme.OnlyByTest;\n\nclass DemoTest {}\n",
 	}, regular)
@@ -160,10 +135,10 @@ func TestGenerateTopLevelStatementsFail(t *testing.T) {
 
 func TestImportsIndexNonTestSources(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "pkg/demo/Demo.cs", "namespace Acme.Demo;\n\nclass Demo {}\n")
-	writeFixture(t, root, "pkg/demo/Helper.cs", "namespace Acme.Demo;\n\nclass Helper {}\n")
-	writeFixture(t, root, "pkg/demo/DemoTest.cs", "namespace Acme.Demo.Tests;\n\nclass DemoTest {}\n")
-	writeFixture(t, root, "pkg/demo/notes.txt", "namespace Acme.Notes;\n")
+	fixture.Write(t, root, "pkg/demo/Demo.cs", "namespace Acme.Demo;\n\nclass Demo {}\n")
+	fixture.Write(t, root, "pkg/demo/Helper.cs", "namespace Acme.Demo;\n\nclass Helper {}\n")
+	fixture.Write(t, root, "pkg/demo/DemoTest.cs", "namespace Acme.Demo.Tests;\n\nclass DemoTest {}\n")
+	fixture.Write(t, root, "pkg/demo/notes.txt", "namespace Acme.Notes;\n")
 	lang := NewLanguage()
 	lib := rule.NewRule(LibraryKind, "demo")
 	lib.SetAttr("srcs", []string{"Demo.cs", "Helper.cs", "DemoTest.cs", "notes.txt"})
@@ -208,9 +183,9 @@ func TestResolveSkipsStdlibImports(t *testing.T) {
 
 func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	root := t.TempDir()
-	writeFixture(t, root, "lib/Greeter.cs", "namespace Acme.Lib;\n\nclass Greeter {}\n")
-	writeFixture(t, root, "split/a/A.cs", "namespace Acme.Split;\n\nclass A {}\n")
-	writeFixture(t, root, "split/b/B.cs", "namespace Acme.Split;\n\nclass B {}\n")
+	fixture.Write(t, root, "lib/Greeter.cs", "namespace Acme.Lib;\n\nclass Greeter {}\n")
+	fixture.Write(t, root, "split/a/A.cs", "namespace Acme.Split;\n\nclass A {}\n")
+	fixture.Write(t, root, "split/b/B.cs", "namespace Acme.Split;\n\nclass B {}\n")
 	setup := func() (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
 		lang := NewLanguage().(*common.SingleLang)
 		lang.Before(context.Background())
@@ -269,7 +244,7 @@ func TestAspectHintsSurviveRegen(t *testing.T) {
 		"pkg/demo/Demo.cs":   "namespace Demo;\n\nclass Demo {}\n",
 		"pkg/demo/Helper.cs": "namespace Demo;\n\nclass Helper {}\n",
 	} {
-		writeFixture(t, root, name, content)
+		fixture.Write(t, root, name, content)
 	}
 	build := `load("@rules_dx//csharp:defs.bzl", "csharp_library")
 
@@ -384,7 +359,7 @@ func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 }
 
 func TestGenerateBOMKeepsUsing(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/Demo.cs": "\xEF\xBB\xBFusing Acme.Shared;\n\nnamespace Demo;\n\nclass Demo {}\n",
 	}, []string{"Demo.cs"})
 	if len(result.Imports) != 1 {

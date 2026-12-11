@@ -1,42 +1,13 @@
 package astro
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
-	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
-
-func writeFixture(t *testing.T, root, name, content string) {
-	t.Helper()
-	file := filepath.Join(root, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		writeFixture(t, root, name, content)
-	}
-	dir := filepath.Join(root, "pkg", "demo")
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          dir,
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-}
 
 func component(script string) string {
 	return "---\nconst title = \"hello\";\n---\n\n<script>\n" + script + "</script>\n\n<div class=\"hello\">hello</div>\n\n<style>\n.hello {\n  color: black;\n}\n</style>\n"
@@ -44,7 +15,7 @@ func component(script string) string {
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
 	regular := []string{"demo.astro", "helper.astro", "notes.txt", "helper.js"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.astro":   component("import helper from \"./helper.astro\";\nimport fs from \"fs\";\n"),
 		"pkg/demo/helper.astro": component("export const label = \"\";\n"),
 		"pkg/demo/notes.txt":    "not a source\n",
@@ -79,7 +50,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 
 func TestGenerateClientScriptImports(t *testing.T) {
 	regular := []string{"demo.astro", "helper.astro"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.astro":   "---\nconst title = \"demo\";\n---\n\n<script>\nimport helper from \"./helper.astro\";\n</script>\n\n<script>\nimport fs from \"fs\";\n</script>\n\n<div>x</div>\n",
 		"pkg/demo/helper.astro": component("export const label = \"\";\n"),
 	}, regular)
@@ -94,7 +65,7 @@ func TestGenerateClientScriptImports(t *testing.T) {
 
 func TestGenerateFrontmatterImports(t *testing.T) {
 	regular := []string{"demo.astro", "helper.astro"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.astro":   "---\nimport helper from \"./helper.astro\";\n---\n\n<div>x</div>\n",
 		"pkg/demo/helper.astro": component("export const label = \"\";\n"),
 	}, regular)
@@ -109,7 +80,7 @@ func TestGenerateFrontmatterImports(t *testing.T) {
 
 func TestGenerateMixedRegions(t *testing.T) {
 	regular := []string{"demo.astro", "client.astro", "server.astro"}
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.astro":   "---\nimport server from \"./server.astro\";\nimport fs from \"fs\";\n---\n\n<div>x</div>\n\n<script>\nimport client from \"./client.astro\";\n</script>\n",
 		"pkg/demo/client.astro": component("export const label = \"\";\n"),
 		"pkg/demo/server.astro": component("export const label = \"\";\n"),
@@ -136,7 +107,7 @@ func TestGenerateMixedRegions(t *testing.T) {
 }
 
 func TestGenerateBOMKeepsFrontmatterImports(t *testing.T) {
-	result := generateFixture(t, map[string]string{
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/demo.astro":   "\xEF\xBB\xBF---\nimport helper from \"./helper.astro\";\n---\n\n<div>x</div>\n",
 		"pkg/demo/helper.astro": component("export const label = \"\";\n"),
 	}, []string{"demo.astro", "helper.astro"})

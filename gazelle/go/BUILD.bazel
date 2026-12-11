@@ -62,6 +62,7 @@ go_test(
     ],
     embed = [":go"],
     pure = "on",
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(

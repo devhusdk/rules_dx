@@ -56,7 +56,10 @@ go_test(
     ],
     embed = [":javascript"],
     pure = "on",
-    deps = ["@gazelle//v2/merger"],
+    deps = [
+        "//gazelle/common/fixture",
+        "@gazelle//v2/merger",
+    ],
 )
 
 real_source_target(

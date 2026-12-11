@@ -3,7 +3,7 @@ load("@rules_dx//cc:defs.bzl", "cc_test")
 load("@rules_dx//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load(
     ":failure_tests.bzl",
     "cmake_toolchain_present_test",
@@ -153,10 +153,7 @@ _MSVC_NO_WX = {
 _WINDOWS_X86_64 = platform_constraints("windows_x86_64")
 
 # Why: CMake links MSVC-style compilers directly, so clang-cl's /clang: link flags would reach lld-link as file names.
-_WINDOWS_X86_64_CL_EXE = _WINDOWS_X86_64 + select({
-    "//cc/private/toolchain:msvc_selected": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_WINDOWS_X86_64_CL_EXE = _WINDOWS_X86_64 + only_on(["//cc/private/toolchain:msvc_selected"])
 
 cmake(
     name = "zlib_msvc_static",

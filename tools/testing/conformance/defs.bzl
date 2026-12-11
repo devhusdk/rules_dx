@@ -2,7 +2,7 @@
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
@@ -247,10 +247,7 @@ _coverage_subject = _subject_rule(
 
 def subject_compatible_with():
     """Returns the target_compatible_with of a subject: built only under the subject transition."""
-    return select({
-        Label("//tools/testing/conformance/subject:subject_on"): [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    })
+    return only_on([Label("//tools/testing/conformance/subject:subject_on")])
 
 def _pending():
     result = {}
@@ -301,9 +298,7 @@ def _compatible_with(lang, test, not_applicable):
     allowed = [p for p in platforms if p not in skipped and p not in pending]
     if not allowed:
         return ["@platforms//:incompatible"]
-    conditions = {Label("//tools/testing/conformance:" + p): [] for p in allowed}
-    conditions["//conditions:default"] = ["@platforms//:incompatible"]
-    return select(conditions)
+    return only_on([Label("//tools/testing/conformance:" + p) for p in allowed])
 
 def _entries(lang, labels, not_applicable):
     entries = []

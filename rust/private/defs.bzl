@@ -12,7 +12,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
-load("//core:platform_key.bzl", "on_os", "on_windows")
+load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
@@ -666,9 +666,6 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         "runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], []),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(["-Clink-arg=/SUBSYSTEM:CONSOLE"], []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
-        "target_compatible_with": select({
-            Label("//core/platforms:fuzz_sanitizer_runtime"): [],
-            "//conditions:default": [Label("@platforms//:incompatible")],
-        }),
+        "target_compatible_with": only_on([Label("//core/platforms:fuzz_sanitizer_runtime")]),
     }
     dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, **kwargs)

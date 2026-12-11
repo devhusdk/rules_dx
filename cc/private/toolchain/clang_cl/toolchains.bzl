@@ -7,15 +7,11 @@ load("@llvm//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_ma
 load("@llvm//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
-load("//core:platform_key.bzl", "exe_suffix")
+load("//core:platform_key.bzl", "exe_suffix", "only_on")
 
 def _compatible(exec_os, exec_cpu):
     """Windows targets and the exec platform of the tools, so other hosts skip the tool repos."""
-    return select({
-        "@llvm//platforms/config:%s_%s" % (exec_os, exec_cpu): [],
-        "@platforms//os:windows": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    })
+    return only_on(["@llvm//platforms/config:%s_%s" % (exec_os, exec_cpu), "@platforms//os:windows"])
 
 def _tool_map(prefix, exec_os, exec_cpu):
     suffix = exe_suffix(exec_os == "windows")

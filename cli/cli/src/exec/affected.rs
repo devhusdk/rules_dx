@@ -643,7 +643,7 @@ mod tests {
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
         assert_eq!(plan.changed_files, ["a/a.txt", "a/b.txt", "a/new.txt"]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
         assert!(plan.widened.is_empty(), "{:?}", plan.widened);
         assert_eq!(runner.expressions.borrow().len(), 1);
     }
@@ -693,7 +693,7 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
         assert!(
             !plan
                 .targets
@@ -772,7 +772,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["defs.bzl"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
         );
         assert_eq!(plan.widened.len(), 1);
         assert_eq!(plan.widened[0].scope, "//a:all");
@@ -811,7 +811,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["defs.scl"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
         );
         assert_eq!(plan.widened.len(), 1);
         assert_eq!(plan.widened[0].scope, "//a:all");
@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(plan.changed_files, ["a/BUILD.bazel"]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
         );
         assert_eq!(
             plan.json(Command::Build)["widened"],
@@ -1012,7 +1012,7 @@ mod tests {
         assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
 
         let (plan_16, runner_2) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan_16.targets, ["//a:lib", "//a:m", "//a:t"]);
+        assert_eq!(plan_16.targets, ["//a:lib", "//a:t"]);
         assert_eq!(plan_16.tests, ["//a:t"]);
         assert_eq!(
             runner_2.expressions.borrow().len(),
@@ -1027,7 +1027,7 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:m", "//a:t"]);
+        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
         assert_eq!(plan.generate, ["//a:all"]);
         assert_eq!(plan.format, ["//a:lib"]);
     }
@@ -1041,7 +1041,7 @@ mod tests {
         let (plan_15, _) = run(dir.path(), Command::Lint, &[&graph()]);
         assert_eq!(plan_15.targets, ["//a:lib", "//a:t"]);
         let (plan_14, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
-        assert_eq!(plan_14.targets, ["//a:lib", "//a:m", "//a:t"]);
+        assert_eq!(plan_14.targets, ["//a:lib", "//a:t"]);
     }
 
     fn rules_graph(rules: &[Value]) -> String {
@@ -1201,7 +1201,8 @@ mod tests {
     }
 
     #[test]
-    fn check_builds_reached_manual_rules_but_lints_nothing_when_every_owner_is_manual() {
+    fn check_builds_manual_owners_but_not_manual_dependents_and_lints_nothing_when_every_owner_is_manual()
+     {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let manual = json!([{"name": "tags", "stringListValue": ["manual"]}]);
@@ -1211,7 +1212,7 @@ mod tests {
             json!({"name": "//a:bin", "ruleInput": ["//a:mid"]}),
         ]);
         let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:bin", "//a:hand", "//a:mid"]);
+        assert_eq!(plan.targets, ["//a:bin", "//a:hand"]);
         assert!(plan.format.is_empty(), "{:?}", plan.format);
         assert!(plan.lint.is_empty(), "{:?}", plan.lint);
         let (plan_9, _) = run(dir.path(), Command::Lint, &[&graph]);
@@ -1485,7 +1486,7 @@ mod tests {
         let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
         assert_eq!(
             plan.targets,
-            ["//a:android", "//a:lib", "//a:m", "//a:ruby", "//a:t"]
+            ["//a:android", "//a:lib", "//a:ruby", "//a:t"]
         );
         assert_eq!(plan.tests, ["//a:t"]);
         assert_eq!(plan.generate, ["//..."]);
@@ -1589,13 +1590,13 @@ mod tests {
     }
 
     #[test]
-    fn manual_rules_the_graph_reaches_are_selected() {
+    fn manual_rules_the_graph_reaches_are_left_out() {
         let dir = repo();
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
         assert!(
-            plan.targets.contains(&"//a:m".to_owned()),
+            !plan.targets.contains(&"//a:m".to_owned()),
             "{:?}",
             plan.targets
         );
@@ -1629,7 +1630,7 @@ mod tests {
         let value = plan.json(Command::Build);
         assert!(value.get("tests").is_none());
         assert_eq!(value["changed_files"], json!(["a/a.txt"]));
-        assert_eq!(value["targets"], json!(["//a:lib", "//a:m", "//a:t"]));
+        assert_eq!(value["targets"], json!(["//a:lib", "//a:t"]));
         assert_eq!(value["widened"], json!([]));
         assert_eq!(value["base"].as_str().map(str::len), Some(40));
     }
@@ -2263,10 +2264,11 @@ fn scope_to_graph(
         plan.targets = deployments;
         return Ok(());
     }
-    let mut rules = graph.affected(&selection.targets);
+    let reached = graph.affected(&selection.targets);
+    let mut rules = graph.buildable(reached.clone(), &selection.targets);
     rules.retain(|rule| !exclude::covered(&excludes, rule));
     let tests = if tests_only(command) || command == Command::Check {
-        let mut tests = graph.affected_tests(&selection.targets, &rules);
+        let mut tests = graph.affected_tests(&selection.targets, &reached);
         tests.retain(|test| !exclude::covered(&excludes, test));
         tests
     } else {

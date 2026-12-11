@@ -41,4 +41,4 @@ def rust_toolchain_runtime_files(ctx):
     rust = _resolved(ctx, RUST_TOOLCHAIN_TYPE)
     clippy = _clippy(ctx, rust)
     rustfmt = _resolved(ctx, RUSTFMT_TOOLCHAIN_TYPE)
-    return depset(transitive = [rust.rustc_lib, clippy.all_files, getattr(rustfmt, "rustc_lib", depset())]).to_list()
+    return depset(transitive = [rust.rustc_lib, clippy.all_files, rustfmt.rustc_lib]).to_list()

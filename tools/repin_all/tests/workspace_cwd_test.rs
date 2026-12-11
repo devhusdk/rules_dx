@@ -9,10 +9,11 @@ mod tests {
 
     const FAKE_EXIT: i32 = 7;
 
-    #[cfg(unix)]
-    const DX_KEY: &str = "_main/cli/cli/dx";
-    #[cfg(windows)]
-    const DX_KEY: &str = "_main/cli/cli/dx.cmd";
+    const DX_KEY: &str = if cfg!(windows) {
+        "_main/cli/cli/dx.cmd"
+    } else {
+        "_main/cli/cli/dx"
+    };
 
     struct Setup {
         log: PathBuf,

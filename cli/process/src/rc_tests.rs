@@ -9,10 +9,11 @@ use crate::{
 use std::env::consts::OS;
 use std::ffi::OsStr;
 
-#[cfg(windows)]
-const SYSTEM_RC: &str = "/programdata/bazel.bazelrc";
-#[cfg(not(windows))]
-const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
+const SYSTEM_RC: &str = if cfg!(windows) {
+    "/programdata/bazel.bazelrc"
+} else {
+    "/etc/bazel.bazelrc"
+};
 
 const GIB: u64 = 1 << 30;
 

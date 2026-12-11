@@ -16,6 +16,8 @@ mod tests {
     use dx_lock_testing::{TempDir, args};
     use jsonschema::draft202012;
 
+    const SET_ROOT: &str = if cfg!(windows) { "C:\\set" } else { "/set" };
+
     struct Registry {
         starts: Cell<usize>,
     }
@@ -624,27 +626,29 @@ mod tests {
     #[test]
     fn the_flags_are_dir_and_check() {
         let parse = |args: &[&str]| Args::parse(args.iter().map(|arg| (*arg).to_owned()));
-        let root = if cfg!(windows) { "C:\\set" } else { "/set" };
         assert_eq!(
-            parse(&["--dir", root]),
+            parse(&["--dir", SET_ROOT]),
             Ok(Args {
                 check: false,
-                dir: PathBuf::from(root),
+                dir: PathBuf::from(SET_ROOT),
                 upgrade: Vec::new()
             })
         );
         assert_eq!(
-            parse(&["--check", &format!("--dir={root}")]),
+            parse(&["--check", &format!("--dir={SET_ROOT}")]),
             Ok(Args {
                 check: true,
-                dir: PathBuf::from(root),
+                dir: PathBuf::from(SET_ROOT),
                 upgrade: Vec::new()
             })
         );
         for (args, want) in [
             (vec!["--check"], "--dir is missing"),
             (vec!["--dir", "set"], "--dir set is not absolute"),
-            (vec!["--dir", root, "--update"], "unknown argument --update"),
+            (
+                vec!["--dir", SET_ROOT, "--update"],
+                "unknown argument --update",
+            ),
         ] {
             let error = parse(&args).expect_err("rejected").to_string();
             assert!(error.starts_with(want), "{error}");
@@ -739,9 +743,8 @@ mod tests {
 
     #[test]
     fn upgrade_flags_collect_package_names() {
-        let root = if cfg!(windows) { "C:\\set" } else { "/set" };
         let parse = |args: &[&str]| Args::parse(args.iter().map(|arg| (*arg).to_owned()));
-        let args = parse(&["--dir", root, "--upgrade", "a/b", "--upgrade=c/d"]).expect("args");
+        let args = parse(&["--dir", SET_ROOT, "--upgrade", "a/b", "--upgrade=c/d"]).expect("args");
         assert_eq!(args.upgrade, ["a/b", "c/d"]);
     }
 }

@@ -2,26 +2,19 @@
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:pins.bzl", "lock_problems", "lock_tag")
-load("//core:platform_key.bzl", "platform_name")
+load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core:repo.bzl", "hub_repo")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":provider_repo.bzl", "provider_repo")
 
-TARGETS = {
-    "darwin_amd64": ("@platforms//os:macos", "@platforms//cpu:x86_64"),
-    "darwin_arm64": ("@platforms//os:macos", "@platforms//cpu:arm64"),
-    "linux_amd64": ("@platforms//os:linux", "@platforms//cpu:x86_64"),
-    "linux_arm64": ("@platforms//os:linux", "@platforms//cpu:arm64"),
-    "windows_amd64": ("@platforms//os:windows", "@platforms//cpu:x86_64"),
-    "windows_arm64": ("@platforms//os:windows", "@platforms//cpu:arm64"),
-}
-
 PLATFORM_TARGETS = {key: platform_name(key, "go") for key in HOST_PLATFORMS}
+
+TARGETS = {PLATFORM_TARGETS[key]: platform_constraints(key) for key in HOST_PLATFORMS}
 
 def hub_build(providers):
     """Returns the hub BUILD file aliasing each provider to its platform repository."""
     lines = ['package(default_visibility = ["//visibility:public"])', ""]
-    lines += [render_config_settings({target: list(constraints) for target, constraints in sorted(TARGETS.items())}), ""]
+    lines += [render_config_settings(dict(sorted(TARGETS.items()))), ""]
     for name, entry in sorted(providers.items()):
         targets = sorted(entry["repos"].items())
         actual = render_select([(":" + t, "@%s//:provider" % repo) for t, repo in targets], no_match_error = "provider %s has no artifact for this execution platform" % entry["source"])

@@ -7,6 +7,7 @@ load("@llvm//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_ma
 load("@llvm//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
+load("//core:platform_key.bzl", "exe_suffix")
 
 def _compatible(exec_os, exec_cpu):
     """Windows targets and the exec platform of the tools, so other hosts skip the tool repos."""
@@ -17,7 +18,7 @@ def _compatible(exec_os, exec_cpu):
     })
 
 def _tool_map(prefix, exec_os, exec_cpu):
-    suffix = ".exe" if exec_os == "windows" else ""
+    suffix = exe_suffix(exec_os == "windows")
     resource_dir = platform_resource_dir(exec_os, exec_cpu)
 
     def binary(name):

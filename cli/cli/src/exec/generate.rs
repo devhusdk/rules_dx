@@ -194,6 +194,31 @@ mod tests {
     }
 
     #[test]
+    fn a_clean_scoped_apply_is_not_rerun_until_an_input_changes() {
+        let mut harness = Harness::new("generate-clean-apply-stamp");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        write_settled(&harness, "pkg/BUILD.bazel", "");
+        write_settled(&harness, "pkg/a.py", "x = 1\n");
+        let generates = || harness.build_argv.borrow().len();
+        let run = || {
+            let (_, out, err) = harness.run(&["check", "--apply", "pkg/a.py"]);
+            assert!(
+                out.contains("Running generate") || err.contains("phase generate"),
+                "{out}{err}"
+            );
+        };
+        run();
+        let first = generates();
+        assert!(first > 0, "the first apply runs generate");
+        run();
+        assert_eq!(generates(), first, "an unchanged workspace skips generate");
+        write_settled(&harness, "pkg/a.py", "x = 22\n");
+        run();
+        assert!(generates() > first, "an edited input reruns generate");
+    }
+
+    #[test]
     fn a_clean_check_skips_the_wiring_but_still_checks_the_locks() {
         let (mut harness, hub) = composer_set("generate-clean-notes");
         write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
@@ -2579,7 +2604,8 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
-    let clean_stamp = (!apply).then(|| clean_stamp(request, env.workspace, &resolved));
+    let clean_stamp =
+        (!gazelle_writes(request)).then(|| clean_stamp(request, env.workspace, &resolved));
     let recorded = clean_stamp
         .as_ref()
         .and_then(SourceStamp::read)
@@ -2635,6 +2661,7 @@ fn run_generate_request(
         && code == 0i32
         && matches!(gazelle, GazelleStatus::Completed)
         && projected.is_clean()
+        && (!apply || wiring.notices.is_empty())
     {
         stamp.write(&clean_body(&wiring, locks));
     }

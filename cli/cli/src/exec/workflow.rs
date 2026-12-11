@@ -15,7 +15,8 @@ use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::{group_skipped, read_skipped, skipped_notice};
 use dx_exec_test_reports::{LiveTests, Streamed, TestReportsRequest, execute_test_reports};
 use dx_output::{
-    ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
+    ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started,
+    notice_event,
 };
 use dx_path::state;
 use dx_plan::args::{Command, Invocation};
@@ -164,6 +165,9 @@ fn execute_checked(
         Ok(resolved) => resolved,
         Err(exit) => return exit,
     };
+    if invocation.plan_only {
+        return list_resolved(invocation, &resolved, out);
+    }
     let Some(base_verb) = invocation.command.workflow_verb() else {
         return pre_exec(
             invocation.output,
@@ -222,6 +226,36 @@ fn execute_checked(
         workspace,
     };
     launch_plan(invocation, &launch, out, err, complete, host)
+}
+
+fn list_resolved(invocation: &Invocation, resolved: &ResolvedScope, out: &mut dyn Write) -> i32 {
+    if invocation.output == OutputMode::Json {
+        let started = command_started(invocation.command.name(), "default").map(|mut event| {
+            if let Some(map) = event.as_object_mut() {
+                drop(map.insert("targets".to_owned(), resolved.targets.clone().into()));
+            }
+            event
+        });
+        if let Err(exit) = emit_built(out, started) {
+            return exit;
+        }
+        return match emit_event(out, &command_finished(0, &FinishedCounts::default())) {
+            Ok(()) => 0,
+            Err(exit) => exit,
+        };
+    }
+    let listing = resolved
+        .targets
+        .iter()
+        .fold(String::new(), |mut text, label| {
+            text.push_str(label);
+            text.push('\n');
+            text
+        });
+    match check_stdout_write(out.write_all(listing.as_bytes())) {
+        Ok(()) => 0,
+        Err(exit) => exit,
+    }
 }
 
 fn launch_plan(

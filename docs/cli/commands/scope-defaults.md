@@ -97,6 +97,8 @@ dx prints `dx: affected: resolving changes since <sha>` and then a summary on st
 
 With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` prints `command_started` with `affected`, then `command_finished`, and text prints one affected target per line on stdout. Nothing is built, linted or tested, and the exit code is `0`.
 
+With `--plan-only` and file or label scopes on `build`, `test` or `coverage`, text prints one target per line and `--output=json` adds `targets` to `command_started`.
+
 ### Errors
 
 All exit `2` unless noted.
@@ -107,4 +109,4 @@ All exit `2` unless noted.
 - A failed `bazel query`: `query_failed`. A query that cannot start emits `query_launch_failed` and exits `1`.
 - `--affected` with `--here`, or with scopes on `generate`, `security`, `license`, or `deploy`.
 - `--base` with `--since`, or without `--affected`.
-- `--plan-only` without `--affected`.
+- `--plan-only` without `--affected` or a scope, or `check --plan-only` without `--affected`.

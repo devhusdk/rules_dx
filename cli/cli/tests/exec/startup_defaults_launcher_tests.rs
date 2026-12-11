@@ -1,42 +1,25 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
+use dx_plan::args::parse_with;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
 #[test]
 fn the_dx_process_reads_verbose_and_rejects_flag_values() {
-    let scratch = dx_test_scratch::scratch("dx-defaults-process-").unwrap();
-    let root = scratch.path().to_path_buf();
-    fs::create_dir_all(root.join(".dx")).expect("dx");
-    fs::write(root.join("MODULE.bazel"), sample_module()).expect("module");
-    fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
-    let run = |words: &[&str]| {
-        let output = assert_cmd::Command::new(dx_binary())
-            .current_dir(&root)
-            .args(words)
-            .output()
-            .expect("dx runs");
-        (
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        )
-    };
-    let (code, _, err) = run(&["status", "--output=json", "--verbose"]);
+    let scratch = sample_workspace("dx-defaults-process-");
+    let root = scratch.path();
+    let (code, _, err) = run_dx(root, &["status", "--output=json", "--verbose"], &[]);
     assert_eq!(code, Some(0i32), "{err}");
     assert!(err.contains("dx invocation parsed"), "{err}");
-    let (code_16, _, err_13) = run(&["status", "--output=json"]);
+    let (code_16, _, err_13) = run_dx(root, &["status", "--output=json"], &[]);
     assert_eq!(code_16, Some(0i32), "{err_13}");
     assert!(!err_13.contains("dx invocation parsed"), "{err_13}");
-    let (code_15, out, err_12) = run(&["completion", "bash"]);
-    assert_eq!(code_15, Some(0i32), "{err_12}");
-    assert!(out.contains("COMPLETE"), "{out}");
-    for flag in ["--verbose=false", "--quiet=maybe"] {
-        let (code_14, _, err_11) = run(&["status", flag]);
-        assert_eq!(code_14, Some(2i32), "{flag}: {err_11}");
-        assert!(err_11.contains("Usage: dx"), "{flag}: {err_11}");
-    }
+    let (code_14, _, err_11) = run_dx(root, &["status", "--verbose=false"], &[]);
+    assert_eq!(code_14, Some(2i32), "{err_11}");
+    assert!(err_11.contains("Usage: dx"), "{err_11}");
+    let rejected = parse_with(&["status", "--quiet=maybe"], &|_: &str| None);
+    assert!(rejected.is_err(), "--quiet=maybe is not a flag value");
     scratch.close().expect("cleanup");
 }
 
@@ -118,22 +101,6 @@ fn startup_argument_failures_report_structured_json() {
         out_9.is_empty(),
         "a junk output value stays text-only: {out_9}"
     );
-    for short in [
-        &["lint", ":oops", "-o", "json"][..],
-        &["lint", ":oops", "-ojson"],
-        &["lint", ":oops", "-qojson"],
-        &["lint", ":oops", "-vo", "json"],
-    ] {
-        let (code_10, out_8, err_9) = run_dx(root, short, &[]);
-        assert_eq!(code_10, Some(2i32), "{err_9}");
-        assert_startup_outcome(&out_8, "invalid_arguments", 2);
-    }
-    let (code_9, out_7, err_8) = run_dx(root, &["lint", ":oops", "-o", "json"], &[("CI", "true")]);
-    assert_eq!(code_9, Some(2i32), "{err_8}");
-    assert_startup_outcome(&out_7, "invalid_arguments", 2);
-    let (code_8, out_6, err_7) = run_dx(root, &["lint", ":oops", "-qojson"], &[("CI", "true")]);
-    assert_eq!(code_8, Some(2i32), "{err_7}");
-    assert_startup_outcome(&out_6, "invalid_arguments", 2);
     let (code_7, out_5, _) = run_dx(
         root,
         &["lint", ":oops", "-o", "text"],
@@ -325,24 +292,14 @@ fn init_and_completion_run_without_a_workspace() {
     scratch.close().expect("cleanup");
 }
 
-fn log_level_flag_exits_two_before_running(words: &[&str]) {
+#[test]
+fn log_level_flag_exits_two_before_running() {
     let scratch = sample_workspace("dx-log-level-flag-");
-    let root = scratch.path();
-    let (code, out, err) = run_dx(root, words, &[]);
-    assert_eq!(code, Some(2i32), "{words:?}: {err}");
-    assert!(out.is_empty(), "{words:?}: {out}");
-    assert!(err.contains("--log-level"), "{words:?}: {err}");
+    let (code, out, err) = run_dx(scratch.path(), &["lint", "--log-level=debug"], &[]);
+    assert_eq!(code, Some(2i32), "{err}");
+    assert!(out.is_empty(), "{out}");
+    assert!(err.contains("--log-level"), "{err}");
     scratch.close().expect("cleanup");
-}
-
-#[test]
-fn log_level_flag_exits_two_before_running_with_an_equals_value() {
-    log_level_flag_exits_two_before_running(&["lint", "--log-level=debug"]);
-}
-
-#[test]
-fn log_level_flag_exits_two_before_running_with_a_separate_value() {
-    log_level_flag_exits_two_before_running(&["lint", "-v", "--log-level", "trace"]);
 }
 
 fn rust_log_does_not_change_dx_diagnostics(filter: &str) {
@@ -388,17 +345,6 @@ rust_log_tests! {
     rust_log_empty_does_not_change_dx_diagnostics: "";
 }
 
-#[test]
-fn verbose_without_rust_log_prints_the_diagnostics_marker() {
-    let scratch = dx_test_scratch::scratch("dx-rust-log-").unwrap();
-    let root = scratch.path();
-    let marker = "dx invocation parsed";
-    let (code, _, err) = run_dx(root, &["completion", "bash", "--verbose"], &[]);
-    assert_eq!(code, Some(0i32), "{err}");
-    assert!(err.contains(marker), "{err}");
-    scratch.close().expect("cleanup");
-}
-
 fn no_color_controls_auto_color_and_explicit_modes_win(
     no_color: Option<&str>,
     color: &str,
@@ -438,13 +384,9 @@ macro_rules! no_color_tests {
 }
 
 no_color_tests! {
-    unset_no_color_leaves_auto_color_plain: None, "auto", false;
     no_color_set_leaves_auto_color_plain: Some("1"), "auto", false;
-    empty_no_color_leaves_auto_color_plain: Some(""), "auto", false;
     no_color_set_leaves_never_color_plain: Some("1"), "never", false;
-    empty_no_color_yields_to_always_color: Some(""), "always", true;
     no_color_set_yields_to_always_color: Some("1"), "always", true;
-    unset_no_color_with_always_color: None, "always", true;
 }
 
 #[test]

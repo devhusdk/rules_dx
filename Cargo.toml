@@ -18,7 +18,6 @@ members = [
   "cc/tests/gcc_linux_x86_64",
   "cc/tests/msvc_x86_64",
   "tools/ci/docs_scope",
-  "tools/ci/e2e_scope",
   "tools/ci/evidence_inputs",
   "tools/ci/fill_pins",
   "tools/ci/input_validation",

@@ -13,10 +13,12 @@ const keyName = "x-buildbuddy-api-key";
 const shell = `#!/bin/sh
 key_name=${keyName}
 h="\${REMOTE_CACHE_HEADER:-\${key_name}=\${BUILDBUDDY_API_KEY}}"
+if [ "\${h}" = "\${key_name}=" ] && [ -r "\${0%/*}/header" ]; then IFS= read -r h < "\${0%/*}/header"; fi
 printf '{"headers":{"%s":["%s"]}}\\n' "\${h%%=*}" "\${h#*=}"
 `;
 const batch =
-  `@if not defined REMOTE_CACHE_HEADER set "REMOTE_CACHE_HEADER=${keyName}=%BUILDBUDDY_API_KEY%"\r\n` +
+  `@if not defined REMOTE_CACHE_HEADER if defined BUILDBUDDY_API_KEY set "REMOTE_CACHE_HEADER=${keyName}=%BUILDBUDDY_API_KEY%"\r\n` +
+  '@if not defined REMOTE_CACHE_HEADER if exist "%~dp0header" set /p REMOTE_CACHE_HEADER=<"%~dp0header"\r\n' +
   '@for /f "tokens=1* delims==" %%a in ("%REMOTE_CACHE_HEADER%") do @echo {"headers":{"%%a":["%%b"]}}\r\n';
 
 let args = process.env.DX_REMOTE_CACHE_ARG || "";
@@ -49,6 +51,9 @@ if (configured !== "" || key !== "") {
   let helper = path.join(dir, windows ? "helper.bat" : "helper.sh");
   fs.writeFileSync(helper, windows ? batch : shell, { mode: 0o700 });
   fs.chmodSync(helper, 0o700);
+  const saved = path.join(dir, "header");
+  fs.writeFileSync(saved, `${name}=${value}\n`, { mode: 0o600 });
+  fs.chmodSync(saved, 0o600);
   if (windows) {
     helper = helper.replace(/\\/g, "/");
   }

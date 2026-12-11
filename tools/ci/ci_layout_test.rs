@@ -1,8 +1,5 @@
-extern crate alloc;
-
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeSet;
     use serde_json::Value;
 
     const EXPECTED: [&str; 2] = [
@@ -84,97 +81,71 @@ mod tests {
             .unwrap_or_else(|| panic!("check job has no string at {pointer}"))
     }
 
+    const ON_A_CHANGE: &str =
+        "(github.event_name == 'pull_request' || github.event_name == 'merge_group')";
+
     #[test]
-    fn only_a_main_run_splits_the_check_job_into_shards() {
-        let job = check_job();
+    fn the_check_job_keeps_the_host_name_the_ruleset_requires() {
         assert_eq!(
-            text_at(&job, "/strategy/matrix/shard"),
-            "${{ fromJSON(inputs.mode == 'main' && '[0,1,2,3]' || '[0]') }}"
+            text_at(&check_job(), "/name"),
+            "check (${{ matrix.platform }})"
         );
-        assert_eq!(
-            text_at(&job, "/name"),
-            "check (${{ matrix.platform }}${{ inputs.mode == 'main' && format(', shard {0}', matrix.shard) || '' }})",
-            "a pull request keeps the check (<host>) name the ruleset requires"
-        );
-        assert_eq!(
-            text_at(&job, "/env/CHECK_SHARDS"),
-            "${{ inputs.mode == 'main' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}"
-        );
-        assert_eq!(text_at(&job, "/env/CHECK_SHARD"), "${{ matrix.shard }}");
     }
 
     #[test]
-    fn macos_runs_two_shards_so_its_matrix_drops_the_other_two() {
+    fn a_change_checks_what_it_affects_and_skips_only_tests_of_the_outside_world() {
         let job = check_job();
-        let excluded: BTreeSet<(String, u64)> = job
-            .pointer("/strategy/matrix/exclude")
-            .and_then(Value::as_array)
-            .expect("matrix excludes")
+        assert_eq!(
+            text_at(&job, "/env/TESTS"),
+            format!(
+                "${{{{ {ON_A_CHANGE} && '--test_tag_filters=-external' || '--test_tag_filters=' }}}}"
+            )
+        );
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let check = steps
             .iter()
-            .map(|entry| {
-                (
-                    entry
-                        .get("platform")
-                        .and_then(Value::as_str)
-                        .expect("platform")
-                        .to_owned(),
-                    entry.get("shard").and_then(Value::as_u64).expect("shard"),
-                )
+            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
+            .expect("dx check step");
+        assert_eq!(
+            text_at(check, "/env/SCOPE"),
+            format!(
+                "${{{{ {ON_A_CHANGE} && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}}}"
+            )
+        );
+    }
+
+    #[test]
+    fn the_consumer_runs_as_tests_inside_dx_check() {
+        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
+        let outside: Vec<String> = steps
+            .iter()
+            .filter(|step| {
+                step.get("working-directory").is_some()
+                    || ci_workflow::step_code(step)
+                        .iter()
+                        .any(|line| line.contains("e2e"))
+            })
+            .map(|step| {
+                step.get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
             })
             .collect();
-        let expected = ["macos_arm64", "macos_x86_64"]
-            .into_iter()
-            .flat_map(|platform| [2, 3].map(|shard| (platform.to_owned(), shard)))
-            .collect();
-        assert_eq!(excluded, expected);
+        assert_eq!(outside, Vec::<String>::new());
     }
 
     #[test]
-    fn a_main_run_gives_every_shard_the_room_to_finish_and_warm_the_cache() {
-        let job = check_job();
-        let timeout = text_at(&job, "/timeout-minutes");
-        assert!(
-            timeout.starts_with("${{ inputs.mode == 'main' && 120 || "),
-            "{timeout}"
-        );
-    }
-
-    #[test]
-    fn the_consumer_runs_once_per_run_in_shard_zero() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let decide = steps
-            .iter()
-            .find(|step| {
-                step.get("name").and_then(Value::as_str) == Some("Decide whether the consumer runs")
-            })
-            .expect("decide step");
-        let code = ci_workflow::step_code(decide).join("\n");
-        assert!(
-            code.contains(r#"elif [ "$CHECK_SHARD" = 0 ]; then"#) && code.contains("needed=false"),
-            "{code}"
-        );
-    }
-
-    #[test]
-    fn plain_bazel_on_windows_gets_the_bash_dx_uses_before_its_first_plain_step() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let position = |name: &str| {
-            steps
-                .iter()
-                .position(|step| step.get("name").and_then(Value::as_str) == Some(name))
-                .unwrap_or_else(|| panic!("no step named {name}"))
-        };
-        let align = position("Give plain Bazel the bash dx runs Bazel with");
-        assert!(position("dx check") < align);
-        assert!(align < position("Decide whether the consumer runs"));
-        assert!(
-            align < position("Stop the root workspace server before the consumer starts its own")
-        );
-        let code = ci_workflow::step_code(&steps[align]).join("\n");
-        assert!(
-            code.contains("BAZEL_SH=") && code.contains("$GITHUB_ENV"),
-            "{code}"
-        );
+    fn only_nightly_calls_the_check_workflow() {
+        let mut callers = Vec::new();
+        for (path, document) in ci_workflow::all().expect("workflows parse") {
+            for (job, body) in ci_workflow::jobs_of(&document) {
+                if body.get("uses").and_then(Value::as_str) == Some("./.github/workflows/ci.yml") {
+                    callers.push(format!("{path}:{job}"));
+                }
+            }
+        }
+        assert_eq!(callers, [".github/workflows/nightly.yml:ci"]);
     }
 
     fn level(value: &Value) -> u8 {

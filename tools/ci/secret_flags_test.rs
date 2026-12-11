@@ -4,8 +4,12 @@ mod tests {
     use std::env;
     use std::fs;
     #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt as _;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::path::Path;
+    #[cfg(unix)]
+    use std::path::PathBuf;
     use std::process::Command;
 
     use dx_testing::read_runfiles;
@@ -333,10 +337,19 @@ mod tests {
         );
         assert_eq!(code, 0i32, "{output}");
         let want = r#"{"headers":{"x-t":["s3cr3t"]}}"#;
+        let written_helper = PathBuf::from(helper_path(&written));
+        assert_eq!(helper_json(&written_helper, &header), want);
         assert_eq!(
-            helper_json(Path::new(&helper_path(&written)), &header),
-            want
+            helper_json(&written_helper, &[]),
+            want,
+            "a nested Bazel gets no key in its env, so the helper reads the saved header"
         );
+        let saved = written_helper.with_file_name("header");
+        let mode = fs::metadata(&saved)
+            .expect("saved header")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", saved.display());
         let repo_helper = dx_testing::env_file("DX_BUILDBUDDY_HELPER_SH");
         assert_eq!(helper_json(&repo_helper, &header), want);
         assert_eq!(

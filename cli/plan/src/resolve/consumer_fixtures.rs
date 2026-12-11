@@ -6,6 +6,7 @@ use std::fs;
 const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
 const MODULE_TEMPLATE: &str = "tools/testing/consumer/consumer_module.tmpl";
+const E2E: &str = "e2e";
 
 pub(crate) fn language<'path>(workspace: &Path, path: &'path str) -> Option<&'path str> {
     let (lang, rest) = path.split_once('/')?;
@@ -17,6 +18,13 @@ pub(crate) fn language<'path>(workspace: &Path, path: &'path str) -> Option<&'pa
 }
 
 pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
+    if path
+        .strip_prefix(E2E)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rest| !rest.is_empty())
+    {
+        return vec![E2E.to_owned()];
+    }
     if path != MODULE_TEMPLATE {
         return language(workspace, path)
             .map(str::to_owned)
@@ -47,7 +55,8 @@ pub(crate) fn seeds<'label>(
                 .map(|repo| repo.strip_prefix('@').unwrap_or(repo))
                 .and_then(|label| label.split_once("//:"))
                 .is_some_and(|(repo, file)| {
-                    apparent_repo_matches(repo, REPO) && (file == own || file == EVERY_LANGUAGE)
+                    apparent_repo_matches(repo, REPO)
+                        && (file == own || (lang != E2E && file == EVERY_LANGUAGE))
                 })
         })
         .map(str::to_owned)
@@ -99,6 +108,39 @@ mod tests {
         assert_eq!(
             languages(workspace, "tools/testing/consumer/other.tmpl"),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_file_under_the_e2e_workspace_names_its_snapshot() {
+        let scratch = dx_test_scratch::scratch("dx-consumer-fixture-e2e-").unwrap();
+        let workspace = scratch.path();
+        assert_eq!(languages(workspace, "e2e/MODULE.bazel"), ["e2e"]);
+        assert_eq!(
+            languages(workspace, "e2e/internal_bzl/BUILD.bazel"),
+            ["e2e"]
+        );
+        assert_eq!(
+            languages(workspace, "e2e2/BUILD.bazel"),
+            Vec::<String>::new()
+        );
+        assert_eq!(languages(workspace, "e2e/"), Vec::<String>::new());
+        assert_eq!(
+            languages(workspace, "tools/e2e/BUILD.bazel"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn the_e2e_snapshot_seeds_only_its_own_readers() {
+        let inputs = [
+            "@dx_consumer_fixtures//:e2e.json",
+            "@dx_consumer_fixtures//:consumer.json",
+            "@dx_consumer_fixtures//:lua.json",
+        ];
+        assert_eq!(
+            seeds(inputs.into_iter(), "e2e"),
+            ["@dx_consumer_fixtures//:e2e.json"]
         );
     }
 

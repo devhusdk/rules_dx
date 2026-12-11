@@ -1,10 +1,12 @@
 #include <cstdint>
-#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "rules_cc/cc/runfiles/runfiles.h"
 
 namespace {
 
@@ -36,9 +38,11 @@ std::uint32_t le(const std::vector<unsigned char>& bytes, std::size_t at,
 }  // namespace
 
 int main(int argc, char** argv) {
-  const char* srcdir = std::getenv("TEST_SRCDIR");
-  if (srcdir == nullptr || *srcdir == '\0') {
-    std::cerr << "TEST_SRCDIR is not set\n";
+  std::string error;
+  const std::unique_ptr<rules_cc::cc::runfiles::Runfiles> runfiles(
+      rules_cc::cc::runfiles::Runfiles::CreateForTest(&error));
+  if (runfiles == nullptr) {
+    std::cerr << "runfiles: " << error << "\n";
     return 1;
   }
   const Arch archs[] = {{"x64", 0x8664}, {"arm64", 0xaa64}};
@@ -50,7 +54,7 @@ int main(int argc, char** argv) {
       for (int i = 1; i < argc; ++i) {
         const std::string path = argv[i];
         if (ends_with(path, suffix)) {
-          found = std::string(srcdir) + "/" + path;
+          found = runfiles->Rlocation(path);
         }
       }
       const std::vector<unsigned char> bytes =

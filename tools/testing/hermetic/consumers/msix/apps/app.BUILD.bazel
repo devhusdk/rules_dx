@@ -43,4 +43,5 @@ cc_test(
         "@dx_msix_tools//:arm64",
         "@dx_msix_tools//:x64",
     ],
+    deps = ["@rules_cc//cc/runfiles"],
 )

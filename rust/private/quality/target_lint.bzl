@@ -1,7 +1,7 @@
 """Gives every rules_dx Rust target generated lint tests that fail on any clippy finding on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "cross_lint_test", "lint_test")
@@ -74,10 +74,7 @@ def cross_lint_compile_only(kwargs):
 
 def cross_lint_compatible_with(lint_host):
     """Returns a select that makes the lint test for lint_host compatible only under --config=clippy_all_hosts on another host that lints the others; incompatible tests skip analysis of their targets."""
-    return select({
-        _all_hosts_from(host): [] if host != lint_host else ["@platforms//:incompatible"]
-        for host in _linters()
-    } | {"//conditions:default": ["@platforms//:incompatible"]})
+    return only_on([_all_hosts_from(host) for host in _linters() if host != lint_host])
 
 def _cross_name(name, lint_host):
     return "%s_%s_lint_test" % (name, lint_host)

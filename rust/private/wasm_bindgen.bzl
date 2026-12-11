@@ -4,6 +4,7 @@ load("@rules_rust//rust:defs.bzl", _rust_binary = "rust_binary", _rust_common = 
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
+load("//core:platform_key.bzl", "only_on")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_resource_tags")
 load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -11,8 +12,6 @@ load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_co
 load(":edition.bzl", "RUST_EDITION")
 
 _COVERAGE = "//command_line_option:collect_code_coverage"
-
-_INCOMPATIBLE = Label("@platforms//:incompatible")
 
 _WASM32_PLATFORM = Label("@rules_rust//rust/platform:wasm32")
 
@@ -136,9 +135,7 @@ _BROWSER_CELLS = {
 
 def _browser_compatible_with(kwargs):
     """Returns the caller's constraints limited to the qualified browser cells."""
-    return (kwargs.get("target_compatible_with") or []) + select(
-        {cell: [] for cell in _BROWSER_CELLS.keys()} | {"//conditions:default": [_INCOMPATIBLE]},
-    )
+    return (kwargs.get("target_compatible_with") or []) + only_on(_BROWSER_CELLS.keys())
 
 _RustBrowserCrateInfo = provider(doc = "Marks a crate accepted for a browser test.", fields = [])
 

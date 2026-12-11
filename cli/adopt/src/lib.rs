@@ -71,6 +71,7 @@ pub use scaffold::{
     preflight_destinations, refresh_scaffold, render_consumer_caller, render_consumer_module_setup,
     render_gitlab_caller,
 };
+pub use status::platform_key;
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{
     UpgradeIntent, base_changes, merge_override, override_conflict_message,

@@ -313,7 +313,7 @@ pub fn host_platform_key() -> Option<String> {
         return Some("linux_x86_64".to_owned());
     }
     let (os, arch) = protocol::host_platform();
-    platform::platform_key(os, arch)
+    platform::platform_key(os, arch).map(str::to_owned)
 }
 
 #[inline]

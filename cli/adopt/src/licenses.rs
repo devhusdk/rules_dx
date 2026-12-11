@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use crate::families::file_extensions;
-use crate::status::host_name;
+use crate::status::platform_key;
 
 pub const LICENSE_EXTENSION_LINE: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
@@ -64,7 +64,7 @@ pub fn known_license_ids() -> BTreeSet<String> {
 #[must_use]
 #[inline]
 pub fn host_platform() -> Option<&'static str> {
-    host_name(OS, ARCH)
+    platform_key(OS, ARCH)
 }
 
 #[must_use]

@@ -10,6 +10,7 @@ rust_library(
     name = "quality_exec_lib",
     srcs = [
         "src/engine.rs",
+        "src/env_key.rs",
         "src/launcher.rs",
         "src/lib.rs",
         "src/oci.rs",
@@ -52,6 +53,7 @@ rust_test(
     size = "small",
     srcs = [
         "src/engine.rs",
+        "src/env_key.rs",
         "src/launcher.rs",
         "src/lib.rs",
         "src/oci.rs",

@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
+use dx_path::host::{Arch, Os};
 use dx_path::lookup::find_in;
 use dx_platforms::HOST_PLATFORMS;
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
@@ -466,20 +467,21 @@ fn language_toolchain_checks(root: &Path) -> Vec<StatusCheck> {
     checks
 }
 
-pub(crate) fn host_name(os: &str, arch: &str) -> Option<&'static str> {
-    let cpu = match arch {
-        "aarch64" => "arm64",
-        "x86_64" => "x86_64",
-        _ => return None,
-    };
-    let key = format!("{os}_{cpu}");
+#[must_use]
+#[inline]
+pub fn platform_key(os: &str, arch: &str) -> Option<&'static str> {
+    let key = format!(
+        "{}_{}",
+        Os::parse(os)?.as_str(),
+        Arch::parse(arch)?.as_str()
+    );
     HOST_PLATFORMS.into_iter().find(|name| *name == key)
 }
 
 #[must_use]
 #[inline]
 pub fn host_check(os: &str, arch: &str) -> StatusCheck {
-    host_name(os, arch).map_or_else(
+    platform_key(os, arch).map_or_else(
         || {
             check(
                 "host",

@@ -1,6 +1,7 @@
 use core::num::NonZeroUsize;
 use std::{env, fs, thread};
 
+pub use dx_adopt::platform_key;
 use dx_path::host::{Arch, Os};
 use dx_shim::protocol;
 
@@ -20,15 +21,6 @@ fn display_host(os: &str, arch: &str) -> String {
 pub fn host_refusal() -> Option<String> {
     let (os, arch) = protocol::host_platform();
     refusal(os, arch)
-}
-
-#[must_use]
-#[inline]
-pub fn platform_key(os_raw: &str, cpu_raw: &str) -> Option<String> {
-    match (Os::parse(os_raw), Arch::parse(cpu_raw)) {
-        (Some(os), Some(cpu)) => Some(format!("{}_{}", os.as_str(), cpu.as_str())),
-        _ => None,
-    }
 }
 
 fn qualified_host_list() -> String {
@@ -59,7 +51,7 @@ pub(crate) const fn qualified_hosts() -> &'static [(&'static str, &'static str)]
 #[inline]
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
     match platform_key(os, arch) {
-        Some(key) if supported_execution_keys().contains(&key) => None,
+        Some(key) if supported_execution_keys().iter().any(|known| known == key) => None,
         _ => Some(format!(
             "{os}/{arch} is not a supported host; dx runs on {} (unsupported_platform)",
             qualified_host_list()
@@ -71,7 +63,7 @@ pub fn refusal(os: &str, arch: &str) -> Option<String> {
 pub(crate) fn supported_execution_keys() -> Vec<String> {
     qualified_hosts()
         .iter()
-        .filter_map(|&(os, arch)| platform_key(os, arch))
+        .filter_map(|&(os, arch)| platform_key(os, arch).map(str::to_owned))
         .collect()
 }
 
@@ -200,14 +192,8 @@ mod tests {
                 "windows_arm64".to_owned()
             ]
         );
-        assert_eq!(
-            platform_key("linux", "aarch64"),
-            Some("linux_arm64".to_owned())
-        );
-        assert_eq!(
-            platform_key("darwin", "arm64"),
-            Some("macos_arm64".to_owned())
-        );
+        assert_eq!(platform_key("linux", "aarch64"), Some("linux_arm64"));
+        assert_eq!(platform_key("darwin", "arm64"), Some("macos_arm64"));
         assert_eq!(platform_key("solaris", "sparc"), None);
     }
 

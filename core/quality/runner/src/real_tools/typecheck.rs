@@ -46,8 +46,7 @@ fn cue_vet_fake(
     )?;
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         fake_check(
-            env.iter()
-                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
+            !quality_exec::env_key::has(env, key),
             &format!("{key} never reaches cue"),
         )?;
     }
@@ -120,8 +119,7 @@ fn pkl_eval_fake(
     )?;
     for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
         fake_check(
-            env.iter()
-                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
+            !quality_exec::env_key::has(env, key),
             &format!("{key} never reaches pkl"),
         )?;
     }
@@ -238,7 +236,7 @@ fn terraform_fake(
     TERRAFORM_CALLS.with(|calls| calls.borrow_mut().push(words.clone()));
     let unpathed: Vec<(OsString, OsString)> = env
         .iter()
-        .filter(|pair| !pair.0.eq_ignore_ascii_case("PATH"))
+        .filter(|pair| !quality_exec::env_key::is(&pair.0, "PATH"))
         .cloned()
         .collect();
     assert_hermetic(&unpathed);

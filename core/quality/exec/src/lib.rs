@@ -3,6 +3,7 @@
 extern crate alloc;
 
 mod engine;
+pub mod env_key;
 pub mod launcher;
 pub mod oci;
 pub mod schema;

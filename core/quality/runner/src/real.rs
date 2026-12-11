@@ -539,8 +539,7 @@ fn base_env(
             )
             .map_err(|err| execution(tool_id, format!("path tool {}: {err}", helper.name)))?;
         }
-        env.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case("PATH"));
-        env.push((OsString::from("PATH"), dir.into_os_string()));
+        quality_exec::env_key::set(&mut env, "PATH", dir.into_os_string());
     }
     Ok(env)
 }

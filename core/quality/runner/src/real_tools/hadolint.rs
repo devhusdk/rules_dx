@@ -22,8 +22,7 @@ fn hadolint_report(argv: &[OsString], env: &[(OsString, OsString)]) -> io::Resul
     assert_hermetic(env);
     for key in ["XDG_CONFIG_HOME", "HADOLINT_IGNORE"] {
         fake_check(
-            env.iter()
-                .all(|entry| !entry.0.to_string_lossy().eq_ignore_ascii_case(key)),
+            !quality_exec::env_key::has(env, key),
             &format!("{key} never reaches hadolint"),
         )?;
     }

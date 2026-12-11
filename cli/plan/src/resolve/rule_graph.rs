@@ -103,7 +103,7 @@ impl RuleGraph {
     #[must_use]
     #[inline]
     pub fn affected(&self, scopes: &[String]) -> Vec<String> {
-        self.keep(self.reach(scopes), |label| !self.manual.contains(label))
+        self.keep(self.reach(scopes), |_| true)
     }
 
     #[must_use]
@@ -1137,7 +1137,7 @@ mod tests {
     }
 
     #[test]
-    fn opt_in_all_hosts_lint_rules_are_dropped_unless_named() {
+    fn opt_in_all_hosts_lint_rules_are_affected_but_top_level_only_when_named() {
         let graph = graph(&[
             rule("//a:lib", &[], &[]),
             rule("//a:lib_lint_test", &["//a:lib"], &[]),
@@ -1149,7 +1149,11 @@ mod tests {
         ]);
         assert_eq!(
             graph.affected(&strings(&["//a:lib"])),
-            ["//a:lib", "//a:lib_lint_test"]
+            [
+                "//a:lib",
+                "//a:lib_lint_test",
+                "//a:lib_linux_arm64_lint_test"
+            ]
         );
         assert_eq!(
             graph.top_level(&strings(&["//a/...", "//a:lib_linux_arm64_lint_test"])),
@@ -1560,7 +1564,7 @@ mod tests {
         let graph = sample();
         assert_eq!(
             graph.affected(&strings(&["//a:a.txt"])),
-            ["//a:lib", "//a:t", "//b:t", "//c:t"]
+            ["//a:lib", "//a:t", "//b:t", "//c:m", "//c:t"]
         );
         assert!(
             graph
@@ -1730,10 +1734,24 @@ mod tests {
     }
 
     #[test]
-    fn manual_rules_are_dropped_but_their_dependents_are_not() {
+    fn manual_tests_the_graph_reaches_are_selected() {
+        let graph = graph(&[
+            graph_rule_of_kind("//a:lib", "rust_library", &["//a:a.rs"], &[]),
+            graph_rule_of_kind("//a:hand_test", "rust_test", &["//a:lib"], &["manual"]),
+            graph_rule_of_kind("//b:other_test", "rust_test", &["//b:b.rs"], &["manual"]),
+        ]);
+        let seeds = strings(&["//a:a.rs"]);
+        assert_eq!(
+            graph.affected_tests(&seeds, &graph.affected(&seeds)),
+            ["//a:hand_test"]
+        );
+    }
+
+    #[test]
+    fn manual_rules_the_graph_reaches_are_affected() {
         let graph = sample();
         let affected = graph.affected(&strings(&["//a:lib"]));
-        assert!(!affected.contains(&"//c:m".to_owned()), "{affected:?}");
+        assert!(affected.contains(&"//c:m".to_owned()), "{affected:?}");
         assert!(affected.contains(&"//c:t".to_owned()), "{affected:?}");
         assert!(affected.contains(&"//a:t".to_owned()), "{affected:?}");
     }
@@ -1911,7 +1929,7 @@ mod tests {
         assert_eq!(graph.affected(&strings(&["//d/..."])), ["//d:lone"]);
         assert_eq!(graph.affected(&strings(&["//e/..."])), Vec::<String>::new());
         assert_eq!(graph.affected(&strings(&["//d:all"])), ["//d:lone"]);
-        assert_eq!(graph.affected(&strings(&["//c/..."])), ["//c:t"]);
+        assert_eq!(graph.affected(&strings(&["//c/..."])), ["//c:m", "//c:t"]);
         assert_eq!(graph.affected(&strings(&["//b:*"])), ["//b:t"]);
     }
 

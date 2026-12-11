@@ -329,9 +329,6 @@ func ownsStarlark(pkgDir, target string) bool {
 	return false
 }
 
-// excludedStarlark lists, as labels, the Starlark files of the packages inside
-// directories this package excludes from Gazelle, so the excluded packages are
-// still formatted and linted through this package's corpus_starlark.
 func excludedStarlark(args language.GenerateArgs) []string {
 	var labels []string
 	ignored := bazelIgnored(args.Config.RepoRoot)

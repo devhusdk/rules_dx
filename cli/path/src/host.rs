@@ -44,7 +44,7 @@ pub fn host_filename_for(name: &str, windows: bool) -> String {
 #[must_use]
 #[inline]
 pub fn host_filename(name: &str) -> String {
-    host_filename_for(name, cfg!(windows))
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
 #[must_use]

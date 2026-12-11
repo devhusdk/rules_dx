@@ -1,7 +1,5 @@
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//env_stubs:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_PUBLIC")
@@ -10,21 +8,14 @@ package(default_visibility = VIS_PUBLIC)
 
 exports_files(["Cargo.toml"])
 
-write_file(
-    name = "doctor_sh",
-    out = "doctor.sh",
-    content = [
-        "#!/bin/sh",
-        "echo 'rules_dx managed environment tool: //core/env:doctor'",
-        "",
-    ],
-    is_executable = True,
-)
-
-sh_binary(
+rust_binary(
     name = "doctor",
     testonly = False,
-    srcs = [":doctor_sh"],
+    srcs = ["src/bin_doctor.rs"],
+    aliases = aliases(),
+    crate_name = "doctor",
+    crate_root = "src/bin_doctor.rs",
+    deps = [],
 )
 
 rust_binary(

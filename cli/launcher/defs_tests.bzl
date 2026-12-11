@@ -29,8 +29,7 @@ dx_subcommand_test = analysistest.make(
 def _off_tool_stub_impl(ctx):
     env = analysistest.begin(ctx)
     inputs = [f.basename for action in analysistest.target_actions(env) for f in action.inputs.to_list()]
-    asserts.true(env, "fail_stub" in inputs, str(inputs))
-    asserts.false(env, "exec_launcher" in inputs, str(inputs))
+    asserts.true(env, "exec_launcher" in [name.removesuffix(".exe") for name in inputs], str(inputs))
     return analysistest.end(env)
 
 off_tool_stub_test = analysistest.make(_off_tool_stub_impl)

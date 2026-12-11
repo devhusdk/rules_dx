@@ -86,6 +86,7 @@ real_source_target(
     name = "corpus_markdown",
     markdown_srcs = [
         "testdata/load_path/README.md",
+        "testdata/keep_handwritten_library/README.md",
         "testdata/require_relative/README.md",
         "testdata/source_only/README.md",
     ],

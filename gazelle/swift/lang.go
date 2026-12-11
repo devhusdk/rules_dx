@@ -64,6 +64,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		DirName:      DirTargetName,
 		IsMainFile:   func(file string) bool { return !entries[file] },
 		DefinesMain:  DefinesMain,
+		OwnsByName:   true,
 		MainRule:     "swift_binary",
 		MainPhrase:   "@main sources",
 		ParseImports: ParseImports,

@@ -397,7 +397,6 @@ type SingleDirSpec struct {
 	Extend          func(r *rule.Rule, files []string, contents map[string][]byte) error
 	Wrap            func(imports []string) any
 	Tests           *TestSpec
-	KeepLibraryName bool
 }
 
 func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, spec SingleDirSpec, rep Reporter) language.GenerateResult {
@@ -416,7 +415,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	libName, _ := dirLibraryName(args, spec)
 	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-		return !spec.OwnsByName || name == libName || spec.KeepLibraryName && kind == spec.LibraryKind
+		return !spec.OwnsByName || name == libName
 	})
 	for src := range handwrittenTestSources(args.File, spec.Tests) {
 		claimed[src] = true
@@ -862,11 +861,6 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			}
 		}
 		sources = kept
-	}
-	if spec.KeepLibraryName {
-		if kept, ok := ExistingLibraryName(args.File, spec.LibraryKind, sources); ok {
-			name = kept
-		}
 	}
 	ordered := sources
 	if spec.OrderSrcs != nil {

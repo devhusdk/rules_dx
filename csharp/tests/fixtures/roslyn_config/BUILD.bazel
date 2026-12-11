@@ -24,7 +24,6 @@ roslyn_config(
     src = "@rules_dx//core/quality/configs/roslyn:config.globalconfig",
 )
 
-# keep
 csharp_library(
     name = "design",
     testonly = True,

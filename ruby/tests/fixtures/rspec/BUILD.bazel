@@ -7,13 +7,11 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
-# keep
 ruby_library(
     name = "greeter_lib",
     srcs = ["greeter.rb"],
 )
 
-# keep
 ruby_library(
     name = "spec_helper",
     srcs = ["spec_helper.rb"],

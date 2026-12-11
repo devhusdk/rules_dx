@@ -4,7 +4,6 @@ load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 
 package(default_visibility = ["//:__subpackages__"])
 
-# keep
 java_library(
     name = "lib",
     testonly = True,

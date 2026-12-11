@@ -76,6 +76,7 @@ real_source_target(
     name = "corpus_markdown",
     markdown_srcs = [
         "testdata/android_bridge/README.md",
+        "testdata/keep_handwritten_library/README.md",
         "testdata/android_keep/README.md",
         "testdata/android_upstream/README.md",
         "testdata/compile_external/README.md",

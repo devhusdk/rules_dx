@@ -37,7 +37,7 @@ java_library(
         "InvoiceReader.java",
         "LineItem.java",
         "Totals.java",
-        ":build_info",  # keep
+        ":build_info",
     ],
     resource_strip_prefix = "java/tests/fixtures/java_app",
     resources = ["invoices.json"],
@@ -49,7 +49,6 @@ java_library(
     ],
 )
 
-# keep
 java_library(
     name = "without_gson",
     testonly = True,
@@ -59,7 +58,7 @@ java_library(
         "InvoiceReader.java",
         "LineItem.java",
         "Totals.java",
-        ":build_info",  # keep
+        ":build_info",
     ],
     tags = ["manual"],
     deps = ["@maven//:com_google_guava_guava"],

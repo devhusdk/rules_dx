@@ -121,6 +121,10 @@ pub trait Host: Sync {
     fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
     fn interrupted(&self) -> Option<i32>;
     #[inline]
+    fn linger_wait(&self) -> Duration {
+        EXIT_WAIT
+    }
+    #[inline]
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }

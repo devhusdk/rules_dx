@@ -11,6 +11,7 @@ use std::io::{self, ErrorKind, Read as _};
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::Instant;
 
 use super::WorktreeError;
 use super::bazelisk::{self, Binary, Pin};
@@ -36,6 +37,8 @@ const BASE_DEPTH: usize = 2;
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const SCAN_EXTRA: usize = 4;
+
+const LINGER_STEP: Duration = Duration::from_millis(50);
 
 const SLOT_UNCLEAN: &str = "slot_unclean";
 
@@ -1938,12 +1941,12 @@ fn release_locked(
     let Some(_quiet) = pool.try_quiet(slot)? else {
         return Err(busy_error(pool, slot));
     };
-    let reclaimable = force
-        || record.held_by(who)
-        || matches!(
-            hold_known(pool, host, &record, false, &Snapshot::new(host)),
-            Hold::Reclaimable
-        );
+    let mut lingering = false;
+    let reclaimable = force || record.held_by(who) || {
+        let (hold, left) = settled_hold(pool, host, &record)?;
+        lingering = left;
+        matches!(hold, Hold::Reclaimable)
+    };
     stop_check(host)?;
     let mut warnings = Vec::new();
     if !reclaimable && who.bypass {
@@ -1960,10 +1963,15 @@ fn release_locked(
         return Err(WorktreeError::usage(
             "slot_leased",
             &format!(
-                "slot {slot} is leased to {}; only that holder can release it unless it is reclaimable, or pass --force",
+                "slot {slot} is leased to {}; only that holder can release it unless it is reclaimable, or pass --force{}",
                 record
                     .holder(holder_alive(host, &record))
-                    .unwrap_or_else(|| "nobody".to_owned())
+                    .unwrap_or_else(|| "nobody".to_owned()),
+                if lingering {
+                    " (a process is still running inside the slot)"
+                } else {
+                    ""
+                }
             ),
         ));
     }
@@ -1979,6 +1987,26 @@ fn release_locked(
         slot: Some(slot),
         warnings,
     })
+}
+
+fn settled_hold(
+    pool: &Pool,
+    host: &dyn Host,
+    record: &Record,
+) -> Result<(Hold, bool), WorktreeError> {
+    let path = pool.slot_path(record.slot);
+    let deadline = Instant::now().checked_add(host.linger_wait());
+    loop {
+        let snapshot = Snapshot::new(host);
+        let hold = hold_known(pool, host, record, false, &snapshot);
+        let lingering = snapshot.inside_besides_ancestors(&path) == Some(true);
+        let expired = deadline.is_none_or(|limit| Instant::now() >= limit);
+        if !matches!(hold, Hold::Alive) || !lingering || expired || holder_alive(host, record) {
+            return Ok((hold, lingering));
+        }
+        stop_check(host)?;
+        thread::sleep(LINGER_STEP);
+    }
 }
 
 fn same_lease(record: &Record, lease: &Record) -> bool {

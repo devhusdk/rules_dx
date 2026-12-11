@@ -71,6 +71,7 @@ pub(crate) struct FakeHost {
     pub edit_on_scan: Mutex<Option<PathBuf>>,
     pub footprint: Mutex<BTreeMap<u32, u64>>,
     pub idle: Mutex<BTreeMap<u32, Option<bool>>>,
+    pub linger: Mutex<Option<Duration>>,
     pub max_slots: AtomicUsize,
     pub memory: Mutex<(Option<u64>, Option<u64>)>,
     pub slot_rc: Mutex<Vec<String>>,
@@ -127,6 +128,7 @@ impl FakeHost {
     pub(crate) fn new() -> Self {
         Self {
             clock: AtomicU64::new(1_000_000),
+            linger: Mutex::new(None),
             alive: Mutex::new(BTreeSet::new()),
             base_used: Mutex::new(BTreeMap::new()),
             bazelisk: Mutex::new(None),
@@ -335,6 +337,13 @@ impl Host for FakeHost {
             let (count, signo) = by_shutdown?;
             (self.shutdown_paths().len() >= count).then_some(signo)
         })
+    }
+
+    fn linger_wait(&self) -> Duration {
+        self.linger
+            .lock()
+            .expect("linger")
+            .unwrap_or(Duration::from_secs(5))
     }
 
     fn max_slots(&self) -> usize {

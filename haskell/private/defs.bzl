@@ -4,11 +4,11 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_haskell//haskell:defs.bzl", _haskell_binary = "haskell_binary", _haskell_library = "haskell_library", _haskell_test = "haskell_test")
 load("@rules_haskell//haskell:providers.bzl", _HaskellCoverageInfo = "HaskellCoverageInfo", _HaskellInfo = "HaskellInfo", _HaskellLibraryInfo = "HaskellLibraryInfo")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
+load("//core:native_test.bzl", "native_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_test_coverage")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
 DEFAULT_GHCOPTS = _DEFAULT_GHCOPTS
@@ -99,11 +99,11 @@ def haskell_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs
     dx_bench_test(
         name,
         haskell_binary,
-        sh_test,
+        native_test,
         kwargs,
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs or []},
-        runner_kwargs = {"srcs": [Label("//haskell/private:bench_run.sh")]},
+        runner_kwargs = {"src": Label("//haskell/private:bench_run")},
         pass_binary = True,
     )

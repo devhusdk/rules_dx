@@ -21,7 +21,7 @@ go_bench(
 dx_bench_output_test(
     name = "parse_bench_run_test",
     command = [
-        "$(rootpath //go/private:bench_run.sh)",
+        "$(rootpath //go/private:bench_run)",
         "$(rootpath :parse_bench_bin)",
         "-test.bench=.",
         "-test.run=^$$",
@@ -31,7 +31,7 @@ dx_bench_output_test(
     ],
     data = [
         ":parse_bench_bin",
-        "//go/private:bench_run.sh",
+        "//go/private:bench_run",
     ],
     names = [
         "BenchmarkParse ns/op",

@@ -17,18 +17,17 @@ zig_bench(
 dx_bench_output_test(
     name = "parse_bench_run_test",
     command = [
-        "$(rootpath @rules_dx//zig/private:bench_run.sh)",
+        "$(rootpath @rules_dx//zig/private:bench_run)",
         "$(rootpath :parse_bench_bin)",
     ],
     data = [
         ":parse_bench_bin",
-        "@rules_dx//zig/private:bench_run.sh",
+        "@rules_dx//zig/private:bench_run",
     ],
     names = [
         "parse ns/op",
         "parse/\"a,b\"\\c ns/op",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 zig_mode_test(

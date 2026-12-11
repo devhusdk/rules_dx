@@ -26,27 +26,11 @@ fn running_child() -> Child {
 }
 
 fn fake_firefox(dir: &Path, stderr: &[&str], code: u8) -> PathBuf {
-    let (path, body) = if cfg!(windows) {
-        let lines = stderr.iter().fold(String::new(), |mut text, line| {
-            write!(text, "1>&2 echo {line}\r\n").unwrap_or_default();
-            text
-        });
-        (
-            dir.join("firefox.cmd"),
-            format!("@echo off\r\n{lines}exit /b {code}\r\n"),
-        )
-    } else {
-        let lines = stderr.iter().fold(String::new(), |mut text, line| {
-            writeln!(text, "echo '{line}' >&2").unwrap_or_default();
-            text
-        });
-        (
-            dir.join("firefox"),
-            format!("#!/bin/sh\n{lines}exit {code}\n"),
-        )
-    };
-    dx_testing::executable_script(&path, &body);
-    path
+    let lines = stderr.iter().fold(String::new(), |mut text, line| {
+        writeln!(text, "{line}").unwrap_or_default();
+        text
+    });
+    dx_testing::sidecar_tool(dir, "", &lines, i32::from(code))
 }
 
 #[test]

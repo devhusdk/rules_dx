@@ -540,13 +540,9 @@ mod tests {
     }
 
     fn fake_gh(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> String {
-        std::fs::create_dir_all(dir).expect("dir");
-        let script = dir.join(format!("sidecar{}", std::env::consts::EXE_SUFFIX));
-        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &script);
-        std::fs::write(script.with_extension("stdout"), stdout).expect("stdout");
-        std::fs::write(script.with_extension("stderr"), stderr).expect("stderr");
-        std::fs::write(script.with_extension("exit"), exit.to_string()).expect("exit");
-        script.to_string_lossy().into_owned()
+        dx_testing::sidecar_tool(dir, stdout, stderr, exit)
+            .to_string_lossy()
+            .into_owned()
     }
 
     fn fake_gh_args(program: &str) -> PathBuf {

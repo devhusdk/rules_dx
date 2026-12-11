@@ -3,6 +3,7 @@ extern crate alloc;
 mod tests {
 
     use alloc::collections::BTreeMap;
+    use core::cell::RefCell;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ mod tests {
 
     struct Fixture {
         _scratch: dx_test_scratch::TempDir,
+        built: RefCell<BTreeMap<String, PathBuf>>,
         external: BTreeMap<String, Vec<PathBuf>>,
         root: PathBuf,
     }
@@ -24,9 +26,7 @@ mod tests {
                 }
                 if let Some(local) = dep.strip_prefix("//") {
                     let package_name = local.split(':').next().expect("local package");
-                    let (run, classes) = self.compile(package_name, None);
-                    assert!(run.status.success(), "{dep}: {}", run.combined());
-                    entries.push(classes);
+                    entries.push(self.built(package_name));
                 } else {
                     let jars = self
                         .external
@@ -36,6 +36,20 @@ mod tests {
                 }
             }
             entries
+        }
+
+        fn built(&self, package: &str) -> PathBuf {
+            if let Some(classes) = self.built.borrow().get(package) {
+                return classes.clone();
+            }
+            let (run, classes) = self.compile(package, None);
+            assert!(run.status.success(), "{package}: {}", run.combined());
+            let previous = self
+                .built
+                .borrow_mut()
+                .insert(package.to_owned(), classes.clone());
+            assert!(previous.is_none(), "{package} is built once");
+            classes
         }
 
         fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
@@ -75,6 +89,7 @@ mod tests {
             assert!(run.status.success(), "{}", run.combined());
             Self {
                 _scratch: scratch,
+                built: RefCell::new(BTreeMap::new()),
                 external: external(),
                 root,
             }
@@ -266,8 +281,7 @@ mod tests {
         assert!(all.iter().any(|dep| dep.starts_with("//")), "{all:?}");
         assert!(all.iter().any(|dep| dep.starts_with('@')), "{all:?}");
         for package in fixture_packages() {
-            let (run, _) = fixture.compile(&package, None);
-            assert!(run.status.success(), "{package}: {}", run.combined());
+            assert!(fixture.built(&package).is_dir(), "{package} has classes");
         }
     }
 
@@ -313,8 +327,7 @@ mod tests {
             "the fixture has a package with platform imports and no deps"
         );
         for package in platform {
-            let (run, _) = fixture.compile(&package, None);
-            assert!(run.status.success(), "{package}: {}", run.combined());
+            assert!(fixture.built(&package).is_dir(), "{package} has classes");
         }
     }
 

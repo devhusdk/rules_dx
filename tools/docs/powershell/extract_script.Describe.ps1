@@ -5,7 +5,7 @@ BeforeAll {
     $script:Work = Join-Path ([IO.Path]::GetTempPath()) ("extract_script_" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $script:Work | Out-Null
 
-    function Invoke-Extract([string[]]$Rels, [string]$Manifest = "", [string]$Name = "out") {
+    function Start-Extract([string[]]$Rels, [string]$Manifest = "", [string]$Name = "out") {
         $tsv = Join-Path $script:Work "$Name.tsv"
         $lines = foreach ($rel in $Rels) { (Join-Path $script:Fixture $rel) + "`t" + "fixture/" + $rel }
         [IO.File]::WriteAllText($tsv, (($lines -join "`n") + "`n"))
@@ -15,11 +15,17 @@ BeforeAll {
         if ($Manifest) {
             $arguments += @("-Manifest", (Join-Path $script:Fixture $Manifest), "-ManifestRel", "fixture/$Manifest")
         }
-        $process = Start-Process -FilePath $script:Pwsh -ArgumentList $arguments -NoNewWindow -Wait -PassThru -RedirectStandardError $err -RedirectStandardOutput (Join-Path $script:Work "$Name.stdout")
+        $process = Start-Process -FilePath $script:Pwsh -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardError $err -RedirectStandardOutput (Join-Path $script:Work "$Name.stdout")
+        $null = $process.Handle
+        [pscustomobject]@{ Process = $process; Out = $out; Err = $err }
+    }
+
+    function Complete-Extract($Started) {
+        $Started.Process.WaitForExit()
         [pscustomobject]@{
-            ExitCode = $process.ExitCode
-            Out      = $out
-            Stderr   = (Get-Content -Raw -Path $err)
+            ExitCode = $Started.Process.ExitCode
+            Out      = $Started.Out
+            Stderr   = (Get-Content -Raw -Path $Started.Err)
         }
     }
 
@@ -31,6 +37,23 @@ BeforeAll {
         "Ledger/Public/Remove-LedgerEntry.ps1",
         "Ledger/Public/Test-LedgerBalance.ps1"
     )
+
+    $env:TEST_TMPDIR = $script:Work
+    $started = [ordered]@{
+        ledger    = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "ledger"
+        second    = Start-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "second"
+        scoped    = Start-Extract @("Scoped/Scoped.psm1") "" "scoped"
+        parse     = Start-Extract @("bad/ParseError.psm1") "" "parse"
+        dynamic   = Start-Extract @("bad/DynamicExport.psm1") "" "dynamic"
+        undefined = Start-Extract @("bad/UndefinedExport.psm1") "" "undefined"
+        empty     = Start-Extract @("bad/EmptyExport.psm1") "" "empty"
+        case      = Start-Extract @("bad/CaseDuplicate.psm1") "" "case"
+        binary    = Start-Extract @("bad/Binary.psm1") "bad/Binary.psd1" "binary"
+        using     = Start-Extract @("bad/UsingModule.psm1") "" "using"
+        named     = Start-Extract @("bad/NamedBlocks.ps1") "" "named"
+    }
+    $script:Runs = @{}
+    foreach ($key in $started.Keys) { $script:Runs[$key] = Complete-Extract $started[$key] }
 }
 
 AfterAll {
@@ -39,8 +62,7 @@ AfterAll {
 
 Describe "extract.ps1" {
     It "parses the Ledger module without importing it" {
-        $env:TEST_TMPDIR = $script:Work
-        $run = Invoke-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "ledger"
+        $run = $script:Runs.ledger
         $run.ExitCode | Should -Be 0
         Test-Path (Join-Path $script:Work "imported") | Should -BeFalse
         $api = Get-Content -Raw -Path $run.Out | ConvertFrom-Json
@@ -51,8 +73,8 @@ Describe "extract.ps1" {
     }
 
     It "writes byte-identical JSON on every run" {
-        $first = Invoke-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "first"
-        $second = Invoke-Extract $script:LedgerFiles "Ledger/Ledger.psd1" "second"
+        $first = $script:Runs.ledger
+        $second = $script:Runs.second
         $one = [IO.File]::ReadAllBytes($first.Out)
         $two = [IO.File]::ReadAllBytes($second.Out)
         [Convert]::ToBase64String($one) | Should -Be ([Convert]::ToBase64String($two))
@@ -61,7 +83,7 @@ Describe "extract.ps1" {
     }
 
     It "strips the scope qualifier from function names" {
-        $run = Invoke-Extract @("Scoped/Scoped.psm1") "" "scoped"
+        $run = $script:Runs.scoped
         $run.ExitCode | Should -Be 0
         $functions = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions
         @($functions.name) | Should -Be @("Get-ScopedValue", "Get-ScopedSecret", "Set-ScopedGlobal")
@@ -69,51 +91,51 @@ Describe "extract.ps1" {
     }
 
     It "reports a parse error and writes nothing" {
-        $run = Invoke-Extract @("bad/ParseError.psm1") "" "parse"
+        $run = $script:Runs.parse
         $run.ExitCode | Should -Be 1
         $run.Stderr.Trim() | Should -Be "docs_powershell: fixture/bad/ParseError.psm1:2: Missing ')' in function parameter list."
         Test-Path $run.Out | Should -BeFalse
     }
 
     It "records a dynamic export as dynamic" {
-        $run = Invoke-Extract @("bad/DynamicExport.psm1") "" "dynamic"
+        $run = $script:Runs.dynamic
         $run.ExitCode | Should -Be 0
         (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports.kind | Should -Be "dynamic"
     }
 
     It "records literal exports as written" {
-        $run = Invoke-Extract @("bad/UndefinedExport.psm1") "" "undefined"
+        $run = $script:Runs.undefined
         $exports = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports
         $exports.kind | Should -Be "literal"
         @($exports.functions) | Should -Be @("Get-Thing", "Get-Missing")
     }
 
     It "records an empty export list" {
-        $run = Invoke-Extract @("bad/EmptyExport.psm1") "" "empty"
+        $run = $script:Runs.empty
         $exports = (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].exports
         $exports.kind | Should -Be "literal"
         @($exports.functions).Count | Should -Be 0
     }
 
     It "records both case variants of a function" {
-        $run = Invoke-Extract @("bad/CaseDuplicate.psm1") "" "case"
+        $run = $script:Runs.case
         @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions.name) | Should -Be @("Get-Thing", "Get-THING")
     }
 
     It "reads a binary RootModule without loading it" {
-        $run = Invoke-Extract @("bad/Binary.psm1") "bad/Binary.psd1" "binary"
+        $run = $script:Runs.binary
         $run.ExitCode | Should -Be 0
         (Get-Content -Raw -Path $run.Out | ConvertFrom-Json).manifest.root_module | Should -Be "Binary.dll"
     }
 
     It "tolerates a using module statement whose module is absent" {
-        $run = Invoke-Extract @("bad/UsingModule.psm1") "" "using"
+        $run = $script:Runs.using
         $run.ExitCode | Should -Be 0
         @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].unresolved_uses) | Should -Be @("using module NotInstalledAnywhere")
     }
 
     It "accepts a file made only of named blocks" {
-        $run = Invoke-Extract @("bad/NamedBlocks.ps1") "" "named"
+        $run = $script:Runs.named
         $run.ExitCode | Should -Be 0
         @((Get-Content -Raw -Path $run.Out | ConvertFrom-Json).files[0].functions).Count | Should -Be 0
     }

@@ -25,7 +25,7 @@ def _impl(ctx):
     asserts.true(env, finalizer.endswith("finalize_stub_aarch64_windows"), "finalizer stub from " + finalizer)
     return analysistest.end(env)
 
-_WINDOWS_ARM64 = [str(Label("//tools/platforms:windows_arm64"))]
+_WINDOWS_ARM64 = [str(Label("//tools/platforms:windows_arm64_no_msvc"))]
 
 _windows_arm64_test = platform_analysistest(
     _impl,

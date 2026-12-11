@@ -56,6 +56,7 @@ common:ci --bes_timeout=60s
 common:ci --bes_results_url=https://app.buildbuddy.io/invocation/
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
+common:ci --//config:cross_tests
 # Only bazel coverage under --config=ci is instrumented, so local coverage keeps its options and cache.
 coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage

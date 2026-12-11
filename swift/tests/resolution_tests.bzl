@@ -1,6 +1,7 @@
 """Analysis tests that the Swift toolchain resolved for a Linux exec and target cpu does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
@@ -72,7 +73,7 @@ _test = analysistest.make(
 _CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
 
 def swift_resolution_tests(name, size):
-    """Declares one test per Linux exec and target pair that checks the Swift toolchain it resolves to."""
+    """Declares one test per Linux exec and target pair that checks the Swift toolchain it resolves to; only the host pair runs without --//config:cross_tests."""
     _resolved(name = name + "_resolved", tags = ["manual"])
     tests = []
     for exec_platform, exec_cpu in _CPUS.items():
@@ -91,7 +92,7 @@ def swift_resolution_tests(name, size):
                 size = size,
                 exec_root = Label("@dx_swift_linux_" + exec_cpu + "//:files").repo_root,
                 target_root = Label("@dx_swift_linux_" + target_cpu + "//:files").repo_root,
-                target_compatible_with = ["@platforms//os:linux"],
+                target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
                 target_under_test = ":" + case + "_subject",
             )
             tests.append(":" + case + "_test")

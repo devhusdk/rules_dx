@@ -1,6 +1,7 @@
 """Analysis test that the D lint aspect analyses on a macOS x86_64 host, which has no D toolchain."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 
@@ -13,9 +14,10 @@ _test = platform_analysistest(
         "//command_line_option:platforms": [_HOST],
     },
     extra_target_under_test_aspects = [real_d_lint_aspect],
+    cross_tests = True,
 )
 
 def dscanner_tests(name):
-    """Applies the real D lint aspect to a target built and executed on macOS x86_64."""
+    """Applies the real D lint aspect to a target built and executed on macOS x86_64, under --//config:cross_tests only."""
     native.filegroup(name = name + "_subject", tags = ["manual"])
-    _test(name = name, target_under_test = ":" + name + "_subject")
+    _test(name = name, target_compatible_with = cross_tests_compatible_with(), target_under_test = ":" + name + "_subject")

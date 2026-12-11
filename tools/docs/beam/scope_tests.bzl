@@ -30,4 +30,5 @@ beam_docs_skip_without_beam_test = platform_analysistest(
         "//command_line_option:platforms": [_NO_BEAM],
     },
     extra_target_under_test_aspects = [real_beam_docs_aspect],
+    cross_tests = True,
 )

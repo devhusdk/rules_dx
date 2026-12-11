@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
@@ -36,6 +37,7 @@ beam_docs_skip_without_beam_test(
     name = "kotlin_skip_test",
     size = "small",
     shards = 0,
+    target_compatible_with = cross_tests_compatible_with(),
     target_under_test = ":not_beam",
 )
 

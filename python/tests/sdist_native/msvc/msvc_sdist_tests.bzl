@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_py//uv/private/pep517_whl:cc_layer.bzl", "cc_layer_test_util")
 load("@rules_py//uv/private/pep517_whl:pep517_native_whl.bzl", "pep517_native_whl")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:failure_test.bzl", "failure_test_rule")
 
 _MARKER = cc_layer_test_util.execroot_marker
@@ -55,7 +56,7 @@ _runs_cl_test = analysistest.make(
 _linux_exec_test = failure_test_rule(_SETTINGS | {
     "//command_line_option:extra_execution_platforms": _LINUX_X64,
     "//command_line_option:host_platform": _LINUX_X64[0],
-})
+}, cross_tests = True)
 
 def msvc_sdist_tests(name, sdist, tool):
     """Declares the stub sdist build and its two analysis tests."""
@@ -69,5 +70,5 @@ def msvc_sdist_tests(name, sdist, tool):
     )
     tests = [name + "_windows_exec", name + "_linux_exec"]
     _runs_cl_test(name = tests[0], size = "small", testonly = True, target_under_test = ":" + fixture)
-    _linux_exec_test(name = tests[1], size = "small", testonly = True, target_under_test = ":" + fixture, expected_failure_substring = "MSVC sdist builds need a Windows execution platform matching the target")
+    _linux_exec_test(name = tests[1], size = "small", testonly = True, target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = ":" + fixture, expected_failure_substring = "MSVC sdist builds need a Windows execution platform matching the target")
     native.test_suite(name = name, tests = tests, testonly = True)

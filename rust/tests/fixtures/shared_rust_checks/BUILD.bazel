@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
@@ -36,7 +35,6 @@ exports_files([
             "INSPECT_MIN_SDK": min_sdk,
             "INSPECT_NOTES": "$(rootpath %s)" % notes,
         },
-        target_compatible_with = platform_constraints("linux_x86_64"),
         toolchains = ["@rules_java//toolchains:current_java_runtime"],
         deps = [
             "//tools/testing:dx_testing",

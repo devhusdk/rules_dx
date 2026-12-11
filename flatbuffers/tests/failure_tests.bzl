@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//flatbuffers/private:codegen.bzl", "FlatBuffersCcStageInfo", "FlatBuffersJavaStageInfo")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
+load("//tools/testing/conformance:staging.bzl", "stage_info_test", "undeclared_input_test")
 
 def _stage_args_impl(ctx):
     env = analysistest.begin(ctx)
@@ -20,15 +21,7 @@ def _stage_args_impl(ctx):
 
 flatbuffers_stage_args_test = analysistest.make(_stage_args_impl)
 
-def _undeclared_rust_impl(ctx):
-    env = analysistest.begin(ctx)
-    action = [a for a in analysistest.target_actions(env) if a.mnemonic == "FlatcRust"][0]
-    names = [f.basename for f in action.inputs.to_list()]
-    asserts.true(env, "lost.fbs" in names, "declared schema missing: " + str(names))
-    asserts.false(env, "hidden.fbs" in names, "undeclared include is readable: " + str(names))
-    return analysistest.end(env)
-
-flatbuffers_undeclared_rust_test = analysistest.make(_undeclared_rust_impl)
+flatbuffers_undeclared_rust_test = undeclared_input_test("FlatcRust", "fbs")
 
 def _undeclared_java_impl(ctx):
     env = analysistest.begin(ctx)
@@ -40,33 +33,9 @@ def _undeclared_java_impl(ctx):
 
 flatbuffers_undeclared_java_test = analysistest.make(_undeclared_java_impl)
 
-def _java_stage_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[FlatBuffersJavaStageInfo]
-    roots = info.stage_roots.to_list()
-    staged = info.staged.to_list()
-    asserts.true(env, len(roots) > 0, "no include roots")
-    for root in roots:
-        asserts.true(env, root.endswith("/_fbs_stage"), "include root: " + root)
-    for f in staged:
-        asserts.true(env, "/_fbs_stage/" in f.path, "unstaged input " + f.path)
-    return analysistest.end(env)
+flatbuffers_java_stage_test = stage_info_test(FlatBuffersJavaStageInfo, "/_fbs_stage", "/_fbs_stage/")
 
-flatbuffers_java_stage_test = analysistest.make(_java_stage_impl)
-
-def _cc_stage_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[FlatBuffersCcStageInfo]
-    roots = info.stage_roots.to_list()
-    staged = info.staged.to_list()
-    asserts.true(env, len(roots) > 0, "no include roots")
-    for root in roots:
-        asserts.true(env, root.endswith("/_fbs_stage"), "include root: " + root)
-    for f in staged:
-        asserts.true(env, "_fbs_stage/" in f.path, "unstaged input " + f.path)
-    return analysistest.end(env)
-
-flatbuffers_cc_stage_test = analysistest.make(_cc_stage_impl)
+flatbuffers_cc_stage_test = stage_info_test(FlatBuffersCcStageInfo, "/_fbs_stage", "_fbs_stage/")
 
 def _chain_stage_impl(ctx):
     env = analysistest.begin(ctx)

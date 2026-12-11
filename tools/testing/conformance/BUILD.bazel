@@ -73,6 +73,7 @@ real_source_target(
         "pending.bzl",
         "quality.bzl",
         "resolution.bzl",
+        "staging.bzl",
     ],
     tags = ["corpus"],
 )

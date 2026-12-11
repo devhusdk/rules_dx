@@ -3841,6 +3841,11 @@ override_repo(
 windows_sdk_ext = use_extension("@windows_support//windows:extensions.bzl", "windows_sdk")
 use_repo(windows_sdk_ext, "windows_sdk")
 
+override_repo(
+    windows_sdk_ext,
+    windows_sdk = "dx_windows_sdk",
+)
+
 qt = use_extension("//qt:extensions.bzl", "qt")
 qt.msvc_runtime(
     notice = "@dx_msvc//:vcruntime_NOTICE.txt",

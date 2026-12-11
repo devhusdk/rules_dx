@@ -192,6 +192,6 @@ def msvc_version_tests(name):
         name = name + "_windows_sdk",
         size = "small",
         file1 = ":" + name + "_windows_sdk_expected",
-        file2 = "@windows_sdk//:versions.bzl",
+        file2 = "@dx_windows_sdk//:versions.bzl",
         target_compatible_with = windows,
     )

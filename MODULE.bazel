@@ -1985,6 +1985,7 @@ single_version_override(
     patches = [
         "//patches/bazel_linux_packages:reproducible_repos.patch",
         "//patches/bazel_linux_packages:in_repo_install.patch",
+        "//patches/bazel_linux_packages:compressed_downloads.patch",
     ],
     version = "0.4.1",
 )

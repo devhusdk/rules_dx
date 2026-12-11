@@ -1,0 +1,99 @@
+Upstream: lukasoyen/bazel_linux_packages#267
+diff --git a/apt/private/deb_download.bzl b/apt/private/deb_download.bzl
+index 88af91f..d229536 100644
+--- a/apt/private/deb_download.bzl
++++ b/apt/private/deb_download.bzl
+@@ -1,6 +1,5 @@
+ "repository rule for downloading and uncompressing debian archive files"
+ 
+-load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("//apt/private:deb_repository.bzl", "deb_repository")
+ load("//apt/private:deb_resolver.bzl", "dependency_resolver")
+ load("//apt/private:lockfile.bzl", "lockfile")
+@@ -138,24 +137,7 @@ def _find_data_file(rctx, folder, package_key):
+             return path
+     fail("{}: unable to find data file for {}".format(rctx.name, package_key))
+ 
+-def _decompress_data_file(rctx, host_zstd, path):
+-    (output, ext) = paths.split_extension(path)
+-    if ext == ".bzip2":
+-        fail("{}: unsupported bzip2 compression for {}".format(rctx.name, path))
+-
+-    cmd = [host_zstd, "--decompress", "--force", "-o", output, path]
+-    result = rctx.execute(cmd)
+-    if result.return_code:
+-        fail("Failed to decompress data file: {} ({}, {}, {})".format(
+-            " ".join(cmd),
+-            result.return_code,
+-            result.stdout,
+-            result.stderr,
+-        ))
+-    return output
+-
+ def _extract_packages(rctx, lockf):
+-    host_zstd = util.get_host_tool(rctx, "zstd", "zstd")
+     data_files = dict()
+ 
+     package_folder = "packages"
+@@ -176,8 +158,6 @@ def _extract_packages(rctx, lockf):
+         )
+ 
+         path = _find_data_file(rctx, package_folder, package_key)
+-        if not path.endswith(".tar"):
+-            path = _decompress_data_file(rctx, host_zstd, path)
+ 
+         arch = package["arch"]
+         if arch not in data_files:
+diff --git a/apt/private/deb_install.bzl b/apt/private/deb_install.bzl
+index 1b15b35..247472a 100644
+--- a/apt/private/deb_install.bzl
++++ b/apt/private/deb_install.bzl
+@@ -30,6 +30,22 @@ def _correct_symlinks(rctx, busybox, path):
+             if target == "." and name != "./":
+                 rctx.delete(name)
+ 
++def _decompress_data_file(rctx, zstd, path):
++    if path.basename.endswith(".bz2"):
++        fail("{}: unsupported bzip2 compression for {}".format(rctx.name, path))
++
++    output = rctx.path(".data.tar")
++    cmd = [zstd, "--decompress", "--force", "-o", str(output), str(path)]
++    result = rctx.execute(cmd)
++    if result.return_code:
++        fail("Failed to decompress data file: {} ({}, {}, {})".format(
++            " ".join(cmd),
++            result.return_code,
++            result.stdout,
++            result.stderr,
++        ))
++    return output
++
+ def _extract_data_file(rctx, busybox, path):
+     cmd = [busybox, "tar", "-xf", str(path)]
+     result = rctx.execute(cmd)
+@@ -181,6 +197,7 @@ def is_install_reproducible(attrs):
+ def _deb_install_impl(rctx):
+     busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
+     patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf")
++    zstd = util.get_host_tool(rctx, "zstd", "zstd")
+     index = json.decode(rctx.read(util.get_repo_path(rctx, rctx.attr.source, "index.json")))
+ 
+     # otherwise assume we are in the initial lockfile generation
+@@ -198,8 +215,15 @@ def _deb_install_impl(rctx):
+             path = rctx.path(label)
+             rctx.watch(path)
+             rctx.report_progress("Extracting data from package {}/{}".format(path.dirname.basename, path.basename))
+-            _extract_data_file(rctx, busybox, path)
+-            manifest["{}".format(label.name)] = _list_for_manifest(rctx, busybox, path)
++            name = label.name
++            tar = path
++            if not name.endswith(".tar"):
++                name = name.rsplit(".", 1)[0]
++                tar = _decompress_data_file(rctx, zstd, path)
++            _extract_data_file(rctx, busybox, tar)
++            manifest[name] = _list_for_manifest(rctx, busybox, tar)
++            if tar != path:
++                rctx.delete(tar)
+ 
+         if rctx.attr.fix_rpath_with_patchelf:
+             _fixup_executables(

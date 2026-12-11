@@ -48,14 +48,7 @@ impl Device {
     }
 
     fn wait_online(&self) {
-        for _ in 0..60 {
-            let output = self.run(&["get-state"]);
-            if String::from_utf8_lossy(&output.stdout).trim() == "device" {
-                return;
-            }
-            sleep(Duration::from_secs(1));
-        }
-        panic!("{} is not online", self.serial);
+        drop(self.text(&["wait-for-device"]));
     }
 
     fn ui(&self) -> String {

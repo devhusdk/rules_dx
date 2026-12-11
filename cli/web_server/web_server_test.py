@@ -8,10 +8,12 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
+import unittest
 from pathlib import Path
+from typing import override
 
-import pytest
 import web_server
 
 NOT_FOUND = http.HTTPStatus.NOT_FOUND
@@ -19,8 +21,44 @@ UNSPECIFIED_IPV4 = str(ipaddress.IPv4Address(0))
 USAGE_EXIT_CODE = 2
 
 
-@pytest.fixture
-def staged(tmp_path: Path) -> tuple[Path, str]:
+OUTSIDE_ROOT_TARGETS = [
+    "/../secret.txt",
+    "/%2e%2e/secret.txt",
+    "/%2e%2e%2fsecret.txt",
+    "/assets/%2e%2e/%2e%2e/secret.txt",
+    "/%43:%5cWindows%5cwin.ini",
+    "/C:/Windows/win.ini",
+    "/C:%5cWindows%5cwin.ini",
+    "/%5cWindows%5cwin.ini",
+    "/%5c%5cserver%5cshare%5cfile",
+    "/..%5csecret.txt",
+    "/assets%5c..%5c..%5csecret.txt",
+    "/app.js:stream",
+    "/index.html%00.txt",
+    "relative",
+]
+LOOPBACK_CASES = [
+    ("127.0.0.1", True),
+    ("127.5.6.7", True),
+    ("::1", True),
+    ("127.example.com", False),
+    ("127.", False),
+    ("localhost", False),
+    (UNSPECIFIED_IPV4, False),
+    ("::", False),
+    ("::ffff:10.0.0.1", False),
+    ("", False),
+]
+NON_LOOPBACK_HOSTS = [
+    "::",
+    "2001:db8::1",
+    UNSPECIFIED_IPV4,
+    "::ffff:10.0.0.1",
+    "127.example.com",
+]
+
+
+def stage(tmp_path: Path) -> tuple[Path, str]:
     """Stage a served root next to a secret file outside it."""
     root = tmp_path / "root"
     (root / "assets").mkdir(parents=True)
@@ -29,62 +67,6 @@ def staged(tmp_path: Path) -> tuple[Path, str]:
     (root / "my file.txt").write_text("spaced", encoding="utf-8")
     (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")
     return tmp_path, str(root)
-
-
-def _resolved(root: str, target: str) -> str:
-    """Return the file the target resolves to, which must exist."""
-    resolved = web_server.resolve(root, target)
-    assert resolved is not None
-    return resolved
-
-
-def test_serves_declared_files(staged: tuple[Path, str]) -> None:
-    """Check serves declared files."""
-    _, root = staged
-    assert _resolved(root, "/").endswith("index.html")
-    assert _resolved(root, "/assets/app.js").endswith("app.js")
-    assert _resolved(root, "/my%20file.txt").endswith("my file.txt")
-    assert _resolved(root, "/assets/app.js?x=1#y").endswith("app.js")
-
-
-@pytest.mark.parametrize(
-    "target",
-    [
-        "/../secret.txt",
-        "/%2e%2e/secret.txt",
-        "/%2e%2e%2fsecret.txt",
-        "/assets/%2e%2e/%2e%2e/secret.txt",
-        "/%43:%5cWindows%5cwin.ini",
-        "/C:/Windows/win.ini",
-        "/C:%5cWindows%5cwin.ini",
-        "/%5cWindows%5cwin.ini",
-        "/%5c%5cserver%5cshare%5cfile",
-        "/..%5csecret.txt",
-        "/assets%5c..%5c..%5csecret.txt",
-        "/app.js:stream",
-        "/index.html%00.txt",
-        "relative",
-    ],
-)
-def test_rejects_outside_root(staged: tuple[Path, str], target: str) -> None:
-    """Check rejects outside root."""
-    _, root = staged
-    assert web_server.resolve(root, target) is None
-
-
-def test_rejects_absolute_path_on_posix(staged: tuple[Path, str]) -> None:
-    """Check rejects absolute path on posix."""
-    tmp_path, root = staged
-    secret = str(tmp_path / "secret.txt")
-    assert web_server.resolve(root, "//" + secret) is None
-
-
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
-def test_keeps_staged_symlinks(staged: tuple[Path, str]) -> None:
-    """Check keeps staged symlinks."""
-    tmp_path, root = staged
-    (Path(root) / "linked.txt").symlink_to(tmp_path / "secret.txt")
-    assert web_server.resolve(root, "/linked.txt") is not None
 
 
 def _get(port: int, target: str) -> tuple[int, bytes]:
@@ -98,26 +80,6 @@ def _get(port: int, target: str) -> tuple[int, bytes]:
     return response.status, body
 
 
-def test_http_refuses_outside_root(staged: tuple[Path, str]) -> None:
-    """Check http refuses outside root."""
-    _, root = staged
-    server = web_server.Server(("127.0.0.1", 0), web_server.Handler)
-    server.dx_root = root
-    server.dx_headers = []
-    server.dx_isolated = False
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        port = server.server_address[1]
-        assert _get(port, "/assets/app.js") == (200, b"js")
-        assert _get(port, "/%43:%5cWindows%5cwin.ini")[0] == NOT_FOUND
-        assert _get(port, "/..%5csecret.txt")[0] == NOT_FOUND
-        assert _get(port, "/%2e%2e/secret.txt")[0] == NOT_FOUND
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
 def _ipv6_loopback() -> bool:
     if not socket.has_ipv6:
         return False
@@ -129,9 +91,7 @@ def _ipv6_loopback() -> bool:
     return True
 
 
-needs_ipv6 = pytest.mark.skipif(
-    not _ipv6_loopback(), reason="no IPv6 loopback on this host"
-)
+needs_ipv6 = unittest.skipUnless(_ipv6_loopback(), "no IPv6 loopback on this host")
 
 
 def _launch(root: str, host: str) -> subprocess.Popen[str]:
@@ -186,7 +146,8 @@ def _ready_line(process: subprocess.Popen[str], timeout: int = 20) -> str:
     try:
         return lines.get(timeout=timeout)
     except queue.Empty:
-        pytest.fail(f"no ready line within {timeout} s")
+        msg = f"no ready line within {timeout} s"
+        raise AssertionError(msg) from None
 
 
 def _listening_inodes(port: int) -> set[str] | None:
@@ -219,76 +180,121 @@ def _assert_port_released(listener: set[str] | None, port: int) -> None:
     assert not listener & remaining
 
 
-@needs_ipv6
-def test_launch_serves_on_ipv6_loopback(staged: tuple[Path, str]) -> None:
-    """Check launch serves on ipv6 loopback."""
-    _, root = staged
-    process = _launch(root, "::1")
-    try:
-        ready = _ready_line(process)
-        match = re.match(r"dx-web-serve ready url=http://\[::1\]:(\d+)/ ", ready)
-        assert match, ready
-        port = int(match.group(1))
-        assert port != 0
-        listener = _listening_inodes(port)
-        assert listener != set()
-        assert _request("::1", port, "GET") == (200, b"home")
-        assert _request("::1", port, "HEAD") == (200, b"")
-    finally:
-        _stop(process)
-    assert process.returncode is not None
-    _assert_port_released(listener, port)
+def _resolved(root: str, target: str) -> str:
+    """Return the file the target resolves to, which must exist."""
+    resolved = web_server.resolve(root, target)
+    assert resolved is not None
+    return resolved
 
 
-def test_launch_serves_on_ipv4_loopback(staged: tuple[Path, str]) -> None:
-    """Check launch serves on ipv4 loopback."""
-    _, root = staged
-    process = _launch(root, "127.0.0.1")
-    try:
-        ready = _ready_line(process)
-        match = re.match(r"dx-web-serve ready url=http://127\.0\.0\.1:(\d+)/ ", ready)
-        assert match, ready
-        port = int(match.group(1))
-        listener = _listening_inodes(port)
-        assert listener != set()
-        assert _request("127.0.0.1", port, "GET") == (200, b"home")
-    finally:
-        _stop(process)
-    assert process.returncode is not None
-    _assert_port_released(listener, port)
+class WebServerTest(unittest.TestCase):
+    """Request resolution and launch behaviour of the staged web server."""
+
+    @override
+    def setUp(self) -> None:
+        """Stage a served root in a temporary directory."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp_path, self.root = stage(Path(tmp.name))
+
+    def test_serves_declared_files(self) -> None:
+        """Check serves declared files."""
+        root = self.root
+        assert _resolved(root, "/").endswith("index.html")
+        assert _resolved(root, "/assets/app.js").endswith("app.js")
+        assert _resolved(root, "/my%20file.txt").endswith("my file.txt")
+        assert _resolved(root, "/assets/app.js?x=1#y").endswith("app.js")
+
+    def test_rejects_outside_root(self) -> None:
+        """Check rejects outside root."""
+        for target in OUTSIDE_ROOT_TARGETS:
+            with self.subTest(target=target):
+                assert web_server.resolve(self.root, target) is None
+
+    def test_rejects_absolute_path_on_posix(self) -> None:
+        """Check rejects absolute path on posix."""
+        secret = str(self.tmp_path / "secret.txt")
+        assert web_server.resolve(self.root, "//" + secret) is None
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_keeps_staged_symlinks(self) -> None:
+        """Check keeps staged symlinks."""
+        (Path(self.root) / "linked.txt").symlink_to(self.tmp_path / "secret.txt")
+        assert web_server.resolve(self.root, "/linked.txt") is not None
+
+    def test_http_refuses_outside_root(self) -> None:
+        """Check http refuses outside root."""
+        server = web_server.Server(("127.0.0.1", 0), web_server.Handler)
+        server.dx_root = self.root
+        server.dx_headers = []
+        server.dx_isolated = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = server.server_address[1]
+            assert _get(port, "/assets/app.js") == (200, b"js")
+            assert _get(port, "/%43:%5cWindows%5cwin.ini")[0] == NOT_FOUND
+            assert _get(port, "/..%5csecret.txt")[0] == NOT_FOUND
+            assert _get(port, "/%2e%2e/secret.txt")[0] == NOT_FOUND
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    @needs_ipv6
+    def test_launch_serves_on_ipv6_loopback(self) -> None:
+        """Check launch serves on ipv6 loopback."""
+        process = _launch(self.root, "::1")
+        try:
+            ready = _ready_line(process)
+            match = re.match(r"dx-web-serve ready url=http://\[::1\]:(\d+)/ ", ready)
+            assert match, ready
+            port = int(match.group(1))
+            assert port != 0
+            listener = _listening_inodes(port)
+            assert listener != set()
+            assert _request("::1", port, "GET") == (200, b"home")
+            assert _request("::1", port, "HEAD") == (200, b"")
+        finally:
+            _stop(process)
+        assert process.returncode is not None
+        _assert_port_released(listener, port)
+
+    def test_launch_serves_on_ipv4_loopback(self) -> None:
+        """Check launch serves on ipv4 loopback."""
+        process = _launch(self.root, "127.0.0.1")
+        try:
+            ready = _ready_line(process)
+            match = re.match(
+                r"dx-web-serve ready url=http://127\.0\.0\.1:(\d+)/ ", ready
+            )
+            assert match, ready
+            port = int(match.group(1))
+            listener = _listening_inodes(port)
+            assert listener != set()
+            assert _request("127.0.0.1", port, "GET") == (200, b"home")
+        finally:
+            _stop(process)
+        assert process.returncode is not None
+        _assert_port_released(listener, port)
+
+    def test_is_loopback(self) -> None:
+        """Check is loopback."""
+        for host, expected in LOOPBACK_CASES:
+            with self.subTest(host=host):
+                assert web_server.is_loopback(host) is expected
+
+    def test_launch_refuses_non_loopback(self) -> None:
+        """Check launch refuses non loopback."""
+        for host in NON_LOOPBACK_HOSTS:
+            with self.subTest(host=host):
+                process = _launch(self.root, host)
+                try:
+                    _, error = process.communicate(timeout=20)
+                finally:
+                    _stop(process)
+                assert process.returncode == USAGE_EXIT_CODE
+                assert "refuses non-loopback host" in error
 
 
-@pytest.mark.parametrize(
-    ("host", "expected"),
-    [
-        ("127.0.0.1", True),
-        ("127.5.6.7", True),
-        ("::1", True),
-        ("127.example.com", False),
-        ("127.", False),
-        ("localhost", False),
-        (UNSPECIFIED_IPV4, False),
-        ("::", False),
-        ("::ffff:10.0.0.1", False),
-        ("", False),
-    ],
-)
-def test_is_loopback(host: str, *, expected: bool) -> None:
-    """Check is loopback."""
-    assert web_server.is_loopback(host) is expected
-
-
-@pytest.mark.parametrize(
-    "host",
-    ["::", "2001:db8::1", UNSPECIFIED_IPV4, "::ffff:10.0.0.1", "127.example.com"],
-)
-def test_launch_refuses_non_loopback(staged: tuple[Path, str], host: str) -> None:
-    """Check launch refuses non loopback."""
-    _, root = staged
-    process = _launch(root, host)
-    try:
-        _, error = process.communicate(timeout=20)
-    finally:
-        _stop(process)
-    assert process.returncode == USAGE_EXIT_CODE
-    assert "refuses non-loopback host" in error
+if __name__ == "__main__":
+    unittest.main()

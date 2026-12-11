@@ -19,10 +19,8 @@ python_test(
     srcs = ["web_server_test.py"],
     dep_group = "hello",
     imports = ["."],
-    deps = [
-        ":web_server",
-        "@dx_pypi_fixtures//pytest",
-    ],
+    runner = "plain",
+    deps = [":web_server"],
 )
 
 real_source_target(

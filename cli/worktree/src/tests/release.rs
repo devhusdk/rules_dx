@@ -1,7 +1,7 @@
-use crate::host::Host;
+use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops::{self, AddRequest, State};
-use crate::pool::hold_busy_at;
+use crate::pool::{Pool, hold_busy_at};
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
@@ -675,4 +675,47 @@ fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
         "the command finished before the gate was let go"
     );
     assert_eq!(outcome, Some(released));
+}
+
+fn leased_to_a_gone_holder(host: &FakeHost, pool: &Pool) -> PathBuf {
+    host.live(10);
+    let added = ops::add(pool, host, &who("s1", 10), &create("feature/a")).expect("add");
+    host.kill(10);
+    host.advance(ops::STOP_GRACE_SECS);
+    added.path
+}
+
+#[test]
+fn release_waits_for_a_process_that_is_still_leaving_the_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let path = leased_to_a_gone_holder(&host, &pool);
+    host.occupy(&path);
+    host.scan_script
+        .lock()
+        .expect("script")
+        .extend([vec![path.clone()], Vec::new()]);
+    let released = ops::release(&pool, &host, &who("s2", 20), &path, false).expect("release");
+    assert!(!released.already_free);
+    assert_eq!(host.pauses.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn release_names_the_process_that_stays_in_the_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    *host.linger.lock().expect("linger") = Some(Duration::ZERO);
+    let path = leased_to_a_gone_holder(&host, &pool);
+    host.occupy(&path);
+    let refused = ops::release(&pool, &host, &who("s2", 20), &path, false).expect_err("occupied");
+    assert_eq!(refused.code, "slot_leased");
+    assert!(
+        refused
+            .message
+            .contains("a process is still running inside"),
+        "{}",
+        refused.message
+    );
 }

@@ -1,9 +1,9 @@
 """The checks on the composer hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
+load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
 load("//php/private/lock:hub.bzl", "build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
-load("//php/tests:checks.bzl", "expect_contains", "expect_equal", "php_checks_test")
 
 _WITH_DEPS = build_file({
     "deps": ["psr/http-message", "symfony/deprecation-contracts"],
@@ -67,8 +67,9 @@ def _checks():
 
 def php_hub_tests(name, size):
     """Declares the test that runs the composer hub checks."""
-    php_checks_test(
+    starlark_test(
         name = name,
+        mode = "load",
         checks = _checks() + _lock_checks(),
         size = size,
     )

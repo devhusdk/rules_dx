@@ -13,6 +13,7 @@ load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_identity", "single_platform_attrs")
+load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -93,7 +94,7 @@ def _has(ctx, constraint):
     return ctx.target_platform_has_constraint(constraint[platform_common.ConstraintValueInfo])
 
 def _target_cell(ctx):
-    if not _has(ctx, ctx.attr._macos):
+    if not target_is_macos(ctx):
         return ""
     if _has(ctx, ctx.attr._arm64):
         return "macos/arm64"
@@ -160,7 +161,7 @@ _macos_cell = rule(
             executable = True,
             doc = "dx, whose apple_ops subcommand runs the check.",
         ),
-        "_macos": attr.label(default = "@platforms//os:macos"),
+        "_macos": macos_os_attr(),
         "_x86_64": attr.label(default = "@platforms//cpu:x86_64"),
         "_xcode_config": attr.label(
             default = configuration_field(

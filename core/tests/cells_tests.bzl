@@ -1,7 +1,7 @@
 """Shared cell setting tests."""
 
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cases", "unknown_cells", "unsupported_constraint")
-load("//core:platform_key.bzl", "except_on", "on_os", "on_windows", "only_on", "platform_constraints", "platform_key")
+load("//core:platform_key.bzl", "except_on", "on_os", "on_windows", "only_on", "platform_constraints", "platform_key", "target_is_macos", "target_is_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:pins_data.bzl", "PINS")
@@ -67,8 +67,18 @@ def _checks():
         expect_equal("except_on is incompatible under each setting and empty elsewhere", str(except_on(["//a:b", "//a:c"])), str(select({"//a:b": [Label("@platforms//:incompatible")], "//a:c": [Label("@platforms//:incompatible")], "//conditions:default": []}))),
         expect_equal("on_os selects each named os and falls back to the default", str(on_os([1], windows = [2], macos = [3], linux = [4])), str(select({"//conditions:default": [1], Label("@platforms//os:windows"): [2], Label("@platforms//os:macos"): [3], Label("@platforms//os:linux"): [4]}))),
         expect_equal("on_os leaves unnamed oses to the default", str(on_os([1], macos = [3])), str(select({"//conditions:default": [1], Label("@platforms//os:macos"): [3]}))),
+        expect_equal("target_is_windows reads the windows attr", [target_is_windows(_fake_ctx("_windows_os", held)) for held in [True, False]], [True, False]),
+        expect_equal("target_is_macos reads the macos attr", [target_is_macos(_fake_ctx("_macos", held)) for held in [True, False]], [True, False]),
         expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),
     ]
+
+def _fake_ctx(attr_name, held):
+    """Returns a ctx stand-in whose named constraint attr is held or not."""
+    value = struct()
+    return struct(
+        attr = struct(**{attr_name: {platform_common.ConstraintValueInfo: value}}),
+        target_platform_has_constraint = lambda constraint: held and constraint == value,
+    )
 
 def cells_tests(name):
     """Declares the shared cell setting test."""

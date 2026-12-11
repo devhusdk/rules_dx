@@ -599,7 +599,7 @@ impl Engine<'_> {
             && let Some(first) = os_argv.first_mut()
             && let Ok(real) = fs::canonicalize(&*first)
         {
-            *first = real.into_os_string();
+            *first = without_verbatim(real).into_os_string();
         }
         for template in &command.resolve_args {
             let named = expanded(template, root, &exec_root);

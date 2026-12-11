@@ -47,8 +47,8 @@ std::wstring widen(const std::string &text) {
   if (text.empty()) {
     return {};
   }
-  const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(),
-                                       static_cast<int>(text.size()), nullptr, 0);
+  const int size = MultiByteToWideChar(
+      CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
   std::wstring wide(static_cast<std::size_t>(size), L'\0');
   MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
                       wide.data(), size);
@@ -119,15 +119,15 @@ int spawn(const std::string &exe, const std::vector<std::string> &args,
                                        out_path.c_str(), flags, kMode) == 0 &&
       posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
                                        err_path.c_str(), flags, kMode) == 0 &&
-      posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(),
-                  environ) == 0) {
+      posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(), environ) ==
+          0) {
     int status = 0;
     if (waitpid(pid, &status, 0) == pid) {
       constexpr unsigned kSignalMask = 0x7fU;
       constexpr unsigned kExitShift = 8U;
       const auto raw = static_cast<unsigned>(status);
-      code = (raw & kSignalMask) == 0U ? static_cast<int>(raw >> kExitShift)
-                                       : -1;
+      code =
+          (raw & kSignalMask) == 0U ? static_cast<int>(raw >> kExitShift) : -1;
     }
   }
   posix_spawn_file_actions_destroy(&actions);

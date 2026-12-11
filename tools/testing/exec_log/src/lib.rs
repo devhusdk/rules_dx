@@ -11,8 +11,6 @@ const INPUT_LINES: usize = 20;
 
 const ORIGIN_LINES: usize = 5;
 
-pub type Log = BTreeMap<String, String>;
-
 #[derive(Debug)]
 enum Node {
     Directory {
@@ -217,21 +215,6 @@ impl ExecLog {
             .and_then(Node::output)
             .map_or("", |(path, _)| path);
         format!("{} {} {path}", spawn.label, spawn.mnemonic)
-    }
-
-    #[inline]
-    pub fn outputs(&self, spawn: &Spawn) -> Result<Vec<(String, String)>, String> {
-        spawn
-            .outputs
-            .iter()
-            .map(|id| {
-                self.nodes
-                    .get(id)
-                    .and_then(Node::output)
-                    .map(|(path, value)| (path.to_owned(), value))
-                    .ok_or_else(|| format!("spawn output {id} has no entry"))
-            })
-            .collect()
     }
 
     #[inline]
@@ -557,12 +540,6 @@ fn input_set(bytes: &[u8]) -> Result<Node, String> {
     Ok(Node::Set { direct, transitive })
 }
 
-fn keys_by_path(log: &Log) -> BTreeMap<&str, &str> {
-    log.keys()
-        .map(|key| (key.splitn(3, ' ').nth(2).unwrap_or(""), key.as_str()))
-        .collect()
-}
-
 fn pair(bytes: &[u8]) -> Result<(String, String), String> {
     let (mut name, mut value) = (String::new(), String::new());
     for field in Fields::new(bytes) {
@@ -573,29 +550,6 @@ fn pair(bytes: &[u8]) -> Result<(String, String), String> {
         }
     }
     Ok((name, value))
-}
-
-#[must_use]
-#[inline]
-pub fn problems(first: &Log, second: &Log) -> Vec<String> {
-    let mut out = Vec::new();
-    let first_paths = keys_by_path(first);
-    let second_paths = keys_by_path(second);
-    for (path, key) in &first_paths {
-        let Some(other_key) = second_paths.get(path) else {
-            out.push(format!("`{key}` is only in the first log"));
-            continue;
-        };
-        if first[*key] != second[*other_key] {
-            out.push(format!("`{key}` differs between the logs"));
-        }
-    }
-    for (path, key) in &second_paths {
-        if !first_paths.contains_key(path) {
-            out.push(format!("`{key}` is only in the second log"));
-        }
-    }
-    out
 }
 
 #[must_use]
@@ -632,27 +586,6 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
 
 fn ran_here(spawn: &Spawn) -> bool {
     !spawn.cache_hit && spawn.runner != "remote"
-}
-
-#[inline]
-pub fn read(bytes: &[u8]) -> Result<Log, String> {
-    let parsed = ExecLog::parse(bytes)?;
-    let mut owners: BTreeMap<String, (&str, &str, String)> = BTreeMap::new();
-    for spawn in &parsed.spawns {
-        for (path, value) in parsed.outputs(spawn)? {
-            let owner = (spawn.label.as_str(), spawn.mnemonic.as_str(), value);
-            match owners.get(&path) {
-                Some(kept) if kept.0 <= owner.0 => {}
-                _ => {
-                    let _unused = owners.insert(path, owner);
-                }
-            }
-        }
-    }
-    Ok(owners
-        .into_iter()
-        .map(|(path, (label, mnemonic, value))| (format!("{label} {mnemonic} {path}"), value))
-        .collect())
 }
 
 fn runfiles(bytes: &[u8]) -> Result<Node, String> {
@@ -797,8 +730,6 @@ mod tests {
 
     const CHANGED: &str = "//:changed Genrule bazel-out/k8-fastbuild/bin/changed.out";
 
-    const FIRST: &[u8] = include_bytes!("../fixtures/first.log.zst");
-
     const MID: &str = "//:mid Genrule mid.out";
 
     const NOCACHE: &str = "//:nocache Genrule bazel-out/k8-fastbuild/bin/nocache.out";
@@ -806,43 +737,6 @@ mod tests {
     const OLD_TEXT: &[u8] = b"old\n";
 
     const SAME: &str = "//:same Genrule bazel-out/k8-fastbuild/bin/same.out";
-
-    const SECOND: &[u8] = include_bytes!("../fixtures/second.log.zst");
-
-    const STABLE: &str = "//:stable Genrule bazel-out/k8-fastbuild/bin/stable.txt";
-
-    const STAMPED: &str = "//:stamped Genrule bazel-out/k8-fastbuild/bin/stamped.txt";
-
-    #[test]
-    fn a_key_in_one_log_is_reported() {
-        let (first, mut second) = logs();
-        let _unused = second.remove(STABLE);
-        let found = problems(&first, &second);
-        assert!(
-            found
-                .iter()
-                .any(|line| line.contains("only in the first log")),
-            "{found:?}"
-        );
-        let back = problems(&second, &first);
-        assert!(
-            back.iter()
-                .any(|line| line.contains("only in the second log")),
-            "{back:?}"
-        );
-    }
-
-    #[test]
-    fn a_relabelled_output_matches_by_path() {
-        let (first, mut second) = logs();
-        for key in [STABLE, STAMPED] {
-            let value = second.remove(key).unwrap();
-            let _unused = second.insert(key.replacen("//:", "//other:", 1), value);
-        }
-        let found = problems(&first, &second);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains(STAMPED) && found[0].contains("differs"));
-    }
 
     #[test]
     fn an_input_without_an_entry_is_an_error() {
@@ -852,19 +746,6 @@ mod tests {
         });
         let err = log.inputs(&log.spawns[0]).unwrap_err();
         assert!(err.contains("input 7 has no entry"), "{err}");
-    }
-
-    #[test]
-    fn both_logs_hold_both_genrules() {
-        let (first, second) = logs();
-        for log in [&first, &second] {
-            assert_eq!(
-                log.keys().map(String::as_str).collect::<Vec<_>>(),
-                [STABLE, STAMPED]
-            );
-        }
-        assert_eq!(first[STABLE], second[STABLE]);
-        assert_ne!(first[STAMPED], second[STAMPED]);
     }
 
     fn by_key<'a>(log: &'a ExecLog, key: &str) -> &'a Spawn {
@@ -1082,38 +963,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn directory_outputs_are_keyed_by_sorted_child_hashes() {
-        let child = |path: &str, hash: &str| {
-            let digest = field(0x0a, hash.as_bytes());
-            [field(0x0a, path.as_bytes()), field(0x12, &digest)].concat()
-        };
-        let dir = [
-            field(0x0a, b"out/d"),
-            field(0x12, &child("out/d/b", "bb")),
-            field(0x12, &child("out/d/a", "cc")),
-        ]
-        .concat();
-        let spawn = [
-            field(0x32, &[0x28, 0x01]),
-            field(0x3a, b"//:d"),
-            field(0x42, b"M"),
-        ]
-        .concat();
-        let first = [vec![0x08, 0x01], field(0x22, &dir)].concat();
-        let second = field(0x3a, &spawn);
-        let raw = [
-            vec![u8::try_from(first.len()).unwrap()],
-            first,
-            vec![u8::try_from(second.len()).unwrap()],
-            second,
-        ]
-        .concat();
-        let zst = encoding::compress_to_vec(raw.as_slice(), CompressionLevel::Fastest);
-        let log = read(&zst).unwrap();
-        assert_eq!(log["//:d M out/d"], "bb cc");
-    }
-
     fn entry(id: u8, body: &[u8]) -> Vec<u8> {
         let entry = [vec![0x08, id], body.to_vec()].concat();
         [vec![u8::try_from(entry.len()).unwrap()], entry].concat()
@@ -1130,11 +979,6 @@ mod tests {
             path: path.to_owned(),
             hash: hash.to_owned(),
         }
-    }
-
-    #[test]
-    fn garbage_is_an_error() {
-        let _unused = read(b"not zstd").unwrap_err();
     }
 
     fn genrule(label: &str, input_set: u64, output: u64, digest: &str, millis: u64) -> Spawn {
@@ -1173,10 +1017,6 @@ mod tests {
         );
         assert_eq!(old["changed.txt"], dx_digest::sha256_hex(OLD_TEXT));
         assert_ne!(old["changed.txt"], new["changed.txt"]);
-    }
-
-    fn logs() -> (Log, Log) {
-        (read(FIRST).unwrap(), read(SECOND).unwrap())
     }
 
     fn one(spawn: Spawn) -> ExecLog {
@@ -1289,13 +1129,5 @@ mod tests {
             !nocache.remote_cacheable && nocache.digest.is_empty(),
             "{nocache:?}"
         );
-    }
-
-    #[test]
-    fn the_time_dependent_rule_differs() {
-        let (first, second) = logs();
-        let found = problems(&first, &second);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains(STAMPED) && found[0].contains("differs"));
     }
 }

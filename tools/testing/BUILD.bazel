@@ -316,7 +316,6 @@ rust_binary(
     deps = [
         "//cli/process:dx_process",
         "//tools/testing/exec_log:dx_testing_exec_log",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -479,4 +478,48 @@ action_replay_test(
 action_replay_test(
     name = "rust_action_replay_test",
     targets = ["//tools/testing/exec_log:dx_testing_exec_log"],
+)
+
+action_replay_test(
+    name = "go_action_replay_test",
+    targets = ["//go/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "java_action_replay_test",
+    targets = ["//java/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "kotlin_action_replay_test",
+    targets = ["//kotlin/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "scala_action_replay_test",
+    targets = ["//scala/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "python_action_replay_test",
+    targets = ["//python/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "haskell_action_replay_test",
+    targets = ["//haskell/tests/fixtures/runtime:probe_bin"],
+)
+
+test_suite(
+    name = "action_replay_tests",
+    tests = [
+        ":cc_action_replay_test",
+        ":go_action_replay_test",
+        ":haskell_action_replay_test",
+        ":java_action_replay_test",
+        ":kotlin_action_replay_test",
+        ":python_action_replay_test",
+        ":rust_action_replay_test",
+        ":scala_action_replay_test",
+    ],
 )

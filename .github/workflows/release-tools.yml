@@ -79,7 +79,8 @@ jobs:
           fi
           bazel_bin="$(command -v bazel)"
           case "$host" in windows-*) bazel_bin="$(cygpath -w "$bazel_bin")" ;; esac
-          bazel run //tools/testing:determinism_check -- --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism-rust" ${flags[@]+"${flags[@]}"} //rust/private/quality/tools:deadnix //rust/private/quality/tools:selene //rust/private/quality/tools:topiary //rust/private/quality/tools:progenitor
+          bazel test ${flags[@]+"${flags[@]}"} //tools/testing:rust_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism-rust" ${flags[@]+"${flags[@]}"} //rust/private/quality/tools:deadnix //rust/private/quality/tools:selene //rust/private/quality/tools:topiary //rust/private/quality/tools:progenitor
           case "$host" in
             linux-*)
               for tool in deadnix selene topiary progenitor; do
@@ -115,7 +116,8 @@ jobs:
                 echo "dx-kcov-$host is dynamically linked" >&2
                 exit 1
               fi
-              bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" //tools/coverage/kcov:kcov_static
+              bazel test //tools/testing:cc_action_replay_test
+              bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" //tools/coverage/kcov:kcov_static
               ;;
           esac
           if [ "$host" = linux-x86_64 ]; then
@@ -187,7 +189,8 @@ jobs:
             cp "$built" "$out/dx-llvm-runtimes-$platform.tar.zst"
             tar -tf "$out/dx-llvm-runtimes-$platform.tar.zst" | grep -E '^(\./)?lib/libclang_rt\.builtins\.a$' > /dev/null || { echo "dx-llvm-runtimes-$platform.tar.zst has no lib/libclang_rt.builtins.a" >&2; exit 1; }
           done
-          bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
+          bazel test //tools/testing:cc_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -227,7 +230,8 @@ jobs:
             esac
             test "$(tar -tzf "$asset" | grep -cE "$want")" -eq 1 || { echo "$asset has no single bin/ launcher" >&2; exit 1; }
           done
-          bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "$target"
+          bazel test //tools/testing:python_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "$target"
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -297,7 +301,8 @@ jobs:
           cp "$out/dx-go-linux-x86_64" "$check/dx_modfmt"
           (cd "$check" && ./dx_modfmt -c)
           rm -rf "$check"
-          bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
+          bazel test //tools/testing:go_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -345,7 +350,8 @@ jobs:
             cp "$root/$(bazel cquery --output=files "${jar%% *}")" "$out/${jar#* }"
             unzip -l "$out/${jar#* }" META-INF/MANIFEST.MF >/dev/null || { echo "$out/${jar#* } is not a jar" >&2; exit 1; }
           done
-          bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
+          bazel test //tools/testing:java_action_replay_test //tools/testing:kotlin_action_replay_test //tools/testing:scala_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" "${targets[@]}"
           ls -l "$out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -424,7 +430,8 @@ jobs:
           done
           bazel_bin="$(command -v bazel)"
           case "$HOST" in windows-*) bazel_bin="$(cygpath -w "$bazel_bin")" ;; esac
-          bazel run //tools/testing:determinism_check -- --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "${targets[@]}"
+          bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
+          bazel run //tools/testing:determinism_check -- relocated --bazel "$bazel_bin" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "${targets[@]}"
           ext=""
           case "$HOST" in windows-*) ext=".exe" ;; esac
           cp "$out/dx-hpc-lcov-$HOST" "$RUNNER_TEMP/hpc-lcov-check$ext"
@@ -534,7 +541,8 @@ jobs:
               ;;
           esac
           if test "$DETERMINISM" != false; then
-            bazel run //tools/testing:determinism_check -- --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "$TARGET"
+            bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
+            bazel run //tools/testing:determinism_check -- relocated --bazel "$(command -v bazel)" --out "$RUNNER_TEMP/determinism" ${flags[@]+"${flags[@]}"} "$TARGET"
           fi
           "$out/$asset" --version
           if test "$LICENSE" = true; then

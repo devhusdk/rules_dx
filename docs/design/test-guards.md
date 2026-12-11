@@ -11,14 +11,12 @@ The guards check the rules of `docs/design/tests.md`.
 
 ## Determinism
 
-- `//tools/testing:determinism_check` builds its patterns twice, each in a fresh output base with no disk or remote cache, and compares the two compact execution logs with `dx_testing_exec_log`.
-- With `--kinds` it adds one target per `entry_points` kind of every `<lang>/lang.json`: a `query` lists the non-manual ones, a `cquery` drops those with `IncompatiblePlatformProvider`, and the first label of each kind is kept. The builds pass `--skip_incompatible_explicit_targets`.
-- The builds pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint`, so lint actions are neither run nor compared. Every build action still is.
-- Each build deletes its output base after `shutdown`.
-- Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
-- Outputs match between the logs by path; `<label> <mnemonic>` only names the action. It fails for an output that differs or is in one log only.
 - `determinism_check relocated <first> <second>` reads two compact execution logs of the same build in two output bases, both with the cache on. It fails for a spawn of the second build that is not a cache hit, and for an action key that differs between the logs or is in one log only.
-- `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one twice, in two scratch roots, comparing the output bytes. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, or two inputs on one runfiles path.
+- `determinism_check relocated --bazel <bazel> --out <dir> <patterns>` builds the patterns twice, each in a fresh output base under `<dir>` with the cache on, then compares the two logs the same way.
+- The builds pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint`, so lint actions are not built. Each build deletes its output base after `shutdown`.
+- Flags precede `--`, patterns follow, so `-//pkg/...` excludes.
+- `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect and runs each one twice, in two scratch roots, comparing the output bytes. It is a cached test keyed on those actions and inputs. It lists the actions it does not replay: a tree artifact output, a param file, a tool runfiles tree input, or two inputs on one runfiles path.
+- `//tools/testing:action_replay_tests` holds one replay test per release language: C++, Go, Haskell, Java, Kotlin, Python, Rust and Scala.
 
 ## Prebuilt guards
 

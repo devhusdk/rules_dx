@@ -1,7 +1,7 @@
 """Hermetic flang-rt source acquisition."""
 
-load("//core:fetch.bzl", "fetch_pinned")
-load(":pins.bzl", "FLANG_RT_PREFIX", "FLANG_RT_SHA256", "FLANG_RT_URLS")
+load("//core:fetch.bzl", "fetch_pin")
+load(":pins.bzl", "FLANG_RT")
 
 HUB_NAME = "dx_fortran_toolchains"
 
@@ -24,9 +24,9 @@ def flang_rt_build(template, hub):
 
 def _flang_rt_impl(rctx):
     archive = "_src/llvm-project.tar.xz"
-    fetch_pinned(rctx, urls = FLANG_RT_URLS, download_as = archive, sha256 = FLANG_RT_SHA256)
+    fetch_pin(rctx, FLANG_RT, download_as = archive)
     for tree in FLANG_RT_TREES:
-        rctx.extract(archive, output = tree, strip_prefix = FLANG_RT_PREFIX + "/" + tree)
+        rctx.extract(archive, output = tree, strip_prefix = FLANG_RT["strip_prefix"] + "/" + tree)
     rctx.delete("_src")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", flang_rt_build(rctx.read(rctx.attr.build_file), HUB_NAME))

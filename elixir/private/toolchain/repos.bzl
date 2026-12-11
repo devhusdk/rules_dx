@@ -1,8 +1,8 @@
 """Hermetic Elixir acquisition and toolchain registration."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 load("//elixir/private:hex.bzl", "hex_extract")
-load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_SHA256", "ELIXIR_URLS", "ELIXIR_VERSION")
+load(":pins.bzl", "CREDO_PACKAGES", "DIALYZER_PLT_ELIXIR", "ELIXIR", "ELIXIR_APPLICATIONS", "ELIXIR_VERSION")
 
 DIST_NAME = "dx_elixir"
 
@@ -130,7 +130,7 @@ credo_repo = repository_rule(
 )
 
 def _dist_impl(rctx):
-    fetch_pinned(rctx, urls = ELIXIR_URLS, sha256 = ELIXIR_SHA256, type = "zip")
+    fetch_pin(rctx, ELIXIR, type = "zip")
     if rctx.read("VERSION").strip() != ELIXIR_VERSION:
         fail("Elixir archive is not release " + ELIXIR_VERSION)
     for app in ELIXIR_APPLICATIONS:

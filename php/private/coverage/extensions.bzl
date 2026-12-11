@@ -12,8 +12,8 @@ def _php_coverage_impl(mctx):
     for cell, coverage in sorted(pins["coverage"].items()):
         php_coverage_runtime(
             name = COVERAGE_PREFIX + cell,
-            pcov = [coverage["pcov"]["sha256"]] + coverage["pcov"]["urls"],
-            php = [coverage["php"]["sha256"]] + coverage["php"]["urls"],
+            pcov = json.encode(coverage["pcov"]),
+            php = json.encode(coverage["php"]),
         )
     for cell, headers in sorted(pins["headers"].items()):
         php_archive(

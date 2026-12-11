@@ -1,6 +1,6 @@
 """Hermetic PHP, Composer and PHPUnit acquisition and toolchain registration."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 
 HUB_NAME = "dx_php_toolchains"
 
@@ -45,10 +45,9 @@ def phar_build(file):
     return 'package(default_visibility = ["//visibility:public"])\n\nexports_files([{}])\n'.format(repr(file))
 
 def _archive_impl(rctx):
-    fetch_pinned(
+    fetch_pin(
         rctx,
-        urls = rctx.attr.urls,
-        sha256 = rctx.attr.sha256,
+        rctx.attr,
         download_as = rctx.attr.download_as,
         strip_prefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,

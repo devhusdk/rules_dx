@@ -1,6 +1,6 @@
 """The cached hex repository: the locked Hex releases of one dx lock."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 
 visibility(["//elixir/..."])
 
@@ -33,13 +33,7 @@ def _hex_repo_impl(rctx):
         name = package["name"]
         scratch = "_hex_" + name
         for archive in package["archives"]:
-            fetch_pinned(
-                rctx,
-                urls = archive["urls"],
-                sha256 = archive["sha256"],
-                output = scratch,
-                type = "tar",
-            )
+            fetch_pin(rctx, archive, output = scratch, type = "tar")
             rctx.extract(scratch + "/contents.tar.gz", output = name)
             rctx.delete(scratch)
         lang = "elixir" if rctx.path(name + "/" + rctx.attr.manifest).exists else "erlang"

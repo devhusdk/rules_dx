@@ -55,8 +55,23 @@ jobs:
           local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
           SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}
         run: tools/ci/check.sh
+      - name: Check the Bazel profiles hold no secret
+        id: scan-profiles
+        if: ${{ always() }}
+        uses: ./.github/actions/assert-no-secret
+        with:
+          path: ${{ runner.temp }}/dx-profiles
+      - name: Upload the Bazel profiles
+        if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bazel-profiles-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dx-profiles
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the test logs when dx check failed
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

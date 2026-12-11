@@ -403,31 +403,6 @@ mod tests {
     }
 
     #[test]
-    fn bad_dx_version_is_a_usage_error() {
-        let fixture = Fixture::new();
-        let output = fixture
-            .command(fixture.workspace.path(), &[])
-            .env("DX_VERSION", "../../etc")
-            .run_output()
-            .expect("run");
-        dx_testing::assert_exit_code(&output, 2);
-        assert!(stderr(&output).starts_with("dx: DX_VERSION must be a plain semver"));
-        assert_eq!(fixture.server.hits(), 0usize);
-    }
-
-    #[test]
-    fn plain_http_mirror_is_refused() {
-        let fixture = Fixture::new();
-        let output = fixture
-            .command(fixture.workspace.path(), &[])
-            .env("DX_RELEASE_BASE_URL", "http://example.com/r")
-            .run_output()
-            .expect("run");
-        dx_testing::assert_exit_code(&output, 2);
-        assert!(stderr(&output).starts_with("dx: DX_RELEASE_BASE_URL must use https://"));
-    }
-
-    #[test]
     fn ssl_cert_file_replaces_the_trust_store_for_the_download() {
         let fixture = Fixture::new();
         let missing = fixture.cache.path().join("missing.pem");

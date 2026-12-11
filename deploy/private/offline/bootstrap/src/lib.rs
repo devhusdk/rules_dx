@@ -10,6 +10,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_deploy_tools::Env;
 use dx_path::host::{Arch, Os};
 use dx_path::state;
 use dx_path::state::ADVISORY;
@@ -172,7 +173,7 @@ pub fn usage() -> String {
 }
 
 #[inline]
-pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
+pub fn parse_args(args: &[String], env: &Env) -> Result<Command, BootstrapError> {
     let mut options = Options {
         bundle: None,
         advisory: None,
@@ -205,10 +206,8 @@ pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
         }
         index = index.saturating_add(2);
     }
-    let home = env::var("HOME").ok();
-    let profile = env::var("USERPROFILE").ok();
     options.install_dir = install_dir
-        .or_else(|| default_install_dir(home.as_deref(), profile.as_deref()))
+        .or_else(|| default_install_dir(env.var("HOME"), env.var("USERPROFILE")))
         .ok_or(BootstrapError::NoInstallDir)?;
     Ok(Command::Bootstrap(options))
 }

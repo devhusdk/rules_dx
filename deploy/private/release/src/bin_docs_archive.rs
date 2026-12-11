@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_deploy_tools::Env;
 use dx_release_tools::ReleaseError;
 
 const TOOL: &str = "docs_archive";
@@ -84,11 +85,11 @@ fn write_with(inputs: &DocsArchiveInputs<'_>, docs: &[PathBuf]) -> Result<String
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 15298
-fn run(argv: &[String]) -> i32 {
+fn run(argv: &[String], env: &Env) -> i32 {
     let Some(inputs) = parse_docs_archive_args(argv) else {
         return dx_release_tools::bin_usage(TOOL, "<tag> <commit> <out-dir>");
     };
-    let docs = doc_files_of(std::env::var_os("DX_STARLARK_DOCS"));
+    let docs = doc_files_of(env.var_os("DX_STARLARK_DOCS").map(OsString::from));
     match write_with(&inputs, &docs) {
         Ok(text) => {
             print!("{text}");
@@ -99,7 +100,7 @@ fn run(argv: &[String]) -> i32 {
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    std::process::exit(run(&std::env::args().collect::<Vec<_>>(), &Env::process()));
 }
 // LCOV_EXCL_STOP - reason: end process shim, issue: 15298
 

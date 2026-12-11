@@ -16,7 +16,10 @@ rust_binary(
     crate_name = "bootstrap_offline",
     crate_root = "bootstrap_offline.rs",
     visibility = ["//visibility:public"],
-    deps = ["//deploy/private/offline/bootstrap:dx_bootstrap"],
+    deps = [
+        "//deploy/private:dx_deploy_tools",
+        "//deploy/private/offline/bootstrap:dx_bootstrap",
+    ],
 )
 
 filegroup(

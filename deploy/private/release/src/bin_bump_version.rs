@@ -3,6 +3,7 @@
 use core::fmt;
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_deploy_tools::Env;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::path::{Path, PathBuf};
 
@@ -433,7 +434,9 @@ fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
+    let workspace = Env::process()
+        .var_os("BUILD_WORKSPACE_DIRECTORY")
+        .map(PathBuf::from);
     match run(&args, workspace.clone())
         .and_then(|message| refresh_lock(workspace.as_deref()).map(|()| message))
     {

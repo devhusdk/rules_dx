@@ -6,6 +6,7 @@ use super::{
 };
 use core::error::Error;
 use core::time::Duration;
+use dx_deploy_tools::Env;
 use std::fs;
 use std::fs::File;
 use std::time::SystemTime;
@@ -247,32 +248,41 @@ fn args(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn help_is_its_own_command() {
-    assert!(matches!(parse_args(&args(&["-h"])), Ok(Command::Help)));
-    assert!(matches!(parse_args(&args(&["--help"])), Ok(Command::Help)));
+    assert!(matches!(
+        parse_args(&args(&["-h"]), &Env::default()),
+        Ok(Command::Help)
+    ));
+    assert!(matches!(
+        parse_args(&args(&["--help"]), &Env::default()),
+        Ok(Command::Help)
+    ));
 }
 
 #[test]
 fn a_bad_argument_is_a_plain_refusal() {
-    let unknown = parse_args(&args(&["--nope"])).expect_err("unknown flag");
+    let unknown = parse_args(&args(&["--nope"]), &Env::default()).expect_err("unknown flag");
     assert!(matches!(unknown, BootstrapError::UnknownArgument(_)));
     assert_eq!(unknown.to_string(), "unknown argument '--nope'");
-    let error = parse_args(&args(&["--bundle"])).expect_err("flag without value");
+    let error = parse_args(&args(&["--bundle"]), &Env::default()).expect_err("flag without value");
     assert!(matches!(error, BootstrapError::FlagNeedsDir(_)));
     assert_eq!(error.to_string(), "--bundle needs a DIR");
 }
 
 #[test]
 fn flags_parse_into_bootstrap_options() {
-    let parsed = parse_args(&args(&[
-        "--bundle",
-        "b",
-        "--advisory",
-        "a",
-        "--install-dir",
-        "i",
-        "--workspace",
-        "w",
-    ]));
+    let parsed = parse_args(
+        &args(&[
+            "--bundle",
+            "b",
+            "--advisory",
+            "a",
+            "--install-dir",
+            "i",
+            "--workspace",
+            "w",
+        ]),
+        &Env::default(),
+    );
     assert_eq!(
         parsed.expect("options"),
         Command::Bootstrap(Options {
@@ -307,6 +317,22 @@ fn the_default_install_dir_is_under_home_then_userprofile() {
     );
     assert_eq!(default_install_dir(None, None), None);
     assert_eq!(default_install_dir(Some(""), Some("")), None);
+}
+
+#[test]
+fn the_install_dir_defaults_from_the_given_env() {
+    let env = Env::from([("HOME", "/home/a"), ("USERPROFILE", "/users/b")]);
+    let Ok(Command::Bootstrap(options)) = parse_args(&args(&[]), &env) else {
+        panic!("bootstrap options");
+    };
+    assert_eq!(
+        options.install_dir,
+        default_install_dir(Some("/home/a"), None).expect("dir")
+    );
+    assert!(matches!(
+        parse_args(&args(&[]), &Env::default()),
+        Err(BootstrapError::NoInstallDir)
+    ));
 }
 
 #[test]

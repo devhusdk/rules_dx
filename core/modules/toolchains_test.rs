@@ -151,6 +151,31 @@ mod tests {
         hub.split('{').next().expect("hub").to_owned()
     }
 
+    const PLATFORM_KEY_LOAD: &str = "load(\"//core:platform_key.bzl\", \"platform_constraints\")\n";
+
+    fn expand_platform_constraints(build: &str, table: &Value) -> String {
+        build
+            .replace(PLATFORM_KEY_LOAD, "")
+            .lines()
+            .map(|line| {
+                let Some((head, call)) = line.split_once("platform_constraints(\"") else {
+                    return line.to_owned();
+                };
+                let (key, rest) = call.split_once("\")").expect("closing quote");
+                let labels = platform_labels(table, key)
+                    .into_iter()
+                    .map(|label| format!("\"{label}\""));
+                let extra = rest
+                    .strip_prefix(" + [")
+                    .and_then(|tail| tail.strip_suffix("],"))
+                    .map(str::to_owned);
+                let all = labels.chain(extra).collect::<Vec<_>>().join(", ");
+                format!("{head}[{all}],")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
         let root = dx_testing::rules_dx_source().unwrap();
         let table = json(&root.join("platforms/platforms.json"));
@@ -160,7 +185,12 @@ mod tests {
             let manifest = json(&root.join(&lang).join("lang.json"));
             let build = fs::read_to_string(root.join("toolchains").join(&lang).join("BUILD.bazel"))
                 .expect("read BUILD.bazel");
-            check(&lang, &table, &manifest, &build);
+            check(
+                &lang,
+                &table,
+                &manifest,
+                &expand_platform_constraints(&build, &table),
+            );
         }
     }
 

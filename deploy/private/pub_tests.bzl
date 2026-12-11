@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load(":pub.bzl", "FLUTTER_TOOLCHAIN")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
 def pub_unit_tests(name):
@@ -50,6 +51,17 @@ def pub_unit_tests(name):
         ],
     )
 
+_FlutterProbeInfo = provider(doc = "Whether a flutter toolchain resolves.", fields = {"present": "True when one resolves."})
+
+def _flutter_probe_impl(ctx):
+    return [_FlutterProbeInfo(present = ctx.toolchains[FLUTTER_TOOLCHAIN] != None)]
+
+_flutter_probe = rule(
+    implementation = _flutter_probe_impl,
+    doc = "Reports whether the optional flutter toolchain resolves, as it does for pub_deploy.",
+    toolchains = [config_common.toolchain_type(FLUTTER_TOOLCHAIN, mandatory = False)],
+)
+
 def _config_content_test_impl(ctx):
     env = analysistest.begin(ctx)
     writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
@@ -63,16 +75,22 @@ def _config_content_test_impl(ctx):
         apitool.startswith("_main/dart/private/tools/dart_apitool/") and apitool.endswith(".dill"),
         "config must carry the dart_apitool kernel: " + apitool,
     )
-    asserts.true(env, "flutter_dart_rloc" in content, "config must carry the pinned flutter dart: " + content)
-    asserts.true(env, "flutter.version.json" in content, "config must carry the flutter root: " + content)
+    flutter = ctx.attr.flutter_probe[_FlutterProbeInfo].present
+    asserts.equals(env, flutter, "flutter_dart_rloc" in content, "config carries the pinned flutter dart iff a flutter toolchain resolves: " + content)
+    asserts.equals(env, flutter, "flutter.version.json" in content, "config carries the flutter root iff a flutter toolchain resolves: " + content)
     return analysistest.end(env)
 
-_config_content_test = analysistest.make(_config_content_test_impl)
+_config_content_test = analysistest.make(
+    _config_content_test_impl,
+    attrs = {"flutter_probe": attr.label(mandatory = True, providers = [_FlutterProbeInfo])},
+)
 
 def pub_config_content_tests(name):
     """Checks that the pub config defaults api_compat to fail against the registry."""
+    _flutter_probe(name = name + "_flutter_probe")
     _config_content_test(
         name = name,
         size = "small",
+        flutter_probe = ":" + name + "_flutter_probe",
         target_under_test = ":pub_demo_config",
     )

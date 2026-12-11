@@ -1,14 +1,8 @@
 #[cfg(test)]
 #[path = "slot_pool_tests.rs"]
 mod slot_pool_tests;
-use core::num::NonZeroUsize;
-use core::ops::Range;
-use dx_atomic_fs::lease;
 use std::fs;
-use std::fs::TryLockError;
-use std::fs::{File, OpenOptions};
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const MAX_HEAP_GIB: u64 = 18;
 
@@ -17,8 +11,6 @@ pub const MIN_HEAP_GIB: u64 = 5;
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 
 pub const BYTES_PER_SLOT: u64 = 8 << 30i32;
-
-pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30i32;
 
 pub const MAX_SLOTS: usize = 16;
 
@@ -35,13 +27,6 @@ pub const HEAP_RETURN_ARGS: [&str; 3] = [
     "--host_jvm_args=-XX:MaxHeapFreeRatio=15",
     "--host_jvm_args=-XX:G1PeriodicGCInterval=30000",
 ];
-
-#[derive(Debug, Default)]
-#[non_exhaustive]
-pub struct Reserve {
-    pub busy: Vec<usize>,
-    pub held: Vec<File>,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -61,29 +46,19 @@ impl Budget {
 
     #[must_use]
     #[inline]
-    pub fn new(
-        total: Option<u64>,
-        nested: u64,
-        lane_bytes: u64,
-        setting: Option<NonZeroUsize>,
-    ) -> Self {
+    pub fn new(total: Option<u64>, lane_bytes: u64) -> Self {
         let Some(memory) = total else {
             return Self {
                 heap_gib: UNKNOWN_MEMORY_HEAP_GIB,
-                lanes: setting.map_or(1, NonZeroUsize::get),
+                lanes: 1,
                 usable: 0,
                 worker_mb: 0,
             };
         };
-        let usable = usable_memory(memory, nested);
-        let lanes = setting.map_or_else(
-            || {
-                usize::try_from(usable.checked_div(lane_bytes).unwrap_or(0))
-                    .unwrap_or(MAX_SLOTS)
-                    .clamp(1, MAX_SLOTS)
-            },
-            NonZeroUsize::get,
-        );
+        let usable = usable_memory(memory);
+        let lanes = usize::try_from(usable.checked_div(lane_bytes).unwrap_or(0))
+            .unwrap_or(MAX_SLOTS)
+            .clamp(1, MAX_SLOTS);
         let fifths = |parts: u64| {
             usable
                 .saturating_mul(parts)
@@ -170,18 +145,18 @@ pub fn worktree_lane(env_get: &dyn Fn(&str) -> Option<String>) -> Lane {
 
 #[must_use]
 #[inline]
-pub fn usable_memory(total: u64, nested: u64) -> u64 {
+pub fn usable_memory(total: u64) -> u64 {
     let reserve = total
         .checked_div(8)
         .unwrap_or(0)
         .clamp(MIN_OS_RESERVE, MAX_OS_RESERVE);
-    total.saturating_sub(reserve).saturating_sub(nested)
+    total.saturating_sub(reserve)
 }
 
 #[must_use]
 #[inline]
 pub fn slot_budget(memory: Option<u64>, lane_bytes: u64) -> Budget {
-    Budget::new(memory, 0, lane_bytes, None)
+    Budget::new(memory, lane_bytes)
 }
 
 #[must_use]
@@ -194,53 +169,6 @@ pub fn slot_heap_gib(memory: Option<u64>, lane_bytes: u64) -> u64 {
 #[inline]
 pub fn slot_heap_arg(memory: Option<u64>, lane_bytes: u64) -> String {
     format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory, lane_bytes))
-}
-
-#[must_use]
-#[inline]
-pub fn slot_count(memory: u64, nested: u64, lane_bytes: u64) -> usize {
-    Budget::new(Some(memory), nested, lane_bytes, None).lanes
-}
-
-#[inline]
-pub fn slots_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    let cache = crate::user_cache_dir(env_get)?;
-    Some(cache.join("dx").join("slots"))
-}
-
-#[must_use]
-#[inline]
-pub fn slot_path(dir: &Path, index: usize) -> PathBuf {
-    dir.join(format!("slot-{index}.lock"))
-}
-
-#[inline]
-pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
-    let first = if shared {
-        lease::try_lock_file_shared(path, true)
-    } else {
-        lease::try_lock_file(path, true)
-    };
-    let error = match first {
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => error,
-        other => return other,
-    };
-    let Ok(file) = OpenOptions::new().read(true).open(path) else {
-        return Err(error);
-    };
-    if !file.metadata().is_ok_and(|meta| meta.is_file()) {
-        return Err(error); // LCOV_EXCL_LINE - reason: a write-protected non-file slot cannot be built portably, issue: 8104
-    }
-    let locked = if shared {
-        file.try_lock_shared()
-    } else {
-        file.try_lock()
-    };
-    match locked {
-        Ok(()) => Ok(Some(file)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(_)) => Err(error), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 8104
-    }
 }
 
 #[cfg(target_os = "linux")]
@@ -363,21 +291,4 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
             return limit;
         }
     }
-}
-
-#[must_use]
-#[inline]
-pub fn hold_reserve(dir: &Path, range: Range<usize>) -> Reserve {
-    let mut reserve = Reserve::default();
-    if range.is_empty() || fs::create_dir_all(dir).is_err() {
-        reserve.busy.extend(range);
-        return reserve;
-    }
-    for index in range {
-        match lock_slot(&slot_path(dir, index), true) {
-            Ok(Some(file)) => reserve.held.push(file),
-            _ => reserve.busy.push(index),
-        }
-    }
-    reserve
 }

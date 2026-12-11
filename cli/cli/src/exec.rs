@@ -51,7 +51,7 @@ use dx_plan::args::{Command, Invocation};
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
 pub use dx_exec_core::common::{ActionTally, Env, print_actions};
 pub use dx_exec_core::failure::{
-    cancel, install_panic_events, install_panic_hint, set_usage_command, slot_stop,
+    cancel, install_panic_events, install_panic_hint, set_usage_command,
 };
 pub use dx_exec_update::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};

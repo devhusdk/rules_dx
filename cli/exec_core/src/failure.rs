@@ -7,8 +7,6 @@ use dx_output::{
 use dx_plan::args::Command;
 use dx_plan::args::help;
 use dx_plan::resolve::{QueryFailure, ResolveError};
-use dx_plan::slots::SLOTS_BUSY_CODE;
-use dx_plan::slots::Stop;
 use dx_process::{interrupted_code, operational_code, pre_exec_code};
 use dx_process_core::interrupted;
 use std::io;
@@ -333,18 +331,6 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
     exit
 }
 
-#[inline]
-pub fn slot_stop(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, stop: Stop) -> i32 {
-    match stop {
-        Stop::Signal(signo) => cancel(output, out, err, signo),
-        Stop::Busy(holder) => {
-            let message = format!("no build slot freed in time (held by {holder})");
-            let failure = Failure::new(SLOTS_BUSY_CODE, &message, 1).without_usage();
-            report_failure(output, out, err, &failure)
-        }
-    }
-}
-
 fn panic_message(info: &PanicHookInfo<'_>) -> String {
     let payload = info.payload();
     let text = payload
@@ -484,24 +470,6 @@ mod tests {
         assert_eq!(kinds[0]["code"], "cancelled");
         assert_eq!(kinds[1]["event"], "command_finished");
         assert_eq!(kinds[1]["exit_code"], 143i32);
-    }
-
-    #[test]
-    fn a_busy_slot_wait_fails_with_slots_busy_and_closes_the_json_stream() {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let stop = Stop::Busy("pid 7".to_owned());
-        let code = slot_stop(OutputMode::Json, &mut out, &mut err, stop);
-        assert_eq!(code, 1i32);
-        let events: Vec<serde_json::Value> = String::from_utf8(out)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        assert_eq!(events[0]["event"], "error");
-        assert_eq!(events[0]["code"], "slots_busy");
-        assert!(events[0]["message"].as_str().unwrap().contains("pid 7"));
-        assert_eq!(events[1]["event"], "command_finished");
-        assert_eq!(events[1]["exit_code"], 1i32);
     }
 
     #[test]

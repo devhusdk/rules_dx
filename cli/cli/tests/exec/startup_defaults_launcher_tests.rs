@@ -411,19 +411,6 @@ fn no_color_controls_auto_color_and_explicit_modes_win() {
 }
 
 #[test]
-fn bad_build_slots_exit_two_from_the_binary() {
-    let scratch = sample_workspace("dx-bad-build-slots-");
-    let root = scratch.path();
-    let (code, out, err) = run_dx(root, &["status", "--build-slots=0"], &[]);
-    assert_eq!(code, Some(2i32), "{err}");
-    assert!(out.is_empty(), "{out}");
-    assert!(err.contains("--build-slots"), "{err}");
-    let (code_2, _, err_2) = run_dx(root, &["status"], &[("DX_BUILD_SLOTS", "many")]);
-    assert_eq!(code_2, Some(2i32), "{err_2}");
-    assert!(err_2.contains("DX_BUILD_SLOTS"), "{err_2}");
-}
-
-#[test]
 fn worktree_release_relative_path_uses_the_working_directory() {
     let ws = sample_workspace("dx-startup-wt-release-ws-");
     drop(

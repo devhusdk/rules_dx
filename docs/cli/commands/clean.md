@@ -29,8 +29,6 @@ dx clean [--bazel | --expunge]
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
-| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 `--bazel` and `--expunge` use your `--bazel-startup-option` values. Bazel keeps its build outputs in an *output base* directory. In a `dx worktree` slot, pass the slot's `--output_base`, and only that slot's output base is cleaned.

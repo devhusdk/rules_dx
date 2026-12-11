@@ -37,8 +37,6 @@ dx completion <shell>
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
-| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 `dx completion` takes no other flag. `--output=json`, `--diff` and `-- bazel-options` are usage errors. `DX_OUTPUT=json` falls back to text.

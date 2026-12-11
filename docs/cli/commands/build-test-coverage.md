@@ -100,8 +100,6 @@ dx run --release //app -- --port 8080
 | `-q, --quiet` | all four | Hide summaries. |
 | `-v, --verbose` | all four | Show more logs, including full Bazel output. |
 | `--color auto\|always\|never` | all four | Set color output. |
-| `--build-slots <auto\|n\|off>` | all four | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | all four | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | all four | Pass one Bazel startup option. Repeatable. |
 
 With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `--debug` and `--release` conflict. Both change compilation only.

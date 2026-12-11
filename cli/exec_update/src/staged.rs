@@ -43,16 +43,12 @@ pub(super) struct ToolRun {
     pub wrote: Option<Vec<String>>,
 }
 
-pub(super) enum StagedError {
-    Exit(i32),
-    Failed {
-        message: String,
-        code: Option<&'static str>,
-    },
+pub(super) struct StagedError {
+    pub(super) message: String,
+    pub(super) code: Option<&'static str>,
 }
 
-pub(super) type LaunchTool<'input> =
-    dyn FnMut(&[String], &[(String, String)]) -> Result<ToolRun, i32> + 'input;
+pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
 
 pub(super) type Differing = (String, Vec<u8>);
 
@@ -98,7 +94,7 @@ pub(super) fn run_staged_core(
 ) -> Result<Vec<Differing>, StagedError> {
     macro_rules! fail {
         ($($arg:tt)*) => {
-            return Err(StagedError::Failed {
+            return Err(StagedError {
                 message: format!("failed to {verb} {name}: {}", format!($($arg)*)),
                 code: None,
             })
@@ -117,9 +113,9 @@ pub(super) fn run_staged_core(
         Ok(argv) => argv,
         Err(error) => fail!("{error}"),
     };
-    let ran = launch(&argv, &run.env(&scratch.0)).map_err(StagedError::Exit)?;
+    let ran = launch(&argv, &run.env(&scratch.0));
     if let Some(wrote) = ran.wrote {
-        return Err(StagedError::Failed {
+        return Err(StagedError {
             message: format!(
                 "failed to {verb} {name}: check_wrote: {} (restored); {} must only write into its scratch output folder",
                 wrote.join(", "),

@@ -3,6 +3,7 @@ extern crate alloc;
 // LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 pub mod adopt;
+pub mod after_first_line;
 pub mod exec;
 pub mod multicall;
 pub mod portable_git;

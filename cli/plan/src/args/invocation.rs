@@ -5,8 +5,6 @@ use super::build_mode::{BuildMode, resolve_build_mode};
 use crate::args::Agent;
 use crate::args::Ci;
 use crate::plan;
-use core::time::Duration;
-use dx_adopt::defaults::BuildSlots;
 use std::path::Path;
 
 pub const AGENT_QUIET_FLAGS: [&str; 6] = [
@@ -336,8 +334,6 @@ pub struct Invocation {
     pub bench_compare: Option<String>,
     pub bench_regression: Option<u32>,
     pub budget: Option<String>,
-    pub build_slots: Option<BuildSlots>,
-    pub build_slots_wait: Option<Duration>,
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
@@ -901,8 +897,6 @@ mod tests {
             output: OutputMode::Text { quiet: false },
             reports: Vec::new(),
             fail_on: Threshold::Warning,
-            build_slots: None,
-            build_slots_wait: None,
             poll: false,
             include_edits: false,
             max_findings: None,

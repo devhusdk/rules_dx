@@ -115,10 +115,7 @@ pub fn next_action(code: &str) -> Option<&'static str> {
             "next: free disk space (try `dx worktree prune --apply`) and run the command again."
         }
         "server_out_of_memory" => {
-            "next: the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory so a slot can hold the heap."
-        }
-        "slots_busy" => {
-            "next: see `dx status` for the holders, then run the command again or raise --build-slots-wait."
+            "next: the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory."
         }
         "server_crashed" => "next: the Bazel server crashed; run the command again.",
         "invalid_bep" | "unreadable_bep" | "collection_failed" | "invalid_result" => {

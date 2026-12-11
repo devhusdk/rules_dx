@@ -176,8 +176,6 @@ pub(crate) struct Flags {
     pub bazel_startup_options: Vec<String>,
     pub breaking_against: Option<String>,
     pub budget: Option<String>,
-    pub build_slots: Option<String>,
-    pub build_slots_wait: Option<String>,
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
@@ -409,31 +407,6 @@ flag_group! {
 }
 
 flag_group! {
-    BuildSlotsFlag, {
-        #[arg(
-            long = "build-slots",
-            value_name = "auto|n|off",
-            allow_negative_numbers = true,
-            overrides_with = "build_slots",
-            help = "Set build slots: auto, a count, or off"
-        )]
-        build_slots: Option<String>,
-    }
-}
-
-flag_group! {
-    BuildSlotsWaitFlag, {
-        #[arg(
-            long = "build-slots-wait",
-            value_name = "duration",
-            overrides_with = "build_slots_wait",
-            help = "Give up waiting for a build slot after this long; 0 fails at once"
-        )]
-        build_slots_wait: Option<String>,
-    }
-}
-
-flag_group! {
     MaxRegressionFlag, {
         #[arg(long = "max-regression", value_name = "PCT", overrides_with = "max_regression", help = "Fail when a result is slower than the baseline by more than this percent")]
         max_regression: Option<u32>,
@@ -458,8 +431,6 @@ composite_group! {
         quiet: QuietFlag,
         verbose: VerboseFlag,
         color: ColorFlag,
-        build_slots: BuildSlotsFlag,
-        build_slots_wait: BuildSlotsWaitFlag,
         bazel_startup_option: BazelStartupOptionFlag,
     }
 }

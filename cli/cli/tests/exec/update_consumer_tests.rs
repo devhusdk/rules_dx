@@ -4,9 +4,6 @@ use super::update_live::{Launch, ScriptRunner, fake_pinned};
 use alloc::collections::BTreeMap;
 use dx_plan::plan;
 use dx_plan::resolve::QueryResult;
-use dx_plan::slots;
-use dx_plan::slots::Gate;
-use dx_plan::slots::SLOT_ENV_VAR;
 use dx_process::root_lock;
 use dx_update::backend;
 use std::fs;
@@ -855,24 +852,6 @@ fn consumer_npm_startup_options_and_offline_check_reach_the_bazel_run() {
             ]
         )]
     );
-}
-
-#[test]
-fn consumer_npm_bazel_run_sees_the_held_slot() {
-    let harness = mixed_harness("npm-slot");
-    let scratch = dx_test_scratch::scratch("dx-update-consumer-slot-").unwrap();
-    let gate = Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), false);
-    let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = slots::with_gate(Some(gate), || {
-        run_with(&["update", "web"], &runner, &harness)
-    });
-    assert_eq!(code, 0i32, "{out}{err}");
-    let marked = (SLOT_ENV_VAR.to_owned(), "1".to_owned());
-    let launches = runner.launches.borrow();
-    assert!(!launches.is_empty());
-    for launch in launches.iter() {
-        assert!(launch.env.contains(&marked), "{launch:?}");
-    }
 }
 
 #[test]

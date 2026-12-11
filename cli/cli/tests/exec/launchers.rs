@@ -4,7 +4,6 @@ extern crate alloc;
 #[cfg(unix)]
 mod build_failure_launcher_tests;
 #[cfg(unix)]
-mod build_slots_launcher_tests;
 #[cfg(unix)]
 mod error_boundary_launcher_tests;
 mod help_launcher_tests;

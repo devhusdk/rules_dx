@@ -35,8 +35,6 @@ Flags go to the wrapped command and are checked as `dx <command>` checks them. A
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
-| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 ## Scopes
@@ -50,7 +48,6 @@ The wrapped command and its scopes, resolved again on each iteration. Only `buil
 - dx ignores changes under `.dx/local/`, `.dx/bazelrc`, `.git/`, and `bazel-*` in the workspace, and the wrapped command's `--report` files. Edits to `BUILD` and `MODULE.bazel` files rerun the command.
 - Changes made during a run queue one more iteration, except under `run`. Iterations never overlap. A failing command does not stop the watch.
 - `watch run` restarts the app on each change. The old app and its children get `SIGTERM`, then are killed after 10 seconds. The app gets no stdin. An app that exits on its own is relaunched on the next change.
-- Each iteration takes a build slot. Watch holds none while it waits.
 - If nothing arrives for 30 s but `git status` shows a change, watch prints one line suggesting `--poll`. Network mounts and containers often miss inotify events.
 
 ## Output

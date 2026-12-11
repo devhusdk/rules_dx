@@ -16,10 +16,7 @@ use dx_output::{
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::QueryRunner;
-use dx_plan::slots::Phase;
-use dx_plan::slots::Stop;
 use dx_process::root_lock;
-use dx_update::backend;
 use dx_update::backend::BackendError;
 use dx_update::discover::Fetch;
 use dx_update::outcome;
@@ -99,29 +96,6 @@ pub(super) struct SetDetail {
 }
 
 type Status = (SetStatus, String);
-
-struct SlotGate<'input> {
-    busy: Option<String>,
-    err: &'input mut dyn Write,
-    events: &'input mut dyn Write,
-    phase: Phase,
-}
-
-impl SlotGate<'_> {
-    fn before(&mut self, argv: &[String]) -> Result<(), i32> {
-        let taken = self
-            .phase
-            .need(backend::runs_bazel(argv), &mut *self.err, &mut *self.events);
-        match taken {
-            Ok(_) => Ok(()),
-            Err(Stop::Signal(signo)) => Err(signo),
-            Err(Stop::Busy(holder)) => {
-                self.busy = Some(holder);
-                Err(1)
-            }
-        }
-    }
-}
 
 pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(

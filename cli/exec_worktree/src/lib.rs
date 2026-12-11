@@ -15,7 +15,6 @@ use dx_output::{
     command_started, notice_event, slot_event, summary_event,
 };
 use dx_plan::args::Invocation;
-use dx_plan::slots::{self, admit};
 use dx_process::rc;
 use dx_worktree::bazel;
 use dx_worktree::hook::Kind;
@@ -964,18 +963,7 @@ fn bazel_hook(dir: &Path, bazel_args: &[String], err: &mut dyn Write) -> i32 {
         dx_output::write_stderr(err, format_args!("dx: refused: {reason}\n"));
         return bazel::REFUSED_EXIT;
     }
-    if matches!(bazel::command(bazel_args), None | Some("shutdown")) {
-        return 0;
-    }
-    let Ok(workspace) = dx_process::discover_real(dir, None) else {
-        return 0;
-    };
-    let set = admit::env_setting(&env_var, dx_process::is_ci());
-    let setting = slots::effective_setting(set, &workspace);
-    match admit::admit_here(&workspace, setting, &env_var, err) {
-        Ok(()) => 0,
-        Err(signo) => dx_process::interrupted_code(signo),
-    }
+    0
 }
 
 fn warn_lines(err: &mut dyn Write, warnings: &[Warning]) {

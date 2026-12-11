@@ -44,8 +44,6 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
-| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 A flag on the wrong subcommand exits `2`.
@@ -108,21 +106,19 @@ dx sizes lanes, heaps and action memory from one budget, in GiB:
 
 - `T`: machine memory, or the cgroup limit if it is lower.
 - `R`: `T/8`, at least 2 and at most 8, kept for the system.
-- `N`: 6 when the run selects rules_dx's nested Bazel tests, else 0.
-- `U = T - R - N`: memory for Bazel servers and actions.
+- `U = T - R`: memory for Bazel servers and actions.
 - `LANE`: `DX_BUILD_SLOT_MEMORY`, default 8.
-- Lanes `L = floor(U / LANE)`, at least 1 and at most 16. `--build-slots <n>`
-  sets `L = n`. CPUs do not limit lanes.
-- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 5 and at most 18, where `L`
-  is the lane count without `--build-slots` and with `N` = 0. The heap stays
-  the same for every command in a slot.
-- Workers `W = 0.2 * (T - R) / L`, in whole MiB, with the same `L`.
+- Lanes `L = floor(U / LANE)`, at least 1 and at most 16. CPUs do not limit
+  lanes.
+- Heap `<n> = floor(0.6 * (T - R) / L)`, at least 5 and at most 18. The heap
+  stays the same for every command in a slot.
+- Workers `W = 0.2 * (T - R) / L`, in whole MiB.
 
 | Machine | `U` | Lanes | Heap | Workers |
 | --- | --- | --- | --- | --- |
-| 16 GiB, 8 cores | 14 (8 with `N`) | 1 (1) | `-Xmx8g` | 2867 MiB |
-| 30 GiB, 16 cores | 26.25 (20.25) | 3 (2) | `-Xmx5g` | 1792 MiB |
-| 64 GiB, 16 cores | 56 (50) | 7 (6) | `-Xmx5g` | 1638 MiB |
+| 16 GiB, 8 cores | 14 | 1 | `-Xmx8g` | 2867 MiB |
+| 30 GiB, 16 cores | 26.25 | 3 | `-Xmx5g` | 1792 MiB |
+| 64 GiB, 16 cores | 56 | 7 | `-Xmx5g` | 1638 MiB |
 
 When dx cannot read the machine memory the heap is `-Xmx8g` and dx sets no
 worker limit.
@@ -143,18 +139,6 @@ pass the flag after `--`, or when a bazelrc section that applies to the
 command sets it to a value other than the preset's 4096. The sections that
 apply are `common`, `build`, the command's own section, and the `--config`
 sections the command uses. When you set the limit, `W` is your value.
-
-To admit a run, a busy Bazel server holds its heap ceiling (`-Xmx`, or its
-`MaxRAMPercentage` share of `T`, 25% by default), plus `W` when it runs in a
-slot. An idle server holds the memory it and its child processes, such as
-persistent workers, use, counting swap on Linux. The new server holds one
-heap plus `W`.
-
-Each held build slot gets `(U - held) / slots held` of memory for actions, at
-least 1 GiB, and all CPUs. Here a slot's own server, and each held build slot
-without a running server, holds one heap, and busy servers hold no `W`:
-workers take their memory from the slot's action share. A slot uses `/dev/shm` as its sandbox base only when
-that share is at least 3 GiB, and then takes 2 GiB of it for the sandbox.
 
 The working-directory check reads `/proc` on Linux only. A process of another
 user that it cannot read counts as one that may work in the slot when that
@@ -353,7 +337,7 @@ Cursor or Gemini CLI. They ignore `DX_*` variables and print text.
 | `create` | `name`, `cwd` | Leases a slot on branch `worktree-<name>` and prints the path. |
 | `remove` | `worktree_path` | Releases that slot. Paths outside the pool are ignored. |
 | `stop` | `agent_id` | Marks the slots that agent holds as held by a gone holder and stops their Bazel servers. |
-| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. Otherwise waits for [memory admission](#memory-admission). `dx` runs it before its own Bazel calls. |
+| `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. `dx` runs it before its own Bazel calls. |
 | `guard` | `tool_input.command` | Exits `2` for `git worktree add`, `remove` or `prune`. Exits `2` for `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash` or `commit`, `bazel`, and `dx build`, `test` or `check` in a slot another agent holds. For the same commands in the main checkout, lets them run and prints `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`. Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed. |
 
 `create`, `remove` and `stop` exit `1` on any failure, including empty or
@@ -426,53 +410,6 @@ hook entries. It also writes the agent commands block in
 `AGENTS.md`; see the [fixed file set](init.md#fixed-file-set). `dx status`
 reports the `agents` check as `warn` when a hook is missing or `CLAUDE.md` does
 not import `AGENTS.md`.
-
-## Memory admission
-
-Before a Bazel call can start a new Bazel server, `dx worktree hook bazel` and
-dx commands that take a [build slot](README.md#build-slots) wait until the
-machine has room for it. A workspace whose server runs, `bazel shutdown` and a
-call without a command go ahead at once.
-
-A new server starts when all of these hold:
-
-- what the running servers hold, plus one heap and `W`, plus 2 GiB, fits in
-  `U`;
-- free memory (`MemAvailable` in `/proc/meminfo`) is at least one heap plus
-  `W` plus 2 GiB;
-- fewer Bazel servers are busy than there are lanes.
-
-A busy server runs a command now. An idle server does not count against the
-lanes, and holds only the memory it uses. A busy server in a slot also holds
-`W`. A server younger than 3
-minutes counts at a full heap plus `W` in `MemAvailable`. A server admitted in the last 3
-minutes that has not started yet counts as a busy one. The nested Bazel
-servers of rules_dx tests count in `N`, not as running servers. When no other server runs, the server
-starts at once. Admissions take turns under a lock. The `MemAvailable` check
-applies on Linux only.
-
-Before it waits, and again at each check while it waits, admission stops Bazel
-servers of other workspaces that have been idle for at least 2 minutes, least recently used first, as a
-[build slot](README.md#build-slots) wait does. It waits at most
-`--build-slots-wait` (`DX_BUILD_SLOTS_WAIT` for `dx worktree hook bazel`), or
-60 seconds when that is unset. A dx command's wait for its build slot counts
-against `--build-slots-wait`. Then the server starts anyway, and dx prints:
-
-```text
-dx: starting a Bazel server without waiting longer for memory: <a> GiB free, <n>/<max> servers
-```
-
-While it waits, dx prints once to stderr:
-
-```text
-dx: waiting for memory to start a Bazel server: <a> GiB free, <n>/<max> servers
-```
-
-Ctrl-C ends the wait. `--build-slots off` or `DX_BUILD_SLOTS=off` turns
-admission off, and `--build-slots <n>` or `DX_BUILD_SLOTS=<n>` caps the servers
-at `n`. Admission follows the build-slot default: on in a slot, off elsewhere.
-In CI, `DX_BUILD_SLOTS` is ignored. Bazel runs inside a Bazel test or inside a
-build slot dx holds skip admission.
 
 ## Agent sessions
 

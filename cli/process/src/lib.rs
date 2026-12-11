@@ -92,7 +92,7 @@ use std::process::Command;
 
 use core::time::Duration;
 use dx_process_core::{capture, interrupted, launcher_argv0, lifecycle};
-use rc::{BazelRcPolicy, LocalShare, build_verb_options, current, share, user_cache_dir};
+use rc::{BazelRcPolicy, build_verb_options, current};
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -319,14 +319,13 @@ impl ProtectedFlag {
 #[non_exhaustive]
 pub struct ArgvPolicy<'policy> {
     pub rc: &'policy BazelRcPolicy,
-    pub share: Option<&'policy LocalShare>,
 }
 
 impl<'policy> ArgvPolicy<'policy> {
     #[must_use]
     #[inline]
-    pub const fn new(rc: &'policy BazelRcPolicy, share: Option<&'policy LocalShare>) -> Self {
-        Self { rc, share }
+    pub const fn new(rc: &'policy BazelRcPolicy) -> Self {
+        Self { rc }
     }
 }
 
@@ -1153,14 +1152,7 @@ impl<'req> WorkflowArgv<'req> {
 
 #[inline]
 pub fn build_workflow_argv(request: WorkflowArgv<'_>) -> Result<Vec<String>, DxError> {
-    let share = share();
-    build_workflow_argv_with(
-        ArgvPolicy {
-            rc: current(),
-            share: share.as_ref(),
-        },
-        request,
-    )
+    build_workflow_argv_with(ArgvPolicy { rc: current() }, request)
 }
 
 #[inline]
@@ -1197,9 +1189,7 @@ pub fn build_workflow_argv_with(
         }
     }
     let canonical = check_protected(user_options, protected)?;
-    let verb_options = policy
-        .rc
-        .verb_options(bazel_command, policy.share, &canonical);
+    let verb_options = policy.rc.verb_options(bazel_command, &canonical);
     let mut argv = launcher_head(policy.rc, startup_options);
     argv.reserve(
         1usize

@@ -878,7 +878,7 @@ mod tests {
     fn unsafe_fixes_add_only_the_aspect_parameter() {
         let user = strings(&["--config=ci"]);
         let rc = BazelRcPolicy::hermetic();
-        let policy = ArgvPolicy::new(&rc, None);
+        let policy = ArgvPolicy::new(&rc);
         for command in [Command::Lint, Command::Format, Command::Typecheck] {
             let build = |unsafe_fixes| {
                 plan_build_under(

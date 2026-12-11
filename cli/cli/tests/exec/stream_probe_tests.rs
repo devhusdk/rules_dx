@@ -8,8 +8,6 @@ use dx_os_sys::spawn;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
 use dx_plan::disk::WARN_BELOW_ENV;
-use dx_plan::slots::MAX_SLOTS;
-use dx_plan::slots::Slot;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::io;
@@ -247,7 +245,6 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env_clear()
         .env("PATH", bin.as_os_str())
         .env("HOME", base)
-        .env("DX_BUILD_SLOTS", "auto")
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
@@ -1227,158 +1224,5 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
             .expect("dx runs");
         assert_eq!(status.code(), Some(1i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
-    }
-}
-
-fn hold_all_slots(base: &Path) -> Vec<Slot> {
-    let slots = base.join(".cache/dx/slots");
-    fs::create_dir_all(&slots).expect("slot dir");
-    std::iter::repeat_with(|| {
-        dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {}).expect("slot")
-    })
-    .take(MAX_SLOTS)
-    .collect()
-}
-
-fn spawn_waiting(base: &Path, words: &[&str]) -> (Child, PathBuf, PathBuf) {
-    let stdout = base.join("stdout");
-    let stderr = base.join("stderr");
-    let mut child = dx_command(base, words, "")
-        .stdout(fs::File::create(&stdout).expect("stdout file"))
-        .stderr(fs::File::create(&stderr).expect("stderr file"))
-        .spawn()
-        .expect("dx starts");
-    let waiting = || {
-        fs::read_to_string(&stderr)
-            .unwrap_or_default()
-            .contains("waiting for a build slot")
-    };
-    let waited = dx_test_wait::watch_until(
-        &stderr,
-        "dx waiting for a slot",
-        Duration::from_secs(30),
-        || waiting() || matches!(child.try_wait(), Ok(Some(_))),
-    );
-    if waited.is_err() || !waiting() {
-        drop(child.kill());
-        drop(child.wait());
-        panic!(
-            "dx never waited for a slot {words:?}: {waited:?}\n{}",
-            fs::read_to_string(&stderr).unwrap_or_default()
-        );
-    }
-    (child, stdout, stderr)
-}
-
-fn write_dependency_sets(base: &Path) {
-    let workspace = base.join("ws");
-    fs::create_dir_all(workspace.join("app")).expect("app dir");
-    fs::write(
-        workspace.join("app/Cargo.toml"),
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
-    )
-    .expect("manifest");
-    fs::write(workspace.join("app/Cargo.lock"), "version = 4\n").expect("lock");
-    fs::write(
-        workspace.join("MODULE.bazel"),
-        format!("{MODULE}crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//app:Cargo.lock\", cargo_toml = \"//app:Cargo.toml\")\nuse_repo(crate, \"crates\")\n"),
-    )
-    .expect("module");
-}
-
-#[test]
-fn a_build_waiting_for_a_slot_starts_with_command_started() {
-    let scratch = dx_test_scratch::scratch("dx-stream-slot-").unwrap();
-    let base = scratch.path();
-    let held = hold_all_slots(base);
-    let (mut child, stdout, _) = spawn_waiting(base, &["build", "//...", "--output=json"]);
-    drop(held);
-    let status = child.wait().expect("dx exits");
-    let events = json_events(&fs::read(&stdout).expect("stdout"));
-    assert_eq!(status.code(), Some(0i32), "{events:?}");
-    assert_eq!(events[0]["event"], "command_started", "{events:?}");
-    assert!(
-        events[1..]
-            .iter()
-            .any(|event| event["code"] == "waiting_for_build_slot"),
-        "{events:?}"
-    );
-    assert_eq!(finished_exit(&events), Some(0));
-}
-
-#[test]
-fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
-    let text: &[&str] = &["build", "//..."];
-    let json: &[&str] = &["build", "//...", "--output=json"];
-    let run_text: &[&str] = &["run", "//demo:app"];
-    let run_json: &[&str] = &["run", "//demo:app", "--output=json"];
-    let sets_text: &[&str] = &["update", "--apply", "crates"];
-    let sets_json: &[&str] = &["update", "--apply", "crates", "--output=json"];
-    for signo in [SIGINT, SIGTERM] {
-        for (words, configured) in [
-            (text, false),
-            (json, false),
-            (run_text, false),
-            (run_json, false),
-            (sets_text, true),
-            (sets_json, true),
-        ] {
-            let scratch = dx_test_scratch::scratch("dx-stream-slot-stop-").unwrap();
-            let base = scratch.path();
-            if configured {
-                write_dependency_sets(base);
-            }
-            let held = hold_all_slots(base);
-            let (mut child, stdout, stderr) = spawn_waiting(base, words);
-            let pid = i32::try_from(child.id()).expect("pid");
-            signal(pid, signo).unwrap_or_else(|err| panic!("{signo} {words:?}: {err}"));
-            let exited = dx_test_wait::child_exits(&mut child, Duration::from_secs(10));
-            let Ok(status) = exited else {
-                drop(child.kill());
-                drop(child.wait());
-                panic!("dx ignored signal {signo} {words:?}: {exited:?}");
-            };
-            let err = fs::read_to_string(&stderr).expect("stderr");
-            let out = fs::read(&stdout).expect("stdout");
-            assert_eq!(
-                status.code(),
-                Some(128i32 + signo),
-                "{signo} {words:?} {status:?}\n{err}"
-            );
-            assert!(
-                err.contains(&format!("dx: cancelled: stopped by signal {signo}")),
-                "{signo} {words:?}\n{err}"
-            );
-            if words.contains(&"--output=json") {
-                let events = json_events(&out);
-                assert_eq!(
-                    finished_exit(&events),
-                    Some(i64::from(128i32 + signo)),
-                    "{signo} {words:?} {events:?}"
-                );
-                let finished = events
-                    .iter()
-                    .filter(|event| event["event"] == "command_finished")
-                    .count();
-                assert_eq!(finished, 1, "{signo} {words:?} {events:?}");
-                let error = events
-                    .iter()
-                    .position(|event| event["event"] == "error" && event["code"] == "cancelled")
-                    .unwrap_or_else(|| panic!("{signo} {words:?} {events:?}"));
-                if let Some(notice) = events
-                    .iter()
-                    .position(|event| event["code"] == "waiting_for_build_slot")
-                {
-                    assert!(notice < error, "{signo} {words:?} {events:?}");
-                }
-            }
-            assert_eq!(bazel_starts(base), 0, "{signo} {words:?}");
-            assert_eq!(
-                run_dirs_in(base),
-                Vec::<PathBuf>::new(),
-                "{signo} {words:?}"
-            );
-            drop(held);
-        }
     }
 }

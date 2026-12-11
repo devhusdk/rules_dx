@@ -5,43 +5,12 @@ mod tests {
         invocation, json_events,
     };
     use super::*;
-    use core::cell::RefCell;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;
     use dx_plan::plan::BAZEL_SETTINGS;
     use dx_plan::resolve::ResolveError;
-    use dx_plan::slots;
-    use dx_plan::slots::Gate;
-    use dx_plan::slots::SLOT_ENV_VAR;
     use std::fs;
-    use std::io;
-    use std::path::PathBuf;
-
-    type Seen = Vec<(Vec<String>, bool, bool)>;
-
-    struct SlotRunner {
-        codes: Vec<i32>,
-        dir: PathBuf,
-        seen: RefCell<Seen>,
-    }
-
-    impl dx_process::Runner for SlotRunner {
-        fn run(
-            &self,
-            argv: &[String],
-            _cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<dx_process::ChildStatus> {
-            let launch = self.seen.borrow().len();
-            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
-            let busy = crate::test_support::slot_busy(&self.dir, 1, marked);
-            self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
-            Ok(dx_process::ChildStatus::exited(
-                self.codes[launch.min(self.codes.len() - 1)],
-            ))
-        }
-    }
 
     #[test]
     fn run_correlation_is_always_valid() {
@@ -147,86 +116,33 @@ mod tests {
         assert!(run.argv.is_empty(), "{run:?}");
     }
 
-    fn run_under_gate(name: &str, words: &[&str], codes: &[i32]) -> (i32, Seen, String) {
-        let harness = Harness::new(name);
-        let scratch = dx_test_scratch::scratch("dx-run-slot-").unwrap();
-        let dir = scratch.path().join("slots");
-        let runner = SlotRunner {
-            codes: codes.to_vec(),
-            dir: dir.clone(),
-            seen: RefCell::new(Vec::new()),
-        };
-        let gate = Gate::new(dir, 1, "run-tree".to_owned(), true);
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = slots::with_gate(Some(gate), || {
-            crate::exec::execute(
-                &invocation(words),
-                harness.env_with(&runner, &mut out, &mut err),
-            )
-        });
-        (
-            code,
-            runner.seen.into_inner(),
-            String::from_utf8(out).expect("stdout"),
-        )
-    }
-
     #[test]
-    fn run_builds_under_a_slot_and_starts_the_app_without_it() {
-        let (code, seen, out) = run_under_gate(
-            "run-slot",
-            &["run", "//app:bin", "--output=json", "--", "--port=8080"],
-            &[0i32],
+    fn run_builds_then_starts_the_app() {
+        let harness = Harness::new("run-build-then-app");
+        let run = harness.probe_with(
+            &invocation(&["run", "//app:bin", "--output=json", "--", "--port=8080"]),
+            &[Some(0i32)],
         );
-        assert_eq!(code, 0i32, "{out}");
-        assert_eq!(seen.len(), 2, "{seen:?}");
-        let (build, build_busy, build_marked) = (&seen[0].0, seen[0].1, seen[0].2);
+        assert_eq!(run.code, 0i32, "{run:?}");
+        assert_eq!(run.argv.len(), 2, "{run:?}");
+        let (build, app) = (&run.argv[0], &run.argv[1]);
         assert!(build.contains(&"build".to_owned()), "{build:?}");
         assert!(build.contains(&"//app:bin".to_owned()), "{build:?}");
         assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
-        assert!(build_busy, "the build holds the slot");
-        assert!(build_marked, "the build sees the held slot");
-        let (run, run_busy, run_marked) = (&seen[1].0, seen[1].1, seen[1].2);
-        assert!(run.contains(&"run".to_owned()), "{run:?}");
-        assert!(run.contains(&"--port=8080".to_owned()), "{run:?}");
-        assert!(!run_busy, "the app runs without a slot");
-        assert!(!run_marked, "the app sees no held slot");
+        assert!(app.contains(&"run".to_owned()), "{app:?}");
+        assert!(app.contains(&"--port=8080".to_owned()), "{app:?}");
         for setting in BAZEL_SETTINGS {
             assert!(build.contains(&setting.to_owned()), "{build:?}");
-            assert!(run.contains(&setting.to_owned()), "{run:?}");
+            assert!(app.contains(&setting.to_owned()), "{app:?}");
         }
-        let events = json_events(&out);
+        let events = json_events(&run.out);
         let kinds = event_kinds(&events);
         assert_eq!(kinds[0], "command_started", "{kinds:?}");
         assert_eq!(kinds[kinds.len() - 1], "command_finished", "{kinds:?}");
     }
 
     #[test]
-    fn run_build_failure_under_a_slot_skips_the_app() {
-        let (code, seen, out) = run_under_gate(
-            "run-slot-fail",
-            &["run", "//app:bin", "--output=json"],
-            &[1i32],
-        );
-        assert_eq!(code, 1i32, "{out}");
-        assert_eq!(seen.len(), 1, "{seen:?}");
-        assert!(seen[0].0.contains(&"build".to_owned()), "{seen:?}");
-        let events = json_events(&out);
-        assert_eq!(
-            event(&events, "error")["code"],
-            serde_json::json!("bazel_failed"),
-            "{out}"
-        );
-        assert_eq!(
-            events.last().expect("finished")["exit_code"],
-            serde_json::json!(1i32),
-            "{out}"
-        );
-    }
-
-    #[test]
-    fn run_build_failure_without_a_slot_reports_bazel_failed() {
+    fn run_build_failure_reports_bazel_failed() {
         for words in [
             &["run", "//app:bin", "--output=json"][..],
             &["run", "//a:bin", "//b:bin", "--output=json"][..],
@@ -251,14 +167,6 @@ mod tests {
                 serde_json::json!(1i32),
                 "{}",
                 run.out
-            );
-            assert!(
-                harness
-                    .seen_env
-                    .borrow()
-                    .iter()
-                    .all(|env| env.iter().all(|entry| entry.0 != SLOT_ENV_VAR)),
-                "{words:?}"
             );
         }
     }
@@ -995,7 +903,6 @@ use dx_exec_core::common::{
     emit_event, kept_child, pre_exec, report_dx_error, report_failure, resolve_failed, run_bazel,
     run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
-use dx_exec_core::failure;
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_output::validation;
 use dx_output::{
@@ -1006,7 +913,6 @@ use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, plan_run, plan_run_build, run_probe};
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, resolve_run};
-use dx_plan::slots::Phase;
 use std::io::Write;
 use std::path::Path;
 
@@ -1105,10 +1011,6 @@ impl Launcher<'_> {
     ) -> Option<i32> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
-        let mut phase = Phase::new(invocation.command);
-        if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
-            return Some(failure::slot_stop(invocation.output, out, err, stop));
-        }
         let mut options = invocation.quiet_bazel_options();
         let trace = if invocation.timings {
             match super::workflow::prepare_trace(self.workspace, self.run_id) {
@@ -1139,14 +1041,7 @@ impl Launcher<'_> {
             Ok(plan) => plan,
             Err(error) => return Some(pre_exec(invocation.output, out, err, &error.to_string())),
         };
-        let held = phase.slot().map(|slot| slot.runner(self.runner));
-        let runner: &dyn dx_process::Runner = match held.as_ref() {
-            Some(held_runner) => held_runner,
-            None => self.runner,
-        };
-        let builder = Launcher { runner, ..*self };
-        let launched = builder.launch(out, err, &plan.argv);
-        drop(phase);
+        let launched = self.launch(out, err, &plan.argv);
         let code = match launched {
             Ok(Some(code)) => code,
             Ok(None) => return Some(withdrawn(invocation, out, err)),

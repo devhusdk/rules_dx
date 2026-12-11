@@ -26,8 +26,6 @@ dx status [--capabilities] [--files] [--output text|json]
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
-| `--build-slots <auto\|n\|off>` | Set build slots: `auto`, a count, or `off`. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
 
 ## Scopes
@@ -51,8 +49,6 @@ None. A scope is a usage error.
 | `init` | Files `dx init` writes that are missing or out of date. |
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
-| `share` | While build slots are held: held slots and the CPUs and memory a new run gets. |
-| `slots` | `warn` naming each `slot-N.lock` file dx cannot open. |
 | `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |

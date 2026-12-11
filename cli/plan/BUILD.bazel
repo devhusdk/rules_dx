@@ -73,9 +73,6 @@ rust_library(
         "src/resolve/source_stamp.rs",
         "src/resolve/test_map.rs",
         "src/resolve/types.rs",
-        "src/slots.rs",
-        "src/slots/admit.rs",
-        "src/slots/pressure.rs",
         "src/stamp_key.rs",
     ],
     aliases = aliases(),
@@ -125,10 +122,7 @@ rust_library(
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
         "@dx_crates//thiserror",
-    ] + select({
-        "@platforms//os:macos": ["//cli/os_sys:dx_os_sys"],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 rust_test(
@@ -203,10 +197,6 @@ rust_test(
         "src/resolve/source_stamp.rs",
         "src/resolve/test_map.rs",
         "src/resolve/types.rs",
-        "src/slots.rs",
-        "src/slots/admit.rs",
-        "src/slots/pressure.rs",
-        "src/slots_tests.rs",
         "src/stamp_key.rs",
     ],
     aliases = aliases(),
@@ -257,7 +247,6 @@ rust_test(
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
         "//cli/test_scratch:dx_test_scratch",
-        "//cli/test_wait:dx_test_wait",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
         "//tools/bazelrc:dx_preset",
@@ -276,10 +265,7 @@ rust_test(
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
         "@dx_crates//thiserror",
-    ] + select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["//cli/os_sys:dx_os_sys"],
-    }),
+    ],
 )
 
 rust_bench(

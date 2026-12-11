@@ -33,12 +33,6 @@ pub use test_tags::{
 pub enum ArgsError {
     #[error("option \"--affected\" cannot be combined with \"--here\"")]
     AffectedWithHere,
-    #[error("unknown --build-slots {value:?} from {origin}: want auto|<n>|off (n from 1 to 1024)")]
-    BadBuildSlots { origin: &'static str, value: String },
-    #[error(
-        "unknown --build-slots-wait {value:?} from {origin}: want seconds, or a number ending in s, m or h"
-    )]
-    BadBuildSlotsWait { origin: &'static str, value: String },
     #[error("unknown --color {value:?}: want auto|always|never")]
     BadColor { value: String },
     #[error("unknown --fail-on {value:?}: want info|warning|error")]

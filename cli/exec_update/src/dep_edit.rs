@@ -671,10 +671,10 @@ fn refresh_staged(
                 (key.as_str(), value.as_str())
             })
             .collect();
-        Ok(super::staged::ToolRun {
+        super::staged::ToolRun {
             launched: runner.run(argv, workspace, &env_refs),
             wrote: None,
-        })
+        }
     };
     let dir = manifest.rsplit_once('/').map_or(".", |(dir, _)| dir);
     let next = format!("run `go mod tidy` in {dir}, then `dx update {set}`");
@@ -685,12 +685,9 @@ fn refresh_staged(
                 format!("failed to refresh {subject}: {error} ({kept}); {next}"),
             )
         }),
-        Err(super::staged::StagedError::Failed { message, .. }) => {
+        Err(super::staged::StagedError { message, .. }) => {
             Err(DxError::failure(format!("{message} ({kept}); {next}")))
         }
-        Err(super::staged::StagedError::Exit(_)) => Err(DxError::failure(format!(
-            "failed to refresh {subject} ({kept}); {next}"
-        ))),
     }
 }
 

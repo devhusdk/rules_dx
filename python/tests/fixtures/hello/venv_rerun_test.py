@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from hello import greet
+
 CHILD = (
     "import json, sys, hello; "
     "print(json.dumps({'prefix': sys.prefix, 'executable': sys.executable, "
@@ -38,7 +40,7 @@ class VenvRerunTest(unittest.TestCase):
         child = json.loads(result.stdout.strip().splitlines()[-1])
         assert norm(child["prefix"]) == norm(sys.prefix)
         assert (Path(child["prefix"]) / "pyvenv.cfg").exists()
-        assert child["greeting"] == "Hello, x!"
+        assert child["greeting"] == greet("x")
 
 
 if __name__ == "__main__":

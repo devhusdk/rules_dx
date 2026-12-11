@@ -1,0 +1,8 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_library")
+
+haskell_library(
+    name = "lib",
+    srcs = ["Greet.hs"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)

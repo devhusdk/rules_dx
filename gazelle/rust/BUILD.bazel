@@ -123,6 +123,7 @@ real_source_target(
         "testdata/consumer_root/README.md",
         "testdata/corpus/README.md",
         "testdata/corpus/sub/notes.md",
+        "testdata/corpus_computed_srcs/README.md",
         "testdata/merge/README.md",
         "testdata/merge/crates/stale_corpus/README.md",
         "testdata/source_only/README.md",

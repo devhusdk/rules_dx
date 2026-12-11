@@ -65,6 +65,7 @@ type SingleLangSpec struct {
 	QualifiedIDs        func(path string) []string
 	Candidates          func(name string) []string
 	Fallback            []string
+	ImplicitDeps        []string
 	Lookups             func(pkg, name string) []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
@@ -318,6 +319,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,
+		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		Lookups:             l.spec.Lookups,

@@ -1,0 +1,9 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "selected",
+    srcs = select({
+        "@platforms//os:linux": ["@ext//:lib.a"],
+        "//conditions:default": [],
+    }),
+)

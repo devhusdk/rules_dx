@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:public"])
@@ -13,11 +13,10 @@ exports_files(_PROJECT + ["cabal.lock.json"])
 filegroup(
     name = "nixfmt",
     srcs = ["@haskell_nixfmt_hackage//:nixfmt-exe-nixfmt"],
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_arm64": [],
-        "//haskell/private/toolchain:cell_macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//haskell/private/toolchain:cell_linux_arm64",
+        "//haskell/private/toolchain:cell_macos_arm64",
+    ]),
 )
 
 rust_test(
@@ -35,11 +34,10 @@ rust_test(
 
 build_test(
     name = "nixfmt_build_test",
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_arm64": [],
-        "//haskell/private/toolchain:cell_macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//haskell/private/toolchain:cell_linux_arm64",
+        "//haskell/private/toolchain:cell_macos_arm64",
+    ]),
     targets = ["@haskell_nixfmt_hackage//:nixfmt-exe-nixfmt"],
 )
 

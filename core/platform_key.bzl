@@ -46,6 +46,10 @@ def on_os(default, windows = None, macos = None, linux = None):
         cases[Label("@platforms//os:linux")] = linux
     return select(cases)
 
+def only_on(settings):
+    """Returns a select that is compatible under any of the settings and incompatible elsewhere."""
+    return select({setting: [] for setting in settings} | {"//conditions:default": [Label("@platforms//:incompatible")]})
+
 def exe_name(name, windows):
     """Returns the executable file name of a tool."""
     return name + exe_suffix(windows)

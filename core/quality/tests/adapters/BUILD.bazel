@@ -1,15 +1,14 @@
 load("@dx_crates//quality_tests:data.bzl", "aliases")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-_LINUX = select({
-    "//core/env:linux_arm64": [],
-    "//core/env:linux_x86_64": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_LINUX = only_on([
+    "//core/env:linux_arm64",
+    "//core/env:linux_x86_64",
+])
 
 _LINUX_X86_64 = platform_constraints("linux_x86_64")
 

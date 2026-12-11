@@ -18,8 +18,6 @@ use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
-#[cfg(target_os = "linux")]
-use std::time::Instant;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 const FAKE_BAZEL: &str = r#"#!/bin/sh
@@ -442,22 +440,6 @@ fn wait_until_exited(pid: i32) {
 }
 
 #[cfg(target_os = "linux")]
-fn wait_until_stopped(pid: i32) {
-    let deadline = Instant::now()
-        .checked_add(Duration::from_secs(30))
-        .unwrap_or_else(Instant::now);
-    loop {
-        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        let state = stat.rsplit_once(") ").map(|(_, rest)| rest.chars().next());
-        if state == Some(Some('T')) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
-        thread::sleep(Duration::from_millis(5));
-    }
-}
-
-#[cfg(target_os = "linux")]
 fn a_terminal_child_gets_sigint_once(sender: Sender) {
     let pty = open_pty();
     let mut run = Run::launch(
@@ -580,8 +562,9 @@ fn a_terminal_build_resumes_after_ctrl_z() {
         &["build", "//..."],
         &|dir| {
             format!(
-                "--count-sigint={} --gate={} --sleep-ms=30000",
+                "--count-sigint={} --stop-marker={} --gate={} --sleep-ms=30000",
                 dir.join("sigint").display(),
+                dir.join("stopped").display(),
                 dir.join("gate").display()
             )
         },
@@ -598,7 +581,14 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     });
     assert_eq!(stopped, Ok(Some(SIGSTOP)), "{}", run.context());
     (&pty.master).write_all(b"\x1a").expect("ctrl-z");
-    wait_until_stopped(build);
+    let stop_log = run.dir().join("stopped");
+    let marked = dx_test_wait::watch_until(
+        &stop_log,
+        "the build stopping",
+        Duration::from_secs(30),
+        || fs::metadata(&stop_log).is_ok_and(|meta| meta.len() > 0),
+    );
+    assert!(marked.is_ok(), "{marked:?}\n{}", run.context());
     fs::write(run.dir().join("gate"), b"").expect("open the gate");
     signal(dx, SIGCONT).expect("SIGCONT");
     let status = run.exit();

@@ -522,6 +522,41 @@ mod tests {
         assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_marked_stop_is_logged_and_the_probe_resumes() {
+        unsafe extern "C" {
+            fn kill(pid: i32, signo: i32) -> i32;
+        }
+        let scratch_tmp = dx_test_scratch::scratch("dx-probe-stop").unwrap();
+        let scratch = scratch_tmp.path().to_path_buf();
+        let log = scratch.join("stopped");
+        let gate = scratch.join("probe.release");
+        let mut child = Probe(
+            Command::new(probe())
+                .arg(format!("--stop-marker={}", log.display()))
+                .arg(format!("--gate={}", gate.display()))
+                .arg("--sleep-ms=30000")
+                .spawn()
+                .expect("probe starts"),
+        );
+        dx_testing::wait_armed(&log);
+        let pid = i32::try_from(child.0.id()).unwrap();
+        // SAFETY: kill takes plain integers and has no memory preconditions.
+        assert_eq!(unsafe { kill(pid, 20i32) }, 0i32);
+        let marked =
+            dx_test_wait::watch_until(&log, "the stop marker", Duration::from_secs(10), || {
+                fs::metadata(&log).is_ok_and(|meta| meta.len() > 0)
+            });
+        assert!(marked.is_ok(), "{marked:?}");
+        // SAFETY: kill takes plain integers and has no memory preconditions.
+        assert_eq!(unsafe { kill(pid, 18i32) }, 0i32);
+        fs::write(&gate, b"").expect("release the probe");
+        let status = dx_test_wait::child_exits(&mut child.0, Duration::from_secs(10))
+            .unwrap_or_else(|error| panic!("the probe did not exit after resuming: {error}"));
+        assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
+    }
+
     #[test]
     fn an_own_group_descendant_does_not_hold_the_parent_output() {
         let scratch_tmp = dx_test_scratch::scratch("dx-probe-own-group").unwrap();

@@ -10,12 +10,6 @@ mod tests {
     fn julia_bin() -> PathBuf {
         let file = dx_testing::env_file("DX_JULIA_PATH_FILE");
         let key = fs::read_to_string(file).expect("julia path file is readable");
-        if let Some(dir) = env::var_os("RUNFILES_DIR") {
-            let direct = PathBuf::from(dir).join(&key);
-            if direct.exists() {
-                return direct;
-            }
-        }
         dx_testing::resolve_runfiles(&key)
     }
 

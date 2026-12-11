@@ -7,7 +7,6 @@ mod tests {
 
     use core::iter;
     use serde_json::Value;
-    use std::env;
     use std::fs;
 
     struct Toolchain {
@@ -197,10 +196,7 @@ mod tests {
     #[test]
     fn committed_toolchains_match_the_generator() {
         let root = dx_testing::rules_dx_source().unwrap();
-        let generator = dx_testing::rlocation(
-            &env::var("DX_LANG_PROJECTIONS").expect("DX_LANG_PROJECTIONS names the generator"),
-        )
-        .expect("generator runfile");
+        let generator = dx_testing::env_rlocation("DX_LANG_PROJECTIONS");
         let out = dx_test_scratch::scratch("toolchains").unwrap();
         let langs = packages(&root);
         assert!(!langs.is_empty(), "no toolchains/<lang> package");

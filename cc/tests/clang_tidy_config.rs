@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -107,7 +106,7 @@ mod tests {
             "#include \"probe.h\"\n\nint main(void) {\n  return dx_probe_symbol();\n}\n",
         )
         .expect("main.c");
-        let output = Command::new(env::var("DX_CLANG_TIDY").expect("DX_CLANG_TIDY"))
+        let output = Command::new(dx_testing::env_file("DX_CLANG_TIDY"))
             .arg(format!("--config-file={}", config.display()))
             .arg("--checks=-*,misc-include-cleaner")
             .arg(&source)

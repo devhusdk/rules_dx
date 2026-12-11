@@ -32,10 +32,7 @@ rust_test(
     crate_root = "tests/isolation.rs",
     data = [":cargo"],
     env = {"DX_CARGO_WRAPPER": "$(rlocationpath :cargo)"},
-    deps = [
-        "//tools/testing:dx_testing",
-        "@rules_rust//rust/runfiles",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

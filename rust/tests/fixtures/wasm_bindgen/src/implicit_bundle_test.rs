@@ -4,11 +4,7 @@ use std::path::PathBuf;
 
 #[test]
 fn implicit_bundle_has_module_and_bindings() {
-    let files: Vec<PathBuf> = std::env::var("DX_WASM_IMPLICIT_BUNDLE")
-        .expect("bundle env is set")
-        .split(' ')
-        .map(PathBuf::from)
-        .collect();
+    let files: Vec<PathBuf> = dx_testing::env_files("DX_WASM_IMPLICIT_BUNDLE");
     let wasm = files
         .iter()
         .find(|path| path.extension().is_some_and(|ext| ext == "wasm"))

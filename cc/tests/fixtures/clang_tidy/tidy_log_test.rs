@@ -2,12 +2,9 @@
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     #[test]
     fn diagnostics_point_at_the_source_by_its_execroot_relative_path() {
-        let rel = env::var("DX_DIRTY_LOG").expect("DX_DIRTY_LOG must name the log");
-        let text = dx_testing::read(&dx_testing::resolve_runfiles(&rel));
+        let text = dx_testing::read(&dx_testing::env_file("DX_DIRTY_LOG"));
         let diagnostics: Vec<&str> = text
             .lines()
             .filter(|line| {

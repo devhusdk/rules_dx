@@ -3,11 +3,11 @@ mod tests {
     use core::fmt::Write as _;
     use core::time::Duration;
     use std::collections::BTreeSet;
-    use std::env;
-    use std::fs;
-    use std::path::{Path, PathBuf};
 
-    use dx_testing::{Run, command_for, env_file, env_text, path_text, read, scratch_dir, write};
+    use std::fs;
+    use std::path::Path;
+
+    use dx_testing::{Run, command_for, env_file, path_text, read, scratch_dir, write};
 
     const EXCLUDED: &[(&str, &str)] = &[
         (
@@ -24,13 +24,6 @@ mod tests {
         ),
     ];
 
-    fn runfiles_root() -> PathBuf {
-        let base = env::var("RUNFILES_DIR")
-            .or_else(|_| env::var("TEST_SRCDIR"))
-            .expect("RUNFILES_DIR or TEST_SRCDIR");
-        PathBuf::from(base).join(env_text("TEST_WORKSPACE"))
-    }
-
     fn zanuda(args: &[&str]) -> Run {
         let stdlib = env_file("STDLIB_CMI");
         let ocamllib = path_text(stdlib.parent().expect("stdlib directory"));
@@ -39,7 +32,7 @@ mod tests {
             &[("OCAMLLIB", &ocamllib), ("PATH", "")],
         )
         .expect("command");
-        let _configured = command.current_dir(runfiles_root()).args(args);
+        let _configured = command.current_dir(dx_testing::runfiles_root()).args(args);
         dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("zanuda runs")
     }
 

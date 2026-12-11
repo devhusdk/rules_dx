@@ -1,7 +1,7 @@
 """The PHP that loads PCOV and the descriptor dx-runtime's php_coverage helper reads under coverage."""
 
 load("//core:cells.bzl", "cell_setting")
-load("//core:platform_key.bzl", "only_on")
+load("//core:platform_key.bzl", "except_on", "only_on")
 load("//php/private:php.bzl", "descriptor_line", "ini_flags", "rf_prefixed")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 
@@ -64,7 +64,6 @@ php_pcov_runtime = rule(
 def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
     """Declares `name`: the PCOV runtime of the target cell under coverage, an empty filegroup otherwise; each `<name>_<cell>` runs only on its cell and `<name>_static` on the other PHP cells."""
     visibility = ["//:__subpackages__"]
-    incompatible = [Label("@platforms//:incompatible")]
     cases = {}
     for cell in sorted(coverage_cells):
         repo = "@dx_php_coverage_" + cell
@@ -83,10 +82,7 @@ def php_pcov_runtimes(name, coverage_cells, target_compatible_with):
     php_pcov_runtime(
         name = name + "_static",
         pcov = "@dx_prebuilt//:pcov",
-        target_compatible_with = target_compatible_with + select({
-            setting: incompatible
-            for setting in cases
-        } | {"//conditions:default": []}),
+        target_compatible_with = target_compatible_with + except_on(cases),
         visibility = visibility,
     )
     cases["//conditions:default"] = ":" + name + "_static"

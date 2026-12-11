@@ -1,6 +1,6 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
-load("//core:platform_key.bzl", "exe_name", "on_windows", "only_on")
+load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
@@ -49,7 +49,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
     """Declares a fuzz binary with sanitized and unsanitized variants."""
     inner_tags = [tag for tag in (tags or []) if tag != "dx-fuzz"]
     windows = only_on([Label("@platforms//os:windows")])
-    not_windows = on_windows([Label("@platforms//:incompatible")], [])
+    not_windows = except_on([Label("@platforms//os:windows")])
     noasan_kwargs = dict(kwargs)
     noasan_kwargs["pinned_libfuzzer"] = False
     dx_fuzz_binary(

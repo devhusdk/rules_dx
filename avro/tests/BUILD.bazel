@@ -39,7 +39,7 @@ avro_cc_library(
     ],
 )
 
-# keep
+
 cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
@@ -109,7 +109,7 @@ avro_cc_library(
     deps = [":shape_avsc"],
 )
 
-# keep
+
 cc_test(
     name = "cc_shape_avsc_roundtrip_test",
     srcs = ["cc_shape_avsc_roundtrip_test.cc"],

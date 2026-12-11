@@ -11,7 +11,7 @@ exports_files(
     ],
 )
 
-# keep
+
 haskell_library(
     name = "greeter",
     testonly = True,

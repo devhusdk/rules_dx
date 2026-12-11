@@ -30,7 +30,7 @@ php_library(
     testonly = True,
     srcs = ["Answer.php"],
     tags = ["manual"],
-    deps = [":not_php"],  # keep
+    deps = [":not_php"],
 )
 
 php_failure_test(

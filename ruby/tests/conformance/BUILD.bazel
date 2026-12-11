@@ -10,7 +10,7 @@ package(
 ruby_library(
     name = "conformance",
     testonly = True,
-    srcs = ["greet.rb"],  # keep
+    srcs = ["greet.rb"],
 )
 
 ruby_library(
@@ -46,7 +46,7 @@ ruby_binary(
     srcs = ["runfiles_main.rb"],
     data = ["data.txt"],
     main = "runfiles_main.rb",
-    deps = ["@rules_ruby//ruby/runfiles"],  # keep
+    deps = ["@rules_ruby//ruby/runfiles"],
 )
 
 ruby_test(

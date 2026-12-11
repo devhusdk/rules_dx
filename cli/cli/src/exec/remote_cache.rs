@@ -122,8 +122,6 @@ mod tests {
     use crate::test_support::parsed;
     use dx_process::remote_cache::RemoteState;
 
-    const KEY_FILE: &str = "/home/u/.config/dx/remote-cache/remote.buildbuddy.io";
-
     fn policy(env: &[(&str, &str)]) -> BazelRcPolicy {
         let mut policy = BazelRcPolicy::hermetic();
         let cache = RemoteCache::new(
@@ -159,7 +157,13 @@ mod tests {
     fn a_missing_key_warns_once_and_names_the_fix() {
         let missing = policy(&[("HOME", "/home/u")]);
         let (text, events) = warn(&missing, &["build", "//..."]);
-        let key_file = Path::new(KEY_FILE).display().to_string();
+        let key_file = Path::new("/home/u")
+            .join(".config")
+            .join("dx")
+            .join("remote-cache")
+            .join("remote.buildbuddy.io")
+            .display()
+            .to_string();
         assert_eq!(
             text,
             format!(

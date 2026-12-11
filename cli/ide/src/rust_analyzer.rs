@@ -11,8 +11,8 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     extensions: &["rs"],
     commands: &[("rust", "flycheck"), ("rust", "discover")],
     outputs: &[
-        "flycheck.exe",
-        "discover_bazel_rust_project.exe",
+        crate::FLYCHECK_FILE,
+        crate::DISCOVER_FILE,
         "user_config.json",
     ],
     write,

@@ -18,6 +18,25 @@ pub use link::link;
 
 pub const IDE_DIR: &str = ".dx/local/ide";
 pub const STATE_FILE: &str = ".dx/local/ide/state.json";
+macro_rules! rust_analyzer_dir {
+    () => {
+        "rust_analyzer"
+    };
+}
+macro_rules! flycheck_file {
+    () => {
+        "flycheck.exe"
+    };
+}
+macro_rules! discover_file {
+    () => {
+        "discover_bazel_rust_project.exe"
+    };
+}
+
+pub const RUST_ANALYZER_DIR: &str = rust_analyzer_dir!();
+pub const FLYCHECK_FILE: &str = flycheck_file!();
+pub const DISCOVER_FILE: &str = discover_file!();
 pub const OUTPUTS: [&str; 9] = [
     "cc",
     "cc/clangd",
@@ -25,8 +44,8 @@ pub const OUTPUTS: [&str; 9] = [
     "jdk/home",
     "python/python",
     "python/site-packages",
-    "rust_analyzer/flycheck.exe",
-    "rust_analyzer/discover_bazel_rust_project.exe",
+    concat!(rust_analyzer_dir!(), "/", flycheck_file!()),
+    concat!(rust_analyzer_dir!(), "/", discover_file!()),
     "typescript/lib",
 ];
 
@@ -914,10 +933,7 @@ mod tests {
         let first = refresh(root, &runner).expect("first");
         assert_eq!(first.failed, []);
         let dir = root.join(".dx/local/ide/rust_analyzer");
-        for (name, text) in [
-            ("flycheck.exe", "fly"),
-            ("discover_bazel_rust_project.exe", "disc"),
-        ] {
+        for (name, text) in [(FLYCHECK_FILE, "fly"), (DISCOVER_FILE, "disc")] {
             let path = dir.join(name);
             let meta = std::fs::symlink_metadata(&path).expect("meta");
             assert!(!meta.file_type().is_symlink(), "{name}");

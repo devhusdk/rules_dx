@@ -409,7 +409,7 @@ fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
     json!({
         "rust-analyzer.workspace.discoverConfig": {
             "command": [
-                format!("{ide}/rust_analyzer/discover_bazel_rust_project.exe"),
+                format!("{ide}/{}/{}", dx_ide::RUST_ANALYZER_DIR, dx_ide::DISCOVER_FILE),
                 format!("--bazel_startup_option={base}"),
                 "{arg}",
             ],
@@ -417,7 +417,7 @@ fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
             "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"],
         },
         "rust-analyzer.check.overrideCommand": [
-            format!("{ide}/rust_analyzer/flycheck.exe"),
+            format!("{ide}/{}/{}", dx_ide::RUST_ANALYZER_DIR, dx_ide::FLYCHECK_FILE),
             format!("--output-base=${{workspaceFolder}}/{IDE_CHECK_OUTPUT_BASE}"),
             "--saved-file",
             "$saved_file",
@@ -2228,12 +2228,20 @@ mod tests {
     fn rust_analyzer_settings_match_rules_rust_setup_shape() {
         let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
         let discover_argv = json!([
-            "${workspaceFolder}/.dx/local/ide/rust_analyzer/discover_bazel_rust_project.exe",
+            format!(
+                "${{workspaceFolder}}/.dx/local/ide/{}/{}",
+                dx_ide::RUST_ANALYZER_DIR,
+                dx_ide::DISCOVER_FILE
+            ),
             "--bazel_startup_option=--output_base=${workspaceFolder}/.dx/local/ide/rust",
             "{arg}"
         ]);
         let check_argv = json!([
-            "${workspaceFolder}/.dx/local/ide/rust_analyzer/flycheck.exe",
+            format!(
+                "${{workspaceFolder}}/.dx/local/ide/{}/{}",
+                dx_ide::RUST_ANALYZER_DIR,
+                dx_ide::FLYCHECK_FILE
+            ),
             "--output-base=${workspaceFolder}/.dx/local/ide/rust_check",
             "--saved-file",
             "$saved_file"

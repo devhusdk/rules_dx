@@ -118,6 +118,9 @@ def check_msvc_env(helper: ModuleType) -> None:
     assert env["DISTUTILS_USE_SDK"] == "1"
     assert env["MSSdk"] == "1"
     assert env["INCLUDE"] == f"{Path.cwd()}/sdk/include", env["INCLUDE"]
+    for arch in ("X86_64", "AARCH64"):
+        key = f"CARGO_TARGET_{arch}_PC_WINDOWS_MSVC_LINKER"
+        assert env[key] == "rust-lld", env.get(key)
 
 
 def worktree_roots(helper: ModuleType, execroot: Path, tmp: Path) -> list[str]:

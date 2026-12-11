@@ -4,18 +4,13 @@ use std::fs;
 use std::path::PathBuf;
 
 fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
-    let out = dx_testing::path_text(&dx_testing::scratch_dir(&format!("classes-{label}")));
-    let path = dx_testing::classpath(vars);
-    let names: Vec<String> = sources
-        .iter()
-        .map(|source| source.to_string_lossy().into_owned())
-        .collect();
-    let mut args = vec!["-Xlint:all", "-Werror", "-proc:none", "-d", out.as_str()];
-    if !vars.is_empty() {
-        args.extend(["-classpath", path.as_str()]);
-    }
-    args.extend(names.iter().map(String::as_str));
-    dx_testing::run(&file("DX_JAVAC"), &args, &[]).expect("javac runs")
+    dx_testing::compile_jvm(
+        "DX_JAVAC",
+        label,
+        &["-Xlint:all", "-Werror", "-proc:none"],
+        sources,
+        vars,
+    )
 }
 
 fn javac(label: &str, source: &str) -> dx_testing::Run {

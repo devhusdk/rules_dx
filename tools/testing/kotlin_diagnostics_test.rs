@@ -2,23 +2,13 @@ use dx_testing::env_file as file;
 use std::path::PathBuf;
 
 fn compile(label: &str, sources: &[PathBuf], vars: &[&str]) -> dx_testing::Run {
-    let out = dx_testing::path_text(&dx_testing::scratch_dir(&format!("classes-{label}")));
-    let classpath = dx_testing::classpath(vars);
-    let names: Vec<String> = sources
-        .iter()
-        .map(|source| source.to_string_lossy().into_owned())
-        .collect();
-    let mut args = vec![
-        "-Werror",
-        "-no-stdlib",
-        "-no-reflect",
-        "-classpath",
-        classpath.as_str(),
-        "-d",
-        out.as_str(),
-    ];
-    args.extend(names.iter().map(String::as_str));
-    dx_testing::run(&file("DX_KOTLINC"), &args, &[]).expect("kotlinc runs")
+    dx_testing::compile_jvm(
+        "DX_KOTLINC",
+        label,
+        &["-Werror", "-no-stdlib", "-no-reflect"],
+        sources,
+        vars,
+    )
 }
 
 fn kotlinc(label: &str, source: &str) -> dx_testing::Run {

@@ -62,7 +62,7 @@ dx worktree release
 
 ## What CI runs
 
-A pull request runs six jobs, one `check (<host>)` per platform. Each runs `dx check --affected` against the pull request base, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. When your change reaches a file rules_dx ships or `e2e/`, each `check (<host>)` job also runs the `e2e` workspace after `dx check`; otherwise it skips those steps. The merge queue runs the same jobs. Every 3 hours, `main.yml` checks and tests `//...` on the newest `main` commit and always runs `e2e`.
+A pull request runs one job, `check (linux_x86_64)`. It runs `dx check --affected` against the pull request base, so it checks and tests only the targets your change reaches. A docs-only change runs only the docs checks. The merge queue and every push to `main` run `check (<host>)` on all six platforms. When the change reaches a file rules_dx ships or `e2e/`, those jobs also run the `e2e` workspace after `dx check`. On a push to `main`, the two Linux hosts check and test all of `//...`, so the next pull request starts from a warm remote cache; the other hosts check the affected targets. A newer push cancels the older `main` run.
 
 The full `dx check`, every test and the `e2e` consumer run every night on every platform through `nightly.yml`. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
 

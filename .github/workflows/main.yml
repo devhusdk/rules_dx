@@ -1,34 +1,20 @@
 name: main
 
 on:
-  schedule:
-    - cron: "23 */3 * * *"
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   actions: read
   contents: read
 
+concurrency:
+  group: main-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  unchecked:
-    name: unchecked (find an earlier main run of this commit)
-    if: ${{ github.event_name == 'schedule' }}
-    timeout-minutes: 5
-    runs-on: ubuntu-slim
-    permissions:
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    outputs:
-      earlier: ${{ steps.runs.outputs.earlier }}
-    steps:
-      - name: Count the earlier main runs of this commit
-        id: runs
-        run: echo "earlier=$(gh run list --workflow main.yml --commit "$GITHUB_SHA" --json databaseId --jq "map(select(.databaseId != $GITHUB_RUN_ID)) | length")" >> "$GITHUB_OUTPUT"
   ci:
-    needs: [unchecked]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.unchecked.outputs.earlier == '0') }}
     uses: ./.github/workflows/ci.yml
     with:
       mode: main

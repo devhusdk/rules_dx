@@ -18,8 +18,6 @@ use std::env::{self, consts::EXE_SUFFIX};
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
@@ -1644,12 +1642,17 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     );
 }
 
-#[cfg(unix)]
+fn linked_fake_tool(root: &Path, link_name: &str) -> PathBuf {
+    let tool = PathBuf::from(fake_tool());
+    let link = root.join(link_name);
+    dx_testing::link_dir(tool.parent().expect("tool dir"), &link).expect("dir link");
+    link.join(tool.file_name().expect("tool name"))
+}
+
 #[test]
 fn a_resolve_program_command_spawns_the_canonical_path() {
     let root = temp("resolve-program");
-    let link = root.join("linked-tool");
-    symlink(fake_tool(), &link).expect("symlink");
+    let link = linked_fake_tool(&root, "linked-tool");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![
         link.to_str().expect("utf8").to_owned(),
@@ -1666,12 +1669,10 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
     assert_eq!(printed, real.to_str().expect("utf8"));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
     let root = temp("resolve-args");
-    let link = root.join("linked-launcher");
-    symlink(fake_tool(), &link).expect("symlink");
+    let link = linked_fake_tool(&root, "linked-launcher");
     let link_text = link.to_str().expect("utf8").to_owned();
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![fake_tool(), "echo".to_owned(), link_text.clone()]);
@@ -1688,7 +1689,10 @@ fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
         run.args,
         vec![
             "echo".to_owned(),
-            format!("{EXECROOT}{MAIN_SEPARATOR}linked-launcher")
+            format!(
+                "{EXECROOT}{MAIN_SEPARATOR}linked-launcher{MAIN_SEPARATOR}{}",
+                link.file_name().expect("tool name").to_string_lossy()
+            )
         ]
     );
 }

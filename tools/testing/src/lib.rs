@@ -486,6 +486,13 @@ pub fn env_files(var: &str) -> Vec<PathBuf> {
 #[must_use]
 #[track_caller]
 #[inline]
+pub fn env_rlocation(var: &str) -> PathBuf {
+    rlocation(&env_text(var)).unwrap_or_else(|error| panic!("{var}: {error}"))
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
 pub fn env_text(var: &str) -> String {
     env::var(var).unwrap_or_else(|_| panic!("{var} is set"))
 }
@@ -497,6 +504,10 @@ pub fn executable_script(path: &Path, body: &str) {
     use std::io::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::process::Stdio;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));
+    }
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(
@@ -521,7 +532,7 @@ pub fn executable_script(path: &Path, body: &str) {
 #[cfg(not(unix))]
 #[track_caller]
 pub fn executable_script(path: &Path, body: &str) {
-    fs::write(path, body).expect("write script body");
+    write(path, body);
 }
 
 fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {

@@ -53,11 +53,7 @@ fn fake_tool() -> String {
 }
 
 pub(crate) fn temp(name: &str) -> PathBuf {
-    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-    let dir = base.join(name);
-    drop(fs::remove_dir_all(&dir));
-    fs::create_dir_all(&dir).expect("temp dir");
-    dir
+    dx_testing::scratch_dir(name)
 }
 
 fn command(mode: &str) -> Command {

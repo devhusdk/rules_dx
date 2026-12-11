@@ -1501,7 +1501,7 @@ mod tests {
         SpawnSpec::new(
             argv,
             CapturePolicy::new(max_bytes),
-            env::temp_dir(),
+            dx_testing::scratch_dir("probe_spec"),
             Descendants::Detachable,
             EnvPolicy::Inherited { extra: Vec::new() },
             QUERY_TIMEOUT,

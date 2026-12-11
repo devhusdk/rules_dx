@@ -214,47 +214,6 @@ android_check(
     package = ":app_apk_unsigned_file",
 )
 
-sh_test(
-    name = "check_rejects_test",
-    srcs = ["check_rejects.sh"],
-    args = [
-        "$(rootpath //cli/runtime:dx_runtime)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :unsigned.apk)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpath :signed_fixture.apk)",
-        "$(rootpath :v2_only_fixture.apk)",
-    ],
-    data = [
-        ":dummy.apk",
-        ":signed_fixture.apk",
-        ":unsigned.apk",
-        ":v2_only_fixture.apk",
-        "//android/private/packaging:bundletool",
-        "//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "android_ops"},
-)
-
-sh_test(
-    name = "check_aab_rejects_test",
-    size = "small",
-    srcs = ["check_aab_rejects.sh"],
-    args = [
-        "$(rootpath //cli/runtime:dx_runtime)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :dummy.apk)",
-        "$(rootpath :unsigned.apk)",
-    ],
-    data = [
-        ":dummy.apk",
-        ":unsigned.apk",
-        "//android/private/packaging:bundletool",
-        "//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "android_ops"},
-)
-
 android_check(
     name = "check_app_aab_test",
     package = ":app_apk_aab_file",
@@ -280,44 +239,6 @@ android_check(
         "//android:arm64-v8a",
         "//android:x86_64",
     ],
-)
-
-sh_test(
-    name = "check_aab_missing_abi_test",
-    srcs = ["check_aab_rejects_one.sh"],
-    args = [
-        "$(rootpath //cli/runtime:dx_runtime)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :custom_apk_aab_file)",
-        "'packages no base/lib/arm64-v8a/'",
-        "--abi",
-        "arm64-v8a",
-    ],
-    data = [
-        ":custom_apk_aab_file",
-        "//android/private/packaging:bundletool",
-        "//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "android_ops"},
-)
-
-sh_test(
-    name = "check_aab_missing_resource_test",
-    srcs = ["check_aab_rejects_one.sh"],
-    args = [
-        "$(rootpath //cli/runtime:dx_runtime)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :custom_apk_aab_file)",
-        "'does not resolve resource string/missing'",
-        "--resource",
-        "string/missing",
-    ],
-    data = [
-        ":custom_apk_aab_file",
-        "//android/private/packaging:bundletool",
-        "//cli/runtime:dx_runtime",
-    ],
-    env = {"DX_RUNTIME_TOOL": "android_ops"},
 )
 
 [
@@ -618,6 +539,220 @@ rust_test(
     ]
 ]
 
+BUNDLETOOL = "@$(rootpath //android/private/packaging:bundletool)"
+
+BUNDLETOOL_MISSING = "!$(rootpath //android/private/packaging:bundletool)"
+
+DUMMY = "@$(rootpath :dummy.apk)"
+
+UNSIGNED = "@$(rootpath :unsigned.apk)"
+
+CUSTOM_AAB = "@$(rootpath :custom_apk_aab_file)"
+
+TEST_BUNDLE = "@$(rootpath :test_bundle.aab)"
+
+DEVICE_ARM64 = "@$(rootpath :device_arm64.json)"
+
+KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
+
+[
+    rust_test(
+        name = name,
+        size = "small",
+        srcs = ["checker_test.rs"],
+        crate_root = "checker_test.rs",
+        data = data + [
+            "//android/private/packaging:bundletool",
+            "//cli/runtime:dx_runtime",
+        ],
+        env = {
+            "CHECK_BIN": "$(rootpath //cli/runtime:dx_runtime)",
+            "CHECK_PREFIX": prefix,
+            "CHECK_ROWS": "\n".join(["\t".join(row) for row in rows]),
+            "CHECK_TOOL": tool,
+            "DX_RUNTIME_TOOL": "android_ops",
+        } | ({"CHECK_MALFORMED": "$(rootpath :dummy.apk)"} if malformed else {}),
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, tool, prefix, malformed, data, rows in [
+        (
+            "check_rejects_test",
+            "check",
+            "",
+            False,
+            [
+                ":dummy.apk",
+                ":signed_fixture.apk",
+                ":unsigned.apk",
+                ":v2_only_fixture.apk",
+            ],
+            [
+                (
+                    "unsigned fixture",
+                    "0",
+                    "",
+                    BUNDLETOOL + " " + UNSIGNED,
+                ),
+                (
+                    "malformed package",
+                    "nonzero",
+                    "*not a readable zip",
+                    BUNDLETOOL + " " + DUMMY,
+                ),
+                (
+                    "missing package",
+                    "nonzero",
+                    "*no package at",
+                    BUNDLETOOL + " !$(rootpath :unsigned.apk)",
+                ),
+                (
+                    "signed package",
+                    "nonzero",
+                    "*already carries a signature",
+                    BUNDLETOOL + " @$(rootpath :signed_fixture.apk)",
+                ),
+                (
+                    "v2 only package",
+                    "nonzero",
+                    "*APK signing block",
+                    BUNDLETOOL + " @$(rootpath :v2_only_fixture.apk)",
+                ),
+            ],
+        ),
+        (
+            "check_aab_rejects_test",
+            "check",
+            "dx-android-check: ",
+            True,
+            [
+                ":dummy.apk",
+                ":unsigned.apk",
+            ],
+            [
+                (
+                    "malformed bundle",
+                    "1",
+                    "bundletool validate rejects",
+                    BUNDLETOOL + " {tmp}/malformed.aab",
+                ),
+                (
+                    "abi on apk",
+                    "2",
+                    "--abi and --resource apply to App Bundles only",
+                    BUNDLETOOL + " " + UNSIGNED + " --abi arm64-v8a",
+                ),
+                (
+                    "missing bundle",
+                    "2",
+                    "no package at",
+                    BUNDLETOOL + " !$(rootpath :dummy.apk)",
+                ),
+                (
+                    "missing bundletool",
+                    "2",
+                    "no bundletool at",
+                    BUNDLETOOL_MISSING + " " + DUMMY,
+                ),
+                (
+                    "unknown argument",
+                    "2",
+                    "unknown argument '--sign'",
+                    BUNDLETOOL + " " + DUMMY + " --sign",
+                ),
+                (
+                    "abi without value",
+                    "2",
+                    "--abi needs an ABI name",
+                    BUNDLETOOL + " " + DUMMY + " --abi",
+                ),
+                ("no arguments", "2", "usage:", BUNDLETOOL),
+            ],
+        ),
+        (
+            "check_aab_missing_abi_test",
+            "check",
+            "dx-android-check: ",
+            False,
+            [":custom_apk_aab_file"],
+            [
+                (
+                    "bundle without requirements",
+                    "0",
+                    "",
+                    BUNDLETOOL + " " + CUSTOM_AAB,
+                ),
+                (
+                    "missing abi",
+                    "1",
+                    "*packages no base/lib/arm64-v8a/",
+                    BUNDLETOOL + " " + CUSTOM_AAB + " --abi arm64-v8a",
+                ),
+            ],
+        ),
+        (
+            "check_aab_missing_resource_test",
+            "check",
+            "dx-android-check: ",
+            False,
+            [":custom_apk_aab_file"],
+            [
+                (
+                    "bundle without requirements",
+                    "0",
+                    "",
+                    BUNDLETOOL + " " + CUSTOM_AAB,
+                ),
+                (
+                    "missing resource",
+                    "1",
+                    "*does not resolve resource string/missing",
+                    BUNDLETOOL + " " + CUSTOM_AAB + " --resource string/missing",
+                ),
+            ],
+        ),
+        (
+            "apk_set_mismatch_test",
+            "apk-set",
+            "dx-android-apk-set: ",
+            False,
+            [
+                ":device_arm64.json",
+                ":test_bundle.aab",
+                "@rules_android//tools/android:debug_keystore",
+            ],
+            [
+                (
+                    "abi mismatch",
+                    "1",
+                    "*does not match *ABI",
+                    BUNDLETOOL + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/a.apks {tmp}/a",
+                ),
+                (
+                    "missing spec",
+                    "2",
+                    "no device spec at",
+                    BUNDLETOOL + " " + TEST_BUNDLE + " !$(rootpath :device_arm64.json) " + KEYSTORE + " {tmp}/b.apks {tmp}/b",
+                ),
+                (
+                    "missing bundle",
+                    "2",
+                    "no app bundle at",
+                    BUNDLETOOL + " !$(rootpath :test_bundle.aab) " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/c.apks {tmp}/c",
+                ),
+                (
+                    "bad arguments",
+                    "2",
+                    "usage:",
+                    BUNDLETOOL + " " + TEST_BUNDLE,
+                ),
+            ],
+        ),
+    ]
+]
+
 sh_test(
     name = "device_check_test",
     size = "small",
@@ -640,27 +775,6 @@ sh_test(
         "$(rootpath testdata/logcat_ok.txt)",
     ],
     data = ["device_check.sh"] + glob(["testdata/**"]),
-)
-
-sh_test(
-    name = "apk_set_mismatch_test",
-    size = "small",
-    srcs = ["apk_set_rejects.sh"],
-    args = [
-        "$(rootpath //cli/runtime:dx_runtime)",
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :test_bundle.aab)",
-        "$(rootpath :device_arm64.json)",
-        "$(rootpath @rules_android//tools/android:debug_keystore)",
-    ],
-    data = [
-        ":device_arm64.json",
-        ":test_bundle.aab",
-        "//android/private/packaging:bundletool",
-        "//cli/runtime:dx_runtime",
-        "@rules_android//tools/android:debug_keystore",
-    ],
-    env = {"DX_RUNTIME_TOOL": "android_ops"},
 )
 
 real_source_target(

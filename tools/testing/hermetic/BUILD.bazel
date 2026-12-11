@@ -148,6 +148,7 @@ rust_test(
     aliases = aliases(),
     crate_name = "isolation_probe_test",
     crate_root = "isolation_test.rs",
+    data = ["@dx_isolation_host//:facts.json"],
     tags = [
         "hermetic-qualification",
         "no-coverage",
@@ -209,6 +210,7 @@ rust_test(
     data = [
         ":appcontainer_run",
         ":isolation_windows_probe",
+        "@dx_isolation_host//:facts.json",
     ],
     env = {
         "DX_HERMETIC_APPCONTAINER": "$(rlocationpath :appcontainer_run)",

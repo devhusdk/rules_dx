@@ -1,0 +1,12 @@
+[package]
+name = "gating_tool"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+serde = "1"
+anyhow = "1"
+
+[[bin]]
+name = "gating_tool"
+path = "main.rs"

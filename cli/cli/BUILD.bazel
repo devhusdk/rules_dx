@@ -83,7 +83,6 @@ rust_library(
     compile_data = ["clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
-    # keep
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -141,7 +140,6 @@ rust_binary(
     crate_root = "src/main.rs",
     data = ["//cli/prebuilt:pins.bzl"],
     visibility = ["//visibility:public"],
-    # keep
     deps = [
         ":dx_cli",
         "//android/private/packaging/ops",
@@ -261,10 +259,9 @@ github_deploy(
 rust_binary(
     name = "dx_man",
     srcs = ["src/bin_man.rs"],
-    aliases = {},  # keep
+    aliases = aliases(),
     crate_name = "dx_man",
     crate_root = "src/bin_man.rs",
-    # keep
     deps = [
         "//cli/error:dx_error",
         "//cli/output:dx_output",
@@ -281,11 +278,16 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
-# keep
 rust_test(
     name = "dx_man_test",
+    size = "small",
+    aliases = aliases(),
     crate = ":dx_man",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = [
+        "//cli/error:dx_error",
+        "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//tracing",
+    ],
 )
 
 rust_test(
@@ -361,7 +363,6 @@ rust_test(
     env = _EXEC_TEST_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
-    # keep
     deps = [
         ":dx_cli_testing",
         "//cli/adopt:dx_adopt",

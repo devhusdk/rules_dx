@@ -1,0 +1,31 @@
+version = 4
+
+[[package]]
+name = "anyhow"
+version = "1.0.98"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "gating_tool"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde 1.0.200",
+]
+
+[[package]]
+name = "sibling_tool"
+version = "0.0.0"
+dependencies = [
+ "serde 1.0.200",
+]
+
+[[package]]
+name = "serde"
+version = "0.9.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde"
+version = "1.0.200"
+source = "registry+https://github.com/rust-lang/crates.io-index"

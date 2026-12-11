@@ -10,7 +10,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-# keep
 rust_library(
     name = "documentation_ir",
     srcs = [
@@ -21,16 +20,13 @@ rust_library(
     aliases = aliases(),
     crate_name = "documentation_ir",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
         "//tools/docs/ir/proto:doc_ir_proto_rs",
     ],
 )
 
-# keep
 rust_library(
     name = "shard_test_support",
     testonly = True,
@@ -43,9 +39,9 @@ rust_library(
     ],
 )
 
-# keep
 rust_test(
     name = "documentation_ir_test",
+    size = "small",
     aliases = aliases(),
     crate = ":documentation_ir",
     deps = all_crate_deps(

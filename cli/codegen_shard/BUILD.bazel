@@ -18,13 +18,11 @@ rust_library(
     aliases = aliases(),
     crate_name = "codegen_shard",
     crate_root = "src/lib.rs",
-    # keep
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/shard_writer:dx_shard_writer",
         "//core/codegen/proto:codegen_proto_rs",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -35,9 +33,8 @@ rust_binary(
     crate_name = "codegen_shard_writer",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    # keep
     deps = [
-        "//cli/codegen_shard",
+        ":codegen_shard",
     ],
 )
 

@@ -445,6 +445,7 @@ func isLockVersion(s string) bool {
 }
 
 type cargoDeps struct {
+	pkg      string
 	owned    hubCrates
 	dropCall bool
 }
@@ -713,6 +714,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		return
 	}
 	policy := imports.cargoDeps
+	policy.pkg = from.Pkg
 	if len(android) > 0 || len(platform) > 0 {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:

@@ -91,7 +91,7 @@ rust_library(
         "@dx_crates//clap",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//tracing",
     ],
 )
@@ -118,7 +118,7 @@ rust_binary(
         "//core/quality/result:quality_result",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -235,7 +235,7 @@ rust_test(
         "@dx_crates//serde",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
         "@dx_crates//tracing",
     ],
 )
@@ -254,7 +254,7 @@ rust_test(
         "//rust:prost",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror-2.0.20",
+        "@dx_crates//thiserror",
     ],
 )
 

@@ -1030,7 +1030,6 @@ hermetic_qualification(
     repo_name = "rules_dx",
 )
 
-# keep
 rust_binary(
     name = "compile_capture",
     testonly = True,

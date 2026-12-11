@@ -18,7 +18,6 @@ consumer_deps_json(name = "consumer_deps_json")
 
 versions_rs(name = "versions_rs")
 
-# keep
 rust_library(
     name = "dx_versions",
     srcs = [":versions_rs"],
@@ -130,7 +129,6 @@ rust_binary(
     deps = ["@dx_crates//serde_json"],
 )
 
-# keep
 rust_test(
     name = "lang_projections_test",
     size = "small",
@@ -313,7 +311,6 @@ rust_binary(
     ],
 )
 
-# keep
 rust_test(
     name = "pins_data_test",
     size = "small",
@@ -414,7 +411,6 @@ exports_files([
     "versions.bzl",
 ])
 
-# keep
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

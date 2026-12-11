@@ -138,7 +138,7 @@ fn path_with(bin: &Path) -> OsString {
     if cfg!(unix) {
         dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
     }
-    env::join_paths(dirs).expect("path")
+    dx_testing::path_value(dirs)
 }
 
 #[test]

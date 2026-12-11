@@ -1,8 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
 
-# gazelle:resolve julia Bzip2_jll @julia_app_deps//:Bzip2_jll
-
 package(default_visibility = ["//visibility:public"])
 
 exports_files(glob([
@@ -10,9 +8,9 @@ exports_files(glob([
     "src/*.jl",
 ]))
 
+# keep
 julia_library(
     name = "Archive",
-    testonly = True,
     srcs = ["src/Archive.jl"],
     data = ["Project.toml"],
     deps = ["@julia_app_deps//:Bzip2_jll"],
@@ -25,9 +23,9 @@ julia_test(
     deps = [":Archive"],
 )
 
+# keep
 real_source_target(
     name = "corpus_starlark",
-    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -442,20 +442,37 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
-    fn copy_verified_makes_a_read_only_source_owner_writable() {
+    fn copy_verified_makes_a_read_only_source_writable() {
         let scratch = scratch_dir();
-        for (src_mode, want_mode) in [(0o555, 0o755), (0o444, 0o644)] {
-            let src = scratch.path().join(format!("src-{src_mode:o}.bin"));
-            fs::write(&src, b"payload").expect("write src");
-            set_mode(&src, src_mode);
-            let dest = scratch.path().join(format!("dest-{src_mode:o}.bin"));
-            let first = copy_verified(&src, &dest).expect("first copy");
-            let second = copy_verified(&src, &dest).expect("second copy");
-            assert_eq!(first, second);
-            assert_eq!(fs::read(&dest).expect("read dest"), b"payload");
-            assert_eq!(mode_bits(&dest), want_mode);
-        }
+        let src = scratch.path().join("src.bin");
+        fs::write(&src, b"payload").expect("write src");
+        set_readonly(&src, true);
+        let dest = scratch.path().join("dest.bin");
+        let first = copy_verified(&src, &dest).expect("first copy");
+        let second = copy_verified(&src, &dest).expect("second copy");
+        assert_eq!(first, second);
+        assert_eq!(fs::read(&dest).expect("read dest"), b"payload");
+        assert!(
+            !fs::metadata(&dest)
+                .expect("stat dest")
+                .permissions()
+                .readonly(),
+            "staged copy must be writable"
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn copy_verified_keeps_the_executable_bits_owner_writable() {
+        let scratch = scratch_dir();
+        let src = scratch.path().join("src.bin");
+        fs::write(&src, b"payload").expect("write src");
+        set_mode(&src, 0o555);
+        let dest = scratch.path().join("dest.bin");
+        let first = copy_verified(&src, &dest).expect("first copy");
+        let second = copy_verified(&src, &dest).expect("second copy");
+        assert_eq!(first, second);
+        assert_eq!(mode_bits(&dest), 0o755);
     }
 
     #[test]

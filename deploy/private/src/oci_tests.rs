@@ -25,7 +25,6 @@ struct OciIndexFixture {
     members: Vec<(String, Vec<u8>)>,
 }
 
-#[cfg(unix)]
 struct SignedPush {
     code: i32,
     digest: String,
@@ -2245,7 +2244,6 @@ fn oci_sign_plan_lines_name_the_two_cosign_commands() {
     assert!(!off.contains("cosign"), "{off}");
 }
 
-#[cfg(unix)]
 fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
     let (image, _) = oci_save(
         scratch,
@@ -2255,19 +2253,7 @@ fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
     );
     let log = scratch.join("cosign.log");
     let seen = scratch.join("docker_config.seen");
-    let cosign = scratch.join("cosign");
-    dx_testing::shell_script(
-        &cosign,
-        &format!(
-            "if [ \"$1\" = version ]; then echo 'GitVersion:    v0.0.1'; exit 0; fi\n\
-             test -n \"$(find \"$DOCKER_CONFIG/config.json\" -perm 600)\" || exit 3\n\
-             test -n \"$(find \"$DOCKER_CONFIG\" -maxdepth 0 -perm 700)\" || exit 4\n\
-             echo \"$DOCKER_CONFIG\" > '{}'\necho \"$*\" >> '{}'\n\
-             if [ \"$1\" = sign ]; then exit {sign_exit}; fi\n",
-            seen.display(),
-            log.display()
-        ),
-    );
+    let cosign = stub_tool(scratch, &format!("cosign-{sign_exit}"));
     let sha256 = dx_digest::sha256_file_hex(&cosign).expect("hash");
     let sbom = scratch.join("s.spdx.json");
     fs::write(&sbom, "{}").expect("sbom");
@@ -2323,7 +2309,6 @@ fn oci_signed_push(scratch: &Path, sign_exit: u8) -> SignedPush {
     }
 }
 
-#[cfg(unix)]
 fn assert_login_cleaned_up(push: &SignedPush) {
     assert!(!push.docker_config.is_empty(), "cosign ran with a login");
     let docker_config = Path::new(&push.docker_config);
@@ -2347,7 +2332,6 @@ fn assert_login_cleaned_up(push: &SignedPush) {
     }
 }
 
-#[cfg(unix)]
 fn walk_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).expect("read dir") {
@@ -2361,7 +2345,6 @@ fn walk_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-#[cfg(unix)]
 #[test]
 fn oci_live_push_signs_and_attests_the_pushed_digest() {
     let scratch = scratch_dir();
@@ -2381,7 +2364,6 @@ fn oci_live_push_signs_and_attests_the_pushed_digest() {
     assert_login_cleaned_up(&push);
 }
 
-#[cfg(unix)]
 #[test]
 fn oci_live_push_removes_the_login_when_signing_fails() {
     let scratch = scratch_dir();

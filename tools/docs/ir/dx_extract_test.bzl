@@ -1,9 +1,10 @@
 """Analysis test that a docs action runs its dx subcommand shim."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "strip_exe")
 
 def _is_shim(arg, subcommand):
-    return arg.removesuffix(".exe").endswith("/" + subcommand)
+    return strip_exe(arg).endswith("/" + subcommand)
 
 def _dx_extract_test_impl(ctx):
     env = analysistest.begin(ctx)

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "on_os", "strip_exe")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 
@@ -60,14 +60,14 @@ def _coverage_impl(ctx):
     target = analysistest.target_under_test(env)
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, script.removesuffix(".exe").endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
     paths = [f.path for f in target[DefaultInfo].default_runfiles.files.to_list()]
     for key, tool in [("LLVM_COV", "llvm-cov"), ("LLVM_PROFDATA", "llvm-profdata")]:
         value = run_env.get(key, "")
         if ctx.attr.tools_from:
             asserts.true(env, ctx.attr.tools_from in value, key + " is not from " + ctx.attr.tools_from + ": " + value)
         else:
-            asserts.true(env, value.removesuffix(".exe").endswith(tool), key + "=" + value)
+            asserts.true(env, strip_exe(value).endswith(tool), key + "=" + value)
         if value.endswith("_macos"):
             asserts.true(env, value + ".launch" in paths, key + " launch descriptor is not in the test runfiles: " + value + ".launch")
     asserts.equals(env, "test_binary", run_env.get("DX_COVERAGE_CLANG_OBJECTS"))

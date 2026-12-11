@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
@@ -285,10 +285,6 @@ def _unit_test_impl(ctx):
              "unit tests take no analysis subjects")
     return _write_harness(ctx, _check_records(ctx), [])
 
-def _observed_basename(name):
-    """Renders a basename without the Windows executable suffix."""
-    return name[:-4] if name.endswith(".exe") else name
-
 def _observe_subjects(subjects):
     """Renders one observation block per subject target."""
     lines = []
@@ -296,7 +292,7 @@ def _observe_subjects(subjects):
         lines.append("subject " + display_label(target.label))
         info = target[DefaultInfo]
         for f in sorted(info.files.to_list(), key = lambda f: f.basename):
-            lines.append("file " + _observed_basename(f.basename))
+            lines.append("file " + strip_exe(f.basename))
         if DxSubjectInfo in target:
             fields = target[DxSubjectInfo].fields
             for key in sorted(fields.keys()):

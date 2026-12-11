@@ -5,6 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 
@@ -242,9 +243,9 @@ def _native_coverage_impl(ctx):
     )
     run_env = target[RunEnvironmentInfo].environment
     script = run_env.get("CC_CODE_COVERAGE_SCRIPT", "")
-    asserts.true(env, script.removesuffix(".exe").endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
-    asserts.true(env, run_env.get("LLVM_COV", "").removesuffix(".exe").endswith("llvm-cov"), "LLVM_COV=" + run_env.get("LLVM_COV", ""))
-    asserts.true(env, run_env.get("LLVM_PROFDATA", "").removesuffix(".exe").endswith("llvm-profdata"), "LLVM_PROFDATA=" + run_env.get("LLVM_PROFDATA", ""))
+    asserts.true(env, strip_exe(script).endswith("/tools/coverage/collect/collect_native"), "CC_CODE_COVERAGE_SCRIPT=" + script)
+    asserts.true(env, strip_exe(run_env.get("LLVM_COV", "")).endswith("llvm-cov"), "LLVM_COV=" + run_env.get("LLVM_COV", ""))
+    asserts.true(env, strip_exe(run_env.get("LLVM_PROFDATA", "")).endswith("llvm-profdata"), "LLVM_PROFDATA=" + run_env.get("LLVM_PROFDATA", ""))
     return analysistest.end(env)
 
 _native_coverage_test = analysistest.make(
@@ -458,7 +459,7 @@ def _shard_runner_impl(ctx):
         asserts.equals(env, binary[0].short_path, run_env.get("DX_COVERAGE_TEST_BINARY"))
         runfiles = [f.short_path for f in info.default_runfiles.files.to_list()]
         asserts.true(env, binary[0].short_path in runfiles, "binary not in runfiles")
-        asserts.true(env, [p for p in runfiles if p.removesuffix(".exe").endswith("/dx_runtime")] != [], "dx_runtime not in runfiles")
+        asserts.true(env, [p for p in runfiles if strip_exe(p).endswith("/dx_runtime")] != [], "dx_runtime not in runfiles")
         asserts.equals(env, "shard_runner", run_env.get("DX_RUNTIME_TOOL"))
     else:
         asserts.false(env, "DX_TEST_BINARY" in run_env, "unsharded test sets DX_TEST_BINARY")

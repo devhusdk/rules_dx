@@ -1,6 +1,7 @@
 """Analysis tests for hpc LCOV coverage on Haskell test forwarders."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "strip_exe")
 
 def _descriptor(env):
     for action in analysistest.target_actions(env):
@@ -16,16 +17,16 @@ def _coverage_impl(ctx):
     exe = target[DefaultInfo].files_to_run.executable
     if ctx.attr.expect_lcov:
         asserts.true(env, descriptor != None, "no coverage descriptor written")
-        asserts.equals(env, target.label.name, exe.basename.removesuffix(".exe"))
+        asserts.equals(env, target.label.name, strip_exe(exe.basename))
         lines = (descriptor or "").splitlines()
         asserts.true(env, len(lines) >= 6, descriptor)
-        asserts.true(env, lines[0].startswith("program=") and lines[0].removesuffix(".exe").endswith("cli/runtime/dx_runtime"), descriptor)
+        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), descriptor)
         asserts.equals(env, "env=DX_RUNTIME_TOOL\thpc_coverage", lines[1], descriptor)
         asserts.true(env, lines[2].startswith("path=") and "greeter_test_upstream" in lines[2] and not lines[2].endswith(".sh"), descriptor)
-        asserts.true(env, lines[3].startswith("path=") and lines[3].removesuffix(".exe").endswith("haskell/private/coverage/hpc_lcov_source"), descriptor)
+        asserts.true(env, lines[3].startswith("path=") and strip_exe(lines[3]).endswith("haskell/private/coverage/hpc_lcov_source"), descriptor)
         asserts.true(env, all([line.startswith("path=") and line.endswith(".mix") for line in lines[4:-1]]), descriptor)
         asserts.equals(env, "arg=--", lines[-1], descriptor)
-        runfiles = [f.short_path.removesuffix(".exe") for f in target[DefaultInfo].default_runfiles.files.to_list()]
+        runfiles = [strip_exe(f.short_path) for f in target[DefaultInfo].default_runfiles.files.to_list()]
         asserts.true(env, "haskell/private/coverage/hpc_lcov_source" in runfiles, str(runfiles))
         asserts.true(env, "cli/runtime/dx_runtime" in runfiles, str(runfiles))
         asserts.true(env, target.label.package + "/" + target.label.name + ".launch" in runfiles, str(runfiles))

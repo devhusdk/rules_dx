@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _split_checks():
@@ -44,7 +44,7 @@ def _ops_launcher_impl(ctx):
         if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
             lines = action.content.splitlines()
     asserts.true(env, len(lines) >= 2, str(lines))
-    asserts.true(env, lines[0].startswith("program=") and lines[0].removesuffix(".exe").endswith("cli/runtime/dx_runtime"), str(lines))
+    asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
     asserts.equals(env, "env=DX_RUNTIME_TOOL\tandroid_ops", lines[1])
     asserts.true(env, "arg=adb" in lines, str(lines))
     return analysistest.end(env)
@@ -57,7 +57,7 @@ def _apk_set_action_impl(ctx):
     asserts.equals(env, 1, len(actions))
     argv = actions[0].argv if actions else []
     asserts.true(env, len(argv) >= 3, str(argv))
-    asserts.equals(env, "android_ops", argv[0].replace("\\", "/").split("/")[-1].removesuffix(".exe") if argv else "", str(argv))
+    asserts.equals(env, "android_ops", strip_exe(argv[0].replace("\\", "/").split("/")[-1]) if argv else "", str(argv))
     asserts.equals(env, ["android_ops", "apk-set"], argv[1:3], str(argv))
     return analysistest.end(env)
 

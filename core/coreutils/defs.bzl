@@ -1,5 +1,7 @@
 """The pinned coreutils toolchain: one multicall binary and a directory of applets for PATH."""
 
+load("//core:platform_key.bzl", "strip_exe")
+
 COREUTILS_TOOLCHAIN_TYPE = Label("//core/coreutils:toolchain_type")
 
 COREUTILS_APPLETS = [
@@ -101,7 +103,7 @@ def _coreutils_applets_impl(ctx):
     applets = [
         f
         for f in tools.files.to_list()
-        if f != tools.binary and (not ctx.attr.applets or f.basename.removesuffix(".exe") in ctx.attr.applets)
+        if f != tools.binary and (not ctx.attr.applets or strip_exe(f.basename) in ctx.attr.applets)
     ]
     return [DefaultInfo(
         files = depset(applets),

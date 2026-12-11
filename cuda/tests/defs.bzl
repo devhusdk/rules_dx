@@ -1,7 +1,7 @@
 """Test helpers for the dx CUDA family."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
@@ -69,7 +69,7 @@ def _hermetic_impl(ctx):
     commands = analysistest.target_under_test(env)[CudaCompileInfo].commands
     asserts.true(env, len(commands) > 0, "expected at least one CudaCompile action")
     for executable, argv in commands:
-        asserts.true(env, in_component(executable, "nvcc") and executable.removesuffix(".exe").endswith("nvcc/bin/nvcc"), "nvcc must come from the cuda_nvcc component, got " + executable)
+        asserts.true(env, in_component(executable, "nvcc") and strip_exe(executable).endswith("nvcc/bin/nvcc"), "nvcc must come from the cuda_nvcc component, got " + executable)
         asserts.true(env, "-ccbin" in argv, "nvcc must get -ccbin")
         _assert_host_compiler(env, argv, ctx.attr.allow_unsupported, _host_compiler(ctx))
         for arg in argv:

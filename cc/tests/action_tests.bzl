@@ -5,6 +5,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_key.bzl", "platform_constraints")
 
 _COMPILER = str(Label("//cc:compiler"))
 
@@ -104,7 +105,7 @@ _gcc_arm64_test = platform_analysistest(
 _gcc_arm64_native_test = platform_analysistest(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _llvm_test = platform_analysistest(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
 
-_LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+_LINUX_X86_64 = platform_constraints("linux_x86_64")
 _LINUX_ARM64 = ["@platforms//os:linux", "@platforms//cpu:arm64"]
 
 def cc_action_tests(name, compile_target, link_target):
@@ -188,7 +189,7 @@ def cc_msvc_action_tests(name, compile_target, link_target):
             name = test,
             size = "small",
             testonly = True,
-            target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
         )
         tests.append(test)
@@ -203,8 +204,8 @@ def cc_msvc_arm64_action_tests(name, compile_target, link_target):
             name = test,
             size = "small",
             testonly = True,
-            exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
-            target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+            exec_compatible_with = platform_constraints("windows_x86_64"),
+            target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
         )
         tests.append(test)

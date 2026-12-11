@@ -20,6 +20,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 ";
 
     fn relocated() -> (dx_test_scratch::TempDir, PathBuf) {
+        let _hold = dx_testing::holding();
         let rel = env::var("DX_TASKS").expect("DX_TASKS names the native binary");
         let scratch = dx_test_scratch::scratch("tasks-native").unwrap();
         let dir = scratch.path();
@@ -34,12 +35,12 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
     }
 
     fn run(bin: &Path, args: &[&str]) -> dx_testing::Run {
+        let _fork = dx_testing::forking();
         dx_testing::run(bin, args, &[]).expect("run the native board")
     }
 
     #[test]
     fn relocated_binary_applies_commands_over_packaged_resources() {
-        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let board = dir.join("board.txt");
@@ -61,7 +62,6 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn rejected_command_exits_one_with_its_kind() {
-        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let board = dir.join("board.txt");
@@ -76,7 +76,6 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn malformed_or_missing_board_exits_two() {
-        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let broken = dir.join("broken.txt");

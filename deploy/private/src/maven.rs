@@ -1091,11 +1091,15 @@ pub(crate) mod tests {
     use crate::resolve_runfile;
     use crate::test_support::{env_test_in_child, scratch_dir, stub_tool, with_env};
     use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
+    use pgp::crypto::sym::SymmetricKeyAlgorithm;
+    use pgp::types::{S2kParams, StringToKey};
+    use rand::Rng as _;
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
+    use std::sync::OnceLock;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;
     use std::thread;
@@ -1140,6 +1144,29 @@ pub(crate) mod tests {
     }
 
     fn test_key(signing_subkey: bool) -> (String, String) {
+        static WITH_SUBKEY: OnceLock<(String, String)> = OnceLock::new();
+        static PRIMARY_ONLY: OnceLock<(String, String)> = OnceLock::new();
+        let cell = if signing_subkey {
+            &WITH_SUBKEY
+        } else {
+            &PRIMARY_ONLY
+        };
+        cell.get_or_init(|| generate_test_key(signing_subkey))
+            .clone()
+    }
+
+    fn cheap_s2k() -> S2kParams {
+        let mut rng = rand::thread_rng();
+        let mut iv = [0u8; 16];
+        rng.fill(&mut iv[..]);
+        S2kParams::Cfb {
+            sym_alg: SymmetricKeyAlgorithm::AES128,
+            s2k: StringToKey::new_iterated(&mut rng, HashAlgorithm::Sha256, 0),
+            iv: iv.to_vec().into(),
+        }
+    }
+
+    fn generate_test_key(signing_subkey: bool) -> (String, String) {
         let mut params = SecretKeyParamsBuilder::default();
         let _unused1 = params
             .key_type(KeyType::Ed25519Legacy)
@@ -1147,6 +1174,7 @@ pub(crate) mod tests {
             .can_sign(!signing_subkey)
             .can_encrypt(EncryptionCaps::None)
             .passphrase(Some(PASSPHRASE.to_owned()))
+            .s2k(Some(cheap_s2k()))
             .primary_user_id("dx maven test <maven-test@example.invalid>".into());
         if signing_subkey {
             let mut sub = SubkeyParamsBuilder::default();
@@ -1154,7 +1182,8 @@ pub(crate) mod tests {
                 .key_type(KeyType::Ed25519Legacy)
                 .can_sign(true)
                 .can_encrypt(EncryptionCaps::None)
-                .passphrase(Some(PASSPHRASE.to_owned()));
+                .passphrase(Some(PASSPHRASE.to_owned()))
+                .s2k(Some(cheap_s2k()));
             let _unused3 = params.subkeys(vec![sub.build().expect("subkey params")]);
         }
         let secret = params

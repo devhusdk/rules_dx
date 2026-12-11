@@ -2,6 +2,14 @@ load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary", "csharp_test")
 
 package(default_visibility = ["//visibility:private"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//visibility:private",
+    ],
+)
+
 csharp_binary(
     name = "dump",
     srcs = ["Dump.cs"],

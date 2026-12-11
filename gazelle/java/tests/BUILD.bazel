@@ -3,6 +3,14 @@ load("//rust:defs.bzl", "rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//visibility:private",
+    ],
+)
+
 java_binary(
     name = "javac",
     testonly = True,
@@ -15,9 +23,9 @@ rust_test(
     size = "small",
     srcs = ["//tools/testing:gazelle_compile_test.rs"],
     data = [
-        "//gazelle/java:testdata/compile_external/WORKSPACE",
         ":javac",
         "//gazelle/java:generation_testdata",
+        "//gazelle/java:testdata/compile_external/WORKSPACE",
         "@dx_gazelle//:gazelle",
         "@maven//:com_google_code_findbugs_jsr305",
     ],

@@ -1,5 +1,13 @@
 package(default_visibility = ["//core/quality:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality:__pkg__",
+    ],
+)
+
 exports_files(["base.binpb"])
 
 filegroup(

@@ -7,6 +7,11 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(default_visibility = VIS_TOOLS)
 
 exports_files(
+    ["BUILD.bazel"],
+    visibility = VIS_TOOLS + ["//:__pkg__"],
+)
+
+exports_files(
     ["src/mylib/shapes.py"],
     visibility = VIS_TOOLS,
 )
@@ -25,7 +30,10 @@ python_library(
         "src/mylib/shapes.py",
     ],
     imports = ["src"],
-    tags = ["no-format", "no-lint"],
+    tags = [
+        "no-format",
+        "no-lint",
+    ],
 )
 
 python_doc_shard(
@@ -38,15 +46,18 @@ no_build_paths_test(
     name = "griffe_paths_test",
     size = "small",
     output_groups = ["griffe_json"],
-    targets = [":mylib_docs"],
     target_compatible_with = LINUX_X86_64,
+    targets = [":mylib_docs"],
 )
 
 python_library(
     name = "npylib",
     srcs = ["src/npylib/__init__.py"],
     imports = ["src"],
-    tags = ["no-format", "no-lint"],
+    tags = [
+        "no-format",
+        "no-lint",
+    ],
 )
 
 python_doc_shard(

@@ -1,18 +1,27 @@
-load("//core/private/pins:dx_deploy.bzl", "DATA")
+load("//core:deploy_pins.bzl", "ARCHIVES")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
-_ARCHIVES = DATA["archives"]
+SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("semver_checks_")}
 
-SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("semver_checks_")}
+CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("conan_")}
 
-CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("conan_")}
+GH_PLATFORMS = {name[len("gh_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("gh_")}
 
-GH_PLATFORMS = {name[len("gh_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("gh_")}
-
-OPAM_PLATFORMS = {name[len("opam_"):]: pin for name, pin in _ARCHIVES.items() if name.startswith("opam_")}
+OPAM_PLATFORMS = {name[len("opam_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("opam_")}
 
 package(default_visibility = ["//visibility:public"])
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "apicompat.BUILD.bazel",
+        "conan.BUILD.bazel",
+        "gh.BUILD.bazel",
+        "semver_checks.BUILD.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
 
 exports_files([
     "pins.json",

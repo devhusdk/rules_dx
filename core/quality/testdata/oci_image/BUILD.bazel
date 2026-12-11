@@ -6,6 +6,17 @@ package(
     default_visibility = ["//core/quality/testdata:__pkg__"],
 )
 
+exports_files(
+    [
+        "BUILD.bazel",
+        "layout.bzl",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+    ],
+)
+
 fixture_oci_layout(
     name = "clean_layout",
     srcs = glob(["clean/**"]),

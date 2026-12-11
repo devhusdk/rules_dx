@@ -1,5 +1,10 @@
 load("//helm:defs.bzl", "helm_library")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 helm_library(
     name = "clean_helm",
     srcs = [

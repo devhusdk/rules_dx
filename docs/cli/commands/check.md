@@ -59,6 +59,7 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - With nothing affected, dx prints `no affected targets`, runs no phase, and exits `0`. With `--diff`, that line goes to stderr and stdout stays empty.
 - The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it. `--affected` is the directories of the changed files, without those `.bazelignore` or a `# gazelle:exclude` directive leaves out, unless the change is in a lock set's directory, whose lock is still checked; when none is left, the phase is skipped.
 - A file path that no target uses selects nothing for the format, lint and typecheck phases: each prints `no affected targets` and the command exits `0` if nothing else fails. Other files in the same scope are still checked.
+- A `# gazelle:exclude` directive stops Gazelle from generating rules in the directory, but not from checking its `BUILD`, `.bzl`, and `MODULE.bazel` files: the package that declares the directive lists them in its `corpus_starlark` target, so they are formatted and linted like any other Starlark file. A directory in `.bazelignore` is not covered. A package that is listed this way needs `exports_files` for those files, and Bazel names the missing one when it is not exported.
 - With `--affected`, the other phases write only the changed files and the `BUILD` file of each one's package. A fix to any other file is refused as `outside_scope`.
 
 Read [Scope defaults](scope-defaults.md) for details.

@@ -1,5 +1,10 @@
 load("//go:defs.bzl", "go_library", "go_test")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 go_library(
     name = "errcheck",
     srcs = ["errcheck.go"],

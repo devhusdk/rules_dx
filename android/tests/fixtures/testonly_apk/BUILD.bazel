@@ -4,6 +4,14 @@ load("//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//android/tests:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//android/tests:__pkg__",
+    ],
+)
+
 cc_library(
     name = "app_jni",
     testonly = True,

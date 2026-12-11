@@ -1659,3 +1659,43 @@ func withSubdirs(args language.GenerateArgs) language.GenerateArgs {
 	}
 	return args
 }
+
+func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "BUILD.bazel", "# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n")
+	writeFixture(t, root, ".bazelignore", "# comment\nignored\n")
+	writeFixture(t, root, "fixtures/loose.bzl", "")
+	writeFixture(t, root, "fixtures/app/BUILD.bazel", "")
+	writeFixture(t, root, "fixtures/app/defs.bzl", "")
+	writeFixture(t, root, "fixtures/app/sub/data.bzl", "")
+	writeFixture(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
+	writeFixture(t, root, "fixtures/app/nested/BUILD.bazel", "")
+	writeFixture(t, root, "ignored/BUILD.bazel", "")
+	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := planCorpus(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          root,
+		File:         file,
+		RegularFiles: []string{"BUILD.bazel"},
+	}, false)
+	var starlark *rule.Rule
+	for _, r := range plan.gen {
+		if r.Name() == "corpus_starlark" {
+			starlark = r
+		}
+	}
+	want := []string{
+		"//fixtures/app/nested:BUILD.bazel",
+		"//fixtures/app:BUILD.bazel",
+		"//fixtures/app:defs.bzl",
+		"//fixtures/app:sub/data.bzl",
+		"BUILD.bazel",
+		"fixtures/loose.bzl",
+	}
+	if starlark == nil || !reflect.DeepEqual(starlark.AttrStrings("starlark_srcs"), want) {
+		t.Errorf("corpus_starlark = %+v, want %v", starlark, want)
+	}
+}

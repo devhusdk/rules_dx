@@ -17,6 +17,14 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    [
+        "failure_tests.bzl",
+        "transition.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
 _THIRD_PARTY = [
     "no-audit",
     "no-coverage",

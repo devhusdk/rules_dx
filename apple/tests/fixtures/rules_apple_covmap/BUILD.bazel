@@ -7,6 +7,14 @@ load("//swift:defs.bzl", "swift_library")
 
 package(default_visibility = ["//patches/rules_apple:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//patches/rules_apple:__pkg__",
+    ],
+)
+
 swift_library(
     name = "covmap_lib",
     srcs = ["CovmapApp.swift"],

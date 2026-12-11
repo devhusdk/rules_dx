@@ -2,6 +2,14 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_test")
 
 package(default_visibility = ["//cuda/tests:__subpackages__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//cuda/tests:__subpackages__",
+    ],
+)
+
 _ARCHS = [
     "sm_89",
     "sm_120",
@@ -59,8 +67,8 @@ cuda_binary(
     ],
     cuda_copts = ["-DDX_EXEC_NVCC"],
     defines = ["DX_EXEC_PUBLIC"],
-    local_defines = ["DX_EXEC_N=1024"],
     gpu_archs = _ARCHS,
+    local_defines = ["DX_EXEC_N=1024"],
 )
 
 cuda_test(
@@ -71,6 +79,6 @@ cuda_test(
     ],
     cuda_copts = ["-DDX_EXEC_NVCC"],
     defines = ["DX_EXEC_PUBLIC"],
-    local_defines = ["DX_EXEC_N=1024"],
     gpu_archs = _ARCHS,
+    local_defines = ["DX_EXEC_N=1024"],
 )

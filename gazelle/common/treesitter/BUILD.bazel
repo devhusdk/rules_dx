@@ -3,6 +3,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//gazelle:__subpackages__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//gazelle:__subpackages__",
+    ],
+)
+
 go_library(
     name = "treesitter",
     srcs = ["treesitter.go"],

@@ -1,5 +1,13 @@
 package(default_visibility = ["//deploy/private:__pkg__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//deploy/private:__pkg__",
+    ],
+)
+
 filegroup(
     name = "hex_package",
     srcs = [

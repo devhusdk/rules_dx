@@ -3,6 +3,11 @@ load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//cc:defs.bzl", "cc_test")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 proto_library(
     name = "greeter_proto",
     testonly = True,

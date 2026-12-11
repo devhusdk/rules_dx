@@ -1,12 +1,21 @@
 load("//core/quality:policy.bzl", "quality_family")
 load("//d:defs.bzl", "d_library")
-load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 
 package(default_visibility = [
     "//core/quality:__pkg__",
     "//core/quality/testdata:__pkg__",
     "//core/quality/tests/fixtures/consumer_policy:__pkg__",
 ])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality:__pkg__",
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests/fixtures/consumer_policy:__pkg__",
+    ],
+)
 
 quality_family(
     name = "d_family",
@@ -22,12 +31,10 @@ quality_family(
 d_library(
     name = "clean",
     srcs = ["clean.d"],
-    target_compatible_with = D_COMPATIBLE_WITH,
 )
 
 d_library(
     name = "dirty",
     srcs = ["dirty.d"],
     tags = ["manual"],
-    target_compatible_with = D_COMPATIBLE_WITH,
 )

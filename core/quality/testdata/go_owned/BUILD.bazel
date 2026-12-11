@@ -5,6 +5,15 @@ package(default_visibility = [
     "//core/quality/tests/fixtures/consumer_policy:__pkg__",
 ])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests/fixtures/consumer_policy:__pkg__",
+    ],
+)
+
 quality_family(
     name = "go_family",
     disabled = [

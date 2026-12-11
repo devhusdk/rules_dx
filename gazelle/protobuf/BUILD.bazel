@@ -6,11 +6,28 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//visibility:private"])
 
+exports_files(
+    [
+        "BUILD.bazel",
+        "testdata/bindings/MODULE.bazel",
+        "testdata/grpc/MODULE.bazel",
+        "testdata/grpc_cc/MODULE.bazel",
+        "testdata/grpc_java/MODULE.bazel",
+        "testdata/grpc_py/MODULE.bazel",
+        "testdata/grpc_rust/MODULE.bazel",
+        "testdata/roundtrip/MODULE.bazel",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//visibility:private",
+    ],
+)
+
 go_library(
     name = "protobuf",
     srcs = [
-        "doc.go",
         "bindings.go",
+        "doc.go",
         "lang.go",
         "naming.go",
         "parser.go",

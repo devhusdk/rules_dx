@@ -1,6 +1,11 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
 copy_file(
     name = "tsconfig_base",
     src = "//core/quality/configs/tsconfig:config.json",

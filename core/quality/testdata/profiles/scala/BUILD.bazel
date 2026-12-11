@@ -2,11 +2,19 @@ load("//scala:defs.bzl", "scala_library")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality:__subpackages__",
+    ],
+)
+
 exports_files(["Strict.scala"])
 
 scala_library(
     name = "strict",
     srcs = ["Strict.scala"],
-    warnings_as_errors = False,
     tags = ["manual"],
+    warnings_as_errors = False,
 )

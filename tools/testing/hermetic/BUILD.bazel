@@ -14,6 +14,21 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
     [
+        "consumers/cpp_rust/cc_rs/crate.BUILD.bazel",
+        "consumers/proto_bindings/root.BUILD.bazel",
+        "consumers/proto_bindings/roundtrip/roundtrip.BUILD.bazel",
+        "consumers/python/cli.BUILD.bazel",
+        "consumers/python/core.BUILD.bazel",
+        "consumers/python/root.BUILD.bazel",
+        "consumers/python/service.BUILD.bazel",
+        "consumers/scala_scalafix/app.BUILD.bazel",
+        "consumers/scala_scalafix/root.BUILD.bazel",
+    ],
+    visibility = VIS_TOOLS_CLI_TEST + ["//:__pkg__"],
+)
+
+exports_files(
+    [
         "BUILD.bazel",
         "compiler_fixture_test.rs",
         "consumers/cuda/module_fragment.bazel",

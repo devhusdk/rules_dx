@@ -81,6 +81,33 @@ type failure struct {
 	Error string `json:"error"`
 }
 
+const TypecheckRule = "typecheck"
+
+var (
+	compilerLine = regexp.MustCompile(`^(.+?:[0-9]+:[0-9]+): (.+)$`)
+	moreErrors   = regexp.MustCompile(`^\(and [0-9]+ more errors\)$`)
+)
+
+func compilerDiagnostics(stderr string) (json.RawMessage, bool) {
+	var list []diagnostic
+	for line := range strings.SplitSeq(stderr, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || moreErrors.MatchString(line) {
+			continue
+		}
+		m := compilerLine.FindStringSubmatch(line)
+		if m == nil || strings.HasPrefix(m[2], "could not import ") {
+			return nil, false
+		}
+		list = append(list, diagnostic{Posn: m[1], Message: m[2]})
+	}
+	if len(list) == 0 {
+		return nil, false
+	}
+	raw, err := json.Marshal(list)
+	return raw, err == nil
+}
+
 func MatchedFiles(cfg *Config) ([]string, error) {
 	ctxt := build.Default
 	ctxt.GOOS = cfg.GOOS
@@ -532,6 +559,9 @@ func analyze(cfg *Config, p pass, extra []string, dir string) (map[string]json.R
 		msg := errBuf.String()
 		if strings.TrimSpace(msg) == "" {
 			msg = err.Error()
+		}
+		if diags, ok := compilerDiagnostics(msg); ok {
+			return map[string]json.RawMessage{TypecheckRule: diags}, "", nil
 		}
 		return nil, msg, nil
 	}

@@ -25,7 +25,8 @@ clang driver does not know is a clang-tidy error, never a run without flags.
 
 `bazel run //cc/private/tools/context:qualify` runs the exporter on real configured actions and
 checks every exported command against Bazel's own argv, with `@param` files taken from
-aquery `paramFiles` rather than this crate's tokenizer. Run it from a host that has the
+aquery `paramFiles`, or from the compile action's `argv` for the compiler param file, rather
+than this crate's tokenizer. Run it from a host that has the
 compiler:
 
 ```sh

@@ -827,3 +827,42 @@ fn listed_param_files_expand_from_aquery_without_the_execroot() {
     let done = qualify(&graph, &commands).expect("qualified");
     assert_eq!(done[0].expected, done[0].exported);
 }
+
+#[test]
+fn normalize_banner_drops_machine_local_paths() {
+    let clang = "clang version 19.1.7 (https://github.com/llvm/llvm-project abc)\nTarget: x86_64-unknown-linux-gnu\nThread model: posix\nInstalledDir: /home/someone/.cache/bazel/external/llvm/bin\nConfiguration file: /home/someone/clang.cfg\n";
+    assert_eq!(
+        normalize_banner(clang, ""),
+        "clang version 19.1.7 (https://github.com/llvm/llvm-project abc)\nTarget: x86_64-unknown-linux-gnu\n"
+    );
+    let cl_stderr = "Microsoft (R) C/C++ Optimizing Compiler Version 19.40.33811 for x64\r\nCopyright (C) Microsoft Corporation.  All rights reserved.\r\n\r\n";
+    assert_eq!(
+        normalize_banner(
+            "usage: cl [ option... ] filename... [ /link linkoption... ]\r\n",
+            cl_stderr
+        ),
+        "Microsoft (R) C/C++ Optimizing Compiler Version 19.40.33811 for x64\n"
+    );
+}
+
+#[test]
+fn compiler_param_file_rebuilds_from_starlark_argv() {
+    let mut graph = qualify_graph(
+        r#""cl.exe","@bazel-out/x64/bin/pkg/_objs/probe/probe.obj.params""#,
+        "",
+    );
+    let compiles = parse_starlark_compiles(
+        "[]\n[{\"argv\":[\"cl.exe\",\"/c\",\"pkg/probe.cc\"],\"outputs\":[\"bazel-out/x64/bin/pkg/_objs/probe/probe.obj\"]}]\n",
+    )
+    .expect("cquery lines decode");
+    graph.add_compiler_param_files(&compiles);
+    let commands = graph
+        .compile_commands(Path::new("/no/such/execroot"), &[gnu()])
+        .expect("commands");
+    assert_eq!(
+        commands[0].arguments,
+        strings(&["cl.exe", "/c", "pkg/probe.cc"])
+    );
+    let done = qualify(&graph, &commands).expect("qualified");
+    assert_eq!(done[0].expected, done[0].exported);
+}

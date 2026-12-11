@@ -107,6 +107,12 @@ pub struct ParamFile {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct StarlarkCompile {
+    pub argv: Vec<String>,
+    pub outputs: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct EnvironmentVariable {
     pub key: String,
     #[serde(default)]
@@ -332,6 +338,41 @@ impl AqueryGraph {
     }
 
     #[inline]
+    pub fn add_compiler_param_files(&mut self, compiles: &[StarlarkCompile]) {
+        let by_param: BTreeMap<String, &[String]> = compiles
+            .iter()
+            .flat_map(|compile| {
+                let options = compile.argv.get(1..).unwrap_or(&[]);
+                compile
+                    .outputs
+                    .iter()
+                    .map(move |output| (format!("{}.params", output.replace('\\', "/")), options))
+            })
+            .collect();
+        for action in self
+            .actions
+            .iter_mut()
+            .filter(|item| item.mnemonic == COMPILE_MNEMONIC)
+        {
+            let missing: Vec<ParamFile> = action
+                .arguments
+                .iter()
+                .filter_map(|argument| argument.strip_prefix('@'))
+                .filter(|path| listed_param_file(&action.param_files, path).is_none())
+                .filter_map(|path| {
+                    by_param
+                        .get(&path.replace('\\', "/"))
+                        .map(|options| ParamFile {
+                            arguments: options.to_vec(),
+                            exec_path: path.to_owned(),
+                        })
+                })
+                .collect();
+            action.param_files.extend(missing);
+        }
+    }
+
+    #[inline]
     pub fn retain_owned(&mut self, labels: &[String]) {
         let targets: BTreeMap<i64, &str> = self
             .targets
@@ -440,6 +481,33 @@ pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error
         }
     }
     Ok(identities)
+}
+
+#[inline]
+pub fn parse_starlark_compiles(text: &str) -> Result<Vec<StarlarkCompile>, Error> {
+    let mut compiles = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let mut batch: Vec<StarlarkCompile> =
+            serde_json::from_str(line).map_err(|err| Error::Malformed(err.to_string()))?;
+        compiles.append(&mut batch);
+    }
+    Ok(compiles)
+}
+
+#[must_use]
+#[inline]
+pub fn normalize_banner(stdout: &str, stderr: &str) -> String {
+    let mut lines = stderr.lines().chain(stdout.lines()).map(str::trim_end);
+    let version = lines.by_ref().find(|line| !line.trim().is_empty());
+    let mut banner = String::new();
+    for line in version
+        .into_iter()
+        .chain(lines.filter(|line| line.starts_with("Target:")))
+    {
+        banner.push_str(line);
+        banner.push('\n');
+    }
+    banner
 }
 
 #[must_use]

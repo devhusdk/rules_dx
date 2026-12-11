@@ -74,7 +74,10 @@ rust_binary(
     aliases = aliases(),
     crate_name = "banner",
     crate_root = "banner/main.rs",
-    deps = all_crate_deps(normal = True) + [":cc_context"],
+    deps = all_crate_deps(normal = True) + [
+        ":cc_context",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 rust_binary(
@@ -83,7 +86,10 @@ rust_binary(
     aliases = aliases(),
     crate_name = "qualify",
     crate_root = "qualify/main.rs",
-    deps = all_crate_deps(normal = True) + [":cc_context"],
+    deps = all_crate_deps(normal = True) + [
+        ":cc_context",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 real_source_target(

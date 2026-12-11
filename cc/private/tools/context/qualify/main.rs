@@ -1,15 +1,14 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
 use serde as _;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
+use std::time::Duration;
 use thiserror as _;
+
+use dx_process_core::capture;
 
 use cc_context::{AqueryGraph, CompilerBanner, Error};
 
@@ -22,6 +21,10 @@ const IDENTITIES: [&str; 2] = [
 ];
 
 const BANNER: &str = "//cc/private/tools/context:compiler_banner";
+
+const BAZEL_TIMEOUT: Duration = Duration::from_secs(3600);
+
+const COMPILE_ARGV: &str = "--starlark:expr=json.encode([{\"argv\": a.argv, \"outputs\": [f.path for f in a.outputs.to_list()]} for a in getattr(target, \"actions\", []) if a.mnemonic == \"CppCompile\"])";
 
 struct Runner {
     bazel: String,
@@ -37,25 +40,17 @@ impl Runner {
             .map(ToString::to_string)
             .chain(extra.iter().cloned())
             .collect();
-        Ok(self.exec(&bazel, &args)?.0)
+        self.exec(&bazel, &args, BAZEL_TIMEOUT)
     }
 
-    fn exec(&mut self, program: &str, args: &[String]) -> Result<(String, String), Error> {
+    fn exec(&mut self, program: &str, args: &[String], timeout: Duration) -> Result<String, Error> {
         self.log.push(format!("{program} {}", args.join(" ")));
-        let out = Command::new(program)
-            .args(args)
-            .current_dir(&self.cwd)
-            .output()
-            .map_err(|err| Error::Usage(format!("cannot run '{program}': {err}")))?;
-        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        if !out.status.success() {
-            return Err(Error::Usage(format!(
-                "'{program} {}' failed: {stderr}",
-                args.join(" ")
-            )));
-        }
-        Ok((stdout, stderr))
+        let out = capture::run_checked(
+            Command::new(program).args(args).current_dir(&self.cwd),
+            timeout,
+        )
+        .map_err(|err| Error::Usage(err.to_string()))?;
+        Ok(out.stdout_text())
     }
 }
 
@@ -180,12 +175,17 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     aquery.extend(flags.iter().cloned());
     aquery.push(format!("mnemonic(\"CppCompile\", deps({universe}))"));
     let record = runner.bazel(&["aquery"], &aquery)?;
+    let mut cquery = vec!["--output=starlark".to_owned(), COMPILE_ARGV.to_owned()];
+    cquery.extend(flags.iter().cloned());
+    cquery.push(format!("deps({universe})"));
+    let compiles = cc_context::parse_starlark_compiles(&runner.bazel(&["cquery"], &cquery)?)?;
     let execroot = runner
         .bazel(&["info"], &["execution_root".to_owned()])?
         .trim()
         .to_owned();
 
     let mut graph = AqueryGraph::parse(&record)?;
+    graph.add_compiler_param_files(&compiles);
     graph.retain_owned(&targets);
     let identities = cc_context::read_identities(&identity_paths)?;
     let commands = graph.compile_commands(&PathBuf::from(&execroot), &identities)?;
@@ -194,7 +194,11 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     }
     let qualified = cc_context::qualify(&graph, &commands)?;
 
-    let (version, _) = runner.exec("git", &["rev-parse".to_owned(), "HEAD".to_owned()])?;
+    let version = runner.exec(
+        "git",
+        &["rev-parse".to_owned(), "HEAD".to_owned()],
+        capture::DEFAULT_TIMEOUT,
+    )?;
     let bazel_version = runner.bazel(&["version"], &[])?;
     let banner = match commands.first().and_then(|item| item.arguments.first()) {
         Some(argv0) => read_banner(&banner_paths, argv0)?,

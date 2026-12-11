@@ -447,7 +447,7 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
     unsafe extern "C" {
         fn signal(signo: i32, handler: Option<extern "C" fn(i32)>) -> usize;
     }
-    const SIGINT: i32 = 2;
+    use dx_os_sys::process::SIGINT;
     const SIG_ERR: usize = usize::MAX;
     let staging = format!("{path}.staging");
     let log = OpenOptions::new()
@@ -487,7 +487,7 @@ fn start_marking_stop(path: &str) -> io::Result<()> {
     unsafe extern "C" {
         fn signal(signo: i32, handler: Option<extern "C" fn(i32)>) -> usize;
     }
-    const SIGTSTP: i32 = if cfg!(target_os = "linux") { 20 } else { 18 };
+    use dx_os_sys::process::SIGTSTP;
     const SIG_ERR: usize = usize::MAX;
     let staging = format!("{path}.staging");
     let log = OpenOptions::new()

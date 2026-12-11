@@ -485,6 +485,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn counted_sigints_are_logged_and_do_not_stop_the_probe() {
+        use dx_os_sys::process::SIGINT;
         unsafe extern "C" {
             fn kill(pid: i32, signo: i32) -> i32;
         }
@@ -504,7 +505,7 @@ mod tests {
         for n in 1..=2 {
             let pid = i32::try_from(child.0.id()).unwrap();
             // SAFETY: kill takes plain integers and has no memory preconditions.
-            let rc = unsafe { kill(pid, 2i32) };
+            let rc = unsafe { kill(pid, SIGINT) };
             assert_eq!(rc, 0i32);
             drop(sigints_logged(&log, n));
         }
@@ -528,8 +529,7 @@ mod tests {
         unsafe extern "C" {
             fn kill(pid: i32, signo: i32) -> i32;
         }
-        const SIGTSTP: i32 = if cfg!(target_os = "linux") { 20 } else { 18 };
-        const SIGCONT: i32 = if cfg!(target_os = "linux") { 18 } else { 19 };
+        use dx_os_sys::process::{SIGCONT, SIGTSTP};
         let scratch_tmp = dx_test_scratch::scratch("dx-probe-stop").unwrap();
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("stopped");

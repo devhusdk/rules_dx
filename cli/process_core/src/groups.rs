@@ -335,8 +335,7 @@ fn leader_matches(leader: &Leader, start: &str) -> bool {
 
 #[cfg(unix)]
 fn stop_group(recorded: &Recorded) {
-    const SIGTERM: i32 = 15;
-    const SIGKILL: i32 = 9;
+    use dx_os_sys::process::{SIGKILL, SIGTERM};
     const REAP_GRACE: Duration = Duration::from_secs(2);
     let pgid = recorded.pgid;
     sys::signal_group(pgid, SIGTERM);

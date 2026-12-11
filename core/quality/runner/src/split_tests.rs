@@ -4,7 +4,7 @@ use crate::request::RequestTool;
 use alloc::collections::BTreeMap;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
-    Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH,
+    Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
 };
 use quality_preflight::terraform_preflight::SUBCOMMAND;
 use quality_result::decode_validated;
@@ -478,7 +478,7 @@ fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
     let files: Vec<PathBuf> = rels
         .iter()
-        .map(|rel| Path::new(SCRATCH).join(rel))
+        .map(|rel| PathBuf::from(scratch_path(SCRATCH, rel)))
         .collect();
     let dirs = quoted_parent_dirs(files.iter().map(PathBuf::as_path)).unwrap_or_default();
     let mut args = Vec::new();
@@ -490,6 +490,19 @@ fn batch_args(fixture: &Fixture, rels: &[&str]) -> Vec<String> {
         }
     }
     args
+}
+
+fn scratch_path(root: &str, rel: &str) -> String {
+    Path::new(rel)
+        .components()
+        .fold(PathBuf::from(root), |path, part| path.join(part))
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn joined(rel: &str) -> String {
+    Path::new(SCRATCH).join(rel).to_str().unwrap().to_owned()
 }
 
 fn check_argv(planned: &Plan) -> Vec<String> {
@@ -549,17 +562,13 @@ fn staged_args(fixture: &Fixture) -> Vec<String> {
 
 fn tool_staged_args(fixture: &Fixture, tool: &Tool) -> Vec<String> {
     let planned = Plan::from_json(&fs::read(&fixture.plan).unwrap()).unwrap();
-    let staged = Path::new(SCRATCH)
-        .join(tool.file)
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let file = scratch_path(SCRATCH, tool.file);
     check_argv(&planned)
         .iter()
         .skip(1)
         .map(|arg| {
             if arg == FILES {
-                staged.clone()
+                file.clone()
             } else {
                 arg.clone()
             }
@@ -850,10 +859,9 @@ fn parse_replays_the_batches_exec_ran() {
         "lint",
         &[("a.txt", "the\n"), ("b.txt", &format!("{MISSPELLING}\n"))],
     );
-    let staged = Path::new(SCRATCH).join("b.txt");
     let typo = json!({
         "type": "typo",
-        "path": staged.to_str().unwrap(),
+        "path": scratch_path(SCRATCH_JSON, "b.txt"),
         "line_num": 1i32,
         "byte_offset": 0i32,
         "typo": MISSPELLING,
@@ -1433,15 +1441,12 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
         .rev()
         .map(String::as_str)
         .collect();
-    let scratch = Path::new(SCRATCH);
-    let dep_a = scratch.join("dx-sorbet/dep/a.rb");
-    let dep_b = scratch.join("dx-sorbet/dep/b.rb");
     assert_eq!(
         tail,
         [
-            scratch.join("lib/a.rb").to_str().unwrap(),
-            dep_a.to_str().unwrap(),
-            dep_b.to_str().unwrap(),
+            scratch_path(SCRATCH, "lib/a.rb"),
+            joined("dx-sorbet/dep/a.rb"),
+            joined("dx-sorbet/dep/b.rb"),
         ]
     );
     let mut replay = capture(vec![run(args, 0, Vec::new())]);
@@ -1552,12 +1557,8 @@ fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
     let checks = &planned.stages[0].checks;
     assert_eq!(checks.len(), 1, "one scan over the chart, not one per file");
     let argv = &checks[0].command.argv;
-    let scanned = Path::new(SCRATCH).join("charts/app");
-    assert_eq!(
-        argv.last().map(String::as_str),
-        scanned.to_str(),
-        "{argv:?}"
-    );
+    let scanned = scratch_path(SCRATCH, "charts/app");
+    assert_eq!(argv.last(), Some(&scanned), "{argv:?}");
     let fixture = Fixture {
         _dir: dir,
         plan: plan_path,
@@ -1645,7 +1646,7 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     );
     assert_eq!(
         checks[2].command.argv.last().map(String::as_str),
-        Some(format!("{SCRATCH}/dx-bicep-arm").as_str())
+        Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())
     );
     let args = |at: usize| checks[at].command.argv[1..].to_vec();
     let mut built = run(args(0), 0i32, Vec::new());
@@ -1682,7 +1683,7 @@ fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
     );
     let mixed_plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
     let argv = check_argv(&mixed_plan);
-    assert!(argv.contains(&format!("{SCRATCH}/a.f90")), "{argv:?}");
+    assert!(argv.contains(&scratch_path(SCRATCH, "a.f90")), "{argv:?}");
     assert!(!argv.iter().any(|arg| arg.ends_with("old.f")), "{argv:?}");
     let fixed_only = batched_fixture(&fortran, "lint", &[("old.f", "      END\n")]);
     let fixed_plan = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
@@ -1757,7 +1758,7 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
     let at = step.argv.iter().position(|arg| arg == "-I").unwrap();
     assert_eq!(
         step.argv[at + 1],
-        format!("{SCRATCH}/qml"),
+        scratch_path(SCRATCH, "qml"),
         "{:?}",
         step.argv
     );
@@ -1767,8 +1768,9 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
         request,
         root,
     };
+    let filename = json!(scratch_path(SCRATCH_JSON, "app/Main.qml"));
     let report = format!(
-        r#"{{"files":[{{"filename":"{SCRATCH}/app/Main.qml","success":true,"warnings":[]}}],"revision":6}}"#
+        r#"{{"files":[{{"filename":{filename},"success":true,"warnings":[]}}],"revision":6}}"#
     );
     let mut checked = run(step.argv[1..].to_vec(), 0i32, Vec::new());
     checked.stdout = report.into_bytes();
@@ -1804,16 +1806,13 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
     let (plan_path, planned) = planned_from(&root, &request);
     let command = &planned.stages[0].checks[0].command;
     assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
-    assert_eq!(
-        command.make_dirs,
-        vec![format!("{SCRATCH}/.dx-pkl-lsp/home")]
-    );
+    assert_eq!(command.make_dirs, vec![joined(".dx-pkl-lsp/home")]);
     let java = format!("{EXECROOT}/external/java/java");
     assert_eq!(command.argv[4], java);
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(
         command.argv[5],
-        format!("-Duser.home={SCRATCH}/.dx-pkl-lsp/home")
+        format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
     );
     let fixture = Fixture {
         _dir: dir,
@@ -1868,17 +1867,17 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     );
     let (plan_path, planned) = planned_from(&root, &request);
     let argv = check_argv(&planned);
-    let staged = format!("{SCRATCH}/src/a.fs");
+    let source = scratch_path(SCRATCH, "src/a.fs");
     let wanted = [
-        ("--compile", staged.clone()),
-        ("--ref", format!("{SCRATCH}/dx-fsharplint/ref/0-lib.dll")),
+        ("--compile", source.clone()),
+        ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
         ("--define", "DEBUG".to_owned()),
         ("--langversion", "8.0".to_owned()),
     ];
     for (flag, value) in wanted {
         assert_eq!(argv_pairs(&argv, flag), vec![value], "{argv:?}");
     }
-    assert_eq!(argv.last(), Some(&staged));
+    assert_eq!(argv.last(), Some(&source));
     assert_eq!(
         planned.stages[0].tool_files.len(),
         2,
@@ -1927,14 +1926,14 @@ fn buf_lints_the_import_copy_and_compares_against_the_base_image() {
     let lint = &steps[0].command.argv;
     assert_eq!(
         argv_pairs(lint, "--path"),
-        vec![format!("{SCRATCH}/vendor/a.proto")]
+        vec![scratch_path(SCRATCH, "vendor/a.proto")]
     );
     assert_eq!(lint[1], "lint");
     assert!(
         steps[0]
             .command
             .make_dirs
-            .contains(&format!("{SCRATCH}/.dx-buf-out"))
+            .contains(&scratch_path(SCRATCH, ".dx-buf-out"))
     );
     let breaking = &steps[1].command.argv;
     assert_eq!(breaking[1], "breaking");
@@ -1975,7 +1974,7 @@ fn buf_checks_each_file_of_a_format_stage_and_builds_an_image_for_a_typecheck() 
     assert_eq!(steps[0].command.argv[1], "format");
     assert_eq!(
         argv_pairs(&steps[0].command.argv, "--path"),
-        vec![format!("{SCRATCH}/api/a.proto")]
+        vec![scratch_path(SCRATCH, "api/a.proto")]
     );
     let (_typed_dir, typed_root, typed_request) =
         tool_request(&BUF, "typecheck", "syntax = \"proto3\";\n");
@@ -1983,7 +1982,7 @@ fn buf_checks_each_file_of_a_format_stage_and_builds_an_image_for_a_typecheck() 
     let build = &typed_planned.stages[0].checks[0].command.argv;
     assert_eq!(build[1], "build");
     assert!(
-        build.contains(&format!("{SCRATCH}/.dx-buf-out/image.binpb")),
+        build.contains(&scratch_path(SCRATCH, ".dx-buf-out/image.binpb")),
         "{build:?}"
     );
 }
@@ -2011,7 +2010,7 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
     fs::create_dir_all(helper.parent().unwrap()).unwrap();
     fs::write(&helper, "y = 2\n").unwrap();
     let wheel = root.join("wheels/click.install");
-    let site = wheel.join("lib/python3.12/site-packages");
+    let site = wheel.join("lib").join("python3.12").join("site-packages");
     fs::create_dir_all(&site).unwrap();
     edited(&request, |doc| {
         doc["resolves"] = json!([{"workspace": "lib/b.py", "exec": helper.to_str().unwrap()}]);
@@ -2028,10 +2027,13 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
             .unwrap()
             .to_owned(),
     ];
-    let mut wanted = vec![format!("{SCRATCH}/app"), format!("{SCRATCH}/lib")];
+    let mut wanted = vec![scratch_path(SCRATCH, "app"), scratch_path(SCRATCH, "lib")];
     wanted.extend(tool_paths);
     assert_eq!(searched, wanted, "{:?}", step.argv);
-    assert_eq!(step.argv.last().unwrap(), &format!("{SCRATCH}/app/a.py"));
+    assert_eq!(
+        step.argv.last().unwrap(),
+        &scratch_path(SCRATCH, "app/a.py")
+    );
     let fixture = Fixture {
         _dir: dir,
         plan: plan_path,
@@ -2058,7 +2060,7 @@ fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
     let (dir, root, request) = tool_request(&notebook, "typecheck", TY_NOTEBOOK);
     let (plan_path, planned) = planned_from(&root, &request);
     let step = &planned.stages[0].checks[0].command;
-    let script = format!("{SCRATCH}/app/n.ipynb.py");
+    let script = scratch_path(SCRATCH, "app/n.ipynb.py");
     assert_eq!(step.argv.last().unwrap(), &script);
     assert_eq!(step.make_files.len(), 1);
     assert_eq!(step.make_files[0].0, script);
@@ -2162,8 +2164,14 @@ fn pmd_plans_one_dir_flag_per_file_as_the_full_runner_passes_them() {
         .filter(|pair| pair[0] == "--dir")
         .map(|pair| pair[1].as_str())
         .collect();
-    assert_eq!(dirs.len(), 2, "{argv:?}");
-    assert!(dirs.iter().all(|dir| dir.contains("/a/")), "{argv:?}");
+    assert_eq!(
+        dirs,
+        [
+            scratch_path(SCRATCH, "a/A.java"),
+            scratch_path(SCRATCH, "a/B.java")
+        ],
+        "{argv:?}"
+    );
 }
 
 #[test]

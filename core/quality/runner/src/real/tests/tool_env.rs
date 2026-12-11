@@ -1953,6 +1953,14 @@ fn split_commands_spawn_what_the_full_runner_spawns() {
     }
 }
 
+fn placeholder_path(rel: &str) -> String {
+    text_of(staged_path(Path::new(SCRATCH), rel).as_os_str())
+}
+
+fn placeholder_joined(rel: &str) -> String {
+    text_of(Path::new(SCRATCH).join(rel).as_os_str())
+}
+
 #[test]
 fn split_commands_name_the_dirs_and_files_their_tools_need() {
     let root = dx_test_scratch::scratch("split-made").expect("scratch");
@@ -1979,29 +1987,29 @@ fn split_commands_name_the_dirs_and_files_their_tools_need() {
     assert!(
         latex
             .make_dirs
-            .contains(&format!("{SCRATCH}/.dx-latexindent")),
+            .contains(&placeholder_path(".dx-latexindent")),
         "{latex:?}"
     );
     assert!(
         latex
             .make_dirs
-            .contains(&format!("{SCRATCH}/dx-latexindent/home")),
+            .contains(&placeholder_joined("dx-latexindent/home")),
         "{latex:?}"
     );
     let php = made("phpstan");
     assert!(
-        php.make_dirs
-            .contains(&format!("{SCRATCH}/.dx-phpstan/tmp")),
+        php.make_dirs.contains(&placeholder_path(".dx-phpstan/tmp")),
         "{php:?}"
     );
     let Some(config) = sole(&php.make_files) else {
         panic!("one generated config: {php:?}");
     };
-    assert_eq!(config.0, format!("{SCRATCH}/.dx-phpstan/dx.neon"));
+    assert_eq!(config.0, placeholder_path(".dx-phpstan/dx.neon"));
     assert!(
-        config
-            .1
-            .contains(&format!("tmpDir: '{SCRATCH}/.dx-phpstan/tmp'")),
+        config.1.contains(&format!(
+            "tmpDir: '{}'",
+            placeholder_path(".dx-phpstan/tmp")
+        )),
         "{}",
         config.1
     );
@@ -2023,8 +2031,8 @@ fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
     let command = planned_check("sorbet", tool, case.capability, case.file, staged.clone());
     let want: Vec<String> = vec![
         FILES.to_owned(),
-        format!("{SCRATCH}/dx-sorbet/dep/a/A.rbi"),
-        format!("{SCRATCH}/dx-sorbet/dep/b/B.rb"),
+        placeholder_joined("dx-sorbet/dep/a/A.rbi"),
+        placeholder_joined("dx-sorbet/dep/b/B.rb"),
     ];
     let tail = &command.argv[command.argv.len() - 3..];
     assert_eq!(tail, want.as_slice(), "{:?}", command.argv);
@@ -2050,7 +2058,7 @@ fn staged_dependencies_reach_the_spawn_of_sorbet_and_phpstan() {
         .iter()
         .map(|arg| {
             let arg = if arg == FILES {
-                format!("{SCRATCH}/{}", case.file)
+                placeholder_path(case.file)
             } else {
                 arg.clone()
             };

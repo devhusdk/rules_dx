@@ -67,6 +67,34 @@ fn helm(exit: ExitCode, args: &[String]) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cosign(sign_exit: ExitCode, args: &[String]) -> io::Result<ExitCode> {
+    if args.first().is_some_and(|arg| arg == "version") {
+        writeln!(io::stdout(), "GitVersion:    v0.0.1")?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let config = PathBuf::from(env::var_os("DOCKER_CONFIG").unwrap_or_default());
+    if !config.join("config.json").is_file() {
+        return Ok(ExitCode::from(3));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &Path| fs::metadata(path).map(|meta| meta.permissions().mode() & 0o777);
+        if mode(&config.join("config.json"))? != 0o600 {
+            return Ok(ExitCode::from(3));
+        }
+        if mode(&config)? != 0o700 {
+            return Ok(ExitCode::from(4));
+        }
+    }
+    writeln!(open("docker_config.seen", false)?, "{}", config.display())?;
+    log_line("cosign.log", args, true)?;
+    if args.first().is_some_and(|arg| arg == "sign") {
+        return Ok(sign_exit);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cargo_failure(lines: &[&str]) -> io::Result<ExitCode> {
     let mut err = io::stderr().lock();
     for line in lines {
@@ -369,6 +397,9 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
     }
     if let Some(code) = mode.strip_prefix("helm-").and_then(exit_code) {
         return Some(helm(code, args));
+    }
+    if let Some(code) = mode.strip_prefix("cosign-").and_then(exit_code) {
+        return Some(cosign(code, args));
     }
     if let Some((version, code)) = mode
         .strip_prefix("nuget-")

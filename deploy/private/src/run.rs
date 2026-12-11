@@ -1,4 +1,4 @@
-use crate::{deploy_outdir, resolve_runfile, resolve_runfile_anchored};
+use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_process_core::capture;
@@ -150,7 +150,7 @@ impl DeployRun {
     #[inline]
     #[must_use]
     pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
-        match resolve_runfile_anchored(rloc, anchor) {
+        match resolve_runfile_anchored(&Env::process(), rloc, anchor) {
             Ok(path) => Some(path),
             Err(error) => {
                 drop(writeln!(io::stderr(), "{}: {error}", self.tool));
@@ -249,9 +249,9 @@ fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
     })
 }
 
-fn minimal_env(keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String> {
+fn minimal_env(source: &Env, keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
-    for (key, value) in env::vars_os() {
+    for (key, value) in source.iter() {
         let (Some(key_next), Some(value_next)) = (key.to_str(), value.to_str()) else {
             continue;
         };
@@ -271,10 +271,19 @@ pub(crate) fn scrubbed_command(
     keep: &[&[&str]],
     extra: &[(&str, &str)],
 ) -> Command {
+    scrubbed_command_in(&Env::process(), program, keep, extra)
+}
+
+fn scrubbed_command_in(
+    env: &Env,
+    program: &Path,
+    keep: &[&[&str]],
+    extra: &[(&str, &str)],
+) -> Command {
     let names: Vec<&str> = keep.iter().flat_map(|list| list.iter().copied()).collect();
     let mut cmd = Command::new(program);
     let _unused2 = cmd.env_clear();
-    for (key, value) in &minimal_env(&names, extra) {
+    for (key, value) in &minimal_env(env, &names, extra) {
         let _unused1 = cmd.env(key, value);
     }
     cmd
@@ -349,7 +358,12 @@ fn redacted_streams(out: &Captured, secret: &str) -> (String, String) {
 #[inline]
 #[must_use]
 pub fn deploy_build_mode() -> String {
-    env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
+    deploy_build_mode_in(&Env::process())
+}
+
+fn deploy_build_mode_in(env: &Env) -> String {
+    env.var("DX_BUILD_MODE")
+        .map_or_else(|| "<unset>".to_owned(), str::to_owned)
 }
 
 pub(crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
@@ -392,7 +406,7 @@ pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{env_test_in_child, scratch_dir, stub_tool, with_env};
+    use crate::test_support::{scratch_dir, stub_tool};
     use dx_testing::CommandExt as _;
 
     const TEST_GATE: OwnerGate = OwnerGate {
@@ -486,52 +500,46 @@ mod tests {
 
     #[test]
     fn scrubbed_command_drops_probe_and_keeps_entries() {
-        if env_test_in_child("run::tests::scrubbed_command_drops_probe_and_keeps_entries") {
-            return;
-        }
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "env-dump");
-        with_env(
-            &[
-                ("DX_RUN_PROBE", Some("leak")),
-                ("DX_KEEP_EXACT", Some("exact")),
-                ("DXPFX_PLAIN", Some("plain")),
-                ("DXPFX_JOB_TOKEN", Some("t")),
-                ("DXPFX_PASSWORD_X", Some("p")),
-                ("DXPFX_SECRET", Some("s")),
-                ("DXPFX_ID_JWT", Some("j")),
-                ("DXPFX_api_key", Some("k")),
-                ("DX_KEEP_TOKEN", Some("exact-token")),
-            ],
-            || {
-                let env = child_env(&mut scrubbed_command(
-                    &tool,
-                    &[&["PATH", "DX_KEEP_EXACT", "DXPFX_", "DX_KEEP_TOKEN"]],
-                    &[("DX_EXTRA", "extra")],
-                ));
-                assert!(!env.iter().any(|line| line.starts_with("DX_RUN_PROBE=")));
-                assert!(env.contains(&"DX_KEEP_EXACT=exact".to_owned()));
-                assert!(env.contains(&"DXPFX_PLAIN=plain".to_owned()));
-                assert!(env.contains(&"DX_EXTRA=extra".to_owned()));
-                assert!(
-                    env.contains(&"DX_KEEP_TOKEN=exact-token".to_owned()),
-                    "exact entries are not filtered by secret words"
-                );
-                for dropped in [
-                    "DXPFX_JOB_TOKEN",
-                    "DXPFX_PASSWORD_X",
-                    "DXPFX_SECRET",
-                    "DXPFX_ID_JWT",
-                    "DXPFX_api_key",
-                ] {
-                    assert!(
-                        !env.iter()
-                            .any(|line| line.starts_with(&format!("{dropped}="))),
-                        "{dropped} passed a prefix entry: {env:?}"
-                    );
-                }
-            },
+        let source = Env::from([
+            ("DX_RUN_PROBE", "leak"),
+            ("DX_KEEP_EXACT", "exact"),
+            ("DXPFX_PLAIN", "plain"),
+            ("DXPFX_JOB_TOKEN", "t"),
+            ("DXPFX_PASSWORD_X", "p"),
+            ("DXPFX_SECRET", "s"),
+            ("DXPFX_ID_JWT", "j"),
+            ("DXPFX_api_key", "k"),
+            ("DX_KEEP_TOKEN", "exact-token"),
+        ]);
+        let env = child_env(&mut scrubbed_command_in(
+            &source,
+            &tool,
+            &[&["PATH", "DX_KEEP_EXACT", "DXPFX_", "DX_KEEP_TOKEN"]],
+            &[("DX_EXTRA", "extra")],
+        ));
+        assert!(!env.iter().any(|line| line.starts_with("DX_RUN_PROBE=")));
+        assert!(env.contains(&"DX_KEEP_EXACT=exact".to_owned()));
+        assert!(env.contains(&"DXPFX_PLAIN=plain".to_owned()));
+        assert!(env.contains(&"DX_EXTRA=extra".to_owned()));
+        assert!(
+            env.contains(&"DX_KEEP_TOKEN=exact-token".to_owned()),
+            "exact entries are not filtered by secret words"
         );
+        for dropped in [
+            "DXPFX_JOB_TOKEN",
+            "DXPFX_PASSWORD_X",
+            "DXPFX_SECRET",
+            "DXPFX_ID_JWT",
+            "DXPFX_api_key",
+        ] {
+            assert!(
+                !env.iter()
+                    .any(|line| line.starts_with(&format!("{dropped}="))),
+                "{dropped} passed a prefix entry: {env:?}"
+            );
+        }
     }
 
     #[test]
@@ -563,26 +571,17 @@ mod tests {
 
     #[test]
     fn minimal_env_keeps_allowlist_and_applies_extras() {
-        if env_test_in_child("run::tests::minimal_env_keeps_allowlist_and_applies_extras") {
-            return;
-        }
-        with_env(
-            &[
-                ("DX_TEST_KEEP", Some("kept")),
-                ("DX_TEST_DROP", Some("dropped")),
-            ],
-            || {
-                let env = minimal_env(
-                    &["DX_TEST_KEEP", "DX_TEST_ABSENT"],
-                    &[("DX_TEST_EXTRA", "extra")],
-                );
-                assert_eq!(env.get("DX_TEST_KEEP").map(String::as_str), Some("kept"));
-                assert_eq!(env.get("DX_TEST_EXTRA").map(String::as_str), Some("extra"));
-                assert!(!env.contains_key("DX_TEST_DROP"));
-                assert!(!env.contains_key("DX_TEST_ABSENT"));
-                assert!(env.keys().is_sorted());
-            },
+        let source = Env::from([("DX_TEST_KEEP", "kept"), ("DX_TEST_DROP", "dropped")]);
+        let env = minimal_env(
+            &source,
+            &["DX_TEST_KEEP", "DX_TEST_ABSENT"],
+            &[("DX_TEST_EXTRA", "extra")],
         );
+        assert_eq!(env.get("DX_TEST_KEEP").map(String::as_str), Some("kept"));
+        assert_eq!(env.get("DX_TEST_EXTRA").map(String::as_str), Some("extra"));
+        assert!(!env.contains_key("DX_TEST_DROP"));
+        assert!(!env.contains_key("DX_TEST_ABSENT"));
+        assert!(env.keys().is_sorted());
     }
 
     fn lookup<'src>(vars: &'src [(&'src str, &'src str)]) -> impl Fn(&str) -> String + 'src {
@@ -673,15 +672,9 @@ mod tests {
 
     #[test]
     fn deploy_build_mode_reports_unset() {
-        if env_test_in_child("run::tests::deploy_build_mode_reports_unset") {
-            return;
-        }
-        with_env(&[("DX_BUILD_MODE", None)], || {
-            assert_eq!(deploy_build_mode(), "<unset>");
-        });
-        with_env(&[("DX_BUILD_MODE", Some("release"))], || {
-            assert_eq!(deploy_build_mode(), "release");
-        });
+        assert_eq!(deploy_build_mode_in(&Env::default()), "<unset>");
+        let release = Env::from([("DX_BUILD_MODE", "release")]);
+        assert_eq!(deploy_build_mode_in(&release), "release");
     }
 }
 

@@ -3,13 +3,13 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
+use crate::Env;
 use crate::github;
 use crate::github::Attestation;
 use crate::github::Notes;
 use crate::signing::ImageSigning;
 use crate::stage;
 use serde::de::DeserializeOwned;
-use std::env;
 use std::fs;
 use std::io::Write as _;
 
@@ -419,11 +419,13 @@ pub fn check_deploy_config(text: &str) -> Result<(), String> {
 }
 
 #[inline]
-pub fn load_deploy_config<T>() -> Result<T, String>
+pub fn load_deploy_config<T>(env: &Env) -> Result<T, String>
 where
     T: DeserializeOwned,
 {
-    load_deploy_config_from(env::var_os(DEPLOY_CONFIG_ENV), &crate::resolve_runfile)
+    load_deploy_config_from(env.var_os(DEPLOY_CONFIG_ENV).map(OsString::from), &|rloc| {
+        stage::resolve_runfile_in(env, rloc)
+    })
 }
 
 pub(crate) fn load_deploy_config_from<T>(
@@ -727,7 +729,11 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
 #[inline]
 #[must_use]
 pub fn deploy_tool_main(argv: &[String]) -> i32 {
-    match load_deploy_config::<DeployConfig>() {
+    deploy_tool_main_in(&Env::process(), argv)
+}
+
+fn deploy_tool_main_in(env: &Env, argv: &[String]) -> i32 {
+    match load_deploy_config::<DeployConfig>(env) {
         Ok(config) => run_deploy_config(&config, argv),
         Err(error) => {
             stderr_line(format_args!("deploy_tool: {error}"));
@@ -739,7 +745,7 @@ pub fn deploy_tool_main(argv: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+    use crate::test_support::scratch_dir;
 
     fn parse(text: &str) -> Result<DeployConfig, String> {
         let dir = scratch_dir();
@@ -1134,9 +1140,6 @@ mod tests {
 
     #[test]
     fn loading_reads_the_variable() {
-        if env_test_in_child("config::tests::loading_reads_the_variable") {
-            return;
-        }
         let dir = scratch_dir();
         let path = dir.path().join("demo.deploy.json");
         fs::write(
@@ -1145,26 +1148,19 @@ mod tests {
         )
         .expect("write config");
         let text = path.to_string_lossy().into_owned();
-        with_env(&[(DEPLOY_CONFIG_ENV, Some(text.as_str()))], || {
-            let config = load_deploy_config::<DeployConfig>();
-            assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
-        });
-        with_env(
-            &[(DEPLOY_CONFIG_ENV, Some("/dx-absent/demo.deploy.json"))],
-            || {
-                let _failure = load_deploy_config::<DeployConfig>().expect_err("expected an error");
-            },
-        );
+        let present = Env::from([(DEPLOY_CONFIG_ENV, text.as_str())]);
+        let config = load_deploy_config::<DeployConfig>(&present);
+        assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
+        let absent = Env::from([(DEPLOY_CONFIG_ENV, "/dx-absent/demo.deploy.json")]);
+        let _failure = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
     }
 
     #[test]
     fn the_tool_exits_2_without_a_config() {
-        if env_test_in_child("config::tests::the_tool_exits_2_without_a_config") {
-            return;
-        }
-        with_env(&[(DEPLOY_CONFIG_ENV, None)], || {
-            assert_eq!(deploy_tool_main(&["deploy_tool".to_owned()]), 2i32);
-        });
+        assert_eq!(
+            deploy_tool_main_in(&Env::default(), &["deploy_tool".to_owned()]),
+            2i32
+        );
     }
 
     #[test]

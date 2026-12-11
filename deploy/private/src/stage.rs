@@ -1,3 +1,4 @@
+use crate::Env;
 use alloc::fmt;
 use core::error::Error;
 use core::fmt::Display;
@@ -121,13 +122,18 @@ pub fn stage_regular_files(stage: &Path, srcs: &[String]) -> io::Result<()> {
 
 #[inline]
 pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
+    resolve_runfile_in(&Env::process(), rloc)
+}
+
+#[inline]
+pub fn resolve_runfile_in(env: &Env, rloc: &str) -> io::Result<PathBuf> {
     if rloc.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "empty runfiles rlocation",
         ));
     }
-    let runfiles = runfiles::Runfiles::create().map_err(|error| {
+    let runfiles = runfiles_from(env).map_err(|error| {
         io::Error::new(
             io::ErrorKind::NotFound,
             format!("cannot open runfiles for '{rloc}': {error}"),
@@ -142,14 +148,39 @@ pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
     }
 }
 
-pub(crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<PathBuf> {
-    let error = match resolve_runfile(rloc) {
+fn runfiles_from(env: &Env) -> Result<runfiles::Runfiles, runfiles::RunfilesError> {
+    if let Some(manifest) = env
+        .var_os("RUNFILES_MANIFEST_FILE")
+        .filter(|value| !value.is_empty())
+    {
+        return runfiles_from_manifest(Path::new(manifest));
+    }
+    for key in ["RUNFILES_DIR", "TEST_SRCDIR"] {
+        if let Some(dir) = env.var_os(key).map(Path::new).filter(|dir| dir.is_dir()) {
+            let manifest = dir.join("MANIFEST");
+            if manifest.exists() {
+                return runfiles_from_manifest(&manifest);
+            }
+            return runfiles::Runfiles::builder().directory(dir).build();
+        }
+    }
+    runfiles::Runfiles::create()
+}
+
+fn runfiles_from_manifest(path: &Path) -> Result<runfiles::Runfiles, runfiles::RunfilesError> {
+    let content =
+        fs::read_to_string(path).map_err(runfiles::RunfilesError::RunfilesManifestIoError)?;
+    runfiles::Runfiles::builder().manifest(content).build()
+}
+
+pub(crate) fn resolve_runfile_anchored(env: &Env, rloc: &str, anchor: &str) -> io::Result<PathBuf> {
+    let error = match resolve_runfile_in(env, rloc) {
         Ok(path) => return Ok(path),
         Err(error) if rloc.is_empty() => return Err(error),
         Err(error) => error,
     };
     let anchored = format!("{}/{anchor}", rloc.trim_end_matches('/'));
-    match resolve_runfile(&anchored) {
+    match resolve_runfile_in(env, &anchored) {
         Ok(path) => match path.parent() {
             Some(parent) if parent.is_dir() => Ok(parent.to_path_buf()),
             _ => Err(error),
@@ -161,20 +192,25 @@ pub(crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<P
 #[inline]
 #[must_use]
 pub fn deploy_outdir(argv: &[String]) -> PathBuf {
+    deploy_outdir_in(&Env::process(), argv)
+}
+
+pub(crate) fn deploy_outdir_in(env: &Env, argv: &[String]) -> PathBuf {
     if let Some(first) = argv.get(1) {
-        return absolute_from_invocation(Path::new(first));
+        return absolute_from_invocation(env, Path::new(first));
     }
-    env::var("BUILD_WORKSPACE_DIRECTORY").map_or_else(
-        |_| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    env.var("BUILD_WORKSPACE_DIRECTORY").map_or_else(
+        || env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
         PathBuf::from,
     )
 }
 
-fn absolute_from_invocation(path: &Path) -> PathBuf {
+fn absolute_from_invocation(env: &Env, path: &Path) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
-    let base = env::var_os("BUILD_WORKING_DIRECTORY")
+    let base = env
+        .var_os("BUILD_WORKING_DIRECTORY")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::current_dir().ok())
@@ -302,7 +338,11 @@ pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -
 }
 
 pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
-    dx_path::lookup::find_command_in(&env::var_os("PATH").unwrap_or_default(), tool)
+    which_on_path_in(&Env::process(), tool)
+}
+
+fn which_on_path_in(env: &Env, tool: &str) -> Option<PathBuf> {
+    dx_path::lookup::find_command_in(env.var_os("PATH").unwrap_or_default(), tool)
 }
 
 #[cfg(test)]
@@ -458,80 +498,60 @@ mod tests {
         assert_eq!(mode_bits(&dest), 0o755);
     }
 
+    fn env_of(pairs: &[(&str, &Path)]) -> Env {
+        pairs
+            .iter()
+            .map(|pair| (pair.0, pair.1.as_os_str()))
+            .collect()
+    }
+
     #[test]
     fn which_on_path_finds_present_and_missing_tools() {
-        if env_test_in_child("stage::tests::which_on_path_finds_present_and_missing_tools") {
-            return;
-        }
-        with_env(&[("PATH", Some(""))], || {
-            assert!(which_on_path("definitely-not-a-real-tool-xyz").is_none());
-        });
+        let empty = Env::from([("PATH", "")]);
+        assert!(which_on_path_in(&empty, "definitely-not-a-real-tool-xyz").is_none());
         let dir = scratch_dir();
         let tool = dir.path().join("dx_fake_tool");
         fs::write(&tool, b"#!/bin/sh\n").expect("write tool");
-        let path = env::join_paths([dir.path()]).expect("PATH");
-        let path = path.to_str().expect("UTF-8 PATH");
-        with_env(&[("PATH", Some(path))], || {
-            assert_eq!(
-                which_on_path("dx_fake_tool").as_deref(),
-                Some(tool.as_path())
-            );
-            assert!(which_on_path("dx_missing_tool").is_none());
-        });
+        let path = Env::from([("PATH", env::join_paths([dir.path()]).expect("PATH"))]);
+        assert_eq!(
+            which_on_path_in(&path, "dx_fake_tool").as_deref(),
+            Some(tool.as_path())
+        );
+        assert!(which_on_path_in(&path, "dx_missing_tool").is_none());
     }
 
     #[test]
     fn deploy_outdir_prefers_arg_then_env_then_cwd() {
-        if env_test_in_child("stage::tests::deploy_outdir_prefers_arg_then_env_then_cwd") {
-            return;
-        }
         let scratch = scratch_dir();
+        let cwd = env::current_dir().expect("cwd");
         let explicit = scratch.path().join("explicit");
         let argv = vec!["prog".to_owned(), explicit.to_string_lossy().into_owned()];
-        assert_eq!(deploy_outdir(&argv), explicit);
-        with_env(&[("BUILD_WORKSPACE_DIRECTORY", None)], || {
-            let fallback = env::current_dir().expect("cwd");
-            assert_eq!(deploy_outdir(&["prog".to_owned()]), fallback);
-        });
+        let unset = Env::default();
+        assert_eq!(deploy_outdir_in(&unset, &argv), explicit);
+        assert_eq!(deploy_outdir_in(&unset, &["prog".to_owned()]), cwd);
         let from_env = scratch.path().join("from-env");
-        with_env(
-            &[(
-                "BUILD_WORKSPACE_DIRECTORY",
-                Some(from_env.to_string_lossy().as_ref()),
-            )],
-            || {
-                assert_eq!(deploy_outdir(&["prog".to_owned()]), from_env);
-            },
+        assert_eq!(
+            deploy_outdir_in(
+                &env_of(&[("BUILD_WORKSPACE_DIRECTORY", &from_env)]),
+                &["prog".to_owned()]
+            ),
+            from_env
         );
         let relative = vec!["prog".to_owned(), "dist".to_owned()];
         let invocation = scratch.path().join("inv");
-        with_env(
-            &[(
-                "BUILD_WORKING_DIRECTORY",
-                Some(invocation.to_string_lossy().as_ref()),
-            )],
-            || {
-                assert_eq!(deploy_outdir(&relative), invocation.join("dist"));
-                assert_eq!(deploy_outdir(&argv), explicit);
-            },
+        let working = env_of(&[("BUILD_WORKING_DIRECTORY", &invocation)]);
+        assert_eq!(
+            deploy_outdir_in(&working, &relative),
+            invocation.join("dist")
         );
-        with_env(&[("BUILD_WORKING_DIRECTORY", None)], || {
-            let cwd = env::current_dir().expect("cwd");
-            assert_eq!(deploy_outdir(&relative), cwd.join("dist"));
-        });
-        with_env(&[("BUILD_WORKING_DIRECTORY", Some(""))], || {
-            let cwd = env::current_dir().expect("cwd");
-            assert_eq!(deploy_outdir(&relative), cwd.join("dist"));
-        });
+        assert_eq!(deploy_outdir_in(&working, &argv), explicit);
+        assert_eq!(deploy_outdir_in(&unset, &relative), cwd.join("dist"));
+        let blank = Env::from([("BUILD_WORKING_DIRECTORY", "")]);
+        assert_eq!(deploy_outdir_in(&blank, &relative), cwd.join("dist"));
     }
 
     #[test]
     fn resolve_runfile_anchored_finds_a_directory_listed_by_its_files() {
-        if env_test_in_child(
-            "stage::tests::resolve_runfile_anchored_finds_a_directory_listed_by_its_files",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         let layout = runfiles.join("demo/layout");
@@ -546,48 +566,30 @@ mod tests {
             ),
         )
         .expect("write manifest");
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-            ],
-            || {
-                assert_eq!(
-                    resolve_runfile_anchored("demo/layout", "index.json").expect("from dir"),
-                    layout
-                );
-            },
+        let from_dir = env_of(&[("RUNFILES_DIR", &runfiles)]);
+        assert_eq!(
+            resolve_runfile_anchored(&from_dir, "demo/layout", "index.json").expect("from dir"),
+            layout
         );
-        with_env(
-            &[
-                (
-                    "RUNFILES_DIR",
-                    Some(scratch.path().to_string_lossy().as_ref()),
-                ),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                let _failure = resolve_runfile("demo/layout").expect_err("expected an error");
-                assert_eq!(
-                    resolve_runfile_anchored("demo/layout", "index.json").expect("from manifest"),
-                    layout
-                );
-                let error =
-                    resolve_runfile_anchored("demo/missing", "index.json").expect_err("missing");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-                assert_eq!(error.to_string(), "runfile not found for 'demo/missing'");
-            },
+        let from_manifest = env_of(&[
+            ("RUNFILES_DIR", scratch.path()),
+            ("RUNFILES_MANIFEST_FILE", &manifest),
+        ]);
+        let _failure =
+            resolve_runfile_in(&from_manifest, "demo/layout").expect_err("expected an error");
+        assert_eq!(
+            resolve_runfile_anchored(&from_manifest, "demo/layout", "index.json")
+                .expect("from manifest"),
+            layout
         );
+        let error = resolve_runfile_anchored(&from_manifest, "demo/missing", "index.json")
+            .expect_err("missing");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(error.to_string(), "runfile not found for 'demo/missing'");
     }
 
     #[test]
     fn resolve_runfile_reads_dir_and_manifest() {
-        if env_test_in_child("stage::tests::resolve_runfile_reads_dir_and_manifest") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -603,50 +605,52 @@ mod tests {
             ),
         )
         .expect("write manifest");
+        let from_dir = env_of(&[("RUNFILES_DIR", &runfiles)]);
+        assert_eq!(
+            resolve_runfile_in(&from_dir, "demo/app.bin").expect("from dir"),
+            payload
+        );
+        let from_manifest = env_of(&[
+            ("RUNFILES_DIR", scratch.path()),
+            ("RUNFILES_MANIFEST_FILE", &manifest),
+        ]);
+        assert_eq!(
+            resolve_runfile_in(&from_manifest, "demo/app.bin").expect("from manifest"),
+            payload
+        );
+        let unset = Env::default();
+        let empty = resolve_runfile_in(&unset, "").expect_err("empty rloc");
+        assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
+        let missing = resolve_runfile_in(&unset, "demo/absent-xyz").expect_err("missing rloc");
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+    }
 
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-            ],
-            || {
-                assert_eq!(resolve_runfile("demo/app.bin").expect("from dir"), payload);
-            },
-        );
-        with_env(
-            &[
-                (
-                    "RUNFILES_DIR",
-                    Some(scratch.path().to_string_lossy().as_ref()),
-                ),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                assert_eq!(
-                    resolve_runfile("demo/app.bin").expect("from manifest"),
-                    payload
-                );
-            },
-        );
-        with_env(
-            &[("RUNFILES_DIR", None), ("RUNFILES_MANIFEST_FILE", None)],
-            || {
-                let empty = resolve_runfile("").expect_err("empty rloc");
-                assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
-                let missing = resolve_runfile("demo/absent-xyz").expect_err("missing rloc");
-                assert_eq!(missing.kind(), io::ErrorKind::NotFound);
-            },
+    #[test]
+    fn resolve_runfile_prefers_a_manifest_inside_the_runfiles_dir() {
+        let scratch = scratch_dir();
+        let runfiles = scratch.path().join("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        let payload = scratch.path().join("elsewhere.bin");
+        fs::write(&payload, b"listed").expect("write payload");
+        fs::write(
+            runfiles.join("MANIFEST"),
+            format!("demo/app.bin {}\n", payload.display()),
+        )
+        .expect("write manifest");
+        let found = resolve_runfile_in(&env_of(&[("TEST_SRCDIR", &runfiles)]), "demo/app.bin")
+            .expect("listed in MANIFEST");
+        assert_eq!(found, payload);
+        let unreadable = env_of(&[("RUNFILES_MANIFEST_FILE", &scratch.path().join("absent"))]);
+        let error = resolve_runfile_in(&unreadable, "demo/app.bin").expect_err("unreadable");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(
+            error.to_string().contains("RunfilesManifestIoError"),
+            "{error}"
         );
     }
 
     #[test]
     fn resolve_runfile_reads_manifest_values_with_spaces() {
-        if env_test_in_child("stage::tests::resolve_runfile_reads_manifest_values_with_spaces") {
-            return;
-        }
         let scratch = scratch_dir();
         let payload = scratch.path().join("real dir").join("app.bin");
         fs::create_dir_all(payload.parent().expect("parent")).expect("nested");
@@ -657,29 +661,16 @@ mod tests {
             format!("_main/pkg/app.bin {}\n", payload.display()),
         )
         .expect("write manifest");
-        with_env(
-            &[
-                ("RUNFILES_DIR", None),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                let found = resolve_runfile("_main/pkg/app.bin").expect("spaced value");
-                assert_eq!(fs::read(found).expect("bytes"), b"spaced");
-                let error = resolve_runfile("_main/pkg/absent.bin").expect_err("missing key");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-                assert!(error.to_string().contains("_main/pkg/absent.bin"));
-            },
-        );
+        let env = env_of(&[("RUNFILES_MANIFEST_FILE", &manifest)]);
+        let found = resolve_runfile_in(&env, "_main/pkg/app.bin").expect("spaced value");
+        assert_eq!(fs::read(found).expect("bytes"), b"spaced");
+        let error = resolve_runfile_in(&env, "_main/pkg/absent.bin").expect_err("missing key");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(error.to_string().contains("_main/pkg/absent.bin"));
     }
 
     #[test]
     fn resolve_runfile_reads_escaped_manifest_entries() {
-        if env_test_in_child("stage::tests::resolve_runfile_reads_escaped_manifest_entries") {
-            return;
-        }
         let scratch = scratch_dir();
         let spaced = scratch.path().join("real dir").join("a b.bin");
         fs::create_dir_all(spaced.parent().expect("parent")).expect("nested");
@@ -696,32 +687,17 @@ mod tests {
             ),
         )
         .expect("write manifest");
-        with_env(
-            &[
-                ("RUNFILES_DIR", None),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                let found = resolve_runfile("_main/pkg/a b.bin").expect("escaped space");
-                assert_eq!(fs::read(found).expect("bytes"), b"spaced");
-                let found_checked = resolve_runfile("_main/pkg/c\\d\ne").expect("escaped slash");
-                assert_eq!(fs::read(found_checked).expect("bytes"), b"slashed");
-                let error = resolve_runfile("_main/pkg/a\\sb.bin").expect_err("raw escape");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-            },
-        );
+        let env = env_of(&[("RUNFILES_MANIFEST_FILE", &manifest)]);
+        let found = resolve_runfile_in(&env, "_main/pkg/a b.bin").expect("escaped space");
+        assert_eq!(fs::read(found).expect("bytes"), b"spaced");
+        let found_checked = resolve_runfile_in(&env, "_main/pkg/c\\d\ne").expect("escaped slash");
+        assert_eq!(fs::read(found_checked).expect("bytes"), b"slashed");
+        let error = resolve_runfile_in(&env, "_main/pkg/a\\sb.bin").expect_err("raw escape");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]
     fn resolve_runfile_maps_a_repository_name_through_the_manifest() {
-        if env_test_in_child(
-            "stage::tests::resolve_runfile_maps_a_repository_name_through_the_manifest",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let payload = scratch.path().join("dep.bin");
         fs::write(&payload, b"external").expect("write payload");
@@ -737,21 +713,11 @@ mod tests {
             ),
         )
         .expect("write manifest");
-        with_env(
-            &[
-                ("RUNFILES_DIR", None),
-                (
-                    "RUNFILES_MANIFEST_FILE",
-                    Some(manifest.to_string_lossy().as_ref()),
-                ),
-            ],
-            || {
-                let found = resolve_runfile("dep/pkg/app.bin").expect("mapped name");
-                assert_eq!(fs::read(found).expect("bytes"), b"external");
-                let error = resolve_runfile("other/pkg/app.bin").expect_err("unmapped name");
-                assert_eq!(error.kind(), io::ErrorKind::NotFound);
-            },
-        );
+        let env = env_of(&[("RUNFILES_MANIFEST_FILE", &manifest)]);
+        let found = resolve_runfile_in(&env, "dep/pkg/app.bin").expect("mapped name");
+        assert_eq!(fs::read(found).expect("bytes"), b"external");
+        let error = resolve_runfile_in(&env, "other/pkg/app.bin").expect_err("unmapped name");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

@@ -312,7 +312,9 @@ fn flag(name: &str) -> bool {
 #[must_use]
 #[inline]
 pub fn release_deploy_tool_main(argv: &[String]) -> i32 {
-    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>() {
+    let config = match dx_deploy_tools::load_deploy_config::<ReleaseDeployConfig>(
+        &dx_deploy_tools::Env::process(),
+    ) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("release_deploy_tool: {error}");

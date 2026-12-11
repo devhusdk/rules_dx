@@ -353,9 +353,8 @@ mod tests {
 
     #[test]
     fn profile_candidates_lists_profiles_within_the_depth() {
-        let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-        let root = base.join("apple_post_profile_candidates");
-        fs::remove_dir_all(&root).unwrap_or_default();
+        let scratch = dx_test_scratch::scratch("apple_post_profile_candidates").unwrap();
+        let root = scratch.path().to_path_buf();
         let profdata = root.join("t/derived_data/x/Coverage.profdata");
         let deep = root.join("1/2/3/4/5/6/7/8/9.profraw");
         for file in [
@@ -374,21 +373,18 @@ mod tests {
                 PathBuf::from("t/derived_data/x/Coverage.profdata"),
             ]
         );
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn raw_profiles_gives_absolute_profraw_paths_only() {
-        let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-        let root = base.join("apple_post_raw_profiles");
-        fs::remove_dir_all(&root).unwrap_or_default();
+        let scratch = dx_test_scratch::scratch("apple_post_raw_profiles").unwrap();
+        let root = scratch.path().to_path_buf();
         let raw = root.join("test_tmp_dir.x/SIM-ID/A-1.profraw");
         for file in [&raw, &root.join("t/Coverage.profdata"), &root.join("b.txt")] {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, "").unwrap();
         }
         assert_eq!(raw_profiles(&root), vec![raw]);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -404,9 +400,9 @@ mod tests {
 
     #[test]
     fn profile_candidates_of_a_missing_root_is_empty() {
-        let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
+        let scratch = dx_test_scratch::scratch("apple_post_no_such_root").unwrap();
         assert_eq!(
-            profile_candidates(&base.join("apple_post_no_such_root")).len(),
+            profile_candidates(&scratch.path().join("missing")).len(),
             0usize
         );
     }

@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn owner_only_dir_drops_group_and_other_access() {
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join("owner_only/home");
+        let dir = dx_testing::scratch_dir("owner_only").join("home");
         owner_only_dir(&dir).unwrap();
         owner_only_dir(&dir).unwrap();
         let mode = fs::metadata(&dir).unwrap().permissions().mode();
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn mirror_writes_manifest_inside_and_beside_root() {
-        let base = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join("mirror");
+        let base = dx_testing::scratch_dir("mirror");
         let root = base.join("runfiles");
         let entries = [Entry {
             rlocation: "_main/a.txt".to_owned(),

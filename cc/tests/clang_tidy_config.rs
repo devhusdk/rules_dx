@@ -92,7 +92,7 @@ mod tests {
     }
 
     fn include_cleaner_findings(config: &Path, name: &str) -> String {
-        let root = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join(name);
+        let root = dx_testing::scratch_dir(name);
         let sdk = root.join("sdk");
         fs::create_dir_all(&sdk).expect("sdk dir");
         fs::write(sdk.join("probe.h"), "#pragma once\n#include \"_probe.h\"\n").expect("probe.h");
@@ -129,7 +129,7 @@ mod tests {
             !shipped.contains("no header providing"),
             "the shipped config must not demand a private SDK header: {shipped}"
         );
-        let plain = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join("plain.cfg");
+        let plain = dx_testing::scratch_dir("plain").join("plain.cfg");
         fs::write(&plain, "Checks: 'misc-include-cleaner'\n").expect("plain config");
         let control = include_cleaner_findings(&plain, "control");
         assert!(

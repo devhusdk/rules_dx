@@ -70,7 +70,7 @@ mod tests {
 
     fn setup(name: &str) -> Run {
         let fixture = read_fixture("GCOV_FIXTURE");
-        let base = Path::new(&env::var("TEST_TMPDIR").unwrap()).join(name);
+        let base = dx_testing::scratch_dir(name);
         let root = base.join("root");
         let coverage_dir = base.join("cov");
         fs::create_dir_all(&coverage_dir).unwrap();
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn merged_runs_add_hit_counts() {
         let source = "cc/tests/fixtures/gcc_coverage/lib.c";
-        let merge_dir = Path::new(&env::var("TEST_TMPDIR").unwrap()).join("merged");
+        let merge_dir = dx_testing::scratch_dir("merged");
         fs::create_dir_all(&merge_dir).unwrap();
         let mut single = Vec::new();
         for name in ["first", "second"] {

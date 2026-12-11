@@ -1152,53 +1152,59 @@ fn a_second_create_with_a_held_name_gets_the_next_branch() {
     );
 }
 
-#[test]
-fn concurrent_creates_with_one_name_get_different_branches() {
-    for shared_session in [true, false] {
-        let fixture = Fixture::new();
-        let host = FakeHost::new();
-        for n in 0..3u32 {
-            host.live(100 + n);
-        }
-        let input = serde_json::json!({"name": "agent", "cwd": fixture.main});
-        let results: Vec<_> = thread::scope(|scope| {
-            let handles: Vec<_> = (0..3u32)
-                .map(|n| {
-                    let pool = fixture.pool();
-                    let shared_host = &host;
-                    let shared_input = &input;
-                    scope.spawn(move || {
-                        let session = if shared_session {
-                            "s".to_owned()
-                        } else {
-                            format!("s{n}")
-                        };
-                        hook::create(&pool, shared_host, &who(&session, 100 + n), shared_input)
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle_value| handle_value.join().expect("joins"))
-                .collect()
-        });
-        let mut slots = Vec::new();
-        let mut branches = Vec::new();
-        for result in results {
-            let added = result.expect("create");
-            slots.push(added.slot);
-            branches.push(
-                dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"])
-                    .unwrap(),
-            );
-        }
-        slots.sort_unstable();
-        slots.dedup();
-        branches.sort();
-        branches.dedup();
-        assert_eq!(slots.len(), 3);
-        assert_eq!(branches.len(), 3);
+fn concurrent_creates_with_one_name_get_different_branches(shared_session: bool) {
+    let fixture = Fixture::new();
+    let host = FakeHost::new();
+    for n in 0..3u32 {
+        host.live(100 + n);
     }
+    let input = serde_json::json!({"name": "agent", "cwd": fixture.main});
+    let results: Vec<_> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..3u32)
+            .map(|n| {
+                let pool = fixture.pool();
+                let shared_host = &host;
+                let shared_input = &input;
+                scope.spawn(move || {
+                    let session = if shared_session {
+                        "s".to_owned()
+                    } else {
+                        format!("s{n}")
+                    };
+                    hook::create(&pool, shared_host, &who(&session, 100 + n), shared_input)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle_value| handle_value.join().expect("joins"))
+            .collect()
+    });
+    let mut slots = Vec::new();
+    let mut branches = Vec::new();
+    for result in results {
+        let added = result.expect("create");
+        slots.push(added.slot);
+        branches.push(
+            dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        );
+    }
+    slots.sort_unstable();
+    slots.dedup();
+    branches.sort();
+    branches.dedup();
+    assert_eq!(slots.len(), 3);
+    assert_eq!(branches.len(), 3);
+}
+
+#[test]
+fn concurrent_creates_with_one_name_from_one_shared_session_get_different_branches() {
+    concurrent_creates_with_one_name_get_different_branches(true);
+}
+
+#[test]
+fn concurrent_creates_with_one_name_from_separate_sessions_get_different_branches() {
+    concurrent_creates_with_one_name_get_different_branches(false);
 }
 
 #[test]

@@ -95,40 +95,52 @@ enum Claim {
     Leasing,
 }
 
-#[test]
-fn low_disk_drops_only_stale_idle_scratch_bases_of_a_held_busy_or_leasing_slot() {
-    for claim in [Claim::Held, Claim::Busy, Claim::Leasing] {
-        let fixture = Fixture::new();
-        let pool = fixture.pool();
-        let host = new_host();
-        let (slot, path) = match claim {
-            Claim::Held => add_slot(&pool, &host),
-            Claim::Busy | Claim::Leasing => free_slot(&pool, &host),
-        };
-        let busy = matches!(claim, Claim::Busy).then(|| run_dx_in(&pool, slot));
-        let keep = matches!(claim, Claim::Leasing).then_some(slot);
-        let own = root_base(&fixture, &host, &path);
-        let fresh = scratch_base(&host, &path, "ob_fresh", MONTH - DAY);
-        let unknown = output_base(&path.join(".tmp"), "ob_unknown", &path);
-        let served = scratch_base(&host, &path, "ob_served", MONTH);
-        host.servers
-            .lock()
-            .expect("servers")
-            .push(server_for(70, &served));
-        let stale = scratch_base(&host, &path, "ob_stale", MONTH);
-        let reclaimed = reclaim_low(&pool, &host, keep);
-        drop(busy);
-        let message = &reclaimed.warning.message;
-        assert!(!stale.exists(), "{claim:?}: {message}");
-        for kept in [&own, &fresh, &unknown, &served] {
-            assert!(kept.exists(), "{claim:?}: {} {message}", kept.display());
-        }
-        assert!(
-            message.contains("; removed 1 stale output base(s) inside a slot;"),
-            "{claim:?}: {message}"
-        );
-        assert!(!message.contains("free slot(s)"), "{claim:?}: {message}");
+fn low_disk_drops_only_stale_idle_scratch_bases(claim: Claim) {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = new_host();
+    let (slot, path) = match claim {
+        Claim::Held => add_slot(&pool, &host),
+        Claim::Busy | Claim::Leasing => free_slot(&pool, &host),
+    };
+    let busy = matches!(claim, Claim::Busy).then(|| run_dx_in(&pool, slot));
+    let keep = matches!(claim, Claim::Leasing).then_some(slot);
+    let own = root_base(&fixture, &host, &path);
+    let fresh = scratch_base(&host, &path, "ob_fresh", MONTH - DAY);
+    let unknown = output_base(&path.join(".tmp"), "ob_unknown", &path);
+    let served = scratch_base(&host, &path, "ob_served", MONTH);
+    host.servers
+        .lock()
+        .expect("servers")
+        .push(server_for(70, &served));
+    let stale = scratch_base(&host, &path, "ob_stale", MONTH);
+    let reclaimed = reclaim_low(&pool, &host, keep);
+    drop(busy);
+    let message = &reclaimed.warning.message;
+    assert!(!stale.exists(), "{claim:?}: {message}");
+    for kept in [&own, &fresh, &unknown, &served] {
+        assert!(kept.exists(), "{claim:?}: {} {message}", kept.display());
     }
+    assert!(
+        message.contains("; removed 1 stale output base(s) inside a slot;"),
+        "{claim:?}: {message}"
+    );
+    assert!(!message.contains("free slot(s)"), "{claim:?}: {message}");
+}
+
+#[test]
+fn low_disk_drops_only_stale_idle_scratch_bases_of_a_held_slot() {
+    low_disk_drops_only_stale_idle_scratch_bases(Claim::Held);
+}
+
+#[test]
+fn low_disk_drops_only_stale_idle_scratch_bases_of_a_busy_slot() {
+    low_disk_drops_only_stale_idle_scratch_bases(Claim::Busy);
+}
+
+#[test]
+fn low_disk_drops_only_stale_idle_scratch_bases_of_a_leasing_slot() {
+    low_disk_drops_only_stale_idle_scratch_bases(Claim::Leasing);
 }
 
 #[test]

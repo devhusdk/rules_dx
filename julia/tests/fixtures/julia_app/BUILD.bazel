@@ -1,5 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
+# gazelle:resolve julia Bzip2_jll @julia_app_deps//:Bzip2_jll
+# gazelle:resolve julia OrderedCollections @julia_app_deps//:OrderedCollections
+
 package(default_visibility = ["//visibility:public"])
 
 real_source_target(

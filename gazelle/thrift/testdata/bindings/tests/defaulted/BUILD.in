@@ -1,0 +1,3 @@
+# gazelle:dx_fixture_testonly true
+
+package(default_testonly = True)

@@ -30,7 +30,7 @@ const GC_MAX_SIZE_FLAG: &str = "--experimental_disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--experimental_disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
 const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
-const SANDBOX_BASE_FLAGS: [&str; 2] = ["--sandbox_base", "--experimental_sandbox_base"];
+const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
@@ -590,7 +590,7 @@ impl BazelRcPolicy {
         let in_shm = self
             .sandbox_base
             .as_ref()
-            .filter(|_| !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag));
+            .filter(|_| !user_sets_flag(SANDBOX_BASE_FLAG));
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
         }
@@ -651,7 +651,7 @@ fn choose_sandbox_base(
     shm_free: Option<u64>,
 ) -> Option<String> {
     let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
-    (linux && !ci && roomy && !sections::any_line_sets(lines, &SANDBOX_BASE_FLAGS))
+    (linux && !ci && roomy && !sections::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
         .then(|| SHM_DIR.to_owned())
 }
 
@@ -946,9 +946,7 @@ pub fn downloader_config(
     let mut last = None;
     for (index, token) in effective.iter().enumerate() {
         let next = effective.get(index.saturating_add(1)).map(String::as_str);
-        if let Some(value) = flag_value(token, next, "--downloader_config")
-            .or_else(|| flag_value(token, next, "--experimental_downloader_config"))
-        {
+        if let Some(value) = flag_value(token, next, "--downloader_config") {
             last = Some(value);
         }
     }

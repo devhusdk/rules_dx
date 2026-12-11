@@ -146,7 +146,8 @@ pub fn parse_unused_dependencies(
     jdeps: &[u8],
 ) -> Result<Vec<UnusedDependency>, ParseError> {
     let deps_map = read_map(tool, map)?;
-    let used = used_jars(jdeps, &UNUSED_KINDS).map_err(|detail| ParseError::Shape { detail, tool })?;
+    let used =
+        used_jars(jdeps, &UNUSED_KINDS).map_err(|detail| ParseError::Shape { detail, tool })?;
     Ok(deps_map
         .deps
         .iter()

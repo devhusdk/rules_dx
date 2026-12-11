@@ -17,9 +17,7 @@ exports_files(
 
 rust_library(
     name = "dx_docs_zig_extract",
-    srcs = [
-        "src/lib.rs",
-    ],
+    srcs = ["src/lib.rs"],
     aliases = aliases(),
     crate_name = "dx_docs_zig_extract",
     crate_root = "src/lib.rs",

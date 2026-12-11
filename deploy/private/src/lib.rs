@@ -53,8 +53,8 @@ pub use imports::*;
 pub(crate) use luarocks::luarocks_main;
 pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
-pub(crate) use nuget::{NugetApiCheck, nuget_main_checked};
-pub(crate) use oci::{archive_oci_layout, oci_main};
+pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
+pub(crate) use oci::{OciTarget, archive_oci_layout, oci_main};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
 pub(crate) use opam::opam_main;
@@ -72,7 +72,7 @@ mod tests {
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
-    use crate::github::{GoApi, Notes, ReleaseBody, Signing, github_main_checked};
+    use crate::github::{GoApi, Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
     use crate::hex::HEX_GATE;
     use crate::luarocks::LUAROCKS_GATE;
@@ -170,9 +170,12 @@ mod tests {
             oci_main(
                 &Env::default(),
                 "a",
-                ("registry.invalid", "demo/app"),
-                "1.0.0",
-                "linux/amd64",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
                 &OciChecks::default(),
                 &argv
             ),
@@ -243,9 +246,12 @@ mod tests {
             oci_main(
                 &env,
                 missing,
-                ("registry.invalid", "demo/app"),
-                "1.0.0",
-                "linux/amd64",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
                 &OciChecks::default(),
                 &argv
             ),
@@ -463,9 +469,12 @@ mod tests {
             oci_main(
                 &oci_env,
                 missing,
-                ("registry.invalid", "demo/app"),
-                "0.0.0",
-                "linux/amd64",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "0.0.0",
+                    platform: "linux/amd64"
+                },
                 &OciChecks::default(),
                 &argv
             ),
@@ -769,9 +778,12 @@ mod tests {
             oci_main(
                 &env,
                 "oci_demo.tar",
-                ("registry.invalid", "demo/app"),
-                "1.0.0",
-                "linux/amd64",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
                 &OciChecks::default(),
                 &argv
             ),
@@ -855,29 +867,29 @@ mod tests {
             assert_eq!(
                 github_main_checked(
                     &github_env,
-                    &["release_demo.tar.gz".to_owned()],
-                    "demo",
-                    "v1.0.0",
+                    &ReleaseTarget {
+                        asset_rlocs: &["release_demo.tar.gz".to_owned()],
+                        deploy_name: "demo",
+                        tag: "v1.0.0"
+                    },
                     &ReleaseBody {
                         notes: &Notes::None,
                         attestations: &[],
                         gh_rloc: &gh_rloc,
                     },
-                    (
-                        &GoApi {
-                            mode: "off",
-                            baseline: "registry",
-                            apidiff_rloc: "",
-                            go_rloc: "",
-                            modules: &[],
-                        },
-                        &Signing {
-                            mode: "off",
-                            cosign_rloc: "",
-                            cosign_version: "",
-                            cosign_sha256: "",
-                        }
-                    ),
+                    &GoApi {
+                        mode: "off",
+                        baseline: "registry",
+                        apidiff_rloc: "",
+                        go_rloc: "",
+                        modules: &[],
+                    },
+                    &Signing {
+                        mode: "off",
+                        cosign_rloc: "",
+                        cosign_version: "",
+                        cosign_sha256: "",
+                    },
                     &argv,
                 ),
                 0i32

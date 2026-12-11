@@ -219,6 +219,13 @@ impl error::Error for NugetError {
     }
 }
 
+pub(crate) struct NugetPackage<'src> {
+    pub(crate) deploy_name: &'src str,
+    pub(crate) id: &'src str,
+    pub(crate) rloc: &'src str,
+    pub(crate) version: &'src str,
+}
+
 pub(crate) struct NugetApiCheck<'src> {
     pub(crate) apicompat_rloc: &'src str,
     pub(crate) baseline: &'src str,
@@ -725,9 +732,12 @@ pub(crate) fn nuget_main(
     };
     nuget_main_checked(
         env,
-        nupkg_rloc,
-        target_name,
-        (expected_id, expected_version),
+        &NugetPackage {
+            rloc: nupkg_rloc,
+            deploy_name: target_name,
+            id: expected_id,
+            version: expected_version,
+        },
         package_source,
         &off,
         argv,
@@ -736,13 +746,17 @@ pub(crate) fn nuget_main(
 
 pub(crate) fn nuget_main_checked(
     env: &Env,
-    nupkg_rloc: &str,
-    target_name: &str,
-    (expected_id, expected_version): (&str, &str),
+    package: &NugetPackage<'_>,
     package_source: &str,
     api: &NugetApiCheck<'_>,
     argv: &[String],
 ) -> i32 {
+    let NugetPackage {
+        rloc: nupkg_rloc,
+        deploy_name: target_name,
+        id: expected_id,
+        version: expected_version,
+    } = *package;
     let Some(run) = DeployRun::start(
         env,
         "nuget_deploy",

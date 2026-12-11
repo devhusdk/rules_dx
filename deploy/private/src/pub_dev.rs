@@ -72,6 +72,12 @@ enum PubError {
     },
 }
 
+struct PubRelease<'src> {
+    name: &'src str,
+    registry_url: &'src str,
+    version: &'src str,
+}
+
 #[derive(Debug)]
 pub(crate) struct PubApiCheck<'api> {
     pub apitool_rloc: &'api str,
@@ -379,11 +385,11 @@ fn pub_previous_version(body: &[u8], next: &str) -> Option<String> {
 fn pub_api_check(
     env: &Env,
     client: &dx_http::Client,
-    ((dart, apitool), flutter): ((&Path, &Path), Option<(&Path, &Path)>),
+    (dart, apitool): (&Path, &Path),
+    flutter: Option<(&Path, &Path)>,
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (&str, &str),
-    workspace: &Path,
 ) -> Result<Outcome, PubError> {
     let parsed_baseline = Baseline::parse(baseline).ok_or_else(|| PubError::InvalidBaseline {
         baseline: baseline.to_owned(),
@@ -411,7 +417,7 @@ fn pub_api_check(
             (package_name, version),
             (staging, registry_url),
             (parsed_baseline, package_dir),
-            (workspace, &work),
+            &work,
         )
     });
     dx_atomic_fs::discard_dir(&work);
@@ -508,16 +514,17 @@ fn pub_api_compare(
     (package_name, version): (&str, &str),
     (staging, registry_url): (&Path, &str),
     (baseline, package_dir): (Baseline, &str),
-    (workspace, work): (&Path, &Path),
+    work: &Path,
 ) -> Result<Outcome, PubError> {
     let (previous, old) = if baseline == Baseline::Git {
-        let tag = match previous_git_tag(workspace, version) {
+        let workspace = workspace_dir(env);
+        let tag = match previous_git_tag(&workspace, version) {
             Ok(Some(tag)) => tag,
             Ok(None) => return Ok(Outcome::FirstRelease),
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
         let dest = work.join("old");
-        match export_git_dir(workspace, package_dir, &tag, &dest, manifest_name()) {
+        match export_git_dir(&workspace, package_dir, &tag, &dest, manifest_name()) {
             Ok(true) => {}
             Ok(false) => {
                 return Ok(Outcome::Skipped(format!(
@@ -627,14 +634,11 @@ fn pub_api_gate(
             Ok(client) => pub_api_check(
                 env,
                 &client,
-                (
-                    (dart, apitool),
-                    flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
-                ),
+                (dart, apitool),
+                flutter.map(|pair| (pair.0.as_path(), pair.1.as_path())),
                 (package_name, version),
                 (staging, registry_url),
                 (api.baseline, api.package_dir),
-                &workspace_dir(env),
             ),
             Err(error) => Ok(Outcome::Skipped(error.to_string())),
         },
@@ -751,8 +755,11 @@ pub(crate) fn pub_main_checked(
         env,
         &mapped,
         &staging,
-        package_name,
-        (version, registry_url),
+        &PubRelease {
+            name: package_name,
+            version,
+            registry_url,
+        },
         secrets,
         &api_check,
     );
@@ -792,11 +799,15 @@ fn pub_run_checked(
     env: &Env,
     mapped: &[(PathBuf, String)],
     staging: &Path,
-    package_name: &str,
-    (version, registry_url): (&str, &str),
+    release: &PubRelease<'_>,
     secrets: Option<Secrets>,
     api_check: &dyn Fn(&Path, &str) -> Result<(), PubError>,
 ) -> Result<String, PubError> {
+    let PubRelease {
+        name: package_name,
+        version,
+        registry_url,
+    } = *release;
     let (flutter, resolved) = pub_checked_stage(mapped, staging, package_name, version)?;
     if let Some(error) = secrets
         .as_ref()
@@ -1088,15 +1099,21 @@ mod tests {
         let client = http::test_client();
         let run_with =
             |name: &str, version: &str, tree: &Path, flutter_sdk: Option<(&Path, &Path)>| {
-                let env = fake_env(&[("PUB_API_TOKEN", Some("sekret"))]);
+                let env = fake_env(&[
+                    ("PUB_API_TOKEN", Some("sekret")),
+                    (
+                        "BUILD_WORKSPACE_DIRECTORY",
+                        Some(scratch.path().to_string_lossy().as_ref()),
+                    ),
+                ]);
                 pub_api_check(
                     &env,
                     &client,
-                    ((&fake, Path::new("dart_apitool.dill")), flutter_sdk),
+                    (&fake, Path::new("dart_apitool.dill")),
+                    flutter_sdk,
                     (name, version),
                     (tree, &registry),
                     ("registry", ""),
-                    scratch.path(),
                 )
                 .expect("ran")
             };

@@ -186,6 +186,13 @@ struct OciPlan {
     layers: Vec<String>,
 }
 
+pub(crate) struct OciTarget<'src> {
+    pub(crate) platform: &'src str,
+    pub(crate) registry: &'src str,
+    pub(crate) repository: &'src str,
+    pub(crate) tag: &'src str,
+}
+
 struct OciPush<'push> {
     creds: registry::Credentials<'push>,
     platform: &'push str,
@@ -1328,12 +1335,16 @@ fn oci_main_live(
 pub(crate) fn oci_main(
     env: &Env,
     image_rloc: &str,
-    (registry, repository): (&str, &str),
-    tag: &str,
-    platform: &str,
+    target: &OciTarget<'_>,
     checks: &OciChecks,
     argv: &[String],
 ) -> i32 {
+    let OciTarget {
+        registry,
+        repository,
+        tag,
+        platform,
+    } = *target;
     let Some(run) = DeployRun::start(
         env,
         "oci_deploy",

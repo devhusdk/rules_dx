@@ -148,6 +148,12 @@ struct AttachedCrate {
     version: String,
 }
 
+pub(crate) struct ReleaseTarget<'src> {
+    pub(crate) asset_rlocs: &'src [String],
+    pub(crate) deploy_name: &'src str,
+    pub(crate) tag: &'src str,
+}
+
 pub(crate) struct ReleaseBody<'src> {
     pub(crate) attestations: &'src [Attestation],
     pub(crate) gh_rloc: &'src str,
@@ -593,28 +599,35 @@ pub(crate) fn github_main_with_notes(
     };
     github_main_checked(
         env,
-        asset_rlocs,
-        deploy_name,
-        tag,
+        &ReleaseTarget {
+            asset_rlocs,
+            deploy_name,
+            tag,
+        },
         &ReleaseBody {
             notes,
             attestations: &[],
             gh_rloc: "",
         },
-        (&go_api, &signing),
+        &go_api,
+        &signing,
         argv,
     )
 }
 
 pub(crate) fn github_main_checked(
     env: &Env,
-    asset_rlocs: &[String],
-    deploy_name: &str,
-    tag: &str,
+    target: &ReleaseTarget<'_>,
     body: &ReleaseBody<'_>,
-    (go_api, signing): (&GoApi<'_>, &Signing<'_>),
+    go_api: &GoApi<'_>,
+    signing: &Signing<'_>,
     argv: &[String],
 ) -> i32 {
+    let ReleaseTarget {
+        asset_rlocs,
+        deploy_name,
+        tag,
+    } = *target;
     let (notes, attestations) = (body.notes, body.attestations);
     let Some(run) = DeployRun::start(
         env,
@@ -1097,23 +1110,23 @@ mod tests {
         ]);
         let code = github_main_checked(
             &env,
-            &["asset.tar.gz".to_owned()],
-            "demo",
-            "v1.3.0",
+            &ReleaseTarget {
+                asset_rlocs: &["asset.tar.gz".to_owned()],
+                deploy_name: "demo",
+                tag: "v1.3.0",
+            },
             &ReleaseBody {
                 notes: &Notes::None,
                 attestations: &[],
                 gh_rloc: &record_rloc,
             },
-            (
-                &go_api,
-                &Signing {
-                    mode: "off",
-                    cosign_rloc: "",
-                    cosign_version: "",
-                    cosign_sha256: "",
-                },
-            ),
+            &go_api,
+            &Signing {
+                mode: "off",
+                cosign_rloc: "",
+                cosign_version: "",
+                cosign_sha256: "",
+            },
             &argv,
         );
         assert_eq!(code, 1i32);
@@ -1184,29 +1197,29 @@ mod tests {
         ]);
         let code = github_main_checked(
             &env,
-            &rlocs,
-            "demo",
-            "v1.2.3",
+            &ReleaseTarget {
+                asset_rlocs: &rlocs,
+                deploy_name: "demo",
+                tag: "v1.2.3",
+            },
             &ReleaseBody {
                 notes: &Notes::None,
                 attestations: &[],
                 gh_rloc: &gh_rloc,
             },
-            (
-                &GoApi {
-                    mode: "off",
-                    baseline: "registry",
-                    apidiff_rloc: "",
-                    go_rloc: "",
-                    modules: &[],
-                },
-                &Signing {
-                    mode: "off",
-                    cosign_rloc: "",
-                    cosign_version: "",
-                    cosign_sha256: "",
-                },
-            ),
+            &GoApi {
+                mode: "off",
+                baseline: "registry",
+                apidiff_rloc: "",
+                go_rloc: "",
+                modules: &[],
+            },
+            &Signing {
+                mode: "off",
+                cosign_rloc: "",
+                cosign_version: "",
+                cosign_sha256: "",
+            },
             &argv,
         );
         assert_eq!(code, 0i32);
@@ -1491,29 +1504,29 @@ mod attestation_tests {
         ]);
         let code = github_main_checked(
             &env,
-            &[],
-            "demo",
-            "v1.2.3",
+            &ReleaseTarget {
+                asset_rlocs: &[],
+                deploy_name: "demo",
+                tag: "v1.2.3",
+            },
             &ReleaseBody {
                 notes: &Notes::None,
                 attestations: &attestations,
                 gh_rloc: "",
             },
-            (
-                &GoApi {
-                    mode: "off",
-                    baseline: "registry",
-                    apidiff_rloc: "",
-                    go_rloc: "",
-                    modules: &[],
-                },
-                &Signing {
-                    mode: "off",
-                    cosign_rloc: "",
-                    cosign_version: "",
-                    cosign_sha256: "",
-                },
-            ),
+            &GoApi {
+                mode: "off",
+                baseline: "registry",
+                apidiff_rloc: "",
+                go_rloc: "",
+                modules: &[],
+            },
+            &Signing {
+                mode: "off",
+                cosign_rloc: "",
+                cosign_version: "",
+                cosign_sha256: "",
+            },
             &argv,
         );
         assert_eq!(code, 0i32);

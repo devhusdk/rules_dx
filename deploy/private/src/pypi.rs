@@ -752,6 +752,13 @@ fn pypi_scrub(text: &[u8], token: &str) -> String {
     run::pages_redact(&String::from_utf8_lossy(text), token)
 }
 
+struct PypiUpload<'src> {
+    registry_url: &'src str,
+    signer: Option<&'src Path>,
+    stage: &'src Path,
+    token: &'src str,
+}
+
 fn pypi_duplicate_note(output: &str, base: &str, version: &str, url: &str) -> Option<String> {
     output
         .to_ascii_lowercase()
@@ -768,10 +775,14 @@ fn pypi_upload(
     twine: &Path,
     wheel: &Path,
     sdist: Option<&Path>,
-    (stage, registry_url): (&Path, &str),
-    token: &str,
-    signer: Option<&Path>,
+    upload: &PypiUpload<'_>,
 ) -> i32 {
+    let PypiUpload {
+        stage,
+        registry_url,
+        token,
+        signer,
+    } = *upload;
     let (_, version) = match pypi_check_pair(wheel, sdist) {
         Ok(identity) => identity,
         Err(error) => {
@@ -1150,9 +1161,12 @@ pub(crate) fn pypi_main_checked(
             Path::new("twine"),
             &wheel,
             sdist.as_deref(),
-            (&outdir.join(format!("{dist_name}-upload")), registry_url),
-            &token,
-            signer.as_deref(),
+            &PypiUpload {
+                stage: &outdir.join(format!("{dist_name}-upload")),
+                registry_url,
+                token: &token,
+                signer: signer.as_deref(),
+            },
         );
     }
     match pypi_build_wheelhouse(&wheel, sdist.as_deref(), outdir, dist_name) {
@@ -1494,9 +1508,12 @@ mod tests {
                 &twine,
                 &wheel,
                 Some(&bad),
-                (&stage, "https://u"),
-                "tok",
-                None
+                &PypiUpload {
+                    stage: &stage,
+                    registry_url: "https://u",
+                    token: "tok",
+                    signer: None
+                }
             ),
             1i32
         );
@@ -1509,9 +1526,12 @@ mod tests {
                 &twine,
                 &wheel,
                 Some(&good),
-                (&stage, "https://u"),
-                "tok",
-                None
+                &PypiUpload {
+                    stage: &stage,
+                    registry_url: "https://u",
+                    token: "tok",
+                    signer: None
+                }
             ),
             0i32
         );
@@ -1548,9 +1568,12 @@ mod tests {
             &twine,
             &wheel,
             Some(&sdist),
-            (&stage, "https://u"),
-            "tok",
-            None,
+            &PypiUpload {
+                stage: &stage,
+                registry_url: "https://u",
+                token: "tok",
+                signer: None,
+            },
         );
         assert_eq!(code, 1i32);
         assert!(!marker.exists());
@@ -1610,9 +1633,12 @@ mod tests {
             &twine,
             &wheel,
             Some(&sdist),
-            (&stage, "https://u"),
-            "tok",
-            Some(&signer),
+            &PypiUpload {
+                stage: &stage,
+                registry_url: "https://u",
+                token: "tok",
+                signer: Some(&signer),
+            },
         );
         assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");
@@ -1706,9 +1732,12 @@ mod tests {
             &twine,
             &wheel,
             Some(&sdist),
-            (&dir.join("stage"), "https://u"),
-            &token,
-            None,
+            &PypiUpload {
+                stage: &dir.join("stage"),
+                registry_url: "https://u",
+                token: &token,
+                signer: None,
+            },
         );
         assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");

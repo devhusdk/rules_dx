@@ -466,29 +466,29 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
         }
         DeployConfig::Github(ref github) => github::github_main_checked(
             env,
-            &github.asset_rlocs,
-            &github.deploy_name,
-            &github.tag,
+            &github::ReleaseTarget {
+                asset_rlocs: &github.asset_rlocs,
+                deploy_name: &github.deploy_name,
+                tag: &github.tag,
+            },
             &github::ReleaseBody {
                 notes: &Notes::from_config(&github.notes, &github.notes_rloc, &github.notes_diff),
                 attestations: &github.attestations,
                 gh_rloc: &github.gh_rloc,
             },
-            (
-                &github::GoApi {
-                    mode: &github.api_compat,
-                    baseline: &github.api_baseline,
-                    apidiff_rloc: &github.apidiff_rloc,
-                    go_rloc: &github.go_rloc,
-                    modules: &github.go_modules,
-                },
-                &github::Signing {
-                    mode: &github.sign,
-                    cosign_rloc: &github.cosign_rloc,
-                    cosign_version: &github.cosign_version,
-                    cosign_sha256: &github.cosign_sha256,
-                },
-            ),
+            &github::GoApi {
+                mode: &github.api_compat,
+                baseline: &github.api_baseline,
+                apidiff_rloc: &github.apidiff_rloc,
+                go_rloc: &github.go_rloc,
+                modules: &github.go_modules,
+            },
+            &github::Signing {
+                mode: &github.sign,
+                cosign_rloc: &github.cosign_rloc,
+                cosign_version: &github.cosign_version,
+                cosign_sha256: &github.cosign_sha256,
+            },
             argv,
         ),
         DeployConfig::HomebrewTap(ref tap) => crate::homebrew_tap_main(
@@ -563,9 +563,12 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
         ),
         DeployConfig::Nuget(ref nuget) => crate::nuget_main_checked(
             env,
-            &nuget.nupkg_rloc,
-            &nuget.deploy_name,
-            (&nuget.package_id, &nuget.version),
+            &crate::NugetPackage {
+                rloc: &nuget.nupkg_rloc,
+                deploy_name: &nuget.deploy_name,
+                id: &nuget.package_id,
+                version: &nuget.version,
+            },
             &nuget.registry_url,
             &crate::NugetApiCheck {
                 mode: &nuget.api_compat,
@@ -706,9 +709,12 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             let code = crate::oci_main(
                 env,
                 &oci.image_rloc,
-                (&oci.registry, &oci.repository),
-                &oci.tag,
-                &oci.platform,
+                &crate::OciTarget {
+                    registry: &oci.registry,
+                    repository: &oci.repository,
+                    tag: &oci.tag,
+                    platform: &oci.platform,
+                },
                 &crate::OciChecks {
                     scan,
                     scan_severity: oci.scan_severity.clone(),

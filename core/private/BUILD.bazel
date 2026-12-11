@@ -17,6 +17,7 @@ real_source_target(
         "pins_data.bzl",
         "quality_pins_data.bzl",
         "sdk_not_registered.bzl",
+        "platform_constraints.bzl",
     ],
     tags = ["corpus"],
 )

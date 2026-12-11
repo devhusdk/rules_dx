@@ -5,7 +5,7 @@ load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 visibility("public")
 
 def dx_runner_attr_test(name, runner, expected, size = "small"):
-    """Compares attributes of `runner`, declared earlier in this package, with `expected`."""
+    """Compares runner attributes with the expected ones."""
     rule = native.existing_rule(runner)
     if rule == None:
         fail("dx_runner_attr_test: %s is not declared before this call" % runner)

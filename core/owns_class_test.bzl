@@ -6,7 +6,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 visibility("public")
 
 def owns_class_test(class_id, basenames, others = {}, sort = False):
-    """Returns an analysis test proving a library owns exactly `basenames` in `class_id` and `others`."""
+    """Returns an analysis test of the files a library owns."""
     expected = dict(others)
     expected[class_id] = basenames
 

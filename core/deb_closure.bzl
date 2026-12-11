@@ -5,7 +5,7 @@ load("//core:fetch.bzl", "fetch_pinned")
 visibility(["//core/...", "//d/...", "//erlang/...", "//haskell/...", "//typescript/..."])
 
 def deb_closure(rctx, urls, packages, closure):
-    """Extracts each pinned .deb's libraries and copyright into `closure`/{lib,licenses}; `urls` maps a package to its download URLs."""
+    """Extracts the libraries and copyright of each pinned .deb."""
     for package in packages:
         scratch = "_debs/" + package.package
         fetch_pinned(

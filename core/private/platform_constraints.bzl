@@ -1,4 +1,4 @@
-"""The os and cpu constraint values of each `<os>_<cpu>` platform key, for files repository rules load."""
+"""The os and cpu constraint values of each platform key."""
 
 visibility("public")
 
@@ -20,7 +20,7 @@ PLATFORM_CONSTRAINTS = {
 }
 
 def cell_constraints(key):
-    """Returns the os and cpu constraint values of a platform key; `arm64` spells `aarch64`."""
+    """Returns the os and cpu constraint values of a platform key."""
     spelled = key.removesuffix("_arm64") + "_aarch64" if key.endswith("_arm64") else key
     if spelled not in PLATFORM_CONSTRAINTS:
         fail("platform key " + repr(key) + " has no constraints in core/private/platform_constraints.bzl")

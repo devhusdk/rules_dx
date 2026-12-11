@@ -11,7 +11,7 @@ def is_sha256(value):
     return type(value) == "string" and len(value) == 64 and all([c in _HEX for c in value.elems()])
 
 def hub_name(hub, directory):
-    """Returns the hub repository name of the set in `directory`: `hub`, else <hub>_<directory> with `/` written as `.`."""
+    """Returns the hub repository name of a pin set."""
     if not directory:
         return hub
     return hub + "_" + directory.replace("/", ".")

@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+package(default_visibility = ["//gazelle:__subpackages__"])
+
+go_library(
+    name = "treetest",
+    testonly = True,
+    srcs = ["treetest.go"],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/common/treetest",
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

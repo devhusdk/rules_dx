@@ -2,12 +2,12 @@ package elixir
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -17,29 +17,11 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func writeTree(t *testing.T, dir string, files map[string]string) []string {
-	t.Helper()
-	var regular []string
-	for name, content := range files {
-		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(name, "/") {
-			regular = append(regular, name)
-		}
-	}
-	return regular
-}
-
 func generate(t *testing.T, lang language.Language, rel string, file *rule.File, files map[string]string) language.GenerateResult {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
-	regular := writeTree(t, dir, files)
+	regular := treetest.Write(t, dir, files)
 	return lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          dir,
@@ -114,10 +96,10 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 	for _, rel := range []string{"deps/jason", "_build/dev/lib/jason", "apps/app/deps/jason"} {
 		root := t.TempDir()
 		for _, parent := range []string{"", "apps/app"} {
-			writeTree(t, filepath.Join(root, filepath.FromSlash(parent)), map[string]string{"mix.exs": "defmodule P.MixProject do\nend\n"})
+			treetest.Write(t, filepath.Join(root, filepath.FromSlash(parent)), map[string]string{"mix.exs": "defmodule P.MixProject do\nend\n"})
 		}
 		dir := filepath.Join(root, filepath.FromSlash(rel))
-		regular := writeTree(t, dir, map[string]string{
+		regular := treetest.Write(t, dir, map[string]string{
 			"mix.exs":      "defmodule Jason.MixProject do\n  def project, do: [app: :jason]\nend\n",
 			"lib/jason.ex": "defmodule Jason do\n  def f, do: Decimal.new(1)\nend\n",
 		})
@@ -175,13 +157,13 @@ elixir_test(name = "b_test", srcs = ["test/b_test.exs", "test/support/x.ex"])
 
 func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	root := t.TempDir()
-	writeTree(t, filepath.Join(root, "shared"), map[string]string{
+	treetest.Write(t, filepath.Join(root, "shared"), map[string]string{
 		"lib/app.ex":           "defmodule App do\nend\n",
 		"test/app_test.exs":    "defmodule AppTest do\n  use ExUnit.Case\nend\n",
 		"test/test_helper.exs": "ExUnit.start()\n",
 	})
 	dir := filepath.Join(root, "packages", "web")
-	regular := writeTree(t, dir, map[string]string{"mix.exs": "defmodule Web.MixProject do\n  def project, do: [app: :web]\nend\n"})
+	regular := treetest.Write(t, dir, map[string]string{"mix.exs": "defmodule Web.MixProject do\n  def project, do: [app: :web]\nend\n"})
 	for _, name := range []string{"lib", "test"} {
 		linktest.Link(t, filepath.Join("..", "..", "shared", name), filepath.Join(dir, name))
 	}
@@ -241,7 +223,7 @@ func TestGenerateRequiresLiteralApp(t *testing.T) {
 
 func TestImports(t *testing.T) {
 	dir := t.TempDir()
-	writeTree(t, dir, map[string]string{
+	treetest.Write(t, dir, map[string]string{
 		"lib/a.ex": "defmodule A do\n  defmodule B do\n  end\nend\n",
 		"lib/c.ex": "defmodule A do\nend\ndefmodule C do\nend\n",
 	})

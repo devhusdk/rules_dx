@@ -2,12 +2,12 @@ package julia
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -16,29 +16,11 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func writeTree(t *testing.T, dir string, files map[string]string) []string {
-	t.Helper()
-	var regular []string
-	for name, content := range files {
-		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(name, "/") {
-			regular = append(regular, name)
-		}
-	}
-	return regular
-}
-
 func generate(t *testing.T, lang language.Language, rel string, file *rule.File, files map[string]string) language.GenerateResult {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
-	regular := writeTree(t, dir, files)
+	regular := treetest.Write(t, dir, files)
 	c := &config.Config{RepoRoot: root}
 	common.SetFixtureTestonly(c, true)
 	return lang.GenerateRules(language.GenerateArgs{

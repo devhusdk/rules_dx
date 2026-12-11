@@ -13,7 +13,6 @@ mod signal;
 mod signal;
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
     use std::ffi::OsStr;
@@ -129,6 +128,7 @@ mod tests {
         release();
     }
 
+    #[cfg(unix)]
     fn recorder(dir: &Path) -> (PathBuf, PathBuf) {
         let bazel = dir.join("real-bazel");
         let _copied = fs::copy(probe(), &bazel).expect("copy probe");
@@ -254,6 +254,7 @@ mod tests {
         assert_eq!(base.parent(), Some(Path::new("/s/install")));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_shared_root_holds_the_install_base_and_every_cache_but_the_output_base() {
         let shared = Path::new("/s");
@@ -277,6 +278,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_process_is_owned_only_when_its_command_line_names_the_user_root() {
         let root = Path::new("/nested/owned/root");
@@ -380,6 +382,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_remote_report_names_flags_and_never_their_values() {
         let none = remote_report(&[]);
@@ -477,6 +480,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn reset_empties_the_workspace_and_removes_links_without_following_them() {
         use std::os::unix::fs::symlink as unix_symlink;
@@ -498,6 +502,7 @@ mod tests {
         assert!(outside.join("keep").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_server_lives_in_its_root_and_commands_go_through_the_wrapper() {
         let dir = scratch("nested-root-");
@@ -532,6 +537,7 @@ mod tests {
         assert_eq!(fs::read_dir(&root).expect("list").count(), 0);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_shim_runs_the_pinned_bazel_with_the_startup_options() {
         let shim = bazel_wrapper_runfile();
@@ -560,6 +566,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_unusable_shared_root_falls_back_to_private_caches() {
         let dir = scratch("nested-unusable-");
@@ -580,6 +587,7 @@ mod tests {
         assert_eq!(server.user_root(), server.home().join(USER_ROOT));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_shared_root_holds_the_output_user_root_until_the_server_drops() {
         let dir = scratch("nested-output-");
@@ -609,6 +617,7 @@ mod tests {
         assert!(!user_root.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn commands_strip_the_test_environment_and_put_the_wrapper_first() {
         let dir = scratch("nested-env-");
@@ -632,6 +641,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn commands_get_no_host_path_and_a_home_in_the_root() {
         let dir = scratch("nested-nopath-");
@@ -646,6 +656,7 @@ mod tests {
         assert!(lines.contains(&want_home.as_str()), "{}", run.stdout);
     }
 
+    #[cfg(unix)]
     #[test]
     fn front_directories_go_ahead_of_the_wrapper_on_path() {
         let dir = scratch("nested-front-");
@@ -665,12 +676,14 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     fn search_path(dirs: &[&Path]) -> String {
         let system = HOST_SYSTEM_DIRS.iter().map(Path::new);
         let joined = env::join_paths(dirs.iter().copied().chain(system)).expect("join");
         format!("PATH={}", joined.to_string_lossy())
     }
 
+    #[cfg(unix)]
     fn stand_in(workspace: &Path) -> Child {
         held(&[
             &format!("--workspace_directory={}", workspace.display()),
@@ -678,6 +691,7 @@ mod tests {
         ])
     }
 
+    #[cfg(unix)]
     #[track_caller]
     fn gone(pid: u32) {
         if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(15)) {
@@ -685,11 +699,13 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn stop(mut child: Child, workspaces: &Path) {
         assert_eq!(kill_servers_in_workspaces(workspaces), Vec::<u32>::new());
         drop(child.wait());
     }
 
+    #[cfg(unix)]
     #[test]
     fn servers_with_a_foreign_output_root_are_found_and_stopped_by_workspace() {
         let dir = scratch("nested-stray-");
@@ -707,6 +723,7 @@ mod tests {
         stop(other, &outside_root);
     }
 
+    #[cfg(unix)]
     #[test]
     fn shutdown_stops_a_server_outside_the_pinned_output_root() {
         let dir = scratch("nested-shutdown-");
@@ -719,6 +736,7 @@ mod tests {
         assert!(!alive(pid));
     }
 
+    #[cfg(unix)]
     #[test]
     fn drop_stops_a_server_outside_the_pinned_output_root() {
         let dir = scratch("nested-drop-");
@@ -731,6 +749,7 @@ mod tests {
         assert!(!alive(pid));
     }
 
+    #[cfg(unix)]
     #[test]
     fn claiming_a_slot_stops_a_server_left_outside_the_pinned_output_root() {
         let dir = scratch("nested-claim-");

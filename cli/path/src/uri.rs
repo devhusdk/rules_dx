@@ -340,7 +340,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn uri_to_path_refuses_an_escaped_separator_or_nul() {
         for uri in ["file:///tmp/a%2Fb", "file:///tmp/a%00b"] {

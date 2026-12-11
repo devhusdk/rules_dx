@@ -206,7 +206,7 @@ _FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "fl
 def _rust_browser_test(name, wasm, **kwargs):
     """Runs the bundle under a managed, platform-qualified browser."""
     forward = dx_forwarded_test_kwargs(kwargs)
-    forward.setdefault("size", "large")
+    forward.setdefault("size", "medium")
     upstream = {k: v for k, v in kwargs.items() if k not in _FORWARDER_ONLY_KWARGS}
     user_tags = forward.pop("tags", [])
     _rust_wasm_bindgen_test(

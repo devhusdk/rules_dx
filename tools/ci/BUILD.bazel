@@ -213,7 +213,7 @@ rust_test(
 
 rust_test(
     name = "cargo_deny_advisories_test",
-    size = "large",
+    size = "medium",
     srcs = ["cargo_deny_test.rs"],
     aliases = aliases(),
     crate_name = "cargo_deny_test",

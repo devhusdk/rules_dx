@@ -1,14 +1,14 @@
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_dx//cc:defs.bzl", "cc_test")
 
-sh_test(
+cc_test(
     name = "format_test",
     size = "small",
-    srcs = ["format_test.sh"],
+    srcs = ["format_test.cc"],
     args = [
-        "$(rootpath @llvm//tools:clang-format)",
-        "$(rootpath .clang-format)",
-        "$(rootpaths //cuda/tests/fixtures/cuda_app/app:format_srcs)",
-        "$(rootpaths //cuda/tests/fixtures/cuda_app/kernels:format_srcs)",
+        "$(rlocationpath @llvm//tools:clang-format)",
+        "$(rlocationpath .clang-format)",
+        "$(rlocationpaths //cuda/tests/fixtures/cuda_app/app:format_srcs)",
+        "$(rlocationpaths //cuda/tests/fixtures/cuda_app/kernels:format_srcs)",
     ],
     data = [
         ".clang-format",
@@ -16,4 +16,5 @@ sh_test(
         "//cuda/tests/fixtures/cuda_app/kernels:format_srcs",
         "@llvm//tools:clang-format",
     ],
+    deps = ["@rules_cc//cc/runfiles"],
 )

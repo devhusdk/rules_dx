@@ -3,7 +3,7 @@ language cuda
 pattern //...
 file cuda/tests/fixtures/cuda_app/app/BUILD.bazel
 file cuda/tests/fixtures/cuda_app/app/main.cc
-file cuda/tests/fixtures/cuda_app/app/output_test.sh
+file cuda/tests/fixtures/cuda_app/app/output_test.cc
 file cuda/tests/fixtures/cuda_app/kernels/BUILD.bazel
 file cuda/tests/fixtures/cuda_app/kernels/common.cuh
 file cuda/tests/fixtures/cuda_app/kernels/kernels.h
@@ -12,4 +12,4 @@ file cuda/tests/fixtures/cuda_app/kernels/stencil.cu
 file cuda/tests/fixtures/cuda_app/kernels/vector_add.cu
 failure //cuda/tests/fixtures/cuda_app/app:cuda_app
 bazel_dep llvm
-bazel_dep rules_shell
+bazel_dep rules_cc

@@ -1,15 +1,14 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-
 # gazelle:ignore
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
 
 exports_files(
     [
         "BUILD.bazel",
-        "exit_codes.sh",
+        "exit_codes_test.cc",
         "main.zig",
         "report.zig",
         "report_test.zig",
@@ -45,12 +44,13 @@ zig_binary(
     ],
 )
 
-sh_test(
+cc_test(
     name = "exit_codes_test",
     size = "small",
-    srcs = ["exit_codes.sh"],
-    args = ["$(rootpath :manifest)"],
+    srcs = ["exit_codes_test.cc"],
+    args = ["$(rlocationpath :manifest)"],
     data = [":manifest"],
+    deps = ["@rules_cc//cc/runfiles"],
 )
 
 real_source_target(

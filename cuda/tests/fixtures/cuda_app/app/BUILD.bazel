@@ -1,6 +1,6 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//cuda:defs.bzl", "cuda_binary")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -9,7 +9,7 @@ package(default_visibility = _PUBLIC)
 exports_files([
     "BUILD.bazel",
     "main.cc",
-    "output_test.sh",
+    "output_test.cc",
 ])
 
 cuda_binary(
@@ -22,12 +22,13 @@ cuda_binary(
     deps = ["//cuda/tests/fixtures/cuda_app/kernels"],
 )
 
-sh_test(
+cc_test(
     name = "output_test",
     size = "small",
-    srcs = ["output_test.sh"],
-    args = ["$(rootpath :cuda_app)"],
+    srcs = ["output_test.cc"],
+    args = ["$(rlocationpath :cuda_app)"],
     data = [":cuda_app"],
+    deps = ["@rules_cc//cc/runfiles"],
 )
 
 filegroup(

@@ -6,7 +6,7 @@ file zig/tests/fixtures/zig_app/catalog/catalog.zig
 file zig/tests/fixtures/zig_app/catalog/catalog_test.zig
 file zig/tests/fixtures/zig_app/catalog/items.tsv
 file zig/tests/fixtures/zig_app/cli/BUILD.bazel
-file zig/tests/fixtures/zig_app/cli/exit_codes.sh
+file zig/tests/fixtures/zig_app/cli/exit_codes_test.cc
 file zig/tests/fixtures/zig_app/cli/main.zig
 file zig/tests/fixtures/zig_app/cli/report.zig
 file zig/tests/fixtures/zig_app/cli/report_test.zig
@@ -16,4 +16,4 @@ file zig/tests/fixtures/zig_app/digest/digest.h
 file zig/tests/fixtures/zig_app/digest/digest.zig
 file zig/tests/fixtures/zig_app/digest/digest_test.zig
 file zig/tests/fixtures/zig_app/digest/xxhash.build
-bazel_dep rules_shell
+bazel_dep rules_cc

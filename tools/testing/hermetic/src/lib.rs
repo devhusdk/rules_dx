@@ -1529,7 +1529,10 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
             if let Ok(listing) = fs::read_dir(dir) {
                 let mut extra: Vec<String> = listing
                     .filter_map(Result::ok)
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .filter_map(|entry| {
+                        let file = entry.file_name().to_string_lossy().into_owned();
+                        file.strip_suffix(EXE_SUFFIX).map(str::to_owned)
+                    })
                     .filter(|entry| versioned(entry, name))
                     .collect();
                 extra.sort();

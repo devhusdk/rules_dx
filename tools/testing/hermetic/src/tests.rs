@@ -494,12 +494,11 @@ fn verify_rejects_evidence_for_other_languages() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn ambient_tools_include_versioned_variants() {
     let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
     for name in ["gcc-12", "g++-12", "clang-16", "gccx", "tar", "gcc-ar"] {
-        fs::write(dir.path().join(name), "").unwrap();
+        fs::write(dir.path().join(dx_path::host::host_filename(name)), "").unwrap();
     }
     let found = ambient_tools(&[dir.path().to_path_buf()], &["gcc", "g++", "clang", "tar"]);
     let names: Vec<&str> = found

@@ -1,0 +1,1332 @@
+Upstream: none (rules_dx only: the providers and the toolchain adapter and profile come from rules_dx)
+diff --git a/build/_providers/MergedDepsProvider.bzl b/build/_providers/MergedDepsProvider.bzl
+--- a/build/_providers/MergedDepsProvider.bzl
++++ b/build/_providers/MergedDepsProvider.bzl
+@@ -1,63 +1,3 @@
+-def _MergedDepsProvider_init(*,
+-                             sigs          = [],
+-                             cli_link_deps = [],
+-                             link_archives_deps = [],
+-                             archives      = [],
+-                             afiles        = [],
+-                             astructs      = [],
+-                             structs       = [],
+-                             ofiles        = [],
+-                             mli           = [],
+-                             cmxs          = [],
+-                             cmts          = [],
+-                             cmtis         = [],
+-                             srcs          = [],
+-                             cc_dsos       = [],
+-                             paths         = [],
+-                             jsoo_runtimes = [],
+-                             runfiles      = []
+-                             ):
+-    return {
+-        "sigs"          : sigs,
+-        "cli_link_deps" : cli_link_deps,
+-        "link_archives_deps" : link_archives_deps,
+-        "archives"      : archives,
+-        "afiles"        : afiles,
+-        "astructs"      : astructs,
+-        "structs"       : structs,
+-        "ofiles"        : ofiles,
+-        "mli"           : mli,
+-        "cmxs"          : cmxs,
+-        "cmts"          : cmts,
+-        "cmtis"         : cmtis,
+-        "srcs"          : srcs,
+-        "cc_dsos"       : cc_dsos,
+-        "paths"         : paths,
+-        "jsoo_runtimes" : jsoo_runtimes,
+-        "runfiles"      : runfiles
+-    }
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlMergedDepsInfo = "OCamlMergedDepsInfo")
+ 
+-# RENAME: MergedDepsProvider
+-MergedDepsProvider, _new_ocamlocamlinfo = provider(
+-    init = _MergedDepsProvider_init,
+-    doc = "foo",
+-    fields = {
+-        "sigs"          : "Depset of .cmi files. always added to inputs, never to cmd line.",
+-        "cli_link_deps" : "Depset of cm[x|o] files to be added to inputs and link cmd line (executables and archives).",
+-        "link_archives_deps" : "Depset of cm[x]a and cm[x|o] files to be added to inputs and link cmd line (executables and archives).",
+-        "archives"      : "Depset of archives.",
+-        "astructs"      : "Depset of archived .cmx files.",
+-        "structs"       : "Depset of unarchived .cmo or .cmx files.",
+-        "afiles"        : "Depset of the .a files that go with .cmxa files",
+-        "ofiles"        : "Depset of the .o files that go with .cmx files",
+-        "mli"           : ".mli files needed for .ml compilation",
+-        "cmxs"          : ".cmxs files",
+-        "cmts"          : ".cmt files",
+-        "cmtis"         : ".cmti files",
+-        "srcs"          : "source files",
+-        "cc_dsos"       : ".so files",
+-        "paths"         : "string depset, for efficiency",
+-        "jsoo_runtimes" : "depset of runtime.js files",
+-        "runfiles"      : "one merged Runfiles object"
+-    }
+-)
++MergedDepsProvider = _OCamlMergedDepsInfo
+diff --git a/build/_providers/OCamlArchiveProvider.bzl b/build/_providers/OCamlArchiveProvider.bzl
+--- a/build/_providers/OCamlArchiveProvider.bzl
++++ b/build/_providers/OCamlArchiveProvider.bzl
+@@ -1,15 +1,3 @@
+-def _OCamlArchiveProvider_init(*,
+-                               archive = None,
+-                               ):
+-    return {
+-        "archive" : archive
+-    }
+-
+-OCamlArchiveProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml archive provider",
+-    init   = _OCamlArchiveProvider_init,
+-    fields = {
+-        "archive": "Archive file (.cma/.cmxa)",
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlArchiveInfo = "OCamlArchiveInfo")
+ 
++OCamlArchiveProvider = _OCamlArchiveInfo
+diff --git a/build/_providers/OCamlCcInfo.bzl b/build/_providers/OCamlCcInfo.bzl
+--- a/build/_providers/OCamlCcInfo.bzl
++++ b/build/_providers/OCamlCcInfo.bzl
+@@ -1,18 +1,3 @@
+-def _OCamlCcInfo_init(*,
+-                      direct = None,
+-                      archived = None
+-                      ):
+-    return {
+-        "direct"   : direct,
+-        "archived" : archived
+-    }
+-
+-OCamlCcInfo, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml runtime provider",
+-    init   = _OCamlCcInfo_init,
+-    fields = {
+-        "direct": "CcInfo",
+-        "archived": "CcInfo",
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlCcInfo = "OCamlCcInfo")
+ 
++OCamlCcInfo = _OCamlCcInfo
+diff --git a/build/_providers/OCamlCodepsProvider.bzl b/build/_providers/OCamlCodepsProvider.bzl
+--- a/build/_providers/OCamlCodepsProvider.bzl
++++ b/build/_providers/OCamlCodepsProvider.bzl
+@@ -1,50 +1,3 @@
+-###############################
+-def _OCamlCodepsProvider_init(*,
+-                        sigs          = [],
+-                        cli_link_deps = [],
+-                        link_archives_deps = [],
+-                        archives      = [],
+-                        afiles        = [],
+-                        astructs      = [],
+-                        structs       = [],
+-                        ofiles        = [],
+-                        cmts          = [],
+-                        cmtis         = [],
+-                        paths         = [],
+-                        jsoo_runtimes = []
+-                        ):
+-    return {
+-        "sigs"          : sigs,
+-        "cli_link_deps" : cli_link_deps,
+-        "link_archives_deps" : link_archives_deps,
+-        "archives"      : archives,
+-        "afiles"        : afiles,
+-        "astructs"      : astructs,
+-        "structs"       : structs,
+-        "ofiles"        : ofiles,
+-        "cmts"          : cmts,
+-        "cmtis"         : cmtis,
+-        "paths"         : paths,
+-        "jsoo_runtimes" : jsoo_runtimes
+-    }
+-OCamlCodepsProvider, _new_ocamlcodepsinfo = provider(
+-    doc = "foo",
+-    init = _OCamlCodepsProvider_init,
+-    fields = {
+-        "sigs":      "depset of .cmi files",
+-        "cli_link_deps" : "Depset of cm[x|o] files to be added to cmd line",
+-        "link_archives_deps" : "Depset of cm[x]a and cm[x|o] files to be added to cmd line",
+-        "structs":   "depset of .cmo or .cmx/.o files depending onn mode",
+-        "ofiles":    "depset of .o files to go with .cmx files",
+-        "archives":  "depset of .cmxa or .cma files",
+-        "afiles":    "depset of .a files to go with .cmxa files",
+-        "astructs":  "depset of archived structs",
+-        "cmts":      "depset of .cmt files",
+-        "cmtis":      "depset of .cmti files",
+-        "paths":     "depset of path strings, for efficiency",
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlCodepsInfo = "OCamlCodepsInfo")
+ 
+-        "ccdeps":    "depset of cc libs (static or shared)",
+-        "ccinfo"  : "a single CcInfo provider, merged",
+-        "jsoo_runtimes": "depset of runtime.js files",
+-    }
+-)
++OCamlCodepsProvider = _OCamlCodepsInfo
+diff --git a/build/_providers/OCamlDepsProvider.bzl b/build/_providers/OCamlDepsProvider.bzl
+--- a/build/_providers/OCamlDepsProvider.bzl
++++ b/build/_providers/OCamlDepsProvider.bzl
+@@ -1,103 +1,3 @@
+-#######################
+-def _OCamlDepsProvider_init(*,
+-                            modname         = None,
+-                            cmi             = None,
+-                            sig             = None,
+-                            struct          = None,
+-                            cli_link_deps   = None,
+-                            link_archives_deps = None,
+-                            submodule       = None,
+-                            sigs            = None,
+-                            structs         = None,
+-                            ofiles          = None,
+-                            archives        = None,
+-                            afiles          = None,
+-                            astructs        = None,
+-                            cmxs            = None,
+-                            cmts            = None,
+-                            cmtis           = None,
+-                            srcs            = None,
+-                            cc_dsos         = None,
+-                            jsoo_runtimes   = None,
+-                            resolvers       = None,
+-                            xmo             = None,
+-                            paths           = None,
+-                            ppx_codeps      = None,
+-                            ppx_codep_paths = None):
+-    return {
+-        "modname"         : modname,
+-        "cmi"             : cmi,
+-        "sig"             : sig,
+-        "struct"          : struct,
+-        "cli_link_deps"   : cli_link_deps,
+-        "link_archives_deps": link_archives_deps,
+-        "submodule"       : submodule,
+-        "sigs"            : sigs,
+-        "structs"         : structs,
+-        "ofiles"          : ofiles,
+-        "archives"        : archives,
+-        "afiles"          : afiles,
+-        "astructs"        : astructs,
+-        "cmxs"            : cmxs,
+-        "cmts"            : cmts,
+-        "cmtis"           : cmtis,
+-        "srcs"            : srcs,
+-        "cc_dsos"         : cc_dsos,
+-        "jsoo_runtimes"   : jsoo_runtimes,
+-        "resolvers"       : resolvers,
+-        "xmo"             : xmo,
+-        "paths"           : paths,
+-        "ppx_codeps"      : ppx_codeps,
+-        "ppx_codep_paths" : ppx_codep_paths
+-    }
+-
+-OCamlDepsProvider, _new_ocamlprovider = provider(
+-    doc = "OCaml build provider; content depends on target rule type.",
+-    init = _OCamlDepsProvider_init,
+-    fields = {
+-        # "ws"  : "Workspace ID for provided artifacts (not fully implemented)",
+-        "modname": "Module name",
+-        "cmi" : "Cmi file provided",
+-        "sig" : "Cmi file provided",
+-        "struct" : "Structure file (.cmo or .cmx) provided",
+-
+-        ## cli link deps: the other fields are not sufficient, since
+-        ## they are strictly typed (archives v. structs), but actual
+-        ## deps may be mixed. E.g. a module A in archive foo may
+-        ## depend on a free-standing module B that depends on an
+-        ## archive bar. In that case dep order is bar B foo. Using
+-        ## only the archives, structs, and astructs fields we would
+-        ## not be able to express this. We would get either bar foo B
+-        ## or B bar foo.
+-
+-        "cli_link_deps": "depset of modules w/o archives to be added to link cmd line",
+-
+-        "link_archives_deps": "depset of archives and modules to be added to link cmd line",
+-
+-        "submodule": "name of module without ns prefix",
+-        "sigs":      "depset of .cmi files",
+-        # NB: structs should exclude archive_deps. Its for freestanding
+-        # deps of <this> target (?)
+-        "structs":   "depset of .cmo or .cmx files depending on mode",
+-        "ofiles":    "depset of the .o files that go with .cmx files",
+-        "archives":  "depset of .cmxa or .cma files",
+-        "afiles":    "depset of the .a files that go with .cmxa files",
+-        "astructs":  "depset of archived structs, added to link depgraph but not command line.",
+-        "cmxs":      "cmxs shared libs",
+-        "cmts":      "depset of cmt files",
+-        "cmtis":      "depset of cmti files",
+-        "srcs":      "depset of src files after renaming/symlinking, so tools can inspect",
+-        "cc_dsos":   "list of depsets of .so files",
+-        "jsoo_runtimes": "depset of runtime.js files",
+-        # NB: resolvers is just for cmdline args, so we can control where
+-        # they are listed relative to the ns archive/library on the cli
+-        "resolvers":   "depset of .cmo or .cmx files depending on mode; CLI protocol",
+-
+-        "xmo":  "boolean; cross-module optimization. False means -opaque was used.",
+-
+-        "paths"             : "string depset",
+-        "ppx_codeps"      : "file depset",
+-        "ppx_codep_paths" : "string depset",
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlDepsInfo = "OCamlDepsInfo")
+ 
++OCamlDepsProvider = _OCamlDepsInfo
+diff --git a/build/_providers/OCamlImportProvider.bzl b/build/_providers/OCamlImportProvider.bzl
+--- a/build/_providers/OCamlImportProvider.bzl
++++ b/build/_providers/OCamlImportProvider.bzl
+@@ -1,15 +1,3 @@
+-def _OCamlImportProvider_init(*,
+-                               name = None,
+-                               ):
+-    return {
+-        "name"  : name,
+-    }
+-
+-OCamlImportProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml runtime provider",
+-    init   = _OCamlImportProvider_init,
+-    fields = {
+-        "name": "String",
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlImportInfo = "OCamlImportInfo")
+ 
++OCamlImportProvider = _OCamlImportInfo
+diff --git a/build/_providers/OCamlLibraryProvider.bzl b/build/_providers/OCamlLibraryProvider.bzl
+--- a/build/_providers/OCamlLibraryProvider.bzl
++++ b/build/_providers/OCamlLibraryProvider.bzl
+@@ -1,18 +1,3 @@
+-def _OCamlLibraryProvider_init(*,
+-                               name = None,
+-                               manifest = [],
+-                               ):
+-    return {
+-        "name"    : name,
+-        "manifest": manifest
+-    }
+-
+-OCamlLibraryProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml runtime provider",
+-    init   = _OCamlLibraryProvider_init,
+-    fields = {
+-        "name": "String",
+-        "manifest": "Depset of modules, unarchived, w/o deps"
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlLibraryInfo = "OCamlLibraryInfo")
+ 
++OCamlLibraryProvider = _OCamlLibraryInfo
+diff --git a/build/_providers/OCamlModuleProvider.bzl b/build/_providers/OCamlModuleProvider.bzl
+--- a/build/_providers/OCamlModuleProvider.bzl
++++ b/build/_providers/OCamlModuleProvider.bzl
+@@ -1,42 +1,3 @@
+-################################################################
+-def _OCamlModuleProvider_init(*,
+-                              modname     = None,
+-                              label_name  = None,
+-                              namespaced  = None,
+-                              ns_resolver = None,
+-                              mlsrc       = None,
+-                              cmi         = None,
+-                              cmti        = None,
+-                              struct      = None,
+-                              cmt         = None,
+-                              xmo         = None):
+-    return {
+-        "modname"    : modname,
+-        "label_name" : label_name,
+-        "namespaced" : namespaced,
+-        "ns_resolver": ns_resolver,
+-        "mlsrc"      : mlsrc,
+-        "cmi"        : cmi,
+-        "cmti"       : cmti,
+-        "struct"     : struct,
+-        "cmt"        : cmt,
+-        "xmo"        : xmo,
+-    }
+-
+-OCamlModuleProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml module provider",
+-    init   = _OCamlModuleProvider_init,
+-    fields = {
+-        "modname"     : "Normalized module name",
+-        "label_name"  : "Name component of target label",
+-        "namespaced"  : "True if namespaced",
+-        "ns_resolver" : "Ns resolver module",
+-        "mlsrc"       : "One .ml file",
+-        "cmi"         : "One .cmi file",
+-        "cmti"        : "One .cmti file",
+-        "struct"      : "One .cmo or .cmx file",
+-        "cmt"         : "One .cmt file",
+-        "xmo"         : "Bool"
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlModuleInfo = "OCamlModuleInfo")
+ 
++OCamlModuleProvider = _OCamlModuleInfo
+diff --git a/build/_providers/OCamlNsResolverProvider.bzl b/build/_providers/OCamlNsResolverProvider.bzl
+--- a/build/_providers/OCamlNsResolverProvider.bzl
++++ b/build/_providers/OCamlNsResolverProvider.bzl
+@@ -1,61 +1,3 @@
+-################################################################
+-def _OCamlNsResolverProvider_init(*,
+-                                  tag          =  None,
+-                                  files        = [],
+-                                  paths        = [],
+-                                  submodules   = [],
+-                                  import_as    = [],
+-                                  ns_import_as = [],
+-                                  ns_merge     = [],
+-                                  prefixes     = [],
+-                                  resolver_src = None,
+-                                  stem         = None,
+-                                  fs_prefix    = None,
+-                                  modname      = None,
+-                                  ns_fqn       = None,
+-                                  cmi          = None,
+-                                  struct       = None,
+-                                  ofile        = None,
+-                                  ):
+-    return {
+-        "tag"          : tag,
+-        "files"        : files,
+-        "paths"        : paths,
+-        "submodules"   : submodules,
+-        "import_as"    : import_as,
+-        "ns_import_as" : ns_import_as,
+-        "ns_merge"     : ns_merge,
+-        "prefixes"     : prefixes,
+-        "stem"         : stem,
+-        "resolver_src" : resolver_src,
+-        "fs_prefix"    : fs_prefix,
+-        "modname"      : modname,
+-        "ns_fqn"       : ns_fqn,
+-        "cmi"          : cmi,
+-        "struct"       : struct,
+-        "ofile"        : ofile
+-    }
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlNsResolverInfo = "OCamlNsResolverInfo")
+ 
+-OCamlNsResolverProvider, _new_ocamlnsresolverprovider = provider(
+-    doc = "OCaml NS Resolver provider.",
+-    init = _OCamlNsResolverProvider_init,
+-    fields = {
+-        "tag"          : "For testing",
+-        "files"        : "Depset, instead of DefaultInfo.files",
+-        "paths"        :    "Depset of paths for -I params",
+-        "submodules"   : "String list of submodules in this ns",
+-        "import_as"    : "Label-keyed dict",
+-        "ns_import_as" : "Label-keyed dict",
+-        "ns_merge"     :  "Label list",
+-        "stem"         : "stem of .ml src file",
+-        "resolver_src" : ".ml src file",
+-        "fs_prefix"    : "prefix to use in module renaming",
+-        "modname"      : "Name of resolver module.",
+-        "ns_fqn"       : "Fully-qualified name of ns",
+-        "prefixes"     : "List of alias prefix segs",
+-
+-        "cmi"          : "file",
+-        "struct"       : "file",
+-        "ofile"        : "file"
+-    }
+-)
++OCamlNsResolverProvider = _OCamlNsResolverInfo
+diff --git a/build/_providers/OCamlRuntimeProvider.bzl b/build/_providers/OCamlRuntimeProvider.bzl
+--- a/build/_providers/OCamlRuntimeProvider.bzl
++++ b/build/_providers/OCamlRuntimeProvider.bzl
+@@ -1,24 +1,3 @@
+-def _OCamlRuntimeProvider_init(*,
+-                               name = None,
+-                               sys  = False,
+-                               rt   = None,
+-                               deps = None
+-                               ):
+-    return {
+-        "name"  : name,
+-        "sys"   : sys,
+-        "rt"    : rt,
+-        "deps"  : deps
+-    }
+-
+-OCamlRuntimeProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml runtime provider",
+-    init   = _OCamlRuntimeProvider_init,
+-    fields = {
+-        "name": "String",
+-        "sys": "Boolean. Sys runtimes are std, debug, instrumented. Non-sys runtimes are built using ocaml_runtime rule.",
+-        "rt" : "Label of the runtime file",
+-        "deps": "Labels of cclib-carrying deps"
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlRuntimeInfo = "OCamlRuntimeInfo")
+ 
++OCamlRuntimeProvider = _OCamlRuntimeInfo
+diff --git a/build/_providers/OCamlSignatureProvider.bzl b/build/_providers/OCamlSignatureProvider.bzl
+--- a/build/_providers/OCamlSignatureProvider.bzl
++++ b/build/_providers/OCamlSignatureProvider.bzl
+@@ -1,49 +1,3 @@
+-def _OCamlSignatureProvider_init(
+-    *,
+-    cmi      = None,
+-    cmti     = None,
+-    mli      = None,
+-    xmo      = None,
+-    # sigs     = None,
+-    # cmtis    = None,
+-    # structs  = None,
+-    # ofiles   = None,
+-    # archives = None,
+-    # afiles   = None,
+-    # astructs = None,
+-    # paths    = None
+-):
+-    return {
+-        "cmi": cmi,
+-        "cmti": cmti,
+-        "mli": mli,
+-        "xmo" : xmo,
+-        # "sigs": sigs,
+-        # "cmtis": cmtis,
+-        # "structs": structs,
+-        # "ofiles" : ofiles,
+-        # "archives" : archives,
+-        # "afiles" : afiles,
+-        # "astructs" : astructs,
+-        # "paths" : paths
+-    }
+-OCamlSignatureProvider, _new_ocamlsignatureprovider = provider(
+-    doc = "OCaml signature provider.",
+-    init = _OCamlSignatureProvider_init,
+-    fields = {
+-        ## Does client ever need cmi/cmti/mli files freestanding?
+-        "cmi"      : ".cmi output file",
+-        "cmti"     : ".cmti output file",
+-        "mli"      : ".mli input file",
+-        "xmo"      : "boolean: cross-module optimization. False: compile with -opaque",
+-        # "sigs"     : "sig deps",
+-        # "cmtis"    : "cmit deps",
+-        # "structs"  : "structs",
+-        # "ofiles"   : "ofiles",
+-        # "archives" : "archives",
+-        # "afiles"   : "afiles",
+-        # "astructs" : "astructs",
+-        # "paths"    : "paths"
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlSignatureInfo = "OCamlSignatureInfo")
+ 
++OCamlSignatureProvider = _OCamlSignatureInfo
+diff --git a/build/_providers/OCamlTestProvider.bzl b/build/_providers/OCamlTestProvider.bzl
+--- a/build/_providers/OCamlTestProvider.bzl
++++ b/build/_providers/OCamlTestProvider.bzl
+@@ -1,15 +1,3 @@
+-def _OCamlTestProvider_init(*,
+-                               name = None,
+-                               ):
+-    return {
+-        "name"  : name,
+-    }
+-
+-OCamlTestProvider, _new_ocamlmoduleinfo = provider(
+-    doc    = "OCaml runtime provider",
+-    init   = _OCamlTestProvider_init,
+-    fields = {
+-        "name": "String",
+-    }
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OCamlTestInfo = "OCamlTestInfo")
+ 
++OCamlTestProvider = _OCamlTestInfo
+diff --git a/build/_providers/OpamInstallProvider.bzl b/build/_providers/OpamInstallProvider.bzl
+--- a/build/_providers/OpamInstallProvider.bzl
++++ b/build/_providers/OpamInstallProvider.bzl
+@@ -1,31 +1,3 @@
+-def _OpamInstallProvider_init(*,
+-                              archives = None,
+-                              sigs     = None,
+-                              structs  = None,
+-                              cmts     = None,
+-                              srcs     = None,
+-                              ccinfo   = None):
+-    return {
+-        "archives": archives,
+-        "sigs": sigs,
+-        "structs": structs,
+-        "cmts": cmts,
+-        "srcs": srcs,
+-        "ccinfo": ccinfo
+-    }
+-
+-OpamInstallProvider, _new_opaminstallprovider = provider(
+-    doc = "Provides artifacts for OPAM pkg installation",
+-    fields = {
+-        "archives":  "depset of .cma or .cmxa files (plus .a)",
+-        "sigs":      "depset of .cmi files",
+-        "structs":   "depset of .cmo or .cmx files (plus .o)",
+-
+-        "cmts":      "depset of cmt/cmti files",
+-        "srcs":      "depset of src files",
+-
+-        "ccinfo"  : "a single CcInfo provider",
+-    },
+-    init = _OpamInstallProvider_init
+-)
++load("@rules_dx//ocaml/private/rules:providers.bzl", _OpamInstallInfo = "OpamInstallInfo")
+ 
++OpamInstallProvider = _OpamInstallInfo
+diff --git a/build/providers.bzl b/build/providers.bzl
+--- a/build/providers.bzl
++++ b/build/providers.bzl
+@@ -1,101 +1,44 @@
+-"""Public definitions for rules_ocaml providers.
+-
+-All public providers imported and re-exported in this file.
+-
+-Definitions outside this file are private unless otherwise noted, and
+-may change without notice. Really.
+-"""
+-
+-load("//build/_providers:MergedDepsProvider.bzl",
+-     _MergedDepsProvider = "MergedDepsProvider")
+-
+-load("//build/_providers:OCamlCcInfo.bzl",
+-     _OCamlCcInfo = "OCamlCcInfo")
+-
+-load("//build/_providers:OCamlCodepsProvider.bzl",
+-     _OCamlCodepsProvider = "OCamlCodepsProvider")
+-
+-load("//build/_providers:OCamlImportProvider.bzl",
+-     _OCamlImportProvider = "OCamlImportProvider")
+-
+-load("//build/_providers:OCamlArchiveProvider.bzl",
+-     _OCamlArchiveProvider = "OCamlArchiveProvider")
+-load("//build/_providers:OCamlLibraryProvider.bzl",
+-     _OCamlLibraryProvider = "OCamlLibraryProvider")
+-
+-load("//build/_providers:OCamlModuleProvider.bzl",
+-     _OCamlModuleProvider = "OCamlModuleProvider")
+-
+-load("//build/_providers:OCamlNsResolverProvider.bzl",
+-     _OCamlNsResolverProvider = "OCamlNsResolverProvider")
+-
+-load("//build/_providers:OCamlDepsProvider.bzl",
+-     _OCamlDepsProvider = "OCamlDepsProvider")
+-
+-load("//build/_providers:OpamInstallProvider.bzl",
+-     _OpamInstallProvider = "OpamInstallProvider")
+-
+-load("//build/_providers:OCamlRuntimeProvider.bzl",
+-     _OCamlRuntimeProvider = "OCamlRuntimeProvider")
+-
+-load("//build/_providers:OCamlSignatureProvider.bzl",
+-     _OCamlSignatureProvider = "OCamlSignatureProvider")
+-
+-load("//build/_providers:OCamlTestProvider.bzl",
+-     _OCamlTestProvider = "OCamlTestProvider")
+-
+-
+-OCamlCcInfo             = _OCamlCcInfo
+-OCamlCodepsProvider     = _OCamlCodepsProvider
+-MergedDepsProvider      = _MergedDepsProvider
+-OCamlDepsProvider       = _OCamlDepsProvider
+-OCamlImportProvider     = _OCamlImportProvider
+-OCamlArchiveProvider    = _OCamlArchiveProvider
+-OCamlLibraryProvider    = _OCamlLibraryProvider
+-OCamlModuleProvider     = _OCamlModuleProvider
+-OCamlNsResolverProvider = _OCamlNsResolverProvider
+-OpamInstallProvider     = _OpamInstallProvider
+-OCamlRuntimeProvider    = _OCamlRuntimeProvider
+-OCamlSignatureProvider  = _OCamlSignatureProvider
+-OCamlTestProvider       = _OCamlTestProvider
+-
+-PpxExecutableMarker = provider(doc = "Ppx Executable Marker provider.")
+-
+-PpxModuleMarker = provider(
+-    doc = "PPX module Marker.",
+-    # fields = {
+-    #     "name": "name of module"
+-    # }
++"""Public definitions for rules_ocaml providers, re-exported from rules_dx."""
++
++load(
++    "@rules_dx//ocaml/private/rules:providers.bzl",
++    _OCamlArchiveInfo = "OCamlArchiveInfo",
++    _OCamlCcInfo = "OCamlCcInfo",
++    _OCamlCodepsInfo = "OCamlCodepsInfo",
++    _OCamlDepsInfo = "OCamlDepsInfo",
++    _OCamlExecutableInfo = "OCamlExecutableInfo",
++    _OCamlImportInfo = "OCamlImportInfo",
++    _OCamlLibraryInfo = "OCamlLibraryInfo",
++    _OCamlMergedDepsInfo = "OCamlMergedDepsInfo",
++    _OCamlModuleInfo = "OCamlModuleInfo",
++    _OCamlNsInfo = "OCamlNsInfo",
++    _OCamlNsResolverInfo = "OCamlNsResolverInfo",
++    _OCamlNsSubmoduleInfo = "OCamlNsSubmoduleInfo",
++    _OCamlPpxExecutableInfo = "OCamlPpxExecutableInfo",
++    _OCamlPpxModuleInfo = "OCamlPpxModuleInfo",
++    _OCamlRuntimeInfo = "OCamlRuntimeInfo",
++    _OCamlSdkInfo = "OCamlSdkInfo",
++    _OCamlSignatureInfo = "OCamlSignatureInfo",
++    _OCamlTestInfo = "OCamlTestInfo",
++    _OpamInstallInfo = "OpamInstallInfo",
+ )
+ 
+-OcamlExecutableMarker = provider(doc = "OCaml Executable Marker provider.")
+-# OCamlModuleProvider    = provider(doc = "OCaml Module Marker provider.")
+-OcamlNsMarker        = provider(doc = "OCaml Namespace Marker provider.")
+-OcamlNsSubmoduleMarker = provider(
+-    doc = "OCaml NS Submodule Marker.",
+-    fields = {
+-        "ns_fqn": "fully-qualified ns name (joined prefixes)"
+-    }
+-)
+-
+-OcamlSDK = provider(
+-    doc = "Contains information about the Ocaml SDK used in the toolchain",
+-    fields = {
+-        "path": "Absolute path to sdk",
+-        "ocamlos": "The host OS the SDK was built for.",
+-        "ocamlarch": "The host architecture the SDK was built for.",
+-        "root_file": "A file in the SDK root directory",
+-        "libs": ("List of pre-compiled .a files for the standard library " +
+-                 "built for the execution platform."),
+-        "headers": ("List of .h files from pkg/include that may be included " +
+-                    "in assembly sources."),
+-        "srcs": ("List of source files for importable packages in the " +
+-                 "standard library. Internal, vendored, and tool packages " +
+-                 "may not be included."),
+-        "package_list": ("A file containing a list of importable packages " +
+-                         "in the standard library."),
+-        "tools": ("List of executable files in the SDK built for " +
+-                  "the execution platform, excluding the ocaml binary file"),
+-        "ocaml": "The ocaml binary file",
+-    },
+-)
++MergedDepsProvider = _OCamlMergedDepsInfo
++OCamlArchiveProvider = _OCamlArchiveInfo
++OCamlCcInfo = _OCamlCcInfo
++OCamlCodepsProvider = _OCamlCodepsInfo
++OCamlDepsProvider = _OCamlDepsInfo
++OCamlImportProvider = _OCamlImportInfo
++OCamlLibraryProvider = _OCamlLibraryInfo
++OCamlModuleProvider = _OCamlModuleInfo
++OCamlNsResolverProvider = _OCamlNsResolverInfo
++OCamlRuntimeProvider = _OCamlRuntimeInfo
++OCamlSignatureProvider = _OCamlSignatureInfo
++OCamlTestProvider = _OCamlTestInfo
++OpamInstallProvider = _OpamInstallInfo
++OcamlExecutableMarker = _OCamlExecutableInfo
++OcamlNsMarker = _OCamlNsInfo
++OcamlNsSubmoduleMarker = _OCamlNsSubmoduleInfo
++OcamlSDK = _OCamlSdkInfo
++PpxExecutableMarker = _OCamlPpxExecutableInfo
++PpxModuleMarker = _OCamlPpxModuleInfo
+diff --git a/toolchain/BUILD.bzl b/toolchain/BUILD.bzl
+--- a/toolchain/BUILD.bzl
++++ b/toolchain/BUILD.bzl
+@@ -1,25 +1,4 @@
+-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+-
+-load("@rules_cc//cc:find_cc_toolchain.bzl",
+-     "CC_TOOLCHAIN_ATTRS", # for bazel 6.x, 7.x compatibility
+-     "find_cpp_toolchain", "use_cc_toolchain")
+-load("@rules_cc//cc:action_names.bzl",
+-     "ACTION_NAMES",
+-     "C_COMPILE_ACTION_NAME",
+-     "CPP_LINK_EXECUTABLE_ACTION_NAME")
+-
+-# load("@bazel_tools//tools/cpp:toolchain_utils.bzl",
+-#      "find_cpp_toolchain")
+-
+-# load("@bazel_tools//tools/build_defs/cc:action_names.bzl", "C_COMPILE_ACTION_NAME")
+-
+-# load("//build:providers.bzl",
+-#      "OCamlArchiveProvider",
+-#      "OcamlExecutableMarker",
+-#      "OCamlImportProvider")
+-
+-# load("//lib:colors.bzl", "CCRED", "CCMAG", "CCRESET")
++load("@rules_dx//ocaml/private/toolchain:adapter.bzl", _ocaml_toolchain_adapter = "ocaml_toolchain_adapter")
+ 
+ def toolchain_selector(name, toolchain,
+                        toolchain_type = "@rules_ocaml//toolchain/type:std",
+@@ -37,529 +16,4 @@ def toolchain_selector(name, toolchain,
+         visibility             = visibility
+     )
+ 
+-def _dump_linker(ctx, cctc):
+-    print("link experiment")
+-    static_libs   = []
+-    dynamic_libs  = []
+-
+-    linker_inputs = []
+-    linking_ctx = cc_common.create_linking_context(
+-        linker_inputs = depset(linker_inputs, order = "topological"),
+-    )
+-    print("linking_context: %s" % linking_ctx)
+-    linker_inputs = linking_ctx.linker_inputs.to_list()
+-    for linput in linker_inputs:
+-        libs = linput.libraries
+-        if len(libs) > 0:
+-            for lib in libs:
+-                if lib.pic_static_library:
+-                    static_libs.append(lib.pic_static_library)
+-                    # action_inputs_list.append(lib.pic_static_library)
+-                    # args.add(lib.pic_static_library.path)
+-                if lib.static_library:
+-                    static_libs.append(lib.pic_static_library)
+-                    # action_inputs_list.append(lib.static_library)
+-                    # args.add(lib.static_library.path)
+-                if lib.dynamic_library:
+-                    dynamic_libs.append(lib.dynamic_library)
+-                    # action_inputs_list.append(lib.dynamic_library)
+-                    # args.add("-ccopt", "-L" + lib.dynamic_library.dirname)
+-                    # args.add("-cclib", lib.dynamic_library.path)
+-
+-    print("static_libs: %s" % static_libs)
+-    print("dynamic_libs: %s" % dynamic_libs)
+-
+-    # linking_outputs = cc_common.link(
+-    #     actions = ctx.actions,
+-    #     feature_configuration = feature_configuration,
+-    #     cc_toolchain = cctc,
+-    #     linking_contexts = [linking_context],
+-    #     # user_link_flags = user_link_flags,
+-    #     # additional_inputs = ctx.files.additional_linker_inputs,
+-    #     name = ctx.label.name,
+-    #     output_type = "dynamic_library",
+-    # )
+-    # print("linking_outputs: %s" % linking_outputs)
+-
+-################
+-def _dump_cc_toolchain(ctx):
+-    print("**** CcToolchainInfo ****")
+-
+-    cctc = find_cpp_toolchain(ctx)
+-    print("cctc type: %s" % type(cctc))
+-    items = dir(cctc)
+-    for item in items:
+-        # print("{c}{item}".format(c=CCRED, item=item))
+-        val = getattr(cctc, item)
+-        print("  t: %s" % type(val))
+-        # if item == "dynamic_runtime_lib":
+-        #     print(":: %s" % cctc.dynamic_runtime_lib(
+-        #         feature_configuration = cc_common.configure_features(
+-        #             ctx = ctx,
+-        #             cc_toolchain = cctc,
+-        #             requested_features = ctx.features,
+-        #             unsupported_features = ctx.disabled_features,
+-        #         )
+-        #     ))
+-        # if item == "linker_files":
+-        #     print(":: %s" % cctc.linker_files)
+-
+-################
+-def _dump_tc_frags(ctx):
+-
+-    print("**** platform frags: %s" % ctx.fragments.platform)
+-    ds = dir(ctx.fragments.platform)
+-    for d in ds:
+-        print("\t{d}:\n\t{dval}".format(
+-            d = d, dval = getattr(ctx.fragments.platform, d)))
+-    _platform = ctx.fragments.platform.platform
+-
+-    if ctx.fragments.apple:
+-        _cc_opts = ["-Wl,-no_compact_unwind"]
+-        print("**** host apple frags: %s" % ctx.fragments.apple)
+-        ds = dir(ctx.fragments.apple)
+-        for d in ds:
+-            print("\t{d}:\n\t{dval}".format(
+-                d = d, dval = getattr(ctx.fragments.apple, d)))
+-    else:
+-        _cc_opts = []
+-
+-    print("**** cpp frags: %s" % ctx.fragments.cpp)
+-    ds = dir(ctx.fragments.cpp)
+-    for d in ds:
+-        print("\t{d}:\n\t{dval}".format(
+-            d = d,
+-            dval = getattr(ctx.fragments.cpp, d) if d != "custom_malloc" else ""))
+-
+-#########################################
+-def _link_config(ctx, tc, feature_config):
+-
+-    # adict = apple_common.apple_host_system_env(xcode_config)
+-
+-    config_map = {}
+-
+-    c_link_variables = cc_common.create_link_variables(
+-        feature_configuration = feature_config,
+-        cc_toolchain = tc,
+-        # source_file = source_file.path,
+-        # output_file = output_file.path,
+-        # preprocessor_defines = depset(defines)
+-    )
+-
+-    cmd_line = cc_common.get_memory_inefficient_command_line(
+-        feature_configuration = feature_config,
+-        action_name = ACTION_NAMES.cpp_link_executable,
+-        variables = c_link_variables,
+-    )
+-    # print("LINKOPTS %s" % cmd_line)
+-    ## NB: this should obtain --mmacos_version_min,
+-    ## which we pass to ocaml, eliminating warnings
+-    ## about "object file ... was built for newer version..."
+-    compile_opts = [
+-        # options for both sig and struct compiles
+-        "-keep-locs",
+-        "-short-paths",
+-        "-strict-formats",
+-        "-strict-sequence",
+-    ]
+-    module_compile_opts = [ ]
+-    link_opts = []
+-    for opt in cmd_line:
+-        # print("LOPT %s" % opt)
+-        if opt not in ["-lc++", "-fobjc-link-runtime",
+-                       "-headerpad_max_install_names",
+-                       "-lm"  ## why always?
+-                       ]:
+-            link_opts.append(opt)
+-
+-    # NB: man ld on macos says:
+-    # -O0     Disables certain optimizations and layout algorithms to optimize build time. This option should be used with debug builds
+-    # to speed up incremental development. The exact implementation might change to match the intent.
+-    if cc_common.is_enabled(feature_name = "opt",
+-        feature_configuration = feature_config):
+-        # print("\nOPT ****************")
+-        link_opts.append("-Ofast")
+-        compile_opts.append("-noassert")
+-        # compile_opts.append("-no-g")
+-        if ctx.attr.target == "sys":
+-            module_compile_opts.append("-O3")
+-    elif cc_common.is_enabled(
+-        feature_name = "dbg",
+-        feature_configuration = feature_config):
+-        # print("\nDBG ****************")
+-        link_opts.append("-O0")
+-        compile_opts.append("-opaque")
+-        compile_opts.append("-g")
+-        compile_opts.append("-bin-annot")
+-    else:  ## fastbuild
+-        # print("\nFASTBUILD ****************")
+-        link_opts.append("-O0")
+-        # compile_opts.append("-no-g")
+-        compile_opts.append("-opaque")
+-        compile_opts.append("-bin-annot")
+-        if ctx.attr.target == "sys":
+-            module_compile_opts.append("-linscan")
+-
+-    config_map["compile_opts"] = compile_opts
+-    config_map["module_compile_opts"] = module_compile_opts
+-    config_map["link_opts"] = link_opts
+-
+-    link_env = cc_common.get_environment_variables(
+-        feature_configuration = feature_config,
+-        action_name = ACTION_NAMES.cpp_link_executable,
+-        variables = c_link_variables,
+-    )
+-    # print("link env: %s"% link_env)
+-    config_map |= link_env
+-    # print("config_map: %s" % config_map)
+-
+-    return config_map
+-
+-################################################################
+-def _ocaml_toolchain_adapter_impl(ctx):
+-    # print("\n\t_ocaml_toolchain_impl")
+-
+-    debug_cctc  = True
+-    debug_frags = False
+-
+-    ## ENHANCEMENT: obtain the link flags from the cc tc.
+-    ## on macos, they should contain the -mmacos-version-min
+-    ## flag we need to avoid the link mismatch warning,
+-    ##   <lib> was built for newer 'macOS' version (14.5)
+-    ##   than being linked (14.0)
+-
+-    # if debug_frags:
+-    #     _dump_tc_frags(ctx)
+-
+-    ## This returns a CcToolchainInfo provider on both platforms:
+-    cctc = find_cpp_toolchain(ctx)
+-    # if debug_cctc:
+-    #     _dump_cc_toolchain(ctx)
+-
+-    # cctc_config = cc_common.CcToolchainInfo
+-    # if debug_cctc: print("cctc_config: %s" % cctc_config)
+-
+-    # _dump_linker(ctx, cctc)
+-    # _dump_tc_frags(ctx)
+-
+-    # print("in {}, the enabled features are {}".format(ctx.label.name, ctx.features))
+-    ## ctx.features == []
+-
+-    feature_config = cc_common.configure_features(
+-        ctx = ctx,
+-        cc_toolchain = cctc,
+-        requested_features = ctx.features,
+-        unsupported_features = ctx.disabled_features,
+-    )
+-
+-    # print("FC %s" % feature_config)
+-    # print("FC %s" % feature_config.default_compile_flags)
+-    # print("F default_compile_flags %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "default_compile_flags"))
+-    # print("F default_link_flags %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "default_link_flags"))
+-    # print("F opt %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "opt"))
+-    # print("F fb %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "fastbuild"))
+-    # print("F dbg %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "dbg"))
+-    # print("F static %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "static_linking_mode"))
+-    # print("F dyn %s" % cc_common.is_enabled(
+-    #     feature_configuration = feature_config,
+-    #     feature_name = "dynamic_linking_mode"))
+-
+-    # if debug_cctc:
+-    #     print("feature_configuration t: %s" % type(feature_configuration))
+-    #     print("feature_configuration: %s" % feature_configuration)
+-    #     # print(" lto_backend: %s" % feature_configuration.lto_backend)
+-
+-    # x = cctc.static_runtime_lib(feature_configuration=feature_configuration)
+-    # print("STATIC_RUNTIME_LIB: %s" % x)
+-
+-    # _c_link = cc_common.get_tool_for_action(
+-    #     feature_configuration = feature_config,
+-    #     # action_name = C_COMPILE_ACTION_NAME,
+-    #     action_name = CPP_LINK_EXECUTABLE_ACTION_NAME
+-    # )
+-    # if debug_cctc: print("c_link: %s" % _c_link)
+-
+-    link_map = _link_config(ctx, cctc, feature_config)
+-
+-    version = ctx.attr.version[BuildSettingInfo].value
+-    segs = version.split(".")
+-    v = struct(version = version,
+-               major = int(segs[0]))
+-
+-    stublibs_path = ""
+-    for lib in ctx.attr.stublibs_path:
+-        stublibs_path = stublibs_path + lib[BuildSettingInfo].value
+-
+-    ## FIXME: this defines the public API of the tc model
+-    ## move it to @ocaml_toolchains?
+-    return [platform_common.ToolchainInfo(
+-        # Public fields
+-        name                 = ctx.label.name,
+-        ## fixme: rename build_host, target_host
+-        host                 = ctx.attr.host,
+-        target               = ctx.attr.target,
+-        compiler             = ctx.file.compiler,
+-        sigcompiler          = ctx.file.sigcompiler,
+-        version              = v, # ctx.attr.version,
+-
+-        # ocaml compile opts, based on compilation mode
+-        compile_opts         = link_map["compile_opts"],
+-        module_compile_opts  = link_map["module_compile_opts"],
+-        cc_link_env_vars     = None,
+-        cc_link_opts         = link_map["link_opts"],
+-        linkopts  = None,
+-
+-        default_runtime      = ctx.file.default_runtime,
+-        std_runtime          = ctx.file.std_runtime,
+-        dbg_runtime          = ctx.file.dbg_runtime,
+-        instrumented_runtime = ctx.file.instrumented_runtime,
+-        pic_runtime          = ctx.file.pic_runtime,
+-        shared_runtime       = ctx.file.shared_runtime,
+-
+-        # vmruntime_debug        = ctx.file.vmruntime_debug,
+-        # vmruntime_instrumented = ctx.file.vmruntime_instrumented,
+-        stublibs                 = ctx.files.stublibs,
+-        stublibs_path            = stublibs_path,
+-
+-        ocamllex               = ctx.file.ocamllex,
+-        ocamlyacc              = ctx.file.ocamlyacc,
+-
+-        ## deprecated:
+-        # ocamlc                 = ctx.file.ocamlc,
+-        # ocamlc_opt             = ctx.file.ocamlc_opt,
+-        # ocamlopt               = ctx.file.ocamlopt,
+-        # ocamlopt_opt           = ctx.file.ocamlopt_opt,
+-        # linkmode               = ctx.attr.linkmode,
+-
+-        ## SDK tools
+-        objinfo             = ctx.file.objinfo,
+-        cmtinfo             = ctx.file.ocamlcmt,
+-        ocamldoc            = ctx.file.ocamldoc,
+-
+-        # cc_toolchain = ctx.attr.cc_toolchain,
+-        ## rules add [cc_toolchain.all_files] to action inputs
+-        ## at least, rules linking to cc libs must do this;
+-        ## pure ocaml code need not?
+-        # cc_toolchain = cctc,
+-        # cc_exe = _c_exe, ## to be passed via `-cc` (will be a sh script on mac)
+-
+-        # cc_opts = _cc_opts,
+-
+-        ## config frag.cpp fld `linkopts` contains whatever was passed
+-        ## by CLI using `--linkopt`
+-    )]
+-
+-## toolchain adapters bind tc interface to tc implementation
+-## implementation details are passed via attributes
+-# or: ocaml_toolchain_binding(
+-# ocaml_toolchain = rule(
+-ocaml_toolchain_adapter = rule(
+-    _ocaml_toolchain_adapter_impl,
+-    attrs = {
+-        "host": attr.string(
+-            doc     = "OCaml host platform: vm (bytecode) or an arch.",
+-            default = "local"
+-        ),
+-        "target": attr.string(
+-            doc     = "OCaml target platform: vm (bytecode) or an arch.",
+-            default = "local"
+-        ),
+-        "default_runtime": attr.label(
+-            doc = """
+-Runtime emitted in linked executables. OCaml linkers are hardcoded to look for one of libasmrun.a, libasmrund.a, libcamlrun.a, etc. at runtime, which makes them runtime deps, so for Bazel we must list a runtime as an explicit dependency.
+-            """,
+-            allow_single_file = True,
+-            executable = False,
+-        ),
+-        ## we include all runtimes, so that rules can override
+-        ## the default, which is controlled
+-        ## by --@ocaml//toolchain flags
+-        "std_runtime": attr.label(allow_single_file = True),
+-        "dbg_runtime": attr.label(allow_single_file = True),
+-        "instrumented_runtime": attr.label(allow_single_file = True),
+-        "pic_runtime": attr.label(allow_single_file = True),
+-        "shared_runtime": attr.label(allow_single_file = True),
+-
+-        "repl": attr.label(
+-            doc = "A/k/a 'toplevel': 'ocaml' command.",
+-            allow_single_file = True,
+-            executable = True,
+-            cfg = "exec",
+-        ),
+-
+-        #FIXME: rename "interpreter"
+-        "vmruntime": attr.label(
+-            doc = "ocamlrun, usually",
+-            allow_single_file = True,
+-            executable = True,
+-            cfg = "exec"
+-        ),
+-        "vmruntime_debug": attr.label(
+-            doc = "ocamlrund",
+-            allow_single_file = True, executable = True, cfg = "exec"
+-        ),
+-        "vmruntime_instrumented": attr.label(
+-            doc = "Usually the standard 'ocamlrun' interpreter.",
+-            allow_single_file = True, executable = True, cfg = "exec"
+-        ),
+-
+-
+-
+-        "stublibs": attr.label_list(
+-            doc = "Dynamically-loadable libs needed by the ocamlrun vm. Standard location: lib/stublibs. The libs are usually named 'dll<name>_stubs.so', e.g. 'dllcore_unix_stubs.so'.",
+-            allow_files = True,
+-        ),
+-        "stublibs_path": attr.label_list(
+-            doc = "Label of string_setting target providing absolute path to stublibs dir"
+-        ),
+-
+-        "compiler": attr.label(
+-            executable = True,
+-            ## providers constraints seem to be ignored
+-            # providers = [["OCamlArchiveProvider"]],
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        "compile_opts": attr.string_list(
+-            doc = """
+-OCaml compile options options derived from cc toolchain and compilation mode."
+-            """
+-        ),
+-        "module_compile_opts": attr.string_list(
+-            doc = """
+-OCaml module-only compile options options derived from cc toolchain and compilation mode."
+-            """
+-        ),
+-
+-
+-        "sigcompiler": attr.label(
+-            doc = "Alway compile sigfiles with this",
+-            executable = True,
+-            # providers = [["OCamlArchiveProvider"]],
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        "version": attr.label(
+-            doc = "Version string of compiler",
+-            # default = "@ocaml//version"
+-        ),
+-
+-        "profiling_compiler": attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        "cc_link_env_vars": attr.string_dict(),
+-        "cc_link_opts": attr.string_list(
+-            doc = "Link options derived from cc toolchain and compilation mode."
+-        ),
+-
+-        "ocamllex": attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        "ocamlyacc": attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        "objinfo": attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-        "ocamlcmt": attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-        "ocamldoc" : attr.label(
+-            executable = True,
+-            allow_single_file = True,
+-            cfg = "exec",
+-        ),
+-
+-        ## DEPRECATED: with platforms and toolchains the 'compiler'
+-        ## attribute is sufficient - no need to list all compilers here.
+-        # "ocamlc": attr.label(
+-        #     executable = True,
+-        #     ## providers constraints seem to be ignored
+-        #     # providers = [["OCamlArchiveProvider"]],
+-        #     allow_single_file = True,
+-        #     cfg = "exec",
+-        # ),
+-
+-        # "ocamlc_opt": attr.label(
+-        #     executable = True,
+-        #     allow_single_file = True,
+-        #     cfg = "exec",
+-        # ),
+-
+-        # "ocamlopt": attr.label(
+-        #     executable = True,
+-        #     allow_single_file = True,
+-        #     cfg = "exec",
+-        # ),
+-
+-        # "ocamlopt_opt": attr.label(
+-        #     executable = True,
+-        #     allow_single_file = True,
+-        #     cfg = "exec",
+-        # ),
+-
+-        # "_coqc": attr.label(
+-        #     default = Label("//tools:coqc"),
+-        #     executable = True,
+-        #     allow_single_file = True,
+-        #     cfg = "exec",
+-        # ),
+-
+-        "linkmode": attr.string(
+-            doc = "Default link mode: 'static' or 'dynamic'"
+-            # default = "static"
+-        ),
+-
+-        # "compilation_mode": attr.label(
+-        #     default = "//command_line_option:compilation_mode"
+-        # )
+-
+-        ## https://bazel.build/docs/integrating-with-rules-cc
+-        ## hidden attr required to make find_cpp_toolchain work:
+-        # "_cc_toolchain": attr.label(
+-        #     default = Label("@bazel_tools//tools/cpp:current_cc_toolchain")
+-        # ),
+-        # "_cc_opts": attr.string_list(
+-        #     default = ["-Wl,-no_compact_unwind"]
+-        # ),
+-    },
+-
+-    doc = "Defines a Ocaml toolchain.",
+-    provides = [platform_common.ToolchainInfo],
+-
+-    ## NB: config frags evidently expose CLI opts like `--cxxopt`;
+-    ## see https://docs.bazel.build/versions/main/skylark/lib/cpp.html
+-    fragments = ["cpp", "apple", "platform"],
+-    host_fragments = ["cpp", "apple", "platform"],
+-
+-    ## ocaml toolchain adapter depends on cc toolchain
+-    # toolchains = ["@bazel_tools//tools/cpp:toolchain_type"]
+-    toolchains = use_cc_toolchain()
+-)
++ocaml_toolchain_adapter = _ocaml_toolchain_adapter
+diff --git a/toolchain/profiles.bzl b/toolchain/profiles.bzl
+--- a/toolchain/profiles.bzl
++++ b/toolchain/profiles.bzl
+@@ -1,3 +1,5 @@
++load("@rules_dx//ocaml/private/toolchain:adapter.bzl", _ocaml_toolchain_profile = "ocaml_toolchain_profile")
++
+ # FIXME: rename
+ ## toolchain_profile_selector => ocaml_profile_selector
+ ## ocaml_toolchain_profile    => ocaml_profile
+@@ -20,30 +22,4 @@ def toolchain_profile_selector(
+         visibility             = visibility
+     )
+ 
+-#############################
+-def _ocaml_toolchain_profile_impl(ctx):
+-
+-    return [platform_common.ToolchainInfo(
+-        name    = ctx.label.name,
+-        compile_opts = ctx.attr.compile_opts,
+-        archive_opts = ctx.attr.archive_opts,
+-        link_opts    = ctx.attr.link_opts
+-    )]
+-
+-#####################
+-ocaml_toolchain_profile = rule(
+-    _ocaml_toolchain_profile_impl,
+-    attrs = {
+-        "compile_opts": attr.string_list(
+-            doc     = "Options for compiling modules and signatures",
+-        ),
+-        "archive_opts": attr.string_list(
+-            doc     = "Options for linking archives",
+-        ),
+-        "link_opts": attr.string_list(
+-            doc     = "Options for linking executables",
+-        )
+-    },
+-    doc = "Defines compile/archive/link options for selected toolchain.",
+-    provides = [platform_common.ToolchainInfo],
+-)
++ocaml_toolchain_profile = _ocaml_toolchain_profile

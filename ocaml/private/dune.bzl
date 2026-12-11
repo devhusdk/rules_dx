@@ -5,10 +5,10 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_ocaml//build:providers.bzl", "OCamlArchiveProvider", "OCamlCcInfo", "OCamlDepsProvider", "OCamlImportProvider")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlCcInfo", "OCamlDepsInfo", "OCamlImportInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "cc_drivers", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -171,7 +171,7 @@ def _dune_library_impl(ctx):
     native = ctx.attr._emitter[BuildSettingInfo].value == "sys"
     names = [library + ".cmxa", library + ".a"] if native else [library + ".cma"]
     tree = ctx.actions.declare_directory(ctx.label.name + "_ocamlpath/" + package)
-    dep_info = [dep[OCamlDepsProvider] for dep in ctx.attr.deps]
+    dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
     dep_trees = depset(transitive = [d.sigs for d in dep_info] + [d.archives for d in dep_info] + [d.afiles for d in dep_info])
     dep_dirs = {}
     for path in depset(transitive = [d.paths for d in dep_info]).to_list():
@@ -199,7 +199,7 @@ def _dune_library_impl(ctx):
     )
     archive = archives[0]
     afiles = archives[1:]
-    deps = [dep[OCamlDepsProvider] for dep in ctx.attr.deps if OCamlDepsProvider in dep]
+    deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPSET_ORDER)
     empty = lambda field: merge(field, [])
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
@@ -217,7 +217,7 @@ def _dune_library_impl(ctx):
     cc_info = cc_common.merge_cc_infos(cc_infos = cc_infos)
     return [
         DefaultInfo(files = depset([tree] + archives + ([stubs] if stubs else []))),
-        OCamlDepsProvider(
+        OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
             cli_link_deps = merge("cli_link_deps", [archive]),
             link_archives_deps = merge("link_archives_deps", [archive]),
@@ -231,8 +231,8 @@ def _dune_library_impl(ctx):
             cmtis = empty("cmtis"),
             paths = merge("paths", [tree.path]),
         ),
-        OCamlArchiveProvider(archive = archive),
-        OCamlImportProvider(name = ctx.label.name),
+        OCamlArchiveInfo(archive = archive),
+        OCamlImportInfo(name = ctx.label.name),
         cc_info,
         OCamlCcInfo(direct = cc_info, archived = cc_info),
         OutputGroupInfo(archive = depset([archive])),
@@ -243,7 +243,7 @@ _dx_dune_library = rule(
     implementation = _dune_library_impl,
     doc = "Builds one library package of a dune workspace and exposes it to rules_ocaml deps.",
     attrs = {
-        "deps": attr.label_list(providers = [OCamlDepsProvider], doc = "Other OCaml libraries the package needs."),
+        "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "dune": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The dune executable, for example a dx_dune_bootstrap target."),
         "jobs": attr.int(default = 4, doc = "Dune parallelism."),
         "library": attr.string(doc = "The dune (name) of the library whose archive is linked; defaults to the package."),

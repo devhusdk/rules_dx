@@ -4,8 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("@rules_ocaml//toolchain:BUILD.bzl", "ocaml_toolchain_adapter")
-load("@rules_ocaml//toolchain:profiles.bzl", "ocaml_toolchain_profile")
+load(":adapter.bzl", "ocaml_toolchain_adapter", "ocaml_toolchain_profile")
 load(":pins.bzl", "OCAML_VERSION")
 
 STDLIB = "lib/ocaml"
@@ -180,7 +179,6 @@ def dx_ocaml_dist(name, emitters, licenses, version_file):
             sigcompiler = compiler,
             ocamllex = TOOLS["ocamllex"],
             ocamlyacc = TOOLS["ocamlyacc"],
-            vmruntime = TOOLS["vmruntime"],
             stublibs = [":stublibs"],
             version = ":version",
             **(NATIVE_RUNTIMES if emitter == "sys" else {})

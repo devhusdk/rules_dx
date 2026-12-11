@@ -64,7 +64,7 @@ build by hand.
 
 `ocaml_dune_library` from `@rules_dx//ocaml:defs.bzl` runs
 `dune build -p <package> @install` on a dune workspace. It returns the
-package as rules_ocaml providers, so `ocaml_module` and `ocaml_test` take it
+package as rules_dx OCaml providers, so `ocaml_module` and `ocaml_test` take it
 in `deps`:
 
 ```python

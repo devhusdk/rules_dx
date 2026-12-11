@@ -154,15 +154,6 @@ consumer_fixtures = repository_rule(
     doc = "Snapshots the text files under the tests/consumer directory of each language.",
 )
 
-_API_INTERNAL_MACROS = ["real_source_target"]
-
-_API_SCOPE = """
-filegroup(
-    name = "dx_api_forwards_scope",
-    srcs = [":" + n for n, r in existing_rules().items() if r["generator_function"] and r["generator_function"] not in %r],
-)
-""" % _API_INTERNAL_MACROS
-
 def api_skipped(name):
     """Whether api_fixtures leaves the consumer fixture file name out of @dx_api_fixtures."""
     return name == "consumer.MODULE.bazel"
@@ -186,10 +177,7 @@ def _api_fixtures_impl(rctx):
             if entry.is_dir:
                 pending.append((child, entry))
             elif not api_skipped(entry.basename):
-                text = rctx.read(entry, watch = "yes")
-                if entry.basename == "BUILD.bazel":
-                    text += _API_SCOPE
-                rctx.file(child, text)
+                rctx.file(child, rctx.read(entry, watch = "yes"))
     if pending:
         fail("the consumer fixtures hold more than %d directories" % _MAX_DIRS)
     rctx.file("BUILD.bazel", "")
@@ -197,5 +185,5 @@ def _api_fixtures_impl(rctx):
 
 api_fixtures = repository_rule(
     implementation = _api_fixtures_impl,
-    doc = "Copies each <lang>/tests/consumer directory with a dx_api_forwards_scope filegroup in each BUILD.bazel.",
+    doc = "Copies each <lang>/tests/consumer directory.",
 )

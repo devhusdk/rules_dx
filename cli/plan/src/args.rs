@@ -4,7 +4,6 @@ pub mod completion;
 pub mod grammar;
 pub mod help;
 pub mod invocation;
-pub mod pages;
 pub mod parser;
 pub mod test_tags;
 pub mod tokenizer;
@@ -20,10 +19,6 @@ pub use invocation::{
     AGENT_QUIET_FLAGS, AffectedHandoff, CommonOptions, GenerateRequest, HintScope, Invocation,
     OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
     bare_scope_note, here_scope,
-};
-pub use pages::{
-    HelpEnv, HelpFlag, HelpPositional, HelpSurface, ROOT_PAGE, exit_codes_in, help_environment,
-    help_surface,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,

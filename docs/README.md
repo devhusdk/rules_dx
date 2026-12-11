@@ -38,7 +38,6 @@ Read these in order:
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)
 - [Support matrix](support-matrix.md)
-- [Supported surface](supported-surface.md)
 - [Quality configs](quality-configs.md)
 - [Bazel preset](bazel-preset.md)
 - [Command reference](cli/commands/README.md)

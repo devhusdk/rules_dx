@@ -36,7 +36,7 @@ rust_library(
     rustc_env = {
         "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
     },
-    visibility = VIS_CLI + ["//tools/api:__pkg__"],
+    visibility = VIS_CLI,
     deps = all_crate_deps(normal = True) + ["//cli/path:dx_path"],
 )
 

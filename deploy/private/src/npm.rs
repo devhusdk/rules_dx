@@ -910,7 +910,6 @@ pub(crate) fn npm_create_pack(pack: &NpmPack<'_>) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use crate::archive::archive_tree;
     use crate::test_support::*;
     use core::slice;
@@ -923,7 +922,6 @@ mod tests {
     use std::io::Read as _;
     use std::process::Command;
 
-    #[cfg(unix)]
     fn types_package(version: &str, index: &str, dst: &Path) {
         let manifest =
             format!("{{\"name\":\"pkg\",\"version\":\"{version}\",\"types\":\"./index.d.ts\"}}");
@@ -2032,7 +2030,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn npm_deploy_main_requires_owner_approval_for_live_publish() {
         if env_test_in_child("npm::tests::npm_deploy_main_requires_owner_approval_for_live_publish")
@@ -2044,11 +2041,12 @@ mod tests {
         drop(stub_tool(&runfiles, "npm"));
         fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
         let args_file = runfiles.join("args.txt");
+        let npm_rloc = format!("npm{}", env::consts::EXE_SUFFIX);
         let pinned = NpmApiSettings {
             api_compat: "off",
             api_baseline: "registry",
             api_extractor_rloc: "",
-            node_rloc: "npm",
+            node_rloc: &npm_rloc,
             npm_cli_rloc: "npm-cli.js",
         };
         for (approved, want) in [
@@ -2092,7 +2090,6 @@ mod tests {
         assert!(!seen.contains("sekret"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn breaking_api_change_stops_a_live_npm_publish_before_npm_runs() {
         if env_test_in_child(
@@ -2140,22 +2137,22 @@ mod tests {
             })
             .expect("pack"),
         );
-        let marker = scratch.path().join("extractor-ran");
-        let extractor = runfiles.join("api-extractor");
-        dx_testing::executable_script(
-            &extractor,
-            &format!(
-                "#!/bin/sh\ntouch {}\ndir=$(sed -n 's/.*\"reportFolder\":\"\\([^\"]*\\)\".*/\\1/p' \"$3\")\nmkdir -p \"$dir\"\ncase \"$PWD\" in */staged/*) echo 'export function b' ;; *) echo 'export function a' ;; esac > \"$dir/pkg.api.md\"\n",
-                marker.display()
-            ),
-        );
-        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
+        let extractor_rloc = format!("api-extractor{}", env::consts::EXE_SUFFIX);
+        drop(stub_tool(&runfiles, "api-extractor"));
+        let marker = runfiles.join("extractor-ran");
+        let path = env::join_paths(
+            std::iter::once(bin.clone())
+                .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+        )
+        .expect("path")
+        .to_string_lossy()
+        .into_owned();
         let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let api = NpmApiSettings {
             api_compat: "fail",
             api_baseline: "registry",
-            api_extractor_rloc: "api-extractor",
+            api_extractor_rloc: &extractor_rloc,
             node_rloc: "",
             npm_cli_rloc: "",
         };

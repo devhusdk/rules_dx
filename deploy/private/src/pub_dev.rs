@@ -1003,24 +1003,19 @@ mod tests {
         assert_eq!(pub_previous_version(b"<html>", "1.0.0"), None);
     }
 
-    #[cfg(unix)]
     fn fake_apitool(root: &Path, report: &Path) -> (PathBuf, PathBuf, PathBuf) {
-        let (args_log, env_log) = (root.join("args"), root.join("env"));
-        let fake = root.join("bin/dart");
-        fs::create_dir_all(root.join("bin")).expect("bin");
-        dx_testing::executable_script(
-            &fake,
-            &format!(
-                "#!/bin/sh\necho \"$@\" > '{}'\nenv > '{}'\nwhile [ $# -gt 0 ]; do\n  [ \"$1\" = --report-file-path ] && cp '{}' \"$2\"\n  shift\ndone\nexit 0\n",
-                args_log.display(),
-                env_log.display(),
-                report.display()
-            ),
-        );
-        (fake, args_log, env_log)
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).expect("bin");
+        fs::copy(report, bin.join("report.json"))
+            .map(drop)
+            .expect("report");
+        (
+            stub_tool(&bin, "apitool"),
+            bin.join("args"),
+            bin.join("env"),
+        )
     }
 
-    #[cfg(unix)]
     #[test]
     fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
         if env_test_in_child(
@@ -1097,32 +1092,35 @@ mod tests {
             run("pub_demo", "1.1.0", &flutter),
             Outcome::Skipped("flutter packages need the pinned flutter SDK".to_owned())
         );
-        let sdk = scratch.path().join("flutter_sdk/dart-sdk");
-        fs::create_dir_all(sdk.join("bin")).expect("sdk");
-        fs::create_dir_all(sdk.join("lib")).expect("lib");
-        let seen = scratch.path().join("seen");
-        let pinned = sdk.join("bin/dart");
-        dx_testing::executable_script(
-            &pinned,
-            &format!(
-                "#!/bin/sh\n[ -x \"$(dirname \"$0\")/../../../flutter\" ] && echo \"shim $FLUTTER_ROOT\" > '{}'\nwhile [ $# -gt 0 ]; do\n  [ \"$1\" = --report-file-path ] && cp '{}' \"$2\"\n  shift\ndone\nexit 0\n",
-                seen.display(),
-                report.display()
-            ),
-        );
-        let root = scratch.path().join("flutter_root");
-        let pinned_sdk = Some((pinned.as_path(), root.as_path()));
-        let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
-        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
-        assert_eq!(
-            fs::read_to_string(&seen).expect("seen").trim(),
-            format!("shim {}", root.display())
-        );
-        let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
-        assert!(matches!(
-            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
-            Ok(())
-        ));
+        #[cfg(unix)]
+        {
+            let sdk = scratch.path().join("flutter_sdk/dart-sdk");
+            fs::create_dir_all(sdk.join("bin")).expect("sdk");
+            fs::create_dir_all(sdk.join("lib")).expect("lib");
+            let seen = scratch.path().join("seen");
+            let pinned = sdk.join("bin/dart");
+            dx_testing::executable_script(
+                &pinned,
+                &format!(
+                    "#!/bin/sh\n[ -x \"$(dirname \"$0\")/../../../flutter\" ] && echo \"shim $FLUTTER_ROOT\" > '{}'\nwhile [ $# -gt 0 ]; do\n  [ \"$1\" = --report-file-path ] && cp '{}' \"$2\"\n  shift\ndone\nexit 0\n",
+                    seen.display(),
+                    report.display()
+                ),
+            );
+            let root = scratch.path().join("flutter_root");
+            let pinned_sdk = Some((pinned.as_path(), root.as_path()));
+            let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
+            assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
+            assert_eq!(
+                fs::read_to_string(&seen).expect("seen").trim(),
+                format!("shim {}", root.display())
+            );
+            let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
+            assert!(matches!(
+                conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
+                Ok(())
+            ));
+        }
     }
 
     fn fake_dart(dir: &Path, exit: i32) -> PathBuf {

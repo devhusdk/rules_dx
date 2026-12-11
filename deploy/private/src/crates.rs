@@ -1387,7 +1387,6 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "3");
     }
 
-    #[cfg(unix)]
     #[test]
     fn api_check_fails_on_breaking_change_unless_major() {
         if env_test_in_child("crates::tests::api_check_fails_on_breaking_change_unless_major") {
@@ -1414,16 +1413,7 @@ mod tests {
         let mapped = crates_package_paths(&files).expect("paths");
         let args_log = scratch.path().join("args");
         let exported = scratch.path().join("exported");
-        let fake = scratch.path().join("cargo-semver-checks");
-        dx_testing::executable_script(
-            &fake,
-            &format!(
-                "#!/bin/sh\necho \"$@\" > {}\nwhile [ $# -gt 0 ]; do if [ \"$1\" = --baseline-root ]; then cp \"$2/{}\" {}; fi; shift; done\necho '--- failure pub_function_missing: pub fn removed or renamed ---'\nexit 1\n",
-                args_log.display(),
-                manifest_name(),
-                exported.display()
-            ),
-        );
+        let fake = stub_tool(scratch.path(), "semver-checks");
         let repo_dir = repo.display().to_string();
         let run_in = |dir: &str, version: &str, mode: ApiCheckMode| {
             with_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))], || {

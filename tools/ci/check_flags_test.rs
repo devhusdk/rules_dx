@@ -98,6 +98,7 @@ mod tests {
             for flag in [
                 "--lockfile_mode=error",
                 "--allow_analysis_cache_discard=false",
+                "--//config:cross_tests",
             ] {
                 assert!(recorded.launcher.iter().any(|word| word == flag), "{env:?}");
                 assert!(recorded.check.iter().any(|word| word == flag), "{env:?}");

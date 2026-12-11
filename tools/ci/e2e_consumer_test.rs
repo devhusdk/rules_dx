@@ -4,12 +4,15 @@ mod tests {
     use dx_testing::{CommandExt as _, Run};
     use std::collections::BTreeMap;
     use std::env;
+    use std::iter;
     use std::path::Path;
     use std::process::Stdio;
 
     const NOT_VISIBLE: &str = "is not visible for loading";
 
     const ROOT_ONLY_WARNING: &str = "module 'mid' sets python.toolchain(...), which is ignored";
+
+    const UNSANDBOXED: &str = "--experimental_output_paths=off";
 
     const GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
@@ -33,10 +36,13 @@ mod tests {
                 case.write(&rel, &text);
                 drop(kept.insert(rel, text));
             }
-            let flags = env::var("DX_E2E_BAZEL_FLAGS")
-                .unwrap_or_default()
-                .split_whitespace()
-                .map(str::to_owned)
+            let flags = iter::once(UNSANDBOXED.to_owned())
+                .chain(
+                    env::var("DX_E2E_BAZEL_FLAGS")
+                        .unwrap_or_default()
+                        .split_whitespace()
+                        .map(str::to_owned),
+                )
                 .collect();
             Self { case, flags, kept }
         }
@@ -47,9 +53,10 @@ mod tests {
             args.extend(self.flags.iter().cloned());
             args.push("--remote_download_outputs=minimal".to_owned());
             let launcher = self.flags.join(" ");
+            let host = host_path();
             let mut command = self.case.command(
                 &dx_testing::env_file("DX_BIN"),
-                &[("DX_LAUNCHER_BAZEL_FLAGS", &launcher)],
+                &[("DX_LAUNCHER_BAZEL_FLAGS", &launcher), ("PATH", &host)],
             );
             let _configured = command.current_dir(&dir).args(&args).stdin(Stdio::null());
             let done = command.run_output().expect("run dx generate");
@@ -66,7 +73,22 @@ mod tests {
             args.extend(self.flags.iter().map(String::as_str));
             args.push("--remote_download_outputs=minimal");
             args.extend(rest);
-            bazel_in(&self.case.join(workspace), &args)
+            let wrapper = self.case.wrapper();
+            let bin = wrapper.parent().expect("the wrapper sits in a bin dir");
+            let host = host_path();
+            let path = env::join_paths(iter::once(bin.to_path_buf()).chain(env::split_paths(&host)))
+                .expect("join PATH");
+            let mut command = self.case.bazel_command(&args);
+            let _configured = command
+                .current_dir(self.case.join(workspace))
+                .env("PATH", path)
+                .stdin(Stdio::null());
+            let done = command.run_output().expect("run nested bazel");
+            Run {
+                status: done.status,
+                stderr: String::from_utf8_lossy(&done.stderr).into_owned(),
+                stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+            }
         }
 
         fn changed_kept_files(&self) -> Vec<String> {
@@ -89,6 +111,10 @@ mod tests {
             }
             changed
         }
+    }
+
+    fn host_path() -> String {
+        env::var("PATH").expect("the test env sets PATH")
     }
 
     fn with_local_rules_dx(rel: &str, text: &str, rules: &Path) -> String {

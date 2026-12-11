@@ -550,12 +550,16 @@ rust_test(
     aliases = aliases(),
     crate_name = "check_forwarding_test",
     crate_root = "check_forwarding_test.rs",
-    data = ["//.github:workflows"],
+    data = [
+        "check.sh",
+        "//.github:workflows",
+    ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
     deps = [
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
     ],
 )
 

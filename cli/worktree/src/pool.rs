@@ -534,8 +534,9 @@ fn ancestors() -> Vec<(u32, String)> {
     chain
 }
 
-#[cfg(any(windows, test))]
-fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
+#[must_use]
+#[inline]
+pub fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
     let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
     let mut chain: Vec<(u32, String)> = Vec::new();
     let mut seen = vec![own];
@@ -551,8 +552,9 @@ fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
     chain
 }
 
-#[cfg(any(windows, test))]
-fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
+#[must_use]
+#[inline]
+pub fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
     table
         .iter()
         .find(|entry| entry.0 == own)

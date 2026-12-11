@@ -4,15 +4,64 @@ mod tests {
     use dx_plan::plan::quality::plan_build;
     use dx_plan::resolve::ResolvedScope;
     use dx_process::Scope;
+    use dx_testing::read_runfiles;
+    use std::path::Path;
 
     const QUALITY: [Command; 3] = [Command::Format, Command::Lint, Command::Typecheck];
 
-    fn literal_options(tail: &str) -> Vec<String> {
+    fn words(tail: &str) -> impl Iterator<Item = &str> {
         tail.split_whitespace()
-            .take_while(|word| !matches!(*word, "&&" | "||" | "|" | ";" | "2>&1"))
+            .take_while(|word| !matches!(*word, "&&" | "||" | "|" | ";" | "2>&1" | "<" | ">"))
+    }
+
+    fn literal_options(tail: &str) -> Vec<String> {
+        words(tail)
             .map(|word| word.trim_matches('"').to_owned())
             .filter(|word| !word.is_empty() && !word.starts_with('$'))
             .collect()
+    }
+
+    fn is_dx(word: &str) -> bool {
+        let word = word.trim_matches('"');
+        word == "dx" || word == "${dx}" || word.ends_with("/dx") || word.ends_with(":dx")
+    }
+
+    fn arrays(code: &str) -> Vec<(String, Vec<String>)> {
+        code.lines()
+            .filter_map(|line| {
+                let (name, value) = line.trim().strip_prefix("read -ra ")?.split_once(" <<< ")?;
+                Some((name.to_owned(), literal_options(value)))
+            })
+            .collect()
+    }
+
+    fn check_options(code: &str) -> Vec<Vec<String>> {
+        let arrays = arrays(code);
+        let mut found = Vec::new();
+        for line in code.lines() {
+            let Some((head, tail)) = line.split_once(" -- ") else {
+                continue;
+            };
+            let command: Vec<&str> = head.split_whitespace().collect();
+            if !command
+                .windows(2)
+                .any(|pair| matches!(pair, [dx, "check"] if is_dx(dx)))
+            {
+                continue;
+            }
+            let mut options = Vec::new();
+            for word in words(tail) {
+                let expanded = arrays
+                    .iter()
+                    .find(|array| word.trim_matches('"') == format!("${{{}[@]}}", array.0));
+                match expanded {
+                    Some(array) => options.extend(array.1.iter().cloned()),
+                    None => options.extend(literal_options(word)),
+                }
+            }
+            found.push(options);
+        }
+        found
     }
 
     fn forwarded() -> Vec<(String, String, Vec<String>)> {
@@ -21,14 +70,20 @@ mod tests {
             for (job, body) in ci_workflow::jobs_of(&document) {
                 for step in ci_workflow::steps_of(body) {
                     for code in ci_workflow::step_code(step) {
+                        let mut sources = vec![(path.clone(), code.to_owned())];
                         for line in code.lines() {
-                            let Some((head, tail)) = line.split_once(" check -- ") else {
-                                continue;
-                            };
-                            if head.split_whitespace().any(|word| {
-                                word == "dx" || word.ends_with("/dx") || word.ends_with(":dx")
+                            if let Some(script) = line.split_whitespace().next().filter(|word| {
+                                word.starts_with("tools/")
+                                    && Path::new(word)
+                                        .extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("sh"))
                             }) {
-                                found.push((path.clone(), job.to_owned(), literal_options(tail)));
+                                sources.push((script.to_owned(), read_runfiles(script)));
+                            }
+                        }
+                        for (source, text) in sources {
+                            for options in check_options(&text) {
+                                found.push((source.clone(), job.to_owned(), options));
                             }
                         }
                     }
@@ -68,6 +123,12 @@ mod tests {
         assert_eq!(
             literal_options("\"${options[@]}\" --remote_download_outputs=minimal && echo done"),
             ["--remote_download_outputs=minimal"]
+        );
+        assert_eq!(
+            check_options(
+                "read -ra build <<< \"--keep_going ${BB_ARGS-}\"\nexec \"${dx}\" check -- \"${build[@]}\" --nobuild < /dev/null"
+            ),
+            [["--keep_going", "--nobuild"]]
         );
     }
 }

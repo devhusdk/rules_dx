@@ -90,7 +90,6 @@ rust_test(
     coverage_lib = ":dx_worktree",
     crate_name = "dx_worktree",
     crate_root = "src/lib.rs",
-    shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = all_crate_deps(
         normal = True,

@@ -188,7 +188,7 @@ prebuilt_runtimes_parity(
 
 rust_test(
     name = "prebuilt_runtimes_parity_test",
-    size = "large",
+    size = "small",
     srcs = ["prebuilt_runtimes_parity_test.rs"],
     data = [
         ":linux_x86_64_gnu_2_28_archive",

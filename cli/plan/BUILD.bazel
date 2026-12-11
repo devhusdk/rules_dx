@@ -234,7 +234,6 @@ rust_test(
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
-    shard_count = 4,
     visibility = VIS_QUALITY_CLI,
     deps = all_crate_deps(
         normal = True,

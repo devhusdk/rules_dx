@@ -37,13 +37,30 @@ use quality_result::proto::{BuildDep, Diagnostic, Severity};
 
 use super::check::ToolDef;
 use super::split::SplitCheck;
-use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor};
+use super::{
+    AppliedClippy, BTreeSet, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed,
+    reanchor,
+};
+
+pub(super) fn clippy_key(found: &FileFinding) -> AppliedClippy {
+    (
+        found.file.clone(),
+        found.finding.rule_id.clone(),
+        found.finding.start.line,
+        found.finding.start.column,
+    )
+}
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "clippy",
-        run: |_backend, call| {
-            RealBackend::check_clippy_delegated(call.tool_id, call.tool, &call.staged.pairs)
+        run: |backend, call| {
+            RealBackend::check_clippy_delegated(
+                call.tool_id,
+                call.tool,
+                &call.staged.pairs,
+                &backend.applied_clippy.borrow(),
+            )
         },
     },
     ToolDef {
@@ -398,9 +415,11 @@ impl RealBackend {
         tool_id: &str,
         tool: &RealTool,
         pairs: &[(String, PathBuf)],
+        applied: &BTreeSet<AppliedClippy>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
         let mut findings = Self::clippy_upstream_findings(tool_id, tool, &workspaces)?;
+        findings.retain(|found| !applied.contains(&clippy_key(found)));
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
             found.file = absolute.to_string_lossy().into_owned();

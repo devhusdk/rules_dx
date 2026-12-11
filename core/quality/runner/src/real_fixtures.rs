@@ -129,6 +129,7 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
         scratch_roots: RefCell::default(),
         replay: None,
         spawn,
+        applied_clippy: RefCell::default(),
         argv_limit: commands::windows_argv_limit,
         shard: String::new(),
         unsafe_fixes: false,

@@ -1039,11 +1039,20 @@ pub(super) fn clippy_delegated_fix_applies_machine_applicable_suggestions() {
     let fixture = upstream_file("fix", DELEGATED_CLIPPY_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
-    let patched = backend
-        .apply_fix("clippy", "src/main.rs", "let y = v.len() == 0;\n", "lint")
+    let stages = vec![stage("clippy", &["rust"], &["src/main.rs"])];
+    let files = vec![file("src/main.rs", "let y = v.len() == 0;\n")];
+    let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
         .expect("machine applicable suggestion applies");
     fs::remove_file(&path).expect("remove upstream fixture");
-    assert_eq!(patched, "let y = !v.is_empty();\n");
+    assert_eq!(result.replacements.len(), 1);
+    assert_eq!(
+        result.replacements[0].edits[0].replacement,
+        b"!v.is_empty()"
+    );
+    assert_eq!(result.initial_diagnostics.len(), 1);
+    assert!(result.initial_diagnostics[0].fixable);
+    assert_eq!(result.initial_diagnostics[0].unfixable_reason, "");
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -1052,16 +1061,35 @@ pub(super) fn clippy_delegated_fix_applies_maybe_incorrect_only_with_unsafe() {
     let fixture = upstream_file("unsafe", &body);
     let path = fixture.path().to_path_buf();
     let source = "let y = v.len() == 0;\n";
-    let safe = backend_for("clippy", delegated_tool(path.clone()), no_spawn)
-        .apply_fix("clippy", "src/main.rs", source, "lint")
-        .expect("safe run keeps the unsafe suggestion out");
-    let risky = backend_for("clippy", delegated_tool(path.clone()), no_spawn)
-        .with_unsafe_fixes(true)
-        .apply_fix("clippy", "src/main.rs", source, "lint")
-        .expect("unsafe run applies the suggestion");
+    let stages = vec![stage("clippy", &["rust"], &["src/main.rs"])];
+    let files = vec![file("src/main.rs", source)];
+    let safe = run_real_pipeline(
+        "//core/quality:test",
+        "lint",
+        &stages,
+        &files,
+        &backend_for("clippy", delegated_tool(path.clone()), no_spawn),
+    )
+    .expect("safe run keeps the unsafe suggestion out");
+    let risky = run_real_pipeline(
+        "//core/quality:test",
+        "lint",
+        &stages,
+        &files,
+        &backend_for("clippy", delegated_tool(path.clone()), no_spawn).with_unsafe_fixes(true),
+    )
+    .expect("unsafe run applies the suggestion");
     fs::remove_file(&path).expect("remove upstream fixture");
-    assert_eq!(safe, source);
-    assert_eq!(risky, "let y = !v.is_empty();\n");
+    assert_eq!(safe.replacements, Vec::new());
+    assert_eq!(safe.terminal_diagnostics.len(), 1);
+    assert!(!safe.initial_diagnostics[0].fixable);
+    assert_eq!(safe.initial_diagnostics[0].unfixable_reason, "no_change");
+    assert_eq!(
+        risky.replacements[0].edits[0].replacement,
+        b"!v.is_empty()"
+    );
+    assert!(risky.initial_diagnostics[0].fixable);
+    assert_eq!(risky.terminal_diagnostics, Vec::<Diagnostic>::new());
 }
 
 #[test]

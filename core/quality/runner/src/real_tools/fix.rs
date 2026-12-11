@@ -41,6 +41,7 @@ fn unusable_scratch_parent_fails_the_action() {
         scratch_roots: RefCell::default(),
         replay: None,
         spawn: roundtrip_rustfmt,
+        applied_clippy: RefCell::default(),
         argv_limit: commands::windows_argv_limit,
         shard: String::new(),
         unsafe_fixes: false,

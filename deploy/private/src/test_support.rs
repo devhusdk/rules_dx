@@ -163,7 +163,6 @@ pub(crate) fn raw_tar_gz(name: &str, body: &[u8]) -> Vec<u8> {
     dx_archive::gzip(&tar.finish().expect("tar")).expect("gz")
 }
 
-#[cfg(unix)]
 pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String {
     use std::io::{Read as _, Write as _};
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");

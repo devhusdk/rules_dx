@@ -165,6 +165,17 @@ fn apicompat(args: &[String]) -> io::Result<ExitCode> {
     )
 }
 
+fn apidiff(args: &[String]) -> io::Result<ExitCode> {
+    log_line("args", args, true)?;
+    if args.iter().any(|arg| arg == "-w") {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut out = io::stdout().lock();
+    writeln!(out, "Incompatible changes:")?;
+    writeln!(out, "- Hello: removed")?;
+    Ok(ExitCode::SUCCESS)
+}
+
 pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
     if let Some(code) = mode.strip_prefix("record-").and_then(exit_code) {
         return Some(record(args, false).map(|()| code));
@@ -201,6 +212,7 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
         })),
         "apicompat" => Some(apicompat(args)),
         "semver-checks" => Some(semver_checks(args)),
+        "apidiff" => Some(apidiff(args)),
         "apitool" => Some(apitool(args)),
         "cargo-no-license" => Some(cargo_failure(&["error: no license or license-file"])),
         _ => None,

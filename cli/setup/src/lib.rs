@@ -213,6 +213,16 @@ fn expected_generated_target(pair: &SetupPair) -> String {
     format!("../../{}/{}/", GENERATED_DIR_NAME, pair.generated.as_str())
 }
 
+fn is_layout_target(target: &Path, want: &str) -> bool {
+    target.to_str().is_some_and(|text| {
+        if cfg!(windows) {
+            text.replace('\\', "/") == want
+        } else {
+            text == want
+        }
+    })
+}
+
 fn map_lock_error(error: LockError) -> CommitError {
     match error {
         LockError::Busy { path, holder } => CommitError::Busy { holder, path },
@@ -309,9 +319,8 @@ pub fn read_current_pair(workspace_root: &Path) -> Result<Option<SetupPair>, Com
         environment,
         generated,
     };
-    let in_layout = environment_target.to_str()
-        == Some(expected_environment_target(&pair).as_str())
-        && generated_target.to_str() == Some(expected_generated_target(&pair).as_str());
+    let in_layout = is_layout_target(&environment_target, &expected_environment_target(&pair))
+        && is_layout_target(&generated_target, &expected_generated_target(&pair));
     if !in_layout {
         return Err(CommitError::CurrentInvalid {
             reason: format!(
@@ -346,8 +355,8 @@ fn ensure_setup_record(setups_dir: &Path, pair: &SetupPair) -> Result<PathBuf, C
                 reason: format!("existing record {} is malformed: {error}", record.display()),
             }
         })?;
-        if environment.as_os_str().to_string_lossy().as_ref() != expected_environment_target(pair)
-            || generated.as_os_str().to_string_lossy().as_ref() != expected_generated_target(pair)
+        if !is_layout_target(&environment, &expected_environment_target(pair))
+            || !is_layout_target(&generated, &expected_generated_target(pair))
         {
             return Err(CommitError::RecordMismatch {
                 reason: format!(

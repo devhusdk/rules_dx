@@ -775,6 +775,17 @@ fn current_links_outside_the_layout_fail_closed() {
 }
 
 #[test]
+fn layout_targets_match_either_separator_only_on_windows() {
+    let want = "../../environments/abc/";
+    assert!(is_layout_target(Path::new(want), want));
+    assert_eq!(
+        is_layout_target(Path::new(r"..\..\environments\abc\"), want),
+        cfg!(windows)
+    );
+    assert!(!is_layout_target(Path::new("../../elsewhere/abc/"), want));
+}
+
+#[test]
 fn current_pointer_outside_setups_fails_closed() {
     let scratch = dx_test_scratch::scratch("dx-setup-test-pointer-outside-").unwrap();
     let workspace = workspace_of(scratch.path());

@@ -93,14 +93,9 @@ mod tests {
     }
 
     #[test]
-    fn a_change_checks_what_it_affects_and_skips_only_tests_of_the_outside_world() {
+    fn a_change_checks_every_test_it_affects_whatever_the_tags() {
         let job = check_job();
-        assert_eq!(
-            text_at(&job, "/env/TESTS"),
-            format!(
-                "${{{{ {ON_A_CHANGE} && '--test_tag_filters=-external' || '--test_tag_filters=' }}}}"
-            )
-        );
+        assert_eq!(text_at(&job, "/env/TESTS"), "--test_tag_filters=");
         let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
         let check = steps
             .iter()

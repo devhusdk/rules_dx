@@ -42,7 +42,7 @@ jobs:
       contents: read
     env:
       DX_REMOTE_CACHE_ARG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}
-      TESTS: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--test_tag_filters=-external' || '--test_tag_filters=' }}
+      TESTS: --test_tag_filters=
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

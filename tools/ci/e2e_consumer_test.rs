@@ -16,8 +16,6 @@ mod tests {
 
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
-    const BUILD_ONLY: [&str; 2] = [SANDBOXED, MINIMAL];
-
     const GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -47,7 +45,6 @@ mod tests {
                         .split_whitespace()
                         .map(str::to_owned),
                 )
-                .chain(iter::once(MINIMAL.to_owned()))
                 .collect();
             Self { case, flags, kept }
         }
@@ -56,6 +53,7 @@ mod tests {
             let dir = self.case.join(workspace);
             let mut args = vec!["generate".to_owned(), "--apply".to_owned(), "--".to_owned()];
             args.extend(self.flags.iter().cloned());
+            args.push(MINIMAL.to_owned());
             let launcher = self.flags.join(" ");
             let host = host_path();
             let mut command = self.case.command(
@@ -78,8 +76,11 @@ mod tests {
                 self.flags
                     .iter()
                     .map(String::as_str)
-                    .filter(|&flag| builds || !BUILD_ONLY.contains(&flag)),
+                    .filter(|&flag| builds || flag != SANDBOXED),
             );
+            if builds {
+                args.push(MINIMAL);
+            }
             args.extend(rest);
             let wrapper = self.case.wrapper();
             let bin = wrapper.parent().expect("the wrapper sits in a bin dir");

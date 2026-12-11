@@ -7,8 +7,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//appimage:__subpackages__"])
 
-_LINUX = ["@platforms//os:linux"]
-
 rust_library(
     name = "appimage_packer_lib",
     srcs = ["src/lib.rs"],
@@ -50,7 +48,6 @@ rust_test(
     aliases = aliases(),
     crate = ":appimage_packer_lib",
     env = {"RUST_TEST_THREADS": "1"},
-    target_compatible_with = _LINUX,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

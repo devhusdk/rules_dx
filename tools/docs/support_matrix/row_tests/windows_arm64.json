@@ -56,9 +56,7 @@
     "hermetic-consumer",
     "hermetic-qualification",
     "manual",
-    "no-cache",
     "no-coverage",
-    "no-remote",
     "no-sandbox",
     "requires-network",
     "resources:nested_bazel:1"

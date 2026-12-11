@@ -51,3 +51,15 @@ pub fn zip_listing(archive: &Path) -> Vec<String> {
         File::open(archive).unwrap_or_else(|error| panic!("open {}: {error}", archive.display()));
     zip_names(file).unwrap_or_else(|error| panic!("list {}: {error}", archive.display()))
 }
+
+/// Maps an Android ABI name to the ELF machine name its native libraries report.
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn abi_machine(abi: &str) -> &'static str {
+    match abi {
+        "arm64-v8a" => "aarch64",
+        "x86_64" => "x86_64",
+        other => panic!("unknown abi {other}"),
+    }
+}

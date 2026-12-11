@@ -55,8 +55,10 @@ impl QualityWorkspace {
     #[must_use]
     #[inline]
     pub fn new(name: &str) -> Self {
-        let workspace_guard = temp_dir(&format!("{name}-ws"));
-        let temp_guard = temp_dir(&format!("{name}-tmp"));
+        let workspace_guard = dx_test_scratch::scratch(&format!("dx-exec-quality-test-{name}-ws-"))
+            .expect("scratch dir");
+        let temp_guard = dx_test_scratch::scratch(&format!("dx-exec-quality-test-{name}-tmp-"))
+            .expect("scratch dir");
         Self {
             workspace: workspace_guard.path().to_path_buf(),
             temp: temp_guard.path().to_path_buf(),
@@ -103,15 +105,6 @@ impl QualityWorkspace {
     pub fn write_source(&self, path: &str, text: &str) {
         write_source(&self.workspace, path, text);
     }
-}
-
-#[must_use]
-#[inline]
-pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
-    must(
-        dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")),
-        "scratch dir",
-    )
 }
 
 #[inline]

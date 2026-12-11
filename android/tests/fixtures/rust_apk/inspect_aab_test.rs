@@ -3,17 +3,9 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use dx_testing::package::{elf_facts, zip_entry, zip_listing};
+    use dx_testing::package::{abi_machine, elf_facts, zip_entry, zip_listing};
     use dx_testing::path_text;
     use std::path::Path;
-
-    fn machine(abi: &str) -> &'static str {
-        match abi {
-            "arm64-v8a" => "aarch64",
-            "x86_64" => "x86_64",
-            other => panic!("unknown abi {other}"),
-        }
-    }
 
     fn xpath(aab: &Path, tmp: &Path, query: &str) -> String {
         let run = dx_testing::command_for(&dx_testing::env_file("INSPECT_BUNDLETOOL"), &[])
@@ -97,7 +89,7 @@ mod tests {
             let so = format!("base/lib/{abi}/lib{lib}.so");
             let bytes = zip_entry(&aab, &so).unwrap_or_else(|| panic!("bundle misses {so}"));
             let elf = elf_facts(&bytes);
-            assert_eq!(elf.machine, machine(abi), "{so} is not built for {abi}");
+            assert_eq!(elf.machine, abi_machine(abi), "{so} is not built for {abi}");
             assert!(
                 elf.symbols
                     .iter()

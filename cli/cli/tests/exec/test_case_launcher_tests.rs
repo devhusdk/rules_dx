@@ -5,10 +5,8 @@ use std::process::{Command, Stdio};
 
 use dx_plan::disk::WARN_BELOW_ENV;
 
-use super::test_support::{encode_bep, install_fake_bazel};
+use super::test_support::{ACME_MODULE, encode_bep, install_fake_bazel};
 use serde_json::{Value, json};
-
-const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 const FRESH_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="fresh"><testcase name="adds" classname="math"/><testcase name="divides" classname="math"><failure message="expected 2, got 3">trace</failure></testcase></testsuite></testsuites>"#;
 
@@ -48,7 +46,7 @@ fn run(
     for dir in [&workspace, &bin, &tmp, &logs, &workspace.join(".dx")] {
         fs::create_dir_all(dir).expect("dir");
     }
-    fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);

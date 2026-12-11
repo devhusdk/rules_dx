@@ -1,11 +1,9 @@
-use super::test_support::install_fake_bazel;
+use super::test_support::{SAMPLE_MODULE, install_fake_bazel};
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 struct Finished {
     code: Option<i32>,
@@ -37,7 +35,7 @@ fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
     for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
         fs::create_dir_all(dir).expect("probe dir");
     }
-    fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);

@@ -5,7 +5,7 @@ use super::{
 use crate::quality_apply;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_exec_core::common::{FileChange, apply_to_bytes, read_output_events};
-use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full, temp_dir};
+use dx_exec_quality_testing::{LAST_EVENT, QualityWorkspace, diagnostic, result_full};
 use dx_output::{DiagnosticEvent, Severity, Snapshot};
 use quality_result::decode_validated;
 use quality_result::{encode_validated, proto};
@@ -191,7 +191,7 @@ fn unstable_description_names_target_configuration_and_cause() {
 
 #[test]
 fn invalid_output_group_rejected() {
-    let dir = temp_dir("group-tmp");
+    let dir = dx_test_scratch::scratch("dx-exec-quality-test-group-tmp-").expect("scratch dir");
     let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
     let Err(error) = collect_results_in(

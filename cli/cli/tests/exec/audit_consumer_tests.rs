@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
-    use super::super::test_support::Harness;
+    use super::super::test_support::{Harness, PYPROJECT, UV_LOCK};
     use super::super::test_support::{LAST_EVENT, encode_bep, write_bep_artifact};
     use super::super::test_support::{event_kinds, json_events};
     use dx_adopt::dependency_sets;
@@ -12,22 +12,6 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const PYPROJECT: &str = r#"
-[project]
-name = "project"
-version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = ["anyio>=4"]
-"#;
-    const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[[package]]
-name = "anyio"
-version = "4.0.0"
-source = { registry = "https://pypi.org/simple" }
-"#;
     const NO_ADVISORIES: &str = "[]";
     const DJANGO_ADVISORY: &str = r#"[{
         "id": "PYSEC-2021-0001",

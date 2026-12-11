@@ -940,7 +940,7 @@ mod tests {
         hook: Option<&str>,
         fail: Option<(&str, &str)>,
     ) -> Fixture {
-        let dir = test_env::temp_dir("update-pr");
+        let dir = dx_test_scratch::scratch("dx-exec-update-test-update-pr-").unwrap();
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");
         fs::create_dir_all(&work).expect("mkdir");

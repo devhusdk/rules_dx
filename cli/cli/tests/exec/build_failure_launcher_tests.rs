@@ -1,10 +1,9 @@
-use super::test_support::{encode_bep, install_fake_bazel};
+use super::test_support::{ACME_MODULE, encode_bep, install_fake_bazel};
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::process::{Command, Stdio};
 
-const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
 #[cfg(unix)]
 const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
@@ -26,7 +25,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
     for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
         fs::create_dir_all(dir).expect("dir");
     }
-    fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
@@ -151,7 +150,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
         fs::create_dir_all(dir).expect("dir");
     }
-    fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);

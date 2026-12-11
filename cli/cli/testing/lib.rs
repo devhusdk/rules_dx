@@ -372,8 +372,9 @@ impl<C: Cli> Harness<C> {
 
     #[must_use]
     pub fn new(name: &str) -> Self {
-        let workspace_guard = temp_dir(&format!("{name}-ws"));
-        let temp_guard = temp_dir(&format!("{name}-tmp"));
+        let workspace_guard =
+            dx_test_scratch::scratch(&format!("dx-exec-test-{name}-ws-")).unwrap();
+        let temp_guard = dx_test_scratch::scratch(&format!("dx-exec-test-{name}-tmp-")).unwrap();
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
@@ -993,10 +994,28 @@ pub fn cut_off_bep(event: &str) -> Vec<u8> {
     frame
 }
 
-#[must_use]
-pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
-}
+/// pyproject.toml shared by the uv consumer fixtures.
+pub const PYPROJECT: &str = r#"
+[project]
+name = "project"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["anyio>=4"]
+"#;
+/// uv.lock matching `PYPROJECT`.
+pub const UV_LOCK: &str = r#"
+version = 1
+requires-python = ">=3.9"
+
+[[package]]
+name = "anyio"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+"#;
+/// MODULE.bazel for the renamed-module launcher fixtures.
+pub const ACME_MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
+/// MODULE.bazel for the sample-module stream fixtures.
+pub const SAMPLE_MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 pub fn expect_args_contain<S>(argv: &[S], wanted: &[&str])
 where
@@ -1296,8 +1315,9 @@ pub fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
 
 #[must_use]
 pub fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
-    let workspace_guard = temp_dir(&format!("{name}-ws"));
-    let artifacts_guard = temp_dir(&format!("{name}-artifacts"));
+    let workspace_guard = dx_test_scratch::scratch(&format!("dx-exec-test-{name}-ws-")).unwrap();
+    let artifacts_guard =
+        dx_test_scratch::scratch(&format!("dx-exec-test-{name}-artifacts-")).unwrap();
     let first = artifacts_guard.path().join("first.txt");
     let second = artifacts_guard.path().join("second.txt");
     std::fs::write(&first, "first").expect("artifact");

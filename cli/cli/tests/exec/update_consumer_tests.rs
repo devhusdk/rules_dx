@@ -1,4 +1,4 @@
-use super::test_support::Harness;
+use super::test_support::{Harness, PYPROJECT, UV_LOCK};
 use super::test_support::{event_kinds, json_events};
 use super::update_live::{Launch, ScriptRunner, fake_pinned};
 use alloc::collections::BTreeMap;
@@ -11,22 +11,6 @@ use std::path::Path;
 use std::path::PathBuf;
 
 const UV_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"deps\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\nuv.project(hub_name = \"deps\", pyproject = \"//services/worker:pyproject.toml\", lock = \"//services/worker:uv.lock\")\n";
-const PYPROJECT: &str = r#"
-[project]
-name = "project"
-version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = ["anyio>=4"]
-"#;
-const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[[package]]
-name = "anyio"
-version = "4.0.0"
-source = { registry = "https://pypi.org/simple" }
-"#;
 const MIXED_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"deps\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//consumer-npm/jobs:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//consumer-npm/web:pnpm-lock.yaml\")\n";
 const PACKAGE_JSON: &str = "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n";
 const PNPM_LOCK: &str = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
@@ -210,7 +194,7 @@ fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
 
 #[test]
 fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
-    let base = super::test_support::temp_dir("uv-fallback");
+    let base = dx_test_scratch::scratch("dx-exec-test-uv-fallback-").unwrap();
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("fallback", UV_MODULE, true);
@@ -235,7 +219,7 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
 
 #[test]
 fn consumer_offline_check_disables_repository_downloads_for_resolution() {
-    let base = super::test_support::temp_dir("uv-offline");
+    let base = dx_test_scratch::scratch("dx-exec-test-uv-offline-").unwrap();
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("offline", UV_MODULE, true);
@@ -274,7 +258,7 @@ fn consumer_failed_resolution_is_unavailable_with_the_detail_and_queried_once() 
 
 #[test]
 fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
-    let base = super::test_support::temp_dir("uv-wrong-version");
+    let base = dx_test_scratch::scratch("dx-exec-test-uv-wrong-version-").unwrap();
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     runner.version = Some("uv 0.1.0".to_owned());

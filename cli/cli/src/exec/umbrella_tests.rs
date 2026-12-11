@@ -3,7 +3,7 @@ use super::super::test_support::{
     SeenEnv, TYPECHECK_ASPECT, TestResultArgs, aspect_events, build_metrics_line, encode_bep,
     event, events_of_kind, failed_action, failed_target, finished_actions, graph_rule,
     intended_modify, intended_witness, intended_witness_failed, invocation, json_events,
-    stderr_file, temp_dir, test_result_full_line, write_bep_artifact,
+    stderr_file, test_result_full_line, write_bep_artifact,
 };
 use super::*;
 use alloc::collections::BTreeMap;
@@ -2527,7 +2527,7 @@ fn umbrella_stdout_write_failure_is_operational() {
 
 #[test]
 fn collector_classifies_every_capture_state() {
-    let dir = temp_dir("umbrella-collector");
+    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-").unwrap();
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");
@@ -2580,7 +2580,7 @@ fn collector_classifies_every_capture_state() {
 
 #[test]
 fn collector_merges_a_complete_run_deterministically() {
-    let dir = temp_dir("umbrella-collector-complete");
+    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-complete-").unwrap();
     let captures: Vec<PathBuf> = ["lint", "typecheck"]
         .iter()
         .map(|name| {
@@ -3107,7 +3107,7 @@ fn check_failed_phase_with_a_failed_report_write_keeps_its_exit() {
 
 #[test]
 fn collector_keeps_what_a_failed_phase_wrote() {
-    let dir = temp_dir("umbrella-collector-failed");
+    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-failed-").unwrap();
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");

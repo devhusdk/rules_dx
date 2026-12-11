@@ -157,7 +157,7 @@ def _prune(rctx, windows):
 
 def _otp_repo_impl(rctx):
     cell = CELLS[rctx.attr.cell]
-    fetch_pinned(rctx, urls = cell.otp_urls, sha256 = cell.otp_sha256, canonical_id = " ".join(cell.otp_urls), strip_prefix = cell.strip_prefix)
+    fetch_pinned(rctx, urls = cell.otp_urls, sha256 = cell.otp_sha256, strip_prefix = cell.strip_prefix)
     if rctx.read("releases/" + OTP_RELEASE + "/OTP_VERSION").strip() != OTP_VERSION:
         fail("OTP archive is not release " + OTP_VERSION)
     windows = is_windows_cell(cell)

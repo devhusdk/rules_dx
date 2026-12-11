@@ -68,7 +68,6 @@ def _pinned_archive_impl(rctx):
         urls = rctx.attr.urls,
         sha256 = rctx.attr.sha256,
         integrity = rctx.attr.integrity,
-        canonical_id = " ".join(rctx.attr.urls),
         download_as = rctx.attr.download_as,
         executable = rctx.attr.executable,
         output = rctx.attr.extract_to,

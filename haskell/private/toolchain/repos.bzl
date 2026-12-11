@@ -508,7 +508,6 @@ def _cross_libdir(rctx, target):
         rctx,
         urls = target.ghc.urls,
         sha256 = target.ghc.sha256,
-        canonical_id = " ".join(target.ghc.urls),
         strip_prefix = target.ghc.strip_prefix,
         output = TARGET_DIR,
     )
@@ -543,14 +542,12 @@ def _ghc_repo_impl(rctx):
         rctx,
         urls = host.ghc.urls,
         sha256 = host.ghc.sha256,
-        canonical_id = " ".join(host.ghc.urls),
         strip_prefix = host.ghc.strip_prefix,
     )
     fetch_pinned(
         rctx,
         urls = host.cabal.urls,
         sha256 = host.cabal.sha256,
-        canonical_id = " ".join(host.cabal.urls),
         output = "cabal",
     )
     for path in GHC_DROPPED_PATHS:

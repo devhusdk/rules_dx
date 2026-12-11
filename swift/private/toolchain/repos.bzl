@@ -157,7 +157,7 @@ _PATCHELF = "_patchelf"
 def _fetch_pinned_tool(repository_ctx, cells, cell, output):
     """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
     pin = json.decode(cells)[cell]
-    fetch_pinned(repository_ctx, urls = pin["urls"], sha256 = pin["sha256"], canonical_id = " ".join(pin["urls"]), output = output, strip_prefix = pin.get("strip_prefix", ""))
+    fetch_pinned(repository_ctx, urls = pin["urls"], sha256 = pin["sha256"], output = output, strip_prefix = pin.get("strip_prefix", ""))
     return repository_ctx.path(output + "/" + pin["binary"])
 
 def _linux_host(repository_ctx):

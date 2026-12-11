@@ -80,7 +80,7 @@ def _package_files(rctx, package):
         (manifests[0], "manifest", directory + "/manifest", {"Accept": _MANIFEST}),
         (layers[0], "layer", directory + "/main.json", {}),
     ]:
-        result = fetch_pinned(rctx, urls = archive["urls"], download_as = output, sha256 = archive["sha256"], canonical_id = " ".join(archive["urls"]), headers = headers, allow_fail = True)
+        result = fetch_pinned(rctx, urls = archive["urls"], download_as = output, sha256 = archive["sha256"], headers = headers, allow_fail = True)
         if not result.success:
             _fail(fetch_failure(ref, what, "sha256:" + archive["sha256"], archive["urls"][0]))
     found, error = module_layer(ref, rctx.read(directory + "/manifest"))

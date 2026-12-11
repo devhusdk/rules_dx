@@ -19,7 +19,7 @@ filegroup(
 def _coverage_runtime_impl(rctx):
     for pin in [rctx.attr.php, rctx.attr.pcov]:
         sha256, urls = pin[0], pin[1:]
-        fetch_pinned(rctx, urls = urls, sha256 = sha256, canonical_id = " ".join(urls), type = "zip")
+        fetch_pinned(rctx, urls = urls, sha256 = sha256, type = "zip")
     for path in COVERAGE_RUNTIME_FILES:
         if not rctx.path(path).exists:
             fail(rctx.name + ": the coverage runtime has no " + path)

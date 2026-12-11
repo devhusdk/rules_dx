@@ -37,7 +37,6 @@ def _hex_repo_impl(rctx):
                 rctx,
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
-                canonical_id = " ".join(archive["urls"]),
                 output = scratch,
                 type = "tar",
             )

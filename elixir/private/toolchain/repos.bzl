@@ -130,7 +130,7 @@ credo_repo = repository_rule(
 )
 
 def _dist_impl(rctx):
-    fetch_pinned(rctx, urls = ELIXIR_URLS, sha256 = ELIXIR_SHA256, canonical_id = " ".join(ELIXIR_URLS), type = "zip")
+    fetch_pinned(rctx, urls = ELIXIR_URLS, sha256 = ELIXIR_SHA256, type = "zip")
     if rctx.read("VERSION").strip() != ELIXIR_VERSION:
         fail("Elixir archive is not release " + ELIXIR_VERSION)
     for app in ELIXIR_APPLICATIONS:

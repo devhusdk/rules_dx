@@ -49,7 +49,6 @@ def _archive_impl(rctx):
         rctx,
         urls = rctx.attr.urls,
         sha256 = rctx.attr.sha256,
-        canonical_id = " ".join(rctx.attr.urls),
         download_as = rctx.attr.download_as,
         strip_prefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,

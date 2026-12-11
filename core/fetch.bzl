@@ -14,8 +14,9 @@ def output_error(name, kind, output):
         return "{}: output is for archives only, not type {}".format(name, kind)
     return ""
 
-def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
-    """Downloads one digest-pinned archive from `urls` and returns the download result."""
+def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
+    """Downloads one digest-pinned archive from `urls`, keyed by the joined urls unless canonical_id is set, and returns the download result."""
+    canonical_id = canonical_id or " ".join(urls)
     error = digest_error(rctx.name, sha256, integrity)
     if error:
         fail(error)

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("//core:platform_key.bzl", "on_os")
+load("//core:platform_key.bzl", "only_on")
 load(":coverage_sources.bzl", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
 
 visibility(["//core/..."])
@@ -10,9 +10,9 @@ visibility(["//core/..."])
 _PACKAGE = "core/quality/testdata/coverage_sources/"
 _FIXTURES = "//core/quality/testdata/coverage_sources:"
 
-_ZIG_COVERAGE_COMPATIBLE_WITH = on_os(["@platforms//:incompatible"], linux = [], macos = [])
+_ZIG_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos")])
 
-_KCOV_COVERAGE_COMPATIBLE_WITH = on_os(["@platforms//:incompatible"], linux = [])
+_KCOV_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux")])
 
 def _coverage_fixture_impl(ctx):
     """Reports its srcs as instrumented files."""

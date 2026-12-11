@@ -19,6 +19,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 ";
 
     fn stage(prefix: &str, artifact: &Path, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
+        let _hold = dx_testing::holding();
         let scratch = dx_test_scratch::scratch(prefix).unwrap();
         let dir = scratch.path();
         let target = dir.join(name);
@@ -33,7 +34,6 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn optimized_native_release_runs_relocated() {
-        let _serial = dx_testing::serial();
         let (scratch, bin) = stage(
             "tasks-release",
             &dx_testing::env_file("DX_TASKS_RELEASE"),
@@ -42,6 +42,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let dir = scratch.path();
         let notes = format!("--asset={}", dir.join("notes.txt").display());
         let board = dir.join("board.txt");
+        let _fork = dx_testing::forking();
         let result = dx_testing::run(
             &bin,
             &[
@@ -59,7 +60,6 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn optimized_wasi_release_runs_relocated_under_wasmtime() {
-        let _serial = dx_testing::serial();
         let (scratch, module) = stage(
             "tasks-wasi-release",
             &dx_testing::env_file("DX_TASKS_WASI_RELEASE"),
@@ -68,6 +68,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let bytes = fs::read(&module).expect("read the module");
         assert_eq!(&bytes[..4], b"\0asm", "release module is not Wasm");
         let preopen = format!("{}::/data", scratch.path().display());
+        let _fork = dx_testing::forking();
         let result = dx_testing::run(
             &dx_testing::env_file("DX_WASMTIME"),
             &[
@@ -89,12 +90,12 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn wasi_module_without_a_preopen_reports_unreadable() {
-        let _serial = dx_testing::serial();
         let (_scratch, module) = stage(
             "tasks-wasi-capability",
             &dx_testing::env_file("DX_TASKS_WASI_RELEASE"),
             "tasks.wasm",
         );
+        let _fork = dx_testing::forking();
         let result = dx_testing::run(
             &dx_testing::env_file("DX_WASMTIME"),
             &[

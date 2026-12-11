@@ -11,9 +11,11 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
-    let _guard = dx_testing::serial();
+    let hold = dx_testing::holding();
     let _unused = fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
         .map_err(|err| format!("cannot copy the harness to {}: {err}", exe.display()))?;
+    drop(hold);
+    let _fork = dx_testing::forking();
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

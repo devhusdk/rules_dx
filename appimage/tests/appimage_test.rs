@@ -29,7 +29,7 @@ mod tests {
     }
 
     fn relocate(source: &Path, dir: &str) -> (impl Drop + use<>, PathBuf) {
-        let _guard = dx_testing::serial();
+        let _guard = dx_testing::holding();
         let scratch_guard = dx_test_scratch::scratch("appimage").unwrap();
         let scratch = scratch_guard.path();
         let moved = scratch.join(dir);
@@ -47,14 +47,14 @@ mod tests {
         let mut envs = RUN_ENV.to_vec();
         envs.push(("TMPDIR", tmp));
         envs.push(("HOME", tmp));
-        let _guard = dx_testing::serial();
+        let _guard = dx_testing::forking();
         dx_testing::run(image, args, &envs).expect("spawn image")
     }
 
     fn extract(image: &Path) -> PathBuf {
         let dir = image.parent().expect("parent").join("extracted");
         fs::create_dir_all(&dir).expect("create extract dir");
-        let _guard = dx_testing::serial();
+        let _guard = dx_testing::forking();
         let output = Command::new(image)
             .arg("--appimage-extract")
             .current_dir(&dir)

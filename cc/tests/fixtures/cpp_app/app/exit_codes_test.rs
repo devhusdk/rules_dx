@@ -18,14 +18,15 @@ mod tests {
     }
 
     fn pantry(args: &[&str], working_dir: Option<&PathBuf>, runfiles: bool) -> Output {
-        let _spawn = dx_testing::serial();
         let scratch = dx_test_scratch::scratch("pantry").expect("scratch");
         let binary = dx_testing::env_file("PANTRY_BIN");
-        let mut command = Command::new(if runfiles {
+        let program = if runfiles {
             binary
         } else {
+            let _hold = dx_testing::holding();
             isolated(&binary, scratch.path())
-        });
+        };
+        let mut command = Command::new(program);
         let mut configured = command
             .args(args)
             .current_dir(scratch.path())
@@ -38,6 +39,7 @@ mod tests {
         if let Some(dir) = working_dir {
             configured = configured.env("BUILD_WORKING_DIRECTORY", dir);
         }
+        let _fork = dx_testing::forking();
         configured.run_output().expect("pantry runs")
     }
 

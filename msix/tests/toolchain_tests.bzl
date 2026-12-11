@@ -18,7 +18,7 @@ def _checks():
         expect_true("accepted hub has no error", UNACCEPTED not in accepted and "error =" not in accepted),
         expect_contains("unaccepted hub names the license", unaccepted, LICENSE),
         expect_true("unaccepted hub downloads nothing", "bin/" not in unaccepted),
-        expect_equal("windows is compatible and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({"@platforms//os:windows": [], "//conditions:default": [Label("@platforms//:incompatible"), Label("//core/platforms:msix_unsupported")]}))),
+        expect_equal("windows is compatible and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({Label("@platforms//os:windows"): [], "//conditions:default": [Label("@platforms//:incompatible"), Label("//core/platforms:msix_unsupported")]}))),
         expect_equal("windows is not repeated", extra_constraints(["@platforms//os:windows", "//x:y"]), ["//x:y"]),
         expect_equal("good min version", msix_named_version_errors("min_version", "10.0.17763.0"), []),
         expect_true("short min version", len(msix_named_version_errors("min_version", "10.0")) == 1),

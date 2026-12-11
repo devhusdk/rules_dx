@@ -27,7 +27,7 @@ python_test(
     runner = "plain",
     target_compatible_with = select({
         "@platforms//os:linux": [],
-        "@platforms//os:windows": ["@platforms//cpu:x86_64"],
+        "@platforms//os:windows": platform_constraints("windows_x86_64"),
         "//conditions:default": platform_constraints("macos_arm64"),
     }),
     deps = [

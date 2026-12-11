@@ -561,11 +561,6 @@ impl fmt::Display for ToolError {
 }
 
 impl core::error::Error for ToolError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match *self {
             Self::Bcr(ref source) => Some(source),

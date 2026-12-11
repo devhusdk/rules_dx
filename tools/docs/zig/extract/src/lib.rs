@@ -52,11 +52,6 @@ impl fmt::Display for ZigExtractError {
 
 impl Error for ZigExtractError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),

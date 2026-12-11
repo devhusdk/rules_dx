@@ -164,11 +164,6 @@ impl fmt::Display for BrowserError {
 
 impl Error for BrowserError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn description(&self) -> &'static str {
         "browser error"
     }

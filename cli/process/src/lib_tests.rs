@@ -102,25 +102,6 @@ fn override_without_marker_fails() {
 }
 
 #[test]
-fn legacy_markers_report_migration() {
-    let cases: [(&str, &str, Option<&str>); 3] = [
-        ("/other/WORKSPACE", "/repo", Some("/other")),
-        ("/repo/WORKSPACE", "/repo/sub", None),
-        ("/repo/WORKSPACE.bazel", "/repo/sub", None),
-    ];
-    for (marker, start, override_dir) in cases {
-        let fs = FakeFs::with_files(&[marker]);
-        let err =
-            discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
-        assert!(
-            matches!(err, DiscoverError::UnsupportedLegacy { dir: ref _dir }),
-            "{marker}: {err:?}"
-        );
-        assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
-    }
-}
-
-#[test]
 fn missing_module_lists_searched_and_suggests_override() {
     let fs = FakeFs::with_files(&[]);
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
@@ -132,13 +113,6 @@ fn missing_module_lists_searched_and_suggests_override() {
     );
     assert!(err.to_string().contains("--workspace"));
     assert!(err.to_string().contains("or run dx init here to start one"));
-}
-
-#[test]
-fn a_module_above_a_legacy_marker_wins() {
-    let fs = FakeFs::with_files(&["/repo/MODULE.bazel", "/repo/sub/WORKSPACE"]);
-    let found = discover(Path::new("/repo/sub"), None, &fs).expect("module wins");
-    assert_eq!(found, PathBuf::from("/repo"));
 }
 
 #[test]

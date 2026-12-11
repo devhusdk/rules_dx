@@ -220,10 +220,6 @@ fn collect_init_notes(
 ) -> Result<Vec<String>, i32> {
     let root = target.root.as_path();
     let mut notes = Vec::new();
-    notes
-        .extend(dx_adopt::workspace_finding(root).map(|file_item| {
-            format!("{} ({}:{})", file_item.hint, file_item.file, file_item.line)
-        }));
     let plan = dx_adopt::preflight(root, &dx_adopt::render_consumer_module_setup());
     if plan.applicable {
         let hard: Vec<&str> = plan.hard().map(|file| file.subject.as_str()).collect();
@@ -419,33 +415,8 @@ fn emit_check_plan(
     plan: Option<&dx_adopt::Preflight>,
     json: bool,
     out: &mut dyn Write,
-    err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let workspace = target.root.as_path();
     let module = target.module.as_str();
-    if let Some(file_value) = dx_adopt::workspace_finding(workspace) {
-        if json {
-            let event = init_plan_event(&PlanFindingEvent {
-                after: file_value.after,
-                before: file_value.before,
-                file: file_value.file,
-                hint: file_value.hint,
-                kind: file_value.kind.id().to_owned(),
-                line: file_value.line,
-                strength: "advisory".to_owned(),
-                subject: file_value.subject,
-            });
-            emit_built(out, event)?;
-        } else if !summaries_suppressed(invocation) {
-            write_stderr(
-                err,
-                format_args!(
-                    "advisory: {} ({}:{})\n",
-                    file_value.hint, file_value.file, file_value.line
-                ),
-            );
-        }
-    }
     if let (Some(plan), true) = (plan, json) {
         for file_value in &plan.findings {
             let event = init_plan_event(&PlanFindingEvent {
@@ -558,7 +529,7 @@ fn check_init(
     {
         return exit;
     }
-    if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, out, err) {
+    if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, out) {
         return exit;
     }
     let conflicts: Vec<String> = plan
@@ -1107,29 +1078,6 @@ mod tests {
         assert_eq!(file["line"], 3i32);
         assert_eq!(file["strength"], "advisory");
         assert!(file["hint"].as_str().is_some_and(|head| !head.is_empty()));
-    }
-
-    #[test]
-    fn init_check_reports_workspace_as_advisory_and_keeps_the_exit_code() {
-        let root = adopted_root("dx-adopt-init-workspace-", "");
-        let (before, _, _) = run(&invocation(&["init"]), &root);
-        fs::write(root.join("WORKSPACE"), "").expect("workspace");
-        let (code, out, err) = run(&invocation(&["init"]), &root);
-        assert_eq!(code, before, "{out}{err}");
-        assert!(
-            err.contains(
-                "advisory: WORKSPACE is not read by Bazel 9; move its repos to MODULE.bazel"
-            ),
-            "{err}"
-        );
-        let (code_15, out_7, err_8) = run(&invocation(&["init", "--output=json"]), &root);
-        assert_eq!(code_15, before, "{out_7}{err_8}");
-        assert!(
-            events(&out_7).iter().any(
-                |error| error["kind"] == "workspace_ignored" && error["strength"] == "advisory"
-            ),
-            "{out_7}"
-        );
     }
 
     #[test]

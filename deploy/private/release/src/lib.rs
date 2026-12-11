@@ -153,16 +153,6 @@ impl fmt::Display for BcrError {
 
 impl core::error::Error for BcrError {
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::InvalidDigest { source, .. } => Some(source),
@@ -252,16 +242,6 @@ impl fmt::Display for TagError {
 
 impl core::error::Error for TagError {
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Candidate(source) | Self::RemoteTag { source, .. } => Some(source),
@@ -320,16 +300,6 @@ impl fmt::Display for ReleaseError {
 }
 
 impl core::error::Error for ReleaseError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
@@ -425,16 +395,6 @@ impl fmt::Display for SbomError {
 
 impl core::error::Error for SbomError {
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Render(source) => Some(source),
@@ -483,16 +443,6 @@ impl fmt::Display for SigningError {
 }
 
 impl core::error::Error for SigningError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
@@ -569,22 +519,7 @@ impl fmt::Display for NoticeTextError {
     }
 }
 
-impl core::error::Error for NoticeTextError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        None
-    }
-}
+impl core::error::Error for NoticeTextError {}
 
 #[derive(Debug)]
 pub enum NoticeError {
@@ -669,16 +604,6 @@ impl fmt::Display for NoticeError {
 }
 
 impl core::error::Error for NoticeError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {

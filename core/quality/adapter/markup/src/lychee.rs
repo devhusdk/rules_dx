@@ -28,7 +28,7 @@ pub fn parse_lychee(
             tool: TOOL,
         })?;
     let mut findings = Vec::new();
-    for key in ["error_map", "fail_map", "timeout_map"] {
+    for key in ["error_map", "timeout_map"] {
         let Some(section) = report.get(key) else {
             continue;
         };
@@ -45,7 +45,7 @@ pub fn parse_lychee(
             }
         }
     }
-    if report.get("error_map").is_none() && report.get("fail_map").is_none() {
+    if report.get("error_map").is_none() {
         return Err(ParseError::shape(TOOL, "missing error_map"));
     }
     findings.sort_by(|left, right| {
@@ -128,14 +128,6 @@ mod tests {
             "file:///s/docs/x.md#nope: Cannot find fragment"
         );
         assert_eq!(found[1].finding.start.line, 4);
-    }
-
-    #[test]
-    fn lychee_reads_the_older_fail_map() {
-        let old = DIRTY.replace("error_map", "fail_map");
-        let found =
-            parse_lychee(old.as_bytes(), b"", Some(2i32), &["/s/README.md"]).expect("parsed");
-        assert_eq!(found.len(), 2);
     }
 
     #[test]

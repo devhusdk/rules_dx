@@ -76,10 +76,6 @@ impl fmt::Display for HexError {
 }
 
 impl Error for HexError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Paths(ref source) | Self::TempDir(ref source) => Some(source),

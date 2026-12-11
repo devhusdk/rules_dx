@@ -73,12 +73,7 @@ impl fmt::Display for CommandError {
     }
 }
 
-impl Error for CommandError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
+impl Error for CommandError {}
 
 /// Event.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -93,14 +93,6 @@ impl fmt::Display for PowershellExtractError {
 }
 
 impl Error for PowershellExtractError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Io(ref error) => Some(error),

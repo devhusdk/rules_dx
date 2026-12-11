@@ -148,10 +148,6 @@ impl fmt::Display for PubError {
 }
 
 impl error::Error for PubError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),

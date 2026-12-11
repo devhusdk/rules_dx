@@ -60,7 +60,7 @@ pub use module_pin::{
     write_module_edit,
 };
 pub use ownership::Ownership;
-pub use preflight::{Finding, Preflight, preflight, render_plan_text, workspace_finding};
+pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{
     PresetDrift, PresetState, inspect_preset, preflight_preset, preset_drift, preset_files,
     preset_paths, write_preset,

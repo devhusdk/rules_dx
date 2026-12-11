@@ -161,11 +161,6 @@ impl fmt::Display for CratesError {
 
 impl Error for CratesError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Paths(ref source)

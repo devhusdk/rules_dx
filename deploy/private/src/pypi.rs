@@ -271,11 +271,6 @@ impl fmt::Display for PypiError {
 
 impl Error for PypiError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Basename(ref source)

@@ -109,10 +109,6 @@ impl fmt::Display for ApiCheckError {
 }
 
 impl Error for ApiCheckError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Breaking { .. } => None,

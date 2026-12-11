@@ -44,14 +44,6 @@ impl fmt::Display for HaskellExtractError {
 }
 
 impl Error for HaskellExtractError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         if let Self::Read(ref error) = *self {
             return Some(error);

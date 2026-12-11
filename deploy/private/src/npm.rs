@@ -135,10 +135,6 @@ impl fmt::Display for NpmError {
 }
 
 impl Error for NpmError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::TempDir(ref source)

@@ -487,16 +487,6 @@ impl fmt::Display for CellError {
 
 impl StdError for CellError {
     #[inline]
-    fn cause(&self) -> Option<&dyn StdError> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match *self {
             Self::Clear { ref source, .. } | Self::Copy { ref source, .. } => Some(source),

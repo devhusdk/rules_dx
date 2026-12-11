@@ -178,11 +178,6 @@ impl fmt::Display for RunError {
 
 impl Error for RunError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn description(&self) -> &str {
         match *self {
             Self::Failed {

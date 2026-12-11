@@ -222,10 +222,6 @@ impl fmt::Display for PagesError {
 }
 
 impl error::Error for PagesError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::List(ref source) => Some(source),

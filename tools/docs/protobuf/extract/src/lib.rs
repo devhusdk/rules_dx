@@ -88,14 +88,6 @@ impl fmt::Display for ArgsError {
 }
 
 impl Error for ArgsError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Flag(ref error) => Some(error),
@@ -135,14 +127,6 @@ impl fmt::Display for ProtobufExtractError {
 }
 
 impl Error for ProtobufExtractError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref error) => Some(error),

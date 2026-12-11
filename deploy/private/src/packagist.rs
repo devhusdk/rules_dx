@@ -56,10 +56,6 @@ impl fmt::Display for PackagistError {
 }
 
 impl Error for PackagistError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Read(ref source) => Some(source),

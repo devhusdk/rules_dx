@@ -86,16 +86,6 @@ impl fmt::Display for WorkflowError {
 
 impl core::error::Error for WorkflowError {
     #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self.problem {
             Problem::Yaml(ref source) => Some(source),

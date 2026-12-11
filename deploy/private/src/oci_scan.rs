@@ -45,11 +45,6 @@ impl fmt::Display for ScanError {
 
 impl Error for ScanError {
     #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::Audit(ref source) => Some(source),

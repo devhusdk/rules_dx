@@ -205,11 +205,6 @@ pub enum DiscoverError {
     UnreadableMarker { path: PathBuf, reason: String },
     #[error("--workspace {path}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
     UnreadableOverride { path: PathBuf, reason: String },
-    #[error(
-        "{dir} has a WORKSPACE file but no MODULE.bazel; add MODULE.bazel to use dx (unsupported_workspace)",
-        dir = dir.display()
-    )]
-    UnsupportedLegacy { dir: PathBuf },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -504,10 +499,6 @@ fn has_module(fs: &dyn Fs, dir: &Path) -> bool {
     fs.is_file(&dir.join("MODULE.bazel"))
 }
 
-fn legacy_marker(fs: &dyn Fs, dir: &Path) -> bool {
-    fs.is_file(&dir.join("WORKSPACE")) || fs.is_file(&dir.join("WORKSPACE.bazel"))
-}
-
 #[must_use]
 #[inline]
 pub fn home_dir() -> Option<PathBuf> {
@@ -591,17 +582,11 @@ pub fn discover(
                 reason,
             });
         }
-        if legacy_marker(fs, dir) {
-            return Err(DiscoverError::UnsupportedLegacy {
-                dir: dir.to_path_buf(),
-            });
-        }
         return Err(DiscoverError::InvalidOverride {
             path: dir.to_path_buf(),
         });
     }
     let mut searched = Vec::new();
-    let mut legacy: Option<PathBuf> = None;
     for dir in start.ancestors() {
         searched.push(dir.to_path_buf());
         if has_module(fs, dir) {
@@ -613,12 +598,6 @@ pub fn discover(
                 reason,
             });
         }
-        if legacy.is_none() && legacy_marker(fs, dir) {
-            legacy = Some(dir.to_path_buf());
-        }
-    }
-    if let Some(dir) = legacy {
-        return Err(DiscoverError::UnsupportedLegacy { dir });
     }
     Err(DiscoverError::NotFound { searched })
 }
@@ -637,9 +616,6 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
                 Ok(workspace) => Ok(workspace),
                 Err(DiscoverError::InvalidOverride { path: _original }) => {
                     Err(DiscoverError::InvalidOverride { path: display })
-                }
-                Err(DiscoverError::UnsupportedLegacy { dir: _original }) => {
-                    Err(DiscoverError::UnsupportedLegacy { dir: display })
                 }
                 Err(DiscoverError::UnreadableOverride {
                     reason,

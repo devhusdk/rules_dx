@@ -51,22 +51,7 @@ impl fmt::Display for JsonError {
     }
 }
 
-impl Error for JsonError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        None
-    }
-}
+impl Error for JsonError {}
 
 impl From<JsonError> for String {
     #[inline]

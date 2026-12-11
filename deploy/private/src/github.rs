@@ -95,10 +95,6 @@ impl fmt::Display for GithubError {
 }
 
 impl error::Error for GithubError {
-    fn cause(&self) -> Option<&dyn error::Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
             Self::CrateVersion(ref source) => Some(source),

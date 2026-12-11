@@ -204,10 +204,6 @@ impl fmt::Display for MavenError {
 }
 
 impl Error for MavenError {
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match *self {
             Self::PomUtf8(ref source) => Some(source),

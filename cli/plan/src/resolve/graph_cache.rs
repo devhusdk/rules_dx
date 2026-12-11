@@ -207,9 +207,6 @@ pub(super) fn is_graph_input(name: &str) -> bool {
             | "MODULE.bazel"
             | "MODULE.bazel.lock"
             | "REPO.bazel"
-            | "WORKSPACE"
-            | "WORKSPACE.bazel"
-            | "WORKSPACE.bzlmod"
             | ".bazelignore"
             | ".bazelversion"
     ) || name.as_bytes().ends_with(b".bzl")

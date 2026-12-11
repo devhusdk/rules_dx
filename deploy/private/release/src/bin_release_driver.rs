@@ -95,16 +95,6 @@ impl fmt::Display for StageError {
 }
 
 impl core::error::Error for StageError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn core::error::Error> {
-        self.source()
-    }
-
-    #[inline]
-    fn description(&self) -> &'static str {
-        "description() is deprecated; use Display"
-    }
-
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::DuplicateName { .. } | Self::InvalidPath { .. } => None,

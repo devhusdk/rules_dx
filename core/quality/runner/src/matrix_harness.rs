@@ -35,8 +35,6 @@ const TMPDIR_ENV: &str = "TMPDIR";
 
 const UNDECLARED_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
 
-const UPDATE_ENV: &str = "UPDATE_EXPECT";
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessError {
     #[error("invalid manifest {path}: {detail}")]
@@ -431,7 +429,7 @@ pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
 
 fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), HarnessError> {
     let manifest_ref = &resolved.manifest;
-    if env::var(UPDATE_ENV).as_deref() == Ok("1") {
+    if dx_testing::update_expect() {
         let staged = stage_update(actual, &manifest_ref.update_file)?;
         println!(
             "snapshot UPDATE_EXPECT: staged fresh actual at {}",

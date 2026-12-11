@@ -327,49 +327,37 @@ sh_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
-sh_test(
-    name = "inspect_aab_test",
-    srcs = ["inspect_aab.sh"],
-    args = [
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :app_apk_aab_file)",
-        "com.example.dxrustapk",
-        "app_apk_bin",
-        "arm64-v8a,x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "31",
-        "1",
-        "1.0",
-    ],
-    data = [
-        ":app_apk_aab_file",
-        "//android/private/packaging:bundletool",
-        "@android_ndk_toolchain//:llvm_readelf",
-    ],
-    target_compatible_with = platform_constraints("linux_x86_64"),
-)
-
-sh_test(
-    name = "inspect_custom_aab_test",
-    srcs = ["inspect_aab.sh"],
-    args = [
-        "$(rootpath //android/private/packaging:bundletool)",
-        "$(rootpath :custom_apk_aab_file)",
-        "org.example.custom.dxrustapk",
-        "custom_apk_bin",
-        "x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "33",
-        "7",
-        "2.3",
-    ],
-    data = [
-        ":custom_apk_aab_file",
-        "//android/private/packaging:bundletool",
-        "@android_ndk_toolchain//:llvm_readelf",
-    ],
-    target_compatible_with = platform_constraints("linux_x86_64"),
-)
+[
+    rust_test(
+        name = name,
+        size = "small",
+        srcs = ["inspect_aab_test.rs"],
+        crate_root = "inspect_aab_test.rs",
+        data = [
+            aab,
+            "//android/private/packaging:bundletool",
+        ],
+        env = {
+            "INSPECT_AAB": "$(rootpath %s)" % aab,
+            "INSPECT_ABIS": abis,
+            "INSPECT_APP_ID": app_id,
+            "INSPECT_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
+            "INSPECT_LIB": lib,
+            "INSPECT_MIN_SDK": min_sdk,
+            "INSPECT_VERSION_CODE": version_code,
+            "INSPECT_VERSION_NAME": version_name,
+        },
+        target_compatible_with = platform_constraints("linux_x86_64"),
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, aab, app_id, lib, abis, min_sdk, version_code, version_name in [
+        ("inspect_aab_test", ":app_apk_aab_file", "com.example.dxrustapk", "app_apk_bin", "arm64-v8a,x86_64", "31", "1", "1.0"),
+        ("inspect_custom_aab_test", ":custom_apk_aab_file", "org.example.custom.dxrustapk", "custom_apk_bin", "x86_64", "33", "7", "2.3"),
+    ]
+]
 
 rust_test(
     name = "sign_test",
@@ -534,66 +522,43 @@ rust_test(
     ],
 )
 
-sh_test(
-    name = "inspect_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath :app_apk_file)",
-        "com.example.dxrustapk",
-        "app_apk_bin",
-        "arm64-v8a,x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "31",
-        "android.permission.INTERNET",
-        "1",
-        "1.0",
-    ],
-    data = [
-        ":app_apk_file",
-        "@android_ndk_toolchain//:llvm_readelf",
-        "@dx_android_sdk//:aapt",
-        "@dx_android_sdk//:apksigner_jar",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
-        "DX_JAVA": "$(JAVA_ROOTPATH)",
-    },
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-)
-
-sh_test(
-    name = "inspect_custom_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath :custom_apk_file)",
-        "org.example.custom.dxrustapk",
-        "custom_apk_bin",
-        "x86_64",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "33",
-        "android.permission.VIBRATE",
-        "7",
-        "2.3",
-        "android.permission.ACCESS_NETWORK_STATE",
-    ],
-    data = [
-        ":custom_apk_file",
-        "@android_ndk_toolchain//:llvm_readelf",
-        "@dx_android_sdk//:aapt",
-        "@dx_android_sdk//:apksigner_jar",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
-        "DX_JAVA": "$(JAVA_ROOTPATH)",
-    },
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
-)
+[
+    rust_test(
+        name = name,
+        size = "small",
+        srcs = ["inspect_apk_test.rs"],
+        crate_root = "inspect_apk_test.rs",
+        data = [
+            apk,
+            "@dx_android_sdk//:aapt",
+            "@dx_android_sdk//:apksigner_jar",
+            "@rules_java//toolchains:current_java_runtime",
+        ],
+        env = {
+            "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
+            "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
+            "DX_JAVA": "$(JAVA_ROOTPATH)",
+            "INSPECT_ABIS": abis,
+            "INSPECT_APK": "$(rootpath %s)" % apk,
+            "INSPECT_APP_ID": app_id,
+            "INSPECT_LIB": lib,
+            "INSPECT_MIN_SDK": min_sdk,
+            "INSPECT_PERMISSIONS": permissions,
+            "INSPECT_VERSION_CODE": version_code,
+            "INSPECT_VERSION_NAME": version_name,
+        },
+        target_compatible_with = platform_constraints("linux_x86_64"),
+        toolchains = ["@rules_java//toolchains:current_java_runtime"],
+        deps = [
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for name, apk, app_id, lib, abis, min_sdk, permissions, version_code, version_name in [
+        ("inspect_apk_test", ":app_apk_file", "com.example.dxrustapk", "app_apk_bin", "arm64-v8a,x86_64", "31", "android.permission.INTERNET", "1", "1.0"),
+        ("inspect_custom_apk_test", ":custom_apk_file", "org.example.custom.dxrustapk", "custom_apk_bin", "x86_64", "33", "android.permission.VIBRATE,android.permission.ACCESS_NETWORK_STATE", "7", "2.3"),
+        ("inspect_arm_apk_test", ":arm_apk_file", "com.example.dxrustapk", "arm_apk_bin", "arm64-v8a", "31", "android.permission.INTERNET", "1", "1.0"),
+    ]
+]
 
 [
     rust_test(
@@ -718,36 +683,6 @@ real_source_target(
         "starlark_platforms.bzl",
     ],
     tags = ["corpus"],
-)
-
-sh_test(
-    name = "inspect_arm_apk_test",
-    srcs = ["inspect_apk.sh"],
-    args = [
-        "$(rootpath :arm_apk_file)",
-        "com.example.dxrustapk",
-        "arm_apk_bin",
-        "arm64-v8a",
-        "$(rootpath @android_ndk_toolchain//:llvm_readelf)",
-        "31",
-        "android.permission.INTERNET",
-        "1",
-        "1.0",
-    ],
-    data = [
-        ":arm_apk_file",
-        "@android_ndk_toolchain//:llvm_readelf",
-        "@dx_android_sdk//:aapt",
-        "@dx_android_sdk//:apksigner_jar",
-        "@rules_java//toolchains:current_java_runtime",
-    ],
-    env = {
-        "DX_AAPT": "$(rootpath @dx_android_sdk//:aapt)",
-        "DX_APKSIGNER_JAR": "$(rootpath @dx_android_sdk//:apksigner_jar)",
-        "DX_JAVA": "$(JAVA_ROOTPATH)",
-    },
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchains = ["@rules_java//toolchains:current_java_runtime"],
 )
 
 real_source_target(

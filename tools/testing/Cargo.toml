@@ -37,6 +37,11 @@ name = "starlark_harness_exit_test"
 path = "starlark_harness_exit_test.rs"
 
 [dependencies]
+object = { version = "0.36", default-features = false, features = [
+  "std",
+  "read_core",
+  "elf",
+] }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]

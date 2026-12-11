@@ -1137,7 +1137,6 @@ mod tests {
         assert!(!outdir.join("github_dup-release").exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn github_live_run_calls_gh_with_tag_and_absolute_assets() {
         if env_test_in_child("github::tests::github_live_run_calls_gh_with_tag_and_absolute_assets")
@@ -1149,14 +1148,9 @@ mod tests {
         fs::create_dir_all(&runfiles).expect("runfiles");
         fs::write(runfiles.join("b.tar.gz"), b"bee").expect("write b");
         fs::write(runfiles.join("a.tar.gz"), b"ay").expect("write a");
-        let log = scratch.path().join("gh.log");
-        dx_testing::executable_script(
-            &runfiles.join("gh"),
-            &format!(
-                "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> {}; done\n",
-                log.display()
-            ),
-        );
+        drop(stub_tool(&runfiles, "append-0"));
+        let log = runfiles.join("args.txt");
+        let gh_rloc = format!("append-0{}", env::consts::EXE_SUFFIX);
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let rlocs = ["b.tar.gz".to_owned(), "a.tar.gz".to_owned()];
@@ -1176,7 +1170,7 @@ mod tests {
                     &ReleaseBody {
                         notes: &Notes::None,
                         attestations: &[],
-                        gh_rloc: "gh",
+                        gh_rloc: &gh_rloc,
                     },
                     &GoApi {
                         mode: "off",
@@ -1242,7 +1236,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn github_dry_run_reports_previous_release_asset_sizes() {
         if env_test_in_child("github::tests::github_dry_run_reports_previous_release_asset_sizes") {
@@ -1251,11 +1244,7 @@ mod tests {
         let scratch = scratch_dir();
         let bin = scratch.path().join("bin");
         fs::create_dir_all(&bin).expect("bin");
-        let gh = bin.join("gh");
-        dx_testing::executable_script(
-            &gh,
-            "#!/bin/sh\nprintf 'tag\\tv1.2.2\\nasset\\tapp.tar.gz\\t1234\\n'\n",
-        );
+        let gh = stub_tool(&bin, "gh-previous-release");
         let bases = ["app.tar.gz".to_owned(), "new.tar.gz".to_owned()];
         let lines = with_env(
             &[
@@ -1274,7 +1263,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn github_dry_run_says_when_previous_release_is_unavailable() {
         if env_test_in_child(
@@ -1296,22 +1284,11 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     fn fake_git(bin: &Path) {
         fs::create_dir_all(bin).expect("bin");
-        let git = bin.join("git");
-        let script = r#"#!/bin/sh
-case "$1" in
-  tag) echo v1.1.0 ;;
-  describe) case "$*" in *--match*) echo v1.0.0 ;; *) echo mirror-php-8.5.12 ;; esac ;;
-  log) case "$*" in *v1.0.0..*) ;; *) exit 0 ;; esac; printf 'aaaaaaa1\0feat(cli): add init\0\036bbbbbbb2\0fix: stop crash\0\036ccccccc3\0fix: second\0\036' ;;
-  diff) case "$*" in "diff v1.0.0 v1.1.0 -- api/") printf -- '--- a/api/cli.json\n+++ b/api/cli.json\n-old\n+new\n' ;; "diff v1.0.0 v1.1.0 -- big/") i=0; while [ $i -lt 50000 ]; do echo +line; i=$((i + 1)); done ;; *) exit 1 ;; esac ;;
-esac
-"#;
-        dx_testing::executable_script(&git, script);
+        drop(stub_tool(bin, "git"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn current_tag_and_commit_notes_come_from_git() {
         if env_test_in_child("github::tests::current_tag_and_commit_notes_come_from_git") {
@@ -1336,7 +1313,6 @@ esac
         assert_eq!(resolve_tag("v2", None).ok().as_deref(), Some("v2"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn commit_notes_end_with_the_diff_since_the_previous_tag() {
         if env_test_in_child("github::tests::commit_notes_end_with_the_diff_since_the_previous_tag")
@@ -1358,7 +1334,6 @@ esac
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_diff_past_the_body_limit_becomes_a_git_diff_command() {
         if env_test_in_child("github::tests::a_diff_past_the_body_limit_becomes_a_git_diff_command")
@@ -1414,7 +1389,6 @@ esac
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn github_dry_run_stages_the_commit_notes() {
         if env_test_in_child("github::tests::github_dry_run_stages_the_commit_notes") {
@@ -1451,7 +1425,6 @@ esac
 #[cfg(test)]
 mod attestation_tests {
     use super::*;
-    #[cfg(unix)]
     use crate::test_support::*;
 
     #[test]
@@ -1476,7 +1449,6 @@ mod attestation_tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn github_dry_run_release_body_lists_each_registry_artifact() {
         if env_test_in_child(

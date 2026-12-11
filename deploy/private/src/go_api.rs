@@ -367,11 +367,10 @@ fn go_proxy_baseline(
 mod tests {
     use super::*;
     use crate::archive;
-    #[cfg(unix)]
     use crate::config::stdout_line;
-    #[cfg(unix)]
     use crate::stage;
     use crate::test_support::*;
+    use core::iter;
 
     #[test]
     fn counts_only_incompatible_lines() {
@@ -484,7 +483,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn real_apidiff_flags_a_removed_function() {
         if env_test_in_child("go_api::tests::real_apidiff_flags_a_removed_function") {
@@ -499,19 +497,18 @@ mod tests {
         };
         let apidiff_checked = stage::resolve_runfile(&apidiff).expect("apidiff");
         let go_checked = stage::resolve_runfile(&go).expect("go");
-        let go_dir = go_checked
-            .parent()
-            .expect("go dir")
-            .to_string_lossy()
-            .into_owned();
+        let go_dir = go_checked.parent().expect("go dir").to_path_buf();
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
         drop(write_crate_file(&repo, "lib/lib.go", "package lib\n"));
         let cache = scratch.path().join("gocache");
-        let path = format!("{go_dir}:{}", env::var("PATH").unwrap_or_default());
+        let path = env::join_paths(
+            iter::once(go_dir).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+        )
+        .expect("path");
         with_env(
             &[
-                ("PATH", Some(path.as_str())),
+                ("PATH", path.to_str()),
                 ("GOCACHE", cache.to_str()),
                 ("GOFLAGS", Some("-mod=mod")),
                 ("GOPROXY", Some("off")),

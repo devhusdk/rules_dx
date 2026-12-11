@@ -413,25 +413,37 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn stage_regular_files_restages_over_read_only_copies() {
         let scratch = scratch_dir();
         let src = scratch.path().join("src.bin");
         fs::write(&src, b"first").expect("write src");
-        set_mode(&src, 0o444);
+        set_readonly(&src, true);
         let stage = scratch.path().join("stage");
         let srcs = [src.display().to_string()];
         stage_regular_files(&stage, &srcs).expect("first stage");
-        set_mode(&src, 0o644);
+        set_readonly(&src, false);
         fs::write(&src, b"second").expect("rewrite src");
-        set_mode(&src, 0o444);
+        set_readonly(&src, true);
         stage_regular_files(&stage, &srcs).expect("second stage");
         assert_eq!(fs::read(stage.join("0")).expect("read staged"), b"second");
     }
 
     #[test]
-    #[cfg(unix)]
     fn copy_verified_restages_a_read_only_source() {
+        let scratch = scratch_dir();
+        let src = scratch.path().join("src.bin");
+        fs::write(&src, b"payload").expect("write src");
+        set_readonly(&src, true);
+        let dest = scratch.path().join("dest.bin");
+        let first = copy_verified(&src, &dest).expect("first copy");
+        let second = copy_verified(&src, &dest).expect("second copy");
+        assert_eq!(first, second);
+        assert_eq!(fs::read(&dest).expect("read dest"), b"payload");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn copy_verified_makes_a_read_only_source_owner_writable() {
         let scratch = scratch_dir();
         for (src_mode, want_mode) in [(0o555, 0o755), (0o444, 0o644)] {
             let src = scratch.path().join(format!("src-{src_mode:o}.bin"));

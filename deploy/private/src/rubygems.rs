@@ -426,8 +426,6 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::fs;
-    #[cfg(unix)]
-    use std::fs::Permissions;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";
 
@@ -583,32 +581,15 @@ mod tests {
         let _failure = rubygems_package_paths(&files, "other").expect_err("expected an error");
     }
 
-    #[cfg(unix)]
-    fn fake_gem(dir: &Path, body: &str) -> PathBuf {
-        let fake = dir.join("gem");
-        write_script(&fake, &format!("#!/bin/sh\n{body}\n"));
-        fake
+    fn gem_building(scratch: &Path, name: &str, prebuilt: &Path) -> PathBuf {
+        let bin = scratch.join(name);
+        fs::create_dir_all(&bin).expect("bin");
+        fs::copy(prebuilt, bin.join("gem-payload"))
+            .map(drop)
+            .expect("payload");
+        stub_tool(&bin, "gem-build")
     }
 
-    #[cfg(unix)]
-    fn write_script(path: &Path, text: &str) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _spawn = dx_testing::spawning();
-        fs::write(path, text).expect("write script");
-        fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod");
-    }
-
-    #[cfg(unix)]
-    fn emit_file(path: &Path) -> String {
-        use core::fmt::Write as _;
-        let mut escaped = String::new();
-        for byte in fs::read(path).expect("read gem") {
-            write!(escaped, "\\{byte:03o}").expect("format");
-        }
-        format!("printf '%b' '{escaped}' > \"$4\"")
-    }
-
-    #[cfg(unix)]
     #[test]
     fn build_and_push_use_gem_and_hide_the_token() {
         let scratch = scratch_dir();
@@ -620,12 +601,7 @@ mod tests {
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let prebuilt = scratch.path().join("prebuilt.gem");
         write_gem(&prebuilt, &["lib/demo.rb"]);
-        let bin = scratch.path().join("bin");
-        fs::create_dir_all(&bin).expect("bin");
-        let build = fake_gem(
-            &bin,
-            &format!("[ \"$1\" = build ] && {}", emit_file(&prebuilt)),
-        );
+        let build = gem_building(scratch.path(), "good", &prebuilt);
         let staging = scratch.path().join("staging");
         let (gem, version) =
             rubygems_build_checked(&build, &mapped, &staging, "demo", "").expect("build");
@@ -637,10 +613,7 @@ mod tests {
 
         let wrong = scratch.path().join("wrong.gem");
         write_gem(&wrong, &["lib/demo.rb", "secret.rb"]);
-        let bad = fake_gem(
-            &bin,
-            &format!("[ \"$1\" = build ] && {}", emit_file(&wrong)),
-        );
+        let bad = gem_building(scratch.path(), "bad", &wrong);
         let error =
             rubygems_build_checked(&bad, &mapped, &scratch.path().join("s2"), "demo", "1.2.3")
                 .expect_err("file list refused");
@@ -653,10 +626,7 @@ mod tests {
             "{error}"
         );
 
-        let push = fake_gem(
-            &bin,
-            "echo \"Repushing of gem versions is not allowed $GEM_HOST_API_KEY\" >&2\nexit 1",
-        );
+        let push = stub_tool(scratch.path(), "gem-repush");
         let error_next = gem_push(&push, &gem, "s3cret").expect_err("push fails");
         assert!(
             matches!(error_next, RubygemsError::GemFailed { .. }),
@@ -672,7 +642,11 @@ mod tests {
             "{message}"
         );
         assert!(!message.contains("s3cret"), "{message}");
-        let ok = fake_gem(&bin, "[ \"$GEM_HOST_API_KEY\" = s3cret ]");
+        let ok_dir = scratch.path().join("ok");
+        fs::create_dir_all(&ok_dir).expect("ok dir");
+        let ok = stub_tool(&ok_dir, "record-0");
         gem_push(&ok, &gem, "s3cret").expect("expected success");
+        let recorded = fs::read_to_string(ok_dir.join("env.txt")).expect("env");
+        assert!(recorded.contains("GEM_HOST_API_KEY=s3cret"), "{recorded}");
     }
 }

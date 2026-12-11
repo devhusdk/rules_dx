@@ -277,6 +277,12 @@ pub(crate) fn nuspec(id: &str, version: &str) -> String {
     )
 }
 
+pub(crate) fn set_readonly(path: &Path, readonly: bool) {
+    let mut permissions = fs::metadata(path).expect("metadata").permissions();
+    permissions.set_readonly(readonly);
+    fs::set_permissions(path, permissions).expect("set_permissions");
+}
+
 #[cfg(unix)]
 pub(crate) fn set_mode(path: &Path, mode: u32) {
     use std::fs::Permissions;

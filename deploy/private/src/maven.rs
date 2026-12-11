@@ -1089,7 +1089,7 @@ pub(crate) mod tests {
     use super::*;
 
     use crate::resolve_runfile;
-    use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+    use crate::test_support::{env_test_in_child, scratch_dir, stub_tool, with_env};
     use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
     use std::env;
     use std::io::Cursor;
@@ -1757,19 +1757,11 @@ pub(crate) mod tests {
         assert_eq!(with_env(&vars, run), 1i32);
     }
 
-    #[cfg(unix)]
     #[test]
     fn maven_api_compare_lists_japicmp_changes() {
         let scratch = tempfile_stage_dir("maven-api-test-").expect("scratch");
-        let java = scratch.join("java");
+        let java = stub_tool(&scratch, "japicmp-removed");
         let log = scratch.join("args");
-        dx_testing::executable_script(
-            &java,
-            &format!(
-                "#!/bin/sh\necho \"$@\" > {}\necho '---! REMOVED METHOD: PUBLIC(-) void gone()'\nexit 1\n",
-                log.display()
-            ),
-        );
         let japicmp = scratch.join("japicmp.jar");
         let jar = scratch.join("new.jar");
         let old_jar = scratch.join("old.jar");

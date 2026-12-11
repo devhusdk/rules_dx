@@ -913,7 +913,6 @@ mod tests {
     use crate::archive::archive_tree;
     use crate::test_support::*;
     use core::slice;
-    #[cfg(unix)]
     use dx_process_core::capture;
     use dx_testing::CommandExt as _;
     use flate2::read::GzDecoder;
@@ -939,7 +938,6 @@ mod tests {
         .expect("package tarball");
     }
 
-    #[cfg(unix)]
     #[test]
     fn api_check_without_a_published_baseline_is_a_first_release() {
         if env_test_in_child(

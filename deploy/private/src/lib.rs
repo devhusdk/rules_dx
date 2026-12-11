@@ -70,7 +70,6 @@ mod tests {
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
-    #[cfg(unix)]
     use crate::github::{GoApi, Notes, ReleaseBody, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
     use crate::hex::HEX_GATE;
@@ -505,7 +504,6 @@ mod tests {
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
-    #[cfg(unix)]
     #[test]
     fn breaking_api_change_stops_a_live_publish_before_the_gate() {
         if env_test_in_child("tests::breaking_api_change_stops_a_live_publish_before_the_gate") {
@@ -537,26 +535,18 @@ mod tests {
         )
         .expect("manifest");
         fs::write(runfiles.join("lib.rs"), "\n").expect("lib");
-        let marker = |name: &str| scratch.path().join(name);
-        for (tool, output) in [
-            (
-                "griffe",
-                "src/pkg/__init__.py:1: pkg.hello: Public object was removed",
-            ),
-            ("semver", "--- failure pub_fn_missing: pub fn removed ---"),
-        ] {
-            let fake = runfiles.join(tool);
-            dx_testing::executable_script(
-                &fake,
-                &format!(
-                    "#!/bin/sh\ntouch {}\necho '{output}'\nexit 1\n",
-                    marker(tool).display()
-                ),
-            );
-        }
-        for tool in ["cargo", "rustc", "rustdoc"] {
-            dx_testing::executable_script(&runfiles.join(tool), "#!/bin/sh\nexit 0\n");
-        }
+        let suffix = env::consts::EXE_SUFFIX;
+        let tool_rloc = |dir: &str, mode: &str| {
+            let tool_dir = runfiles.join(dir);
+            fs::create_dir_all(&tool_dir).expect("tool dir");
+            drop(stub_tool(&tool_dir, mode));
+            format!("{dir}/{mode}{suffix}")
+        };
+        let griffe_rloc = tool_rloc("griffe", "griffe");
+        let semver_rloc = tool_rloc("semver", "semver-checks");
+        let cargo_rloc = tool_rloc("cargo", "succeed");
+        let rustc_rloc = tool_rloc("rustc", "succeed");
+        let rustdoc_rloc = tool_rloc("rustdoc", "succeed");
         let outdir = tempfile_stage_dir("dx-deploy-api-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let repo_dir = repo.display().to_string();
@@ -575,7 +565,7 @@ mod tests {
                     baseline: "git",
                     package: "pkg",
                     src: "src",
-                    griffe_rloc: "griffe",
+                    griffe_rloc: &griffe_rloc,
                     attestations_rloc: "",
                 };
                 assert_eq!(
@@ -589,15 +579,18 @@ mod tests {
                     ),
                     1i32
                 );
-                assert!(marker("griffe").exists(), "pypi live run skipped the check");
+                assert!(
+                    runfiles.join("griffe/args").exists(),
+                    "pypi live run skipped the check"
+                );
                 let crates = CratesApiCheck {
                     api_compat: "fail",
                     api_baseline: "git",
-                    semver_checks_rloc: "semver",
+                    semver_checks_rloc: &semver_rloc,
                     crate_dir: "",
-                    cargo_rloc: "cargo",
-                    rustc_rloc: "rustc",
-                    rustdoc_rloc: "rustdoc",
+                    cargo_rloc: &cargo_rloc,
+                    rustc_rloc: &rustc_rloc,
+                    rustdoc_rloc: &rustdoc_rloc,
                 };
                 assert_eq!(
                     crates_main_checked(
@@ -613,7 +606,7 @@ mod tests {
                     1i32
                 );
                 assert!(
-                    marker("semver").exists(),
+                    runfiles.join("semver/args").exists(),
                     "crates live run skipped the check"
                 );
             },
@@ -850,21 +843,13 @@ mod tests {
         );
         assert!(invocation.join("dist").join("demo-release").is_dir());
         assert!(!cwd.join("dist").exists());
-        #[cfg(unix)]
         {
             let workspace = scratch.path().join("ws");
             fs::create_dir_all(&workspace).expect("ws");
-            let log = scratch.path().join("gh.log");
-            let env_log = scratch.path().join("gh.env");
-            dx_testing::executable_script(
-                &runfiles.join("gh"),
-                &format!(
-                    "#!/bin/sh\npwd -P > '{}'\nprintf '%s\\n' \"$@\" >> '{}'\nenv > '{}'\n",
-                    log.display(),
-                    log.display(),
-                    env_log.display()
-                ),
-            );
+            drop(stub_tool(&runfiles, "gh-probe"));
+            let gh_rloc = format!("gh-probe{}", env::consts::EXE_SUFFIX);
+            let log = runfiles.join("gh.log");
+            let env_log = runfiles.join("gh.env");
             env::set_current_dir(scratch.path()).expect("chdir");
             with_env(
                 &[
@@ -893,7 +878,7 @@ mod tests {
                             &ReleaseBody {
                                 notes: &Notes::None,
                                 attestations: &[],
-                                gh_rloc: "gh",
+                                gh_rloc: &gh_rloc,
                             },
                             &GoApi {
                                 mode: "off",
@@ -917,7 +902,11 @@ mod tests {
             let logged = fs::read_to_string(&log).expect("gh log");
             let lines: Vec<&str> = logged.lines().collect();
             let workspace_real = fs::canonicalize(&workspace).expect("canonical ws");
-            assert_eq!(lines[0], workspace_real.to_string_lossy(), "{logged}");
+            assert_eq!(
+                fs::canonicalize(lines[0]).expect("canonical cwd"),
+                workspace_real,
+                "{logged}"
+            );
             assert_eq!(&lines[1..4], ["release", "create", "v1.0.0"], "{logged}");
             let asset = lines[4..]
                 .iter()

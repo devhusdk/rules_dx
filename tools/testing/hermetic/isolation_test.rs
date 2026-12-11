@@ -6,7 +6,6 @@ use tempfile as _;
 mod tests {
     use core::slice;
     use dx_testing::CommandExt as _;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::{env, fs};
@@ -42,8 +41,7 @@ mod tests {
         let root = scratch.path().join("isolation probe");
         fs::create_dir_all(&root).expect("scratch root");
         let shim = root.join("ambient-tool");
-        fs::write(&shim, SHIM).expect("shim");
-        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755u32)).expect("shim mode");
+        dx_testing::executable_script(&shim, SHIM);
         let home = root.join("real home");
         fs::create_dir_all(home.join(".cargo/bin")).expect("cargo home");
         fs::write(home.join(".cargo/config.toml"), "[build]\n").expect("cargo config");

@@ -2,9 +2,6 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
-    use std::fs;
-    use std::fs::Permissions;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'launcher\\n'\n  for word in $DX_LAUNCHER_BAZEL_FLAGS; do printf '%s\\n' \"$word\"; done\n  printf 'check\\n'\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
@@ -18,9 +15,7 @@ mod tests {
         let dir = dx_test_scratch::scratch("check-flags").unwrap();
         let recorder = dir.path().join("dx");
         let record = dir.path().join("record");
-        dx_testing::write(&recorder, RECORDER);
-        fs::set_permissions(&recorder, Permissions::from_mode(0o755))
-            .expect("make the recorder executable");
+        dx_testing::executable_script(&recorder, RECORDER);
         let mut command = Command::new("bash");
         let _unused = command
             .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
@@ -117,12 +112,10 @@ mod tests {
         let dir = dx_test_scratch::scratch("check-e2e-flags").unwrap();
         let recorder = dir.path().join("dx");
         let record = dir.path().join("record");
-        dx_testing::write(
+        dx_testing::executable_script(
             &recorder,
             "#!/bin/sh\nprintf '%s\\n' \"$DX_E2E_BAZEL_FLAGS\" > \"$DX_RECORD\"\n",
         );
-        fs::set_permissions(&recorder, Permissions::from_mode(0o755))
-            .expect("make the recorder executable");
         let flags = "--remote_cache=grpcs://remote.buildbuddy.io --credential_helper=remote.buildbuddy.io=/tmp/helper.sh";
         let done = Command::new("bash")
             .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))

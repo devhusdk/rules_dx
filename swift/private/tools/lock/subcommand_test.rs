@@ -2,13 +2,12 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use serde_json as _;
-    use std::env;
     use std::fs;
     use std::process::Command;
 
     #[test]
     fn a_manifest_without_a_lock_is_stale() {
-        let lock = dx_testing::rlocation(&env::var("LOCK").expect("LOCK")).expect("lock launcher");
+        let lock = dx_testing::env_rlocation("LOCK");
         let dir = dx_test_scratch::scratch("dx-lock-subcommand-").expect("tempdir");
         fs::write(
         dir.path().join("Package.swift"),

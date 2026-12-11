@@ -23,8 +23,8 @@ mod tests {
     impl Resolver for Registry {
         fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
             self.starts.set(self.starts.get().saturating_add(1));
-            let mut command = scratch.command(runfile("FIXTURE_RESOLVER"));
-            let _configured = command.arg(runfile("REGISTRY_INDEX"));
+            let mut command = scratch.command(dx_testing::env_file("FIXTURE_RESOLVER"));
+            let _configured = command.arg(dx_testing::env_file("REGISTRY_INDEX"));
             Resolution::from_json(&Scratch::run(&mut command, RESOLVER_TIMEOUT)?)
         }
 
@@ -85,7 +85,7 @@ mod tests {
             let name = url
                 .strip_prefix("https://registry.example/")
                 .ok_or_else(|| Error::new("not the fixture registry"))?;
-            let index = runfile("REGISTRY_INDEX");
+            let index = dx_testing::env_file("REGISTRY_INDEX");
             let path = index
                 .parent()
                 .ok_or_else(|| Error::new("the index has no directory"))?
@@ -128,10 +128,6 @@ mod tests {
         }
     }
 
-    fn runfile(variable: &str) -> PathBuf {
-        dx_testing::env_file(variable)
-    }
-
     fn text(path: &Path) -> String {
         fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
     }
@@ -147,7 +143,7 @@ mod tests {
     #[test]
     fn a_hanging_resolver_is_stopped_at_the_timeout() {
         let scratch = Scratch::new().expect("scratch");
-        let mut command = scratch.command(runfile("FIXTURE_RESOLVER"));
+        let mut command = scratch.command(dx_testing::env_file("FIXTURE_RESOLVER"));
         let _configured = command.arg("--hang");
         let error = Scratch::run(&mut command, Duration::from_secs(1)).expect_err("hang");
         assert!(error.to_string().contains("timed out after 1s"), "{error}");
@@ -156,7 +152,7 @@ mod tests {
     #[test]
     fn a_failing_resolver_reports_its_exit_and_output() {
         let scratch = Scratch::new().expect("scratch");
-        let mut command = scratch.command(runfile("FIXTURE_RESOLVER"));
+        let mut command = scratch.command(dx_testing::env_file("FIXTURE_RESOLVER"));
         let _configured = command.arg(scratch.set().join("missing.json"));
         let error = Scratch::run(&mut command, RESOLVER_TIMEOUT)
             .expect_err("missing index")
@@ -166,7 +162,7 @@ mod tests {
     }
 
     fn set() -> TempDir {
-        dx_lock_testing::dir_with(&[("fixture.json", &text(&runfile("MANIFEST")))])
+        dx_lock_testing::dir_with(&[("fixture.json", &text(&dx_testing::env_file("MANIFEST")))])
     }
 
     const fn registry() -> Registry {
@@ -198,7 +194,7 @@ mod tests {
         assert_eq!(outcome, Ok(Outcome::Written));
         assert_eq!(
             text(&set.path().join("fixture.lock.json")),
-            text(&runfile("GOLDEN"))
+            text(&dx_testing::env_file("GOLDEN"))
         );
         assert_eq!(
             text(&set.path().join("fixture.state")),
@@ -278,7 +274,7 @@ mod tests {
             ),
             Ok(Outcome::Stale)
         );
-        assert_eq!(text(&lock), text(&runfile("GOLDEN")));
+        assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
         assert_eq!(fresh_registry.starts.get(), 0);
         assert_eq!(fresh_archives.asked(), Vec::<String>::new());
     }
@@ -657,7 +653,8 @@ mod tests {
 
     fn schema_errors(lock: &serde_json::Value) -> Vec<String> {
         let schema: serde_json::Value =
-            serde_json::from_str(&text(&runfile("LOCK_SCHEMA"))).expect("schema is JSON");
+            serde_json::from_str(&text(&dx_testing::env_file("LOCK_SCHEMA")))
+                .expect("schema is JSON");
         let validator = draft202012::new(&schema).expect("schema compiles");
         validator
             .iter_errors(lock)
@@ -668,13 +665,13 @@ mod tests {
     #[test]
     fn the_golden_lock_matches_the_schema() {
         let golden: serde_json::Value =
-            serde_json::from_str(&text(&runfile("GOLDEN"))).expect("golden is JSON");
+            serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         assert_eq!(schema_errors(&golden), Vec::<String>::new());
         assert_eq!(
-            Lock::from_json(&text(&runfile("GOLDEN")))
+            Lock::from_json(&text(&dx_testing::env_file("GOLDEN")))
                 .expect("golden")
                 .to_bytes(),
-            text(&runfile("GOLDEN"))
+            text(&dx_testing::env_file("GOLDEN"))
         );
     }
 
@@ -682,7 +679,7 @@ mod tests {
     fn the_schema_rejects_what_the_design_bans() {
         type Edit = (&'static str, fn(&mut serde_json::Value));
         let golden: serde_json::Value =
-            serde_json::from_str(&text(&runfile("GOLDEN"))).expect("golden is JSON");
+            serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         let edits: [Edit; 11] = [
             ("no digest", |lock| {
                 drop(
@@ -732,7 +729,7 @@ mod tests {
     #[test]
     fn the_schema_accepts_swift_extra() {
         let mut lock: serde_json::Value =
-            serde_json::from_str(&text(&runfile("GOLDEN"))).expect("golden is JSON");
+            serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         lock["packages"][0]["extra"] = serde_json::json!({
             "swift_products": {"A": ["A"]},
             "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},

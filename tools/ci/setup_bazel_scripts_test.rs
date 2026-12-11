@@ -3,7 +3,7 @@ mod tests {
     use core::time::Duration;
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output, Stdio};
     use std::thread;
@@ -12,11 +12,6 @@ mod tests {
         android: PathBuf,
         apps: PathBuf,
         vars: Vec<(&'static str, String)>,
-    }
-
-    fn executable(path: &Path, text: &str) {
-        dx_testing::write(path, text);
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("make it executable");
     }
 
     fn run(script: &str, args: &[&str], work: &Path, vars: &[(&str, &str)]) -> Output {
@@ -55,7 +50,7 @@ mod tests {
             log = work.join("calls").display(),
             out = out.display()
         );
-        executable(&work.join("bazel_fake"), &fake);
+        dx_testing::executable_script(&work.join("bazel_fake"), &fake);
         let done = run(
             "DX_BUILD_DX_SH",
             &[],
@@ -99,26 +94,26 @@ mod tests {
         }
         let android = work.join("android");
         fs::create_dir_all(&android).expect("android");
-        executable(
+        dx_testing::executable_script(
             &work.join("bin/xcode-select"),
             &format!(
                 "#!/bin/sh\necho '{}'\n",
                 apps.join("Xcode_16.app/Contents/Developer").display()
             ),
         );
-        executable(&work.join("bin/df"), "#!/bin/sh\n");
-        executable(
+        dx_testing::executable_script(&work.join("bin/df"), "#!/bin/sh\n");
+        dx_testing::executable_script(
             &work.join("bin/sudo"),
             "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
         );
-        executable(
+        dx_testing::executable_script(
             &work.join("bin/taskpolicy"),
             &format!(
                 "#!/bin/sh\necho \"$1\" >> {}/taskpolicy_calls\nshift\nexec \"$@\"\n",
                 work.display()
             ),
         );
-        executable(
+        dx_testing::executable_script(
             &work.join("bin/lsregister"),
             &format!(
                 "#!/bin/sh\nw={0}\ncase \"$1\" in\n  -u) echo \"$*\" >> \"$w/lsregister_calls\"; [ -z \"$LS_FAIL_UNREGISTER\" ] ;;\n  -dump)\n    echo x >> \"$w/dump_calls\"\n    [ ! -e \"$w/ls_empty\" ] || exit 0\n    printf 'path:   /Applications/Other.app (0x1)\\nidentifier:   com.example.other (0x1)\\n\\n'\n    printf 'path:   {1} (0x2)\\nidentifier:   com.apple.dt.Xcode (0x2)\\n\\n'\n    [ -e \"$w/ls_clean\" ] || [ \"$(wc -l < \"$w/dump_calls\")\" -gt \"$STALE_LISTINGS\" ] || printf 'path:   {2} (0x3)\\nidentifier:   com.apple.dt.Xcode (0x3)\\n'\n    ;;\nesac\n",
@@ -127,7 +122,7 @@ mod tests {
                 apps.join("Xcode_15.app").display()
             ),
         );
-        executable(
+        dx_testing::executable_script(
             &work.join("bin/stat"),
             "#!/bin/sh\nfor path; do :; done\ncase \"$path\" in\n  *othervolume*) echo 2 ;;\n  *) echo 1 ;;\nesac\n",
         );

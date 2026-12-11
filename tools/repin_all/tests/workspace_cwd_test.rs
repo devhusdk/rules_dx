@@ -4,8 +4,6 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use std::fs;
-    #[cfg(unix)]
-    use std::fs::Permissions;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
@@ -24,15 +22,12 @@ mod tests {
 
     #[cfg(unix)]
     fn install_fake_dx(path: &Path) {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::write(
+        dx_testing::executable_script(
             path,
-            format!(
+            &format!(
                 "#!/bin/sh\n{{ pwd; echo \"$*\"; echo \"${{RUNFILES_DIR:-unset}}|${{RUNFILES_MANIFEST_FILE:-unset}}|${{BUILD_WORKING_DIRECTORY:-unset}}\"; }} > \"$FAKE_DX_LOG\"\nexit {FAKE_EXIT}\n"
             ),
-        )
-        .expect("fake dx");
-        fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod");
+        );
     }
 
     #[cfg(windows)]

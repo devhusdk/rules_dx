@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{CommandExt as _, env_text, read, rlocation, scratch_dir, write};
+    use dx_testing::{CommandExt as _, env_rlocation, read, scratch_dir, write};
     use std::fs;
     use std::path::Path;
     use std::process::Command;
@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn bundle_install_propagates_exit_status() {
-        let template_path = rlocation(&env_text("TEMPLATE")).expect("template runfile");
+        let template_path = env_rlocation("TEMPLATE");
         let template = read(&template_path);
         let work = scratch_dir("work");
 

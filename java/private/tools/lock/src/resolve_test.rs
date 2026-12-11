@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use maven_lock::{MARKER, Outcome, Request, Tools, config, lock, run_process};
     use serde_json::{Value, from_str, json};
@@ -10,10 +10,6 @@ mod tests {
     const MANIFEST: &str = "[versions]\nlib = \"2.0\"\n\n[libraries]\napp = \"com.example:app:1.0\"\nlib = { module = \"com.example:lib\", version.ref = \"lib\" }\n";
 
     const CANONICAL: &str = "https://repo.example/maven2/";
-
-    fn runfile(var: &str) -> PathBuf {
-        dx_testing::rlocation(&dx_testing::env_text(var)).expect(var)
-    }
 
     fn repository() -> String {
         let marker = dx_testing::env_file("REPO");
@@ -45,8 +41,8 @@ mod tests {
         let dir = manifest_dir();
         let request = set_request(dir.path(), false);
         let tools = Tools {
-            jar: runfile("DX_MAVEN_RESOLVER"),
-            java: runfile("DX_MAVEN_JAVA"),
+            jar: dx_testing::env_rlocation("DX_MAVEN_RESOLVER"),
+            java: dx_testing::env_rlocation("DX_MAVEN_JAVA"),
         };
         assert_eq!(lock(&tools, &request), Ok(Outcome::Written));
         let lock_path = dir.path().join(&request.lock);
@@ -68,7 +64,10 @@ mod tests {
     fn run_process_without_java_exits_2() {
         let dir = dx_lock_testing::dir_with(&[]);
         let args = [
-            format!("--resolver-jar={}", runfile("DX_MAVEN_RESOLVER").display()),
+            format!(
+                "--resolver-jar={}",
+                dx_testing::env_rlocation("DX_MAVEN_RESOLVER").display()
+            ),
             format!("--dir={}", dir.path().display()),
         ];
         assert_eq!(run_process(&args), 2i32);

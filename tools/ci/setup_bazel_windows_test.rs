@@ -2,7 +2,6 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::path::PathBuf;
     use std::process::Command;
@@ -13,9 +12,10 @@ mod tests {
 
     fn fake_cygpath(bin: &Path) {
         fs::create_dir_all(bin).expect("bin dir");
-        let path = bin.join("cygpath");
-        fs::write(&path, "#!/bin/sh\nshift\nprintf '%s\\n' \"$1\"\n").expect("write cygpath");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+        dx_testing::executable_script(
+            &bin.join("cygpath"),
+            "#!/bin/sh\nshift\nprintf '%s\\n' \"$1\"\n",
+        );
     }
 
     #[test]

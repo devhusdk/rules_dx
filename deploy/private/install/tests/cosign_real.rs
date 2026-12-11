@@ -55,7 +55,8 @@ mod tests {
         let scratch = scratch.path();
         let wrapper = trusting_cosign(scratch);
         let dx_verify = env_file("DX_VERIFY_BIN");
-        Command::new(dx_verify)
+        let mut command = Command::new(dx_verify);
+        dx_testing::hermetic_env(&mut command, scratch)
             .env("DX_VERIFY_COSIGN", wrapper)
             .arg("--binary")
             .arg(subject)

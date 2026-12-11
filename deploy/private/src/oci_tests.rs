@@ -2379,11 +2379,11 @@ fn oci_live_push_removes_the_login_when_signing_fails() {
 
 #[cfg(unix)]
 fn run_cosign(cosign: &Path, args: &[&str], home: &Path) -> Result<String, String> {
-    let out = process::Command::new(cosign)
+    let mut command = process::Command::new(cosign);
+    let out = dx_testing::hermetic_env(&mut command, home)
         .args(args)
         .env("COSIGN_PASSWORD", "")
         .env("DOCKER_CONFIG", home)
-        .env("HOME", home)
         .run_output()
         .map_err(|error| format!("spawn cosign: {error}"))?;
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();

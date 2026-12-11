@@ -13,6 +13,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+    use std::thread;
 
     fn apksigner(java: &Path, jar: &Path, args: &[&str], apk: &Path) -> Output {
         Command::new(java)
@@ -182,96 +183,109 @@ mod tests {
             "signed apk equals the unsigned input"
         );
 
-        let outputs: [&Path; 2] = [&signed, &idsig];
-        let fails = |label: &str, pattern: &str, want: i32, changes: &[(&str, Option<&str>)]| {
-            let _log = runner.expect_failure(&outputs, label, pattern, want, changes);
-        };
-        let wrong_pass_text = path_text(&wrong_pass);
-        let missing_jks = path_text(&work.join("missing.jks"));
-        let missing_pass = path_text(&work.join("missing.pass"));
-        let none = path_text(&work.join("none"));
-        fails(
-            "wrong password",
-            "could not sign",
-            1,
-            &[("DX_SIGN_STORE_PASS_FILE", Some(&wrong_pass_text))],
-        );
-        fails(
-            "wrong alias",
-            "could not sign",
-            1,
-            &[("DX_SIGN_KEY_ALIAS", Some("nokey"))],
-        );
-        fails(
-            "missing keystore",
-            "no keystore at",
-            2,
-            &[("DX_SIGN_KEYSTORE", Some(&missing_jks))],
-        );
-        fails(
-            "missing password file",
-            "no password file at",
-            2,
-            &[("DX_SIGN_STORE_PASS_FILE", Some(&missing_pass))],
-        );
-        fails(
-            "unset keystore",
-            "DX_SIGN_KEYSTORE is not set",
-            2,
-            &[("DX_SIGN_KEYSTORE", None)],
-        );
-        fails(
-            "malformed package",
-            "zipalign rejected",
-            1,
-            &[("DX_SIGN_APK", Some(&path_text(&malformed)))],
-        );
-        fails(
-            "missing zipalign",
-            "no zipalign",
-            127,
-            &[("DX_SIGN_ZIPALIGN", Some(&none))],
-        );
-        fails(
-            "missing apksigner",
-            "no apksigner",
-            127,
-            &[("DX_SIGN_APKSIGNER_JAR", Some(&none))],
-        );
-        fails(
-            "missing java runtime",
-            "no java runtime",
-            127,
-            &[("DX_SIGN_JAVA", Some(&none))],
-        );
-        let v4: PathBuf = work.join("v4.apk");
-        assert_v4(
-            &runner,
-            work,
-            &java,
-            &jar,
-            "v4",
-            &[
-                ("DX_SIGN_SCHEMES", Some("v2,v4")),
-                ("DX_SIGN_OUT", Some(&path_text(&v4))),
-            ],
-        );
-        assert_v4(
-            &runner,
-            work,
-            &java,
-            &jar,
-            "v34",
-            &[
-                ("DX_SIGN_SCHEMES", Some("v3,v4")),
-                ("DX_SIGN_OUT", Some(&path_text(&work.join("v34.apk")))),
-            ],
-        );
-        fails(
-            "v4 only",
-            "v4 needs v2 or v3",
-            2,
-            &[("DX_SIGN_SCHEMES", Some("v4"))],
-        );
+        let out_v4: PathBuf = work.join("v4.apk");
+        let out_v3_v4: PathBuf = work.join("v34.apk");
+        let runner = &runner;
+        let java = &java;
+        let jar = &jar;
+        thread::scope(|scope| {
+            let first_task = scope.spawn(|| {
+                assert_v4(
+                    runner,
+                    work,
+                    java,
+                    jar,
+                    "v4",
+                    &[
+                        ("DX_SIGN_SCHEMES", Some("v2,v4")),
+                        ("DX_SIGN_OUT", Some(&path_text(&out_v4))),
+                    ],
+                );
+            });
+            let second_task = scope.spawn(|| {
+                assert_v4(
+                    runner,
+                    work,
+                    java,
+                    jar,
+                    "v34",
+                    &[
+                        ("DX_SIGN_SCHEMES", Some("v3,v4")),
+                        ("DX_SIGN_OUT", Some(&path_text(&out_v3_v4))),
+                    ],
+                );
+            });
+            let outputs: [&Path; 2] = [&signed, &idsig];
+            let fails =
+                |label: &str, pattern: &str, want: i32, changes: &[(&str, Option<&str>)]| {
+                    let _log = runner.expect_failure(&outputs, label, pattern, want, changes);
+                };
+            let wrong_pass_text = path_text(&wrong_pass);
+            let missing_jks = path_text(&work.join("missing.jks"));
+            let missing_pass = path_text(&work.join("missing.pass"));
+            let none = path_text(&work.join("none"));
+            fails(
+                "wrong password",
+                "could not sign",
+                1,
+                &[("DX_SIGN_STORE_PASS_FILE", Some(&wrong_pass_text))],
+            );
+            fails(
+                "wrong alias",
+                "could not sign",
+                1,
+                &[("DX_SIGN_KEY_ALIAS", Some("nokey"))],
+            );
+            fails(
+                "missing keystore",
+                "no keystore at",
+                2,
+                &[("DX_SIGN_KEYSTORE", Some(&missing_jks))],
+            );
+            fails(
+                "missing password file",
+                "no password file at",
+                2,
+                &[("DX_SIGN_STORE_PASS_FILE", Some(&missing_pass))],
+            );
+            fails(
+                "unset keystore",
+                "DX_SIGN_KEYSTORE is not set",
+                2,
+                &[("DX_SIGN_KEYSTORE", None)],
+            );
+            fails(
+                "malformed package",
+                "zipalign rejected",
+                1,
+                &[("DX_SIGN_APK", Some(&path_text(&malformed)))],
+            );
+            fails(
+                "missing zipalign",
+                "no zipalign",
+                127,
+                &[("DX_SIGN_ZIPALIGN", Some(&none))],
+            );
+            fails(
+                "missing apksigner",
+                "no apksigner",
+                127,
+                &[("DX_SIGN_APKSIGNER_JAR", Some(&none))],
+            );
+            fails(
+                "missing java runtime",
+                "no java runtime",
+                127,
+                &[("DX_SIGN_JAVA", Some(&none))],
+            );
+            fails(
+                "v4 only",
+                "v4 needs v2 or v3",
+                2,
+                &[("DX_SIGN_SCHEMES", Some("v4"))],
+            );
+            first_task.join().expect("v4 thread");
+            second_task.join().expect("v34 thread");
+        });
     }
 }

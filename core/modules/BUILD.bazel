@@ -256,6 +256,7 @@ PINS_DATA_NAMES = [
     "dx_ocaml",
     "dx_patchelf",
     "dx_playwright",
+    "dx_qt",
     "dx_ruby",
     "dx_seven_zip",
 ]
@@ -289,6 +290,7 @@ PINS_DATA_INPUTS = [
     "//perl:pins.json",
     "//php:pins.json",
     "//powershell:pins.json",
+    "//qt:pins.json",
     "//ruby:pins.json",
     "//rust:pins.json",
     "//scala:pins.json",

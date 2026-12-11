@@ -22,6 +22,7 @@
       "archives/build-tools_r35_linux.zip",
       "archives/build-tools_r35_macosx.zip",
       "archives/build-tools_r35_windows.zip",
+      "archives/bundletool-all-1.15.5.jar",
       "archives/emulator-darwin_aarch64-16428233.zip",
       "archives/emulator-darwin_x64-16428233.zip",
       "archives/emulator-linux_x64-16428233.zip",
@@ -242,6 +243,10 @@
       "archives/cabal__linux_x86_64",
       "archives/cabal__macos_arm64",
       "archives/cabal__windows_x86_64",
+      "archives/deb__libgmp10__linux_arm64",
+      "archives/deb__libgmp10__linux_x86_64",
+      "archives/deb__libtinfo6__linux_arm64",
+      "archives/deb__libtinfo6__linux_x86_64",
       "archives/ghc__linux_arm64",
       "archives/ghc__linux_arm64_musl",
       "archives/ghc__linux_x86_64",
@@ -333,6 +338,7 @@
       "cells"
     ],
     "qt/pins.json": [
+      "archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
       "archives/icu/LICENSE",
       "archives/qt/GPL-2.0-only.txt",
       "archives/qt/GPL-3.0-only.txt",

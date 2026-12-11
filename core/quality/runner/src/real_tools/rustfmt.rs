@@ -83,6 +83,7 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
         scratch_roots: RefCell::default(),
         replay: None,
         spawn: never_spawns,
+        applied_clippy: RefCell::default(),
         argv_limit: commands::windows_argv_limit,
         shard: String::new(),
         unsafe_fixes: false,

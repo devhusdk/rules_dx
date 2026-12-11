@@ -22,7 +22,6 @@ rust_test(
         "DX_BIN": "$(rootpath //cli/cli:dx)",
         "DX_CLAUDE_SETTINGS": "$(rootpath //:.claude/settings.json)",
         "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
-        "RUST_TEST_THREADS": "1",
     },
     deps = [
         "//cli/path:dx_path",

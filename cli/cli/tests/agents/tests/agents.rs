@@ -4,7 +4,6 @@ mod tests {
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
     use dx_testing::{read, write};
-    use std::env::{self, var};
     use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -32,9 +31,7 @@ mod tests {
         if !link.exists() {
             dx_testing::copy_executable(&env_file("DX_BIN"), &link);
         }
-        let mut dirs = vec![bin];
-        dirs.extend(env::split_paths(&var("PATH").unwrap_or_default()));
-        env::join_paths(dirs).expect("join PATH")
+        dx_testing::path_prepended([bin])
     }
 
     fn run_hook(command: &str, cwd: &Path, env: &Env, stdin: &str) -> Out {

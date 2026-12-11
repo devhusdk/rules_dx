@@ -82,7 +82,7 @@ fn run(
         ])
         .current_dir(&workspace)
         .env_clear()
-        .env("PATH", bin.as_os_str())
+        .env("PATH", dx_testing::path_value([&bin]))
         .envs(dx_testing::hermetic_vars(&base))
         .env("TMPDIR", &tmp)
         .env(WARN_BELOW_ENV, "0")

@@ -3,7 +3,6 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::write;
-    use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -86,10 +85,7 @@ with zipfile.ZipFile(path, "w") as z:
             let pinned_uv = runfile("UV_SETS_UV").to_string_lossy().into_owned();
             let python = runfile("UV_SETS_PYTHON").to_string_lossy().into_owned();
             let xdg = self.ambient.join("xdg").to_string_lossy().into_owned();
-            let mut entries = vec![self.ambient.join("bin")];
-            entries.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-            let path = env::join_paths(entries)
-                .unwrap_or_else(|error| panic!("PATH: {error}"))
+            let path = dx_testing::path_prepended([self.ambient.join("bin")])
                 .to_string_lossy()
                 .into_owned();
             let mut owned: Vec<(&str, String)> =

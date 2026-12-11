@@ -90,7 +90,7 @@ impl Consumer {
             .current_dir(self.workspace())
             .env_clear()
             .env("BAZEL_TEST", "1")
-            .env("PATH", bin.as_os_str())
+            .env("PATH", dx_testing::path_value([&bin]))
             .env("FAKE_PROBE", dx_testing::process_probe())
             .envs(dx_testing::hermetic_vars(&self.base))
             .env("TMPDIR", self.base.join("tmp"))

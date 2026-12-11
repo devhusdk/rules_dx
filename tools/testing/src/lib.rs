@@ -8,6 +8,24 @@ pub mod http;
 
 pub mod package;
 
+pub fn path_value<I, P>(dirs: I) -> OsString
+where
+    I: IntoIterator<Item = P>,
+    P: AsRef<OsStr>,
+{
+    env::join_paths(dirs).expect("join PATH")
+}
+
+pub fn path_prepended<I, P>(dirs: I) -> OsString
+where
+    I: IntoIterator<Item = P>,
+    P: AsRef<Path>,
+{
+    let ambient = env::var_os("PATH").unwrap_or_default();
+    let front = dirs.into_iter().map(|dir| dir.as_ref().to_path_buf());
+    path_value(front.chain(env::split_paths(&ambient)))
+}
+
 use alloc::sync::Arc;
 use core::fmt::Debug;
 use core::fmt::Write as _;
@@ -19,6 +37,7 @@ use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
 pub use serde_json;
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::fs::OpenOptions;
 #[cfg(unix)]

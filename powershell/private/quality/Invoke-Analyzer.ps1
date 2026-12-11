@@ -118,8 +118,33 @@ function Format-Files($Paths, [string]$Settings, [bool]$Write, [string]$Version)
     return @{ Failed = $failed; Report = [ordered]@{ analyzer = $Version; files = @($files) } }
 }
 
-function Initialize-CasingCache([string]$Path) {
-    [void](Invoke-ScriptAnalyzer -Path $Path -IncludeRule PSUseCorrectCasing)
+$ParameterMetadataRules = @(
+    'PSUseCorrectCasing',
+    'PSUseCmdletCorrectly'
+)
+
+function Get-LintPasses([string]$Settings) {
+    $table = @{}
+    if ($Settings) {
+        $table = Import-PowerShellDataFile -LiteralPath $Settings
+    }
+    $include = @($table['IncludeRules'] | Where-Object { $_ })
+    $exclude = @($table['ExcludeRules'] | Where-Object { $_ })
+    $shared = $table.Clone()
+    $shared['ExcludeRules'] = $exclude + $ParameterMetadataRules
+    $passes = [System.Collections.Generic.List[hashtable]]::new()
+    $passes.Add($shared)
+    foreach ($rule in $ParameterMetadataRules) {
+        $included = $include.Count -eq 0 -or @($include | Where-Object { $rule -like $_ }).Count -gt 0
+        $excluded = @($exclude | Where-Object { $rule -like $_ }).Count -gt 0
+        if ($included -and -not $excluded) {
+            $alone = $table.Clone()
+            $alone['IncludeRules'] = @($rule)
+            $alone.Remove('ExcludeRules')
+            $passes.Add($alone)
+        }
+    }
+    return , $passes
 }
 
 function Main {
@@ -170,13 +195,11 @@ function Main {
             }
             return
         }
+        $passes = Get-LintPasses $settings
         $files = foreach ($path in $paths) {
-            $arguments = @{ Path = $path }
-            if ($settings) {
-                $arguments.Settings = $settings
-            }
-            Initialize-CasingCache -Path $path
-            $found = @(Invoke-ScriptAnalyzer @arguments)
+            $found = @(foreach ($pass in $passes) {
+                    Invoke-ScriptAnalyzer -Path $path -Settings $pass
+                })
             [ordered]@{
                 path        = $path
                 diagnostics = @($found | ForEach-Object {

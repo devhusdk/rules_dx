@@ -469,6 +469,7 @@ filegroup(
         "//cc/tests/gcc_linux_arm64:module_srcs",
         "//cc/tests/gcc_linux_x86_64:module_srcs",
         "//cc/tests/msvc_x86_64:module_srcs",
+        "//cli:module_srcs",
         "//cli/adopt:module_srcs",
         "//cli/apply:module_srcs",
         "//cli/archive:module_srcs",

@@ -28,7 +28,7 @@ defmodule DxRuntimeProbeTest do
     assert DxRuntimeProbe.Versioned.module_info(:attributes)[:vsn] == ["2.1"]
   end
 
-  test "interpolated paths still carry the build directory" do
-    assert DxRuntimeProbe.Paths.data("x") =~ "/execroot/"
+  test "records interpolated source paths relative to the workspace" do
+    assert DxRuntimeProbe.Paths.data("x") == "elixir/tests/fixtures/runtime/lib/data/x"
   end
 end

@@ -161,9 +161,10 @@ defmodule DxBeamScrub do
 
   def rewrite(beam, cwd) do
     file = String.to_charlist(beam)
-    {:ok, _, chunks} = :beam_lib.all_chunks(file)
+    {:ok, module, chunks} = :beam_lib.all_chunks(file)
     {:ok, {_, md5}} = :beam_lib.md5(file)
     chunks = for {id, data} <- chunks, do: {id, chunk(id, data, cwd)}
+    chunks = if cwd_in_strings?(chunks, cwd), do: recompile(module, chunks), else: chunks
     seed = :erlang.md5(for {id, data} <- chunks, id in @seeded, do: data)
     chunks = for {id, data} <- chunks, do: {id, reseed(id, data, md5, seed)}
     {:ok, binary} = :beam_lib.build_module(chunks)
@@ -182,6 +183,21 @@ defmodule DxBeamScrub do
   end
 
   defp chunk(_, data, _), do: data
+
+  defp cwd_in_strings?(chunks, cwd) do
+    {_, strings} = List.keyfind(chunks, ~c"StrT", 0, {~c"StrT", ""})
+    :binary.match(strings, cwd) != :nomatch
+  end
+
+  defp recompile(module, chunks) do
+    {_, dbgi} = List.keyfind(chunks, ~c"Dbgi", 0)
+    {:debug_info_v1, backend, data} = :erlang.binary_to_term(dbgi)
+    {:ok, forms} = backend.debug_info(:erlang_v1, module, data, [])
+    {:ok, ^module, binary} = :compile.noenv_forms(forms, [:binary, :deterministic, :no_spawn_compiler_process])
+    {:ok, _, code} = :beam_lib.all_chunks(binary)
+    code = Map.drop(Map.new(code), [~c"Attr", ~c"CInf", ~c"Dbgi"])
+    for {id, data} <- chunks, do: {id, Map.get(code, id, data)}
+  end
 
   defp literals(<<count::32, entries::binary>>, cwd) do
     for <<size::32, term::binary-size(size) <- entries>>, into: <<count::32>> do

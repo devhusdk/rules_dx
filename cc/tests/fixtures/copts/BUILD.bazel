@@ -1,5 +1,6 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cc/tests:defs_tests.bzl", "cc_param_file_test")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
@@ -7,15 +8,15 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-_CXX23 = select({
-    "@platforms//os:windows": ["/std:c++23preview"],
-    "//conditions:default": ["-std=c++23"],
-})
+_CXX23 = on_windows(
+    ["/std:c++23preview"],
+    ["-std=c++23"],
+)
 
-_C17 = select({
-    "@platforms//os:windows": ["/clang:-std=c17"],
-    "//conditions:default": ["-std=c17"],
-})
+_C17 = on_windows(
+    ["/clang:-std=c17"],
+    ["-std=c17"],
+)
 
 config_setting(
     name = "select_macos",

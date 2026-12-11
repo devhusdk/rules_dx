@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -29,10 +30,10 @@ python_test(
     dep_group = "hello",
     imports = ["."],
     runner = "plain",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
     deps = [":web_server"],
 )
 

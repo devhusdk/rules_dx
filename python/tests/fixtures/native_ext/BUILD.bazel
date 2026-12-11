@@ -2,7 +2,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_python//python/cc:py_extension.bzl", "py_extension")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 
@@ -54,19 +54,19 @@ python_test(
     name = "native_ext_test",
     testonly = True,
     srcs = ["native_ext_test.py"],
-    data = select({
-        "@platforms//os:windows": ["//cc/private/toolchain:msvc_vcruntime"],
-        "//conditions:default": [],
-    }),
+    data = on_windows(
+        ["//cc/private/toolchain:msvc_vcruntime"],
+        [],
+    ),
     env = select({
         "@rules_cc//cc/compiler:clang": {"DX_EXPECTED_COMPILER": "clang"},
         "@rules_cc//cc/compiler:gcc": {"DX_EXPECTED_COMPILER": "gcc"},
         "@rules_cc//cc/compiler:msvc-cl": {"DX_EXPECTED_COMPILER": "msvc"},
         "@rules_cc//cc/compiler:clang-cl": {"DX_EXPECTED_COMPILER": "clang-cl"},
-    }) | select({
-        "@platforms//os:windows": {"DX_VC_REDIST": "$(rlocationpaths //cc/private/toolchain:msvc_vcruntime)"},
-        "//conditions:default": {},
-    }),
+    }) | on_windows(
+        {"DX_VC_REDIST": "$(rlocationpaths //cc/private/toolchain:msvc_vcruntime)"},
+        {},
+    ),
     imports = ["."],
     runner = "plain",
     target_compatible_with = select({
@@ -78,10 +78,10 @@ python_test(
         ":dxlinked",
         ":dxnative",
         ":stubs",  # keep
-    ] + select({
-        "@platforms//os:windows": ["@rules_python//python/runfiles"],
-        "//conditions:default": [],
-    }),
+    ] + on_windows(
+        ["@rules_python//python/runfiles"],
+        [],
+    ),
 )
 
 cc_toolchain_test(

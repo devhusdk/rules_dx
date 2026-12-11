@@ -5,6 +5,7 @@ load("@rules_cuda//cuda:defs.bzl", _cuda_library = "cuda_library", _cuda_objects
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//cc:defs.bzl", _cc_binary = "cc_binary", _cc_test = "cc_test")
 load("//cc/private:defs.bzl", "CC_TEST_COVERAGE_ATTRS", "CC_TEST_COVERAGE_TOOLCHAINS")
+load("//core:platform_key.bzl", "on_windows")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
@@ -272,10 +273,7 @@ def _cuda_executable(cc_rule, forward_rule, test, name, srcs, gpu_archs, deps, h
         visibility = ["//visibility:private"],
     )
     if not host:
-        kwargs["linkopts"] = kwargs.get("linkopts", []) + select({
-            "@platforms//os:windows": ["/IGNORE:4001"],
-            "//conditions:default": [],
-        })
+        kwargs["linkopts"] = kwargs.get("linkopts", []) + on_windows(["/IGNORE:4001"], [])
     kwargs["deps"] = (deps or []) + [name + "_cuda"]
     kwargs["tags"] = tags
     kwargs["target_compatible_with"] = compatible + executable_compatible_with

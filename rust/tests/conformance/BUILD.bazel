@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
@@ -39,10 +40,10 @@ rust_library(
     srcs = ["greet.rs"],
     crate_root = "greet.rs",
     edition = "2024",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 cross_lint_absent(

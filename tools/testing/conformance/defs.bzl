@@ -2,6 +2,7 @@
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_key.bzl", "on_windows")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
@@ -396,10 +397,7 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
     _coverage_subject(
         name = name + "_subject",
         subject = subject,
-        windows = select({
-            "@platforms//os:windows": True,
-            "//conditions:default": False,
-        }),
+        windows = on_windows(True, False),
         testonly = True,
         visibility = ["//visibility:private"],
     )
@@ -593,10 +591,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     _coverage_subject(
         name = prefix + "coverage_subject",
         subject = passing_test,
-        windows = select({
-            "@platforms//os:windows": True,
-            "//conditions:default": False,
-        }),
+        windows = on_windows(True, False),
         testonly = True,
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
         visibility = ["//visibility:private"],

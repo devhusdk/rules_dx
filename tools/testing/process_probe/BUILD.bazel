@@ -25,10 +25,7 @@ rust_binary(
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/test_wait:dx_test_wait",
-    ] + select({
-        "@platforms//os:windows": ["//cli/os_sys:dx_os_sys"],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 rust_test(

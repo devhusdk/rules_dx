@@ -31,6 +31,10 @@ def exe_suffix(windows):
     """Returns `.exe` on Windows and the empty string elsewhere."""
     return ".exe" if windows else ""
 
+def on_windows(yes, otherwise):
+    """Returns a select that is `yes` on Windows and `otherwise` elsewhere."""
+    return select({"@platforms//os:windows": yes, "//conditions:default": otherwise})
+
 def exe_name(name, windows):
     """Returns the executable file name of a tool."""
     return name + exe_suffix(windows)

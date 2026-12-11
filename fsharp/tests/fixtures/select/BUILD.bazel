@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//fsharp:defs.bzl", "fsharp_library")
 
 package(
@@ -11,10 +12,10 @@ package(
 fsharp_library(
     name = "select_defines_lib",
     srcs = ["Select.fs"],
-    defines = select({
-        "@platforms//os:windows": ["WINDOWS"],
-        "//conditions:default": ["UNIX"],
-    }),
+    defines = on_windows(
+        ["WINDOWS"],
+        ["UNIX"],
+    ),
     deps = ["@nuget//fsharp.core"],
 )
 

@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("@dx_crates//appimage_packer:data.bzl", "aliases", "all_crate_deps")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,10 +15,10 @@ rust_library(
     aliases = aliases(),
     crate_name = "appimage_packer",
     crate_root = "src/lib.rs",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
     visibility = [
         "//appimage:__subpackages__",
         "//cli/cli:__pkg__",
@@ -36,10 +37,10 @@ rust_binary(
     srcs = ["src/bin_appimage_packer.rs"],
     crate_name = "appimage_packer",
     crate_root = "src/bin_appimage_packer.rs",
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
     visibility = ["//visibility:public"],
     deps = [":appimage_packer_lib"],
 )

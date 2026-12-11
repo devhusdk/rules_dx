@@ -4,7 +4,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
@@ -35,10 +35,10 @@ qt_frameworks(
 cc_binary(
     name = "probe",
     srcs = ["probe.cc"],
-    copts = select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-fPIC"],
-    }),
+    copts = on_windows(
+        [],
+        ["-fPIC"],
+    ),
     data = ["@dx_qt//:qml_imports"],
     # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without (cl.exe then misses QCoreApplication).
     features = ["external_include_paths"],
@@ -107,10 +107,7 @@ alias(
 
 alias(
     name = "needs_native",
-    actual = select({
-        "@platforms//os:windows": "//qt/private/toolchain:windows.bzl",
-        "//conditions:default": "@dx_qt//:needs",
-    }),
+    actual = on_windows("//qt/private/toolchain:windows.bzl", "@dx_qt//:needs"),
     tags = ["manual"],
 )
 
@@ -140,10 +137,10 @@ _QT_FONTS = select({
 
 _WINDOWS_CHILDREN = [":" + name + "_child" for name in _WINDOWS_CHILD_TOOLS]
 
-_VCRUNTIME = select({
-    "@platforms//os:windows": ["//cc/private/toolchain:msvc_vcruntime"],
-    "//conditions:default": [],
-})
+_VCRUNTIME = on_windows(
+    ["//cc/private/toolchain:msvc_vcruntime"],
+    [],
+)
 
 _QT_TEST_ENV = {
     "DX_QT_VERSION": QT_VERSION,
@@ -187,10 +184,7 @@ rust_test(
         "@dx_qt//:runtime",
         "@dx_qt//:sbom",
         "@dx_qt//:uic",
-    ] + _QT_FONTS + _VCRUNTIME + select({
-        "@platforms//os:windows": _WINDOWS_CHILDREN,
-        "//conditions:default": [],
-    }) + select({
+    ] + _QT_FONTS + _VCRUNTIME + on_windows(_WINDOWS_CHILDREN, []) + select({
         "@dx_qt//:windows_x86_64": [":console_fixture_windows_x86_64"],
         "//conditions:default": [],
     }) + select({

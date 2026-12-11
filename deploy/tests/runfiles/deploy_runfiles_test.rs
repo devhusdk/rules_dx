@@ -4,6 +4,8 @@ mod tests {
     use dx_path::Resolver;
     use dx_test_scratch::scratch;
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
+    use dx_testing::assert_success;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
     use std::env;
     use std::fs;
@@ -137,7 +139,7 @@ mod tests {
             ],
         )
         .expect("launcher runs");
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
         assert_released_the_real_archive(out);
     }
 
@@ -224,7 +226,7 @@ mod tests {
             out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
-        assert_eq!(run.status.code(), Some(1i32));
+        assert_exit_code(&run, 1);
         let text = stderr(&run);
         assert!(text.contains(&checksum.key), "{text}");
         assert!(released(out).is_empty(), "{:?}", released(out));
@@ -274,7 +276,7 @@ mod tests {
             ],
         )
         .expect("launcher runs");
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
         let staging = out.join("identity_github-release");
         for real in [input("DX_TARBALL"), input("DX_NOTICE")] {
             let copy = staging.join(file_name(&real.path));
@@ -301,7 +303,7 @@ mod tests {
             &out,
             &[("RUNFILES_MANIFEST_FILE", &manifest)],
         );
-        assert_eq!(run.status.code(), Some(1i32));
+        assert_exit_code(&run, 1);
         let text = stderr(&run);
         assert!(text.contains(&notice.key), "{text}");
         assert!(!out.join("identity_github-release").exists());

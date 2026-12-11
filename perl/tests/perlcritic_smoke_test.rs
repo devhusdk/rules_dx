@@ -3,6 +3,8 @@ mod tests {
     use core::time::Duration;
     use std::path::Path;
 
+    use dx_testing::assert_exit_code;
+    use dx_testing::assert_success;
     use dx_testing::{Run, command_for, env_file, path_text, run_command, scratch_dir, write};
 
     const GUARDED: &str = "package Guard;
@@ -50,13 +52,13 @@ sub run {
     #[test]
     fn clean_file_passes() {
         let out = perlcritic("CLEAN", &scratch_dir("clean"));
-        assert!(out.status.success(), "{}", out.combined());
+        assert_success(&out);
     }
 
     #[test]
     fn dirty_file_reports_require_use_strict() {
         let out = perlcritic("DIRTY", &scratch_dir("dirty"));
-        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
+        assert_exit_code(&out, 2);
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
             "{}",
@@ -72,7 +74,7 @@ sub run {
             "[-TestingAndDebugging::RequireUseStrict]\n",
         );
         let out = perlcritic("DIRTY", &work);
-        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
+        assert_exit_code(&out, 2);
         assert!(
             out.stdout.contains("TestingAndDebugging::RequireUseStrict"),
             "{}",
@@ -103,7 +105,7 @@ sub run {
     #[test]
     fn config_reports_each_guard_policy() {
         let out = config_findings("Guard.pm", GUARDED);
-        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
+        assert_exit_code(&out, 2);
         for expected in [
             "7\tBuiltinFunctions::ProhibitStringyEval",
             "8\tInputOutput::RequireCheckedOpen",
@@ -131,7 +133,7 @@ sub run {
     #[test]
     fn config_requires_strict_and_warnings() {
         let out = config_findings("script.pl", "print q{hi};\n");
-        assert_eq!(out.status.code(), Some(2i32), "{}", out.combined());
+        assert_exit_code(&out, 2);
         for expected in [
             "TestingAndDebugging::RequireUseStrict",
             "TestingAndDebugging::RequireUseWarnings",
@@ -150,6 +152,6 @@ sub run {
             "Clean.pm",
             "package Clean;\nuse strict;\nuse warnings;\n\nour $VERSION = q{1.0};\n\nsub double {\n    my ($value) = @_;\n    return $value * 2;\n}\n\n1;\n",
         );
-        assert!(out.status.success(), "{}", out.combined());
+        assert_success(&out);
     }
 }

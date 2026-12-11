@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::exit_codes::{stderr, text};
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -44,7 +45,7 @@ mod tests {
     fn malformed_menu_exits_4() {
         let bad = dx_testing::env_file("PANTRY_BAD_MENU");
         let run = pantry(&[bad.to_str().expect("utf-8 path")], None, true);
-        assert_eq!(run.status.code(), Some(4i32));
+        assert_exit_code(&run, 4);
         assert!(
             stderr(&run).contains("line 2: bad price"),
             "{}",
@@ -55,7 +56,7 @@ mod tests {
     #[test]
     fn missing_menu_exits_4() {
         let run = pantry(&["absent.csv"], None, true);
-        assert_eq!(run.status.code(), Some(4i32));
+        assert_exit_code(&run, 4);
         assert_eq!(stderr(&run), "pantry: cannot open absent.csv\n");
     }
 

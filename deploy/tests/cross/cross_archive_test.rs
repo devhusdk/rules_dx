@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_testing::assert_success;
     use std::fs;
     use std::path;
     use std::path::PathBuf;
@@ -29,7 +30,7 @@ mod tests {
             &[("DX_DEPLOY_CONFIG", config.to_string_lossy().as_ref())],
         )
         .expect("the deployment program runs on the execution platform");
-        assert!(run.status.success(), "{}", run.combined());
+        assert_success(&run);
 
         let tarball = out.join("cross_release.tar.gz");
         let extracted = out.join("extracted");
@@ -46,7 +47,7 @@ mod tests {
             &[],
         )
         .expect("tar runs");
-        assert!(untar.status.success(), "{}", untar.combined());
+        assert_success(&untar);
         let app = fs::read(extracted.join("cross_app")).expect("archived app");
         assert_eq!(
             &app[..4],

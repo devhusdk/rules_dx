@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::exit_codes::{Cli, stderr, stdout};
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -46,7 +47,7 @@ mod tests {
     #[test]
     fn unknown_command_exits_2() {
         let run = registry(&["sell"], None);
-        assert_eq!(run.status.code(), Some(2i32));
+        assert_exit_code(&run, 2);
         assert!(stderr(&run).starts_with("usage: registry"));
         assert_eq!(stdout(&run), "");
     }
@@ -58,23 +59,23 @@ mod tests {
             Some(2i32)
         );
         let run = registry(&["satisfy", "core", "not a range"], None);
-        assert_eq!(run.status.code(), Some(2i32));
+        assert_exit_code(&run, 2);
         assert_eq!(stderr(&run), "registry: not a range is not a valid range\n");
     }
 
     #[test]
     fn unknown_package_and_no_match_exit_4() {
         let run = registry(&["latest", "absent"], None);
-        assert_eq!(run.status.code(), Some(4i32));
+        assert_exit_code(&run, 4);
         assert_eq!(stderr(&run), "registry: no package absent\n");
         let satisfy_run = registry(&["satisfy", "core", ">=9.0.0"], None);
-        assert_eq!(satisfy_run.status.code(), Some(4i32));
+        assert_exit_code(&satisfy_run, 4);
         assert_eq!(
             stderr(&satisfy_run),
             "registry: no version of core satisfies >=9.0.0\n"
         );
         let next_run = registry(&["next", "edge", "patch"], None);
-        assert_eq!(next_run.status.code(), Some(4i32));
+        assert_exit_code(&next_run, 4);
         assert_eq!(
             stderr(&next_run),
             "registry: package edge has no stable release\n"
@@ -84,7 +85,7 @@ mod tests {
     #[test]
     fn missing_file_exits_3() {
         let run = registry(&["--file", "absent.json", "list"], None);
-        assert_eq!(run.status.code(), Some(3i32));
+        assert_exit_code(&run, 3);
         assert_eq!(stderr(&run), "registry: cannot read registry file\n");
     }
 

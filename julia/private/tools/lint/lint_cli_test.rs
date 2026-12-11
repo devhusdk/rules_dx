@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::{env_file, resolve_runfiles};
     use std::fs;
     use std::process::Command;
@@ -81,6 +82,6 @@ mod tests {
     fn missing_arguments_are_a_tool_failure() {
         let bin = env_file("JULIA_LINT");
         let out = Command::new(bin).run_output().unwrap();
-        assert_eq!(out.status.code(), Some(2i32));
+        assert_exit_code(&out, 2);
     }
 }

@@ -2,6 +2,7 @@
 mod tests {
     #[cfg(unix)]
     use core::time::Duration;
+    use dx_testing::assert_exit_code;
     use std::env;
     use std::fs;
     use std::io::{self, Write as _};
@@ -61,7 +62,7 @@ mod tests {
     #[test]
     fn help_names_every_flag_and_exits_zero() {
         let run = run(&["--help"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         for flag in [
             "--exit-code",
             "--stdout-bytes",
@@ -113,7 +114,7 @@ mod tests {
     #[test]
     fn stdout_and_stderr_byte_counts_are_exact() {
         let run = run(&["--stdout-bytes=5", "--stderr-bytes=3"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert_eq!(run.stdout, "\0\0\0\0\0");
         assert_eq!(run.stderr, "\0\0\0");
     }
@@ -134,7 +135,7 @@ mod tests {
     fn sleeping_holds_the_child_before_it_exits() {
         let started = Instant::now();
         let run = run(&["--sleep-ms=60", "--exit-code=4"]);
-        assert_eq!(run.status.code(), Some(4i32));
+        assert_exit_code(&run, 4);
         assert!(
             started.elapsed().as_millis() >= 50,
             "probe exited after {:?}",
@@ -152,7 +153,7 @@ mod tests {
             "--sleep-ms=30000",
             "--exit-code=5",
         ]);
-        assert_eq!(run.status.code(), Some(5i32));
+        assert_exit_code(&run, 5);
     }
 
     #[test]
@@ -161,32 +162,32 @@ mod tests {
             &["--require-env=DX_PROBE_HELD=kept"],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(held.status.code(), Some(0i32));
+        assert_exit_code(&held, 0);
         let wrong = run_with(
             &["--require-env=DX_PROBE_HELD=kept"],
             &[("DX_PROBE_HELD", "other")],
         );
-        assert_eq!(wrong.status.code(), Some(70i32));
+        assert_exit_code(&wrong, 70);
         assert!(
             wrong.stderr.contains("DX_PROBE_HELD must hold kept"),
             "{}",
             wrong.stderr
         );
         let missing = run(&[&format!("--require-env={ABSENT}=kept")]);
-        assert_eq!(missing.status.code(), Some(70i32));
+        assert_exit_code(&missing, 70);
         let unset = run(&[&format!("--require-env={ABSENT}")]);
-        assert_eq!(unset.status.code(), Some(70i32));
+        assert_exit_code(&unset, 70);
     }
 
     #[test]
     fn forbidden_environment_reports_a_set_name() {
         let clear = run(&[&format!("--forbid-env={ABSENT}")]);
-        assert_eq!(clear.status.code(), Some(0i32));
+        assert_exit_code(&clear, 0);
         let set = run_with(
             &["--forbid-env=DX_PROBE_HELD"],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(set.status.code(), Some(71i32));
+        assert_exit_code(&set, 71);
         assert!(
             set.stderr.contains("DX_PROBE_HELD is set"),
             "{}",
@@ -203,7 +204,7 @@ mod tests {
             ],
             &[("DX_PROBE_HELD", "kept")],
         );
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert_eq!(run.stdout, "kept\n<unset>\n");
     }
 
@@ -213,7 +214,7 @@ mod tests {
             &["--print-env-all"],
             &[("DX_PROBE_HELD", "kept"), ("DX_PROBE_ALPHA", "1")],
         );
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert!(
             run.stdout.contains("\nDX_PROBE_ALPHA=1\n"),
             "{}",
@@ -239,14 +240,14 @@ mod tests {
     #[test]
     fn print_argv_echoes_one_argument_per_line() {
         let run = run(&["--print-argv", "--descendant-exit=0"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert_eq!(run.stdout, "--print-argv\n--descendant-exit=0\n");
     }
 
     #[test]
     fn print_cwd_reports_the_working_directory() {
         let run = run(&["--print-cwd"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         let cwd = env::current_dir().expect("readable working directory");
         assert_eq!(run.stdout, format!("{}\n", cwd.to_string_lossy()));
     }
@@ -283,7 +284,7 @@ mod tests {
     #[test]
     fn print_exe_reports_the_probe_binary() {
         let run = run(&["--print-exe"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         let printed = fs::canonicalize(run.stdout.trim()).expect("printed path exists");
         let expected = fs::canonicalize(probe()).expect("probe path exists");
         assert_eq!(printed, expected);
@@ -297,7 +298,7 @@ mod tests {
             "--descendant-stdout-bytes=3",
             "--descendant-exit=9",
         ]);
-        assert_eq!(run.status.code(), Some(9i32));
+        assert_exit_code(&run, 9);
         assert_eq!(run.stdout.len(), 5, "both generations write to one pipe");
         assert_eq!(run.stdout, "\0\0\0\0\0");
     }
@@ -306,7 +307,7 @@ mod tests {
     fn a_descendant_sleeps_before_the_parent_exits() {
         let started = Instant::now();
         let run = run(&["--spawn-descendant", "--descendant-sleep-ms=60"]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert!(
             started.elapsed().as_millis() >= 50,
             "parent exited after {:?}",
@@ -345,7 +346,7 @@ mod tests {
             "--descendant-sleep-ms=10",
             &format!("--descendant-marker={}", marker.display()),
         ]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert!(
             marker.exists(),
             "a surviving descendant creates its marker: {}",
@@ -432,7 +433,7 @@ mod tests {
     #[test]
     fn a_usage_error_documents_the_grammar() {
         let run = run(&["--nope=1"]);
-        assert_eq!(run.status.code(), Some(64i32));
+        assert_exit_code(&run, 64);
         assert!(
             run.stderr.contains("Usage: process_probe"),
             "{}",
@@ -443,10 +444,10 @@ mod tests {
     #[test]
     fn the_console_ctrl_flags_parse_and_fail_off_windows() {
         let bad = run(&["--ctrl-c-console=abc"]);
-        assert_eq!(bad.status.code(), Some(64i32));
+        assert_exit_code(&bad, 64);
         assert!(bad.stderr.contains("needs a number"), "{}", bad.stderr);
         let switch = run(&["--ignore-console-ctrl=1"]);
-        assert_eq!(switch.status.code(), Some(64i32));
+        assert_exit_code(&switch, 64);
         assert!(
             switch.stderr.contains("takes no value"),
             "{}",
@@ -575,7 +576,7 @@ mod tests {
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-gate={}", release.0.display()),
         ]);
-        assert_eq!(run.status.code(), Some(0i32));
+        assert_exit_code(&run, 0);
         assert!(run.stdout.is_empty(), "{:?}", run.stdout);
         assert!(
             !marker.exists(),

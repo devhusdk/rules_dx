@@ -2,6 +2,7 @@
 mod tests {
     use std::fs;
 
+    use dx_testing::assert_exit_code;
     use dx_testing::env_file;
     use dx_testing::serde_json::{Value, from_str, json};
     use dx_testing_image::fatbin;
@@ -20,7 +21,7 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
+        assert_exit_code(&run, 1);
         let first = run.stderr.lines().next().unwrap_or_default();
         assert!(first.starts_with("unavailable: "), "{}", run.combined());
         let facts = dx_testing::read_json(&outputs.join("gpu_facts.json")).unwrap();
@@ -70,7 +71,7 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
+        assert_exit_code(&run, 1);
         assert_eq!(
             run.stderr.lines().next(),
             Some("fail: DX_GPU_MIN_CC is missing or not X.Y"),
@@ -93,7 +94,7 @@ mod tests {
             &[("TEST_UNDECLARED_OUTPUTS_DIR", outputs.to_str().unwrap())],
         )
         .unwrap();
-        assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
+        assert_exit_code(&run, 1);
         assert_eq!(
             run.stderr.lines().next(),
             Some("fail: the declared GPU compute capability is missing or not X.Y"),

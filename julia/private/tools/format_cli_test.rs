@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::assert_exit_code;
     use dx_testing::env_file;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -43,11 +44,11 @@ mod tests {
         let scratch = dx_test_scratch::scratch("julia-format").unwrap();
         let file = source(scratch.path(), "dirty", DIRTY);
         let out = run("--check", &[&file]);
-        assert_eq!(out.status.code(), Some(1i32));
+        assert_exit_code(&out, 1);
         assert_eq!(text(&out.stdout), format!("{}\n", file.display()));
         assert_eq!(fs::read_to_string(&file).unwrap(), DIRTY);
         let fixed = run("--apply", &[&file]);
-        assert_eq!(fixed.status.code(), Some(0i32));
+        assert_exit_code(&fixed, 0);
         assert_eq!(fs::read_to_string(&file).unwrap(), CLEAN);
         assert_eq!(run("--check", &[&file]).status.code(), Some(0i32));
     }
@@ -58,7 +59,7 @@ mod tests {
         let file = source(scratch.path(), "broken", BROKEN);
         for mode in ["--check", "--apply"] {
             let out = run(mode, &[&file]);
-            assert_eq!(out.status.code(), Some(1i32));
+            assert_exit_code(&out, 1);
             assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
             let stderr = text(&out.stderr);
             assert!(
@@ -72,7 +73,7 @@ mod tests {
     #[test]
     fn missing_file_is_a_tool_failure() {
         let out = run("--check", &[Path::new("/nonexistent/missing.jl")]);
-        assert_eq!(out.status.code(), Some(2i32));
+        assert_exit_code(&out, 2);
         assert_eq!(out.stdout, Vec::<u8>::new(), "stdout is empty");
     }
 }

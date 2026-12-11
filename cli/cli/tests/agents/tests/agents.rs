@@ -62,12 +62,11 @@ mod tests {
         stdin: &str,
         extra: &[(&str, &str)],
     ) -> Out {
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        let mut child = dx_testing::hermetic_env(&mut command, &env.home)
             .args(args)
             .current_dir(cwd)
-            .env("HOME", &env.home)
             .env("PATH", on_path(env))
-            .env("XDG_CACHE_HOME", env.home.join(".cache"))
             .env("CLAUDE_CODE_SESSION_ID", env.session)
             .env("CLAUDE_PROJECT_DIR", &env.project)
             .env("GIT_CEILING_DIRECTORIES", &env.base)

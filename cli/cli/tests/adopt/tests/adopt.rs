@@ -26,7 +26,8 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         &home.parent().expect("base").join("fake-bin"),
         &env_file("DX_FAKE_GENERATE"),
     );
-    let output = Command::new(bin)
+    let mut command = Command::new(bin);
+    let output = dx_testing::hermetic_env(&mut command, home)
         .env("PATH", path)
         .env(
             "DX_UV_BIN",
@@ -44,8 +45,6 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         .arg("--workspace")
         .arg(root)
         .current_dir(root)
-        .env("HOME", home)
-        .env("XDG_CACHE_HOME", home.join(".cache"))
         .env("GIT_CEILING_DIRECTORIES", home.parent().expect("base"))
         .envs(env.iter().copied())
         .run_output()

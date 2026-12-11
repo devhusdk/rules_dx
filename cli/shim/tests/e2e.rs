@@ -26,13 +26,10 @@ mod tests {
     impl Fixture {
         fn command(&self, cwd: &Path, args: &[&str]) -> Command {
             let mut command = Command::new(launcher_bin());
-            let _configured = command
+            let _cleared = command.env_clear();
+            let _configured = dx_testing::hermetic_env(&mut command, self.cache.path())
                 .args(args)
                 .current_dir(cwd)
-                .env_clear()
-                .env("HOME", self.cache.path())
-                .env("USERPROFILE", self.cache.path())
-                .env("DX_CACHE_DIR", self.cache.path())
                 .env("DX_RELEASE_BASE_URL", self.server.base());
             if let Some(root) = env::var_os("SystemRoot") {
                 let _root = command.env("SystemRoot", root);
@@ -175,13 +172,13 @@ mod tests {
         let fixture = Fixture::new();
         let output = fixture.run(&["kill"]);
         assert_eq!(output.status.signal(), Some(15i32));
-        let shell = Command::new("/bin/sh")
+        let mut shell = Command::new("/bin/sh");
+        let _cleared = shell.env_clear();
+        let shell = dx_testing::hermetic_env(&mut shell, fixture.cache.path())
             .arg("-c")
             .arg("\"$0\" kill; echo $?")
             .arg(launcher_bin())
             .current_dir(fixture.workspace.path())
-            .env_clear()
-            .env("DX_CACHE_DIR", fixture.cache.path())
             .env("DX_RELEASE_BASE_URL", fixture.server.base())
             .run_output()
             .expect("sh");

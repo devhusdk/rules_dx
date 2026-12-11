@@ -603,6 +603,7 @@ mod tests {
     use crate::args::{ArgsError, parse};
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
+    use crate::plan::resolved;
     use crate::resolve::{FakeQuery, resolve};
     use alloc::collections::BTreeSet;
     use dx_error::ErrorKind;
@@ -736,19 +737,6 @@ mod tests {
             assert_eq!(&withheld, want_withheld, "withheld for {input:?}");
             let all = format!("{safe:?}{withheld:?}");
             assert!(!all.contains("hunter2"), "{input:?}: {all}");
-        }
-    }
-
-    fn resolved(targets: &[&str]) -> ResolvedScope {
-        ResolvedScope {
-            scope: if targets.is_empty() {
-                Scope::Repository
-            } else {
-                Scope::Labels(strings(targets))
-            },
-            targets: strings(targets),
-            excluded: Vec::new(),
-            kept: Vec::new(),
         }
     }
 

@@ -731,6 +731,36 @@ pub fn json_text<'input>(
 }
 
 #[inline]
+pub fn json_position(
+    tool: &'static str,
+    value: &serde_json::Value,
+    key: &str,
+) -> Result<u64, ParseError> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_u64)
+        .map(|number| number.max(1))
+        .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
+}
+
+#[inline]
+#[must_use]
+pub fn excerpt(out: &str) -> String {
+    let text = out
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .take(3)
+        .collect::<Vec<_>>()
+        .join("; ");
+    if text.is_empty() {
+        "no output".to_owned()
+    } else {
+        text
+    }
+}
+
+#[inline]
 pub fn as_text<'input>(tool: &'static str, bytes: &'input [u8]) -> Result<&'input str, ParseError> {
     core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         detail: err.to_string(),

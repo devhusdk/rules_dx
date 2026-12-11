@@ -1,16 +1,8 @@
 use super::*;
-use crate::synthetic::{self, apply_synthetic, collect_diagnostics, per_path};
+use crate::synthetic::{self, apply_synthetic, collect_diagnostics, per_path, stage};
 use core::cell::Cell;
 use core::fmt::Write as _;
 use quality_result::{decode_validated, encode_validated, proto::Severity, validate};
-
-fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
-    StageSpec {
-        tool_id: tool.to_owned(),
-        class_ids: classes.iter().map(ToString::to_string).collect(),
-        source_paths: sources.iter().map(ToString::to_string).collect(),
-    }
-}
 
 fn file(path: &str, body: &str) -> FileInput {
     FileInput {

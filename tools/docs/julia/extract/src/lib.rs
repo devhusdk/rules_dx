@@ -12,7 +12,9 @@ use documentation_ir::json::{JsonError, boolean, field, number, string, strings}
 use documentation_ir::proto::{
     DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
 use serde_json::Value;
 
 const LANGUAGE: &str = "julia";
@@ -88,13 +90,6 @@ impl From<JsonError> for JuliaExtractError {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Options {
-    json: String,
-    out: String,
-    package: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Object {
     doc: String,
@@ -111,22 +106,14 @@ struct Object {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("julia_extract", usage(), parse, run, args)
+    documentation_ir::tool::run_process("julia_extract", usage(), parse_shard_options, run, args)
 }
 
 const fn usage() -> &'static str {
     "usage: julia_extract --json FILE --package NAME --out FILE"
 }
 
-fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-fn run(options: &Options) -> Result<(), JuliaExtractError> {
+fn run(options: &ShardOptions) -> Result<(), JuliaExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.json)).map_err(JuliaExtractError::Read)?;
     let shard = convert(&json, &options.package)?;

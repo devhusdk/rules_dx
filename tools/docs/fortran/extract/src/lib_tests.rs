@@ -202,7 +202,7 @@ fn rejects_bad_input() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/fortran.json".to_owned(),
         out: "out".to_owned(),
         package: "geo".to_owned(),
@@ -223,5 +223,5 @@ fn parses_arguments() {
         .iter()
         .map(ToString::to_string)
         .collect();
-    assert_eq!(parse(&args).unwrap().package, "p");
+    assert_eq!(parse_shard_options(&args).unwrap().package, "p");
 }

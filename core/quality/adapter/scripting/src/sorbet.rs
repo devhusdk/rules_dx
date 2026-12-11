@@ -1,6 +1,6 @@
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, code_name, finding};
+use quality_finding::common::{FileFinding, ParseError, as_text, code_name, excerpt, finding};
 
 const TOOL: &str = "sorbet";
 
@@ -80,21 +80,6 @@ pub fn parse_sorbet(
         (&left.file, left.finding.start.line).cmp(&(&right.file, right.finding.start.line))
     });
     Ok(findings)
-}
-
-fn excerpt(out: &str) -> String {
-    let text = out
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(3)
-        .collect::<Vec<_>>()
-        .join("; ");
-    if text.is_empty() {
-        "no output".to_owned()
-    } else {
-        text
-    }
 }
 
 fn header(line: &str) -> Option<(&str, u64, &str)> {

@@ -330,6 +330,23 @@ fn target_pattern_file<'src>(
 }
 
 #[cfg(test)]
+fn resolved(targets: &[&str]) -> crate::resolve::ResolvedScope {
+    use dx_process::Scope;
+    use dx_testing::cli::strings;
+
+    crate::resolve::ResolvedScope {
+        scope: if targets.is_empty() {
+            Scope::Repository
+        } else {
+            Scope::Labels(strings(targets))
+        },
+        targets: strings(targets),
+        excluded: Vec::new(),
+        kept: Vec::new(),
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::{
         BAZEL_SETTINGS, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of, settings_for,

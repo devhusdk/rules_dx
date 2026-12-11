@@ -9,7 +9,9 @@ use documentation_ir::json::{JsonError, array, field, number, string};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
 use serde_json::{Map, Value};
 
 const LANGUAGE: &str = "fortran";
@@ -95,17 +97,10 @@ impl From<JsonError> for FortranExtractError {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub out: String,
-    pub package: String,
-}
-
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("fortran_extract", usage(), parse, run, args)
+    documentation_ir::tool::run_process("fortran_extract", usage(), parse_shard_options, run, args)
 }
 
 #[must_use]
@@ -115,16 +110,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-#[inline]
-pub fn run(options: &Options) -> Result<(), FortranExtractError> {
+pub fn run(options: &ShardOptions) -> Result<(), FortranExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.json)).map_err(FortranExtractError::Read)?;
     let shard = convert(&json, &options.package)?;

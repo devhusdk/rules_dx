@@ -1,7 +1,7 @@
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, require_findings,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, require_findings,
 };
 
 const TOOL: &str = "phpstan";
@@ -131,21 +131,6 @@ fn one(path: &str, message: &serde_json::Value) -> Result<FileFinding, ParseErro
         TextPosition { line, column: 1 },
         ColumnEncoding::Scalars,
     ))
-}
-
-fn excerpt(out: &str) -> String {
-    let text = out
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(3)
-        .collect::<Vec<_>>()
-        .join("; ");
-    if text.is_empty() {
-        "no output".to_owned()
-    } else {
-        text
-    }
 }
 
 #[cfg(test)]

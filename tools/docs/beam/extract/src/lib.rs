@@ -8,7 +8,9 @@ use documentation_ir::json::{JsonError, array, number, string, strings};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
 use serde_json::Value;
 
 const FORMAT: u64 = 1;
@@ -30,14 +32,6 @@ pub enum BeamExtractError {
     UnknownLanguage { language: String },
     UnsupportedFormat { found: u64 },
     Write(WriteShardError),
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Options {
-    pub json: String,
-    pub out: String,
-    pub package: String,
 }
 
 impl fmt::Display for BeamExtractError {
@@ -104,16 +98,7 @@ impl From<JsonError> for BeamExtractError {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-#[inline]
-pub fn run(options: &Options) -> Result<(), BeamExtractError> {
+pub fn run(options: &ShardOptions) -> Result<(), BeamExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(BeamExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(BeamExtractError::Write)
@@ -122,7 +107,7 @@ pub fn run(options: &Options) -> Result<(), BeamExtractError> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("beam_extract", usage(), parse, run, args)
+    documentation_ir::tool::run_process("beam_extract", usage(), parse_shard_options, run, args)
 }
 
 #[inline]

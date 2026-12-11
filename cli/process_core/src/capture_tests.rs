@@ -53,17 +53,14 @@ fn checked_run_returns_output_of_a_success() {
 #[test]
 fn a_sleeping_child_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
-    let error = run_captured(
-        &mut probe(&["--sleep-ms=60000"]),
-        Duration::from_millis(300),
-    )
-    .expect_err("a sleeping child must time out");
+    let error = run_captured(&mut probe(&["--sleep-ms=60000"]), Duration::from_millis(50))
+        .expect_err("a sleeping child must time out");
     assert!(
         matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
         "{error}"
     );
     assert!(
-        error.to_string().contains("timed out after 300ms"),
+        error.to_string().contains("timed out after 50ms"),
         "{error}"
     );
 }
@@ -148,7 +145,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
     let error = run_captured_with(
         &mut probe(&["--sleep-ms=60000"]),
         None,
-        Duration::from_millis(300),
+        Duration::from_millis(50),
         RunOptions::default().with_foreground(),
     )
     .expect_err("a sleeping child must time out");

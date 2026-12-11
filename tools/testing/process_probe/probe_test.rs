@@ -133,10 +133,10 @@ mod tests {
     #[test]
     fn sleeping_holds_the_child_before_it_exits() {
         let started = Instant::now();
-        let run = run(&["--sleep-ms=250", "--exit-code=4"]);
+        let run = run(&["--sleep-ms=60", "--exit-code=4"]);
         assert_eq!(run.status.code(), Some(4i32));
         assert!(
-            started.elapsed().as_millis() >= 200,
+            started.elapsed().as_millis() >= 50,
             "probe exited after {:?}",
             started.elapsed()
         );
@@ -305,10 +305,10 @@ mod tests {
     #[test]
     fn a_descendant_sleeps_before_the_parent_exits() {
         let started = Instant::now();
-        let run = run(&["--spawn-descendant", "--descendant-sleep-ms=250"]);
+        let run = run(&["--spawn-descendant", "--descendant-sleep-ms=60"]);
         assert_eq!(run.status.code(), Some(0i32));
         assert!(
-            started.elapsed().as_millis() >= 200,
+            started.elapsed().as_millis() >= 50,
             "parent exited after {:?}",
             started.elapsed()
         );

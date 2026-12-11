@@ -1,7 +1,7 @@
 """Shared cell setting tests."""
 
 load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cases", "unknown_cells", "unsupported_constraint")
-load("//core:platform_key.bzl", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_key", "target_is_macos", "target_is_windows")
+load("//core:platform_key.bzl", "arch_name", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_key", "target_is_macos", "target_is_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:pins_data.bzl", "PINS")
@@ -69,6 +69,7 @@ def _checks():
         expect_equal("on_os leaves unnamed oses to the default", str(on_os([1], macos = [3])), str(select({"//conditions:default": [1], Label("@platforms//os:macos"): [3]}))),
         expect_equal("target_is_windows reads the windows attr", [target_is_windows(_fake_ctx("_windows_os", held)) for held in [True, False]], [True, False]),
         expect_equal("path_list_separator is semicolon on windows and colon elsewhere", [path_list_separator(windows) for windows in [True, False]], [";", ":"]),
+        expect_equal("arch_name maps aarch64 to arm64 and spells x86_64 as given", [arch_name("aarch64"), arch_name("x86_64"), arch_name("x86_64", "amd64"), arch_name("riscv64")], ["arm64", "x86_64", "amd64", ""]),
         expect_equal("target_is_macos reads the macos attr", [target_is_macos(_fake_ctx("_macos", held)) for held in [True, False]], [True, False]),
         expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),
     ]

@@ -13,7 +13,7 @@ load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_identity", "single_platform_attrs")
-load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
+load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_is_macos")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
@@ -49,7 +49,7 @@ def _macho_arch(ctx):
     identity = platform_identity(ctx)
     if identity.os != "macos":
         return ""
-    return {"aarch64": "arm64", "x86_64": "x86_64"}.get(identity.cpu, "")
+    return arch_name(identity.cpu)
 
 def _macos_selection_impl(ctx):
     failures = macos_app_errors(struct(

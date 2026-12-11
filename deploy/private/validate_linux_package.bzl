@@ -1,18 +1,17 @@
 """Validators for the linux_package deploy rule."""
 
+load("//core:platform_key.bzl", "arch_name")
 load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error", "only_chars")
 
 LINUX_PACKAGE_FORMATS = ["deb", "rpm", "apk"]
-
-LINUX_PACKAGE_ARCHES = {"aarch64": "arm64", "x86_64": "amd64"}
 
 def linux_package_arch_error(os, cpu):
     """Validates that the platform is a Linux platform the packages support."""
     if os != "linux":
         return "linux_package_deploy: unsupported os '" + os + "': want linux"
-    if cpu not in LINUX_PACKAGE_ARCHES:
+    if not arch_name(cpu, "amd64"):
         return ("linux_package_deploy: unsupported cpu '" + cpu +
-                "': want one of " + ", ".join(sorted(LINUX_PACKAGE_ARCHES)))
+                "': want one of " + "aarch64, x86_64")
     return ""
 
 def linux_package_name_error(package):

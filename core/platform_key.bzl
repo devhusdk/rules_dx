@@ -27,6 +27,10 @@ def platform_settings(name, names, visibility = None):
             visibility = visibility,
         )
 
+def arch_name(cpu, x86_64 = "x86_64"):
+    """Returns arm64 for aarch64 and the given spelling for x86_64, or empty for any other cpu."""
+    return {"aarch64": "arm64", "x86_64": x86_64}.get(cpu, "")
+
 def exe_suffix(windows):
     """Returns `.exe` on Windows and the empty string elsewhere."""
     return ".exe" if windows else ""

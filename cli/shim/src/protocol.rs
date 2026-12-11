@@ -8,6 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use dx_path::host::{Arch, Os};
 use dx_process_core::capture;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
@@ -206,20 +207,11 @@ pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
 #[inline]
 #[must_use]
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
-    let os_name = match os {
-        "linux" => "linux",
-        "macos" => "macos",
-        "windows" => "windows",
-        _ => return None,
-    };
-    let arch_name = match arch {
-        "x86_64" => "x86_64",
-        "aarch64" => "arm64",
-        _ => return None,
-    };
+    let os = Os::parse(os)?;
+    let arch = Arch::parse(arch)?;
     Some(Platform {
-        arch: arch_name,
-        os: os_name,
+        arch: arch.as_str(),
+        os: os.as_str(),
     })
 }
 

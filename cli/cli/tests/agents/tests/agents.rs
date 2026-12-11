@@ -3,6 +3,7 @@ mod tests {
     use dx_testing::env_file;
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
+    use dx_testing::{read, write};
     use std::env::{self, consts::EXE_SUFFIX, var};
     use std::fs;
     use std::io::Write as _;
@@ -22,17 +23,6 @@ mod tests {
         home: PathBuf,
         project: PathBuf,
         session: &'static str,
-    }
-
-    fn read(path: &Path) -> String {
-        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-    }
-
-    fn write(path: &Path, text: &str) {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
-        }
-        fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
     fn on_path(env: &Env) -> std::ffi::OsString {

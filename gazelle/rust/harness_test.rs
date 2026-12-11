@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_test_scratch::write_file;
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -7,14 +8,6 @@ mod tests {
 
     fn workspace(prefix: &str) -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch(prefix).unwrap()
-    }
-
-    fn write(root: &Path, rel: &str, text: &str) {
-        let path = root.join(rel);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("parents");
-        }
-        fs::write(&path, text.as_bytes()).expect("write");
     }
 
     fn run_gazelle(root: &Path, extra_env: &[(&str, &str)]) -> dx_testing::Run {
@@ -76,8 +69,8 @@ mod tests {
     fn failure_case() {
         let scratch = workspace("gazelle-failure-");
         let root = scratch.path();
-        write(root, "WORKSPACE", "");
-        write(root, "crate/src/lib.rs", "use missing_crate::Thing;\n");
+        write_file(root, "WORKSPACE", "");
+        write_file(root, "crate/src/lib.rs", "use missing_crate::Thing;\n");
 
         let first = run_gazelle(root, &[]);
         assert!(!first.status.success(), "unresolved import must fail");
@@ -98,7 +91,7 @@ mod tests {
             "failed generation wrote a BUILD file"
         );
 
-        write(
+        write_file(
             root,
             "BUILD.bazel",
             "# gazelle:dx_ignore_import rust missing_crate\n",
@@ -114,7 +107,7 @@ mod tests {
             "exact inherited ignore did not permit generation"
         );
 
-        write(root, "crate/src/lib.rs", "pub fn current() {}\n");
+        write_file(root, "crate/src/lib.rs", "pub fn current() {}\n");
         fs::remove_file(root.join("crate/BUILD.bazel")).expect("remove build");
         let stale = run_gazelle(root, &[]);
         assert!(
@@ -173,14 +166,14 @@ mod tests {
     fn idempotent_case() {
         let scratch = workspace("gazelle-idempotent-");
         let root = scratch.path();
-        write(root, "WORKSPACE", "");
-        write(
+        write_file(root, "WORKSPACE", "");
+        write_file(
             root,
             "crate/src/lib.rs",
             "pub fn current() {}\n\n#[test]\nfn works() {}\n",
         );
-        write(root, "crate/src/main.rs", "fn main() {}\n");
-        write(root, "crate/tests/smoke.rs", "#[test]\nfn smoke() {}\n");
+        write_file(root, "crate/src/main.rs", "fn main() {}\n");
+        write_file(root, "crate/tests/smoke.rs", "#[test]\nfn smoke() {}\n");
 
         let first = run_gazelle(root, &[]);
         assert!(

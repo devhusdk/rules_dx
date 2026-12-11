@@ -5,6 +5,7 @@ use core::str;
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
+use dx_testing::{read, write};
 use std::env::{self, consts::EXE_SUFFIX};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,14 +54,6 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         code: output.status.code().unwrap_or(-1),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     }
-}
-
-fn read(path: &Path) -> String {
-    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-}
-
-fn write(path: &Path, text: &str) {
-    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 fn tree(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {

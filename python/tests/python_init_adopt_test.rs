@@ -1,20 +1,8 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::fs;
-    use std::path::Path;
+    use dx_testing::{read, write};
     use std::process::Command;
-
-    fn write(path: &Path, text: &str) {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
-        }
-        fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-    }
-
-    fn read(path: &Path) -> String {
-        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-    }
 
     #[test]
     fn init_adopts_an_existing_python_tree() {

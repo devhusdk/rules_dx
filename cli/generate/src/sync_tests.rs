@@ -1,6 +1,6 @@
 use std::thread;
 
-use dx_test_scratch::{TempDir, scratch, write};
+use dx_test_scratch::{TempDir, read_file, scratch, write};
 
 use super::*;
 
@@ -44,10 +44,6 @@ fn synced() -> TempDir {
         "{report:?}"
     );
     dir
-}
-
-fn read(root: &Path, rel: &str) -> String {
-    fs::read_to_string(root.join(rel)).expect("read")
 }
 
 #[test]
@@ -120,19 +116,19 @@ fn editing_dx_toml_rerenders() {
 }
 
 fn runs_typecheck(root: &Path) -> bool {
-    crate::policy_families(&read(root, ".dx/BUILD.bazel"))["python"].contains_key("typecheck")
+    crate::policy_families(&read_file(root, ".dx/BUILD.bazel"))["python"].contains_key("typecheck")
 }
 
 #[test]
 fn a_root_ruff_toml_rerenders() {
     let dir = synced();
-    assert!(!read(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
+    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
     write(dir.path(), "ruff.toml", "line-length = 100\n").unwrap();
     let mut count = 0;
     let _unused1 = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
-    assert!(read(dir.path(), "BUILD.bazel").contains("ruff.toml"));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("ruff_config"));
+    assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
 }
 
 #[test]
@@ -148,7 +144,7 @@ fn an_override_copy_rebinds_hlint() {
     )
     .unwrap();
     let _unused2 = haskell(dir.path(), &mut 0);
-    assert!(!read(dir.path(), ".dx/BUILD.bazel").contains("hlint_config("));
+    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("hlint_config("));
     write(
         dir.path(),
         ".hlint.yaml",
@@ -158,7 +154,7 @@ fn an_override_copy_rebinds_hlint() {
     let mut count = 0;
     let _unused3 = haskell(dir.path(), &mut count);
     assert_eq!(count, 1);
-    let build = read(dir.path(), ".dx/BUILD.bazel");
+    let build = read_file(dir.path(), ".dx/BUILD.bazel");
     assert!(build.contains("hlint_config("), "{build}");
     assert!(build.contains("src = \"//:.hlint.yaml\""), "{build}");
 }
@@ -166,11 +162,11 @@ fn an_override_copy_rebinds_hlint() {
 #[test]
 fn a_deleted_output_is_restored() {
     let dir = synced();
-    let base = read(dir.path(), RUFF_BASE);
+    let base = read_file(dir.path(), RUFF_BASE);
     fs::remove_file(dir.path().join(RUFF_BASE)).expect("remove");
     let report = run(dir.path(), Mode::Fast, &mut 0);
     assert_eq!(report.written, vec![RUFF_BASE.to_owned()]);
-    assert_eq!(read(dir.path(), RUFF_BASE), base);
+    assert_eq!(read_file(dir.path(), RUFF_BASE), base);
 }
 
 #[test]
@@ -283,7 +279,7 @@ fn a_new_file_under_the_vale_styles_rerenders() {
     write(dir.path(), ".vale.ini", "StylesPath = styles\n").unwrap();
     write(dir.path(), "styles/a.yml", "x").unwrap();
     let _unused4 = markdown(dir.path(), &mut 0);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/a.yml\""));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/a.yml\""));
     let mut count = 0;
     let _unused5 = markdown(dir.path(), &mut count);
     assert_eq!(
@@ -294,7 +290,7 @@ fn a_new_file_under_the_vale_styles_rerenders() {
     write(dir.path(), "styles/b.yml", "x").unwrap();
     let _unused6 = markdown(dir.path(), &mut count);
     assert_eq!(count, 1);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/b.yml\""));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:styles/b.yml\""));
 }
 
 #[test]
@@ -303,15 +299,15 @@ fn a_build_file_above_a_ruff_extend_target_rerenders() {
     write(dir.path(), "ruff.toml", "extend = \"configs/base.toml\"\n").unwrap();
     write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
     let _unused7 = run(dir.path(), Mode::Fast, &mut 0);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
 
     write(dir.path(), "configs/BUILD.bazel", "").unwrap();
     let mut count = 0;
     let _unused8 = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
-    let build = read(dir.path(), ".dx/BUILD.bazel");
+    let build = read_file(dir.path(), ".dx/BUILD.bazel");
     assert!(build.contains("\"//configs:base.toml\""), "{build}");
-    assert!(!read(dir.path(), "BUILD.bazel").contains("configs/base.toml"));
+    assert!(!read_file(dir.path(), "BUILD.bazel").contains("configs/base.toml"));
 }
 
 #[test]
@@ -334,7 +330,7 @@ fn removing_a_user_export_rerenders() {
     let mut count = 0;
     let _unused9 = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
-    assert!(read(dir.path(), "BUILD.bazel").contains("ruff.toml"));
+    assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
 }
 
 #[test]
@@ -375,7 +371,7 @@ fn a_failing_sync_is_not_retried_until_an_input_changes() {
     write(dir.path(), "configs/base.toml", "line-length = 100\n").unwrap();
     let _unused12 = run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 2);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
+    assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("\"//:configs/base.toml\""));
 }
 
 #[test]

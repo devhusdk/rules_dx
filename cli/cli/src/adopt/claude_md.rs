@@ -135,7 +135,7 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
 
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::{read_file, scratch, write_file};
 
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
@@ -148,22 +148,12 @@ mod tests {
         assert!(text.contains(IMPORT), "{text}");
     }
 
-    fn put(dir: &Path, rel: &str, text: &str) {
-        let path = dir.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(path, text).expect("write");
-    }
-
-    fn get(dir: &Path, rel: &str) -> String {
-        fs::read_to_string(dir.join(rel)).expect("read")
-    }
-
     #[test]
     fn an_absent_file_is_created() {
         let dir = scratch("dx-claude-md-absent-").unwrap();
         assert_eq!(state(dir.path()).expect("state"), State::Absent);
         assert!(write(dir.path()).expect("write"));
-        assert_eq!(get(dir.path(), FILE), "@AGENTS.md\n");
+        assert_eq!(read_file(dir.path(), FILE), "@AGENTS.md\n");
         assert!(!write(dir.path()).expect("again"));
     }
 
@@ -177,13 +167,13 @@ mod tests {
     #[test]
     fn an_existing_file_gets_the_line_appended() {
         let dir = scratch("dx-claude-md-append-").unwrap();
-        put(dir.path(), FILE, "# Mine\n");
+        write_file(dir.path(), FILE, "# Mine\n");
         assert!(write(dir.path()).expect("write"));
-        assert_eq!(get(dir.path(), FILE), "# Mine\n\n@AGENTS.md\n");
-        put(dir.path(), FILE, "# Mine\r\ntext");
+        assert_eq!(read_file(dir.path(), FILE), "# Mine\n\n@AGENTS.md\n");
+        write_file(dir.path(), FILE, "# Mine\r\ntext");
         assert!(write(dir.path()).expect("write"));
         assert_eq!(
-            get(dir.path(), FILE),
+            read_file(dir.path(), FILE),
             "# Mine\r\ntext\r\n\r\n@AGENTS.md\r\n"
         );
     }
@@ -191,16 +181,16 @@ mod tests {
     #[test]
     fn an_existing_import_is_left_alone() {
         let dir = scratch("dx-claude-md-present-").unwrap();
-        put(dir.path(), FILE, "Read @AGENTS.md first\n");
+        write_file(dir.path(), FILE, "Read @AGENTS.md first\n");
         assert_eq!(state(dir.path()).expect("state"), State::Imported);
         assert!(!write(dir.path()).expect("write"));
-        assert_eq!(get(dir.path(), FILE), "Read @AGENTS.md first\n");
+        assert_eq!(read_file(dir.path(), FILE), "Read @AGENTS.md first\n");
     }
 
     #[test]
     fn imports_in_fences_and_backticks_do_not_count() {
         let dir = scratch("dx-claude-md-fence-").unwrap();
-        put(
+        write_file(
             dir.path(),
             FILE,
             "```\n@AGENTS.md\n```\nUse `@AGENTS.md` here\n",
@@ -213,7 +203,7 @@ mod tests {
     #[test]
     fn the_nested_file_counts() {
         let dir = scratch("dx-claude-md-nested-").unwrap();
-        put(dir.path(), NESTED, "@../AGENTS.md\n");
+        write_file(dir.path(), NESTED, "@../AGENTS.md\n");
         assert_eq!(state(dir.path()).expect("state"), State::Imported);
         assert!(!write(dir.path()).expect("write"));
         assert!(!dir.path().join(FILE).exists());
@@ -223,11 +213,11 @@ mod tests {
     #[test]
     fn a_symlink_to_agents_is_never_written() {
         let dir = scratch("dx-claude-md-link-").unwrap();
-        put(dir.path(), AGENTS, "# Agents\n");
+        write_file(dir.path(), AGENTS, "# Agents\n");
         std::os::unix::fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
         assert_eq!(state(dir.path()).expect("state"), State::Linked);
         assert!(!write(dir.path()).expect("write"));
-        assert_eq!(get(dir.path(), AGENTS), "# Agents\n");
+        assert_eq!(read_file(dir.path(), AGENTS), "# Agents\n");
     }
 
     #[cfg(unix)]
@@ -243,11 +233,11 @@ mod tests {
     #[test]
     fn a_symlink_to_another_file_is_written_through() {
         let dir = scratch("dx-claude-md-other-").unwrap();
-        put(dir.path(), "docs/memory.md", "# Memory\n");
+        write_file(dir.path(), "docs/memory.md", "# Memory\n");
         std::os::unix::fs::symlink("docs/memory.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path()).expect("write"));
         assert_eq!(
-            get(dir.path(), "docs/memory.md"),
+            read_file(dir.path(), "docs/memory.md"),
             "# Memory\n\n@AGENTS.md\n"
         );
         assert!(

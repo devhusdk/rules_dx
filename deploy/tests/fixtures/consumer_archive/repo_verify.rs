@@ -2,8 +2,9 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
+    use dx_testing::read;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::process::Command;
 
     const BANNER: &str = "dx-external-archive-marker\nbanner-external-v1\n";
@@ -25,10 +26,6 @@ mod tests {
             out.combined()
         );
         out.stdout
-    }
-
-    fn read(path: &Path) -> String {
-        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
     }
 
     fn verify(env: &str, name: &str) {

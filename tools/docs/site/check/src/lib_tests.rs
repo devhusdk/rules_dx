@@ -1,4 +1,5 @@
 use core::error::Error;
+use dx_test_scratch::write_file;
 use std::fs;
 use std::path::Path;
 
@@ -13,14 +14,6 @@ use super::{
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(ToString::to_string).collect()
-}
-
-fn write(dir: &Path, name: &str, body: &str) {
-    let path = dir.join(name);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("parent");
-    }
-    fs::write(path, body).expect("write");
 }
 
 fn write_shard(dir: &Path, ids: &[&str]) {
@@ -157,10 +150,10 @@ fn the_required_arguments_are_checked_in_order() {
 fn a_shard_without_symbols_names_no_symbols() {
     let guard = dx_test_scratch::scratch("empty-ids").unwrap();
     let dir = guard.path();
-    write(dir, "book.toml", "title = \"demo\"\n");
-    write(dir, "api.md", "# API\n");
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(dir, "api.md", "# API\n");
     write_shard(dir, &[]);
-    write(dir, "guide.md", "# Guide\n");
+    write_file(dir, "guide.md", "# Guide\n");
     let error = check(&inputs(dir)).unwrap_err();
     assert!(matches!(error, CheckError::NoSymbols), "{error:?}");
     assert_eq!(error.to_string(), "shard names no symbols");
@@ -170,10 +163,10 @@ fn a_shard_without_symbols_names_no_symbols() {
 fn a_shard_that_does_not_decode_is_refused() {
     let guard = dx_test_scratch::scratch("bad-shard").unwrap();
     let dir = guard.path();
-    write(dir, "book.toml", "title = \"demo\"\n");
-    write(dir, "api.md", "# API\n");
-    write(dir, "shard.ir.pb", "not a shard\n");
-    write(dir, "guide.md", "# Guide\n");
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(dir, "api.md", "# API\n");
+    write_file(dir, "shard.ir.pb", "not a shard\n");
+    write_file(dir, "guide.md", "# Guide\n");
     let error = check(&inputs(dir)).unwrap_err();
     assert!(
         matches!(error, CheckError::InvalidShard { ref path, .. } if path.ends_with("shard.ir.pb")),
@@ -186,14 +179,14 @@ fn a_shard_that_does_not_decode_is_refused() {
 }
 
 fn anchor_site(dir: &Path, guide_links: &str) -> Result<(), CheckError> {
-    write(dir, "book.toml", "title = \"demo\"\n");
-    write(
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(
         dir,
         "api.md",
         "# API Reference\n\n## rust_library\n\n- [`demo::T`](api/rust/demo/T.md)\n",
     );
     write_shard(dir, &["rust:demo:T"]);
-    write(
+    write_file(
         dir,
         "guide.md",
         &format!("# Guide\n\n## `--affected`\n\n## 中文\n\n{guide_links}\n"),
@@ -255,14 +248,14 @@ fn a_percent_encoded_anchor_resolves() {
 fn a_site_with_nothing_linked_holds_together() {
     let guard = dx_test_scratch::scratch("plain").unwrap();
     let dir = guard.path();
-    write(dir, "book.toml", "title = \"demo\"\n");
-    write(
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(
         dir,
         "api.md",
         "# API Reference\n\n- [`demo::T`](api/rust/demo/T.md)\n",
     );
     write_shard(dir, &["rust:demo:T"]);
-    write(dir, "guide.md", "# Guide\n\nPlain prose with no links.\n");
+    write_file(dir, "guide.md", "# Guide\n\nPlain prose with no links.\n");
     let result = check(&inputs(dir));
     assert!(result.is_ok(), "{result:?}");
 }
@@ -278,15 +271,15 @@ fn each_unreadable_input_is_reported_with_its_path() {
     ] {
         let guard = dx_test_scratch::scratch("unreadable").unwrap();
         let dir = guard.path();
-        write(dir, "book.toml", "title = \"demo\"\n");
-        write(
+        write_file(dir, "book.toml", "title = \"demo\"\n");
+        write_file(
             dir,
             "api.md",
             "# API\n\n- [`demo::T`](api/rust/demo/T.md)\n",
         );
         write_shard(dir, &["rust:demo:T"]);
-        write(dir, "guide.md", "# Guide\n");
-        write(dir, "records.json", "[]");
+        write_file(dir, "guide.md", "# Guide\n");
+        write_file(dir, "records.json", "[]");
         fs::remove_file(dir.join(missing)).expect("remove");
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
@@ -300,15 +293,15 @@ fn each_unreadable_input_is_reported_with_its_path() {
 }
 
 fn records_site(dir: &Path, records: &str) -> Result<(), CheckError> {
-    write(dir, "book.toml", "title = \"demo\"\n");
-    write(
+    write_file(dir, "book.toml", "title = \"demo\"\n");
+    write_file(
         dir,
         "api.md",
         "# API\n\n- [`demo::T`](api/rust/demo/T.md)\n",
     );
     write_shard(dir, &["rust:demo:T"]);
-    write(dir, "guide.md", "# Guide\n");
-    write(dir, "records.json", records);
+    write_file(dir, "guide.md", "# Guide\n");
+    write_file(dir, "records.json", records);
     let mut inputs = inputs(dir);
     inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
     check(&inputs)

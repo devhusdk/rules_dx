@@ -3,6 +3,7 @@ mod tests {
     use core::fmt::Write as _;
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
+    use dx_testing::{read, write};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -68,20 +69,6 @@ mod tests {
 
     fn scratch() -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch("dx-bootstrap").unwrap()
-    }
-
-    fn read(path: &Path) -> String {
-        fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-    }
-
-    fn write(path: &Path, text: &str) {
-        let parent = path
-            .parent()
-            .unwrap_or_else(|| panic!("{} has a parent", path.display()));
-        fs::create_dir_all(parent)
-            .unwrap_or_else(|error| panic!("create {}: {error}", parent.display()));
-        fs::write(path, text.as_bytes())
-            .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
     fn launcher_names() -> Vec<String> {

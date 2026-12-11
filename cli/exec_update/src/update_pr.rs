@@ -223,7 +223,7 @@ fn run(
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
     };
-    let items = match build_items(&kept, &registries, tools, workspace, json, out) {
+    let items = match build_items(&kept, &registries, tools, json, out) {
         Ok(items) => items,
         Err(exit) => return exit,
     };
@@ -402,7 +402,6 @@ fn build_items(
     kept: &[Candidate],
     registries: &BTreeMap<String, Registry>,
     tools: &Tools,
-    workspace: &Path,
     json: bool,
     out: &mut dyn Write,
 ) -> Result<Vec<Item>, i32> {
@@ -417,15 +416,9 @@ fn build_items(
         let untagged = if let (Some(repo), None) =
             (candidate_owned.repo.as_ref(), candidate_owned.tags.as_ref())
         {
-            let listing = listings.entry(repo.clone()).or_insert_with(|| {
-                let url = format!("https://github.com/{repo}");
-                program(
-                    &tools.git,
-                    workspace,
-                    &["ls-remote", "--tags", "--refs", &url],
-                )
-                .unwrap_or_default()
-            });
+            let listing = listings
+                .entry(repo.clone())
+                .or_insert_with(|| tools.forge.tag_listing(repo).unwrap_or_default());
             candidate_owned.tags = pick_tags(
                 listing,
                 &candidate_owned.package,
@@ -916,6 +909,11 @@ mod tests {
             };
             self.record("merge", &format!("pr merge {number} {flags}"))
         }
+
+        fn tag_listing(&self, repo: &str) -> Result<String, DxError> {
+            self.record("tags", &format!("ls-remote --tags {repo}"))
+                .map(|()| String::new())
+        }
     }
 
     struct Fixture {
@@ -1368,7 +1366,7 @@ mod tests {
                 .unwrap();
         assert!(remote.trim().is_empty(), "{:?}", remote.trim());
         assert_eq!(
-            dx_test_scratch::git(&fx.work, &fx.work, &["status", "--porcelain"])
+            program(&fx.tools.git, &fx.work, &["status", "--porcelain"])
                 .unwrap()
                 .trim(),
             ""

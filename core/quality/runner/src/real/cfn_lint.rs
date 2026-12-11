@@ -1,6 +1,6 @@
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_finding::common::FileFinding;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
 use quality_preflight::cloudformation_preflight;
@@ -11,7 +11,13 @@ use super::{
     RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed, preflight_finding,
 };
 
-pub(super) const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
+const EMPTY_CONFIG_REL: &str = "dx-cfn-lint/empty.yaml";
+
+pub(super) fn empty_config(scratch_root: &Path) -> PathBuf {
+    let mut path = scratch_root.to_path_buf();
+    path.extend(Path::new(EMPTY_CONFIG_REL).components());
+    path
+}
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "cfn_lint",
@@ -22,7 +28,7 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
     each_file: false,
     id: "cfn_lint",
     invocation: Some(|input| {
-        let empty = input.scratch_root.join(EMPTY_CONFIG_REL);
+        let empty = empty_config(input.scratch_root);
         let config = match input.config {
             Some(path) => {
                 let text = input

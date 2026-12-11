@@ -1,10 +1,11 @@
+use crate::Env;
 use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir,
     fetch, fetch_to, latest_published, previous_git_tag, workspace_dir,
 };
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text,
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{StageError, package_relative_paths, stage_mapped, tempfile_stage_dir};
@@ -21,6 +22,7 @@ use std::io;
 use std::io::Write as _;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::Command;
 
 pub(crate) const CRATES_GATE: OwnerGate = OwnerGate {
     tool: "crates_deploy",
@@ -281,13 +283,30 @@ pub(crate) fn crates_build_vendor(
     Ok(house)
 }
 
-fn env_pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
-    env.iter()
-        .map(|key_row| {
-            let (ref key, ref value) = *key_row;
-            (key.as_str(), value.as_str())
-        })
-        .collect()
+struct Cargo<'a> {
+    env: &'a Env,
+    program: &'a Path,
+    toolchain: &'a [(String, String)],
+}
+
+impl Cargo<'_> {
+    fn command(&self, extra: &[(&str, &str)]) -> Command {
+        let mut pairs: Vec<(&str, &str)> = self
+            .toolchain
+            .iter()
+            .map(|key_row| {
+                let (ref key, ref value) = *key_row;
+                (key.as_str(), value.as_str())
+            })
+            .collect();
+        pairs.extend_from_slice(extra);
+        scrubbed_command(
+            self.env,
+            self.program,
+            &[PUBLISH_CHILD_ENV_KEEP, CARGO_CHILD_ENV_EXTRA],
+            &pairs,
+        )
+    }
 }
 
 fn cargo_toolchain_env(
@@ -307,21 +326,22 @@ fn cargo_toolchain_env(
             dirs.push(dir.to_path_buf());
         }
     }
-    dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    dirs.extend(env::split_paths(
+        run.env().var_os("PATH").unwrap_or_default(),
+    ));
     let path = env::join_paths(dirs).ok()?;
     let text = |item: &Path| item.to_string_lossy().into_owned();
-    let env = vec![
+    let tool_env = vec![
         ("CARGO".to_owned(), text(&cargo)),
         ("RUSTC".to_owned(), text(&rustc)),
         ("RUSTDOC".to_owned(), text(&rustdoc)),
         ("PATH".to_owned(), path.to_string_lossy().into_owned()),
     ];
-    Some((cargo, env))
+    Some((cargo, tool_env))
 }
 
 fn crates_publish_staged(
-    program: &Path,
-    env: &[(String, String)],
+    cargo: &Cargo<'_>,
     files: &[PathBuf],
     staging: &Path,
     crate_name: &str,
@@ -336,22 +356,11 @@ fn crates_publish_staged(
     }
     let text = path_io::read_to_string(&manifest).map_err(CratesError::Io)?;
     let _unused15 = manifest_version(&text, crate_name, version)?;
-    cargo_publish(program, env, &manifest, token)
+    cargo_publish(cargo, &manifest, token)
 }
 
-fn cargo_publish(
-    program: &Path,
-    env: &[(String, String)],
-    manifest: &Path,
-    token: &str,
-) -> Result<(), CratesError> {
-    let mut extra = env_pairs(env);
-    extra.push(("CARGO_REGISTRY_TOKEN", token));
-    let mut cmd = scrubbed_command(
-        program,
-        &[PUBLISH_CHILD_ENV_KEEP, CARGO_CHILD_ENV_EXTRA],
-        &extra,
-    );
+fn cargo_publish(cargo: &Cargo<'_>, manifest: &Path, token: &str) -> Result<(), CratesError> {
+    let mut cmd = cargo.command(&[("CARGO_REGISTRY_TOKEN", token)]);
     let _unused14 = cmd.arg("publish").arg("--manifest-path").arg(manifest);
     let output = run_publish(&mut cmd).map_err(CratesError::Run)?;
     if output.success() {
@@ -430,28 +439,19 @@ pub(crate) fn crates_version(
 }
 
 fn crates_package_check(
-    program: &Path,
-    env: &[(String, String)],
+    cargo: &Cargo<'_>,
     mapped: &[(PathBuf, String)],
 ) -> Result<(), CratesError> {
     let staging = tempfile_stage_dir("crates-check-").map_err(CratesError::TempDir)?;
     let checked = stage_mapped(mapped, &staging)
         .map_err(CratesError::Stage)
-        .and_then(|()| cargo_package_list(program, env, &staging.join(manifest_name())));
+        .and_then(|()| cargo_package_list(cargo, &staging.join(manifest_name())));
     dx_atomic_fs::discard_dir(&staging);
     checked
 }
 
-fn cargo_package_list(
-    program: &Path,
-    env: &[(String, String)],
-    manifest: &Path,
-) -> Result<(), CratesError> {
-    let mut cmd = scrubbed_command(
-        program,
-        &[PUBLISH_CHILD_ENV_KEEP, CARGO_CHILD_ENV_EXTRA],
-        &env_pairs(env),
-    );
+fn cargo_package_list(cargo: &Cargo<'_>, manifest: &Path) -> Result<(), CratesError> {
+    let mut cmd = cargo.command(&[]);
     let _unused13 = cmd
         .args([
             "package",
@@ -645,8 +645,7 @@ fn semver_changes(output: &str) -> Vec<String> {
 }
 
 fn crates_api_check(
-    program: &Path,
-    env: &[(String, String)],
+    cargo: &Cargo<'_>,
     mapped: &[(PathBuf, String)],
     version: &str,
     crate_name: &str,
@@ -655,13 +654,19 @@ fn crates_api_check(
 ) -> Result<Outcome, CratesError> {
     let mut export_dir = None;
     let (previous, baseline_args) = if baseline == Baseline::Git {
-        let tag = match previous_git_tag(&workspace_dir(), version) {
+        let tag = match previous_git_tag(&workspace_dir(cargo.env), version) {
             Ok(Some(tag)) => tag,
             Ok(None) => return Ok(Outcome::FirstRelease),
             Err(error) => return Ok(Outcome::Skipped(error.to_string())),
         };
         let dest = tempfile_stage_dir("crates-api-base-").map_err(CratesError::TempDir)?;
-        match export_git_dir(&workspace_dir(), crate_dir, &tag, &dest, manifest_name()) {
+        match export_git_dir(
+            &workspace_dir(cargo.env),
+            crate_dir,
+            &tag,
+            &dest,
+            manifest_name(),
+        ) {
             Ok(true) => {}
             Ok(false) => {
                 dx_atomic_fs::discard_dir(&dest);
@@ -703,11 +708,7 @@ fn crates_api_check(
     let ran = stage_mapped(mapped, &staging)
         .map_err(CratesError::Stage)
         .and_then(|()| {
-            let mut cmd = scrubbed_command(
-                program,
-                &[PUBLISH_CHILD_ENV_KEEP, CARGO_CHILD_ENV_EXTRA],
-                &env_pairs(env),
-            );
+            let mut cmd = cargo.command(&[]);
             let _unused11 = cmd
                 .args(["semver-checks", "check-release", "--manifest-path"])
                 .arg(staging.join(manifest_name()))
@@ -733,8 +734,9 @@ fn crates_api_check(
 }
 
 fn crates_api_report(
+    env: &Env,
     semver_checks: Option<&Path>,
-    env: &[(String, String)],
+    tool_env: &[(String, String)],
     mapped: &[(PathBuf, String)],
     (crate_name, version): (&str, &str),
     (mode, baseline): (ApiCheckMode, Baseline),
@@ -745,7 +747,16 @@ fn crates_api_report(
     }
     let outcome = match semver_checks {
         Some(program) => crates_api_check(
-            program, env, mapped, version, crate_name, baseline, crate_dir,
+            &Cargo {
+                env,
+                program,
+                toolchain: tool_env,
+            },
+            mapped,
+            version,
+            crate_name,
+            baseline,
+            crate_dir,
         )?,
         None => Outcome::Skipped("cargo-semver-checks is not available".to_owned()),
     };
@@ -754,12 +765,14 @@ fn crates_api_report(
 
 #[cfg(test)]
 pub(crate) fn crates_main(
+    env: &Env,
     crate_rlocs: &[String],
     crate_name: &str,
     version: &str,
     argv: &[String],
 ) -> i32 {
     crates_main_checked(
+        env,
         crate_rlocs,
         crate_name,
         version,
@@ -777,6 +790,7 @@ pub(crate) fn crates_main(
 }
 
 pub(crate) fn crates_main_checked(
+    env: &Env,
     crate_rlocs: &[String],
     crate_name: &str,
     version: &str,
@@ -793,6 +807,7 @@ pub(crate) fn crates_main_checked(
         rustdoc_rloc,
     } = *api;
     let Some(run) = DeployRun::start(
+        env,
         "crates_deploy",
         "the vendor tree is exactly the files pinned at analysis time",
         argv,
@@ -842,14 +857,15 @@ pub(crate) fn crates_main_checked(
         Some(found)
     };
     let cargo_env: &[(String, String)] = toolchain.as_ref().map_or(&[], |env_row| {
-        let (_, ref env) = *env_row;
-        env.as_slice()
+        let (_, ref tool_env) = *env_row;
+        tool_env.as_slice()
     });
-    let live = OwnerGate::requested(env_or_empty);
+    let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let checked = crates_package_paths(&files)
         .map_err(CratesError::Paths)
         .and_then(|mapped| {
             crates_api_report(
+                env,
                 semver_checks.as_deref(),
                 cargo_env,
                 &mapped,
@@ -860,8 +876,15 @@ pub(crate) fn crates_main_checked(
             if live {
                 return Ok(());
             }
-            if let Some((ref cargo, ref env)) = toolchain {
-                crates_package_check(cargo, env, &mapped)
+            if let Some((ref cargo, ref tool_env)) = toolchain {
+                crates_package_check(
+                    &Cargo {
+                        env,
+                        program: cargo,
+                        toolchain: tool_env,
+                    },
+                    &mapped,
+                )
             } else {
                 drop(writeln!(
                     io::stdout(),
@@ -875,7 +898,7 @@ pub(crate) fn crates_main_checked(
         return 1;
     }
     if live {
-        if env::var("CRATES_ALLOW_DIRTY").unwrap_or_default() == "1" {
+        if env.var("CRATES_ALLOW_DIRTY").unwrap_or_default() == "1" {
             drop(writeln!(
                 io::stderr(),
                 "crates_deploy: --allow-dirty rejected by default; publish from a clean tree instead"
@@ -886,7 +909,7 @@ pub(crate) fn crates_main_checked(
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
-        let secrets = match CRATES_GATE.authorize(env_or_empty) {
+        let secrets = match CRATES_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -908,8 +931,11 @@ pub(crate) fn crates_main_checked(
             }
         };
         let published = crates_publish_staged(
-            cargo,
-            cargo_env_next,
+            &Cargo {
+                env,
+                program: cargo,
+                toolchain: cargo_env_next,
+            },
             &files,
             &staging,
             crate_name,
@@ -933,7 +959,7 @@ pub(crate) fn crates_main_checked(
     }
     match crates_build_vendor(&files, outdir, crate_name, version_ref) {
         Ok(house) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "crates_deploy: staged {crate_name} {version_ref} (build_mode: {build_mode})"
@@ -970,7 +996,6 @@ mod tests {
     use alloc::collections::BTreeMap;
     use core::slice;
     use dx_testing::CommandExt as _;
-    use std::process::Command;
 
     const DEMO_MANIFEST: &str =
         "[package]\nname = \"crates_demo\"\nversion = \"0.0.0\"\nedition = \"2021\"\n";
@@ -1115,8 +1140,11 @@ mod tests {
         let staging = scratch.path().join("crates-publish-x");
         let missing = vec![scratch.path().join(format!("missing/{}", manifest_name()))];
         let error = crates_publish_staged(
-            Path::new("cargo"),
-            &[],
+            &Cargo {
+                env: &Env::default(),
+                program: Path::new("cargo"),
+                toolchain: &[],
+            },
             &missing,
             &staging,
             "crates_demo",
@@ -1261,8 +1289,16 @@ mod tests {
     fn cargo_publish_shows_cargo_reason() {
         let scratch = scratch_dir();
         let fake = stub_tool(scratch.path(), "cargo-uploaded");
-        let error = cargo_publish(&fake, &[], &scratch.path().join(manifest_name()), "s3cret")
-            .expect_err("publish fails");
+        let error = cargo_publish(
+            &Cargo {
+                env: &Env::default(),
+                program: &fake,
+                toolchain: &[],
+            },
+            &scratch.path().join(manifest_name()),
+            "s3cret",
+        )
+        .expect_err("publish fails");
         assert!(matches!(
             error,
             CratesError::CargoFailed {
@@ -1290,7 +1326,15 @@ mod tests {
         let files = nested_crate(&scratch.path().join("in/pkg"));
         let mapped = crates_package_paths(&files).expect("paths");
         let fake = stub_tool(scratch.path(), "cargo-no-license");
-        let error = crates_package_check(&fake, &[], &mapped).expect_err("rejected");
+        let error = crates_package_check(
+            &Cargo {
+                env: &Env::default(),
+                program: &fake,
+                toolchain: &[],
+            },
+            &mapped,
+        )
+        .expect_err("rejected");
         assert!(matches!(
             error,
             CratesError::CargoFailed {
@@ -1304,13 +1348,21 @@ mod tests {
             "{message}"
         );
         let passing = stub_tool(scratch.path(), "succeed");
-        crates_package_check(&passing, &[], &mapped).expect("expected success");
+        crates_package_check(
+            &Cargo {
+                env: &Env::default(),
+                program: &passing,
+                toolchain: &[],
+            },
+            &mapped,
+        )
+        .expect("expected success");
     }
 
     #[test]
     fn crates_vendor_builds_with_cargo_consumer() {
         let tool = |var: &str| {
-            resolve_runfile(&env::var(var).unwrap_or_default())
+            resolve_runfile(&runfiles_env(&[]), &env::var(var).unwrap_or_default())
                 .unwrap_or_else(|error| panic!("{var}: {error}"))
         };
         let cargo = tool("DX_TEST_CARGO");
@@ -1330,7 +1382,7 @@ mod tests {
         let std_dir = env::var("DX_TEST_RUST_STDLIB")
             .unwrap_or_default()
             .split(' ')
-            .filter_map(|rloc| resolve_runfile(rloc).ok())
+            .filter_map(|rloc| resolve_runfile(&runfiles_env(&[]), rloc).ok())
             .find(|file| {
                 file.file_name()
                     .and_then(|name| name.to_str())
@@ -1388,9 +1440,6 @@ mod tests {
 
     #[test]
     fn api_check_fails_on_breaking_change_unless_major() {
-        if env_test_in_child("crates::tests::api_check_fails_on_breaking_change_unless_major") {
-            return;
-        }
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
@@ -1415,16 +1464,16 @@ mod tests {
         let fake = stub_tool(scratch.path(), "semver-checks");
         let repo_dir = repo.display().to_string();
         let run_in = |dir: &str, version: &str, mode: ApiCheckMode| {
-            with_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))], || {
-                crates_api_report(
-                    Some(&fake),
-                    &[],
-                    &mapped,
-                    ("pkg", version),
-                    (mode, Baseline::Git),
-                    dir,
-                )
-            })
+            let env = fake_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))]);
+            crates_api_report(
+                &env,
+                Some(&fake),
+                &[],
+                &mapped,
+                ("pkg", version),
+                (mode, Baseline::Git),
+                dir,
+            )
         };
         let run = |version: &str, mode: ApiCheckMode| run_in("pkg", version, mode);
         let refused = run("1.2.1", ApiCheckMode::Fail).expect_err("patch bump refused");
@@ -1460,14 +1509,18 @@ mod tests {
             ));
             return;
         }
-        if env_test_in_child("crates::tests::api_check_with_the_pinned_semver_checks_binary") {
-            return;
-        }
-        let tool = resolve_runfile(&pinned).expect("pinned tool");
-        let cargo_checked = resolve_runfile(&cargo).expect("cargo");
-        let rustc = resolve_runfile(&env::var("DX_TEST_RUSTC").expect("rustc")).expect("rustc");
-        let rustdoc =
-            resolve_runfile(&env::var("DX_TEST_RUSTDOC").expect("rustdoc")).expect("rustdoc");
+        let tool = resolve_runfile(&runfiles_env(&[]), &pinned).expect("pinned tool");
+        let cargo_checked = resolve_runfile(&runfiles_env(&[]), &cargo).expect("cargo");
+        let rustc = resolve_runfile(
+            &runfiles_env(&[]),
+            &env::var("DX_TEST_RUSTC").expect("rustc"),
+        )
+        .expect("rustc");
+        let rustdoc = resolve_runfile(
+            &runfiles_env(&[]),
+            &env::var("DX_TEST_RUSTDOC").expect("rustdoc"),
+        )
+        .expect("rustdoc");
         let mut dirs: Vec<PathBuf> = Vec::new();
         for bin in [&cargo_checked, &rustc, &rustdoc] {
             let dir = bin.parent().expect("tool dir").to_path_buf();
@@ -1504,26 +1557,25 @@ mod tests {
         let cargo_owned = cargo_checked.display().to_string();
         let rustc_owned = rustc.display().to_string();
         let rustdoc_owned = rustdoc.display().to_string();
-        let env = [
-            ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-            ("PATH", Some(path_owned.as_str())),
-            ("CARGO", Some(cargo_owned.as_str())),
-            ("RUSTC", Some(rustc_owned.as_str())),
-            ("RUSTDOC", Some(rustdoc_owned.as_str())),
-            ("CARGO_HOME", Some(cargo_home.as_str())),
-            ("CARGO_NET_OFFLINE", Some("true")),
-        ];
+        let env = Env::from([
+            ("BUILD_WORKSPACE_DIRECTORY", repo_dir.as_str()),
+            ("PATH", path_owned.as_str()),
+            ("CARGO", cargo_owned.as_str()),
+            ("RUSTC", rustc_owned.as_str()),
+            ("RUSTDOC", rustdoc_owned.as_str()),
+            ("CARGO_HOME", cargo_home.as_str()),
+            ("CARGO_NET_OFFLINE", "true"),
+        ]);
         let run = |version: &str| {
-            with_env(&env, || {
-                crates_api_report(
-                    Some(&tool),
-                    &[],
-                    &mapped,
-                    ("pkg", version),
-                    (ApiCheckMode::Fail, Baseline::Git),
-                    "pkg",
-                )
-            })
+            crates_api_report(
+                &env,
+                Some(&tool),
+                &[],
+                &mapped,
+                ("pkg", version),
+                (ApiCheckMode::Fail, Baseline::Git),
+                "pkg",
+            )
         };
         let refused = run("1.2.1").expect_err("patch bump refused");
         assert!(matches!(refused, CratesError::ApiCheck(_)));

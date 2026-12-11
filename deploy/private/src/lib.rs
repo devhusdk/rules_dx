@@ -53,8 +53,8 @@ pub use imports::*;
 pub(crate) use luarocks::luarocks_main;
 pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
-pub(crate) use nuget::{NugetApiCheck, nuget_main_checked};
-pub(crate) use oci::{archive_oci_layout, oci_main};
+pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
+pub(crate) use oci::{OciTarget, archive_oci_layout, oci_main};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
 pub(crate) use opam::opam_main;
@@ -72,7 +72,7 @@ mod tests {
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
-    use crate::github::{GoApi, Notes, ReleaseBody, Signing, github_main_checked};
+    use crate::github::{GoApi, Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
     use crate::hex::HEX_GATE;
     use crate::luarocks::LUAROCKS_GATE;
@@ -115,19 +115,41 @@ mod tests {
             space_default: "",
             url_default: "https://octopus.example.invalid",
         };
-        assert_eq!(archive_main("a", "b", "c", &argv), 1i32);
+        assert_eq!(archive_main(&Env::default(), "a", "b", "c", &argv), 1i32);
         assert_eq!(
-            pypi_main("a", "b", "c", "https://pypi.invalid", &argv),
+            pypi_main(
+                &Env::default(),
+                "a",
+                "b",
+                "c",
+                "https://pypi.invalid",
+                &argv
+            ),
             1i32
         );
         assert_eq!(
-            nuget_main("a", "b", "", "", "https://nuget.invalid", &argv),
+            nuget_main(
+                &Env::default(),
+                "a",
+                "b",
+                "",
+                "",
+                "https://nuget.invalid",
+                &argv
+            ),
             1i32
         );
-        assert_eq!(crates_main(&["a".to_owned()], "b", "1.0.0", &argv), 1i32);
-        assert_eq!(github_main(&["a".to_owned()], "b", "v1.0.0", &argv), 1i32);
+        assert_eq!(
+            crates_main(&Env::default(), &["a".to_owned()], "b", "1.0.0", &argv),
+            1i32
+        );
+        assert_eq!(
+            github_main(&Env::default(), &["a".to_owned()], "b", "v1.0.0", &argv),
+            1i32
+        );
         assert_eq!(
             maven_main(
+                &Env::default(),
                 &MavenLaunch {
                     jar_rloc: "a",
                     pom_rloc: "b",
@@ -146,102 +168,114 @@ mod tests {
         );
         assert_eq!(
             oci_main(
+                &Env::default(),
                 "a",
-                "registry.invalid",
-                "demo/app",
-                "1.0.0",
-                "linux/amd64",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
                 &OciChecks::default(),
                 &argv
             ),
             1i32
         );
-        assert_eq!(octopus_main(&spec, &argv), 1i32);
-        assert_eq!(npm_deploy_main(&argv, "a", "b"), 1i32);
+        assert_eq!(octopus_main(&Env::default(), &spec, &argv), 1i32);
+        assert_eq!(npm_deploy_main(&Env::default(), &argv, "a", "b"), 1i32);
     }
 
     #[test]
     fn launchers_report_missing_pinned_inputs() {
-        if env_test_in_child("tests::launchers_report_missing_pinned_inputs") {
-            return;
-        }
         let outdir = tempfile_stage_dir("dx-deploy-missing-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(outdir.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-            ],
-            || {
-                let missing = "dx-absent-pinned-input-xyz";
-                assert_eq!(archive_main(missing, missing, missing, &argv), 1i32);
-                assert_eq!(
-                    pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1i32
-                );
-                assert_eq!(
-                    nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1i32
-                );
-                assert_eq!(
-                    crates_main(&[missing.to_owned()], "demo", "1.0.0", &argv),
-                    1i32
-                );
-                assert_eq!(
-                    github_main(&[missing.to_owned()], "demo", "v1.0.0", &argv),
-                    1i32
-                );
-                assert_eq!(
-                    maven_main(
-                        &MavenLaunch {
-                            jar_rloc: missing,
-                            pom_rloc: missing,
-                            sources_rloc: "",
-                            javadoc_rloc: "",
-                            group: "com.example",
-                            artifact: "demo",
-                            version: "1.0.0",
-                            api_compat: "off",
-                            api_baseline: "registry",
-                            ..Default::default()
-                        },
-                        &argv
-                    ),
-                    1i32
-                );
-                assert_eq!(
-                    oci_main(
-                        missing,
-                        "registry.invalid",
-                        "demo/app",
-                        "1.0.0",
-                        "linux/amd64",
-                        &OciChecks::default(),
-                        &argv
-                    ),
-                    1i32
-                );
-                let spec = OctopusLaunch {
-                    package_rloc: missing,
-                    package: "demo",
-                    deploy_name: "demo",
-                    project: "demo",
-                    channel: "Default",
-                    version: "1.0.0",
-                    deploy_to: &[],
-                    space_default: "",
-                    url_default: "https://octopus.example.invalid",
-                };
-                assert_eq!(octopus_main(&spec, &argv), 1i32);
-                let mismatch = OctopusLaunch {
-                    package_rloc: "octopus_demo.1.0.0.tar.gz",
-                    package: "octopus_demo",
-                    version: "2.0.0",
-                    ..spec
-                };
-                assert_eq!(octopus_main(&mismatch, &argv), 1i32);
-            },
+        let env = fake_env(&[("RUNFILES_DIR", Some(outdir.to_string_lossy().as_ref()))]);
+        let missing = "dx-absent-pinned-input-xyz";
+        assert_eq!(archive_main(&env, missing, missing, missing, &argv), 1i32);
+        assert_eq!(
+            pypi_main(
+                &env,
+                missing,
+                missing,
+                "demo",
+                "https://pypi.invalid",
+                &argv
+            ),
+            1i32
         );
+        assert_eq!(
+            nuget_main(
+                &env,
+                missing,
+                "demo",
+                "",
+                "",
+                "https://nuget.invalid",
+                &argv
+            ),
+            1i32
+        );
+        assert_eq!(
+            crates_main(&env, &[missing.to_owned()], "demo", "1.0.0", &argv),
+            1i32
+        );
+        assert_eq!(
+            github_main(&env, &[missing.to_owned()], "demo", "v1.0.0", &argv),
+            1i32
+        );
+        assert_eq!(
+            maven_main(
+                &env,
+                &MavenLaunch {
+                    jar_rloc: missing,
+                    pom_rloc: missing,
+                    sources_rloc: "",
+                    javadoc_rloc: "",
+                    group: "com.example",
+                    artifact: "demo",
+                    version: "1.0.0",
+                    api_compat: "off",
+                    api_baseline: "registry",
+                    ..Default::default()
+                },
+                &argv
+            ),
+            1i32
+        );
+        assert_eq!(
+            oci_main(
+                &env,
+                missing,
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
+                &OciChecks::default(),
+                &argv
+            ),
+            1i32
+        );
+        let spec = OctopusLaunch {
+            package_rloc: missing,
+            package: "demo",
+            deploy_name: "demo",
+            project: "demo",
+            channel: "Default",
+            version: "1.0.0",
+            deploy_to: &[],
+            space_default: "",
+            url_default: "https://octopus.example.invalid",
+        };
+        assert_eq!(octopus_main(&env, &spec, &argv), 1i32);
+        let mismatch = OctopusLaunch {
+            package_rloc: "octopus_demo.1.0.0.tar.gz",
+            package: "octopus_demo",
+            version: "2.0.0",
+            ..spec
+        };
+        assert_eq!(octopus_main(&env, &mismatch, &argv), 1i32);
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
@@ -347,170 +381,151 @@ mod tests {
 
     #[test]
     fn launchers_refuse_live_publish_without_owner_approval() {
-        if env_test_in_child("tests::launchers_refuse_live_publish_without_owner_approval") {
-            return;
-        }
         let outdir = tempfile_stage_dir("dx-deploy-live-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles = outdir.join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
         assert!(runfiles.is_dir());
         let missing = "dx-absent-pinned-input-xyz";
-        with_env(
-            &[
-                (
-                    "RUNFILES_DIR",
-                    Some(outdir.join("runfiles").to_string_lossy().as_ref()),
-                ),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("PYPI_API_TOKEN", Some("")),
-                ("PYPI_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1i32,
-                    "pypi needs a resolvable wheel before the token gate"
-                );
-            },
+        let env = fake_env(&[
+            (
+                "RUNFILES_DIR",
+                Some(outdir.join("runfiles").to_string_lossy().as_ref()),
+            ),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("PYPI_API_TOKEN", Some("")),
+            ("PYPI_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            pypi_main(
+                &env,
+                missing,
+                missing,
+                "demo",
+                "https://pypi.invalid",
+                &argv
+            ),
+            1i32,
+            "pypi needs a resolvable wheel before the token gate"
         );
-        with_env(
-            &[
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("NUGET_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1i32
-                );
-            },
+        let nuget_env = fake_env(&[
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("NUGET_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            nuget_main(
+                &nuget_env,
+                missing,
+                "demo",
+                "",
+                "",
+                "https://nuget.invalid",
+                &argv
+            ),
+            1i32
         );
-        with_env(
-            &[
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("GITHUB_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    github_main(&[missing.to_owned()], "demo", "v0.0.0-dryrun", &argv),
-                    1i32
-                );
-            },
+        let github_env = fake_env(&[
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("GITHUB_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            github_main(
+                &github_env,
+                &[missing.to_owned()],
+                "demo",
+                "v0.0.0-dryrun",
+                &argv
+            ),
+            1i32
         );
-        with_env(
-            &[
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("MAVEN_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    maven_main(
-                        &MavenLaunch {
-                            jar_rloc: missing,
-                            pom_rloc: missing,
-                            sources_rloc: "",
-                            javadoc_rloc: "",
-                            group: "com.example",
-                            artifact: "demo",
-                            version: "0.0.0",
-                            api_compat: "off",
-                            api_baseline: "registry",
-                            ..Default::default()
-                        },
-                        &argv
-                    ),
-                    1i32
-                );
-            },
+        let maven_env = fake_env(&[
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("MAVEN_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            maven_main(
+                &maven_env,
+                &MavenLaunch {
+                    jar_rloc: missing,
+                    pom_rloc: missing,
+                    sources_rloc: "",
+                    javadoc_rloc: "",
+                    group: "com.example",
+                    artifact: "demo",
+                    version: "0.0.0",
+                    api_compat: "off",
+                    api_baseline: "registry",
+                    ..Default::default()
+                },
+                &argv
+            ),
+            1i32
         );
-        with_env(
-            &[
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("OCI_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    oci_main(
-                        missing,
-                        "registry.invalid",
-                        "demo/app",
-                        "0.0.0",
-                        "linux/amd64",
-                        &OciChecks::default(),
-                        &argv
-                    ),
-                    1i32
-                );
-            },
+        let oci_env = fake_env(&[
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("OCI_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            oci_main(
+                &oci_env,
+                missing,
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "0.0.0",
+                    platform: "linux/amd64"
+                },
+                &OciChecks::default(),
+                &argv
+            ),
+            1i32
         );
-        with_env(
-            &[
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("CRATES_PUBLISH_APPROVED", Some("1")),
-            ],
-            || {
-                assert_eq!(
-                    crates_main(&[missing.to_owned()], "demo", "0.0.0", &argv),
-                    1i32
-                );
-            },
+        let crates_env = fake_env(&[
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("CRATES_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(
+            crates_main(&crates_env, &[missing.to_owned()], "demo", "0.0.0", &argv),
+            1i32
         );
         let crates_runfiles = outdir.join("crates_runfiles");
         stage_runfiles_inputs(&crates_runfiles);
-        with_env(
-            &[
-                (
-                    "RUNFILES_DIR",
-                    Some(crates_runfiles.to_string_lossy().as_ref()),
-                ),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("CRATES_ALLOW_DIRTY", Some("1")),
-                ("CRATES_PUBLISH_APPROVED", None),
-                ("CRATES_API_TOKEN", None),
-            ],
-            || {
-                assert_eq!(
-                    crates_main(
-                        &[
-                            Ecosystem::Cargo.manifest_name().to_owned(),
-                            "lib.rs".to_owned()
-                        ],
-                        "crates_demo",
-                        "1.0.0",
-                        &argv
-                    ),
-                    1i32,
-                    "CRATES_ALLOW_DIRTY=1 must refuse a live publish"
-                );
-            },
+        let dirty_env = fake_env(&[
+            (
+                "RUNFILES_DIR",
+                Some(crates_runfiles.to_string_lossy().as_ref()),
+            ),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("CRATES_ALLOW_DIRTY", Some("1")),
+        ]);
+        assert_eq!(
+            crates_main(
+                &dirty_env,
+                &[
+                    Ecosystem::Cargo.manifest_name().to_owned(),
+                    "lib.rs".to_owned()
+                ],
+                "crates_demo",
+                "1.0.0",
+                &argv
+            ),
+            1i32,
+            "CRATES_ALLOW_DIRTY=1 must refuse a live publish"
         );
-        with_env(
-            &[
-                (
-                    "RUNFILES_DIR",
-                    Some(outdir.join("runfiles").to_string_lossy().as_ref()),
-                ),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("NPM_PUBLISH_APPROVED", Some("1")),
-                ("NPM_API_TOKEN", None),
-                ("NPM_PUBLISH_DRY_RUN", None),
-            ],
-            || {
-                assert_eq!(npm_deploy_main(&argv, missing, missing), 1i32);
-            },
-        );
+        let npm_env = fake_env(&[
+            (
+                "RUNFILES_DIR",
+                Some(outdir.join("runfiles").to_string_lossy().as_ref()),
+            ),
+            ("DX_DEPLOY_LIVE", Some("1")),
+            ("NPM_PUBLISH_APPROVED", Some("1")),
+        ]);
+        assert_eq!(npm_deploy_main(&npm_env, &argv, missing, missing), 1i32);
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
     fn breaking_api_change_stops_a_live_publish_before_the_gate() {
-        if env_test_in_child("tests::breaking_api_change_stops_a_live_publish_before_the_gate") {
-            return;
-        }
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
@@ -551,74 +566,66 @@ mod tests {
         let outdir = tempfile_stage_dir("dx-deploy-api-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let repo_dir = repo.display().to_string();
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("PYPI_API_TOKEN", None),
-                ("CRATES_API_TOKEN", None),
-            ],
-            || {
-                let pypi = PypiApiCheck {
-                    mode: "fail",
-                    baseline: "git",
-                    package: "pkg",
-                    src: "src",
-                    griffe_rloc: &griffe_rloc,
-                    attestations_rloc: "",
-                };
-                assert_eq!(
-                    pypi_main_checked(
-                        "demo-1.3.0-py3-none-any.whl",
-                        "",
-                        "demo",
-                        "https://pypi.invalid",
-                        &pypi,
-                        &argv
-                    ),
-                    1i32
-                );
-                assert!(
-                    runfiles.join("griffe/args").exists(),
-                    "pypi live run skipped the check"
-                );
-                let crates = CratesApiCheck {
-                    api_compat: "fail",
-                    api_baseline: "git",
-                    semver_checks_rloc: &semver_rloc,
-                    crate_dir: "",
-                    cargo_rloc: &cargo_rloc,
-                    rustc_rloc: &rustc_rloc,
-                    rustdoc_rloc: &rustdoc_rloc,
-                };
-                assert_eq!(
-                    crates_main_checked(
-                        &[
-                            Ecosystem::Cargo.manifest_name().to_owned(),
-                            "lib.rs".to_owned()
-                        ],
-                        "demo",
-                        "1.3.0",
-                        &crates,
-                        &argv
-                    ),
-                    1i32
-                );
-                assert!(
-                    runfiles.join("semver/args").exists(),
-                    "crates live run skipped the check"
-                );
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
+            ("DX_DEPLOY_LIVE", Some("1")),
+        ]);
+        let pypi = PypiApiCheck {
+            mode: "fail",
+            baseline: "git",
+            package: "pkg",
+            src: "src",
+            griffe_rloc: &griffe_rloc,
+            attestations_rloc: "",
+        };
+        assert_eq!(
+            pypi_main_checked(
+                &env,
+                "demo-1.3.0-py3-none-any.whl",
+                "",
+                "demo",
+                "https://pypi.invalid",
+                &pypi,
+                &argv
+            ),
+            1i32
+        );
+        assert!(
+            runfiles.join("griffe/args").exists(),
+            "pypi live run skipped the check"
+        );
+        let crates = CratesApiCheck {
+            api_compat: "fail",
+            api_baseline: "git",
+            semver_checks_rloc: &semver_rloc,
+            crate_dir: "",
+            cargo_rloc: &cargo_rloc,
+            rustc_rloc: &rustc_rloc,
+            rustdoc_rloc: &rustdoc_rloc,
+        };
+        assert_eq!(
+            crates_main_checked(
+                &env,
+                &[
+                    Ecosystem::Cargo.manifest_name().to_owned(),
+                    "lib.rs".to_owned()
+                ],
+                "demo",
+                "1.3.0",
+                &crates,
+                &argv
+            ),
+            1i32
+        );
+        assert!(
+            runfiles.join("semver/args").exists(),
+            "crates live run skipped the check"
         );
     }
 
     #[test]
     fn archive_launcher_stages_locally() {
-        if env_test_in_child("tests::archive_launcher_stages_locally") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -631,29 +638,24 @@ mod tests {
         let checksum = runfiles.join("release_demo.tar.gz.sha256");
         fs::write(&checksum, format!("{digest}  release_demo.tar.gz\n")).expect("write sum");
 
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_BUILD_MODE", Some("dx_build_dev")),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-            ],
-            || {
-                let outdir = tempfile_stage_dir("dx-deploy-archive-").expect("outdir");
-                let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-                assert_eq!(
-                    archive_main(
-                        "app_name.txt",
-                        "release_demo.tar.gz",
-                        "release_demo.tar.gz.sha256",
-                        &argv
-                    ),
-                    0i32
-                );
-                assert!(outdir.join("release_demo.tar.gz").is_file());
-                fs::remove_dir_all(&outdir).expect("cleanup");
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("DX_BUILD_MODE", Some("dx_build_dev")),
+        ]);
+        let outdir = tempfile_stage_dir("dx-deploy-archive-").expect("outdir");
+        let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
+        assert_eq!(
+            archive_main(
+                &env,
+                "app_name.txt",
+                "release_demo.tar.gz",
+                "release_demo.tar.gz.sha256",
+                &argv
+            ),
+            0i32
         );
+        assert!(outdir.join("release_demo.tar.gz").is_file());
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     fn stage_runfiles_inputs(root: &Path) {
@@ -698,109 +700,107 @@ mod tests {
 
     #[test]
     fn launchers_stage_locally_without_publishing() {
-        if env_test_in_child("tests::launchers_stage_locally_without_publishing") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         stage_runfiles_inputs(&runfiles);
         let outdir = tempfile_stage_dir("dx-deploy-stage-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_BUILD_MODE", Some("dx_build_dev")),
-                ("BUILD_WORKSPACE_DIRECTORY", None),
-                ("DX_DEPLOY_LIVE", None),
-            ],
-            || {
-                assert_eq!(
-                    pypi_main(
-                        "pypi_demo-0.0.0-py3-none-any.whl",
-                        "pypi_demo-0.0.0.tar.gz",
-                        "pypi_demo",
-                        "https://pypi.invalid",
-                        &argv
-                    ),
-                    0i32
-                );
-                assert_eq!(
-                    nuget_main(
-                        "nuget_demo.0.0.0.nupkg",
-                        "nuget_demo",
-                        "",
-                        "1.0.0",
-                        "https://nuget.invalid",
-                        &argv
-                    ),
-                    0i32
-                );
-                assert_eq!(
-                    crates_main(
-                        &[
-                            Ecosystem::Cargo.manifest_name().to_owned(),
-                            "lib.rs".to_owned()
-                        ],
-                        "crates_demo",
-                        "1.0.0",
-                        &argv
-                    ),
-                    0i32
-                );
-                assert_eq!(
-                    github_main(
-                        &["release_demo.tar.gz".to_owned()],
-                        "github_demo",
-                        "v1.0.0",
-                        &argv
-                    ),
-                    0i32
-                );
-                assert_eq!(
-                    maven_main(
-                        &MavenLaunch {
-                            jar_rloc: "maven_demo-0.0.0.jar",
-                            pom_rloc: "maven_demo-0.0.0.pom",
-                            sources_rloc: "",
-                            javadoc_rloc: "",
-                            group: "com.example",
-                            artifact: "maven_demo",
-                            version: "1.0.0",
-                            api_compat: "off",
-                            api_baseline: "registry",
-                            ..Default::default()
-                        },
-                        &argv
-                    ),
-                    0i32
-                );
-                assert_eq!(
-                    oci_main(
-                        "oci_demo.tar",
-                        "registry.invalid",
-                        "demo/app",
-                        "1.0.0",
-                        "linux/amd64",
-                        &OciChecks::default(),
-                        &argv
-                    ),
-                    0i32
-                );
-                let spec = OctopusLaunch {
-                    package_rloc: "octopus_demo.1.0.0.tar.gz",
-                    package: "octopus_demo",
-                    deploy_name: "octopus_demo",
-                    project: "octopus_demo",
-                    channel: "Default",
-                    version: "1.0.0",
-                    deploy_to: &["Production".to_owned(), "Staging".to_owned()],
-                    space_default: "Spaces",
-                    url_default: "https://octopus.example.invalid",
-                };
-                assert_eq!(octopus_main(&spec, &argv), 0i32);
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            ("DX_BUILD_MODE", Some("dx_build_dev")),
+        ]);
+        assert_eq!(
+            pypi_main(
+                &env,
+                "pypi_demo-0.0.0-py3-none-any.whl",
+                "pypi_demo-0.0.0.tar.gz",
+                "pypi_demo",
+                "https://pypi.invalid",
+                &argv
+            ),
+            0i32
         );
+        assert_eq!(
+            nuget_main(
+                &env,
+                "nuget_demo.0.0.0.nupkg",
+                "nuget_demo",
+                "",
+                "1.0.0",
+                "https://nuget.invalid",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            crates_main(
+                &env,
+                &[
+                    Ecosystem::Cargo.manifest_name().to_owned(),
+                    "lib.rs".to_owned()
+                ],
+                "crates_demo",
+                "1.0.0",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            github_main(
+                &env,
+                &["release_demo.tar.gz".to_owned()],
+                "github_demo",
+                "v1.0.0",
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            maven_main(
+                &env,
+                &MavenLaunch {
+                    jar_rloc: "maven_demo-0.0.0.jar",
+                    pom_rloc: "maven_demo-0.0.0.pom",
+                    sources_rloc: "",
+                    javadoc_rloc: "",
+                    group: "com.example",
+                    artifact: "maven_demo",
+                    version: "1.0.0",
+                    api_compat: "off",
+                    api_baseline: "registry",
+                    ..Default::default()
+                },
+                &argv
+            ),
+            0i32
+        );
+        assert_eq!(
+            oci_main(
+                &env,
+                "oci_demo.tar",
+                &OciTarget {
+                    registry: "registry.invalid",
+                    repository: "demo/app",
+                    tag: "1.0.0",
+                    platform: "linux/amd64"
+                },
+                &OciChecks::default(),
+                &argv
+            ),
+            0i32
+        );
+        let spec = OctopusLaunch {
+            package_rloc: "octopus_demo.1.0.0.tar.gz",
+            package: "octopus_demo",
+            deploy_name: "octopus_demo",
+            project: "octopus_demo",
+            channel: "Default",
+            version: "1.0.0",
+            deploy_to: &["Production".to_owned(), "Staging".to_owned()],
+            space_default: "Spaces",
+            url_default: "https://octopus.example.invalid",
+        };
+        assert_eq!(octopus_main(&env, &spec, &argv), 0i32);
         assert!(outdir.join("pypi_demo-wheelhouse").is_dir());
         assert!(outdir.join("maven_demo-repo").is_dir());
         assert!(outdir.join("github_demo-release").is_dir());
@@ -813,9 +813,6 @@ mod tests {
 
     #[test]
     fn launcher_relative_outdir_resolves_against_invocation_dir() {
-        if env_test_in_child("tests::launcher_relative_outdir_resolves_against_invocation_dir") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         stage_runfiles_inputs(&runfiles);
@@ -825,22 +822,22 @@ mod tests {
         fs::create_dir_all(&invocation).expect("inv");
         env::set_current_dir(&cwd).expect("chdir");
         let argv = vec!["prog".to_owned(), "dist".to_owned()];
-        with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                (
-                    "BUILD_WORKING_DIRECTORY",
-                    Some(invocation.to_string_lossy().as_ref()),
-                ),
-                ("DX_DEPLOY_LIVE", None),
-            ],
-            || {
-                assert_eq!(
-                    github_main(&["release_demo.tar.gz".to_owned()], "demo", "v1.0.0", &argv),
-                    0i32
-                );
-            },
+        let env = fake_env(&[
+            ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
+            (
+                "BUILD_WORKING_DIRECTORY",
+                Some(invocation.to_string_lossy().as_ref()),
+            ),
+        ]);
+        assert_eq!(
+            github_main(
+                &env,
+                &["release_demo.tar.gz".to_owned()],
+                "demo",
+                "v1.0.0",
+                &argv
+            ),
+            0i32
         );
         assert!(invocation.join("dist").join("demo-release").is_dir());
         assert!(!cwd.join("dist").exists());
@@ -852,53 +849,50 @@ mod tests {
             let log = runfiles.join("gh.log");
             let env_log = runfiles.join("gh.env");
             env::set_current_dir(scratch.path()).expect("chdir");
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some("runfiles")),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    (
-                        "BUILD_WORKING_DIRECTORY",
-                        Some(invocation.to_string_lossy().as_ref()),
-                    ),
-                    (
-                        "BUILD_WORKSPACE_DIRECTORY",
-                        Some(workspace.to_string_lossy().as_ref()),
-                    ),
-                    ("GH_REPO", None),
-                    ("DX_DEPLOY_LIVE", Some("1")),
-                    ("GITHUB_PUBLISH_APPROVED", Some("1")),
-                    ("GH_TOKEN", Some("gh-sekret")),
-                    ("DX_LEAK_PROBE", Some("1")),
-                ],
-                || {
-                    assert_eq!(
-                        github_main_checked(
-                            &["release_demo.tar.gz".to_owned()],
-                            "demo",
-                            "v1.0.0",
-                            &ReleaseBody {
-                                notes: &Notes::None,
-                                attestations: &[],
-                                gh_rloc: &gh_rloc,
-                            },
-                            &GoApi {
-                                mode: "off",
-                                baseline: "registry",
-                                apidiff_rloc: "",
-                                go_rloc: "",
-                                modules: &[],
-                            },
-                            &Signing {
-                                mode: "off",
-                                cosign_rloc: "",
-                                cosign_version: "",
-                                cosign_sha256: "",
-                            },
-                            &argv,
-                        ),
-                        0i32
-                    );
-                },
+            let github_env = fake_env(&[
+                ("RUNFILES_DIR", Some("runfiles")),
+                (
+                    "BUILD_WORKING_DIRECTORY",
+                    Some(invocation.to_string_lossy().as_ref()),
+                ),
+                (
+                    "BUILD_WORKSPACE_DIRECTORY",
+                    Some(workspace.to_string_lossy().as_ref()),
+                ),
+                ("DX_DEPLOY_LIVE", Some("1")),
+                ("GITHUB_PUBLISH_APPROVED", Some("1")),
+                ("GH_TOKEN", Some("gh-sekret")),
+                ("DX_LEAK_PROBE", Some("1")),
+            ]);
+            assert_eq!(
+                github_main_checked(
+                    &github_env,
+                    &ReleaseTarget {
+                        asset_rlocs: &["release_demo.tar.gz".to_owned()],
+                        deploy_name: "demo",
+                        tag: "v1.0.0"
+                    },
+                    &ReleaseBody {
+                        notes: &Notes::None,
+                        attestations: &[],
+                        gh_rloc: &gh_rloc,
+                    },
+                    &GoApi {
+                        mode: "off",
+                        baseline: "registry",
+                        apidiff_rloc: "",
+                        go_rloc: "",
+                        modules: &[],
+                    },
+                    &Signing {
+                        mode: "off",
+                        cosign_rloc: "",
+                        cosign_version: "",
+                        cosign_sha256: "",
+                    },
+                    &argv,
+                ),
+                0i32
             );
             let logged = fs::read_to_string(&log).expect("gh log");
             let lines: Vec<&str> = logged.lines().collect();
@@ -921,9 +915,9 @@ mod tests {
             );
             assert!(lines.contains(&"--draft"), "{logged}");
             assert!(lines.contains(&"--verify-tag"), "{logged}");
-            let env = fs::read_to_string(&env_log).expect("gh env");
-            assert!(env.lines().any(|line| line == "GH_TOKEN=gh-sekret"));
-            assert!(!env.contains("DX_LEAK_PROBE"), "{env}");
+            let gh_env = fs::read_to_string(&env_log).expect("gh env");
+            assert!(gh_env.lines().any(|line| line == "GH_TOKEN=gh-sekret"));
+            assert!(!gh_env.contains("DX_LEAK_PROBE"), "{gh_env}");
             assert!(!logged.contains("gh-sekret"), "{logged}");
         }
     }

@@ -1,9 +1,10 @@
+use crate::Env;
 use crate::archive::LISTING_LIMITS;
 use crate::archive::basename;
 use crate::http;
 use crate::run::{
-    DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, env_or_empty,
-    pages_redact, placeholder_refusal,
+    DeployRun, IdentityMismatch, OwnerGate, check_package_version, deploy_build_mode, pages_redact,
+    placeholder_refusal,
 };
 use crate::stage::copy_verified;
 use core::error;
@@ -281,6 +282,7 @@ fn cpan_live_upload(
 }
 
 pub(crate) fn cpan_main(
+    env: &Env,
     dist_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -288,6 +290,7 @@ pub(crate) fn cpan_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "cpan_deploy",
         "the upload is exactly the dist pinned at analysis time",
         argv,
@@ -310,12 +313,12 @@ pub(crate) fn cpan_main(
         }
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         if let Some(refusal) = placeholder_refusal("cpan_deploy", version) {
             drop(writeln!(io::stderr(), "{refusal}"));
             return 1;
         }
-        let secrets = match CPAN_GATE.authorize(env_or_empty) {
+        let secrets = match CPAN_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 drop(writeln!(io::stderr(), "{error}"));
@@ -361,7 +364,7 @@ pub(crate) fn cpan_main(
             drop(writeln!(
                 io::stdout(),
                 "cpan_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode()
+                deploy_build_mode(env)
             ));
             drop(writeln!(io::stdout(), "  dist: {}", copy.display()));
             0
@@ -463,10 +466,6 @@ mod tests {
 
     #[test]
     fn default_run_stages_the_dist_and_live_run_needs_approval() {
-        if env_test_in_child("cpan::tests::default_run_stages_the_dist_and_live_run_needs_approval")
-        {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -479,17 +478,11 @@ mod tests {
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
         let launch = |live: Option<&str>| {
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("DX_DEPLOY_LIVE", live),
-                    ("CPAN_PUBLISH_APPROVED", None),
-                    ("CPAN_API_USER", None),
-                    ("CPAN_API_TOKEN", None),
-                ],
-                || cpan_main("Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv),
-            )
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
+                ("DX_DEPLOY_LIVE", live),
+            ]);
+            cpan_main(&env, "Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv)
         };
         assert_eq!(launch(None), 0i32);
         assert!(outdir.join("demo-dist/Demo-1.2.0.tar.gz").is_file());

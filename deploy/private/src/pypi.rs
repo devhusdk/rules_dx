@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::api_compat::{
     ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch, fetch_to,
     highest_below, previous_git_tag, workspace_dir,
@@ -6,8 +7,8 @@ use crate::archive::{archive_extract, basename};
 use crate::http;
 use crate::run;
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, exit_text, run_publish,
+    scrubbed_command,
 };
 use crate::stage::{copy_verified, tempfile_stage_dir};
 use alloc::fmt;
@@ -725,8 +726,8 @@ fn pypi_credentials(
     }
 }
 
-fn pypi_sign(signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
-    let mut cmd = scrubbed_command(signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
+fn pypi_sign(env: &Env, signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
+    let mut cmd = scrubbed_command(env, signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
     let _unused9 = cmd.arg("sign").args(files);
     let out = run_publish(&mut cmd).map_err(PypiError::SignRun)?;
     if !out.success() {
@@ -751,6 +752,13 @@ fn pypi_scrub(text: &[u8], token: &str) -> String {
     run::pages_redact(&String::from_utf8_lossy(text), token)
 }
 
+struct PypiUpload<'src> {
+    registry_url: &'src str,
+    signer: Option<&'src Path>,
+    stage: &'src Path,
+    token: &'src str,
+}
+
 fn pypi_duplicate_note(output: &str, base: &str, version: &str, url: &str) -> Option<String> {
     output
         .to_ascii_lowercase()
@@ -763,14 +771,18 @@ fn pypi_duplicate_note(output: &str, base: &str, version: &str, url: &str) -> Op
 }
 
 fn pypi_upload(
+    env: &Env,
     twine: &Path,
     wheel: &Path,
     sdist: Option<&Path>,
-    stage: &Path,
-    registry_url: &str,
-    token: &str,
-    signer: Option<&Path>,
+    upload: &PypiUpload<'_>,
 ) -> i32 {
+    let PypiUpload {
+        stage,
+        registry_url,
+        token,
+        signer,
+    } = *upload;
     let (_, version) = match pypi_check_pair(wheel, sdist) {
         Ok(identity) => identity,
         Err(error) => {
@@ -779,6 +791,7 @@ fn pypi_upload(
         }
     };
     let code = pypi_upload_staged(
+        env,
         twine,
         (wheel, sdist),
         stage,
@@ -790,6 +803,7 @@ fn pypi_upload(
 }
 
 fn pypi_upload_staged(
+    env: &Env,
     twine: &Path,
     (wheel, sdist): (&Path, Option<&Path>),
     stage: &Path,
@@ -814,6 +828,7 @@ fn pypi_upload_staged(
     }
     let command = |verb: &str| {
         let mut cmd = scrubbed_command(
+            env,
             twine,
             &[PUBLISH_CHILD_ENV_KEEP, TWINE_CHILD_ENV_EXTRA],
             &[("TWINE_USERNAME", "__token__"), ("TWINE_PASSWORD", token)],
@@ -840,7 +855,7 @@ fn pypi_upload_staged(
             return 1;
         }
     }
-    let attestations = match signer.map(|signer_next| pypi_sign(signer_next, &files)) {
+    let attestations = match signer.map(|signer_next| pypi_sign(env, signer_next, &files)) {
         Some(Ok(paths)) => paths,
         Some(Err(error)) => {
             drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
@@ -958,6 +973,7 @@ fn pypi_registry_baseline(
 }
 
 fn pypi_api_check(
+    env: &Env,
     griffe: &Path,
     (project, version): (&str, &str),
     wheel: &Path,
@@ -986,7 +1002,7 @@ fn pypi_api_check(
     };
     let outcome = match found {
         Ok((previous, args)) => {
-            let mut cmd = scrubbed_command(griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
+            let mut cmd = scrubbed_command(env, griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
             let _unused3 = cmd
                 .args(["check", check.package])
                 .args(&args)
@@ -1019,6 +1035,7 @@ fn pypi_api_check(
 
 #[cfg(test)]
 pub(crate) fn pypi_main(
+    env: &Env,
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,
@@ -1033,10 +1050,19 @@ pub(crate) fn pypi_main(
         griffe_rloc: "",
         attestations_rloc: "",
     };
-    pypi_main_checked(wheel_rloc, sdist_rloc, dist_name, registry_url, &off, argv)
+    pypi_main_checked(
+        env,
+        wheel_rloc,
+        sdist_rloc,
+        dist_name,
+        registry_url,
+        &off,
+        argv,
+    )
 }
 
 pub(crate) fn pypi_main_checked(
+    env: &Env,
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,
@@ -1045,6 +1071,7 @@ pub(crate) fn pypi_main_checked(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "pypi_deploy",
         "the wheelhouse is exactly the files pinned at analysis time",
         argv,
@@ -1077,11 +1104,12 @@ pub(crate) fn pypi_main_checked(
         };
         let outcome = match griffe {
             Some(griffe_next) => pypi_api_check(
+                env,
                 &griffe_next,
                 (&project, &version),
                 &wheel,
                 api,
-                &workspace_dir(),
+                &workspace_dir(env),
             )?,
             None => Outcome::Skipped("griffe is not available".to_owned()),
         };
@@ -1098,14 +1126,14 @@ pub(crate) fn pypi_main_checked(
             return 1;
         }
     }
-    if OwnerGate::requested(env_or_empty) {
-        if let Err(error) = PYPI_GATE.authorize(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        if let Err(error) = PYPI_GATE.authorize(|key: &str| env.or_empty(key)) {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
         }
-        let credentials = pypi_credentials(pypi_auth(env_or_empty), || {
+        let credentials = pypi_credentials(pypi_auth(|key: &str| env.or_empty(key)), || {
             let client = http::client().map_err(PypiError::HttpClient)?;
-            pypi_mint_token(&client, registry_url, env_or_empty)
+            pypi_mint_token(&client, registry_url, |key: &str| env.or_empty(key))
         });
         let (token, attest) = match credentials {
             Ok(credentials_next) => credentials_next,
@@ -1129,13 +1157,16 @@ pub(crate) fn pypi_main_checked(
             }
         };
         return pypi_upload(
+            env,
             Path::new("twine"),
             &wheel,
             sdist.as_deref(),
-            &outdir.join(format!("{dist_name}-upload")),
-            registry_url,
-            &token,
-            signer.as_deref(),
+            &PypiUpload {
+                stage: &outdir.join(format!("{dist_name}-upload")),
+                registry_url,
+                token: &token,
+                signer: signer.as_deref(),
+            },
         );
     }
     match pypi_build_wheelhouse(&wheel, sdist.as_deref(), outdir, dist_name) {
@@ -1145,12 +1176,12 @@ pub(crate) fn pypi_main_checked(
                 .and_then(|base| pypi_artifact_identity(&base))
                 .map(|(project, _)| project)
                 .unwrap_or_default();
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "pypi_deploy: staged {dist_name} (build_mode: {build_mode})"
             ));
-            let auth = match pypi_auth(env_or_empty) {
+            let auth = match pypi_auth(|key: &str| env.or_empty(key)) {
                 PypiAuth::Token(_) => "PYPI_API_TOKEN",
                 PypiAuth::TrustedPublishing => "trusted publishing",
                 PypiAuth::Missing => "none",
@@ -1188,16 +1219,11 @@ mod tests {
 
     #[test]
     fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
-        if env_test_in_child(
-            "pypi::tests::api_check_with_a_git_baseline_runs_griffe_against_the_tag",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
         let _unused2 = write_crate_file(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
-        with_env(&[], || {
+        {
             for args in [
                 &["init", "-q"][..],
                 &["add", "."],
@@ -1206,7 +1232,7 @@ mod tests {
             ] {
                 let _unused1 = dx_test_scratch::git(&repo, &repo, args).unwrap();
             }
-        });
+        };
         let args_log = scratch.path().join("args");
         let fake = stub_tool(scratch.path(), "griffe");
         let check = PypiApiCheck {
@@ -1218,15 +1244,16 @@ mod tests {
             attestations_rloc: "",
         };
         let run = |version: &str| {
-            with_env(&[], || {
+            {
                 pypi_api_check(
+                    &Env::default(),
                     &fake,
                     ("pkg", version),
                     Path::new("unused.whl"),
                     &check,
                     &repo,
                 )
-            })
+            }
         };
         let outcome = run("1.3.0").expect("ran");
         assert_eq!(
@@ -1476,7 +1503,18 @@ mod tests {
         let stage = dir.join("stage");
         let (wheel, bad) = upload_fixture(dir, "pkg-2.0.tar.gz");
         assert_eq!(
-            pypi_upload(&twine, &wheel, Some(&bad), &stage, "https://u", "tok", None),
+            pypi_upload(
+                &Env::default(),
+                &twine,
+                &wheel,
+                Some(&bad),
+                &PypiUpload {
+                    stage: &stage,
+                    registry_url: "https://u",
+                    token: "tok",
+                    signer: None
+                }
+            ),
             1i32
         );
         assert!(!argv.exists());
@@ -1484,13 +1522,16 @@ mod tests {
         fs::write(&good, b"s").expect("sdist");
         assert_eq!(
             pypi_upload(
+                &Env::default(),
                 &twine,
                 &wheel,
                 Some(&good),
-                &stage,
-                "https://u",
-                "tok",
-                None
+                &PypiUpload {
+                    stage: &stage,
+                    registry_url: "https://u",
+                    token: "tok",
+                    signer: None
+                }
             ),
             0i32
         );
@@ -1523,13 +1564,16 @@ mod tests {
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let stage = dir.join("stage");
         let code = pypi_upload(
+            &Env::default(),
             &twine,
             &wheel,
             Some(&sdist),
-            &stage,
-            "https://u",
-            "tok",
-            None,
+            &PypiUpload {
+                stage: &stage,
+                registry_url: "https://u",
+                token: "tok",
+                signer: None,
+            },
         );
         assert_eq!(code, 1i32);
         assert!(!marker.exists());
@@ -1585,13 +1629,16 @@ mod tests {
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let stage = dir.join("stage");
         let code = pypi_upload(
+            &Env::default(),
             &twine,
             &wheel,
             Some(&sdist),
-            &stage,
-            "https://u",
-            "tok",
-            Some(&signer),
+            &PypiUpload {
+                stage: &stage,
+                registry_url: "https://u",
+                token: "tok",
+                signer: Some(&signer),
+            },
         );
         assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");
@@ -1681,13 +1728,16 @@ mod tests {
         let twine = stub_tool(dir, "twine");
         let (wheel, sdist) = upload_fixture(dir, "pkg-1.0.tar.gz");
         let code = pypi_upload(
+            &Env::default(),
             &twine,
             &wheel,
             Some(&sdist),
-            &dir.join("stage"),
-            "https://u",
-            &token,
-            None,
+            &PypiUpload {
+                stage: &dir.join("stage"),
+                registry_url: "https://u",
+                token: &token,
+                signer: None,
+            },
         );
         assert_eq!(code, 0i32);
         let lines = fs::read_to_string(&argv).expect("argv");

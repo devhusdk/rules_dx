@@ -1,6 +1,7 @@
+use crate::Env;
 use crate::config::{stderr_line, stdout_line};
 use crate::http;
-use crate::run::{DeployRun, OwnerGate, deploy_build_mode, env_or_empty};
+use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
 use core::error::Error;
 use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -150,6 +151,7 @@ fn packagist_live_update(package: &str, repository_url: &str, username: &str, to
 }
 
 pub(crate) fn packagist_main(
+    env: &Env,
     composer_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -157,6 +159,7 @@ pub(crate) fn packagist_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "packagist_deploy",
         "the update is for exactly the package pinned at analysis time",
         argv,
@@ -175,8 +178,8 @@ pub(crate) fn packagist_main(
             return 1;
         }
     };
-    if OwnerGate::requested(env_or_empty) {
-        let secrets = match PACKAGIST_GATE.authorize(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        let secrets = match PACKAGIST_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 stderr_line(format_args!("{error}"));
@@ -192,7 +195,7 @@ pub(crate) fn packagist_main(
     }
     stdout_line(format_args!(
         "packagist_deploy: would request an update of {package} from {repository_url} (build_mode: {})",
-        deploy_build_mode()
+        deploy_build_mode(env)
     ));
     stdout_line(format_args!("  endpoint: {PACKAGIST_UPDATE_URL}"));
     0
@@ -246,11 +249,6 @@ mod tests {
 
     #[test]
     fn default_run_prints_the_plan_and_live_run_needs_approval() {
-        if env_test_in_child(
-            "packagist::tests::default_run_prints_the_plan_and_live_run_needs_approval",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -259,24 +257,17 @@ mod tests {
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
         let launch = |live: Option<&str>, package: &str| {
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("DX_DEPLOY_LIVE", live),
-                    ("PACKAGIST_PUBLISH_APPROVED", None),
-                    ("PACKAGIST_USERNAME", None),
-                    ("PACKAGIST_API_TOKEN", None),
-                ],
-                || {
-                    packagist_main(
-                        manifest_name(),
-                        "demo",
-                        package,
-                        "https://github.com/acme/demo",
-                        &argv,
-                    )
-                },
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
+                ("DX_DEPLOY_LIVE", live),
+            ]);
+            packagist_main(
+                &env,
+                manifest_name(),
+                "demo",
+                package,
+                "https://github.com/acme/demo",
+                &argv,
             )
         };
         assert_eq!(launch(None, "acme/demo"), 0i32);

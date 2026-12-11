@@ -1,9 +1,10 @@
+use crate::Env;
 use crate::archive::{LISTING_LIMITS, basename};
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
-    deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
-    run_publish, scrubbed_command,
+    deploy_build_mode, exit_text, pages_redact, placeholder_refusal, print_redacted, run_publish,
+    scrubbed_command,
 };
 use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
 use core::error::Error;
@@ -257,9 +258,10 @@ pub(crate) fn hackage_check_identity(
     .map_err(Into::into)
 }
 
-fn hackage_upload_command(cabal: &Path, sdist: &Path, config: &Path) -> Command {
+fn hackage_upload_command(env: &Env, cabal: &Path, sdist: &Path, config: &Path) -> Command {
     let config_text = config.to_string_lossy();
     let mut cmd = scrubbed_command(
+        env,
         cabal,
         &[PUBLISH_CHILD_ENV_KEEP, CABAL_CHILD_ENV_EXTRA],
         &[("CABAL_CONFIG", config_text.as_ref())],
@@ -278,6 +280,7 @@ fn write_cabal_config(dir: &PrivateConfigDir, token: &str) -> io::Result<PathBuf
 }
 
 fn hackage_live_upload(
+    env: &Env,
     cabal: &Path,
     sdist: &Path,
     token: &str,
@@ -306,7 +309,7 @@ fn hackage_live_upload(
             return 1;
         }
     };
-    let mut cmd = hackage_upload_command(cabal, sdist, &config);
+    let mut cmd = hackage_upload_command(env, cabal, sdist, &config);
     match run_publish(&mut cmd) {
         Ok(out) if out.success() => {
             print_redacted(&out, token);
@@ -332,6 +335,7 @@ fn hackage_live_upload(
 }
 
 pub(crate) fn hackage_main(
+    env: &Env,
     sdist_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -339,6 +343,7 @@ pub(crate) fn hackage_main(
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "hackage_deploy",
         "the upload is exactly the sdist pinned at analysis time",
         argv,
@@ -358,25 +363,26 @@ pub(crate) fn hackage_main(
         }
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         if let Some(refusal) = placeholder_refusal("hackage_deploy", version) {
             stderr_line(format_args!("{refusal}"));
             return 1;
         }
-        let secrets = match HACKAGE_GATE.authorize(env_or_empty) {
+        let secrets = match HACKAGE_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 stderr_line(format_args!("{error}"));
                 return 1;
             }
         };
-        let Some(cabal) = which_on_path("cabal") else {
+        let Some(cabal) = which_on_path(env, "cabal") else {
             stderr_line(format_args!(
                 "hackage_deploy: 'cabal' CLI not found on PATH"
             ));
             return 1;
         };
         return hackage_live_upload(
+            env,
             &cabal,
             &sdist,
             secrets.get("HACKAGE_API_TOKEN"),
@@ -391,15 +397,15 @@ pub(crate) fn hackage_main(
         drop(copy_verified(&sdist, &dest)?);
         Ok(dest)
     });
-    report_staged(staged, package, version)
+    report_staged(env, staged, package, version)
 }
 
-fn report_staged(staged: io::Result<PathBuf>, package: &str, version: &str) -> i32 {
+fn report_staged(env: &Env, staged: io::Result<PathBuf>, package: &str, version: &str) -> i32 {
     match staged {
         Ok(dest) => {
             stdout_line(format_args!(
                 "hackage_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode()
+                deploy_build_mode(env)
             ));
             stdout_line(format_args!("  sdist: {}", dest.display()));
             0
@@ -426,6 +432,7 @@ mod tests {
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();
         let mut cmd = hackage_upload_command(
+            &Env::default(),
             &dir.path().join("no-such-cabal"),
             Path::new("p.tar.gz"),
             &config,
@@ -469,7 +476,8 @@ mod tests {
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();
-        let mut cmd = hackage_upload_command(&stub, Path::new("p.tar.gz"), &config);
+        let mut cmd =
+            hackage_upload_command(&Env::default(), &stub, Path::new("p.tar.gz"), &config);
         let out = run_publish(&mut cmd).unwrap();
         assert!(out.success());
         let shown = format!(
@@ -578,11 +586,6 @@ mod tests {
 
     #[test]
     fn default_run_stages_the_sdist_and_live_run_needs_approval() {
-        if env_test_in_child(
-            "hackage::tests::default_run_stages_the_sdist_and_live_run_needs_approval",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -596,16 +599,11 @@ mod tests {
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
         let launch = |live: Option<&str>| {
-            with_env(
-                &[
-                    ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                    ("RUNFILES_MANIFEST_FILE", None),
-                    ("DX_DEPLOY_LIVE", live),
-                    ("HACKAGE_PUBLISH_APPROVED", None),
-                    ("HACKAGE_API_TOKEN", None),
-                ],
-                || hackage_main("demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv),
-            )
+            let env = fake_env(&[
+                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
+                ("DX_DEPLOY_LIVE", live),
+            ]);
+            hackage_main(&env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv)
         };
         assert_eq!(launch(None), 0i32);
         assert!(outdir.join("demo-sdist/demo-1.2.0.tar.gz").is_file());

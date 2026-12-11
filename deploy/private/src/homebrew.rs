@@ -1,9 +1,10 @@
+use crate::Env;
 use crate::archive::basename;
 use crate::config::GithubConfig;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, env_or_empty, exit_text, pages_redact,
-    placeholder_refusal, run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, placeholder_refusal,
+    run_publish, scrubbed_command,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose;
@@ -230,6 +231,7 @@ fn homebrew_commit_message(launch: &HomebrewLaunch<'_>, tag: &str) -> String {
 }
 
 fn homebrew_push(
+    env: &Env,
     launch: &HomebrewLaunch<'_>,
     gh_bin: &Path,
     tag: &str,
@@ -238,6 +240,7 @@ fn homebrew_push(
 ) -> i32 {
     let gh = |args: &[&str]| {
         let mut cmd = scrubbed_command(
+            env,
             gh_bin,
             &[PUBLISH_CHILD_ENV_KEEP, GH_CHILD_ENV_EXTRA],
             &[("GH_TOKEN", token)],
@@ -301,8 +304,8 @@ fn homebrew_push(
     }
 }
 
-fn homebrew_syntax_check(ruby: &Path, formula: &Path) -> bool {
-    let mut cmd = scrubbed_command(ruby, &[PUBLISH_CHILD_ENV_KEEP], &[]);
+fn homebrew_syntax_check(env: &Env, ruby: &Path, formula: &Path) -> bool {
+    let mut cmd = scrubbed_command(env, ruby, &[PUBLISH_CHILD_ENV_KEEP], &[]);
     match run_publish(cmd.arg("-c").arg(formula)) {
         Ok(out) if out.success() => {
             stdout_line(format_args!("  syntax: ruby -c ok"));
@@ -323,8 +326,9 @@ fn homebrew_syntax_check(ruby: &Path, formula: &Path) -> bool {
     }
 }
 
-pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn homebrew_tap_main(env: &Env, launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "homebrew_tap_deploy",
         "the formula is rendered from the pinned release",
         argv,
@@ -372,12 +376,12 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
         }
     };
     let formula = homebrew_render_formula(launch, &release.tag, &formula_assets);
-    if OwnerGate::requested(env_or_empty) {
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
         if let Some(error) = placeholder_refusal("homebrew_tap_deploy", &release.tag) {
             stderr_line(format_args!("{error}"));
             return 1;
         }
-        let secrets = match HOMEBREW_TAP_GATE.authorize(env_or_empty) {
+        let secrets = match HOMEBREW_TAP_GATE.authorize(|key: &str| env.or_empty(key)) {
             Ok(secrets) => secrets,
             Err(error) => {
                 stderr_line(format_args!("{error}"));
@@ -397,13 +401,14 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
         let Some(ruby) = run.resolve(launch.ruby_rloc) else {
             return 1;
         };
-        if !homebrew_syntax_check(&ruby, &checked) {
+        if !homebrew_syntax_check(env, &ruby, &checked) {
             return 1;
         }
         let Some(gh) = run.resolve(launch.gh_rloc) else {
             return 1;
         };
         return homebrew_push(
+            env,
             launch,
             &gh,
             &release.tag,
@@ -432,7 +437,7 @@ pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) ->
             let Some(ruby) = run.resolve(launch.ruby_rloc) else {
                 return 1;
             };
-            i32::from(!homebrew_syntax_check(&ruby, &file))
+            i32::from(!homebrew_syntax_check(env, &ruby, &file))
         }
         Err(error) => {
             stderr_line(format_args!("homebrew_tap_deploy: {error}"));
@@ -465,7 +470,7 @@ mod tests {
 
     fn pinned_ruby() -> String {
         let rloc = env::var("DX_TEST_RUBY").expect("DX_TEST_RUBY");
-        resolve_runfile(&rloc)
+        resolve_runfile(&runfiles_env(&[]), &rloc)
             .expect("pinned ruby")
             .to_string_lossy()
             .into_owned()
@@ -565,9 +570,6 @@ mod tests {
 
     #[test]
     fn live_run_pushes_the_formula_through_gh_api() {
-        if env_test_in_child("homebrew::tests::live_run_pushes_the_formula_through_gh_api") {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -583,21 +585,18 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let ruby = pinned_ruby();
-        let code = with_env(
-            &[
+        let code = {
+            let env = fake_env(&[
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
                 ("DX_DEPLOY_LIVE", Some("1")),
                 ("HOMEBREW_TAP_PUBLISH_APPROVED", Some("1")),
                 ("HOMEBREW_TAP_API_TOKEN", Some("tok")),
-            ],
-            || {
-                let mut launch = launch();
-                launch.gh_rloc = &gh_rloc;
-                launch.ruby_rloc = &ruby;
-                homebrew_tap_main(&launch, &argv)
-            },
-        );
+            ]);
+            let mut launch = launch();
+            launch.gh_rloc = &gh_rloc;
+            launch.ruby_rloc = &ruby;
+            homebrew_tap_main(&env, &launch, &argv)
+        };
         assert_eq!(code, 0i32);
         let logged = fs::read_to_string(&log).expect("gh log");
         let lines: Vec<&str> = logged.lines().collect();
@@ -617,11 +616,6 @@ mod tests {
 
     #[test]
     fn live_run_pushes_nothing_when_the_formula_fails_the_syntax_check() {
-        if env_test_in_child(
-            "homebrew::tests::live_run_pushes_nothing_when_the_formula_fails_the_syntax_check",
-        ) {
-            return;
-        }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -638,30 +632,24 @@ mod tests {
         let log = runfiles.join("gh.log");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-        let code = with_env(
-            &[
+        let code = {
+            let env = fake_env(&[
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
                 ("DX_DEPLOY_LIVE", Some("1")),
                 ("HOMEBREW_TAP_PUBLISH_APPROVED", Some("1")),
                 ("HOMEBREW_TAP_API_TOKEN", Some("tok")),
-            ],
-            || {
-                let mut launch = launch();
-                launch.gh_rloc = &gh_rloc;
-                launch.ruby_rloc = &ruby_rloc;
-                homebrew_tap_main(&launch, &argv)
-            },
-        );
+            ]);
+            let mut launch = launch();
+            launch.gh_rloc = &gh_rloc;
+            launch.ruby_rloc = &ruby_rloc;
+            homebrew_tap_main(&env, &launch, &argv)
+        };
         assert_eq!(code, 1i32);
         assert!(!log.exists(), "gh ran");
     }
 
     #[test]
     fn dry_run_writes_the_formula_into_the_output_tree() {
-        if env_test_in_child("homebrew::tests::dry_run_writes_the_formula_into_the_output_tree") {
-            return;
-        }
         let ruby = pinned_ruby();
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
@@ -676,14 +664,8 @@ mod tests {
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let mut launch = launch();
         launch.ruby_rloc = &ruby;
-        let code = with_env(
-            &[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("RUNFILES_MANIFEST_FILE", None),
-                ("DX_DEPLOY_LIVE", None),
-            ],
-            || homebrew_tap_main(&launch, &argv),
-        );
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref()))]);
+        let code = homebrew_tap_main(&env, &launch, &argv);
         assert_eq!(code, 0i32);
         let text =
             fs::read_to_string(outdir.join("brew_demo-tap/Formula/my-tool.rb")).expect("formula");
@@ -699,8 +681,8 @@ mod tests {
         let bad = scratch.path().join("bad.rb");
         fs::write(&good, "class Good < Formula\nend\n").expect("write good");
         fs::write(&bad, "class Bad < Formula\n  def\n").expect("write bad");
-        assert!(homebrew_syntax_check(&ruby, &good));
-        assert!(!homebrew_syntax_check(&ruby, &bad));
+        assert!(homebrew_syntax_check(&Env::default(), &ruby, &good));
+        assert!(!homebrew_syntax_check(&Env::default(), &ruby, &bad));
     }
 
     #[test]
@@ -709,6 +691,7 @@ mod tests {
         let formula = scratch.path().join("f.rb");
         fs::write(&formula, "class F < Formula\nend\n").expect("write");
         assert!(!homebrew_syntax_check(
+            &Env::default(),
             &scratch.path().join("missing-ruby"),
             &formula
         ));

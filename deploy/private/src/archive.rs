@@ -1,3 +1,4 @@
+use crate::Env;
 use crate::run::{DeployRun, deploy_build_mode};
 use crate::stage::resolve_runfile;
 use core::fmt::Display;
@@ -553,12 +554,14 @@ pub(crate) fn archive_stage_release(
 }
 
 pub(crate) fn archive_main(
+    env: &Env,
     app_rloc: &str,
     tarball_rloc: &str,
     checksum_rloc: &str,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "archive_deploy",
         "the release is exactly the files pinned at analysis time",
         argv,
@@ -567,14 +570,14 @@ pub(crate) fn archive_main(
     };
     let outdir = run.outdir();
     let resolved = (|| -> io::Result<(String, PathBuf, PathBuf)> {
-        let app = resolve_runfile(app_rloc)?;
-        let tarball = resolve_runfile(tarball_rloc)?;
-        let checksum = resolve_runfile(checksum_rloc)?;
+        let app = resolve_runfile(env, app_rloc)?;
+        let tarball = resolve_runfile(env, tarball_rloc)?;
+        let checksum = resolve_runfile(env, checksum_rloc)?;
         archive_stage_release(&app, &tarball, &checksum, outdir)
     })();
     match resolved {
         Ok((app_name, tarball_dest, checksum_dest)) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "archive_deploy: released {app_name} (build_mode: {build_mode})"

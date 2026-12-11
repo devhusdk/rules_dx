@@ -2456,11 +2456,6 @@ fn verify_pushed_signatures(
 #[cfg(unix)]
 #[test]
 fn oci_live_push_signature_and_attestation_verify_with_pinned_cosign() {
-    if env_test_in_child(
-        "oci::tests::oci_live_push_signature_and_attestation_verify_with_pinned_cosign",
-    ) {
-        return;
-    }
     let scratch = scratch_dir();
     let dir = scratch.path();
     let cosign = dx_testing::env_file("DX_COSIGN_BIN");
@@ -2479,14 +2474,15 @@ fn oci_live_push_signature_and_attestation_verify_with_pinned_cosign() {
         )
         .expect("generate-key-pair"),
     );
-    let key = fs::read_to_string(dir.join("k.key")).expect("key");
     let public = dir.join("k.pub");
     let offline = dir.join("cosign-offline");
     let script = format!(
-        "case \"$1\" in sign|attest) exec '{0}' \"$@\" --use-signing-config=false --tlog-upload=false ;; esac\nexec '{0}' \"$@\"\n",
-        cosign.display()
+        "export COSIGN_KEY=\"$(cat '{1}')\" COSIGN_PASSWORD='' HOME='{2}'\ncase \"$1\" in sign|attest) exec '{0}' \"$@\" --use-signing-config=false --tlog-upload=false ;; esac\nexec '{0}' \"$@\"\n",
+        cosign.display(),
+        dir.join("k.key").display(),
+        home.display()
     );
-    with_env(&[], || dx_testing::shell_script(&offline, &script));
+    dx_testing::shell_script(&offline, &script);
     let sha256 = dx_digest::sha256_file_hex(&offline).expect("hash");
     let version_text = run_cosign(&cosign, &["version"], &home).expect("version");
     let version = signing::cosign_git_version(&version_text)
@@ -2508,41 +2504,33 @@ fn oci_live_push_signature_and_attestation_verify_with_pinned_cosign() {
     let live = dir.join("live");
     fs::create_dir_all(&live).expect("outdir");
     let offline_path = offline.to_string_lossy().into_owned();
-    let home_text = home.to_string_lossy().into_owned();
-    let code = with_env(
-        &[
-            ("COSIGN_KEY", Some(key.as_str())),
-            ("COSIGN_PASSWORD", Some("")),
-            ("HOME", Some(home_text.as_str())),
-        ],
-        || {
-            oci_live_push_to(
-                &http::test_client(),
-                &target,
-                &image,
-                &live,
-                &OciPush {
-                    registry: &host,
-                    repository: "demo/app",
-                    tag: "1.2.3",
-                    platform: "linux/amd64",
-                    creds: registry::Credentials {
-                        user: "me",
-                        secret: FAKE_SECRET,
-                    },
-                    sign: Some(OciSign {
-                        pin: CosignPin {
-                            path: &offline_path,
-                            version: &version,
-                            sha256: &sha256,
-                        },
-                        identity: &SignIdentity::Key,
-                        sbom: Some(&sbom),
-                    }),
+    let code = {
+        oci_live_push_to(
+            &http::test_client(),
+            &target,
+            &image,
+            &live,
+            &OciPush {
+                registry: &host,
+                repository: "demo/app",
+                tag: "1.2.3",
+                platform: "linux/amd64",
+                creds: registry::Credentials {
+                    user: "me",
+                    secret: FAKE_SECRET,
                 },
-            )
-        },
-    );
+                sign: Some(OciSign {
+                    pin: CosignPin {
+                        path: &offline_path,
+                        version: &version,
+                        sha256: &sha256,
+                    },
+                    identity: &SignIdentity::Key,
+                    sbom: Some(&sbom),
+                }),
+            },
+        )
+    };
     assert_eq!(code, 0i32);
     verify_pushed_signatures(&cosign, &home, &fake, &host, &public);
 }

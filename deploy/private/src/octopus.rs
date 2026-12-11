@@ -1,9 +1,9 @@
+use crate::Env;
 use crate::archive::basename;
 use crate::http;
 use crate::http::query_escape;
 use crate::run::{
-    DeployRun, OwnerGate, deploy_build_mode, env_or_empty, pages_redact, placeholder_refusal,
-    resolve_version,
+    DeployRun, OwnerGate, deploy_build_mode, pages_redact, placeholder_refusal, resolve_version,
 };
 use crate::stage::copy_verified;
 use alloc::fmt;
@@ -516,12 +516,12 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
     }
 }
 
-fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
+fn octopus_live_main(env: &Env, package: &Path, spec: &OctopusDrop<'_>) -> i32 {
     if let Some(refusal) = octopus_live_refusal(spec.version, spec.server) {
         drop(writeln!(io::stderr(), "{refusal}"));
         return 1;
     }
-    let secrets = match OCTOPUS_GATE.authorize(env_or_empty) {
+    let secrets = match OCTOPUS_GATE.authorize(|key: &str| env.or_empty(key)) {
         Ok(secrets) => secrets,
         Err(error) => {
             drop(writeln!(io::stderr(), "{error}"));
@@ -552,10 +552,10 @@ fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
                 spec.version,
                 spec.channel
             ));
-            for env in spec.deploy_to {
+            for target in spec.deploy_to {
                 drop(writeln!(
                     io::stdout(),
-                    "octopus_deploy: queued deploy of {} {} to {env}",
+                    "octopus_deploy: queued deploy of {} {} to {target}",
                     spec.project,
                     spec.version
                 ));
@@ -580,8 +580,9 @@ fn env_override(value: String, default: &str) -> String {
     }
 }
 
-pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn octopus_main(env: &Env, spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
+        env,
         "octopus_deploy",
         "the drop is exactly the file pinned at analysis time",
         argv,
@@ -605,8 +606,8 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let space = env_override(env_or_empty("OCTOPUS_SPACE"), spec.space_default);
-    let server = env_override(env_or_empty("OCTOPUS_URL"), spec.url_default);
+    let space = env_override(env.or_empty("OCTOPUS_SPACE"), spec.space_default);
+    let server = env_override(env.or_empty("OCTOPUS_URL"), spec.url_default);
     let deploy_to: Vec<String> = spec
         .deploy_to
         .iter()
@@ -622,12 +623,12 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
         space: &space,
         server: &server,
     };
-    if OwnerGate::requested(env_or_empty) {
-        return octopus_live_main(&package, &drop_spec);
+    if OwnerGate::requested(|key: &str| env.or_empty(key)) {
+        return octopus_live_main(env, &package, &drop_spec);
     }
     match octopus_build_drop(&package, outdir, &drop_spec) {
         Ok(drop_dir) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "octopus_deploy: staged {} {} (build_mode: {build_mode})",

@@ -1,10 +1,9 @@
+use crate::Env;
 use crate::archive::{OciCompression, oci_compression, zstd_multi_frame_reader};
 use crate::http;
 use crate::oci_scan::{OciChecks, ScanMode, run_trivy, scan_and_report};
 use crate::registry;
-use crate::run::{
-    DeployRun, OwnerGate, deploy_build_mode, env_or_empty, placeholder_refusal, tree_bytes,
-};
+use crate::run::{DeployRun, OwnerGate, deploy_build_mode, placeholder_refusal, tree_bytes};
 use crate::signing::{
     CosignError, CosignPin, SignIdentity, SignMode, image_steps, plan_identity, sign_image,
     write_docker_config,
@@ -185,6 +184,13 @@ struct OciPlan {
     layer_digests: Option<Vec<String>>,
     layer_labels: Vec<String>,
     layers: Vec<String>,
+}
+
+pub(crate) struct OciTarget<'src> {
+    pub(crate) platform: &'src str,
+    pub(crate) registry: &'src str,
+    pub(crate) repository: &'src str,
+    pub(crate) tag: &'src str,
 }
 
 struct OciPush<'push> {
@@ -1254,6 +1260,7 @@ fn oci_live_push_to(
 }
 
 fn oci_main_live(
+    env: &Env,
     run: &DeployRun,
     image: &Path,
     (registry, repository, tag, platform): (&str, &str, &str, &str),
@@ -1266,7 +1273,7 @@ fn oci_main_live(
         drop(writeln!(io::stderr(), "{error}"));
         return 1;
     }
-    let secrets = match OCI_GATE.authorize(env_or_empty) {
+    let secrets = match OCI_GATE.authorize(|key: &str| env.or_empty(key)) {
         Ok(secrets) => secrets,
         Err(error) => {
             drop(writeln!(io::stderr(), "{error}"));
@@ -1281,7 +1288,7 @@ fn oci_main_live(
                 return 1;
             }
         };
-        if scan_and_report(&staged, checks, run_trivy) != 0i32 {
+        if scan_and_report(env, &staged, checks, |args| run_trivy(env, args)) != 0i32 {
             drop(writeln!(
                 io::stderr(),
                 "oci_deploy: refusing to push an image with scan findings"
@@ -1326,15 +1333,20 @@ fn oci_main_live(
 }
 
 pub(crate) fn oci_main(
+    env: &Env,
     image_rloc: &str,
-    registry: &str,
-    repository: &str,
-    tag: &str,
-    platform: &str,
+    target: &OciTarget<'_>,
     checks: &OciChecks,
     argv: &[String],
 ) -> i32 {
+    let OciTarget {
+        registry,
+        repository,
+        tag,
+        platform,
+    } = *target;
     let Some(run) = DeployRun::start(
+        env,
         "oci_deploy",
         "the layout is exactly the file pinned at analysis time",
         argv,
@@ -1354,8 +1366,8 @@ pub(crate) fn oci_main(
         ));
         return 1;
     };
-    let live = OwnerGate::requested(env_or_empty);
-    let identity = match plan_identity(sign_mode, &env_or_empty) {
+    let live = OwnerGate::requested(|key: &str| env.or_empty(key));
+    let identity = match plan_identity(sign_mode, &|key: &str| env.or_empty(key)) {
         Ok(identity) => identity,
         Err(error) if live => {
             drop(writeln!(io::stderr(), "oci_deploy: {error}"));
@@ -1385,6 +1397,7 @@ pub(crate) fn oci_main(
     };
     if live {
         return oci_main_live(
+            env,
             &run,
             &image,
             (registry, repository, tag, platform),
@@ -1394,7 +1407,7 @@ pub(crate) fn oci_main(
     }
     match oci_build_layout(&image, outdir, registry, repository, tag, platform) {
         Ok(layout) => {
-            let build_mode = deploy_build_mode();
+            let build_mode = deploy_build_mode(env);
             drop(writeln!(
                 io::stdout(),
                 "oci_deploy: staged {registry}/{repository}:{tag} (build_mode: {build_mode})"
@@ -1417,7 +1430,7 @@ pub(crate) fn oci_main(
                         identity.as_ref(),
                         &format!("{registry}/{repository}@{digest}"),
                         sbom_name.as_deref(),
-                        &env_or_empty("COSIGN_REPOSITORY"),
+                        &env.or_empty("COSIGN_REPOSITORY"),
                     ) {
                         drop(writeln!(io::stdout(), "{line}"));
                     }
@@ -1427,7 +1440,7 @@ pub(crate) fn oci_main(
                     return 1;
                 }
             }
-            scan_and_report(&layout, checks, run_trivy)
+            scan_and_report(env, &layout, checks, |args| run_trivy(env, args))
         }
         Err(error) => {
             drop(writeln!(io::stderr(), "oci_deploy: {error}"));

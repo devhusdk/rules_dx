@@ -2,7 +2,6 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
-    use std::ffi::OsString;
     use std::path::Path;
     use std::path::PathBuf;
     use std::process::Command;
@@ -30,10 +29,9 @@ mod tests {
             .parent()
             .filter(|dir| !dir.as_os_str().is_empty())
         {
-            let mut path = OsString::from(dir);
-            path.push(if cfg!(windows) { ";" } else { ":" });
-            path.push(env::var_os("PATH").unwrap_or_default());
-            let _with_path = command.env("PATH", path);
+            let mut dirs = vec![dir.to_path_buf()];
+            dirs.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+            let _with_path = command.env("PATH", env::join_paths(dirs).expect("join PATH"));
         }
         let done = command.run_output().expect("run node");
         let mut output = String::from_utf8_lossy(&done.stdout).into_owned();

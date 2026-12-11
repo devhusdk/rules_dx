@@ -93,7 +93,6 @@ def _collections_repo_impl(rctx):
                 rctx,
                 urls = archive["urls"],
                 sha256 = archive["sha256"],
-                canonical_id = " ".join(archive["urls"]),
                 output = base,
                 strip_prefix = archive.get("strip_prefix", ""),
                 type = archive.get("type", "tar.gz"),

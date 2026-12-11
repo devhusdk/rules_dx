@@ -16,7 +16,6 @@ def _hackage_package_impl(rctx):
         rctx,
         urls = rctx.attr.urls,
         sha256 = rctx.attr.sha256,
-        canonical_id = " ".join(rctx.attr.urls),
         strip_prefix = rctx.attr.strip_prefix,
     )
     if rctx.attr.cabal_url:

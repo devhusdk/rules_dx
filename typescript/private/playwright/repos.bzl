@@ -32,7 +32,6 @@ def _chromium_impl(rctx):
         urls = rctx.attr.urls,
         output = browser,
         sha256 = rctx.attr.sha256,
-        canonical_id = " ".join(rctx.attr.urls),
         type = "zip",
     )
     rctx.file(browser + "/INSTALLATION_COMPLETE", "")

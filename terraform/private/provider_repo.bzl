@@ -21,7 +21,6 @@ def _repo_impl(ctx):
         ctx,
         urls = ctx.attr.urls,
         sha256 = ctx.attr.sha256,
-        canonical_id = " ".join(ctx.attr.urls),
         output = "%s/%s/%s" % (ctx.attr.source, ctx.attr.version, ctx.attr.target),
     )
     ctx.file("BUILD.bazel", _PROVIDER_BUILD.format(source = repr(ctx.attr.source), target = repr(ctx.attr.target), version = repr(ctx.attr.version)))

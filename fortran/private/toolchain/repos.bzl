@@ -24,7 +24,7 @@ def flang_rt_build(template, hub):
 
 def _flang_rt_impl(rctx):
     archive = "_src/llvm-project.tar.xz"
-    fetch_pinned(rctx, urls = FLANG_RT_URLS, download_as = archive, sha256 = FLANG_RT_SHA256, canonical_id = " ".join(FLANG_RT_URLS))
+    fetch_pinned(rctx, urls = FLANG_RT_URLS, download_as = archive, sha256 = FLANG_RT_SHA256)
     for tree in FLANG_RT_TREES:
         rctx.extract(archive, output = tree, strip_prefix = FLANG_RT_PREFIX + "/" + tree)
     rctx.delete("_src")

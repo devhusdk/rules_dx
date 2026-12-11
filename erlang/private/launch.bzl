@@ -1,7 +1,7 @@
 """Native launcher descriptors for OTP programs and the test runner behind ct and eunit."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:platform_key.bzl", "target_is_windows")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load(":erl_libs.bzl", "path_join")
 load(":providers.bzl", "ErlangAppInfo")
@@ -12,7 +12,7 @@ _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
 def otp_launch_descriptor(root, tool, archive_key = None, windows = False, version_key = None, args = []):
     """Returns the native launcher descriptor that runs `bin/<tool>` of the OTP tree at `root`."""
-    lines = ["program=" + root + "/bin/" + tool + (".exe" if windows else "")]
+    lines = ["program=" + exe_name(root + "/bin/" + tool, windows)]
     if archive_key:
         lines.append("path=" + archive_key)
     lines.extend(["arg=" + arg for arg in args])

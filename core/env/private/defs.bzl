@@ -1,7 +1,7 @@
 """Bootstrap environment tool registry."""
 
+load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load(":validate.bzl", "env_collision_error", "env_tool_error")
 
 EnvInfo = provider(
@@ -14,9 +14,7 @@ EnvInfo = provider(
 
 def env_host_filename(name, is_windows):
     """Maps one logical tool name to its host-native filename."""
-    if is_windows:
-        return name + ".exe"
-    return name
+    return exe_name(name, is_windows)
 
 def env_tool_record(owner, bin_name, aliases):
     """Builds one tool-record struct for collision analysis."""

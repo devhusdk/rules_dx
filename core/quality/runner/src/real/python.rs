@@ -6,6 +6,7 @@ use quality_parsers_scripting::ruff::{parse_ruff, parse_ruff_format};
 use quality_parsers_scripting::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
+use super::explicit_steps::ty_search_dirs;
 use super::split::SplitCheck;
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor,
@@ -235,20 +236,9 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         .iter()
         .map(|known| known.1.as_path())
         .collect();
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for known in checked_pairs.iter().chain(resolve_pairs.iter()) {
-        let absolute = &known.1;
-        if let Some(parent) = absolute.parent()
-            && !dirs.contains(&parent.to_path_buf())
-        {
-            dirs.push(parent.to_path_buf());
-        }
-    }
-    for extra in &tool.search_paths {
-        if !dirs.contains(extra) {
-            dirs.push(extra.clone());
-        }
-    }
+    let checked_paths: Vec<PathBuf> = checked_pairs.iter().map(|known| known.1.clone()).collect();
+    let resolved_paths: Vec<PathBuf> = resolve_pairs.iter().map(|known| known.1.clone()).collect();
+    let dirs = ty_search_dirs(&checked_paths, &resolved_paths, &tool.search_paths);
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     let invocation = commands::ty_check(&tool.binary, &ty_refs, &dir_refs, call.config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;

@@ -1,3 +1,4 @@
+use super::super::explicit_steps::ty_search_dirs;
 use super::*;
 use quality_result::proto::{Diagnostic, Severity};
 
@@ -575,5 +576,33 @@ fn notebooks_only_settle_through_ruff() {
     assert_eq!(
         RealBackend::settle("prettier", "a.md", "x", "y".to_owned()).expect("passes"),
         "y"
+    );
+}
+
+#[test]
+fn ty_search_dirs_order_mixed_separator_resolves_the_same_whatever_the_input_order() {
+    let checked = [PathBuf::from("scratch\\app/a.py")];
+    let late = PathBuf::from("scratch\\v1/b.py");
+    let early = PathBuf::from("scratch\\_virtual_imports/stripped/v1/b.py");
+    let other = PathBuf::from("scratch\\_virtual_imports/stripped/c.py");
+    let extras = [PathBuf::from(
+        "exec\\bazel-out/x64_windows-fastbuild/site-packages",
+    )];
+    let planned = ty_search_dirs(
+        &checked,
+        &[late.clone(), early.clone(), other.clone(), early.clone()],
+        &extras,
+    );
+    let parsed = ty_search_dirs(&checked, &[other, late, early], &extras);
+    assert_eq!(planned, parsed);
+    assert_eq!(
+        planned,
+        [
+            PathBuf::from("scratch\\app"),
+            PathBuf::from("scratch\\_virtual_imports/stripped"),
+            PathBuf::from("scratch\\_virtual_imports/stripped/v1"),
+            PathBuf::from("scratch\\v1"),
+            extras[0].clone(),
+        ]
     );
 }

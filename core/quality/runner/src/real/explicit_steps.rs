@@ -510,25 +510,12 @@ fn ty_steps(
     if checked.is_empty() {
         return Ok(Vec::new());
     }
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    let mut names: Vec<&String> = around.resolves.iter().collect();
-    names.sort();
-    let resolved: Vec<PathBuf> = names
-        .into_iter()
+    let resolved: Vec<PathBuf> = around
+        .resolves
+        .iter()
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
-    for known in checked.iter().chain(resolved.iter()) {
-        if let Some(parent) = known.parent()
-            && !dirs.iter().any(|dir| dir == parent)
-        {
-            dirs.push(parent.to_path_buf());
-        }
-    }
-    for extra in &input.tool.search_paths {
-        if !dirs.contains(extra) {
-            dirs.push(extra.clone());
-        }
-    }
+    let dirs = ty_search_dirs(&checked, &resolved, &input.tool.search_paths);
     let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     Ok(vec![commands::ty_check(
@@ -537,6 +524,38 @@ fn ty_steps(
         &dir_refs,
         input.config,
     )])
+}
+
+pub(super) fn ty_search_dirs(
+    checked: &[PathBuf],
+    resolved: &[PathBuf],
+    extras: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for known in checked {
+        if let Some(parent) = known.parent()
+            && !dirs.iter().any(|dir| dir == parent)
+        {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    let mut dependencies: Vec<PathBuf> = Vec::new();
+    for known in resolved {
+        if let Some(parent) = known.parent()
+            && !dirs.iter().any(|dir| dir == parent)
+            && !dependencies.iter().any(|dir| dir == parent)
+        {
+            dependencies.push(parent.to_path_buf());
+        }
+    }
+    dependencies.sort_by_cached_key(|dir| dir.to_string_lossy().replace('\\', "/"));
+    dirs.extend(dependencies);
+    for extra in extras {
+        if !dirs.contains(extra) {
+            dirs.push(extra.clone());
+        }
+    }
+    dirs
 }
 
 fn thrift_steps(

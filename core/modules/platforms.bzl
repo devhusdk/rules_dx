@@ -3,6 +3,20 @@
 visibility("public")
 
 PLATFORMS = json.decode("""{
+  "android_arm32": {
+    "c": "armv7a-linux-androideabi",
+    "constraints": [
+      "@platforms//os:android",
+      "@platforms//cpu:armv7"
+    ],
+    "cpu": "arm32",
+    "host": false,
+    "libc": {},
+    "os": "android",
+    "owner": "android",
+    "rust": "armv7-linux-androideabi",
+    "supported": false
+  },
   "android_arm64": {
     "c": "aarch64-linux-android",
     "constraints": [
@@ -316,6 +330,7 @@ OS_CONSTRAINTS = json.decode("""{
 }""")
 
 CPU_CONSTRAINTS = json.decode("""{
+  "arm32": "@platforms//cpu:armv7",
   "arm64": "@platforms//cpu:aarch64",
   "wasm32": "@platforms//cpu:wasm32",
   "x86_64": "@platforms//cpu:x86_64"

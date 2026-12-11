@@ -9,11 +9,13 @@
     "windows": ["@platforms//os:windows"]
   },
   "cpu": {
+    "arm32": "@platforms//cpu:armv7",
     "arm64": "@platforms//cpu:aarch64",
     "wasm32": "@platforms//cpu:wasm32",
     "x86_64": "@platforms//cpu:x86_64"
   },
   "platforms": {
+    "android_arm32": {"os": "android", "cpu": "arm32", "owner": "android", "host": false, "supported": false, "rust": "armv7-linux-androideabi", "c": "armv7a-linux-androideabi"},
     "android_arm64": {"os": "android", "cpu": "arm64", "owner": "android", "host": false, "supported": false, "rust": "aarch64-linux-android", "c": "aarch64-linux-android"},
     "android_x86_64": {"os": "android", "cpu": "x86_64", "owner": "android", "host": false, "supported": false, "rust": "x86_64-linux-android", "c": "x86_64-linux-android"},
     "ios_arm64": {"os": "ios", "cpu": "arm64", "owner": "apple", "host": false, "supported": false, "rust": "aarch64-apple-ios", "c": "arm64-apple-ios"},

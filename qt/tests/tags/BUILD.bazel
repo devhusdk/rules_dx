@@ -7,8 +7,8 @@ load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test")
 load(":platform_subject.bzl", "platform_subject")
 
 _LINUX = select({
-    "@platforms//cpu:arm64": ["@platforms//os:linux"],
-    "@platforms//cpu:x86_64": ["@platforms//os:linux"],
+    "//core/env:linux_arm64": [],
+    "//core/env:linux_x86_64": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 

@@ -1,5 +1,6 @@
 """The Qt cell template both Windows cells share: one release, one set of dependency tables."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load(":layout_windows.bzl", "LAYOUT")
 
 _RELEASE = "6.12.0-0-202609280346"
@@ -146,7 +147,7 @@ def windows_cell(cpu, arch, suffix, sha256, directory):
             for module, digest in sha256.items()
         },
         blocker = "",
-        constraints = ["@platforms//os:windows", "@platforms//cpu:" + cpu, "@llvm//constraints/windows/abi:msvc"],
+        constraints = platform_constraints("windows_" + cpu) + ["@llvm//constraints/windows/abi:msvc"],
         directory = directory,
         layout = LAYOUT,
         needs = struct(

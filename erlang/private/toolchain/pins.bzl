@@ -1,7 +1,6 @@
 """Pinned Erlang/OTP runtime and native closure identities."""
 
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/pins:dx_erlang.bzl", "DATA")
 
 _PINS = DATA
@@ -32,35 +31,35 @@ def _cell(cell):
 
 CELLS = {
     "linux_x86_64": struct(
-        exec_compatible_with = platform_constraints("linux_x86_64"),
+        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
         otp_sha256 = _cell("linux_x86_64")["sha256"],
         otp_urls = _cell("linux_x86_64")["urls"],
         strip_prefix = _cell("linux_x86_64")["strip_prefix"],
         runtime = JAMMY_RUNTIME["linux_x86_64"],
     ),
     "linux_arm64": struct(
-        exec_compatible_with = platform_constraints("linux_arm64"),
+        exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
         otp_sha256 = _cell("linux_arm64")["sha256"],
         otp_urls = _cell("linux_arm64")["urls"],
         strip_prefix = _cell("linux_arm64")["strip_prefix"],
         runtime = JAMMY_RUNTIME["linux_arm64"],
     ),
     "macos_arm64": struct(
-        exec_compatible_with = platform_constraints("macos_arm64"),
+        exec_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
         otp_sha256 = _cell("macos_arm64")["sha256"],
         otp_urls = _cell("macos_arm64")["urls"],
         strip_prefix = _cell("macos_arm64")["strip_prefix"],
         runtime = [],
     ),
     "windows_x86_64": struct(
-        exec_compatible_with = platform_constraints("windows_x86_64"),
+        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
         otp_sha256 = _cell("windows_x86_64")["sha256"],
         otp_urls = _cell("windows_x86_64")["urls"],
         strip_prefix = _cell("windows_x86_64")["strip_prefix"],
         runtime = [],
     ),
     "windows_arm64": struct(
-        exec_compatible_with = platform_constraints("windows_arm64"),
+        exec_compatible_with = ["@platforms//os:windows", "@platforms//cpu:aarch64"],
         otp_sha256 = _cell("windows_arm64")["sha256"],
         otp_urls = _cell("windows_arm64")["urls"],
         strip_prefix = _cell("windows_arm64")["strip_prefix"],

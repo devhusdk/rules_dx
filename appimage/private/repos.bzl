@@ -2,7 +2,6 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
-load("//core:platform_key.bzl", "platform_name")
 load(":pins.bzl", "ARCHES", "RUNTIMES", "TOOLS", "TOOL_BINARIES")
 
 HUB_NAME = "dx_appimage_tools"
@@ -44,7 +43,7 @@ def hub_build():
 
 def host_arch(cell):
     """Returns the pinned arch name of a host cell, or an empty string."""
-    return platform_name(cell, "uname", "")
+    return {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}.get(cell, "")
 
 def host_error(cell):
     """Returns why a host cell cannot acquire the tools, or an empty string."""

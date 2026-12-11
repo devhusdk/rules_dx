@@ -51,41 +51,31 @@ NDK_ARTIFACTS = {
         anchor = "source.properties",
         archive = "android-ndk-r27-linux.zip",
         directory = "android-ndk-r27",
-        sha1 = "5e5cd517bdb98d7e0faf2c494a3041291e71bdcc",
         sha256 = _PINS["android-ndk-r27-linux.zip"]["sha256"],
-        size = 663957918,
     ),
     "macos_arm64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-darwin.zip",
         directory = "android-ndk-r27",
-        sha1 = "1a4a8c39c018430ff170657fc1673d895f5e4570",
         sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
-        size = 836135405,
     ),
     "macos_x86_64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-darwin.zip",
         directory = "android-ndk-r27",
-        sha1 = "1a4a8c39c018430ff170657fc1673d895f5e4570",
         sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
-        size = 836135405,
     ),
     "windows_arm64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-windows.zip",
         directory = "android-ndk-r27",
-        sha1 = "0ea2756e6815356831bda3af358cce4cdb6a981e",
         sha256 = _PINS["android-ndk-r27-windows.zip"]["sha256"],
-        size = 781482169,
     ),
     "windows_x86_64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-windows.zip",
         directory = "android-ndk-r27",
-        sha1 = "0ea2756e6815356831bda3af358cce4cdb6a981e",
         sha256 = _PINS["android-ndk-r27-windows.zip"]["sha256"],
-        size = 781482169,
     ),
 }
 
@@ -94,25 +84,19 @@ BUILD_TOOLS_ARTIFACTS = {
         anchor = "source.properties",
         archive = "build-tools_r35_linux.zip",
         directory = "android-15",
-        sha1 = "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc",
         sha256 = _PINS["build-tools_r35_linux.zip"]["sha256"],
-        size = 61958799,
     ),
     "macos_arm64": struct(
         anchor = "source.properties",
         archive = "build-tools_r35_macosx.zip",
         directory = "android-15",
-        sha1 = "93ab8ce91230e067b5add4bfa79919c52b27f072",
         sha256 = _PINS["build-tools_r35_macosx.zip"]["sha256"],
-        size = 76857898,
     ),
     "windows_x86_64": struct(
         anchor = "source.properties",
         archive = "build-tools_r35_windows.zip",
         directory = "android-15",
-        sha1 = "af059bb67cf7786f45ee0db85e2d24985df1b4b6",
         sha256 = _PINS["build-tools_r35_windows.zip"]["sha256"],
-        size = 59878107,
     ),
 }
 
@@ -121,33 +105,25 @@ PLATFORM_ARTIFACTS = {
         anchor = "android.jar",
         archive = "platform-31_r01.zip",
         directory = "android-12",
-        sha1 = "ca5bcaa565cb37e9d287051d6dd0e49a5426ec29",
         sha256 = _PINS["platform-31_r01.zip"]["sha256"],
-        size = 56475526,
     ),
     32: struct(
         anchor = "android.jar",
         archive = "platform-32_r01.zip",
         directory = "android-12",
-        sha1 = "afae86ed55d29733d50996ffed832f2d1bd75b9a",
         sha256 = _PINS["platform-32_r01.zip"]["sha256"],
-        size = 66108299,
     ),
     33: struct(
         anchor = "android.jar",
         archive = "platform-33-ext3_r03.zip",
         directory = "android-13",
-        sha1 = "394bc86d8d3452aa4d419b67743025a6fb2cd9d0",
         sha256 = _PINS["platform-33-ext3_r03.zip"]["sha256"],
-        size = 67334237,
     ),
     34: struct(
         anchor = "android.jar",
         archive = "platform-34-ext7_r03.zip",
         directory = "android-34",
-        sha1 = "1f2e9478d6a7601425ceaa553311dc43191f103d",
         sha256 = _PINS["platform-34-ext7_r03.zip"]["sha256"],
-        size = 63180081,
     ),
 }
 
@@ -156,25 +132,19 @@ PLATFORM_TOOLS_ARTIFACTS = {
         anchor = "adb",
         archive = "platform-tools_r37.0.1-linux.zip",
         directory = "platform-tools",
-        sha1 = "477254aa5f903c15cf51001717bdf347fb6b53e0",
         sha256 = _PINS["platform-tools_r37.0.1-linux.zip"]["sha256"],
-        size = 9054187,
     ),
     "macos_arm64": struct(
         anchor = "adb",
         archive = "platform-tools_r37.0.1-darwin.zip",
         directory = "platform-tools",
-        sha1 = "6ae73f4de6452dc57e62ec02b68eed92a4c21661",
         sha256 = _PINS["platform-tools_r37.0.1-darwin.zip"]["sha256"],
-        size = 16110554,
     ),
     "windows_x86_64": struct(
         anchor = "adb.exe",
         archive = "platform-tools_r37.0.1-win.zip",
         directory = "platform-tools",
-        sha1 = "e03e78b1d80b396f1c3358e31251cb31740e1110",
         sha256 = _PINS["platform-tools_r37.0.1-win.zip"]["sha256"],
-        size = 8044989,
     ),
 }
 
@@ -183,33 +153,25 @@ EMULATOR_ARTIFACTS = {
         anchor = "emulator",
         archive = "emulator-linux_x64-16428233.zip",
         directory = "emulator",
-        sha1 = "cd7362ea55dfb86a418958138dc396e74165dd01",
         sha256 = _PINS["emulator-linux_x64-16428233.zip"]["sha256"],
-        size = 349654171,
     ),
     "macos_arm64": struct(
         anchor = "emulator",
         archive = "emulator-darwin_aarch64-16428233.zip",
         directory = "emulator",
-        sha1 = "3af4fe44ce82b3d88ae5678a53735f27ad729c15",
         sha256 = _PINS["emulator-darwin_aarch64-16428233.zip"]["sha256"],
-        size = 416112708,
     ),
     "macos_x86_64": struct(
         anchor = "emulator",
         archive = "emulator-darwin_x64-16428233.zip",
         directory = "emulator",
-        sha1 = "0c08fc22f41f2e63976f5503d593f821ff11e30b",
         sha256 = _PINS["emulator-darwin_x64-16428233.zip"]["sha256"],
-        size = 488731099,
     ),
     "windows_x86_64": struct(
         anchor = "emulator.exe",
         archive = "emulator-windows_x64-16428233.zip",
         directory = "emulator",
-        sha1 = "488ed747e82de7e9bb5247becd1ac043c7e5e85d",
         sha256 = _PINS["emulator-windows_x64-16428233.zip"]["sha256"],
-        size = 455342868,
     ),
 }
 
@@ -299,9 +261,7 @@ _ARTIFACT_KEYS = [
     "anchor",
     "archive",
     "directory",
-    "sha1",
     "sha256",
-    "size",
 ]
 
 _HEX = "0123456789abcdef"
@@ -375,12 +335,8 @@ def artifact_errors(artifacts = NDK_ARTIFACTS, prefix = NDK_ARCHIVE_PREFIX, host
             if artifact.archive != expected:
                 errors.append("artifact '" + platform + "' archive is '" + artifact.archive +
                               "', want the pinned '" + expected + "'")
-        if len(artifact.sha1) != 40:
-            errors.append("artifact '" + platform + "' sha1 is not 40 hex characters")
         if len(artifact.sha256) != 64 or len([c for c in artifact.sha256.elems() if c not in _HEX]) > 0:
             errors.append("artifact '" + platform + "' sha256 is not 64 hex characters")
-        if artifact.size <= 0:
-            errors.append("artifact '" + platform + "' size is not positive")
     return errors
 
 def _release_suffix(platform, prefix):

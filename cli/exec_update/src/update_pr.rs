@@ -820,7 +820,6 @@ fn publish_one(
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
     use crate::github::Created;
@@ -829,9 +828,9 @@ mod tests {
     use crate::test_env::TestEnv;
     use crate::update_outdated::DirFetch;
     use dx_adopt::lock_hubs;
+    use std::env;
     use std::fs;
     use std::fs::OpenOptions;
-    use std::fs::Permissions;
 
     struct Recorder {
         fail: Option<(String, String)>,
@@ -967,18 +966,23 @@ mod tests {
         let _unused10 =
             dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
         if let Some(message) = hook {
+            let stub = origin
+                .join("hooks")
+                .join(format!("reject-ref{}", env::consts::EXE_SUFFIX));
+            dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
             let path = origin.join("hooks/pre-receive");
             fs::write(
                 &path,
                 format!(
-                    "#!/bin/sh\nwhile read old new ref; do\n  if [ \"$ref\" = refs/heads/dx-update/github-actions ]; then\n    echo '{message}' >&2\n    exit 1\n  fi\ndone\n"
+                    "#!/bin/sh\nexec '{}' refs/heads/dx-update/github-actions '{message}'\n",
+                    stub.to_string_lossy().replace('\\', "/")
                 ),
             )
             .expect("hook");
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(&path, Permissions::from_mode(0o755)).expect("chmod");
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
             }
         }
         let argv = dir.path().join("gh-argv");

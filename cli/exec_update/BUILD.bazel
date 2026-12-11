@@ -82,6 +82,8 @@ rust_test(
     coverage_lib = ":dx_exec_update",
     crate_name = "dx_exec_update",
     crate_root = "src/lib.rs",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

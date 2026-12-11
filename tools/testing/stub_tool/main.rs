@@ -4,7 +4,7 @@ mod probe;
 
 use std::env;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, BufRead as _, Write as _};
 use std::process::ExitCode;
 
 fn mode() -> Option<String> {
@@ -81,6 +81,20 @@ fn marker_beside_binary() -> Result<ExitCode, io::Error> {
     status(0)
 }
 
+fn reject_ref(args: &[String]) -> Result<ExitCode, io::Error> {
+    let (Some(target), Some(message)) = (args.first(), args.get(1)) else {
+        return status(98);
+    };
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        if line.split_whitespace().nth(2) == Some(target.as_str()) {
+            writeln!(io::stderr(), "{message}")?;
+            return status(1);
+        }
+    }
+    status(0)
+}
+
 fn run(args: &[String]) -> Result<ExitCode, io::Error> {
     let name = mode().unwrap_or_default();
     match name.as_str() {
@@ -122,6 +136,7 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             Ok(ExitCode::SUCCESS)
         }
         "opa" => opa(args),
+        "reject-ref" => reject_ref(args),
         "graphql-eslint" => graphql_eslint(args),
         "terraform" => terraform(args),
         "dialyzer" => {

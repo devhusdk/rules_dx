@@ -215,6 +215,5 @@ fn released_patches(
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 #[path = "patch_drop_tests.rs"]
 pub(crate) mod tests;

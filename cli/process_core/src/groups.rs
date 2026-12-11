@@ -128,6 +128,7 @@ struct Observed {
 enum Verdict {
     Drop,
     Keep,
+    #[cfg(any(unix, test))]
     Stop,
 }
 
@@ -233,56 +234,82 @@ fn log_decision(dir: &Path, what: &str, pid: u32, recorded: &Recorded, now: &Obs
 }
 
 fn reap_in(dir: &Path) -> Vec<Reaped> {
-    reap_with(dir, observe, stop_group)
+    reap_with(
+        dir,
+        observe,
+        #[cfg(any(unix, test))]
+        stop_group,
+    )
 }
 
-fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)) -> Vec<Reaped> {
+fn reap_with(
+    dir: &Path,
+    observe: fn(&Recorded) -> Observed,
+    #[cfg(any(unix, test))] stop: fn(&Recorded),
+) -> Vec<Reaped> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut reaped = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Some(pid) = lease_pid(&path) else {
-            continue;
-        };
-        let Ok(Some(mut file)) = lease::try_lock_file(&path, false) else {
-            continue;
-        };
-        let text = io::read_to_string(&mut file).unwrap_or_default();
-        if let Some(recorded) = parse_lease(&text) {
-            let now = observe(&recorded);
-            match verdict(&recorded, &now) {
-                Verdict::Keep => {
-                    if now.leader == Leader::Unknown {
-                        log_decision(dir, "keep-unknown", pid, &recorded, &now);
-                    }
-                    continue;
-                }
-                Verdict::Drop => {}
-                Verdict::Stop => {
-                    log_decision(dir, "stop", pid, &recorded, &now);
-                    stop(&recorded);
-                    reaped.push(Reaped {
-                        pgid: recorded.pgid,
-                        pid,
-                    });
-                }
-            }
-            discard_file(&path);
-        } else {
-            let old = entry
-                .metadata()
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|time| time.elapsed().ok())
-                .is_some_and(|age| age >= STALE_EMPTY);
-            if old {
-                discard_file(&path);
-            }
-        }
-    }
+    let mut reaped: Vec<Reaped> = entries
+        .flatten()
+        .filter_map(|entry| {
+            reap_entry(
+                dir,
+                &entry,
+                observe,
+                #[cfg(any(unix, test))]
+                stop,
+            )
+        })
+        .collect();
     reaped.sort_by_key(|group| group.pgid);
+    reaped
+}
+
+fn reap_entry(
+    dir: &Path,
+    entry: &fs::DirEntry,
+    observe: fn(&Recorded) -> Observed,
+    #[cfg(any(unix, test))] stop: fn(&Recorded),
+) -> Option<Reaped> {
+    let path = entry.path();
+    let pid = lease_pid(&path)?;
+    let Ok(Some(mut file)) = lease::try_lock_file(&path, false) else {
+        return None;
+    };
+    let text = io::read_to_string(&mut file).unwrap_or_default();
+    let Some(recorded) = parse_lease(&text) else {
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|time| time.elapsed().ok())
+            .is_some_and(|age| age >= STALE_EMPTY);
+        if old {
+            discard_file(&path);
+        }
+        return None;
+    };
+    let now = observe(&recorded);
+    let reaped = match verdict(&recorded, &now) {
+        Verdict::Keep => {
+            if now.leader == Leader::Unknown {
+                log_decision(dir, "keep-unknown", pid, &recorded, &now);
+            }
+            return None;
+        }
+        Verdict::Drop => None,
+        #[cfg(any(unix, test))]
+        Verdict::Stop => {
+            log_decision(dir, "stop", pid, &recorded, &now);
+            stop(&recorded);
+            Some(Reaped {
+                pgid: recorded.pgid,
+                pid,
+            })
+        }
+    };
+    discard_file(&path);
     reaped
 }
 
@@ -323,7 +350,7 @@ fn stop_group(recorded: &Recorded) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(all(test, not(unix)))]
 fn stop_group(_recorded: &Recorded) {}
 
 #[inline]

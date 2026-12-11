@@ -1,18 +1,11 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, known_relative, known_spelled, point,
+    FileFinding, ParseError, as_text, code_name, json_text, known_relative, known_spelled, point,
     require_findings,
 };
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 use std::path::Path;
 
 const TOOL: &str = "actionlint";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
     value
@@ -49,14 +42,14 @@ pub fn parse_actionlint(
         .unwrap_or_default();
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let path = text(entry, "filepath")?;
+        let path = json_text(TOOL, entry, "filepath")?;
         let checked =
             known_spelled(TOOL, files, path).or_else(|_| known_relative(TOOL, files, cwd, path))?;
-        let message = text(entry, "message")?.trim();
+        let message = json_text(TOOL, entry, "message")?.trim();
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing message"));
         }
-        let kind = text(entry, "kind")?;
+        let kind = json_text(TOOL, entry, "kind")?;
         if kind.is_empty() {
             return Err(ParseError::shape(TOOL, "missing kind"));
         }

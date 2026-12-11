@@ -1,18 +1,11 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
+    FileFinding, ParseError, as_text, code_name, json_text, known_spelled, point, require_findings,
 };
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "hadolint";
 
 const CONFIG_ERROR: &str = "Error parsing your config file";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
     value
@@ -69,18 +62,18 @@ pub fn parse_hadolint(
     };
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let checked = known_spelled(TOOL, files, text(entry, "file")?)?;
-        let severity = match text(entry, "level")? {
+        let checked = known_spelled(TOOL, files, json_text(TOOL, entry, "file")?)?;
+        let severity = match json_text(TOOL, entry, "level")? {
             "error" => ToolSeverity::Error,
             "warning" => ToolSeverity::Warning,
             "info" | "style" => ToolSeverity::Info,
             other => return Err(ParseError::shape(TOOL, format!("unknown level {other:?}"))),
         };
-        let rule_id = text(entry, "code")?;
+        let rule_id = json_text(TOOL, entry, "code")?;
         if rule_id.is_empty() {
             return Err(ParseError::shape(TOOL, "missing code"));
         }
-        let message = text(entry, "message")?.trim();
+        let message = json_text(TOOL, entry, "message")?.trim();
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing message"));
         }

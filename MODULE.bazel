@@ -548,6 +548,10 @@ dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings
 
 dx_rust_settings(name = "dx_rust_settings")
 
+dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
+
+dx_isolation_host(name = "dx_isolation_host")
+
 scala = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala")
 use_repo(
     scala,

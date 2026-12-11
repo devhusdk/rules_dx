@@ -4,18 +4,6 @@ use dx_testing::CommandExt as _;
 use std::env;
 use std::process::{self, Command};
 
-#[cfg(windows)]
-fn test_symlink(target: &Path, link: &Path) -> io::Result<()> {
-    use std::os::windows::fs::symlink_file;
-    symlink_file(target, link)
-}
-
-#[cfg(unix)]
-fn test_symlink(target: &Path, link: &Path) -> io::Result<()> {
-    use std::os::unix::fs::symlink;
-    symlink(target, link)
-}
-
 fn installed_target(link: &Path) -> PathBuf {
     fs::canonicalize(fs::read_link(link).expect("installed link")).expect("installed target")
 }
@@ -41,7 +29,7 @@ fn write_staged(root: &Path, tools: &[(&str, &str, &[&str])]) -> (PathBuf, PathB
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &real);
         for host in hosts {
             dx_atomic_fs::discard_file(staged_bin.join(host));
-            test_symlink(&real, &staged_bin.join(host)).expect("stage link");
+            symlink_file(&real, &staged_bin.join(host)).expect("stage link");
         }
         let host_list = hosts
             .iter()
@@ -442,7 +430,7 @@ fn staged_rejects_non_link_and_dangling() {
         Err(EnvError::Staged { .. })
     ));
     fs::remove_file(staged_bin.join("a")).expect("remove clobber");
-    test_symlink(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
+    symlink_file(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
         Err(EnvError::Staged { .. })
@@ -530,7 +518,7 @@ fn missing_link_is_repaired() {
 fn dangling_link_is_repaired() {
     let (scratch, bin, opts) = installed_fixture("dx-env-test-dangling-");
     fs::remove_file(bin.join("a")).expect("remove link");
-    test_symlink(&scratch.path().join("gone"), &bin.join("a")).expect("dangling link");
+    symlink_file(&scratch.path().join("gone"), &bin.join("a")).expect("dangling link");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert!(bin.join("a").exists());
 }
@@ -541,7 +529,7 @@ fn changed_target_is_repaired() {
     let other = scratch.path().join("other");
     fs::write(&other, "x").expect("other target");
     fs::remove_file(bin.join("a")).expect("remove link");
-    test_symlink(&other, &bin.join("a")).expect("stale link");
+    symlink_file(&other, &bin.join("a")).expect("stale link");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert_eq!(
         installed_target(&bin.join("a")),
@@ -557,7 +545,7 @@ fn moved_output_base_is_repaired() {
     fs::create_dir_all(&moved).expect("targets2");
     fs::write(moved.join("a"), "x").expect("new a");
     fs::remove_file(opts.staged_bin.join("a")).expect("remove staged");
-    test_symlink(&moved.join("a"), &opts.staged_bin.join("a")).expect("restage");
+    symlink_file(&moved.join("a"), &opts.staged_bin.join("a")).expect("restage");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert_eq!(
         installed_target(&bin.join("a")),
@@ -639,7 +627,7 @@ fn unmanaged_states_refuse_without_mutation() {
     );
     fs::remove_file(dx.join("bin")).expect("remove file bin");
 
-    test_symlink(&root.join("elsewhere"), &dx.join("bin")).expect("symlink bin");
+    symlink_file(&root.join("elsewhere"), &dx.join("bin")).expect("symlink bin");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
         Err(EnvError::Unmanaged { .. })
@@ -987,7 +975,7 @@ fn default_probe_replaces_stale_probe() {
     fs::create_dir_all(&file_dir).expect("file dir");
     fs::create_dir_all(&link_dir).expect("link dir");
     fs::write(file_dir.join("symlink.probe"), "stale").expect("stale file");
-    test_symlink(Path::new("missing"), &link_dir.join("symlink.probe")).expect("dangling link");
+    symlink_file(Path::new("missing"), &link_dir.join("symlink.probe")).expect("dangling link");
     probe_symlink(&file_dir).expect("probe replaces file");
     probe_symlink(&link_dir).expect("probe replaces dangling link");
     for dir in [&file_dir, &link_dir] {

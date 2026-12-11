@@ -15,6 +15,7 @@ rust_library(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//core/env/private/proto:marker_proto_rs",
         "//rust:prost",
@@ -67,6 +68,7 @@ rust_test(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//core/env/private/proto:marker_proto_rs",

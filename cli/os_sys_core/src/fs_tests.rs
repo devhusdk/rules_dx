@@ -1,4 +1,4 @@
-use crate::fs::{make_writable, space};
+use crate::fs::{make_writable, space, symlink_dir, symlink_file};
 #[cfg(unix)]
 use crate::process;
 #[cfg(target_os = "linux")]
@@ -26,15 +26,47 @@ fn the_space_of_a_missing_dir_is_an_error() {
     drop(space(&dir.path().join("no/such/dx/dir")).expect_err("missing dir"));
 }
 
-fn link(target: &Path, link: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
-    #[cfg(windows)]
-    return if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, link)
-    } else {
-        std::os::windows::fs::symlink_file(target, link)
-    };
+#[test]
+fn symlink_file_links_to_the_file() {
+    let scratch = dx_test_scratch::scratch("dx-symlink-file-").expect("scratch");
+    let target = scratch.path().join("target.txt");
+    let link = scratch.path().join("link.txt");
+    fs::write(&target, "body").expect("target");
+    symlink_file(&target, &link).expect("link");
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).expect("read link"), target);
+    assert_eq!(
+        fs::read_to_string(&link).expect("read through link"),
+        "body"
+    );
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn symlink_dir_links_to_the_directory() {
+    let scratch = dx_test_scratch::scratch("dx-symlink-dir-").expect("scratch");
+    let target = scratch.path().join("target");
+    let link = scratch.path().join("link");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("inner.txt"), "body").expect("inner");
+    symlink_dir(&target, &link).expect("link");
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("link")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).expect("read link"), target);
+    assert_eq!(
+        fs::read_to_string(link.join("inner.txt")).expect("read through link"),
+        "body"
+    );
+    scratch.close().expect("cleanup");
 }
 
 #[test]
@@ -52,7 +84,7 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
     };
     set_read_only(&tree.join("f"));
     set_read_only(&outside);
-    link(&outside, &tree.join("link")).expect("link");
+    symlink_file(&outside, &tree.join("link")).expect("link");
     make_writable(&tree);
     assert!(!read_only(&tree.join("f")));
     assert!(read_only(&outside), "a link target keeps its mode");

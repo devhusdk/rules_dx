@@ -1,8 +1,9 @@
-use super::managed_staging::{ensure_generation_dir, symlink_leaf};
+use super::managed_staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
+use dx_os_sys_core::fs::symlink_file;
 use dx_path::{PathProblem, WorkspaceRelativePath};
 use std::fs;
 use std::path::Path;
@@ -153,7 +154,7 @@ pub(crate) fn stage_codegen_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|error| {
+            symlink_file(artifact, &leaf).map_err(|error| {
                 dx_error::DxError::failure(format!("cannot link {}: {error}", leaf.display()))
             })?;
         }
@@ -309,7 +310,7 @@ mod tests {
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage"));
         assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
         fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
-        symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
+        symlink_file(&second, &dir.join("gen/a.txt")).expect("stale leaf");
         drop(
             stage_codegen_generation(&workspace, &workspace, &id, &projection)
                 .expect("repair stale"),

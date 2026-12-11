@@ -1,4 +1,6 @@
-use crate::fs::{make_writable, space, symlink_dir, symlink_file};
+use crate::fs::{
+    is_link, link_dir, make_writable, read_dir_link, space, symlink_dir, symlink_file,
+};
 #[cfg(unix)]
 use crate::process;
 #[cfg(target_os = "linux")]
@@ -149,4 +151,75 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     drop(held);
     assert!(!write_locked(&probe).expect("probe"));
     fs::remove_file(&path).expect("remove");
+}
+
+#[test]
+fn link_dir_creates_a_link_that_reads_back_and_resolves() {
+    let scratch = dx_test_scratch::scratch("dx-link-dir-").expect("scratch");
+    let target = scratch.path().join("target");
+    let link = scratch.path().join("link");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("file.txt"), "body").expect("file");
+    link_dir(&target, &link).expect("link");
+    assert!(is_link(&link));
+    assert!(!is_link(&target));
+    assert!(!is_link(&scratch.path().join("missing")));
+    assert_eq!(
+        fs::canonicalize(read_dir_link(&link).expect("read")).expect("canonical"),
+        fs::canonicalize(&target).expect("canonical")
+    );
+    assert_eq!(
+        fs::read_to_string(link.join("file.txt")).expect("through"),
+        "body"
+    );
+}
+
+#[test]
+fn link_dir_resolves_a_relative_target_against_the_link_parent() {
+    let scratch = dx_test_scratch::scratch("dx-link-dir-rel-").expect("scratch");
+    let target = scratch.path().join("target");
+    let parent = scratch.path().join("parent");
+    let link = parent.join("link");
+    fs::create_dir_all(&target).expect("target");
+    fs::create_dir_all(&parent).expect("parent");
+    fs::write(target.join("file.txt"), "body").expect("file");
+    link_dir(Path::new("../target"), &link).expect("link");
+    assert!(is_link(&link));
+    assert_eq!(
+        fs::read_to_string(link.join("file.txt")).expect("through"),
+        "body"
+    );
+}
+
+#[test]
+fn removing_a_directory_link_keeps_the_target() {
+    let scratch = dx_test_scratch::scratch("dx-link-dir-rm-").expect("scratch");
+    let target = scratch.path().join("target");
+    let link = scratch.path().join("link");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("file.txt"), "body").expect("file");
+    link_dir(&target, &link).expect("link");
+    #[cfg(unix)]
+    fs::remove_file(&link).expect("remove");
+    #[cfg(windows)]
+    fs::remove_dir(&link).expect("remove");
+    assert!(!is_link(&link));
+    drop(fs::symlink_metadata(&link).expect_err("removed"));
+    assert!(target.join("file.txt").is_file());
+}
+
+#[test]
+fn link_dir_accepts_forward_slash_paths() {
+    let scratch = dx_test_scratch::scratch("dx-link-dir-slash-").expect("scratch");
+    let target = scratch.path().join("target");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("file.txt"), "body").expect("file");
+    let forward = |path: &Path| path.to_string_lossy().replace('\\', "/");
+    let link = scratch.path().join("link");
+    link_dir(Path::new(&forward(&target)), Path::new(&forward(&link))).expect("link");
+    assert!(is_link(&link));
+    assert_eq!(
+        fs::read_to_string(link.join("file.txt")).expect("through"),
+        "body"
+    );
 }

@@ -1214,31 +1214,15 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
     make(destination, link).unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
-#[cfg(unix)]
 #[inline]
 pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
-    unix_symlink(target, link)
-}
-
-#[cfg(windows)]
-#[inline]
-pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
-    junction(target, link)
+    dx_os_sys_core::fs::link_dir(target, link)
 }
 
 #[cfg(windows)]
 #[inline]
 pub fn junction(target: &Path, link: &Path) -> IoResult<()> {
-    let mut command = Command::new("cmd");
-    let _args = command
-        .arg("/C")
-        .arg("mklink")
-        .arg("/J")
-        .arg(link)
-        .arg(target);
-    dx_process_core::capture::run_checked(&mut command, Duration::from_secs(30))
-        .map(drop)
-        .map_err(|error| Error::other(error.to_string()))
+    link_dir(target, link)
 }
 
 fn unified_diff(expected: &str, actual: &str) -> String {

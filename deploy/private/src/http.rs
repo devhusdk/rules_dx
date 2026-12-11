@@ -20,12 +20,7 @@ fn settings() -> dx_http::Settings {
 }
 
 pub(crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
-    let defaults = settings();
-    let attempts = if cfg!(test) { 1 } else { defaults.attempts };
-    dx_http::Client::new(dx_http::Settings {
-        attempts,
-        ..defaults
-    })
+    dx_http::Client::new(settings())
 }
 
 #[cfg(test)]

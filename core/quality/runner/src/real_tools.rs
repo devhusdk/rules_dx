@@ -630,10 +630,7 @@ fn reanchor_reports_unstaged_file_without_panicking() {
 
 #[test]
 fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
-    let dir = tempfile::Builder::new()
-        .prefix("dx-backslash-")
-        .tempdir_in(std::env::temp_dir())
-        .expect("claim backslash fixture");
+    let dir = dx_test_scratch::scratch("dx-backslash-").expect("claim backslash fixture");
     let file = dir.path().join("a\\b.py");
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).expect("claim backslash fixture parent");

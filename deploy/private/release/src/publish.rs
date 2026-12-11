@@ -7,8 +7,8 @@ mod tests {
     const TAR: &str = "dx-linux-x86_64-tar-gz";
     const ZIP: &str = "dx-linux-x86_64-zip";
 
-    fn scratch() -> tempfile::TempDir {
-        tempfile::TempDir::new().expect("scratch")
+    fn scratch() -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch("dx-publish-").expect("scratch")
     }
 
     fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {

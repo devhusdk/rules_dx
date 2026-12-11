@@ -47,8 +47,8 @@ fn lock_entries_render_as_package_urls() {
     assert!(text.contains("pkg:golang/github.com/x/y@v1.2.3"), "{text}");
 }
 
-fn scratch_dir() -> tempfile::TempDir {
-    tempfile::TempDir::new().expect("scratch")
+fn scratch_dir() -> dx_test_scratch::TempDir {
+    dx_test_scratch::scratch("dx-release-lib-").expect("scratch")
 }
 
 fn write_artifact(dir: &Path, name: &str, data: &[u8]) -> PathBuf {

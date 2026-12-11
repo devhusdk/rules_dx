@@ -109,7 +109,7 @@ mod tests {
         executable(&work.join("bin/df"), "#!/bin/sh\n");
         executable(
             &work.join("bin/sudo"),
-            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done; sleep 1 ;;\n  *Xcode*) sleep 1 ;;\nesac\nexec \"$@\"\n",
+            "#!/bin/sh\ncase \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
         );
         executable(
             &work.join("bin/taskpolicy"),

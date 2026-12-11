@@ -253,10 +253,7 @@ mod tests {
 
     #[test]
     fn scratch_materializes_and_cleans_up() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-materialize-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("materialize parent");
+        let parent_tmp = dx_test_scratch::scratch("dx-materialize-").expect("materialize parent");
         let parent = parent_tmp.path().to_path_buf();
         std::fs::create_dir_all(&parent).expect("materialize parent");
         let source = parent.join("native-taplo.toml");
@@ -324,10 +321,7 @@ mod tests {
 
     #[test]
     fn materialize_copies_closure_entry_when_link_path_exists() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-fallback-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("fallback parent");
+        let parent_tmp = dx_test_scratch::scratch("dx-fallback-").expect("fallback parent");
         let parent = parent_tmp.path().to_path_buf();
         std::fs::create_dir_all(&parent).expect("fallback parent");
         let source = parent.join("native.toml");
@@ -366,10 +360,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn materialize_rejects_symlink_directory_escape() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-symlink-dir-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("symlink parent");
+        let parent_tmp = dx_test_scratch::scratch("dx-symlink-dir-").expect("symlink parent");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("outside");
         std::fs::create_dir_all(&outside).expect("outside dir");
@@ -396,10 +387,7 @@ mod tests {
 
     #[test]
     fn materialize_rejects_a_directory_source() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-mirror-dir-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("mirror dir parent");
+        let parent_tmp = dx_test_scratch::scratch("dx-mirror-dir-").expect("mirror dir parent");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("outside");
         std::fs::create_dir_all(outside.join("nested")).expect("outside dir");
@@ -422,10 +410,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn materialize_rejects_symlink_file_overwrite() {
-        let parent_tmp = tempfile::Builder::new()
-            .prefix("dx-symlink-file-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("symlink parent");
+        let parent_tmp = dx_test_scratch::scratch("dx-symlink-file-").expect("symlink parent");
         let parent = parent_tmp.path().to_path_buf();
         let outside = parent.join("secret");
         std::fs::write(&outside, b"secret\n").expect("outside file");
@@ -786,10 +771,7 @@ mod tests {
     }
 
     fn descendant_scratch() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("dx-descendant-")
-            .tempdir_in(std::env::temp_dir())
-            .expect("descendant marker scratch")
+        dx_test_scratch::scratch("dx-descendant-").expect("descendant marker scratch")
     }
 
     #[test]

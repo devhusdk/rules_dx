@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::{env, fs};
 
     const ASSETS: &str = "examples/shared-rust/assets";
@@ -19,12 +18,6 @@ ok:attached notes.txt to 5
 summary tasks=5 done=2 open=3 assets=2
 asset notes.txt bytes=41 adler32:3d6a0e9d
 ";
-
-    static SERIAL: Mutex<()> = Mutex::new(());
-
-    fn serial() -> MutexGuard<'static, ()> {
-        SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-    }
 
     fn relocated() -> (dx_test_scratch::TempDir, PathBuf) {
         let rel = env::var("DX_TASKS").expect("DX_TASKS names the native binary");
@@ -46,7 +39,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn relocated_binary_applies_commands_over_packaged_resources() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let board = dir.join("board.txt");
@@ -68,7 +61,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn rejected_command_exits_one_with_its_kind() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let board = dir.join("board.txt");
@@ -83,7 +76,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn malformed_or_missing_board_exits_two() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (scratch, bin) = relocated();
         let dir = scratch.path();
         let broken = dir.join("broken.txt");

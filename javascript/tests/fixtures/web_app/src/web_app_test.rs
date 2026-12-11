@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     const PACKAGE: &str = "javascript/tests/fixtures/web_app/app";
 
@@ -11,24 +11,6 @@ mod tests {
         let path = dx_testing::resolve_runfiles(&format!("{PACKAGE}/{name}"));
         assert!(path.exists(), "missing staged file: {name}");
         path
-    }
-
-    fn copy_tree(source: &Path, dest: &Path) {
-        fs::create_dir_all(dest).expect("create dest");
-        let mut entries: Vec<_> = fs::read_dir(source)
-            .expect("read source")
-            .map(|entry| entry.expect("dir entry"))
-            .collect();
-        entries.sort_by_key(fs::DirEntry::file_name);
-        for entry in entries {
-            let target = dest.join(entry.file_name());
-            if fs::metadata(entry.path()).expect("file metadata").is_dir() {
-                copy_tree(&entry.path(), &target);
-            } else {
-                let bytes = fs::read(entry.path()).expect("read file");
-                fs::write(target, bytes).expect("write file");
-            }
-        }
     }
 
     #[test]
@@ -118,7 +100,7 @@ mod tests {
         let root = staged("index.html").parent().expect("parent").to_path_buf();
         let scratch = dx_test_scratch::scratch("web-app").unwrap();
         let dest = scratch.path();
-        copy_tree(&root, dest);
+        dx_testing::copy_tree(&root, dest);
         assert!(
             dest.join("index.html").is_file(),
             "relocated index is missing"

@@ -12,19 +12,6 @@ mod tests {
 
     use dx_site_browser::{Browser, wait_for};
 
-    fn copy_tree(source: &Path, dest: &Path) {
-        fs::create_dir_all(dest).expect("create dest");
-        for item in fs::read_dir(source).expect("read source") {
-            let entry = item.expect("dir entry");
-            let target = dest.join(entry.file_name());
-            if fs::metadata(entry.path()).expect("metadata").is_dir() {
-                copy_tree(&entry.path(), &target);
-            } else {
-                let _bytes = fs::copy(entry.path(), target).expect("copy file");
-            }
-        }
-    }
-
     fn content_type(path: &Path) -> &'static str {
         match path.extension().and_then(|ext| ext.to_str()) {
             Some("html") => "text/html",
@@ -95,7 +82,7 @@ mod tests {
             .split(' ')
             .find(|path| path.ends_with("_web"))
             .expect("the bundle directory");
-        copy_tree(&dx_testing::resolve_runfiles(bundle), relocated);
+        dx_testing::copy_tree(&dx_testing::resolve_runfiles(bundle), relocated);
         let port = serve(relocated.to_path_buf());
         let profile_scratch = dx_test_scratch::scratch("firefox-profile").unwrap();
         let profile = profile_scratch.path();

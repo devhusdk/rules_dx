@@ -2,9 +2,6 @@ use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::{Mutex, PoisonError};
-
-static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
@@ -15,7 +12,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn spawn_copy(exe: &Path, cmd: &mut Command) -> Result<Child, String> {
-    let _guard = SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _guard = dx_testing::serial();
     let _unused = fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
         .map_err(|err| format!("cannot copy the harness to {}: {err}", exe.display()))?;
     cmd.stdin(Stdio::null())

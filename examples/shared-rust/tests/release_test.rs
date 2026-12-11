@@ -5,7 +5,6 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, MutexGuard, PoisonError};
 
     const ASSETS: &str = "examples/shared-rust/assets";
 
@@ -18,8 +17,6 @@ mod tests {
 summary tasks=5 done=1 open=4 assets=1
 asset notes.txt bytes=41 adler32:3d6a0e9d
 ";
-
-    static SERIAL: Mutex<()> = Mutex::new(());
 
     fn stage(prefix: &str, artifact: &Path, name: &str) -> (dx_test_scratch::TempDir, PathBuf) {
         let scratch = dx_test_scratch::scratch(prefix).unwrap();
@@ -34,13 +31,9 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         (scratch, target)
     }
 
-    fn serial() -> MutexGuard<'static, ()> {
-        SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     #[test]
     fn optimized_native_release_runs_relocated() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (scratch, bin) = stage(
             "tasks-release",
             &dx_testing::env_file("DX_TASKS_RELEASE"),
@@ -66,7 +59,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn optimized_wasi_release_runs_relocated_under_wasmtime() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (scratch, module) = stage(
             "tasks-wasi-release",
             &dx_testing::env_file("DX_TASKS_WASI_RELEASE"),
@@ -96,7 +89,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
 
     #[test]
     fn wasi_module_without_a_preopen_reports_unreadable() {
-        let _serial = serial();
+        let _serial = dx_testing::serial();
         let (_scratch, module) = stage(
             "tasks-wasi-capability",
             &dx_testing::env_file("DX_TASKS_WASI_RELEASE"),

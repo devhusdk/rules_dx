@@ -528,6 +528,8 @@ mod tests {
         unsafe extern "C" {
             fn kill(pid: i32, signo: i32) -> i32;
         }
+        const SIGTSTP: i32 = if cfg!(target_os = "linux") { 20 } else { 18 };
+        const SIGCONT: i32 = if cfg!(target_os = "linux") { 18 } else { 19 };
         let scratch_tmp = dx_test_scratch::scratch("dx-probe-stop").unwrap();
         let scratch = scratch_tmp.path().to_path_buf();
         let log = scratch.join("stopped");
@@ -543,14 +545,14 @@ mod tests {
         dx_testing::wait_armed(&log);
         let pid = i32::try_from(child.0.id()).unwrap();
         // SAFETY: kill takes plain integers and has no memory preconditions.
-        assert_eq!(unsafe { kill(pid, 20i32) }, 0i32);
+        assert_eq!(unsafe { kill(pid, SIGTSTP) }, 0i32);
         let marked =
             dx_test_wait::watch_until(&log, "the stop marker", Duration::from_secs(10), || {
                 fs::metadata(&log).is_ok_and(|meta| meta.len() > 0)
             });
         assert!(marked.is_ok(), "{marked:?}");
         // SAFETY: kill takes plain integers and has no memory preconditions.
-        assert_eq!(unsafe { kill(pid, 18i32) }, 0i32);
+        assert_eq!(unsafe { kill(pid, SIGCONT) }, 0i32);
         fs::write(&gate, b"").expect("release the probe");
         let status = dx_test_wait::child_exits(&mut child.0, Duration::from_secs(10))
             .unwrap_or_else(|error| panic!("the probe did not exit after resuming: {error}"));

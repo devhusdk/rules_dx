@@ -10,7 +10,7 @@ package(
 ruby_library(
     name = "hello_lib",
     testonly = True,
-    srcs = ["hello.rb"],  # keep
+    srcs = ["hello.rb"],
 )
 
 ruby_binary(
@@ -31,7 +31,6 @@ main_outside_srcs_test(
     target_under_test = ":main_outside_srcs",
 )
 
-# keep
 ruby_test(
     name = "hello_test",
     size = "small",
@@ -40,7 +39,6 @@ ruby_test(
     deps = [":hello_lib"],
 )
 
-# keep
 ruby_test(
     name = "coverage_probe_test",
     size = "small",

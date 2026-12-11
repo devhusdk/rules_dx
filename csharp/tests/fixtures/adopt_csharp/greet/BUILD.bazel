@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_library", "csharp_test")
 
-# gazelle:dx_ignore_import csharp Xunit
+# gazelle:resolve csharp Xunit @nuget//xunit.v3.assert
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -12,7 +12,7 @@ csharp_test(
     deps = [
         ":greet",
         "@nuget//xunit.v3.assert",
-    ],  # keep
+    ],
 )
 
 csharp_library(

@@ -1,0 +1,17 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+csharp_library(
+    name = "lib",
+    srcs = ["Lib.cs"],
+)
+
+csharp_library(
+    name = "api",
+    exports = [":lib"],
+)
+
+csharp_test(
+    name = "demo_test",
+    srcs = ["DemoTest.cs"],
+    deps = [":lib"],
+)

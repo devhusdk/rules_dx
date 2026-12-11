@@ -1,0 +1,18 @@
+load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
+
+swift_library(
+    name = "lib",
+    srcs = ["Lib.swift"],
+    module_name = "Lib",
+)
+
+swift_library(
+    name = "api",
+    exports = [":lib"],
+)
+
+swift_test(
+    name = "demo_tests",
+    srcs = ["DemoTests.swift"],
+    deps = [":lib"],
+)

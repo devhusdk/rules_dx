@@ -6,7 +6,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 swift_library(
     name = "clean",
     srcs = ["clean.swift"],
@@ -14,7 +13,6 @@ swift_library(
     tags = ["manual"],
 )
 
-# keep
 swift_library(
     name = "broken",
     srcs = ["broken.swift"],

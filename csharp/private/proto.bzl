@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path")
 load(":defs.bzl", "csharp_library")
 
@@ -47,7 +48,7 @@ def _csharp_proto_srcs_impl(ctx):
     descriptors = proto_info.transitive_descriptor_sets
     args = ctx.actions.args()
     args.add("--csharp_out=" + "/".join([ctx.bin_dir.path, ctx.label.package, ctx.label.name]).replace("//", "/"))
-    args.add_joined("--descriptor_set_in", descriptors, join_with = ";" if ctx.attr._exec_os[ExecOsInfo].windows else ":", format_each = "%s", omit_if_empty = True, map_each = file_path)
+    args.add_joined("--descriptor_set_in", descriptors, join_with = path_list_separator(ctx.attr._exec_os[ExecOsInfo].windows), format_each = "%s", omit_if_empty = True, map_each = file_path)
     args.add_all(protos)
     ctx.actions.run(
         executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,

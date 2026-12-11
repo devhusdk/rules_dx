@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path")
 load(":defs.bzl", "typescript_library")
 
@@ -49,7 +50,7 @@ def _ts_proto_srcs_impl(ctx):
     args = ctx.actions.args()
     args.add("--plugin=protoc-gen-es=" + plugin_path)
     args.add("--es_out=target=ts:" + _out_dir(ctx, proto_info))
-    args.add_joined("--descriptor_set_in", descriptors, join_with = ";" if windows else ":", format_each = "%s", omit_if_empty = True, map_each = file_path)
+    args.add_joined("--descriptor_set_in", descriptors, join_with = path_list_separator(windows), format_each = "%s", omit_if_empty = True, map_each = file_path)
     args.add_all(protos)
     ctx.actions.run(
         executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,

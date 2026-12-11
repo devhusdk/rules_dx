@@ -3,7 +3,7 @@
 load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo", _perl_binary = "perl_binary", _perl_library = "perl_library", _perl_test = "perl_test")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
@@ -55,7 +55,7 @@ def _perl_test_coverage(ctx, upstream):
     )
     collector = ctx.files._perl_coverage
     upstream_env = dx_forwarded_run_environment(upstream).environment
-    sep = ";" if target_is_windows(ctx) else ":"
+    sep = path_list_separator(target_is_windows(ctx))
     dirs = [collector[0].short_path.rpartition("/")[0]]
     if upstream_env.get("PERL5LIB"):
         dirs.append(upstream_env["PERL5LIB"])

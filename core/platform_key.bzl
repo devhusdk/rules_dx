@@ -74,6 +74,10 @@ def target_is_windows(ctx):
     """Reports whether the target platform is Windows."""
     return target_is_os(ctx)
 
+def path_list_separator(windows):
+    """Returns the path-list separator of the platform whose Windows-ness is given."""
+    return ";" if windows else ":"
+
 def macos_os_attr():
     """Returns the private attr that carries the macOS OS constraint."""
     return attr.label(default = Label("@platforms//os:macos"))

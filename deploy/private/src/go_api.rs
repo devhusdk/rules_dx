@@ -419,7 +419,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     fn git_fixture(scratch: &Path) -> PathBuf {
         let repo = scratch.join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
@@ -444,20 +443,12 @@ mod tests {
         repo
     }
 
-    #[cfg(unix)]
     #[test]
     fn removed_function_is_reported_against_the_tag() {
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
+        let fake = stub_tool(scratch.path(), "apidiff");
         let args_log = scratch.path().join("args");
-        let fake = scratch.path().join("apidiff");
-        dx_testing::executable_script(
-            &fake,
-            &format!(
-                "#!/bin/sh\necho \"$@\" >> {}\nfor a; do [ \"$a\" = -w ] && exit 0; done\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
-                args_log.display()
-            ),
-        );
         let modules = vec!["lib".to_owned()];
         let run = |tag: &str| go_api_check((&fake, None), &repo, &modules, tag, Baseline::Git);
         assert_eq!(

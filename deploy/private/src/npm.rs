@@ -1991,7 +1991,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn npm_run_publish_surfaces_tool_failure_and_refusal() {
         let scratch = scratch_dir();
@@ -2012,12 +2011,6 @@ mod tests {
             npm_run_publish(&failed, Path::new("npm-cli.js"), "r", "tok", &args),
             7i32
         );
-        let killed = scratch.path().join("killed");
-        dx_testing::executable_script(&killed, "#!/bin/sh\nkill -9 $$\n");
-        assert_eq!(
-            npm_run_publish(&killed, Path::new("npm-cli.js"), "r", "tok", &args),
-            1i32
-        );
         assert_eq!(
             npm_run_publish(
                 &scratch.path().join("absent"),
@@ -2026,6 +2019,25 @@ mod tests {
                 "tok",
                 &args
             ),
+            1i32
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn npm_run_publish_reports_a_signal_death_as_failure() {
+        let scratch = scratch_dir();
+        let args = npm_publish_args(
+            Path::new("x.tgz"),
+            "latest",
+            "public",
+            "https://r",
+            "required",
+        );
+        let killed = scratch.path().join("killed");
+        dx_testing::executable_script(&killed, "#!/bin/sh\nkill -9 $$\n");
+        assert_eq!(
+            npm_run_publish(&killed, Path::new("npm-cli.js"), "r", "tok", &args),
             1i32
         );
     }

@@ -1634,7 +1634,6 @@ mod tests {
         assert!(pypi_cross_repo_refusal("junk").is_none());
     }
 
-    #[cfg(unix)]
     #[test]
     fn pypi_mint_refuses_cross_repo_before_exchange() {
         let jwt = cross_repo_jwt();

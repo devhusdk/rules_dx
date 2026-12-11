@@ -990,7 +990,6 @@ pub(crate) fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use crate::stage::tempfile_stage_dir;
     use crate::test_support::*;
     use core::slice;
@@ -1014,7 +1013,6 @@ mod tests {
         assert!(github_release_command("v1", &["a".to_owned()]).contains("gh release create v1 a"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn breaking_go_api_change_stops_a_live_release_before_gh_runs() {
         if env_test_in_child(
@@ -1025,16 +1023,13 @@ mod tests {
         let scratch = scratch_dir();
         let repo = scratch.path().join("repo");
         let runfiles = scratch.path().join("runfiles");
-        let bin = scratch.path().join("bin");
         drop(write_crate_file(
             &repo,
             dx_ecosystems::Ecosystem::Go.manifest_name(),
             "module example.com/lib\n\ngo 1.22\n",
         ));
         drop(write_crate_file(&repo, "lib.go", "package lib\n"));
-        for dir in [&runfiles, &bin] {
-            fs::create_dir_all(dir).expect("dir");
-        }
+        fs::create_dir_all(&runfiles).expect("dir");
         for args in [
             &["init", "-q"][..],
             &["add", "."],
@@ -1044,30 +1039,23 @@ mod tests {
             drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
         }
         fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
-        let marker = scratch.path().join("apidiff-ran");
-        let apidiff = runfiles.join("apidiff");
-        dx_testing::executable_script(
-            &apidiff,
-            &format!(
-                "#!/bin/sh\ntouch {}\nfor a; do [ \"$a\" = -w ] && exit 0; done\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
-                marker.display()
-            ),
-        );
-        dx_testing::executable_script(&runfiles.join("go"), "#!/bin/sh\nexit 0\n");
-        let gh_log = bin.join("gh.log");
-        dx_testing::executable_script(
-            &runfiles.join("gh"),
-            &format!("#!/bin/sh\ntouch {}\n", gh_log.display()),
-        );
-        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
+        let suffix = env::consts::EXE_SUFFIX;
+        let apidiff_rloc = format!("apidiff{suffix}");
+        let succeed_rloc = format!("succeed{suffix}");
+        let record_rloc = format!("record-0{suffix}");
+        for mode in ["apidiff", "succeed", "record-0"] {
+            drop(stub_tool(&runfiles, mode));
+        }
+        let marker = runfiles.join("args");
+        let gh_log = runfiles.join("args.txt");
         let outdir = tempfile_stage_dir("dx-deploy-gh-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let repo_dir = repo.display().to_string();
         let go_api = GoApi {
             mode: "fail",
             baseline: "git",
-            apidiff_rloc: "apidiff",
-            go_rloc: "go",
+            apidiff_rloc: &apidiff_rloc,
+            go_rloc: &succeed_rloc,
             modules: &[],
         };
         let code = with_env(
@@ -1075,7 +1063,6 @@ mod tests {
                 ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
                 ("RUNFILES_MANIFEST_FILE", None),
                 ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-                ("PATH", Some(path.as_str())),
                 ("DX_DEPLOY_LIVE", Some("1")),
                 ("GITHUB_TOKEN", Some("fake")),
                 ("GH_TOKEN", Some("fake")),
@@ -1089,7 +1076,7 @@ mod tests {
                     &ReleaseBody {
                         notes: &Notes::None,
                         attestations: &[],
-                        gh_rloc: "gh",
+                        gh_rloc: &record_rloc,
                     },
                     &go_api,
                     &Signing {

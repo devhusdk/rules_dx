@@ -76,12 +76,7 @@ mod tests {
             .envs(envs.iter().copied())
             .envs(vars.iter().copied());
         let done = command.run_output().expect("run bash");
-        assert!(
-            done.status.success(),
-            "{}{}",
-            String::from_utf8_lossy(&done.stdout),
-            String::from_utf8_lossy(&done.stderr)
-        );
+        dx_testing::assert_success(&done);
     }
 
     fn expected_rc(user_root: Option<&str>) -> Vec<String> {

@@ -566,9 +566,8 @@ mod tests {
             .env("DX_OUTPUT_PIPED_CHILD", "1")
             .run_output()
             .expect("spawn piped child");
+        dx_testing::assert_success(&child);
         let out = String::from_utf8_lossy(&child.stdout);
-        let err = String::from_utf8_lossy(&child.stderr);
-        assert!(child.status.success(), "child failed: {out}{err}");
         assert!(out.contains("1 passed"), "child ran the test: {out}");
     }
 
@@ -613,8 +612,7 @@ mod tests {
         };
         let ok = spawn("empty");
         let ok_out = String::from_utf8_lossy(&ok.stdout).into_owned();
-        let ok_err = String::from_utf8_lossy(&ok.stderr).into_owned();
-        assert!(ok.status.success(), "child failed: {ok_out}{ok_err}");
+        dx_testing::assert_success(&ok);
         assert!(sentinel.exists(), "child ran the assertions: {ok_out}");
         assert_eq!(
             env::var_os("NO_COLOR"),

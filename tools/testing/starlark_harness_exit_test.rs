@@ -59,12 +59,7 @@ mod tests {
     fn a_failing_check_exits_one_and_prints_the_fail_line() {
         let output = run_case("off", "3", "2").expect("run case");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(
-            output.status.code(),
-            Some(1i32),
-            "stdout:\n{stdout}\nstderr:\n{stderr}"
-        );
+        dx_testing::assert_exit_code(&output, 1);
         assert!(stdout.contains("FAIL: off"), "{stdout}");
         assert!(
             stdout.contains("starlark_test: 0 passed, 1 failed"),
@@ -76,12 +71,7 @@ mod tests {
     fn passing_checks_exit_zero() {
         let output = run_case("sum", "3", "3").expect("run case");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(
-            output.status.code(),
-            Some(0i32),
-            "stdout:\n{stdout}\nstderr:\n{stderr}"
-        );
+        dx_testing::assert_exit_code(&output, 0);
         assert!(stdout.contains("PASS: sum"), "{stdout}");
         assert!(
             stdout.contains("starlark_test: 1 passed, 0 failed"),

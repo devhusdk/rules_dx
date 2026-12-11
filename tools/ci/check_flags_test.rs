@@ -28,11 +28,7 @@ mod tests {
         let script = recorder.to_str().expect("utf-8 path").to_owned();
         let _with_bin = command.env("DX_CHECK_BIN", script);
         let done = command.run_output().expect("run check.sh");
-        assert!(
-            done.status.success(),
-            "{}",
-            String::from_utf8_lossy(&done.stderr)
-        );
+        dx_testing::assert_success(&done);
         let text = dx_testing::read(&record);
         let mut lines = Recorded {
             check: Vec::new(),
@@ -128,11 +124,7 @@ mod tests {
             .env("BUILDBUDDY_API_KEY", "k3y")
             .run_output()
             .expect("run check.sh");
-        assert!(
-            done.status.success(),
-            "{}",
-            String::from_utf8_lossy(&done.stderr)
-        );
+        dx_testing::assert_success(&done);
         assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
     }
 }

@@ -725,7 +725,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
             .expect("next dx runs");
         let gone = wait_until_gone(query, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(query);
-        assert_eq!(next.status.code(), Some(0i32), "{next:?}");
+        dx_testing::assert_exit_code(&next, 0);
         assert!(
             gone,
             "json={json}: leftovers survived the next run\n{}\nreaped.log:\n{}",
@@ -785,7 +785,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
             .expect("next dx runs");
         let gone = wait_until_gone(build, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(build);
-        assert_eq!(next.status.code(), Some(0i32), "{next:?}");
+        dx_testing::assert_exit_code(&next, 0);
         assert!(
             gone,
             "{words:?}: leftovers survived the next run\n{}\nreaped.log:\n{}",

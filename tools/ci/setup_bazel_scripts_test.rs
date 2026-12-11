@@ -60,11 +60,7 @@ mod tests {
                 ("BB_ARGS", "--remote_cache=x"),
             ],
         );
-        assert!(
-            done.status.success(),
-            "{}",
-            String::from_utf8_lossy(&done.stderr)
-        );
+        dx_testing::assert_success(&done);
         let calls = dx_testing::read(&work.join("calls"));
         let verbs: Vec<&str> = calls
             .lines()
@@ -186,17 +182,9 @@ mod tests {
         );
         symlink(mac.apps.join("Xcode_16.app"), mac.apps.join("Xcode.app")).expect("link");
         let started = mac_run(&mac, work, "start");
-        assert!(
-            started.status.success(),
-            "{}",
-            String::from_utf8_lossy(&started.stderr)
-        );
+        dx_testing::assert_success(&started);
         let waited = mac_run(&mac, work, "wait-xcode");
-        assert!(
-            waited.status.success(),
-            "{}",
-            String::from_utf8_lossy(&waited.stderr)
-        );
+        dx_testing::assert_success(&waited);
         assert!(mac.apps.join("Xcode_16.app").exists());
         assert!(!mac.apps.join("Xcode_15.app").exists());
         assert!(mac.apps.join("Keep.app").exists());

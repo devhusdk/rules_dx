@@ -43,7 +43,7 @@ mod tests {
                 .env("DX_WINDOWS_MOUNTS", &mounts)
                 .run_output()
                 .expect("run bash");
-            assert!(done.status.success(), "{done:?}");
+            dx_testing::assert_success(&done);
             let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
             let line = rc
                 .lines()

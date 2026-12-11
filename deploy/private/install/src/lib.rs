@@ -791,7 +791,7 @@ mod tests {
 
     #[test]
     fn system_verifier_io_uses_real_files() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-install-").expect("scratch");
         let file = scratch.path().join("dx");
         fs::write(&file, b"standalone-dx-bytes-v1").expect("write file");
         let empty = scratch.path().join("empty");
@@ -862,7 +862,7 @@ mod tests {
         assert_eq!(verifier.cosign_bin(), "cosign");
         assert_eq!(verifier.gh_bin(), "gh");
         let before = (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH"));
-        let scratch = tempfile::tempdir().expect("scratch");
+        let scratch = dx_test_scratch::scratch("dx-install-").expect("scratch");
         let sentinel = scratch.path().join("ran");
         let spawn = |mode: &str| {
             Command::new(env::current_exe().expect("test binary"))

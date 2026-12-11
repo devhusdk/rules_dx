@@ -11,6 +11,3 @@ path = "src/lib.rs"
 [[bin]]
 name = "dx_verify"
 path = "src/main.rs"
-
-[dev-dependencies]
-tempfile = "3"

@@ -9,7 +9,7 @@ mod tests {
     #[test]
     fn a_manifest_without_a_lock_is_stale() {
         let lock = dx_testing::rlocation(&env::var("LOCK").expect("LOCK")).expect("lock launcher");
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-lock-subcommand-").expect("tempdir");
         fs::write(
         dir.path().join("Package.swift"),
         "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"app\")\n",

@@ -14,7 +14,6 @@ serde-sarif = "0.8"
 sevenz-rust2 = { version = "0.27", default-features = false, features = [
   "util",
 ] }
-tempfile = "3"
 tracing = "0.1"
 
 [lib]

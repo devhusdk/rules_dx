@@ -18,6 +18,3 @@ path = "subcommand_test.rs"
 
 [dependencies]
 serde_json = "1"
-
-[dev-dependencies]
-tempfile = "3"

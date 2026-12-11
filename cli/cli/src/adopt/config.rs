@@ -325,7 +325,7 @@ mod tests {
         (".dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
     ];
 
-    fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
+    fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
         for &(name, text) in files {
             let path = scratch.path().join(name);

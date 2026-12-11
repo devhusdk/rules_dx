@@ -1674,11 +1674,8 @@ mod tests {
         assert_eq!(resolve_runfiles(&direct.to_string_lossy()), direct);
     }
 
-    fn scratch(prefix: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir()
-            .expect("scratch tempdir")
+    fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch(prefix).expect("scratch tempdir")
     }
 
     #[test]

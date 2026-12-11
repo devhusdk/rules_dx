@@ -111,8 +111,6 @@ pub struct CheckConfig {
 pub struct AffectedConfig {
     #[serde(default)]
     pub base: Option<String>,
-    #[serde(default)]
-    pub whole_repo_tests: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, JsonSchema)]

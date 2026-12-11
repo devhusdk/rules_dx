@@ -1,8 +1,5 @@
 schema_version = 1
 
-[affected]
-whole_repo_tests = "//:ci_smoke"
-
 [cache]
 header = "x-buildbuddy-api-key"
 remote = "grpcs://remote.buildbuddy.io"

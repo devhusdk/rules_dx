@@ -56,11 +56,6 @@ fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.base)
 }
 
-#[inline]
-pub fn whole_repo_tests(workspace: &Path) -> Result<Option<String>, PlanError> {
-    Ok(affected_config(workspace)?.whole_repo_tests)
-}
-
 fn affected_config(workspace: &Path) -> Result<dx_config::AffectedConfig, PlanError> {
     match dx_config::load(workspace) {
         Ok(config) => Ok(config.map(|loaded| loaded.affected).unwrap_or_default()),

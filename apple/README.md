@@ -29,7 +29,7 @@ apple_ios_lib(
     name = "share",
     srcs = ["share.rs"],
     hdrs = ["share_api.h"],
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
     deployment = "17.0",
     xcode_version = "16.4",
     frameworks = ["Foundation"],
@@ -64,12 +64,17 @@ The cells:
 
 `bazel_dep(name = "rules_dx")` brings the Rust toolchains for these triples.
 
+`platforms` names the cell with exactly one `@rules_dx//apple` label:
+`ios_arm64`, `ios_sim_arm64`, or `ios_x86_64`.
+
 On its own, the library builds for its own cell at `deployment`
 (default 17.0, the lowest iOS the SDK supports). Inside an app or
 framework, it builds in that app's cell. Linux hosts skip it.
 
 The build fails when:
 
+- `platforms` is empty, lists more than one label, or names a platform
+  that is not an iOS platform label;
 - a device triple, SDK, or arch is set on a simulator cell, or the reverse;
 - `deployment` is below 17.0 or above the Xcode 16 ceiling (18.0), or
   above the iOS version of the build;
@@ -101,7 +106,7 @@ apple_ios_app(
     name = "ledger_app",
     srcs = ["main.m", "LedgerAppDelegate.m"],
     hdrs = ["LedgerAppDelegate.h"],
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "17.0",
@@ -123,6 +128,8 @@ apple_ios_app_test(
 
 - `srcs`: the native entry point that calls `UIApplicationMain`. For a
   Swift `@main` module, set `entry` instead. Never set both.
+- `platforms`: exactly one `@rules_dx//apple` label, `ios_arm64`,
+  `ios_sim_arm64`, or `ios_x86_64`, naming the app's cell.
 - `library`: any target with `CcInfo` that links one static archive,
   such as `rust_static_library`.
 - `frameworks`: XCFramework imports, as in
@@ -183,7 +190,7 @@ apple_ios_app(
     name = "ledger_app",
     entry = ":ledger_main",
     library = ":ledger_rust",
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "17.0",
@@ -209,7 +216,7 @@ skips them.
 
 #### Device apps
 
-Set `platform = "@rules_dx//apple:ios_arm64"` and
+Set `platforms = ["@rules_dx//apple:ios_arm64"]` and
 `provisioning_profile` to a `.mobileprovision` file:
 
 ```python
@@ -218,7 +225,7 @@ apple_ios_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "17.0",
-    platform = "@rules_dx//apple:ios_arm64",
+    platforms = ["@rules_dx//apple:ios_arm64"],
     library = ":ledger_rust",
     provisioning_profile = "ledger_dev.mobileprovision",
     version = "1.0",
@@ -410,7 +417,7 @@ apple_dynamic_xcframework_import(
 apple_ios_app(
     name = "till_app",
     srcs = ["main.m"],
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
     bundle_id = "com.example.till",
     version = "2.0",
     deployment = "17.0",

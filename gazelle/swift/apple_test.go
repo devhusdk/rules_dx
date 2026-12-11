@@ -28,11 +28,12 @@ func TestBundleID(t *testing.T) {
 
 func TestAppRule(t *testing.T) {
 	ios := appRule(IOSAppKind, "phone")
-	if ios.Name() != "phone_app" || ios.AttrString("entry") != ":phone" || ios.AttrString("platform") != iosPlatform {
-		t.Errorf("iOS app = %s %q %q", ios.Name(), ios.AttrString("entry"), ios.AttrString("platform"))
+	platforms := ios.AttrStrings("platforms")
+	if ios.Name() != "phone_app" || ios.AttrString("entry") != ":phone" || len(platforms) != 1 || platforms[0] != iosPlatform {
+		t.Errorf("iOS app = %s %q %q", ios.Name(), ios.AttrString("entry"), platforms)
 	}
-	if mac := appRule(MacOSAppKind, "desk"); mac.Attr("platform") != nil || mac.AttrString("bundle_id") != "com.example.desk" {
-		t.Errorf("macOS app platform = %v, bundle_id = %q", mac.Attr("platform"), mac.AttrString("bundle_id"))
+	if mac := appRule(MacOSAppKind, "desk"); mac.Attr("platforms") != nil || mac.AttrString("bundle_id") != "com.example.desk" {
+		t.Errorf("macOS app platforms = %v, bundle_id = %q", mac.Attr("platforms"), mac.AttrString("bundle_id"))
 	}
 }
 

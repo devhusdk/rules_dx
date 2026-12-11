@@ -12,6 +12,6 @@ apple_ios_app(
     name = "phone_app",
     bundle_id = "com.example.phone",
     entry = ":phone",
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
     version = "1.0",
 )

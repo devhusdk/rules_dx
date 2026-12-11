@@ -3,5 +3,5 @@ load("@rules_dx//apple:defs.bzl", "apple_ios_lib")
 apple_ios_lib(
     name = "share",
     srcs = ["share.rs"],
-    platform = "@rules_dx//apple:ios_sim_arm64",
+    platforms = ["@rules_dx//apple:ios_sim_arm64"],
 )

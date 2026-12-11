@@ -10,7 +10,7 @@ import (
 func TestCorpus(t *testing.T) {
 	list := os.Getenv("D_CORPUS_FILES")
 	if list == "" {
-		t.Skip("D_CORPUS_FILES is not set; run through Bazel")
+		t.Fatal("D_CORPUS_FILES is not set; run through Bazel")
 	}
 	files := strings.Fields(list)
 	if len(files) < 50 {

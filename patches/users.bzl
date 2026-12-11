@@ -12,6 +12,7 @@ USER_MODULES = {
     "apple_support": "apple_support",
     "avro-cpp": "avro-cpp",
     "elfutils": "elfutils",
+    "gazelle": "gazelle",
     "gcc_toolchain": "gcc_toolchain",
     "grpc": "grpc",
     "llvm": "llvm",

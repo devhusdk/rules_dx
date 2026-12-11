@@ -876,6 +876,7 @@ filegroup(
         "//patches/capnproto:module_srcs",
         "//patches/elfutils:module_srcs",
         "//patches/elvis:module_srcs",
+        "//patches/gazelle:module_srcs",
         "//patches/gcc_toolchain:module_srcs",
         "//patches/gomod-parser:module_srcs",
         "//patches/gotreesitter:module_srcs",

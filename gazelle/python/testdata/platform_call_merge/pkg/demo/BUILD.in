@@ -1,0 +1,16 @@
+load("//core:platform_key.bzl", "on_windows")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "app",
+    srcs = ["app.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":helper",
+        ":removed",
+    ] + on_windows(
+        ["@rules_python//python/runfiles"],
+        [":removed"],
+    ),
+)

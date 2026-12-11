@@ -1,0 +1,30 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+load("//core:platform_key.bzl", "on_windows")
+
+python_library(
+    name = "app",
+    srcs = ["app.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":extra",
+        ":helper",
+    ] + on_windows(
+        ["@rules_python//python/runfiles"],
+        [":removed"],
+    ),
+)
+
+python_library(
+    name = "extra",
+    srcs = ["extra.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "helper",
+    srcs = ["helper.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)

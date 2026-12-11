@@ -1,5 +1,4 @@
 load("@dx_crates//process_probe:data.bzl", "aliases")
-load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -23,13 +22,11 @@ rust_binary(
     crate_name = "process_probe",
     crate_root = "src/main.rs",
     deps = [
+        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/test_wait:dx_test_wait",
-    ] + on_windows(
-        ["//cli/os_sys:dx_os_sys"],
-        [],
-    ),
+    ],
 )
 
 rust_test(
@@ -45,6 +42,7 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath :process_probe)",
     },
     deps = [
+        "//cli/os_sys:dx_os_sys",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",

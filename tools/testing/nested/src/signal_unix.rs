@@ -1,14 +1,5 @@
-pub(crate) const SIGTERM: i32 = 15;
-pub(crate) const SIGKILL: i32 = 9;
-
-#[cfg(target_os = "linux")]
-const STOP: i32 = 19;
-#[cfg(target_os = "linux")]
-const CONT: i32 = 18;
-#[cfg(not(target_os = "linux"))]
-const STOP: i32 = 17;
-#[cfg(not(target_os = "linux"))]
-const CONT: i32 = 19;
+use dx_os_sys::process::{SIGCONT, SIGSTOP};
+pub(crate) use dx_os_sys::process::{SIGKILL, SIGTERM};
 
 pub(crate) fn send(pid: u32, sig: i32) -> bool {
     let Ok(target) = i32::try_from(pid) else {
@@ -23,11 +14,11 @@ pub(crate) fn alive(pid: u32) -> bool {
 }
 
 pub(crate) fn suspend(pid: u32) -> bool {
-    send(pid, STOP)
+    send(pid, SIGSTOP)
 }
 
 pub(crate) fn resume(pid: u32) -> bool {
-    send(pid, CONT)
+    send(pid, SIGCONT)
 }
 
 unsafe extern "C" {

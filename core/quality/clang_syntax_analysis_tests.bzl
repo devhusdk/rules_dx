@@ -6,7 +6,7 @@ load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect", "real_cc_typecheck_aspect", CC_TOOLS = "TOOLS")
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
@@ -40,16 +40,14 @@ def _macos_objc_env_impl(env, target):
 
 _macos_objc_env_test = target_test(_macos_objc_env_impl)
 
-def _no_tidy_config_impl(ctx):
+def _no_tidy_config_impl(env, target):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.true(env, len(info.diagnostics) > 0, "want one syntax replay")
     asserts.equals(env, [], info.tidy_diagnostics)
     asserts.true(env, "has no clang_tidy config" in info.tidy_error, info.tidy_error)
-    return analysistest.end(env)
 
-_no_tidy_config_test = platform_analysistest(
+_no_tidy_config_test = platform_target_test(
     _no_tidy_config_impl,
 )
 
@@ -77,31 +75,27 @@ _sourceless_test = platform_analysistest(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-def _header_only_impl(ctx):
+def _header_only_impl(env, target):
     """Checks a header-only C library parses and clang-tidies each source header as a C header, skipping generated ones."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
     asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
     asserts.equals(env, "", info.tidy_error)
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
-    return analysistest.end(env)
 
-_header_only_test = platform_analysistest(
+_header_only_test = platform_target_test(
     _header_only_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-def _header_only_cpp_impl(ctx):
+def _header_only_cpp_impl(env, target):
     """Checks a header-only library with a C++ context parses its .h header as a C++ header."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/widget.h"], info.sources)
     asserts.true(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want a C++ header parse in " + str(info.argv[0]))
     asserts.false(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want no C header parse in " + str(info.argv[0]))
-    return analysistest.end(env)
 
-_header_only_cpp_test = platform_analysistest(
+_header_only_cpp_test = platform_target_test(
     _header_only_cpp_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -120,30 +114,26 @@ _header_only_cpp_std_test = platform_analysistest(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-def _header_only_c_api_impl(ctx):
+def _header_only_c_api_impl(env, target):
     """Checks a C++ implementation_deps of a dep does not turn a header-only C library into C++."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
     asserts.true(env, ("-xc-header" in info.argv[0] or "/TC" in info.argv[0]), "want a C header parse in " + str(info.argv[0]))
     asserts.false(env, ("-xc++-header" in info.argv[0] or "/TP" in info.argv[0]), "want no C++ header parse in " + str(info.argv[0]))
-    return analysistest.end(env)
 
-_header_only_c_api_test = platform_analysistest(
+_header_only_c_api_test = platform_target_test(
     _header_only_c_api_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
-def _forwarded_impl(ctx):
+def _forwarded_impl(env, target):
     """Checks a forwarding cc_library replays its upstream's compiles, not a parse of each of its headers."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.true(env, "core/quality/testdata/clang_syntax/clean.c" in info.sources, "want the upstream compile in " + str(info.sources))
     for source in info.sources:
         asserts.false(env, source.endswith("generated.h"), "generated header replayed in " + str(info.sources))
-    return analysistest.end(env)
 
-_forwarded_test = platform_analysistest(
+_forwarded_test = platform_target_test(
     _forwarded_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
@@ -156,41 +146,35 @@ _cuda_unavailable = rule(
     doc = "A CUDA toolchain that fails analysis, like one whose EULA is not accepted.",
 )
 
-def _imported_impl(ctx):
+def _imported_impl(env, target):
     """Checks a cc_import's workspace headers get a syntax replay under the cc typecheck bundle."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
-    return analysistest.end(env)
 
-_imported_test = platform_analysistest(
+_imported_test = platform_target_test(
     _imported_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_typecheck_aspect],
 )
 
-def _consumer_forwarded_impl(ctx):
+def _consumer_forwarded_impl(env, target):
     """Checks a forwarder of a rule kind rules_dx does not know reports its upstream's compiles."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/clean.c"], info.sources)
-    return analysistest.end(env)
 
-_consumer_forwarded_test = platform_analysistest(
+_consumer_forwarded_test = platform_target_test(
     _consumer_forwarded_impl,
     extra_target_under_test_aspects = [clang_syntax_aspect, real_cc_typecheck_aspect],
 )
 
 _CUDA_UNAVAILABLE_TOOLCHAIN = "clang_syntax_analysis_cuda_unavailable_toolchain"
 
-def _without_cuda_impl(ctx):
+def _without_cuda_impl(env, target):
     """Checks plain C/C++ lint never resolves the CUDA toolchain."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.equals(env, ["core/quality/testdata/clang_syntax/dep.h"], info.sources)
     asserts.true(env, len(info.tidy_diagnostics) > 0, "want a clang-tidy replay")
-    return analysistest.end(env)
 
-_without_cuda_test = platform_analysistest(
+_without_cuda_test = platform_target_test(
     _without_cuda_impl,
     config_settings = {"//command_line_option:extra_toolchains": [str(Label("//core/quality/tests:" + _CUDA_UNAVAILABLE_TOOLCHAIN))]},
     extra_target_under_test_aspects = [clang_syntax_aspect],
@@ -207,13 +191,11 @@ _unread_config = rule(
 
 _UNREAD_CONFIG = "clang_syntax_analysis_unread_config"
 
-def _other_configs_unread_impl(ctx):
+def _other_configs_unread_impl(env, target):
     """Checks the C/C++ aspects analyze while every other tool's config flag names a config that fails analysis."""
-    env = analysistest.begin(ctx)
-    asserts.true(env, ClangSyntaxInfo in analysistest.target_under_test(env), "want a clang syntax replay")
-    return analysistest.end(env)
+    asserts.true(env, ClangSyntaxInfo in target, "want a clang syntax replay")
 
-_other_configs_unread_test = platform_analysistest(
+_other_configs_unread_test = platform_target_test(
     _other_configs_unread_impl,
     config_settings = {
         str(Label("//config:" + flag)): str(Label("//core/quality/tests:" + _UNREAD_CONFIG))

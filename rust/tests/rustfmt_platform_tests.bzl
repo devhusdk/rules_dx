@@ -1,7 +1,7 @@
 """Analysis tests for the Rust quality aspects on a platform with and one without a Rust toolchain."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
@@ -39,13 +39,11 @@ _missing_tools_test = platform_analysistest(
 )
 
 def _make(platform):
-    def _impl(ctx):
-        env = analysistest.begin(ctx)
-        info = analysistest.target_under_test(env)[_RustfmtInfo]
+    def _impl(env, target):
+        info = target[_RustfmtInfo]
         asserts.true(env, info.resolved, "rustfmt resolves for " + platform)
-        return analysistest.end(env)
 
-    return platform_analysistest(
+    return platform_target_test(
         _impl,
         config_settings = {"//command_line_option:platforms": str(Label(platform))},
     )

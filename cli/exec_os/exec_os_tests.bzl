@@ -1,26 +1,22 @@
 """Analysis tests for exec_os."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load(":defs.bzl", "ExecOsInfo")
 
 visibility("private")
 
-def _windows_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, analysistest.target_under_test(env)[ExecOsInfo].windows)
-    return analysistest.end(env)
+def _windows_impl(env, target):
+    asserts.true(env, target[ExecOsInfo].windows)
 
-def _default_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.false(env, analysistest.target_under_test(env)[ExecOsInfo].windows)
-    return analysistest.end(env)
+def _default_impl(env, target):
+    asserts.false(env, target[ExecOsInfo].windows)
 
-_windows_test = platform_analysistest(
+_windows_test = platform_target_test(
     _windows_impl,
     config_settings = {"//command_line_option:platforms": [str(Label(":windows_x64"))]},
 )
-_default_test = platform_analysistest(
+_default_test = platform_target_test(
     _default_impl,
     config_settings = {"//command_line_option:platforms": [str(Label(":linux_x64"))]},
 )

@@ -1,7 +1,7 @@
 """Analysis tests for the Rust link flags and linker the Windows cross targets resolve to."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "rust_libstdcxx_upstream")
 
 _COMPILER = str(Label("//cc:compiler"))
@@ -51,15 +51,13 @@ _linker_probe = rule(
     toolchains = [_RUST_TOOLCHAIN_TYPE],
 )
 
-def _linker_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[_LinkerInfo]
+def _linker_impl(env, target):
+    info = target[_LinkerInfo]
     asserts.equals(env, "direct", info.type)
     asserts.equals(env, "rust", info.preference)
-    return analysistest.end(env)
 
 def _make_linker(platform):
-    return platform_analysistest(
+    return platform_target_test(
         _linker_impl,
         config_settings = {
             "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),

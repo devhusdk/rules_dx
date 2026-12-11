@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 
 def _failure_test(platform, extra_toolchains = []):
     settings = {"//command_line_option:platforms": str(Label(platform))}
@@ -89,15 +89,13 @@ x64_action_test = _cell_test(_action_impl, "//tools/platforms:windows_x86_64_no_
 
 arm64_action_test = _cell_test(_action_impl, "//tools/platforms:windows_arm64_no_msvc")
 
-def _sign_env_impl(ctx):
-    env = analysistest.begin(ctx)
-    environment = analysistest.target_under_test(env)[RunEnvironmentInfo].environment
+def _sign_env_impl(env, target):
+    environment = target[RunEnvironmentInfo].environment
     asserts.equals(env, ["app.msix", "app.msix.identity.json"], sorted([p.split("/")[-1] for p in environment["DX_MSIX_PACKAGE"].split(" ")]))
     tools = [p.split("/")[-1] for p in environment["DX_MSIX_SIGNTOOL"].split(" ")]
     asserts.true(env, "signtool.exe" in tools, "signtool.exe missing from " + str(tools))
-    return analysistest.end(env)
 
-sign_env_test = platform_analysistest(_sign_env_impl)
+sign_env_test = platform_target_test(_sign_env_impl)
 
 def _sign_build_impl(ctx):
     env = analysistest.begin(ctx)

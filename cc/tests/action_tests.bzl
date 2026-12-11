@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
 _COMPILER = str(Label("//cc:compiler"))
@@ -86,15 +86,13 @@ _compile_env = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def _gcc_path_impl(ctx):
-    env = analysistest.begin(ctx)
-    path = analysistest.target_under_test(env)[_CompileEnvInfo].env.get("PATH", "")
+def _gcc_path_impl(env, target):
+    path = target[_CompileEnvInfo].env.get("PATH", "")
     asserts.true(env, path != "", "no PATH in the compile environment")
     for entry in path.split(":"):
         asserts.true(env, "dx_gcc_linux_x86_64" in entry, "PATH entry outside the pinned GCC: %s in %s" % (entry, path))
-    return analysistest.end(env)
 
-_gcc_path_test = platform_analysistest(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
+_gcc_path_test = platform_target_test(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
 
 _gcc_test = platform_analysistest(_gcc_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _gcc_arm64_test = platform_analysistest(

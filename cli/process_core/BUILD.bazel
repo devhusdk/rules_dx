@@ -42,6 +42,8 @@ rust_library(
         "//dotnet/private/fuzz:__pkg__",
         "//dotnet/private/tools/coverage:__pkg__",
         "//dx:__subpackages__",
+        "//go/private:__pkg__",
+        "//haskell/private:__pkg__",
         "//javascript/private/quality/launcher:__pkg__",
         "//julia/private/tools:__pkg__",
         "//php/private/coverage:__pkg__",
@@ -49,6 +51,7 @@ rust_library(
         "//rust/private/tools/bench_report:__pkg__",
         "//rust/private/tools/cargo:__pkg__",
         "//rust/private/tools/shard_runner:__pkg__",
+        "//zig/private:__pkg__",
     ],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",

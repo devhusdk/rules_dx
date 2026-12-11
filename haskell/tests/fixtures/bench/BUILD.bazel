@@ -24,14 +24,14 @@ haskell_bench(
 dx_bench_output_test(
     name = "sum_bench_run_test",
     command = [
-        "$(rootpath //haskell/private:bench_run.sh)",
+        "$(rootpath //haskell/private:bench_run)",
         "$(rootpath :sum_bench_bin)",
         "--stdev",
         "100",
     ],
     data = [
         ":sum_bench_bin",
-        "//haskell/private:bench_run.sh",
+        "//haskell/private:bench_run",
     ],
     names = [
         "All.sum ns/op",

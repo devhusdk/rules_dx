@@ -960,9 +960,10 @@ mod tests {
             .expect("git init"),
         );
         let repo_dir = repo.display().to_string();
+        let closed = closed_origin();
         let check = NpmApiCheck {
             baseline: Baseline::Git,
-            registry: "http://127.0.0.1:9",
+            registry: &closed,
             api_extractor: &unused,
         };
         let outcome = with_env(&[("BUILD_WORKSPACE_DIRECTORY", Some(&repo_dir))], || {

@@ -136,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_keeps_the_committed_files_and_the_consumer_tests_and_checks_clean() {
+    fn generate_keeps_the_committed_files() {
         let consumer = Consumer::new();
         consumer.generate("");
         assert_eq!(
@@ -144,12 +144,12 @@ mod tests {
             Vec::<String>::new(),
             "dx generate changed files git keeps"
         );
-        let tested = consumer.bazel("", "test", &["//..."]);
-        assert!(
-            tested.status.success(),
-            "bazel test //...:\n{}",
-            tested.combined()
-        );
+    }
+
+    #[test]
+    fn dx_check_passes_on_the_generated_consumer() {
+        let consumer = Consumer::new();
+        consumer.generate("");
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);

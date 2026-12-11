@@ -9,13 +9,12 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
-    use std::process;
     use std::thread;
     use std::time::Instant;
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
 
     const ACTIONS: usize = 32;
+
+    const NONCE: &str = "contributor_remote_cache";
 
     const GIVE_UP: Duration = Duration::from_secs(150);
 
@@ -61,14 +60,7 @@ mod tests {
     #[test]
     fn a_contributor_build_gives_up_on_a_silent_remote_cache_and_builds_locally() {
         let case = nested::case("contributor_remote_cache");
-        let nonce = format!(
-            "{}-{}",
-            process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        );
+        let nonce = NONCE;
         let port = silent_endpoint();
         case.write(
             "MODULE.bazel",

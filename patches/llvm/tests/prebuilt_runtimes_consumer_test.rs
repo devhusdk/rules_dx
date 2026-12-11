@@ -112,21 +112,22 @@ cc_static_library(
         case.write("greet.cc", GREET_CC);
         let missing = dx_testing::scratch_dir("absent").join("llvm-project");
         let override_flag = format!("--override_repository={LLVM_PROJECT}={}", missing.display());
-        let bazel = |command: &str, target: &str| {
-            case.bazel(&[
+        let bazel = |command: &str, targets: &[&str]| {
+            let mut args = vec![
                 command,
                 "--color=no",
                 "--curses=no",
                 "--experimental_output_paths=off",
                 &override_flag,
-                target,
-            ])
+            ];
+            args.extend(targets);
+            case.bazel(&args)
         };
-        let build = bazel("build", "//:all");
-        let actions = bazel("aquery", "//:all");
+        let build = bazel("build", &["//:greet_shared", "//:greet_static"]);
+        let actions = bazel("aquery", &["//:all"]);
         let targets = [("//:c_bin", "from c"), ("//:cc_bin", "from c++")];
-        let runs = targets.map(|(target, _)| bazel("run", target));
-        let control = bazel("query", SOURCE_ONLY);
+        let runs = targets.map(|(target, _)| bazel("run", &[target]));
+        let control = bazel("query", &[SOURCE_ONLY]);
         drop(case);
 
         assert!(build.status.success(), "build:\n{}", build.combined());

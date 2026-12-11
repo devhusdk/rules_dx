@@ -1,5 +1,5 @@
-# The rule sets the //tools/testing/consumer go_prebuilt_guard_test, rust_prebuilt_guard_test and
-# java_prebuilt_guard_test consumers may fetch only for one of their languages.
+# The rule sets the //tools/testing/consumer prebuilt_guard_consumer_test
+# consumer may fetch only for one of their languages.
 # `<canonical repo> <lang>...  # reason`, or `<canonical repo> *  # reason` for any consumer.
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
 rules_dart+ dart flutter  # only the dart and flutter rules load it

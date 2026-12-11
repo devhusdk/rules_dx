@@ -1,7 +1,7 @@
 """MSIX pin, license and identity-rule coverage."""
 
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
-load("//msix/private:defs.bzl", "WINDOWS_CASES", "extra_constraints", "publisher_cn")
+load("//msix/private:defs.bzl", "WINDOWS_ONLY", "extra_constraints", "publisher_cn")
 load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_VERSION", "LICENSE")
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")
 load("//msix/private:validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
@@ -18,8 +18,7 @@ def _checks():
         expect_true("accepted hub has no error", UNACCEPTED not in accepted and "error =" not in accepted),
         expect_contains("unaccepted hub names the license", unaccepted, LICENSE),
         expect_true("unaccepted hub downloads nothing", "bin/" not in unaccepted),
-        expect_equal("windows is compatible", WINDOWS_CASES[Label("@platforms//os:windows")], []),
-        expect_equal("other platforms are incompatible and unsupported", [str(label) for label in WINDOWS_CASES["//conditions:default"]], [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:msix_unsupported"))]),
+        expect_equal("windows is compatible and other platforms are incompatible and unsupported", str(WINDOWS_ONLY), str(select({"@platforms//os:windows": [], "//conditions:default": [Label("@platforms//:incompatible"), Label("//core/platforms:msix_unsupported")]}))),
         expect_equal("windows is not repeated", extra_constraints(["@platforms//os:windows", "//x:y"]), ["//x:y"]),
         expect_equal("good min version", msix_named_version_errors("min_version", "10.0.17763.0"), []),
         expect_true("short min version", len(msix_named_version_errors("min_version", "10.0")) == 1),

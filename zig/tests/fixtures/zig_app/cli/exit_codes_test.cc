@@ -1,11 +1,23 @@
+#include <cstddef>
 #include <cstdlib>
 #include <exception>
 #include <fstream>
+#include <ios>
 #include <iostream>
 #include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "rules_cc/cc/runfiles/runfiles.h"
 
@@ -14,6 +26,7 @@ namespace {
 struct Result {
   int code;
   std::string out;
+  std::string err;
 };
 
 std::string trimmed(std::string text) {
@@ -29,21 +42,105 @@ std::string slurp(const std::string &path) {
                              std::istreambuf_iterator<char>()));
 }
 
-Result capture(const std::string &command, const std::string &out_path) {
-  const std::string full =
 #ifdef _WIN32
-      "\"" + command + " > \"" + out_path + "\"\"";
+std::wstring widen(const std::string &text) {
+  if (text.empty()) {
+    return {};
+  }
+  const int size = MultiByteToWideChar(
+      CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+  std::wstring wide(static_cast<std::size_t>(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                      wide.data(), size);
+  return wide;
+}
+
+HANDLE open_log(const std::string &path) {
+  SECURITY_ATTRIBUTES attrs{};
+  attrs.nLength = sizeof(attrs);
+  attrs.bInheritHandle = TRUE;
+  return CreateFileW(widen(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                     &attrs, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+int spawn(const std::string &exe, const std::vector<std::string> &args,
+          const std::string &out_path, const std::string &err_path) {
+  std::wstring command = L"\"" + widen(exe) + L"\"";
+  for (const std::string &arg : args) {
+    command += L" \"" + widen(arg) + L"\"";
+  }
+  const HANDLE out = open_log(out_path);
+  const HANDLE err = open_log(err_path);
+  if (out == INVALID_HANDLE_VALUE || err == INVALID_HANDLE_VALUE) {
+    return -1;
+  }
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  startup.dwFlags = STARTF_USESTDHANDLES;
+  startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+  startup.hStdOutput = out;
+  startup.hStdError = err;
+  PROCESS_INFORMATION process{};
+  int code = -1;
+  if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0,
+                     nullptr, nullptr, &startup, &process) != 0) {
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exit = 0;
+    if (GetExitCodeProcess(process.hProcess, &exit) != 0) {
+      code = static_cast<int>(exit);
+    }
+    CloseHandle(process.hProcess);
+    CloseHandle(process.hThread);
+  }
+  CloseHandle(out);
+  CloseHandle(err);
+  return code;
+}
 #else
-      command + " > \"" + out_path + "\"";
+int spawn(const std::string &exe, const std::vector<std::string> &args,
+          const std::string &out_path, const std::string &err_path) {
+  std::vector<std::string> words = {exe};
+  words.insert(words.end(), args.begin(), args.end());
+  std::vector<char *> argv;
+  argv.reserve(words.size() + 1);
+  for (std::string &word : words) {
+    argv.push_back(word.data());
+  }
+  argv.push_back(nullptr);
+  posix_spawn_file_actions_t actions;
+  if (posix_spawn_file_actions_init(&actions) != 0) {
+    return -1;
+  }
+  constexpr mode_t kMode = 0600;
+  const int flags = O_WRONLY | O_CREAT | O_TRUNC;
+  int code = -1;
+  pid_t pid = 0;
+  if (posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO,
+                                       out_path.c_str(), flags, kMode) == 0 &&
+      posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
+                                       err_path.c_str(), flags, kMode) == 0 &&
+      posix_spawn(&pid, exe.c_str(), &actions, nullptr, argv.data(), environ) ==
+          0) {
+    int status = 0;
+    if (waitpid(pid, &status, 0) == pid) {
+      constexpr unsigned kSignalMask = 0x7fU;
+      constexpr unsigned kExitShift = 8U;
+      const auto raw = static_cast<unsigned>(status);
+      code =
+          (raw & kSignalMask) == 0U ? static_cast<int>(raw >> kExitShift) : -1;
+    }
+  }
+  posix_spawn_file_actions_destroy(&actions);
+  return code;
+}
 #endif
-  const int status = std::system(full.c_str());
-#ifdef _WIN32
-  const int code = status;
-#else
-  const unsigned raw = static_cast<unsigned>(status);
-  const int code = (raw & 0x7fU) == 0U ? static_cast<int>(raw >> 8U) : -1;
-#endif
-  return {code, slurp(out_path)};
+
+Result capture(const std::string &exe, const std::vector<std::string> &args,
+               const std::string &tmp) {
+  const std::string out_path = tmp + "/stdout.txt";
+  const std::string err_path = tmp + "/stderr.txt";
+  const int code = spawn(exe, args, out_path, err_path);
+  return {code, slurp(out_path), slurp(err_path)};
 }
 
 int run_test(int argc, const char *const *argv) {
@@ -58,14 +155,17 @@ int run_test(int argc, const char *const *argv) {
     std::cerr << "runfiles: " << error << "\n";
     return 1;
   }
-  const std::string bin = runfiles->Rlocation(argv[1]);
-  const char *tmp = std::getenv("TEST_TMPDIR");
-  if (bin.empty() || tmp == nullptr) {
-    std::cerr << "missing manifest binary or TEST_TMPDIR\n";
+  const char *tmp_env = std::getenv("TEST_TMPDIR");
+  if (tmp_env == nullptr) {
+    std::cerr << "missing TEST_TMPDIR\n";
     return 1;
   }
-  const std::string err_path = std::string(tmp) + "/stderr.txt";
-  const std::string out_path = std::string(tmp) + "/stdout.txt";
+  const std::string tmp = tmp_env;
+  const std::string bin = runfiles->Rlocation(argv[1]);
+  if (bin.empty()) {
+    std::cerr << "missing manifest binary\n";
+    return 1;
+  }
   const std::string report = "lamp 4 x 1250 = 5000\n"
                              "cable 12 x 199 = 2388\n"
                              "fuse 0 x 35 = 0\n"
@@ -74,30 +174,26 @@ int run_test(int argc, const char *const *argv) {
                              "digest 2d2cd74489c77bdd";
   const std::string usage = "usage: manifest [report | get NAME]";
   struct Case {
-    std::string args;
+    std::vector<std::string> args;
     int code;
     std::string out;
     std::string err;
   };
   const std::vector<Case> cases = {
-      {"", 0, report, ""},
-      {" report", 0, report, ""},
-      {" get cable", 0, "cable 12 @ 199", ""},
-      {" get bulb", 4, "", "manifest: no item bulb"},
-      {" sell", 2, "", usage},
-      {" get", 2, "", usage},
+      {{}, 0, report, ""},
+      {{"report"}, 0, report, ""},
+      {{"get", "cable"}, 0, "cable 12 @ 199", ""},
+      {{"get", "bulb"}, 4, "", "manifest: no item bulb"},
+      {{"sell"}, 2, "", usage},
+      {{"get"}, 2, "", usage},
   };
   int failures = 0;
   for (const Case &c : cases) {
-    std::string command = "\"";
-    command.append(bin).append("\"").append(c.args);
-    command.append(" 2> \"").append(err_path).append("\"");
-    const Result got = capture(command, out_path);
-    const std::string err = slurp(err_path);
-    if (got.code != c.code || trimmed(got.out) != c.out || err != c.err) {
-      std::cerr << "FAIL:" << c.args << " -> " << got.code << " '"
-                << trimmed(got.out) << "' '" << err << "' (want " << c.code
-                << " '" << c.out << "' '" << c.err << "')\n";
+    const Result got = capture(bin, c.args, tmp);
+    if (got.code != c.code || got.out != c.out || got.err != c.err) {
+      std::cerr << "FAIL: " << c.args.size() << " args -> " << got.code << " '"
+                << got.out << "' '" << got.err << "' (want " << c.code << " '"
+                << c.out << "' '" << c.err << "')\n";
       ++failures;
     }
   }

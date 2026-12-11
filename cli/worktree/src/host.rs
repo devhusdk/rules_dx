@@ -3030,7 +3030,6 @@ mod tests {
         assert_eq!(output_base_idle(&base), Some(true));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_missing_lock_file_is_unknown_and_use_follows_the_newest_file() {
         let scratch = dx_test_scratch::scratch("dx-wt-used-").unwrap();

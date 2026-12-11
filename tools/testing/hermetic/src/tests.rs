@@ -769,7 +769,6 @@ fn the_consumer_materializes_from_dx_init() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn materialize_reports_each_missing_input() {
     let real = runfiles_manifest();
@@ -787,11 +786,11 @@ fn materialize_reports_each_missing_input() {
         "{missing_err}"
     );
     let mut failing = real.clone();
-    failing.dx = PathBuf::from("/usr/bin/false");
+    failing.dx = dx_testing::sidecar_tool(&dir.path().join("failing-dx"), "", "", 1);
     let failing_err = materialize(&failing, &dir.path().join("b"), source, "cc").unwrap_err();
     assert!(failing_err.starts_with("dx init failed: "), "{failing_err}");
     let mut silent = real.clone();
-    silent.dx = PathBuf::from("/usr/bin/true");
+    silent.dx = dx_testing::sidecar_tool(&dir.path().join("silent-dx"), "", "", 0);
     let silent_err = materialize(&silent, &dir.path().join("c"), source, "cc").unwrap_err();
     assert!(
         silent_err.starts_with("dx init wrote no MODULE.bazel: "),
@@ -1317,7 +1316,6 @@ fn fake_elf() -> Vec<u8> {
     head
 }
 
-#[cfg(unix)]
 #[test]
 fn bazelisk_comes_from_the_override_then_path() {
     let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
@@ -1325,8 +1323,15 @@ fn bazelisk_comes_from_the_override_then_path() {
     let second = dir.path().join("second");
     fs::create_dir_all(&first).unwrap();
     fs::create_dir_all(second.join("bazelisk")).unwrap();
-    fs::write(second.join("bazel"), fake_elf()).unwrap();
-    let path = format!("{}::{}", first.display(), second.display());
+    fs::write(
+        second.join(dx_path::host::host_filename("bazel")),
+        fake_elf(),
+    )
+    .unwrap();
+    let path = env::join_paths([first.as_path(), Path::new(""), second.as_path()])
+        .unwrap()
+        .into_string()
+        .unwrap();
     let chosen = dir.path().join("chosen");
     fs::write(&chosen, fake_elf()).unwrap();
     assert_eq!(
@@ -1335,10 +1340,11 @@ fn bazelisk_comes_from_the_override_then_path() {
     );
     assert_eq!(
         find_bazelisk(Some(""), &path).unwrap(),
-        second.join("bazel")
+        second.join(dx_path::host::host_filename("bazel"))
     );
-    fs::write(first.join("bazelisk"), fake_elf()).unwrap();
-    assert_eq!(find_bazelisk(None, &path).unwrap(), first.join("bazelisk"));
+    let bazelisk = first.join(dx_path::host::host_filename("bazelisk"));
+    fs::write(&bazelisk, fake_elf()).unwrap();
+    assert_eq!(find_bazelisk(None, &path).unwrap(), bazelisk);
     let err = find_bazelisk(None, "").unwrap_err();
     assert_eq!(
         err,
@@ -1346,11 +1352,10 @@ fn bazelisk_comes_from_the_override_then_path() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn bazelisk_refuses_wrapper_scripts() {
     let dir = dx_test_scratch::scratch("dx-hermetic-").unwrap();
-    let wrapper = dir.path().join("bazel");
+    let wrapper = dir.path().join(dx_path::host::host_filename("bazel"));
     fs::write(&wrapper, "#!/usr/bin/env bash\nexec bazelisk \"$@\"\n").unwrap();
     let err = find_bazelisk(Some(&wrapper.to_string_lossy()), "").unwrap_err();
     assert_eq!(
@@ -1377,10 +1382,16 @@ fn bazelisk_refuses_wrapper_scripts() {
     let missing = dir.path().join("missing");
     let _error7 =
         find_bazelisk(Some(&missing.to_string_lossy()), "").expect_err("expected an error");
-    let real = dir.path().join("real").join("bazel");
+    let real = dir
+        .path()
+        .join("real")
+        .join(dx_path::host::host_filename("bazel"));
     fs::create_dir_all(real.parent().unwrap()).unwrap();
     fs::write(&real, fake_elf()).unwrap();
-    let both = format!("{}:{}", path, real.parent().unwrap().display());
+    let both = env::join_paths([Path::new(&path), real.parent().unwrap()])
+        .unwrap()
+        .into_string()
+        .unwrap();
     assert_eq!(find_bazelisk(None, &both).unwrap(), real);
 }
 

@@ -1,19 +1,21 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/coverage:sh_test.bzl", "sh_test")
+load("//rust:defs.bzl", "rust_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-sh_test(
+rust_test(
     name = "conformance",
-    srcs = ["clean.sh"],
+    size = "small",
+    srcs = ["conformance_test.rs"],
 )
 
-sh_test(
+rust_test(
     name = "lint_dirty",
-    srcs = ["lint_dirty.sh"],
+    size = "small",
+    srcs = ["lint_dirty_test.rs"],
     tags = ["manual"],
 )
 

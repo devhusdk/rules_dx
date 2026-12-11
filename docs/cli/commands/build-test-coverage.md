@@ -170,10 +170,12 @@ JSON carries the process counts as `actions.processes` in `command_finished`: `{
 
 Each Bazel failure prints a `dx: build failure:` line with its compiler diagnostics. dx reads rustc, clippy, and the gcc-style output of cc, javac, go, kotlinc, scalac, tsc, csc and swiftc. JSON adds a `build_failure` event per failure.
 
-`dx test` prints one line per failed result:
+`dx test` prints one line per failed result, then the last 40 lines of its `test.log`, at most 8 KiB, indented by two spaces:
 
 ```text
 dx: failed: //pkg:test: case_a, case_b and 2 more (log: <path>/test.log)
+  case_b: expected 3, got 4
+  FAILED: 2 of 5 cases
 ```
 
 `dx test` and `dx coverage` print each failed result as soon as its test finishes. Every 60 seconds they print a count on stderr:
@@ -182,7 +184,7 @@ dx: failed: //pkg:test: case_a, case_b and 2 more (log: <path>/test.log)
 dx: test: 12/40 tests finished, 1 failed, 3m00s
 ```
 
-JSON adds a `test_outcome` event per result that did not plainly pass. Each case in it has `classname`, `name`, `outcome` and `message`. It also has `file` and `line` when the report's `file` and `line` attributes, or the first workspace-relative `path:line` in the failure text, give them. `results.json` cases carry the same fields.
+JSON adds a `test_outcome` event per result that did not plainly pass. A failed result carries `log_path` and `log_tail`, the same tail of `test.log`. Each case in it has `classname`, `name`, `outcome` and `message`. It also has `file` and `line` when the report's `file` and `line` attributes, or the first workspace-relative `path:line` in the failure text, give them. `results.json` cases carry the same fields.
 
 `dx coverage` prints the total, such as `dx: coverage 83.4% (1204/1444 lines)`. With a `[coverage] min`, the minimum check prints the total instead. Then it lists up to ten least covered files as `percent covered/eligible path`. JSON carries the totals in the `coverage` event.
 

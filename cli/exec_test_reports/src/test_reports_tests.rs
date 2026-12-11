@@ -376,6 +376,23 @@ fn an_outcome_that_fails_to_build_ends_the_stream_once() {
     assert_eq!(events[0]["code"], "invalid_result");
 }
 
+#[test]
+fn text_failure_prints_the_log_tail_under_the_failed_line() {
+    let outcome = TestOutcome {
+        log_path: Some("bazel-out/t/test.log".to_owned()),
+        log_tail: Some("first\nboom happened".to_owned()),
+        outcome: "failed".to_owned(),
+        target: "//a:t".to_owned(),
+        ..TestOutcome::default()
+    };
+    let mut err = Vec::new();
+    super::report::write_failed_line(&mut err, &outcome);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "dx: failed: //a:t (log: bazel-out/t/test.log)\n  first\n  boom happened\n"
+    );
+}
+
 fn coverage_run(statuses: &[(&str, &str)]) -> TestEvents {
     TestEvents {
         results: statuses

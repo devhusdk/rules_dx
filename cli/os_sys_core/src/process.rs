@@ -1,11 +1,11 @@
 #[cfg(target_os = "linux")]
 use core::mem;
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 use core::str;
 use rustix::io::Errno;
 use rustix::process;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions};
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 use std::fs;
 use std::io;
 
@@ -169,14 +169,14 @@ pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[inline]
 pub fn die_with_parent(signo: i32) -> io::Result<()> {
     process::set_parent_process_death_signal(Some(signal_of(signo)?))?;
     Ok(())
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[must_use]
 #[inline]
 pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
@@ -187,7 +187,7 @@ pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
         .nth(19)
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[must_use]
 #[inline]
 pub fn start_time(pid: u32) -> Option<String> {

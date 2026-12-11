@@ -8,12 +8,12 @@ use std::os::fd::{AsFd, OwnedFd};
 
 #[inline]
 pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         use rustix::pipe::PipeFlags;
         Ok(pipe::pipe_with(PipeFlags::CLOEXEC | PipeFlags::NONBLOCK)?)
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    #[cfg(not(target_os = "linux"))]
     {
         use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
         use rustix::io::fcntl_setfd;

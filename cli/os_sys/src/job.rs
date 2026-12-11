@@ -48,12 +48,12 @@ pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
 }
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 const fn user_sent(code: i32) -> bool {
     code <= 0
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 const fn user_sent(_code: i32) -> bool {
     true
 }
@@ -140,13 +140,13 @@ fn quit() -> ! {
 }
 
 fn watch(parent: i32, report: i32) -> ! {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     use crate::process::die_with_parent;
     match process::setpgid(None, None) {
         Ok(()) | Err(_) => {}
     }
     close_others(report);
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     drop(die_with_parent(libc::SIGKILL));
     if process::getppid().map(|pid| pid.as_raw_nonzero().get()) != Some(parent) {
         quit();

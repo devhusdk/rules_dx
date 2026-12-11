@@ -78,7 +78,7 @@ fn an_unattributed_signal_reaches_the_child() {
     );
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn stat_start_reads_the_twenty_second_field_after_the_name() {
     let stat = b"42 (a) b) c) S 1 42 42 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 98765 1 2\n";

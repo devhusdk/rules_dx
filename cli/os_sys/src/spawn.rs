@@ -14,7 +14,7 @@ use std::os::unix::process::CommandExt as _;
 use std::process;
 use std::process::Command;
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 #[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
     use crate::process::die_with_parent as die_with_parent_death;

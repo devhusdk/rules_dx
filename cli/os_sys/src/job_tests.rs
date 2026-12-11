@@ -7,12 +7,12 @@ use std::sync::Mutex;
 
 static STATICS: Mutex<()> = Mutex::new(());
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 const KERNEL: (i32, bool) = (libc::SI_KERNEL, false);
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 const KERNEL: (i32, bool) = (0x80, true);
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
     let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
@@ -30,7 +30,7 @@ fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     info
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(target_os = "linux"))]
 fn info_from(pid: i32, code: i32) -> libc::siginfo_t {
     // SAFETY: siginfo_t is plain C data for which all-zero is valid.
     let mut info: libc::siginfo_t = unsafe { mem::zeroed() };

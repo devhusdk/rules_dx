@@ -41,11 +41,8 @@ def julia_source_toolchain_target(name):
 _STOCK_PLATFORMS = {
     "aarch64_apple_darwin": platform_constraints("macos_arm64"),
     "aarch64_linux_gnu": platform_constraints("linux_arm64"),
-    "i686_linux_gnu": ["@platforms//os:linux", "@platforms//cpu:i386"],
-    "i686_w64_mingw32": ["@platforms//os:windows", "@platforms//cpu:i386"],
     "x86_64_apple_darwin": platform_constraints("macos_x86_64"),
     "x86_64_linux_gnu": platform_constraints("linux_x86_64"),
-    "x86_64_unknown_freebsd": ["@platforms//os:freebsd", "@platforms//cpu:x86_64"],
     "x86_64_w64_mingw32": platform_constraints("windows_x86_64"),
 }
 

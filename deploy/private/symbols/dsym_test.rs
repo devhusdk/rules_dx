@@ -2,10 +2,10 @@ use dx_testing::{env_file, must};
 use std::path::{Path, PathBuf};
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-    let argv: Vec<&str> = core::iter::once(subcommand)
+    let full: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
-    must(dx_testing::run(&env_file("DX"), &argv, &[]), subcommand)
+    must(dx_testing::run(&env_file("DX"), &full, &[]), subcommand)
 }
 
 fn read(path: &Path) -> Vec<u8> {

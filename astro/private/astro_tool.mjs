@@ -45,7 +45,7 @@ function materialize(root, out) {
 	const execroot = root.slice(0, root.length - relative.length);
 	if (path.join(execroot, relative) !== root) usage(`${root} does not end in ${relative}`);
 	const hash = createHash("sha256").update(relative).digest("hex").slice(0, 16);
-	const base = path.join(os.tmpdir(), `astro-src-${hash}`);
+	const base = path.join(fs.realpathSync(os.tmpdir()), `astro-src-${hash}`);
 	fs.rmSync(base, { recursive: true, force: true });
 	const copy = path.join(base, relative);
 	fs.mkdirSync(copy, { recursive: true });

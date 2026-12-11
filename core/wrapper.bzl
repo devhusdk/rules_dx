@@ -665,9 +665,11 @@ def dx_binary_forward_kwargs(kwargs):
 
 DX_UPSTREAM_TAG = "manual"
 
+_RUN_ONLY_TAGS = ["no-sandbox"]
+
 def dx_upstream_tags(tags):
-    """Returns private upstream tags: user tags with skip markers, plus DX_UPSTREAM_TAG."""
-    out = upstream_tags(tags)
+    """Returns private upstream tags: user tags minus run-only ones, with skip markers, plus DX_UPSTREAM_TAG."""
+    out = [tag for tag in upstream_tags(tags) if tag not in _RUN_ONLY_TAGS]
     if DX_UPSTREAM_TAG not in out:
         out = out + [DX_UPSTREAM_TAG]
     return out

@@ -108,44 +108,33 @@ func TestBuildSnapshotRestore(t *testing.T) {
 }
 
 func TestBuildSnapshotRecordErrors(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("permissions are not enforced for root")
-	}
 	dir := t.TempDir()
-	locked := filepath.Join(dir, "locked")
-	if err := os.Mkdir(locked, 0o755); err != nil {
+	keep := filepath.Join(dir, "BUILD")
+	if err := os.WriteFile(keep, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	unreadable := filepath.Join(dir, "unreadable")
-	if err := os.WriteFile(unreadable, []byte("keep"), 0o000); err != nil {
-		t.Fatal(err)
+	invalid := []string{
+		filepath.Join(dir, "bad\x00one"),
+		filepath.Join(dir, "bad\x00two", "BUILD"),
 	}
-	hidden := filepath.Join(locked, "BUILD")
-	if err := os.WriteFile(hidden, []byte("keep"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(locked, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
 	var s BuildSnapshot
-	for _, p := range []string{unreadable, hidden} {
+	for _, p := range invalid {
 		err := s.Record(p)
 		if err == nil || !strings.Contains(err.Error(), p) {
-			t.Fatalf("Record(%s) = %v, want error naming the file", p, err)
+			t.Fatalf("Record(%q) = %v, want error naming the file", p, err)
 		}
 	}
-	if err := s.RecordDir(dir, []string{"unreadable"}); err == nil {
+	if err := s.Record(keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordDir(dir, []string{"bad\x00one"}); err == nil {
 		t.Fatal("RecordDir must return the error")
 	}
 	if err := s.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(locked, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := os.ReadFile(hidden); err != nil || string(got) != "keep" {
+	if got, err := os.ReadFile(keep); err != nil || string(got) != "keep" {
 		t.Fatalf("file removed or changed: %q, %v", got, err)
 	}
 }

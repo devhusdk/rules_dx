@@ -185,9 +185,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	lib := rule.NewRule(LibraryKind, name)
 	lib.SetAttr("srcs", srcs)
 	lib.SetAttr("data", []string{ProjectFile})
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		lib.SetAttr("testonly", true)
-	}
+	common.MarkFixtureTestonly(args, lib)
 	result.Gen = append(result.Gen, lib)
 	result.Imports = append(result.Imports, common.WrapImportSet(sortedKeys(project.Deps)))
 	if tests != nil {

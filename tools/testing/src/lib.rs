@@ -1092,6 +1092,21 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
     result.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
+#[cfg(windows)]
+#[inline]
+pub fn junction(target: &Path, link: &Path) -> IoResult<()> {
+    let mut command = Command::new("cmd");
+    let _args = command
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(link)
+        .arg(target);
+    dx_process_core::capture::run_checked(&mut command, Duration::from_secs(30))
+        .map(drop)
+        .map_err(|error| Error::other(error.to_string()))
+}
+
 fn unified_diff(expected: &str, actual: &str) -> String {
     let old: Vec<&str> = expected.lines().collect();
     let new: Vec<&str> = actual.lines().collect();

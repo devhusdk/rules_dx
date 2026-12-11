@@ -20,8 +20,6 @@ use std::fs;
 use std::io::ErrorKind;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-#[cfg(windows)]
-use std::os::windows::fs::{symlink_dir, symlink_file};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 const DIRTY_NOTEBOOK: &str = "{\n \"cells\": [\n  {\n   \"cell_type\": \"code\",\n   \"execution_count\": 3,\n   \"metadata\": {},\n   \"outputs\": [{\"name\": \"stdout\", \"output_type\": \"stream\", \"text\": [\"hi\"]}],\n   \"source\": [\"x=1\"]\n  }\n ],\n \"metadata\": {},\n \"nbformat\": 4,\n \"nbformat_minor\": 5\n}\n";
@@ -38,13 +36,14 @@ type TokenCase<'case> = (
     &'case str,
 );
 
+#[cfg(unix)]
+fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+    symlink(target, link)
+}
+
 #[cfg(windows)]
-fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
-    if target.as_ref().is_dir() {
-        symlink_dir(target, link)
-    } else {
-        symlink_file(target, link)
-    }
+fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+    dx_testing::junction(target, link)
 }
 
 fn joined(base: &Path, parts: &[&str]) -> PathBuf {
@@ -877,7 +876,7 @@ fn scratch_root_resolves_a_symlinked_parent() {
     let real = base.join("real");
     fs::create_dir_all(&real).expect("real parent");
     let link = base.join("link");
-    symlink(&real, &link).expect("parent link");
+    link_dir(&real, &link).expect("parent link");
     let scratch = Scratch::create(&link).expect("scratch");
     assert!(scratch.root().starts_with(without_verbatim(
         real.canonicalize().expect("canonical real")
@@ -1659,6 +1658,7 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_resolve_program_command_spawns_the_canonical_path() {
     let root = temp("resolve-program");
@@ -1680,6 +1680,7 @@ fn a_resolve_program_command_spawns_the_canonical_path() {
     assert_eq!(printed, real.to_str().expect("utf8"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_resolve_args_entry_is_spawned_as_its_canonical_path() {
     let root = temp("resolve-args");
@@ -1982,16 +1983,11 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     let exec_root = joined(&root, &["sandbox", "1", "execroot", "_main"]);
     let real = joined(&root, &["out", "execroot", "_main"]);
     let tool_name = format!("tool{EXE_SUFFIX}");
-    for dir in [&exec_root, &real] {
-        fs::create_dir_all(dir.join("bin")).expect("bin");
-    }
+    fs::create_dir_all(&exec_root).expect("exec root");
+    fs::create_dir_all(real.join("bin")).expect("bin");
     spawn::copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
         .expect("copy tool");
-    symlink(
-        real.join("bin").join(&tool_name),
-        exec_root.join("bin").join(&tool_name),
-    )
-    .expect("symlink");
+    link_dir(&real.join("bin"), &exec_root.join("bin")).expect("link bin");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let tool = format!("{EXECROOT}/bin/{tool_name}");
@@ -2078,7 +2074,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
         &repo.join("bin").join(format!("tool{EXE_SUFFIX}")),
     )
     .expect("copy tool");
-    symlink(&repo, exec_root.join("external").join("repo")).expect("symlink");
+    link_dir(&repo, &exec_root.join("external").join("repo")).expect("link repo");
     let parent = root.join("scratch");
     fs::create_dir_all(&parent).expect("scratch parent");
     let output = joined(&root, &["out", "execroot", "_main", "bazel-out", "x"]);

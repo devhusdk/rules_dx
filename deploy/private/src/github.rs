@@ -1150,7 +1150,7 @@ mod tests {
         fs::write(runfiles.join("a.tar.gz"), b"ay").expect("write a");
         drop(stub_tool(&runfiles, "append-0"));
         let log = runfiles.join("args.txt");
-        let gh_rloc = format!("append-0{}", env::consts::EXE_SUFFIX);
+        let gh_rloc = dx_path::host::host_filename("append-0");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let rlocs = ["b.tar.gz".to_owned(), "a.tar.gz".to_owned()];

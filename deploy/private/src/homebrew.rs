@@ -578,7 +578,7 @@ mod tests {
         )
         .expect("write release");
         drop(stub_tool(&runfiles, "gh-api-put"));
-        let gh_rloc = format!("gh-api-put{}", env::consts::EXE_SUFFIX);
+        let gh_rloc = dx_path::host::host_filename("gh-api-put");
         let log = runfiles.join("gh.log");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];

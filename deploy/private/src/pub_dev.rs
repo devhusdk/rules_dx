@@ -476,8 +476,8 @@ fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubErro
             link_entry(&sdk.join(&name), &dart_sdk.join(&name)).map_err(fail)?;
         }
     }
-    let dart_name = format!("dart{}", env::consts::EXE_SUFFIX);
-    let runtime_name = format!("dartaotruntime{}", env::consts::EXE_SUFFIX);
+    let dart_name = dx_path::host::host_filename("dart");
+    let runtime_name = dx_path::host::host_filename("dartaotruntime");
     let dart = dart_sdk.join("bin").join(&dart_name);
     for entry in fs::read_dir(sdk.join("bin")).map_err(fail)? {
         let name = entry.map_err(fail)?.file_name();

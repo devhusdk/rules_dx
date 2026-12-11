@@ -2137,7 +2137,7 @@ pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
     lookup("PATH")
         .and_then(|path| path.split(';').next().map(str::to_owned))
         .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(&dir).join(format!("bazel{EXE_SUFFIX}")))
+        .map(|dir| Path::new(&dir).join(dx_path::host::host_filename("bazel")))
         .ok_or_else(|| "bazelisk --print_env printed neither BAZEL_REAL nor PATH".to_owned())
 }
 
@@ -2158,7 +2158,7 @@ fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
     }
     for name in ["bazelisk", "bazel"] {
         for dir in env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()) {
-            let candidate = dir.join(format!("{name}{EXE_SUFFIX}"));
+            let candidate = dir.join(dx_path::host::host_filename(name));
             if candidate.is_file() && native(&candidate) {
                 return Ok(candidate);
             }
@@ -2904,7 +2904,9 @@ fn run_all(
     )?;
     fs::create_dir_all(root.join("bin"))
         .map_err(|err| format!("cannot create {}: {err}", root.display()))?;
-    let bazelisk = root.join("bin").join(format!("bazelisk{EXE_SUFFIX}"));
+    let bazelisk = root
+        .join("bin")
+        .join(dx_path::host::host_filename("bazelisk"));
     copy(&found, &bazelisk)?;
     #[cfg(unix)]
     executable(&bazelisk)?;

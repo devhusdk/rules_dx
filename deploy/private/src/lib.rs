@@ -847,7 +847,7 @@ mod tests {
             let workspace = scratch.path().join("ws");
             fs::create_dir_all(&workspace).expect("ws");
             drop(stub_tool(&runfiles, "gh-probe"));
-            let gh_rloc = format!("gh-probe{}", env::consts::EXE_SUFFIX);
+            let gh_rloc = dx_path::host::host_filename("gh-probe");
             let log = runfiles.join("gh.log");
             let env_log = runfiles.join("gh.env");
             env::set_current_dir(scratch.path()).expect("chdir");

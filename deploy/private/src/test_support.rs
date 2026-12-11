@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use std::thread;
 
 pub(crate) fn stub_tool(dir: &Path, mode: &str) -> PathBuf {
-    let stub = dir.join(format!("{mode}{}", env::consts::EXE_SUFFIX));
+    let stub = dir.join(dx_path::host::host_filename(mode));
     dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
     stub
 }

@@ -465,9 +465,7 @@ mod tests {
     fn stub_cabal_output_never_holds_the_token() {
         let token = "fake-hackage-token-4402";
         let dir = dx_test_scratch::scratch("dx-deploy-").unwrap();
-        let stub = dir
-            .path()
-            .join(format!("echo-args{}", std::env::consts::EXE_SUFFIX));
+        let stub = dir.path().join(dx_path::host::host_filename("echo-args"));
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();

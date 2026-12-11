@@ -151,13 +151,21 @@ func TestFiltersByBuildConstraints(t *testing.T) {
 	}
 }
 
-func TestChildFailureBecomesError(t *testing.T) {
+func TestCompilerErrorsBecomeDiagnostics(t *testing.T) {
 	dir := t.TempDir()
-	broken := write(t, dir, "a.go", "package p\n\nfunc Bad( {\n")
-	got, _ := runUnit(t, unit.Config{GoFiles: []string{broken}})
-	var fail struct{ Error string }
-	if err := json.Unmarshal(got["example.com/p"]["badfunc"], &fail); err != nil || fail.Error == "" {
-		t.Fatalf("want error entry, got %s (%v)", got["example.com/p"]["badfunc"], err)
+	for name, tc := range map[string]struct{ body, posn, message string }{
+		"type":   {"package p\n\nvar x int = \"s\"\n", ":3:13", "cannot use"},
+		"syntax": {"package p\n\nfunc Bad( {\n", ":3:11", "expected"},
+	} {
+		src := write(t, dir, name+".go", tc.body)
+		got, _ := runUnit(t, unit.Config{GoFiles: []string{src}, OwnedFiles: []string{src}})
+		var list []map[string]string
+		if err := json.Unmarshal(got["example.com/p"][unit.TypecheckRule], &list); err != nil {
+			t.Fatalf("%s: %s: %v", name, got["example.com/p"][unit.TypecheckRule], err)
+		}
+		if len(list) == 0 || list[0]["posn"] != src+tc.posn || !strings.Contains(list[0]["message"], tc.message) {
+			t.Fatalf("%s: want %s%s %q, got %v", name, src, tc.posn, tc.message, list)
+		}
 	}
 }
 

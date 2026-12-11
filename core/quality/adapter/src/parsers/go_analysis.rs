@@ -124,6 +124,17 @@ mod tests {
     }
 
     #[test]
+    fn govet_reports_compiler_type_errors_as_findings() {
+        let out = br#"{"p":{"typecheck":[{"posn":"go/a.go:3:13","message":"cannot use \"s\" (untyped string constant) as int value in variable declaration"}]}}"#;
+        let findings = parse_go_analysis("govet", out, Some(0i32), &["go/a.go"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "go/a.go");
+        assert_eq!(findings[0].finding.rule_id, "typecheck");
+        assert_eq!(findings[0].finding.start.line, 3);
+        assert!(findings[0].finding.message.starts_with("cannot use"));
+    }
+
+    #[test]
     fn clean_and_empty_are_clean_only_on_zero() {
         let actual = parse_go_analysis("govet", b"", Some(0i32), &[]).unwrap();
         assert!(actual.is_empty(), "{actual:?}");

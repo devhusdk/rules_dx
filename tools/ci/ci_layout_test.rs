@@ -5,9 +5,10 @@ mod tests {
     use alloc::collections::BTreeSet;
     use serde_json::Value;
 
-    const EXPECTED: [&str; 2] = [
+    const EXPECTED: [&str; 3] = [
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/main.yml:ci",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -27,7 +28,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_one_check_job_and_one_docs_job() {
+    fn changes_run_the_check_job_and_one_docs_job() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -98,13 +99,13 @@ mod tests {
         );
         assert_eq!(
             text_at(&job, "/env/CHECK_SHARDS"),
-            "${{ inputs.mode == 'main' && (startsWith(matrix.platform, 'macos') && 2 || 4) || 1 }}"
+            "${{ inputs.mode == 'main' && startsWith(matrix.platform, 'linux') && 4 || 1 }}"
         );
         assert_eq!(text_at(&job, "/env/CHECK_SHARD"), "${{ matrix.shard }}");
     }
 
     #[test]
-    fn macos_runs_two_shards_so_its_matrix_drops_the_other_two() {
+    fn only_linux_runs_shards_so_the_matrix_drops_the_other_hosts_shards() {
         let job = check_job();
         let excluded: BTreeSet<(String, u64)> = job
             .pointer("/strategy/matrix/exclude")
@@ -122,11 +123,25 @@ mod tests {
                 )
             })
             .collect();
-        let expected = ["macos_arm64", "macos_x86_64"]
-            .into_iter()
-            .flat_map(|platform| [2, 3].map(|shard| (platform.to_owned(), shard)))
-            .collect();
+        let expected = [
+            "macos_arm64",
+            "macos_x86_64",
+            "windows_x86_64",
+            "windows_arm64",
+        ]
+        .into_iter()
+        .flat_map(|platform| [1, 2, 3].map(|shard| (platform.to_owned(), shard)))
+        .collect();
         assert_eq!(excluded, expected);
+    }
+
+    #[test]
+    fn a_pull_request_checks_linux_x86_64_and_everything_else_checks_every_host() {
+        let job = check_job();
+        assert_eq!(
+            text_at(&job, "/strategy/matrix/platform"),
+            r#"${{ fromJSON(github.event_name == 'pull_request' && '["linux_x86_64"]' || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}"#
+        );
     }
 
     #[test]
@@ -150,7 +165,9 @@ mod tests {
             .expect("decide step");
         let code = ci_workflow::step_code(decide).join("\n");
         assert!(
-            code.contains(r#"elif [ "$CHECK_SHARD" = 0 ]; then"#) && code.contains("needed=false"),
+            code.contains(
+                r#"if [[ "$CHECK_SHARD" != 0 || "$GITHUB_EVENT_NAME" == pull_request ]]; then"#
+            ) && code.contains("needed=false"),
             "{code}"
         );
     }

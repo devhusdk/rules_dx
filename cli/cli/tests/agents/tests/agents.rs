@@ -1,14 +1,11 @@
-#![cfg(unix)]
-
 #[cfg(test)]
 mod tests {
     use dx_testing::env_file;
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
-    use std::env::var;
+    use std::env::{self, consts::EXE_SUFFIX, var};
     use std::fs;
     use std::io::Write as _;
-    use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
@@ -38,14 +35,29 @@ mod tests {
         fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
-    fn on_path(env: &Env) -> String {
+    fn on_path(env: &Env) -> std::ffi::OsString {
         let bin = env.base.join("dx-on-path");
         fs::create_dir_all(&bin).expect("dx bin dir");
-        let link = bin.join("dx");
+        let link = bin.join(format!("dx{EXE_SUFFIX}"));
         if !link.exists() {
-            symlink(env_file("DX_BIN"), &link).expect("link dx");
+            dx_testing::copy_executable(&env_file("DX_BIN"), &link);
         }
-        format!("{}:{}", bin.display(), var("PATH").unwrap_or_default())
+        let mut dirs = vec![bin];
+        dirs.extend(env::split_paths(&var("PATH").unwrap_or_default()));
+        env::join_paths(dirs).expect("join PATH")
+    }
+
+    fn run_hook(command: &str, cwd: &Path, env: &Env, stdin: &str) -> Out {
+        let mut words = command.split_whitespace();
+        assert_eq!(words.next(), Some("dx"), "{command}");
+        let args: Vec<&str> = words.collect();
+        run_with(
+            env_file("DX_BIN").to_str().expect("utf8"),
+            &args,
+            cwd,
+            env,
+            stdin,
+        )
     }
 
     fn run_with(program: &str, args: &[&str], cwd: &Path, env: &Env, stdin: &str) -> Out {
@@ -103,8 +115,16 @@ mod tests {
             &env.base.join("fake-bin"),
             &env_file("DX_FAKE_GENERATE"),
         );
-        let python = env.base.join("fake-bin/python").display().to_string();
-        let uv = env.base.join("fake-bin/uv").display().to_string();
+        let python = env
+            .base
+            .join(format!("fake-bin/python{EXE_SUFFIX}"))
+            .display()
+            .to_string();
+        let uv = env
+            .base
+            .join(format!("fake-bin/uv{EXE_SUFFIX}"))
+            .display()
+            .to_string();
         let out = run_env(
             dx.to_str().expect("utf8"),
             &[
@@ -221,9 +241,8 @@ mod tests {
     }
 
     fn assert_guard_hook(root: &Path, env: &Env, guard: &str) {
-        let blocked = run_with(
-            "sh",
-            &["-c", guard],
+        let blocked = run_hook(
+            guard,
             root,
             env,
             "{\"tool_input\":{\"command\":\"git worktree add ../x\"}}",
@@ -234,17 +253,10 @@ mod tests {
             "{}",
             blocked.stderr
         );
-        let allowed = run_with(
-            "sh",
-            &["-c", guard],
-            root,
-            env,
-            "{\"tool_input\":{\"command\":\"ls\"}}",
-        );
+        let allowed = run_hook(guard, root, env, "{\"tool_input\":{\"command\":\"ls\"}}");
         assert_eq!(allowed.code, 0, "{}{}", allowed.stdout, allowed.stderr);
-        let named = run_with(
-            "sh",
-            &["-c", guard],
+        let named = run_hook(
+            guard,
             root,
             env,
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx worktree release\"}}",
@@ -258,9 +270,8 @@ mod tests {
             named.stdout
         );
 
-        let test = run_with(
-            "sh",
-            &["-c", guard],
+        let test = run_hook(
+            guard,
             root,
             env,
             "{\"agent_id\":\"a1\",\"tool_input\":{\"command\":\"dx test //x\"}}",
@@ -324,9 +335,8 @@ mod tests {
         assert!(remove.contains("hook remove"), "{remove}");
         let before = run_with(launcher, &["worktree", "list"], root, env, "");
         assert_eq!(before.code, 0, "{}{}", before.stdout, before.stderr);
-        let bogus = run_with(
-            "sh",
-            &["-c", &remove.replace("hook remove", "hook bogus")],
+        let bogus = run_hook(
+            &remove.replace("hook remove", "hook bogus"),
             root,
             env,
             remove_input,
@@ -417,9 +427,8 @@ mod tests {
         let slot = add_slot_and_refuse_second_session(launcher, &root, &env, &other);
 
         let create = hook(&commands, "WorktreeCreate");
-        let sub = run_with(
-            "sh",
-            &["-c", &create],
+        let sub = run_hook(
+            &create,
             &root,
             &env,
             &format!(
@@ -439,7 +448,7 @@ mod tests {
         );
         assert_unknown_hook_keeps_leases(launcher, &root, &env, &remove, &remove_input);
 
-        let removed = run_with("sh", &["-c", &remove], &root, &env, &remove_input);
+        let removed = run_hook(&remove, &root, &env, &remove_input);
         assert_eq!(removed.code, 0, "{}{}", removed.stdout, removed.stderr);
 
         let released = run_with(launcher, &["worktree", "release"], &slot, &env, "");

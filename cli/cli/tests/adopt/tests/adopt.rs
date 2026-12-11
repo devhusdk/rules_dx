@@ -1,4 +1,3 @@
-#![cfg(unix)]
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
@@ -6,7 +5,7 @@ use core::str;
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
-use std::env;
+use std::env::{self, consts::EXE_SUFFIX};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,11 +29,15 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         .env("PATH", path)
         .env(
             "DX_UV_BIN",
-            home.parent().expect("base").join("fake-bin/uv"),
+            home.parent()
+                .expect("base")
+                .join(format!("fake-bin/uv{EXE_SUFFIX}")),
         )
         .env(
             "DX_UV_PYTHON",
-            home.parent().expect("base").join("fake-bin/python"),
+            home.parent()
+                .expect("base")
+                .join(format!("fake-bin/python{EXE_SUFFIX}")),
         )
         .args(args)
         .arg("--workspace")
@@ -190,19 +193,11 @@ fn init_keeps_existing_module_and_bazelrc_stanzas() {
 fn upgrade_moves_an_older_pin_to_this_dx() {
     let (_guard, root, home) = setup("adopt-upgrade");
     init(&root, &home);
-    let stub_dir = root.parent().expect("base").join("stub");
-    fs::create_dir_all(&stub_dir).expect("stub dir");
-    let stub = stub_dir.join("bazel");
-    dx_testing::executable_script(
-        &stub,
-        "#!/bin/sh\nprintf '%s ' \"$@\" >> \"$STUB_ARGS\"; echo >> \"$STUB_ARGS\"\ncase \" $* \" in *\" mod \"*) exit 0;; esac\nexit 2\n",
-    );
-    let stub_args = stub_dir.join("args");
-    let path = stub_dir.display().to_string();
+    let stub_args = root.parent().expect("base").join("bazel-args");
     let stub_args_text = stub_args.display().to_string();
     let env = [
-        ("PATH", path.as_str()),
-        ("STUB_ARGS", stub_args_text.as_str()),
+        ("DX_FAKE_BAZEL_LOG", stub_args_text.as_str()),
+        ("DX_FAKE_BAZEL_MOD_ONLY", "1"),
     ];
     let module_file = root.join("MODULE.bazel");
     let module = read(&module_file);

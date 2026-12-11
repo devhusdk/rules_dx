@@ -1,7 +1,7 @@
 """Analysis tests that a native test runs under kcov or sancov on the platforms it names, and nowhere else."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
 
 def _kcov_env_impl(ctx):
@@ -93,13 +93,10 @@ _no_kcov_probe = rule(
     },
 )
 
-def _no_kcov_env_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _no_kcov_env_impl(env, target):
     asserts.false(env, RunEnvironmentInfo in target, "kcov env set: " + str(target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}))
-    return analysistest.end(env)
 
-_unpinned_linux_test = platform_analysistest(
+_unpinned_linux_test = platform_target_test(
     _no_kcov_env_impl,
     config_settings = _COVERAGE | {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )

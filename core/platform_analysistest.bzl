@@ -42,3 +42,23 @@ def platform_analysistest(impl, config_settings = {}, attrs = {}, cross_tests = 
     if platforms:
         edges["_platforms"] = attr.label_list(default = [Label(platform) for platform in platforms], providers = [platform_common.PlatformInfo])
     return analysistest.make(impl, attrs = dicts.add(attrs, edges), config_settings = config_settings, **kwargs)
+
+def platform_target_test(check, **kwargs):
+    """Like platform_analysistest, with an impl that runs check(env, target) against the target under test."""
+
+    def impl(ctx):
+        env = analysistest.begin(ctx)
+        check(env, analysistest.target_under_test(env))
+        return analysistest.end(env)
+
+    return platform_analysistest(impl, **kwargs)
+
+def platform_actions_test(check, **kwargs):
+    """Like platform_analysistest, with an impl that runs check(env, actions) against the actions of the target under test."""
+
+    def impl(ctx):
+        env = analysistest.begin(ctx)
+        check(env, analysistest.target_actions(env))
+        return analysistest.end(env)
+
+    return platform_analysistest(impl, **kwargs)

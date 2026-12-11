@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
+load("//core/private/testing:defs.bzl", "actions_test")
 
 visibility("private")
 
@@ -27,11 +28,9 @@ dx_subcommand_test = analysistest.make(
     },
 )
 
-def _off_tool_stub_impl(ctx):
-    env = analysistest.begin(ctx)
-    inputs = [f.basename for action in analysistest.target_actions(env) for f in action.inputs.to_list()]
+def _off_tool_stub_impl(env, actions):
+    inputs = [f.basename for action in actions for f in action.inputs.to_list()]
     asserts.true(env, "off_tool_stub.launch" in inputs, str(inputs))
     asserts.equals(env, [], [name for name in inputs if name.endswith(".sh")])
-    return analysistest.end(env)
 
-off_tool_stub_test = analysistest.make(_off_tool_stub_impl)
+off_tool_stub_test = actions_test(_off_tool_stub_impl)

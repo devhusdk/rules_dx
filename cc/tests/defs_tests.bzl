@@ -7,7 +7,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_co
 load("//cc/private/toolchain/launcher:defs.bzl", "launcher_cpus")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
-load("//core/private/testing:defs.bzl", "expect_equal", "target_test")
+load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 _STRICT = CC_STRICT_WARNINGS
@@ -214,14 +214,12 @@ def objc_warnings_tests(name, target, **kwargs):
     _objc_werror_off_test(name = name + "_off", target_under_test = target, **kwargs)
     native.test_suite(name = name, tests = [name + "_on", name + "_off"])
 
-def _build_id_impl(ctx):
-    env = analysistest.begin(ctx)
-    links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
+def _build_id_impl(env, actions):
+    links = [a for a in actions if a.mnemonic == "CppLink"]
     asserts.equals(env, 1, len(links))
     asserts.true(env, "-Wl,--build-id=sha1" in links[0].argv, "link argv: " + " ".join(links[0].argv))
-    return analysistest.end(env)
 
-_build_id_test = analysistest.make(_build_id_impl)
+_build_id_test = actions_test(_build_id_impl)
 
 def cc_build_id_test(name, target):
     """Asserts a cc_binary link action asks for a sha1 build-id on Linux."""
@@ -279,13 +277,11 @@ def cc_windows_static_link_test(name, target):
         target_compatible_with = ["@platforms//os:windows"],
     )
 
-def _no_link_impl(ctx):
-    env = analysistest.begin(ctx)
-    links = [a.mnemonic for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
+def _no_link_impl(env, actions):
+    links = [a.mnemonic for a in actions if a.mnemonic == "CppLink"]
     asserts.equals(env, [], links)
-    return analysistest.end(env)
 
-_no_link_test = analysistest.make(_no_link_impl)
+_no_link_test = actions_test(_no_link_impl)
 
 def cc_macos_no_dylib_test(name, target):
     """Asserts a cc_library on macOS has no link action, so it builds no dylib."""

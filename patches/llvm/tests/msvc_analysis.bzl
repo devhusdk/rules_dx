@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 
 FactsInfo = provider(
     doc = "Facts gathered from a target and its dependencies.",
@@ -122,16 +122,14 @@ no_copy_test = platform_analysistest(
     config_settings = _PLATFORM,
 )
 
-def _coverage_flags_impl(ctx):
-    env = analysistest.begin(ctx)
-    compiles = [action for action in analysistest.target_actions(env) if action.mnemonic == "CppCompile"]
+def _coverage_flags_impl(env, actions):
+    compiles = [action for action in actions if action.mnemonic == "CppCompile"]
     asserts.true(env, len(compiles) > 0, "no compile action")
     for action in compiles:
         for flag in ["-fprofile-instr-generate", "-fcoverage-mapping"]:
             asserts.true(env, flag in action.argv, "%s missing: %s" % (flag, action.argv))
-    return analysistest.end(env)
 
-coverage_flags_test = platform_analysistest(
+coverage_flags_test = platform_actions_test(
     _coverage_flags_impl,
     config_settings = dict(_PLATFORM, **_COVERAGE),
 )
@@ -149,12 +147,10 @@ coverage_features_test = platform_analysistest(
     config_settings = dict(_PLATFORM, **_COVERAGE),
 )
 
-def _compiles_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, len([a for a in analysistest.target_actions(env) if a.mnemonic == "CppCompile"]) > 0, "no compile action")
-    return analysistest.end(env)
+def _compiles_impl(env, actions):
+    asserts.true(env, len([a for a in actions if a.mnemonic == "CppCompile"]) > 0, "no compile action")
 
-fuzzer_accepted_test = platform_analysistest(
+fuzzer_accepted_test = platform_actions_test(
     _compiles_impl,
     config_settings = dict(_PLATFORM, **{_FUZZER: True}),
 )

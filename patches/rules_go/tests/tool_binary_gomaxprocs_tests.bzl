@@ -1,6 +1,7 @@
 """Analysis test that go_tool_binary builds the rules_go builder with GOMAXPROCS=4."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "actions_test")
 
 def _gomaxprocs(actions):
     for action in actions:
@@ -12,9 +13,7 @@ def _gomaxprocs(actions):
                 return line.removeprefix("set GOMAXPROCS=")
     return None
 
-def _impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.equals(env, "4", _gomaxprocs(analysistest.target_actions(env)))
-    return analysistest.end(env)
+def _impl(env, actions):
+    asserts.equals(env, "4", _gomaxprocs(actions))
 
-tool_binary_gomaxprocs_test = analysistest.make(_impl)
+tool_binary_gomaxprocs_test = actions_test(_impl)

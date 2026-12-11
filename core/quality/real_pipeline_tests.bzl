@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
@@ -1263,18 +1263,15 @@ def _rmeta_request_impl(ctx):
         asserts.true(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected file: " + names[0])
     return analysistest.end(env)
 
-def _full_request_impl(ctx):
+def _full_request_impl(env, target):
     """Checks a library or proc-macro reads its real compile's diagnostics and is not checked twice."""
-    env = analysistest.begin(ctx)
-    asserts.equals(env, [], [a.mnemonic for a in analysistest.target_under_test(env).actions if a.mnemonic == "RustcCheck"], "crate checked twice")
+    asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
-    return analysistest.end(env)
 
-def _check_request_impl(ctx):
+def _check_request_impl(env, target):
     """Checks a crate without a pipelined metadata build is typechecked by one metadata-only rustc action."""
-    env = analysistest.begin(ctx)
-    check = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "RustcCheck"]
+    check = [a for a in target.actions if a.mnemonic == "RustcCheck"]
     asserts.equals(env, 1, len(check), "want one RustcCheck action")
     requested = _request_files(env)
     asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "full rustc output requested")
@@ -1282,7 +1279,6 @@ def _check_request_impl(ctx):
         asserts.true(env, "--emit=dep-info,metadata" in check[0].argv, "not metadata only: %s" % check[0].argv)
         asserts.equals(env, [], [f.basename for f in check[0].inputs.to_list() if f.extension == "rlib" and not f.basename.endswith("_meta.rlib") and f.owner.workspace_name == ""], "workspace rlib inputs")
         asserts.true(env, check[0].outputs.to_list()[0] in requested, "request does not read the RustcCheck diagnostics")
-    return analysistest.end(env)
 
 def _request_settings(pipelined):
     return {
@@ -1296,19 +1292,19 @@ _rmeta_request_test = platform_analysistest(
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_full_request_test = platform_analysistest(
+_full_request_test = platform_target_test(
     _full_request_impl,
     config_settings = _request_settings(False),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_proc_macro_request_test = platform_analysistest(
+_proc_macro_request_test = platform_target_test(
     _full_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
 )
 
-_check_request_test = platform_analysistest(
+_check_request_test = platform_target_test(
     _check_request_impl,
     config_settings = _request_settings(True),
     extra_target_under_test_aspects = [real_typecheck_aspect, real_rust_typecheck_aspect],
@@ -1338,17 +1334,15 @@ def rustc_request_analysis_tests(name):
     )
     native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_binary", name + "_proc_macro"])
 
-def _unsupported_platform_impl(ctx):
+def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""
-    env = analysistest.begin(ctx)
-    groups = analysistest.target_under_test(env)[OutputGroupInfo]
+    groups = target[OutputGroupInfo]
     asserts.true(env, hasattr(groups, "dx_skips"), "want a dx_skips output group")
     asserts.false(env, hasattr(groups, "dx_results"), "the hlint stage should be dropped")
     if hasattr(groups, "dx_skips"):
         asserts.equals(env, 1, len(groups.dx_skips.to_list()))
-    return analysistest.end(env)
 
-_unsupported_platform_test = platform_analysistest(
+_unsupported_platform_test = platform_target_test(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:macos_arm64"))},
     cross_tests = True,
@@ -1365,13 +1359,13 @@ _marked_tool_subject = platform_subject_rule([], [DxUnavailableToolInfo])
 
 _marked_tool_test = target_test(_marked_tool_impl)
 
-_zanuda_policy_test = platform_analysistest(
+_zanuda_policy_test = platform_target_test(
     _unsupported_platform_impl,
     config_settings = {"//command_line_option:extra_execution_platforms": str(Label("//tools/platforms:windows_x86_64"))},
     cross_tests = True,
 )
 
-_zanuda_policy_coverage_test = platform_analysistest(
+_zanuda_policy_coverage_test = platform_target_test(
     _unsupported_platform_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,

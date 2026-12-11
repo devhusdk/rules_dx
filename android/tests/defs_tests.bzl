@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
 load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
 
 def _split_checks():
     shared, rest = android_split_native_kwargs({
@@ -37,19 +37,17 @@ _selected_test = analysistest.make(
     config_settings = {str(Label("//android:api_level")): 34},
 )
 
-def _ops_launcher_impl(ctx):
-    env = analysistest.begin(ctx)
+def _ops_launcher_impl(env, actions):
     lines = []
-    for action in analysistest.target_actions(env):
+    for action in actions:
         if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
             lines = action.content.splitlines()
     asserts.true(env, len(lines) >= 2, str(lines))
     asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
     asserts.equals(env, "env=DX_RUNTIME_TOOL\tandroid_ops", lines[1])
     asserts.true(env, "arg=adb" in lines, str(lines))
-    return analysistest.end(env)
 
-_ops_launcher_test = analysistest.make(_ops_launcher_impl)
+_ops_launcher_test = actions_test(_ops_launcher_impl)
 
 def _apk_set_action_impl(ctx):
     env = analysistest.begin(ctx)

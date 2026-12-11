@@ -1,7 +1,7 @@
 """Unit and analysis tests for the GitHub Release publisher."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
 def github_unit_tests(name):
@@ -110,9 +110,8 @@ def github_unit_tests(name):
         ],
     )
 
-def _attested_config_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
+def _attested_config_test_impl(env, actions):
+    writes = [a for a in actions if a.mnemonic == "FileWrite"]
     asserts.equals(env, 1, len(writes), "want one FileWrite action")
     config = json.decode(writes[0].content)["config"] if writes else {}
     attestations = config.get("attestations", [])
@@ -123,9 +122,8 @@ def _attested_config_test_impl(ctx):
     asserts.true(env, len(maven_rlocs) > 0, "want the maven files to attach")
     for rloc in maven_rlocs:
         asserts.true(env, rloc in config.get("asset_rlocs", []), "attach must upload " + rloc)
-    return analysistest.end(env)
 
-_attested_config_test = analysistest.make(_attested_config_test_impl)
+_attested_config_test = actions_test(_attested_config_test_impl)
 
 def github_attestation_tests(name, size):
     """Checks that registry_deploys reach the github config and attach uploads the maven files."""

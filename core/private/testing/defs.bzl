@@ -496,3 +496,13 @@ def target_test(check, **kwargs):
         return analysistest.end(env)
 
     return analysistest.make(impl, **kwargs)
+
+def actions_test(check, **kwargs):
+    """Makes an analysis test that runs check(env, actions) against the actions of the target under test."""
+
+    def impl(ctx):
+        env = analysistest.begin(ctx)
+        check(env, analysistest.target_actions(env))
+        return analysistest.end(env)
+
+    return analysistest.make(impl, **kwargs)

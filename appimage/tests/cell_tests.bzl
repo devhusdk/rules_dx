@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 
 def _action_impl(ctx):
     env = analysistest.begin(ctx)
@@ -35,16 +35,14 @@ data_paths_test = platform_analysistest(
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
-def _dedup_impl(ctx):
+def _dedup_impl(env, actions):
     """Checks that each duplicated lib, notice and data file reaches the packer once."""
-    env = analysistest.begin(ctx)
-    action = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxAppImage"][0]
+    action = [a for a in actions if a.mnemonic == "DxAppImage"][0]
     for kind in ["lib:", "notice:", "data:"]:
         entries = [arg for arg in action.argv if arg.startswith(kind)]
         asserts.equals(env, 1, len(entries), kind + " entries " + str(entries))
-    return analysistest.end(env)
 
-dedup_action_test = platform_analysistest(
+dedup_action_test = platform_actions_test(
     _dedup_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )

@@ -1,7 +1,7 @@
 """Unit and analysis tests for the PyPI publisher."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
@@ -64,22 +64,18 @@ def pypi_unit_tests(name):
         ],
     )
 
-def _attestations_unavailable_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, DxUnavailableToolInfo in analysistest.target_under_test(env), "want DxUnavailableToolInfo on windows_arm64")
-    return analysistest.end(env)
+def _attestations_unavailable_impl(env, target):
+    asserts.true(env, DxUnavailableToolInfo in target, "want DxUnavailableToolInfo on windows_arm64")
 
-def _attestations_available_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.false(env, DxUnavailableToolInfo in analysistest.target_under_test(env), "want the pinned pypi-attestations on linux_x86_64")
-    return analysistest.end(env)
+def _attestations_available_impl(env, target):
+    asserts.false(env, DxUnavailableToolInfo in target, "want the pinned pypi-attestations on linux_x86_64")
 
-_attestations_windows_arm64_test = platform_analysistest(
+_attestations_windows_arm64_test = platform_target_test(
     _attestations_unavailable_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_arm64"))},
 )
 
-_attestations_linux_x86_64_test = platform_analysistest(
+_attestations_linux_x86_64_test = platform_target_test(
     _attestations_available_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )

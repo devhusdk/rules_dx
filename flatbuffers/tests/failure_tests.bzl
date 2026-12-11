@@ -1,14 +1,13 @@
 """Analysis tests for FlatBuffers include staging."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "target_test")
+load("//core/private/testing:defs.bzl", "actions_test", "target_test")
 load("//flatbuffers/private:codegen.bzl", "FlatBuffersCcStageInfo", "FlatBuffersJavaStageInfo")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
 load("//tools/testing/conformance:staging.bzl", "stage_info_test", "undeclared_input_test")
 
-def _stage_args_impl(ctx):
-    env = analysistest.begin(ctx)
-    action = [a for a in analysistest.target_actions(env) if a.mnemonic == "FlatcRust"][0]
+def _stage_args_impl(env, actions):
+    action = [a for a in actions if a.mnemonic == "FlatcRust"][0]
     argv = action.argv
     roots = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-I"]
     asserts.true(env, len(roots) > 0, "no include roots")
@@ -18,9 +17,8 @@ def _stage_args_impl(ctx):
     for f in action.inputs.to_list():
         if f.extension == "fbs":
             asserts.true(env, "_fbs_stage/" in f.path, "unstaged input " + f.path)
-    return analysistest.end(env)
 
-flatbuffers_stage_args_test = analysistest.make(_stage_args_impl)
+flatbuffers_stage_args_test = actions_test(_stage_args_impl)
 
 flatbuffers_undeclared_rust_test = undeclared_input_test("FlatcRust", "fbs")
 

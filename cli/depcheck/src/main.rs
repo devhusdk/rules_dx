@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_consistent_pair_prints_the_ok_line_and_exits_zero() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
         let manifest = dir.path().join(Ecosystem::Cargo.manifest_name());
         fs::write(
             &manifest,

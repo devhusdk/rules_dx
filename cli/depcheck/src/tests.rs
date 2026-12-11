@@ -29,7 +29,7 @@ const SYN_TWO_VERSIONS: &str = "[[package]]\nname = \"syn\"\nversion = \"1.0.109
 #[test]
 fn a_source_whose_name_is_not_utf8_is_scanned() {
     use std::os::unix::ffi::OsStrExt as _;
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let name = OsStr::from_bytes(b"caf\xe9.rs");
     fs::write(dir.path().join(name), "use serde::Serialize;\n").expect("write");
     let usages = find_usages(Language::Rust, dir.path(), &["serde".to_owned()]).expect("scan");
@@ -38,7 +38,7 @@ fn a_source_whose_name_is_not_utf8_is_scanned() {
 
 #[test]
 fn a_source_with_a_byte_order_mark_counts_its_first_import() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("app.py"), "\u{feff}import requests\n");
     let usages = find_usages(Language::Python, dir.path(), &["requests".to_owned()]).expect("scan");
     assert!(usages["requests"].src);
@@ -46,7 +46,7 @@ fn a_source_with_a_byte_order_mark_counts_its_first_import() {
 
 #[test]
 fn a_starred_manifest_matches_any_stem() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     assert!(!usage::holds(dir.path(), "*.opam"));
     fs::write(dir.path().join("app.opam"), "").expect("manifest");
     assert!(usage::holds(dir.path(), "*.opam"));
@@ -55,7 +55,7 @@ fn a_starred_manifest_matches_any_stem() {
 #[cfg(unix)]
 #[test]
 fn a_symlink_back_to_an_ancestor_is_not_walked() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("src/lib.rs"), "fn main() {}\n");
     unix_symlink(dir.path(), dir.path().join("src/loop")).expect("link");
     let files = usage::collect_sources(dir.path(), None).expect("walk");
@@ -68,7 +68,7 @@ fn a_symlink_back_to_an_ancestor_is_not_walked() {
 #[cfg(unix)]
 #[test]
 fn an_unreadable_go_source_fails_the_missing_scan() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("go.mod");
     write_file(&manifest, "module example.com/app\n\ngo 1.22\n");
     let locked = dir.path().join("main.go");
@@ -79,7 +79,7 @@ fn an_unreadable_go_source_fails_the_missing_scan() {
 
 #[test]
 fn a_source_path_that_is_not_a_directory_fails_the_listing() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let locked = dir.path().join("src");
     write_file(&locked, "package main\n");
     let listed = usage::list_dir(&locked);
@@ -88,7 +88,7 @@ fn a_source_path_that_is_not_a_directory_fails_the_listing() {
 
 #[test]
 fn a_source_path_that_is_a_directory_fails_the_read() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let locked = dir.path().join("locked.rs");
     fs::create_dir_all(&locked).expect("mkdir");
     let read = usage::read_source(&locked);
@@ -97,7 +97,7 @@ fn a_source_path_that_is_a_directory_fails_the_read() {
 
 #[test]
 fn ansible_consistency_rejects_a_collection_the_lock_lacks() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("requirements.yml");
     let lock = dir.path().join("ansible.lock.json");
     write_file(
@@ -141,7 +141,7 @@ fn ansible_fixture_checks_the_lock_and_reports_the_missing_collection() {
 
 #[test]
 fn ansible_manifest_reads_named_and_bare_collections() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("requirements.yml");
     write_file(
         &manifest,
@@ -192,7 +192,7 @@ fn beam_test_files_are_recognised() {
 
 #[test]
 fn cc_manifest_and_lock() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("cc_deps.toml");
     write_file(
         &man,
@@ -212,7 +212,7 @@ fn cc_manifest_and_lock() {
 
 #[test]
 fn cc_missing_sha256_fails() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("cc_deps.toml"),
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nscope = \"prod\"\n",
@@ -236,7 +236,7 @@ fn cc_missing_sha256_fails() {
 
 #[test]
 fn cc_pair_checks_sha256_through_the_shared_body() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("cc_deps.toml");
     let lock = dir.path().join("cc_lock.json");
     write_file(
@@ -281,7 +281,7 @@ fn consistency(eco: Language, case: &str) -> i32 {
 
 #[test]
 fn consistency_cmd_error_paths() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
     let mut out = String::new();
@@ -334,7 +334,7 @@ fn consistency_code(manifest: &Path, lock: &Path) -> i32 {
 
 #[test]
 fn consistency_finds_renamed_crate() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
     write_file(&man, RENAMED_MANIFEST);
@@ -370,7 +370,7 @@ fn consistency_finds_renamed_crate() {
 
 #[test]
 fn consistency_missing_entry_prefers_alt_names() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
     write_file(
@@ -400,7 +400,7 @@ fn consistency_missing_entry_prefers_alt_names() {
 
 #[test]
 fn consistency_passes_when_any_locked_version_matches() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
     write_file(&man, "[dependencies]\nsyn = \"2\"\n");
@@ -419,7 +419,7 @@ fn consistency_passes_when_any_locked_version_matches() {
 
 #[test]
 fn consistency_stale_cc_sha_fails() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("cc_deps.toml"),
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"aaa\"\nscope = \"prod\"\n",
@@ -443,7 +443,7 @@ fn consistency_stale_cc_sha_fails() {
 
 #[test]
 fn consistency_stale_lists_all_locked_versions() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     let lock = dir.path().join("Cargo.lock");
     write_file(&man, "[dependencies]\nsyn = \"3\"\n");
@@ -463,7 +463,7 @@ fn consistency_stale_lists_all_locked_versions() {
 
 #[test]
 fn d_and_fortran_usage_patterns() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a.d"),
         "import std.stdio, vibe.core;\nimport x = mir.ndslice;\n// import nope.a;\n",
@@ -502,7 +502,7 @@ fn d_fixture_reports_unused_and_missing() {
 
 #[test]
 fn d_manifest_reads_json_and_sdl() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let json = dir.path().join("dub.json");
     write_file(
         &json,
@@ -602,7 +602,7 @@ fn depcheck_errors_map_to_kinds() {
 
 #[test]
 fn dotnet_lock_ignores_nested_constraints() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("paket.dependencies"),
         "source https://nuget.org/api/v2\nnuget xunit.v3 4.0.0\nnuget xunit.analyzers 2.0.0\n",
@@ -625,7 +625,7 @@ fn dotnet_lock_ignores_nested_constraints() {
 
 #[test]
 fn dotnet_manifest_and_lock() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("paket.dependencies");
     write_file(
         &man,
@@ -710,7 +710,7 @@ fn ecosystem_parse_covers_every_name() {
 
 #[test]
 fn elixir_manifest_reads_flags_and_skips_other_tuples() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let mix = dir.path().join("mix.exs");
     write_file(
         &mix,
@@ -734,7 +734,7 @@ fn elixir_reports_the_unused_and_the_missing_dep() {
 
 #[test]
 fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let config = dir.path().join("rebar.config");
     write_file(
         &config,
@@ -760,7 +760,7 @@ fn exit_code(result: Result<(), DxError>) -> i32 {
 
 #[test]
 fn find_usages_reads_only_source_suffixes() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("notes.txt"),
         "fn main() { codegen::run(); }\n",
@@ -778,7 +778,7 @@ fn find_usages_reads_only_source_suffixes() {
 
 #[test]
 fn find_usages_rust_and_python() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("src/lib.rs"), "use anyhow::Result;\n");
     write_file(&dir.path().join("src/main.py"), "import pytest\n");
     let rust_hits =
@@ -791,7 +791,7 @@ fn find_usages_rust_and_python() {
 
 #[test]
 fn find_usages_walks_odd_files() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("notes.txt"), "not a source\n");
     write_file(
         &dir.path().join("build.rs"),
@@ -827,7 +827,7 @@ fn fortran_fixture_reports_unused_and_missing() {
 
 #[test]
 fn fortran_manifest_reads_tables_and_versions() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("fpm.toml");
     write_file(
         &manifest,
@@ -842,7 +842,7 @@ fn fortran_manifest_reads_tables_and_versions() {
 
 #[test]
 fn go_lock_skips_degenerate_lines() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("go.sum");
     write_file(
         &lock,
@@ -856,7 +856,7 @@ fn go_lock_skips_degenerate_lines() {
 
 #[test]
 fn go_lock_strips_go_mod_suffix() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("go.sum");
     write_file(
         &lock,
@@ -874,7 +874,7 @@ fn go_lock_strips_go_mod_suffix() {
 
 #[test]
 fn go_manifest_comments_and_markers() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
     write_file(
         &man,
@@ -888,7 +888,7 @@ fn go_manifest_comments_and_markers() {
 
 #[test]
 fn go_manifest_covers_markers() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
     write_file(
         &man,
@@ -902,7 +902,7 @@ fn go_manifest_covers_markers() {
 
 #[test]
 fn go_manifest_parse_failure_is_typed() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("go.mod");
     write_file(&man, "module example.com/x\n\nrequire (\n\tlone-entry\n)\n");
     let err = parse_go_manifest(&man).expect_err("malformed require block");
@@ -932,7 +932,7 @@ fn haskell_lock_reads_freeze_and_stack() {
     let lock = parse_haskell_lock(&root).expect("parse");
     assert_eq!(lock["text"], "2.0.2");
     assert_eq!(lock["hspec"], "2.10.10");
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let stack = dir.path().join("stack.yaml.lock");
     write_file(
         &stack,
@@ -958,7 +958,7 @@ fn haskell_manifest_reads_components_and_ranges() {
 
 #[test]
 fn haskell_usage_covers_import_forms() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("A.hs"),
         "import qualified Data.Text.IO as T\n",
@@ -1055,8 +1055,12 @@ fn js_consistency_peer_only_is_not_checked() {
     assert_eq!(js_consistency(dir.path()).0, 0);
 }
 
-fn js_fixture(manifest: &str, lock_pkgs: &[(&str, &str)], source: &str) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().expect("scratch");
+fn js_fixture(
+    manifest: &str,
+    lock_pkgs: &[(&str, &str)],
+    source: &str,
+) -> dx_test_scratch::TempDir {
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("package.json"), manifest);
     let data: serde_json::Value = serde_json::from_str(manifest).unwrap_or_default();
     let mut lock = String::from("lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n");
@@ -1090,7 +1094,7 @@ fn js_fixture(manifest: &str, lock_pkgs: &[(&str, &str)], source: &str) -> tempf
 
 #[test]
 fn js_manifest_concrete_dependency_survives_matching_peer() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
     for text in [
         r#"{"dependencies":{"react":"^18.0.0"},"peerDependencies":{"react":">=16"}}"#,
@@ -1113,7 +1117,7 @@ fn js_manifest_concrete_dependency_survives_matching_peer() {
 
 #[test]
 fn js_manifest_conflicting_concrete_requirements_fail() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
     write_file(
         &man,
@@ -1132,7 +1136,7 @@ fn js_manifest_conflicting_concrete_requirements_fail() {
 
 #[test]
 fn js_manifest_marks_peer_and_optional() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
     write_file(
         &man,
@@ -1147,7 +1151,7 @@ fn js_manifest_marks_peer_and_optional() {
 
 #[test]
 fn js_manifest_peer_only_stays_peer() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
     write_file(
         &man,
@@ -1160,7 +1164,7 @@ fn js_manifest_peer_only_stays_peer() {
 
 #[test]
 fn js_manifest_rejects_malformed_values() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("package.json");
     for text in [
         r#"{"dependencies":{"react":18}}"#,
@@ -1228,7 +1232,7 @@ fn julia_fixture_reports_unused_and_missing() {
 
 #[test]
 fn julia_lock_reads_both_manifest_formats() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let v2 = dir.path().join("v2.toml");
     write_file(
         &v2,
@@ -1245,7 +1249,7 @@ fn julia_lock_reads_both_manifest_formats() {
 
 #[test]
 fn julia_manifest_reads_deps_extras_and_weakdeps() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let project = dir.path().join("Project.toml");
     write_file(
         &project,
@@ -1261,7 +1265,7 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
 
 #[test]
 fn julia_usage_covers_using_import_and_lists() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a.jl"),
         "using A, B\nimport C: x\nusing D.Sub\nimport EE\n",
@@ -1281,7 +1285,7 @@ fn julia_usage_covers_using_import_and_lists() {
 
 #[test]
 fn jvm_manifest_and_lock() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("jvm_deps.toml");
     write_file(
         &man,
@@ -1327,7 +1331,7 @@ fn lock_name(eco: Language) -> &'static str {
 
 #[test]
 fn locks_all_clean_passes() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let code = locks_case(dir.path(), false);
     assert_eq!(code, 0);
 }
@@ -1384,7 +1388,7 @@ fn locks_cmd_error_paths() {
         ("maven_artifacts_empty", ErrorKind::Failure),
         ("maven_lock_bad", ErrorKind::Failure),
     ] {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
         write_workspace_locks(dir.path(), false);
         let mut paths = workspace_paths(dir.path());
         match case {
@@ -1426,7 +1430,7 @@ fn locks_from(paths: &[PathBuf; 14]) -> WorkspaceLocks<'_> {
 
 #[test]
 fn locks_missing_file_is_actionable() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_workspace_locks(dir.path(), false);
     let missing = dir.path().join("MISSING.lock");
     let uv_manifest = dir.path().join("pyproject.toml");
@@ -1466,7 +1470,7 @@ fn locks_missing_file_is_actionable() {
 
 #[test]
 fn locks_stale_dialect_fails() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let code = locks_case(dir.path(), true);
     assert_eq!(code, 1);
 }
@@ -1498,7 +1502,7 @@ fn lua_lock_drops_the_rock_revision() {
 
 #[test]
 fn lua_manifest_reads_tables_and_skips_lua() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let rockspec = dir.path().join("a-1.0-1.rockspec");
     write_file(
         &rockspec,
@@ -1523,7 +1527,7 @@ fn lua_manifest_reads_tables_and_skips_lua() {
 
 #[test]
 fn lua_usage_covers_require_forms() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a.lua"),
         "local s = require(\"socket.http\")\n",
@@ -1575,7 +1579,7 @@ fn manifest_name(eco: Language) -> &'static str {
 
 #[test]
 fn maven_artifacts_list_parses_a_version_catalog() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let catalog = dir.path().join("libs.versions.toml");
     write_file(
         &catalog,
@@ -1590,7 +1594,7 @@ fn maven_artifacts_list_parses_a_version_catalog() {
 
 #[test]
 fn maven_artifacts_list_parses_coordinates() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"a:b:c\")\nmaven.install(\n    name = \"other\",\n    artifacts = [\"x:y:1\"],\n    lock_file = \"//other:lock.json\",\n)\nmaven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"org.junit.jupiter:junit-jupiter-api:6.1.3\",\n    ],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n    repositories = [\"https://r.example/maven2\"],\n)\n",
@@ -1603,7 +1607,7 @@ fn maven_artifacts_list_parses_coordinates() {
 
 #[test]
 fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let catalog = dir.path().join("libs.versions.toml");
     write_file(&catalog, "[versions]\njunit = \"4.13.2\"\n");
     let error = parse_maven_artifacts_list(&catalog).expect_err("no libraries");
@@ -1615,14 +1619,14 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
 
 #[test]
 fn maven_artifacts_list_rejects_empty() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("MODULE.bazel"), MODULE_EMPTY);
     let _error = parse_maven_artifacts_list(&dir.path().join("MODULE.bazel")).unwrap_err();
 }
 
 #[test]
 fn maven_artifacts_list_rejects_missing_install() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("MODULE.bazel"),
         "bazel_dep(name = \"x\")\n",
@@ -1788,7 +1792,7 @@ fn ocaml_fixture_reports_unused_and_missing() {
 
 #[test]
 fn ocaml_manifest_reads_filters_and_skips_tools() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let opam = dir.path().join("x.opam");
     write_file(
         &opam,
@@ -1805,7 +1809,7 @@ fn ocaml_manifest_reads_filters_and_skips_tools() {
 
 #[test]
 fn ocaml_usage_reads_libraries_and_pps() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a/dune"),
         "(library\n (name a)\n (libraries base lwt.unix)\n (preprocess (pps ppx_deriving.show)))\n",
@@ -1827,7 +1831,7 @@ fn ocaml_usage_reads_libraries_and_pps() {
 
 #[test]
 fn paren_lock_skips_non_package_lines() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("x.lock");
     fs::write(
         &lock,
@@ -1928,7 +1932,7 @@ fn parity_usage_truth_table() {
 
 #[test]
 fn parser_error_paths_are_typed() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let jvm = dir.path().join("jvm_deps.toml");
     write_file(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
     let err = parse_jvm_manifest(&jvm).expect_err("missing group/artifact");
@@ -1949,7 +1953,7 @@ fn parser_error_paths_are_typed() {
 
 #[test]
 fn parsers_skip_unrecognized_lines() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let paket = dir.path().join("paket.dependencies");
     write_file(
         &paket,
@@ -1971,7 +1975,7 @@ fn parsers_skip_unrecognized_lines() {
 
 #[test]
 fn parsers_tolerate_missing_sections() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let rust_lock = dir.path().join("Cargo.lock");
     write_file(&rust_lock, "[metadata]\n");
     let pkgs = parse_rust_lock(&rust_lock).expect("parse");
@@ -2029,7 +2033,7 @@ fn perl_lock_maps_provided_modules() {
 
 #[test]
 fn perl_manifest_reads_phases_and_skips_perl() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let cpanfile = dir.path().join("cpanfile");
     write_file(
         &cpanfile,
@@ -2049,7 +2053,7 @@ fn perl_manifest_reads_phases_and_skips_perl() {
 
 #[test]
 fn perl_usage_covers_use_require_and_parent() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("a.pm"), "use Foo::Bar qw(x);\n");
     write_file(&dir.path().join("b.pl"), "require Baz;\n");
     write_file(&dir.path().join("c.pm"), "use parent -norequire, 'Qux';\n");
@@ -2095,7 +2099,7 @@ fn php_lock_reads_both_package_lists() {
 
 #[test]
 fn php_manifest_reads_require_and_skips_platform() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("composer.json");
     write_file(
         &manifest,
@@ -2110,7 +2114,7 @@ fn php_manifest_reads_require_and_skips_platform() {
 
 #[test]
 fn php_usage_covers_namespaces() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a.php"),
         "<?php\nuse GuzzleHttp\\Client;\n",
@@ -2169,7 +2173,7 @@ fn pnpm_aliases_resolve_to_the_target_package() {
 }
 
 fn pnpm_check(manifest: &str, lock: &str) -> (i32, String, String) {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("package.json"), manifest);
     write_file(&dir.path().join("pnpm-lock.yaml"), lock);
     js_consistency(dir.path())
@@ -2212,7 +2216,7 @@ fn pnpm_local_protocols_must_match() {
 
 #[test]
 fn pnpm_lock_lists_every_version() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("pnpm-lock.yaml");
     write_file(
         &lock,
@@ -2267,7 +2271,7 @@ fn pnpm_missing_entry_and_missing_package_fail() {
 
 #[test]
 fn pnpm_selects_the_workspace_subdirectory_importer() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^2.0.0, version: 2.0.0}\n  packages/app:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n";
     write_file(&dir.path().join("pnpm-lock.yaml"), lock);
     write_file(
@@ -2337,7 +2341,7 @@ fn pnpm_valid_importer_ignores_unrelated_versions() {
 
 #[test]
 fn powershell_consistency_flags_old_install() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let psd1 = dir.path().join("M.psd1");
     let lock = dir.path().join("powershell.lock.json");
     write_file(
@@ -2381,7 +2385,7 @@ fn powershell_fixture_reports_unused_and_missing() {
 
 #[test]
 fn powershell_manifest_reads_names_and_pins() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let psd1 = dir.path().join("M.psd1");
     write_file(
         &psd1,
@@ -2399,7 +2403,7 @@ fn powershell_manifest_reads_names_and_pins() {
 
 #[test]
 fn powershell_usage_covers_import_using_and_requires() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("a.ps1"),
         "Import-Module 'Foo.Bar' -Force\n",
@@ -2426,7 +2430,7 @@ fn powershell_usage_covers_import_using_and_requires() {
 
 #[test]
 fn python_lock_keeps_marker_forks() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
     write_file(
         &lock,
@@ -2448,7 +2452,7 @@ resolution-markers = ["python_full_version >= '3.10'"]
 
 #[test]
 fn python_lock_parses_and_falls_back() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
     write_file(
         &lock,
@@ -2464,7 +2468,7 @@ version = "8.0.0"
 
 #[test]
 fn python_lock_regex_fallback() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("uv.lock");
     write_file(&lock, "name = \"pytest\"\nversion = \"8.0.0\"\n");
     let pkgs = parse_python_lock(&lock).expect("parse");
@@ -2473,7 +2477,7 @@ fn python_lock_regex_fallback() {
 
 #[test]
 fn python_manifest_covers_markers_and_groups() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
     write_file(
         &man,
@@ -2498,7 +2502,7 @@ dev = ["helper==2.0"]
 
 #[test]
 fn python_manifest_malformed_entries() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let groups_only = dir.path().join("groups_only.toml");
     write_file(
         &groups_only,
@@ -2535,7 +2539,7 @@ grp2 = [""]
 
 #[test]
 fn python_manifest_same_package_in_two_tables() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let cases = [
         (
             "[project]\ndependencies = [\"foo==1\"]\n\n[project.optional-dependencies]\nx = [\"foo==2\"]\n",
@@ -2588,7 +2592,7 @@ fn python_manifest_same_package_in_two_tables() {
 
 #[test]
 fn python_requirement_specs_are_pep440() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
     write_file(
         &man,
@@ -2608,7 +2612,7 @@ dependencies = ["bounded>=1,<2", "star", "compat~=1.4", "extras[bar,baz]==3.1"]
 
 #[test]
 fn python_satisfaction_is_pep440() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("pyproject.toml");
     write_file(
         &man,
@@ -2665,7 +2669,7 @@ fn range_not_equal_clause_excludes_only_that_version() {
 #[test]
 fn ruby_consistency_accepts_pessimistic() {
     for (locked, want) in [("3.13.0", 0), ("4.0.0", 1)] {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
         write_file(
             &dir.path().join("Gemfile"),
             "source \"https://rubygems.org\"\n\ngem \"rspec\", \"~> 3.13\"\n",
@@ -2689,7 +2693,7 @@ fn ruby_consistency_accepts_pessimistic() {
 
 #[test]
 fn ruby_consistency_ok() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"3.13.0\"\n",
@@ -2712,7 +2716,7 @@ fn ruby_consistency_ok() {
 
 #[test]
 fn ruby_lock_parses_specs() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n    rspec (3.13.0)\n",
@@ -2724,7 +2728,7 @@ fn ruby_lock_parses_specs() {
 
 #[test]
 fn ruby_manifest_covers_gem_spec() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"3.13.0\"\ngem \"rake\"\n",
@@ -2736,7 +2740,7 @@ fn ruby_manifest_covers_gem_spec() {
 
 #[test]
 fn rust_lock_keeps_every_version() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Cargo.lock");
     write_file(
         &lock,
@@ -2760,7 +2764,7 @@ version = "2.0.48"
 
 #[test]
 fn rust_lock_parses_packages() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Cargo.lock");
     write_file(
         &lock,
@@ -2780,7 +2784,7 @@ version = "0.0.0"
 
 #[test]
 fn rust_manifest_covers_all_categories() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     write_file(
         &man,
@@ -2809,7 +2813,7 @@ win-only = "1"
 
 #[test]
 fn rust_manifest_keeps_alias_for_renamed_crate() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     write_file(
         &man,
@@ -2824,7 +2828,7 @@ fn rust_manifest_keeps_alias_for_renamed_crate() {
 
 #[test]
 fn rust_manifest_odd_values_and_target_sections() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     write_file(
         &man,
@@ -2863,7 +2867,7 @@ weird = ["3"]
 
 #[test]
 fn rust_manifest_same_crate_in_two_tables() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let cases = [
         (
             "[dev-dependencies]\nfoo = \"2\"\n\n[dependencies]\nfoo = { version = \"1\", optional = true }\n",
@@ -2998,7 +3002,7 @@ fn swift_fixture_reports_unused_and_missing() {
 
 #[test]
 fn swift_lock_reads_every_resolved_format() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let v1 = dir.path().join("v1.resolved");
     write_file(
         &v1,
@@ -3012,7 +3016,7 @@ fn swift_lock_reads_every_resolved_format() {
 
 #[test]
 fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("Package.swift");
     write_file(
         &manifest,
@@ -3033,7 +3037,7 @@ fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
 
 #[test]
 fn swift_manifest_reads_products_specs_and_skips_paths() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let manifest = dir.path().join("Package.swift");
     write_file(
         &manifest,
@@ -3051,7 +3055,7 @@ fn swift_manifest_reads_products_specs_and_skips_paths() {
 
 #[test]
 fn swift_missing_reads_library_products_from_checkouts() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let lock = dir.path().join("Package.resolved");
     write_file(
         &dir.path().join(".build/checkouts/swift-log/Package.swift"),
@@ -3065,7 +3069,7 @@ fn swift_missing_reads_library_products_from_checkouts() {
 
 #[test]
 fn swift_usage_covers_import_forms() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(&dir.path().join("a.swift"), "import Foo\n");
     write_file(
         &dir.path().join("b.swift"),
@@ -3132,7 +3136,7 @@ fn testdata_root() -> PathBuf {
 
 #[test]
 fn typed_errors_keep_display_and_source_chain() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let missing = dir.path().join("missing.toml");
     let err = parse_rust_manifest(&missing).expect_err("missing manifest");
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
@@ -3171,7 +3175,7 @@ fn usage(eco: Language, case: &str) -> (i32, String) {
 
 #[test]
 fn usage_cmd_error_paths() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     write_file(&man, "[dependencies]\nanyhow = \"1\"\n");
     let src = dir.path().join("src");
@@ -3210,7 +3214,7 @@ fn usage_cmd_error_paths() {
 
 #[test]
 fn usage_matches_renamed_crate_by_alias() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let man = dir.path().join("Cargo.toml");
     write_file(&man, RENAMED_MANIFEST);
     write_file(&dir.path().join("src/lib.rs"), "use json::Value;\n");
@@ -3227,7 +3231,7 @@ fn usage_matches_renamed_crate_by_alias() {
 }
 
 fn usage_of(eco: Language, files: &[(&str, &str)], dep: &str) -> Usage {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     for &(rel, text) in files {
         write_file(&dir.path().join(rel), text);
     }
@@ -3358,7 +3362,7 @@ fn usage_patterns_jvm_group_and_artifact() {
 
 #[test]
 fn usage_patterns_root_under_tests_dir_stays_src() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let root = dir.path().join("tests/fixtures/x");
     write_file(&root.join("src/lib.rs"), "use anyhow::Result;\n");
     let usage =
@@ -3438,7 +3442,7 @@ fn usage_patterns_rust_test_file_detection() {
 #[test]
 fn usage_python_prod_and_dev_dep_used_only_by_tests() {
     for (src, want) in [("x = 1\n", 1), ("import foo\n", 0)] {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
         write_file(
             &dir.path().join("pyproject.toml"),
             "[project]\nname = \"hello\"\ndependencies = [\"foo\"]\n\n[dependency-groups]\ndev = [\"foo\"]\n",
@@ -3461,7 +3465,7 @@ fn usage_python_prod_and_dev_dep_used_only_by_tests() {
 
 #[test]
 fn usage_rust_build_only_is_category_error() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("Cargo.toml"),
         "[dependencies]\ncodegen = \"3\"\n",
@@ -3486,7 +3490,7 @@ fn usage_rust_build_only_is_category_error() {
 #[test]
 fn usage_rust_prod_and_dev_dep_used_only_by_tests() {
     for (lib, want) in [("pub fn f() {}\n", 1), ("pub fn f() { foo::y(); }\n", 0)] {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
         write_file(
             &dir.path().join("Cargo.toml"),
             "[dependencies]\nfoo = \"1\"\n\n[dev-dependencies]\nfoo = \"1\"\n",
@@ -3604,7 +3608,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
 
 #[test]
 fn zig_consistency_flags_stale_hash() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let zon = dir.path().join("build.zig.zon");
     let lock = dir.path().join("zig.lock.json");
     write_file(
@@ -3644,7 +3648,7 @@ fn zig_fixture_reports_unused_and_missing() {
 
 #[test]
 fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     let zon = dir.path().join("build.zig.zon");
     write_file(
         &zon,
@@ -3660,7 +3664,7 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
 
 #[test]
 fn zig_usage_covers_dependency_calls_and_imports() {
-    let dir = tempfile::tempdir().expect("scratch");
+    let dir = dx_test_scratch::scratch("dx-depcheck-").expect("scratch");
     write_file(
         &dir.path().join("build.zig"),
         "const d = b.lazyDependency(\"lz\", .{});\n",

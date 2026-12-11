@@ -32,6 +32,3 @@ pep440_rs = "0.7"
 semver = "1"
 thiserror = "2"
 yaml_serde = "0.10"
-
-[dev-dependencies]
-tempfile = "3"

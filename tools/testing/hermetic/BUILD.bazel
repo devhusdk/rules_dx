@@ -788,7 +788,7 @@ hermetic_qualification(
     consumer_rows = ["msix"],
     files = {
         "consumers/msix/apps/app.BUILD.bazel": "msix/tests/fixtures/msix_app/app/BUILD.bazel",
-        "consumers/msix/apps/tools_test.sh": "msix/tests/fixtures/msix_app/app/tools_test.sh",
+        "consumers/msix/apps/tools_test.cc": "msix/tests/fixtures/msix_app/app/tools_test.cc",
         "consumers/msix/apps/greet.BUILD.bazel": "msix/tests/fixtures/msix_app/greet/BUILD.bazel",
         "//msix/tests/fixtures/msix_app/app:NOTICE.txt": "msix/tests/fixtures/msix_app/app/NOTICE.txt",
         "//msix/tests/fixtures/msix_app/app:greeting.txt": "msix/tests/fixtures/msix_app/app/greeting.txt",
@@ -1230,7 +1230,6 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "consumers/cuda/apps/format_test.sh",
-        "consumers/msix/apps/tools_test.sh",
         "consumers/rust_wasi/custom_runtime.sh",
     ],
     tags = [

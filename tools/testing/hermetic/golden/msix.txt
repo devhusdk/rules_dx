@@ -5,10 +5,9 @@ file msix/tests/fixtures/msix_app/app/NOTICE.txt
 file msix/tests/fixtures/msix_app/app/greeting.txt
 file msix/tests/fixtures/msix_app/app/logo.png
 file msix/tests/fixtures/msix_app/app/main.c
-file msix/tests/fixtures/msix_app/app/tools_test.sh
+file msix/tests/fixtures/msix_app/app/tools_test.cc
 file msix/tests/fixtures/msix_app/greet/BUILD.bazel
 file msix/tests/fixtures/msix_app/greet/greet.c
 file msix/tests/fixtures/msix_app/greet/greet.h
 bazel_dep rules_cc
 bazel_dep platforms
-bazel_dep rules_shell

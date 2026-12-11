@@ -1,7 +1,7 @@
 use super::*;
 use core::sync::atomic::AtomicUsize;
 use dx_atomic_fs::lease;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use dx_os_sys::errno;
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::own_group;
@@ -1899,7 +1899,7 @@ fn console_ctrl_c_and_break_act_as_sigint() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn sending_a_signal_keeps_the_callers_errno() {
     const EINTR: i32 = 4;

@@ -153,7 +153,7 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
 
 #[test]
 fn open_refuses_a_directory_outside_git() {
-    let outside = tempfile::tempdir().expect("tempdir");
+    let outside = dx_test_scratch::scratch("dx-worktree-open-").expect("tempdir");
     let cache = outside.path().join("cache");
     let refused = Pool::open(outside.path(), &cache).expect_err("not a repo");
     assert_eq!(refused.code, "not_a_repository");
@@ -319,7 +319,7 @@ fn git_run_removes_a_worktree_whose_dir_name_is_not_utf8() {
 
 #[test]
 fn current_branch_reads_head_without_starting_git() {
-    let scratch = tempfile::tempdir().expect("tempdir");
+    let scratch = dx_test_scratch::scratch("dx-worktree-open-").expect("tempdir");
     let gitdir = scratch.path().join("meta");
     fs::create_dir_all(&gitdir).expect("gitdir");
     let checkout = scratch.path().join("slot");

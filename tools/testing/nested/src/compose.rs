@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-tools-testing-compose-").unwrap();
         fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let include =
             write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")]).unwrap();
@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn user_patches_keep_the_include_a_fixture_has() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-tools-testing-compose-").unwrap();
         fs::write(
             dir.path().join("MODULE.bazel"),
             format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-tools-testing-compose-").unwrap();
         fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let error = write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
         assert!(error.contains("gone.patch"), "{error}");

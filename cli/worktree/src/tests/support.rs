@@ -495,7 +495,7 @@ impl Host for FakeHost {
 }
 
 pub(crate) struct Fixture {
-    pub _scratch: tempfile::TempDir,
+    pub _scratch: dx_test_scratch::TempDir,
     pub cache: PathBuf,
     pub main: PathBuf,
 }
@@ -528,7 +528,7 @@ impl Fixture {
     }
 
     pub(crate) fn new() -> Self {
-        let scratch = tempfile::tempdir().expect("tempdir");
+        let scratch = dx_test_scratch::scratch("dx-worktree-support-").expect("tempdir");
         let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
         let origin = root.join("origin.git");
         let main = root.join("repo");
@@ -811,8 +811,11 @@ pub(crate) fn assert_leases_a_slot(fixture: &Fixture) {
     assert_eq!(reopened.base, pool.base);
 }
 
-pub(crate) fn marker_pool(marker: Option<&str>, main_exists: bool) -> (tempfile::TempDir, PathBuf) {
-    let scratch = tempfile::tempdir().expect("tempdir");
+pub(crate) fn marker_pool(
+    marker: Option<&str>,
+    main_exists: bool,
+) -> (dx_test_scratch::TempDir, PathBuf) {
+    let scratch = dx_test_scratch::scratch("dx-worktree-support-").expect("tempdir");
     let root = fs::canonicalize(scratch.path()).expect("canonical");
     let main = root.join("repo");
     if main_exists {

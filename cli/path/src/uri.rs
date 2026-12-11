@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn uri_round_trips_literal_filenames_through_the_filesystem() {
-        let dir = tempfile::TempDir::new().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-path-uri-").expect("scratch");
         for entry in escapes() {
             let (name, escaped) = (&entry.0, &entry.1);
             let path = dir.path().join(name);

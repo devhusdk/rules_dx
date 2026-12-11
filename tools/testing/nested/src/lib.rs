@@ -32,7 +32,7 @@ mod tests {
 }"#;
 
     struct Fixture {
-        dir: tempfile::TempDir,
+        dir: dx_test_scratch::TempDir,
     }
 
     impl Fixture {
@@ -90,14 +90,8 @@ mod tests {
         assert!(scratch.path().join("release").exists());
     }
 
-    fn scratch(prefix: &str) -> tempfile::TempDir {
-        use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir()
-            .expect("scratch tempdir");
-        fs::set_permissions(dir.path(), Permissions::from_mode(0o700)).expect("private scratch");
-        dir
+    fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
+        dx_test_scratch::scratch(prefix).expect("scratch tempdir")
     }
 
     #[test]
@@ -838,7 +832,7 @@ mod portable_tests {
 
     #[test]
     fn files_skip_bazel_links_and_lockfile() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let root = dir.path();
         dx_testing::write_text(&root.join("BUILD.bazel"), "");
         dx_testing::write_text(&root.join("MODULE.bazel.lock"), "lock");
@@ -860,7 +854,7 @@ mod portable_tests {
 
     #[test]
     fn files_are_sorted() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let root = dir.path();
         dx_testing::write_text(&root.join("c"), "3");
         dx_testing::write_text(&root.join("a/b"), "2");
@@ -924,7 +918,7 @@ mod portable_tests {
 
     #[test]
     fn install_shim_replaces_a_read_only_copy_and_skips_an_identical_one() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let src = dir.path().join("shim");
         fs::write(&src, "new").expect("write");
         let mut readonly = fs::metadata(&src).expect("meta").permissions();
@@ -1019,7 +1013,7 @@ mod portable_tests {
     }
 
     fn env_names_from_parts() -> Vec<String> {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let bazel = dir.path().join("bazel");
         fs::write(&bazel, "").expect("write bazel");
         let asked = RefCell::new(Vec::new());
@@ -1076,7 +1070,7 @@ mod portable_tests {
     #[cfg(windows)]
     #[test]
     fn the_reaper_stops_servers_after_the_owner_is_killed() {
-        let scratch = tempfile::tempdir().expect("tempdir");
+        let scratch = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let home = scratch.path().to_path_buf();
         let workspaces = home.join(WORKSPACES);
         fs::create_dir_all(&workspaces).expect("mkdir");
@@ -1115,7 +1109,7 @@ mod portable_tests {
     #[cfg(windows)]
     #[test]
     fn a_windows_server_under_the_workspaces_is_found_from_the_native_process_table() {
-        let scratch = tempfile::tempdir().expect("tempdir");
+        let scratch = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let workspace = scratch.path().join("ws");
         let flag = format!("--workspace_directory={}", workspace.display());
         let mut child = held(&[&flag]);

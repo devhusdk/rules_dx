@@ -535,12 +535,11 @@ mod tests {
         )
         .expect("manifest");
         fs::write(runfiles.join("lib.rs"), "\n").expect("lib");
-        let suffix = env::consts::EXE_SUFFIX;
         let tool_rloc = |dir: &str, mode: &str| {
             let tool_dir = runfiles.join(dir);
             fs::create_dir_all(&tool_dir).expect("tool dir");
             drop(stub_tool(&tool_dir, mode));
-            format!("{dir}/{mode}{suffix}")
+            format!("{dir}/{}", dx_path::host::host_filename(mode))
         };
         let griffe_rloc = tool_rloc("griffe", "griffe");
         let semver_rloc = tool_rloc("semver", "semver-checks");

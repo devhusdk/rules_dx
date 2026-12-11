@@ -24,11 +24,12 @@ std::string Describe(const Shape *shape) {
   if (shape == nullptr) {
     throw std::invalid_argument("null shape");
   }
-  return shape->Name();
+  std::string name = shape->Name();
+  return name;
 }
 
 std::unique_ptr<Shape> MakeCircle(double radius) {
-  return std::unique_ptr<Shape>(new Circle(radius));
+  return std::make_unique<Circle>(radius);
 }
 
 bool IsCircle(const Shape *shape) {

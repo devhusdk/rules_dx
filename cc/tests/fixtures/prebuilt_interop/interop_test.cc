@@ -21,6 +21,11 @@ namespace {
 
 constexpr double kRadius = 2.0;
 
+class Disc : public Circle {
+public:
+  Disc() : Circle(kRadius) {}
+};
+
 void check() {
   Check(Join({"a", "b", "c"}) == "a,b,c");
   Check(Join({}).empty());
@@ -36,6 +41,9 @@ void check() {
   }
   Check(threw);
   Check(!IsCircle(nullptr));
+  const Disc disc;
+  Check(IsCircle(&disc));
+  Check(disc.radius() > 0.0);
 }
 
 } // namespace

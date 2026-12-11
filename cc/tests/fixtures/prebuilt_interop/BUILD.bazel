@@ -9,6 +9,7 @@ package(
 
 cc_library(
     name = "interop",
+    testonly = False,
     srcs = ["interop.cc"],
     hdrs = ["interop.h"],
     copts = on_windows(

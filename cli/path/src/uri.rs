@@ -81,35 +81,31 @@ mod tests {
         uri(Path::new(text)).expect("absolute")
     }
 
-    #[cfg(windows)]
     fn root() -> (&'static str, &'static str) {
-        (r"C:\tmp", "/C:/tmp")
+        if cfg!(windows) {
+            (r"C:\tmp", "/C:/tmp")
+        } else {
+            ("/tmp", "/tmp")
+        }
     }
 
-    #[cfg(not(windows))]
-    fn root() -> (&'static str, &'static str) {
-        ("/tmp", "/tmp")
-    }
-
-    #[cfg(windows)]
     fn escapes() -> &'static [(&'static str, &'static str)] {
-        &[
-            ("a b.pb", "a%20b.pb"),
-            ("a%20b.pb", "a%2520b.pb"),
-            ("täst.pb", "t%C3%A4st.pb"),
-        ]
-    }
-
-    #[cfg(not(windows))]
-    fn escapes() -> &'static [(&'static str, &'static str)] {
-        &[
-            ("a b.pb", "a%20b.pb"),
-            ("a%20b.pb", "a%2520b.pb"),
-            ("a#b.pb", "a%23b.pb"),
-            ("a?b.pb", "a%3Fb.pb"),
-            ("a\\b.pb", "a%5Cb.pb"),
-            ("t\u{e4}st.pb", "t%C3%A4st.pb"),
-        ]
+        if cfg!(windows) {
+            &[
+                ("a b.pb", "a%20b.pb"),
+                ("a%20b.pb", "a%2520b.pb"),
+                ("täst.pb", "t%C3%A4st.pb"),
+            ]
+        } else {
+            &[
+                ("a b.pb", "a%20b.pb"),
+                ("a%20b.pb", "a%2520b.pb"),
+                ("a#b.pb", "a%23b.pb"),
+                ("a?b.pb", "a%3Fb.pb"),
+                ("a\\b.pb", "a%5Cb.pb"),
+                ("t\u{e4}st.pb", "t%C3%A4st.pb"),
+            ]
+        }
     }
 
     #[cfg(windows)]

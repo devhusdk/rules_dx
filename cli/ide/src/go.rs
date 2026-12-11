@@ -2,7 +2,6 @@
 use crate::link::make_executable;
 use crate::{Ctx, Plugin};
 use dx_error::DxError;
-#[cfg(not(windows))]
 use dx_process_core::shell::quote;
 use std::fs;
 use std::path::Path;
@@ -47,25 +46,22 @@ fn utf8(path: &Path) -> Result<&str, DxError> {
         .ok_or_else(|| DxError::failure(format!("{} is not valid UTF-8", path.display())))
 }
 
-#[cfg(not(windows))]
 fn script(workspace: &str, driver: &str) -> String {
-    format!(
-        "#!/bin/sh\nBUILD_WORKSPACE_DIRECTORY={} exec {} \"$@\"\n",
-        quote(workspace),
-        quote(driver),
-    )
+    if cfg!(windows) {
+        format!(
+            "@set \"BUILD_WORKSPACE_DIRECTORY={}\"\r\n@\"{}\" %*\r\n",
+            cmd_quote(workspace),
+            cmd_quote(driver),
+        )
+    } else {
+        format!(
+            "#!/bin/sh\nBUILD_WORKSPACE_DIRECTORY={} exec {} \"$@\"\n",
+            quote(workspace),
+            quote(driver),
+        )
+    }
 }
 
-#[cfg(windows)]
-fn script(workspace: &str, driver: &str) -> String {
-    format!(
-        "@set \"BUILD_WORKSPACE_DIRECTORY={}\"\r\n@\"{}\" %*\r\n",
-        cmd_quote(workspace),
-        cmd_quote(driver),
-    )
-}
-
-#[cfg(windows)]
 fn cmd_quote(text: &str) -> String {
     text.replace('%', "%%")
 }

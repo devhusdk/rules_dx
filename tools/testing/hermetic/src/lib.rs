@@ -135,12 +135,11 @@ pub const HOME_CONFIG: &[&str] = &[
     ".rustup",
 ];
 
-#[cfg(unix)]
-pub const SHIM: &str = "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n";
-
-#[cfg(windows)]
-pub const SHIM: &str =
-    "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n";
+pub const SHIM: &str = if cfg!(windows) {
+    "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n"
+} else {
+    "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n"
+};
 
 pub const SHIM_NAME: &str = if cfg!(windows) {
     "ambient-tool.cmd"

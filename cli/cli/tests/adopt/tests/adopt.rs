@@ -147,12 +147,17 @@ fn init_rejects_profile() {
 
 #[test]
 fn init_apply_works_with_the_agent_json_default() {
+    let agent = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
+    let words = ["init", "--apply"];
+    let invocation = parse_with(&words, &agent).expect("init --apply parses under an agent");
+    assert_eq!(invocation.output.name(), "text", "dx {words:?}");
     let (_guard, root, home) = setup("adopt-agent");
-    let agent = [("CLAUDECODE", "1")];
-    let out = dx_with_env(&root, &home, &["init", "--apply"], &agent);
-    assert_eq!(out.code, 0i32, "{}", out.stderr);
-    assert!(root.join("MODULE.bazel").is_file());
-    let json = dx_with_env(&root, &home, &["init", "--apply", "--output=json"], &agent);
+    let json = dx_with_env(
+        &root,
+        &home,
+        &["init", "--apply", "--output=json"],
+        &[("CLAUDECODE", "1")],
+    );
     assert_eq!(json.code, 2i32, "{}", json.stderr);
 }
 

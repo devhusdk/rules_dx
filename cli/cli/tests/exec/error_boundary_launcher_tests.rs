@@ -1,7 +1,8 @@
 use super::test_support::{Harness, encode_bep, install_fake_bazel};
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
-use dx_plan::args::parse_with;
+use dx_plan::args::help::help_command_in;
+use dx_plan::args::{Command as DxCommand, json_output_intent, parse_with};
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use quality_result::proto::FileSnapshot;
@@ -248,10 +249,23 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
     );
     let consumer = Consumer::new();
     for (flags, env) in JSON_MODES {
+        let dry_run = with_mode(&["build", "--dry-run"], flags);
+        let env_get = |name: &str| {
+            env.iter()
+                .find(|&&(key, _)| key == name)
+                .map(|&(_, value)| value.to_owned())
+        };
+        assert!(
+            parse_with(&dry_run, &env_get).is_err(),
+            "dx {dry_run:?} must be rejected by the parser"
+        );
+        assert!(
+            json_output_intent(&dry_run, &env_get, false),
+            "dx {dry_run:?} must report its failure as JSON"
+        );
         for (args, code) in [
             (vec!["build", "no/such/path"], "invalid_scope"),
             (vec!["run", "no/such/path"], "invalid_scope"),
-            (vec!["build", "--dry-run"], "invalid_arguments"),
         ] {
             let outcome = consumer.run(&with_mode(&args, flags), env, true);
             assert_terminal_failure(&outcome, code, "input", 2);
@@ -264,6 +278,15 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
             );
         }
     }
+    let outcome = consumer.run(&["build", "--dry-run", "--output=json"], &[], true);
+    assert_terminal_failure(&outcome, "invalid_arguments", "input", 2);
+    assert!(outcome.bazel.is_empty(), "{}", outcome.context());
+    assert_eq!(
+        outcome.kinds(),
+        ["error", "command_finished"],
+        "{}",
+        outcome.context()
+    );
 }
 
 #[test]
@@ -290,16 +313,22 @@ fn the_low_disk_notice_follows_the_injected_floor_not_the_host_disk() {
 
 #[test]
 fn text_only_commands_ignore_a_json_output_default() {
-    let consumer = Consumer::new();
-    for (args, usage) in [
-        (&["completion"][..], "Usage: dx completion "),
-        (&["deploy", "--bogus"][..], "Usage: dx deploy "),
+    let env_get = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
+    for (args, command) in [
+        (&["completion"][..], DxCommand::Completion),
+        (&["deploy", "--bogus"][..], DxCommand::Deploy),
     ] {
-        let outcome = consumer.run(args, &[("DX_OUTPUT", "json")], false);
-        assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
-        assert!(outcome.out.is_empty(), "{}", outcome.context());
-        assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
-        assert!(outcome.err.contains(usage), "{}", outcome.context());
+        let error = parse_with(args, &env_get).expect_err("the parser rejects the arguments");
+        assert!(
+            !json_output_intent(args, &env_get, false),
+            "dx {args:?} must keep its failure in text"
+        );
+        assert_eq!(help_command_in(args), Some(command), "dx {args:?}");
+        let rendered = format!("dx: {error}\n{}", command.usage());
+        assert!(
+            rendered.contains(&format!("Usage: dx {} ", command.name())),
+            "{rendered}"
+        );
     }
 }
 

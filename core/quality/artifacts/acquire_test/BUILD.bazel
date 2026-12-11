@@ -24,7 +24,7 @@ python_test(
         "//core/quality/artifacts:extension.bzl",
     ],
     dep_group = "hello",
-    deps = ["@pypi//pytest"],
+    deps = ["@dx_pypi_fixtures//pytest"],
 )
 
 real_source_target(

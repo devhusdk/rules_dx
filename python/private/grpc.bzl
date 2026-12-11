@@ -70,7 +70,7 @@ def python_grpc_library(name, proto, py_proto, grpc_tools = None, grpc = "@pypi/
     """Compiles the services of proto into <name>_pb2_grpc.py."""
     if grpc_tools == None:
         grpc_tools = _GRPC_TOOLS
-        dep_group = None
+        dep_group = "dx-grpc-tools"
     python_binary(
         name = name + "_protoc",
         srcs = ["@rules_dx//python/private:grpc_protoc.py"],

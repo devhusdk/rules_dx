@@ -33,7 +33,7 @@ python_test(
     imports = ["."],
     deps = [
         ":update_lib",
-        "@pypi//pytest",
+        "@dx_pypi_fixtures//pytest",
     ],
 )
 

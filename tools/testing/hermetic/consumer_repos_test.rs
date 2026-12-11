@@ -8,7 +8,7 @@ mod tests {
 
     use dx_module_bazel::{ModuleFile, Value};
     use dx_path::label::repo_of;
-    use dx_testing::{read_text, runfiles_root};
+    use dx_testing::{read, runfiles_root};
 
     const DEFAULT_REPOS: &[&str] = &["my_dx", "rules_dx", "platforms", "bazel_tools"];
 
@@ -81,12 +81,12 @@ mod tests {
     }
 
     fn undeclared(consumer: &Path) -> Vec<String> {
-        let declared = declared(&read_text(&consumer.join("module_fragment.bazel")));
+        let declared = declared(&read(&consumer.join("module_fragment.bazel")));
         let mut files = Vec::new();
         build_files(consumer, &mut files);
         let mut problems = Vec::new();
         for file in files {
-            for repo in referenced(&read_text(&file)) {
+            for repo in referenced(&read(&file)) {
                 if !declared.contains(&repo) && !DEFAULT_REPOS.contains(&repo.as_str()) {
                     let name = file.strip_prefix(consumer).unwrap_or(&file);
                     problems.push(format!("{}: @{repo}", name.display()));

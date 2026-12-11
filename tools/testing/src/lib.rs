@@ -698,6 +698,13 @@ pub fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn read_bytes(path: &Path) -> Vec<u8> {
+    fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+}
+
 #[inline]
 pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
     dx_atomic_fs::json::read_json(path).map_err(|err| err.to_string())
@@ -723,13 +730,6 @@ pub fn read_runfile(rel: &str) -> Vec<u8> {
 pub fn read_runfiles(rel: &str) -> String {
     let path = resolve_runfiles(rel);
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"))
-}
-
-#[must_use]
-#[track_caller]
-#[inline]
-pub fn read_text(path: &Path) -> String {
-    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 #[must_use]
@@ -1010,7 +1010,7 @@ pub fn snapshot_diff(
 pub fn source_paths() -> Vec<String> {
     let key = env_text("DX_PATHS_JSON");
     let path = rlocation(key.trim()).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"));
-    serde_json::from_str(&read_text(&path)).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"))
+    serde_json::from_str(&read(&path)).unwrap_or_else(|error| panic!("DX_PATHS_JSON: {error}"))
 }
 
 #[inline]
@@ -1200,16 +1200,6 @@ pub fn write(path: &Path, text: &str) {
 #[inline]
 pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
     dx_atomic_fs::json::write_json(path, value).map_err(|err| err.to_string())
-}
-
-#[track_caller]
-#[inline]
-pub fn write_text(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));
-    }
-    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 #[cfg(test)]
@@ -1801,10 +1791,10 @@ mod tests {
     }
 
     #[test]
-    fn write_text_creates_parents_and_read_text_reads_it_back() {
+    fn write_creates_parents_and_read_reads_it_back() {
         let dir = scratch("dx-testing-text-");
         let path = dir.path().join("a/b/c.txt");
-        write_text(&path, "hello\n");
-        assert_eq!(read_text(&path), "hello\n");
+        crate::write(&path, "hello\n");
+        assert_eq!(read(&path), "hello\n");
     }
 }

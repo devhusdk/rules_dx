@@ -58,6 +58,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

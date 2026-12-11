@@ -9,7 +9,7 @@ mod tests {
     }
 
     fn root_rc() -> String {
-        dx_testing::read_text(&env_file("DX_ROOT_BAZELRC"))
+        dx_testing::read(&env_file("DX_ROOT_BAZELRC"))
     }
 
     #[test]

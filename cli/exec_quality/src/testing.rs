@@ -116,7 +116,7 @@ pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
 
 #[inline]
 pub fn write_source(workspace: &Path, path: &str, text: &str) {
-    dx_testing::write_text(&workspace.join(path), text);
+    dx_testing::write(&workspace.join(path), text);
 }
 
 #[must_use]

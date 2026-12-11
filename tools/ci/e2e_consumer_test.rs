@@ -34,7 +34,7 @@ mod tests {
             let key = dx_testing::env_text("DX_E2E_JSON");
             let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
             let files: BTreeMap<String, String> =
-                serde_json::from_str(&dx_testing::read_text(&snapshot)).expect("e2e.json");
+                serde_json::from_str(&dx_testing::read(&snapshot)).expect("e2e.json");
             let case = case("e2e");
             let mut kept = BTreeMap::new();
             for (rel, text) in files {

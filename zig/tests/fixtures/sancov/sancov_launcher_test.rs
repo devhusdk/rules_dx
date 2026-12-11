@@ -36,7 +36,7 @@ mod tests {
         let dir = dx_testing::scratch_dir("sancov_coverage");
         let run = launch(Some(&dir));
         assert!(run.status.success(), "launcher failed:\n{}", run.combined());
-        let report = dx_testing::read_text(&dir.join("sancov.dat"));
+        let report = dx_testing::read(&dir.join("sancov.dat"));
         assert!(
             report.starts_with("SF:zig/tests/conformance/greet.zig\n"),
             "{report}"

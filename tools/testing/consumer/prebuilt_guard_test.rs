@@ -189,17 +189,17 @@ fn write_guard_packages(
     target_roots: &[TargetRoot],
 ) {
     let wrapper = case.root().join("dx_prebuilt_guard");
-    dx_testing::write_text(
+    dx_testing::write(
         &wrapper.join("defs.bzl"),
         &wrapper_bzl("@rules_dx", check, docs),
     );
-    dx_testing::write_text(&wrapper.join("BUILD.bazel"), &wrapper_build(targets));
+    dx_testing::write(&wrapper.join("BUILD.bazel"), &wrapper_build(targets));
     let target_guard = case.root().join("dx_target_guard");
-    dx_testing::write_text(
+    dx_testing::write(
         &target_guard.join("defs.bzl"),
         &target_guard_bzl("@rules_dx"),
     );
-    dx_testing::write_text(
+    dx_testing::write(
         &target_guard.join("BUILD.bazel"),
         &target_guard_build(target_roots),
     );
@@ -326,13 +326,13 @@ fn placeholder_inputs(case: &Case, external: &Path, rules: &Path) -> Vec<String>
     let placeholder = dx_testing::rlocation(key.trim())
         .and_then(fs::canonicalize)
         .unwrap_or_else(|error| panic!("DX_ANALYSIS_PLACEHOLDER: {error}"));
-    let mut recorded = dx_testing::read_text(&case.root().join("MODULE.bazel.lock"));
+    let mut recorded = dx_testing::read(&case.root().join("MODULE.bazel.lock"));
     for path in external_entries(external) {
         if path
             .extension()
             .is_some_and(|extension| extension == "marker")
         {
-            recorded.push_str(&dx_testing::read_text(&path));
+            recorded.push_str(&dx_testing::read(&path));
             recorded.push('\n');
         }
     }
@@ -355,7 +355,7 @@ fn rooted(platform: &str, langs: &[&str]) -> bool {
 fn runfile(var: &str) -> String {
     let path = dx_testing::rlocation(dx_testing::env_text(var).trim())
         .unwrap_or_else(|error| panic!("{var}: {error}"));
-    dx_testing::read_text(&path)
+    dx_testing::read(&path)
 }
 
 fn stub_pins(
@@ -390,13 +390,13 @@ fn stub_pins(
                 .and_then(|()| fs::write(&stub, archive))
                 .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));
         } else {
-            dx_testing::write_text(&stub, &format!("stub {tool}\n"));
+            dx_testing::write(&stub, &format!("stub {tool}\n"));
         }
         pin(tool, &stub, os, cpu);
     }
     for (tool, keys) in targeted {
         let stub = stubs.join(tool);
-        dx_testing::write_text(&stub, &format!("stub {tool}\n"));
+        dx_testing::write(&stub, &format!("stub {tool}\n"));
         for target_key in keys {
             let (os, cpu) = release_platform(target_key)
                 .unwrap_or_else(|| panic!("{tool}: registry key {target_key}"));

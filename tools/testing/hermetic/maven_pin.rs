@@ -21,7 +21,7 @@ fn consumer(name: &str, committed: &str) -> Result<dx_nested::Case, String> {
         case.write(name, committed);
         return Ok(case);
     };
-    let text = dx_testing::read_text(&dx_testing::resolve_runfiles(&rel));
+    let text = dx_testing::read(&dx_testing::resolve_runfiles(&rel));
     let base = env::current_dir().map_err(|error| format!("no runfiles cwd: {error}"))?;
     let manifest = hermetic::parse_manifest(&text, &base)?;
     let source = hermetic::source_tree(&manifest)?;
@@ -63,7 +63,7 @@ fn pin(case: &dx_nested::Case, name: &str) -> Result<String, String> {
     if !status.success() {
         return Err(tail(&log_path));
     }
-    Ok(dx_testing::read_text(&case.root().join(name)))
+    Ok(dx_testing::read(&case.root().join(name)))
 }
 
 fn run() -> Result<String, String> {

@@ -13,7 +13,7 @@ mod tests {
     fn m4_repository_is_reproducible() {
         let path = dx_testing::env_file("DX_M4_REPOSITORY_BZL");
         assert!(
-            marks_reproducible(&dx_testing::read_text(&path)),
+            marks_reproducible(&dx_testing::read(&path)),
             "{} must return repo_metadata(reproducible = True) from the m4_repository implementation",
             path.display()
         );

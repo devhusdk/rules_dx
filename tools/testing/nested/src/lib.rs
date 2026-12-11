@@ -834,11 +834,11 @@ mod portable_tests {
     fn files_skip_bazel_links_and_lockfile() {
         let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let root = dir.path();
-        dx_testing::write_text(&root.join("BUILD.bazel"), "");
-        dx_testing::write_text(&root.join("MODULE.bazel.lock"), "lock");
-        dx_testing::write_text(&root.join("bazel-out/x"), "out");
-        dx_testing::write_text(&root.join("bazel-bin"), "bin");
-        dx_testing::write_text(&root.join("sub/MODULE.bazel.lock"), "kept");
+        dx_testing::write(&root.join("BUILD.bazel"), "");
+        dx_testing::write(&root.join("MODULE.bazel.lock"), "lock");
+        dx_testing::write(&root.join("bazel-out/x"), "out");
+        dx_testing::write(&root.join("bazel-bin"), "bin");
+        dx_testing::write(&root.join("sub/MODULE.bazel.lock"), "kept");
         let names: Vec<PathBuf> = files_under(root)
             .into_iter()
             .map(|(path, _)| path)
@@ -856,9 +856,9 @@ mod portable_tests {
     fn files_are_sorted() {
         let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
         let root = dir.path();
-        dx_testing::write_text(&root.join("c"), "3");
-        dx_testing::write_text(&root.join("a/b"), "2");
-        dx_testing::write_text(&root.join("a/a"), "1");
+        dx_testing::write(&root.join("c"), "3");
+        dx_testing::write(&root.join("a/b"), "2");
+        dx_testing::write(&root.join("a/a"), "1");
         assert_eq!(
             files_under(root),
             vec![
@@ -1041,7 +1041,7 @@ mod portable_tests {
     fn root_bazelrc_forwards_each_env_name_from_parts_reads() {
         let key = env::var("DX_TEST_ROOT_BAZELRC").expect("DX_TEST_ROOT_BAZELRC");
         let path = resolve_runfile("DX_TEST_ROOT_BAZELRC", &key).expect("root bazelrc");
-        let rc = dx_testing::read_text(&path);
+        let rc = dx_testing::read(&path);
         let forwarded: Vec<&str> = rc
             .lines()
             .filter_map(|raw| {
@@ -1723,7 +1723,7 @@ impl Case {
         let case = case(name);
         case.write(
             ".bazelversion",
-            &dx_testing::read_text(&rules.join(".bazelversion")),
+            &dx_testing::read(&rules.join(".bazelversion")),
         );
         let version = dx_testing::rules_dx_version(rules).unwrap_or_else(|error| panic!("{error}"));
         case.write(
@@ -1767,7 +1767,7 @@ impl Case {
         let first = langs.first().ok_or("languages_consumer needs a language")?;
         let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
             .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
-        let files = compose::consumer_fixtures(&dx_testing::read_text(&snapshot), langs)?;
+        let files = compose::consumer_fixtures(&dx_testing::read(&snapshot), langs)?;
         let module = files
             .get("consumer.MODULE.bazel")
             .ok_or_else(|| format!("{first}/tests/consumer/consumer.MODULE.bazel is missing"))?;
@@ -1784,11 +1784,11 @@ impl Case {
         }
         let preset = dx_preset::PRESET_FILE;
         if dx_families::rust_settings_off(langs.iter().copied()) {
-            let text = dx_testing::read_text(&case.root().join(preset));
+            let text = dx_testing::read(&case.root().join(preset));
             case.write(preset, &format!("{text}{}", dx_preset::render_rust_off()));
         }
         if dx_families::cc_toolchains_off(langs.iter().copied()) {
-            let text = dx_testing::read_text(&case.root().join(preset));
+            let text = dx_testing::read(&case.root().join(preset));
             let off = dx_preset::render_cc_off(dx_preset::DEFAULT_REPO);
             case.write(preset, &format!("{text}{off}"));
         }
@@ -1812,9 +1812,8 @@ impl Case {
         let run = self.bazel(&full);
         assert!(run.status.success(), "{}", run.combined());
         let bytes = fs::read(&log_path).unwrap_or_default();
-        let local = compose::local_override_repos(&dx_testing::read_text(
-            &self.root().join("MODULE.bazel"),
-        ));
+        let local =
+            compose::local_override_repos(&dx_testing::read(&self.root().join("MODULE.bazel")));
         record::contexts(&bytes)
             .into_iter()
             .filter(|context| !local.contains(context))
@@ -1908,7 +1907,7 @@ impl Case {
     where
         R: AsRef<Path>,
     {
-        dx_testing::write_text(&self.root.join(rel), text);
+        dx_testing::write(&self.root.join(rel), text);
     }
 }
 

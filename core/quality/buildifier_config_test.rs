@@ -2,7 +2,7 @@
 mod tests {
     use core::time::Duration;
     use dx_testing::{
-        Run, env_file, env_files, path_text, read_text, run, run_command, scratch_dir, write,
+        Run, env_file, env_files, path_text, read, run, run_command, scratch_dir, write,
     };
     use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
     use std::path::Path;
@@ -26,7 +26,7 @@ mod tests {
         let buildifier = env_file("BUILDIFIER");
         let config = env_files("CONFIGS").into_iter().next().expect("config");
         let dir = scratch_dir("buildifier_parity");
-        write(&dir.join(".buildifier.json"), &read_text(&config));
+        write(&dir.join(".buildifier.json"), &read(&config));
         let build = dir.join("BUILD.bazel");
         write(&build, UNSORTED);
         let files = [build.as_path()];
@@ -49,11 +49,11 @@ mod tests {
             "check after fix: {clean:?}"
         );
         assert!(
-            !read_text(&build).contains("load("),
+            !read(&build).contains("load("),
             "fix must remove the unused load"
         );
         assert!(
-            read_text(&build).find(":a_test") < read_text(&build).find(":b_test"),
+            read(&build).find(":a_test") < read(&build).find(":b_test"),
             "entries were not sorted"
         );
     }

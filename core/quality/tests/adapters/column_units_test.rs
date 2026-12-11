@@ -43,7 +43,7 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     let path = dir.join(name);
-    let () = dx_testing::must(std::fs::write(&path, text), "write fixture");
+    dx_testing::write(&path, text);
     path
 }
 

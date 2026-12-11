@@ -17,7 +17,7 @@ mod tests {
 
     fn hub_sdks() -> (PathBuf, Sdks) {
         let build = dx_testing::env_file("DX_GO_TOOLCHAINS_BUILD");
-        let text = dx_testing::read_text(&build);
+        let text = dx_testing::read(&build);
         let mut sdks = Sdks::new();
         let mut repo = None;
         let mut goarch = None;

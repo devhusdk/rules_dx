@@ -17,7 +17,7 @@ fn toolchain_values(build: &str, attr: &str) -> Vec<String> {
 fn hub_build() -> String {
     let key = dx_testing::env_text("DX_HUB_BUILD");
     let path = dx_testing::rlocation(&key).unwrap_or_else(|error| panic!("{key}: {error}"));
-    dx_testing::read_text(&path)
+    dx_testing::read(&path)
 }
 
 fn env_words(name: &str) -> Vec<String> {

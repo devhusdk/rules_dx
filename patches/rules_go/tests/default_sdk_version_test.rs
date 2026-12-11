@@ -24,8 +24,8 @@ mod tests {
     fn default_sdk_version_is_the_go_mod_toolchain() {
         let go_mod_path = dx_testing::env_file("DX_RULES_GO_GO_MOD");
         let patch_path = dx_testing::env_file("DX_DEFAULT_SDK_VERSION_PATCH");
-        let go_mod = dx_testing::read_text(&go_mod_path);
-        let patch = dx_testing::read_text(&patch_path);
+        let go_mod = dx_testing::read(&go_mod_path);
+        let patch = dx_testing::read(&patch_path);
         let want = go_mod_version(&go_mod);
         assert!(
             want.is_some(),

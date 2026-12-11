@@ -7,7 +7,6 @@ use dx_testing::CommandExt as _;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-#[cfg(unix)]
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;

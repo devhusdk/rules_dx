@@ -60,9 +60,9 @@ fn scene(name: &str) -> Result<Scene, String> {
 
 impl Scene {
     fn run(&self, net: Net, args: &[&str]) -> Result<Outcome, String> {
-        let mut argv = vec![self.probe.to_string_lossy().into_owned()];
-        argv.extend(args.iter().map(|arg| (*arg).to_owned()));
-        capture(self.isolation.command(net, &argv))
+        let mut command = vec![self.probe.to_string_lossy().into_owned()];
+        command.extend(args.iter().map(|arg| (*arg).to_owned()));
+        capture(self.isolation.command(net, &command))
     }
 }
 

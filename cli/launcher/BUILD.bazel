@@ -43,8 +43,14 @@ rust_test(
     ],
     crate_name = "launcher",
     crate_root = "src/main.rs",
-    data = [":exec_launcher"],
-    env = {"DX_EXEC_LAUNCHER": "$(rlocationpath :exec_launcher)"},
+    data = [
+        ":exec_launcher",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_EXEC_LAUNCHER": "$(rlocationpath :exec_launcher)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
     deps = [
         "//cli/error:dx_error",
         "//cli/path:dx_path",

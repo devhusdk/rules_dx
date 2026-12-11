@@ -52,6 +52,8 @@ rust_test(
     coverage_lib = ":dx_http",
     crate_name = "dx_http",
     crate_root = "src/lib.rs",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -60,6 +62,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -461,13 +461,14 @@ mod tests {
         assert!(plain_token_refusal("hackage_deploy", "abc", &[]).is_none());
     }
 
-    #[cfg(unix)]
     #[test]
     fn stub_cabal_output_never_holds_the_token() {
         let token = "fake-hackage-token-4402";
         let dir = dx_test_scratch::scratch("dx-deploy-").unwrap();
-        let stub = dir.path().join("cabal");
-        dx_testing::executable_script(&stub, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+        let stub = dir
+            .path()
+            .join(format!("echo-args{}", std::env::consts::EXE_SUFFIX));
+        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
         let private = PrivateConfigDir::create("dx-hackage-test-").unwrap();
         let config = write_cabal_config(&private, token).unwrap();
         let mut cmd = hackage_upload_command(&stub, Path::new("p.tar.gz"), &config);

@@ -3,19 +3,21 @@ use crate::launch::{
     descriptor_path, parse, plan, run, runfiles_env,
 };
 use dx_path::Resolver;
-#[cfg(unix)]
 use dx_testing::CommandExt as _;
+use std::env::consts::EXE_SUFFIX;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 #[cfg(unix)]
 use std::io;
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
 use std::process::Command;
 
-#[cfg(unix)]
-const ARG_COUNT_EXIT: &str = "#!/bin/sh\nexit $(( $# + 4 ))\n";
+fn stub_program(dir: &Path, mode: &str) -> String {
+    let name = format!("{mode}{EXE_SUFFIX}");
+    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &dir.join(&name));
+    name
+}
 
 const GOOD: &str = "program=_main/bin/php\narg=-n\narg=-d\narg=memory_limit=64M\npath=_main/x.phar\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n";
 
@@ -187,7 +189,6 @@ fn names_the_runfiles_keys_of_the_descriptor() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn runs_from_the_descriptor_in_the_runfiles() {
     for (name, descriptor) in [
@@ -201,10 +202,10 @@ fn runs_from_the_descriptor_in_the_runfiles() {
         let dir = scratch.path().join("bazel-out/cfg/bin/pkg");
         let main = dir.join(format!("{name}.runfiles/_main"));
         fs::create_dir_all(main.join("pkg")).unwrap();
-        dx_testing::executable_script(&main.join("prog"), ARG_COUNT_EXIT);
+        let prog = stub_program(&main, "argc");
         fs::write(
             main.join("pkg").join(descriptor),
-            "program=_main/prog\narg=one\n",
+            format!("program=_main/{prog}\narg=one\n"),
         )
         .unwrap();
         let code = run(&dir.join(name), &[OsString::from("two")]).unwrap();
@@ -327,16 +328,18 @@ fn names_a_missing_runfile() {
     assert!(error.to_string().contains("_main/bin/php"), "{error}");
 }
 
-#[cfg(unix)]
 #[test]
 fn runs_the_program_and_passes_the_exit_code() {
     let scratch = dx_test_scratch::scratch("exec_launcher_run_").unwrap();
     let dir = scratch.path().to_path_buf();
     let main = dir.join("app.runfiles/_main");
     fs::create_dir_all(&main).unwrap();
-    let script = main.join("prog");
-    dx_testing::executable_script(&script, ARG_COUNT_EXIT);
-    fs::write(dir.join("app.launch"), "program=_main/prog\narg=one\n").unwrap();
+    let prog = stub_program(&main, "argc");
+    fs::write(
+        dir.join("app.launch"),
+        format!("program=_main/{prog}\narg=one\n"),
+    )
+    .unwrap();
     let code = run(&dir.join("app.exe"), &[OsString::from("two")]).unwrap();
     assert_eq!(code, 6i32);
 }
@@ -374,21 +377,18 @@ fn command_removes_unset_names_and_sets_runfiles() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn run_scrubs_unset_variables() {
     let scratch = dx_test_scratch::scratch("exec_launcher_unset_").unwrap();
     let dir = scratch.path().to_path_buf();
     let main = dir.join("app.runfiles/_main");
     fs::create_dir_all(&main).unwrap();
-    let script = main.join("prog");
-    dx_testing::executable_script(
-        &script,
-        "#!/bin/sh\nexit ${EXEC_LAUNCHER_UNSET_PROBE:+9}0\n",
-    );
+    let prog = stub_program(&main, "env-set");
     fs::write(
         dir.join("app.launch"),
-        "program=_main/prog\nunset=EXEC_LAUNCHER_UNSET_PROBE\n",
+        format!(
+            "program=_main/{prog}\narg=EXEC_LAUNCHER_UNSET_PROBE\nunset=EXEC_LAUNCHER_UNSET_PROBE\n"
+        ),
     )
     .unwrap();
     let launcher = dx_testing::env_file("DX_EXEC_LAUNCHER");
@@ -613,20 +613,16 @@ fn arguments_default_the_verb_and_keep_the_defaults() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn run_places_the_named_verb_before_the_listed_arguments() {
     let scratch = dx_test_scratch::scratch("exec_launcher_verb_").unwrap();
     let dir = scratch.path().to_path_buf();
     let main = dir.join("app.runfiles/_main");
     fs::create_dir_all(&main).unwrap();
-    dx_testing::executable_script(
-        &main.join("prog"),
-        "#!/bin/sh\n[ \"$*\" = \"fix -c x\" ] && exit 7\nexit 1\n",
-    );
+    let prog = stub_program(&main, "verb-order");
     fs::write(
         dir.join("app.launch"),
-        "program=_main/prog\nverb=update\nverb=fix\narg=-c\ndefault_arg=-d\n",
+        format!("program=_main/{prog}\nverb=update\nverb=fix\narg=-c\ndefault_arg=-d\n"),
     )
     .unwrap();
     let code = run(&dir.join("app.exe"), &os(&["fix", "x"])).unwrap();

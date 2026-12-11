@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use dx_path::host::host_filename;
     use dx_testing::env_file;
-    use std::env::consts::EXE_SUFFIX;
     use std::fs;
     use std::path::Path;
 
@@ -85,7 +85,7 @@ mod tests {
         ] {
             assert_eq!(
                 host(tool),
-                format!("{tool}{EXE_SUFFIX}"),
+                host_filename(tool),
                 "generated host name is not native for {tool}"
             );
             assert!(

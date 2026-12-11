@@ -1,0 +1,9 @@
+load("@rules_dx//lua:defs.bzl", "lua_library")
+
+package(default_testonly = True)
+
+lua_library(
+    name = "defaulted",
+    srcs = ["mod.lua"],
+    visibility = ["//visibility:public"],
+)

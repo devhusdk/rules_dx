@@ -321,11 +321,7 @@ func GenerateSingleFile(args language.GenerateArgs, kinds map[string]rule.KindIn
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, spec.Wrap(append([]ImportRef(nil), p.imports...)))
 	}
-	if FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
+	MarkFixtureTestonly(args, result.Gen...)
 	generated := make(map[string]bool, len(plans))
 	for _, p := range plans {
 		generated[p.name] = true
@@ -517,9 +513,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	result := language.GenerateResult{}
 	if hasLib {
-		if FixtureTestonly(args.Config, args.Rel) {
-			lib.rule.SetAttr("testonly", true)
-		}
+		MarkFixtureTestonly(args, lib.rule)
 		result.Gen = append(result.Gen, lib.rule)
 		result.Imports = append(result.Imports, spec.Wrap(lib.imports))
 	}

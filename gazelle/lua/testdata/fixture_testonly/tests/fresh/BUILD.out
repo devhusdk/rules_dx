@@ -1,0 +1,8 @@
+load("@rules_dx//lua:defs.bzl", "lua_library")
+
+lua_library(
+    name = "fresh",
+    testonly = True,
+    srcs = ["mod.lua"],
+    visibility = ["//visibility:public"],
+)

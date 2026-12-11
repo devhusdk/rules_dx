@@ -424,13 +424,10 @@ fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn link_entry(from: &Path, to: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    let linked = std::os::unix::fs::symlink(from, to);
-    #[cfg(windows)]
     let linked = if from.is_dir() {
-        std::os::windows::fs::symlink_dir(from, to)
+        dx_os_sys_core::fs::symlink_dir(from, to)
     } else {
-        std::os::windows::fs::symlink_file(from, to)
+        dx_os_sys_core::fs::symlink_file(from, to)
     };
     linked.or_else(|_| link_or_copy(from, to))
 }

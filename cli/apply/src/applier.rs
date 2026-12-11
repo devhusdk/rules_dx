@@ -160,12 +160,9 @@ pub fn apply_envelope(
 mod tests {
     use std::collections::HashMap;
     use std::fs::{create_dir_all, read_dir, remove_file};
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink as symlink_dir;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir;
     use std::sync::{Mutex, MutexGuard};
 
+    use dx_os_sys_core::fs::symlink_dir;
     use dx_path::workspace::LEAVES_WORKSPACE;
 
     use super::super::envelope::{ENVELOPE_VERSION, FileOperation};
@@ -536,7 +533,7 @@ mod tests {
         let outside = scratch.path().join("outside");
         create_dir_all(&workspace).expect("workspace");
         create_dir_all(&outside).expect("outside");
-        symlink_dir(&outside, workspace.join("link")).expect("symlink");
+        symlink_dir(&outside, &workspace.join("link")).expect("symlink");
         let envelope = Envelope {
             operations: vec![FileOperation {
                 content: "x\n".to_owned(),

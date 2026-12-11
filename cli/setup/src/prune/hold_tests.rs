@@ -5,8 +5,6 @@ use crate::prune::inventory::collect_inventory;
 use crate::{GenerationId, setup_hex};
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
-#[cfg(not(windows))]
-use std::os::unix::fs as unix_fs;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread;
@@ -113,14 +111,8 @@ fn hold_current_without_selection_is_none() {
     ));
 }
 
-#[cfg(windows)]
 fn link_dir(target: &Path, link: &Path) {
-    std::os::windows::fs::symlink_dir(target, link).expect("link");
-}
-
-#[cfg(not(windows))]
-fn link_dir(target: &Path, link: &Path) {
-    unix_fs::symlink(target, link).expect("link");
+    dx_os_sys_core::fs::symlink_dir(target, link).expect("link");
 }
 
 #[test]

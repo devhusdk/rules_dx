@@ -71,6 +71,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//rust:prost",
         "@rules_rust//rust/runfiles",

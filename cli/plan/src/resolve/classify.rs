@@ -1029,11 +1029,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-symlink-kind-").unwrap();
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "target.txt", "x\n").unwrap();
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_file(workspace.join("target.txt"), workspace.join("link"))
-            .expect("link");
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(workspace.join("target.txt"), workspace.join("link"))
+        dx_os_sys_core::fs::symlink_file(&workspace.join("target.txt"), &workspace.join("link"))
             .expect("link");
         {
             let query = NeverQuery;

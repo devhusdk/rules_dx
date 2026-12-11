@@ -196,14 +196,8 @@ mod tests {
         digest, pair_env_gen, setup_pair, two_record_workspace, workspace_of,
     };
 
-    #[cfg(windows)]
     fn symlink_dir(target: &Path, link: &Path) {
-        std::os::windows::fs::symlink_dir(target, link).expect("stage test link");
-    }
-
-    #[cfg(unix)]
-    fn symlink_dir(target: &Path, link: &Path) {
-        std::os::unix::fs::symlink(target, link).expect("stage test link");
+        dx_os_sys_core::fs::symlink_dir(target, link).expect("stage test link");
     }
 
     #[test]

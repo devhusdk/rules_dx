@@ -254,6 +254,7 @@ rust_test(
         "//cli/generation_result",
         "//cli/lcov:dx_lcov",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/process:dx_process",

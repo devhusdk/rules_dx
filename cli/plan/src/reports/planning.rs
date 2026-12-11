@@ -835,15 +835,12 @@ mod tests {
 
     #[test]
     fn planning_rejects_symlink_alias_collisions() {
-        #[cfg(unix)]
-        use std::os::unix::fs::symlink;
-        #[cfg(windows)]
-        use std::os::windows::fs::symlink_file as symlink;
+        use dx_os_sys_core::fs::symlink_file as symlink;
         let workspace = workspace();
         fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
         symlink(
-            workspace.path().join("real.sarif"),
-            workspace.path().join("link.sarif"),
+            &workspace.path().join("real.sarif"),
+            &workspace.path().join("link.sarif"),
         )
         .expect("symlink");
         let err = plan_reports(

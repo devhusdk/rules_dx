@@ -534,7 +534,7 @@ fn ancestors() -> Vec<(u32, String)> {
     chain
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
     let parent_of = |pid: u32| table.iter().find(|entry| entry.0 == pid);
     let mut chain: Vec<(u32, String)> = Vec::new();
@@ -551,7 +551,7 @@ fn chain_in(table: &[(u32, u32, String)], own: u32) -> Vec<(u32, String)> {
     chain
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn parent_in(table: &[(u32, u32, String)], own: u32) -> Option<u32> {
     table
         .iter()
@@ -913,7 +913,6 @@ mod tests {
         assert_eq!(claude_pid(&|_: &str| Some("x".to_owned())), None);
     }
 
-    #[cfg(windows)]
     #[test]
     fn the_windows_chain_skips_dx() {
         let table = vec![
@@ -940,7 +939,6 @@ mod tests {
         assert_eq!(outliving_ancestor(&unix, None), Some(10));
     }
 
-    #[cfg(windows)]
     #[test]
     fn the_holder_falls_back_to_the_parent_not_dx() {
         let orphan = vec![(4200, 4100, "dx.exe".to_owned())];

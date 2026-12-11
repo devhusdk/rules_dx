@@ -117,7 +117,6 @@ fn start_time_runs_ps_in_the_c_locale() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn procargs_take_argc_arguments_after_the_padded_path() {
     let mut buffer = 2i32.to_ne_bytes().to_vec();
@@ -182,7 +181,6 @@ fn a_pid_that_does_not_exist_has_no_parent() {
     assert_eq!(parent_and_name(u32::MAX - 7), None);
 }
 
-#[cfg(unix)]
 #[test]
 fn the_stat_line_gives_the_parent_and_a_name_with_spaces_and_parens() {
     assert_eq!(

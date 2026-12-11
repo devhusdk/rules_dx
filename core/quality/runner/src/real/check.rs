@@ -660,7 +660,6 @@ mod scratch_root_tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     fn verbatim_scratch_root_is_dropped_in_forward_slashes() {
         let root = Path::new(r"\\?\D:\s\dx-scratch-a");

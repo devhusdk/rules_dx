@@ -1,0 +1,64 @@
+Upstream: bazelbuild/rules_android (no PR yet)
+--- a/rules/android_application/BUILD
++++ b/rules/android_application/BUILD
+@@ -33,6 +33,7 @@
+ py_binary(
+     name = "merge_feature_manifests",
+     srcs = ["merge_feature_manifests.py"],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         "@py_absl//absl:app",
+--- a/src/tools/java_resource_extractor/BUILD
++++ b/src/tools/java_resource_extractor/BUILD
+@@ -7,5 +7,6 @@
+     name = "resource_extractor",
+     srcs = ["resource_extractor.py"],
+     python_version = "PY3",
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+ )
+--- a/src/validations/validate_manifest/BUILD
++++ b/src/validations/validate_manifest/BUILD
+@@ -28,6 +28,7 @@
+ py_binary(
+     name = "validate_manifest",
+     srcs = ["validate_manifest.py"],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":validate_manifest_lib",
+--- a/tools/android/BUILD
++++ b/tools/android/BUILD
+@@ -453,6 +453,7 @@
+ py_binary(
+     name = "aar_embedded_jars_extractor",
+     srcs = ["aar_embedded_jars_extractor.py"],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":json_worker_wrapper",
+@@ -470,6 +471,7 @@
+ py_binary(
+     name = "aar_embedded_proguard_extractor",
+     srcs = ["aar_embedded_proguard_extractor.py"],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":json_worker_wrapper",
+@@ -484,6 +486,7 @@
+     srcs = [
+         "aar_native_libs_zip_creator.py",
+     ],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":json_worker_wrapper",
+@@ -495,6 +498,7 @@
+ py_binary(
+     name = "aar_resources_extractor",
+     srcs = ["aar_resources_extractor.py"],
++    legacy_create_init = False,
+     visibility = ["//visibility:public"],
+     deps = [
+         ":json_worker_wrapper",

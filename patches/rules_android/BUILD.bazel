@@ -5,6 +5,7 @@ exports_files([
     "bundle_keystore_properties.patch",
     "create_system_jar_extract.patch",
     "public_bzl_library.patch",
+    "python_explicit_init.patch",
     "java8_dex_runfiles.patch",
     "r8_globals_deterministic.patch",
     "zipper_genrules.patch",

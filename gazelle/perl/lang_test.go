@@ -2,6 +2,7 @@ package perl
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,19 +170,20 @@ func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsNestedDirectoriesWithoutPermission(t *testing.T) {
+func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
 	l := NewLanguage().(*perlLang)
 	l.Before(context.Background())
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
-	blocked := filepath.Join(root, "lib", "Foo")
-	if err := os.Chmod(blocked, 0); err != nil {
-		t.Fatal(err)
+	failing := filepath.Join(root, "lib", "Foo")
+	real := readDir
+	readDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == failing {
+			return nil, fs.ErrPermission
+		}
+		return real(dir)
 	}
-	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
-	if _, err := os.ReadDir(blocked); err == nil {
-		t.Skip("directory permissions are not enforced for this user")
-	}
+	t.Cleanup(func() { readDir = real })
 	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 	if len(result.Gen) != 0 || !l.Failed() {
 		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())

@@ -227,9 +227,11 @@ func moduleSources(args language.GenerateArgs, excludes []string) ([]string, err
 	return srcs, nil
 }
 
+var readDir = os.ReadDir
+
 func walkLib(args language.GenerateArgs, excludes []string, rel string, out *[]string) error {
 	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

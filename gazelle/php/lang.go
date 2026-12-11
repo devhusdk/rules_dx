@@ -385,9 +385,11 @@ func walkTree(args language.GenerateArgs, excludes []string, rel string, keep fu
 	return walk(args, excludes, rel, keep, out)
 }
 
+var readDir = os.ReadDir
+
 func walk(args language.GenerateArgs, excludes []string, rel string, keep func(name string) bool, out *[]string) error {
 	dir := filepath.Join(args.Dir, filepath.FromSlash(rel))
-	entries, err := os.ReadDir(dir)
+	entries, err := readDir(dir)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", rel, err)
 	}

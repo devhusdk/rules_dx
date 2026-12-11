@@ -1,6 +1,8 @@
 package common
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -167,5 +169,28 @@ func TestBuildSnapshotKeepsDirectory(t *testing.T) {
 	}
 	if info, err := os.Stat(build); err != nil || !info.IsDir() {
 		t.Fatalf("empty directory removed: %v", err)
+	}
+}
+
+func TestBuildSnapshotRecordReadFailure(t *testing.T) {
+	dir := t.TempDir()
+	build := filepath.Join(dir, "BUILD")
+	if err := os.WriteFile(build, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	real := readFile
+	readFile = func(string) ([]byte, error) { return nil, fs.ErrPermission }
+	t.Cleanup(func() { readFile = real })
+
+	var s BuildSnapshot
+	err := s.Record(build)
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), build) {
+		t.Fatalf("Record(%q) = %v, want permission error naming the file", build, err)
+	}
+	if err := s.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(build); err != nil || string(got) != "keep" {
+		t.Fatalf("file changed after failed record: %q, %v", got, err)
 	}
 }

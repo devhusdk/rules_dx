@@ -351,9 +351,9 @@ mod tests {
 
     #[test]
     fn scratch_lives_under_test_tmpdir_under_bazel() {
-        let Some(base) = env::var_os("TEST_TMPDIR").filter(|dir| !dir.is_empty()) else {
-            return;
-        };
+        let base = env::var_os("TEST_TMPDIR")
+            .filter(|dir| !dir.is_empty())
+            .expect("bazel test sets TEST_TMPDIR");
         let dir = scratch("dx-test-scratch-base-").unwrap();
         assert!(
             dir.path().starts_with(&base),

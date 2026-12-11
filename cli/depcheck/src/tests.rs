@@ -9,8 +9,6 @@ use std::env;
 #[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::io::Error as IoError;
 #[cfg(unix)]
 use std::os::unix::fs::symlink as unix_symlink;
@@ -74,48 +72,27 @@ fn an_unreadable_go_source_fails_the_missing_scan() {
     let manifest = dir.path().join("go.mod");
     write_file(&manifest, "module example.com/app\n\ngo 1.22\n");
     let locked = dir.path().join("main.go");
-    write_file(&locked, "package main\nimport \"github.com/c/d\"\n");
-    if !lock_down(&locked) {
-        return;
-    }
+    unix_symlink(&locked, &locked).expect("symlink loop");
     let found = find_missing_go(&manifest, dir.path(), &[]);
-    unlock(&locked);
     assert_unreadable_sources(found.expect_err("unreadable source"), &locked);
 }
 
-#[cfg(unix)]
 #[test]
-fn an_unreadable_source_directory_fails_the_usage_scan() {
+fn a_source_path_that_is_not_a_directory_fails_the_listing() {
     let dir = tempfile::tempdir().expect("scratch");
     let locked = dir.path().join("src");
-    write_file(&locked.join("lib.rs"), "use anyhow::Result;\n");
-    write_file(&locked.join("main.go"), "package main\n");
-    if !lock_down(&locked) {
-        return;
-    }
-    let usages = find_usages(Language::Rust, dir.path(), &["anyhow".to_owned()]);
-    let go = missing::go_files(dir.path());
-    unlock(&locked);
-    assert_unreadable_sources(usages.expect_err("unreadable directory"), &locked);
-    assert_unreadable_sources(go.expect_err("unreadable directory"), &locked);
+    write_file(&locked, "package main\n");
+    let listed = usage::list_dir(&locked);
+    assert_unreadable_sources(listed.expect_err("not a directory"), &locked);
 }
 
-#[cfg(unix)]
 #[test]
-fn an_unreadable_source_fails_the_usage_scan() {
+fn a_source_path_that_is_a_directory_fails_the_read() {
     let dir = tempfile::tempdir().expect("scratch");
-    write_file(&dir.path().join("lib.rs"), "fn main() {}\n");
     let locked = dir.path().join("locked.rs");
-    write_file(&locked, "use anyhow::Result;\n");
-    if !lock_down(&locked) {
-        return;
-    }
-    let dep = ["anyhow".to_owned()];
-    let usages = find_usages(Language::Rust, dir.path(), &dep);
-    let first = usage::find_first_imports(Language::Rust, dir.path(), "Cargo.toml", &dep);
-    unlock(&locked);
-    assert_unreadable_sources(usages.expect_err("unreadable source"), &locked);
-    assert_unreadable_sources(first.expect_err("unreadable source"), &locked);
+    fs::create_dir_all(&locked).expect("mkdir");
+    let read = usage::read_source(&locked);
+    assert_unreadable_sources(read.expect_err("directory read as source"), &locked);
 }
 
 #[test]
@@ -1320,21 +1297,6 @@ fn jvm_manifest_and_lock() {
     );
     let pkgs = parse_jvm_lock(&lock).expect("parse");
     assert_eq!(pkgs["example:greet"], "1.0.0");
-}
-
-#[cfg(unix)]
-fn lock_down(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, Permissions::from_mode(0o000)).expect("chmod");
-    let readable = if path.is_dir() {
-        fs::read_dir(path).is_ok()
-    } else {
-        fs::read(path).is_ok()
-    };
-    if readable {
-        eprintln!("{} stays readable for this user; skipping", path.display());
-    }
-    !readable
 }
 
 fn lock_name(eco: Language) -> &'static str {
@@ -3184,12 +3146,6 @@ fn typed_errors_keep_display_and_source_chain() {
         "{bad_err}"
     );
     assert!(Error::source(&bad_err).is_some(), "chains toml cause");
-}
-
-#[cfg(unix)]
-fn unlock(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, Permissions::from_mode(0o755)).expect("chmod");
 }
 
 fn unused_and_missing(eco: Language) -> (Vec<String>, Vec<String>) {

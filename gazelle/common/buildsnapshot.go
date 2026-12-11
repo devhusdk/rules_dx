@@ -29,6 +29,8 @@ func (s *BuildSnapshot) Reset() {
 	s.files = nil
 }
 
+var readFile = os.ReadFile
+
 func (s *BuildSnapshot) Record(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -54,7 +56,7 @@ func (s *BuildSnapshot) Record(path string) error {
 	if err != nil {
 		return fmt.Errorf("snapshot %s: %w", path, err)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if err != nil {
 		return fmt.Errorf("snapshot %s: %w", path, err)
 	}

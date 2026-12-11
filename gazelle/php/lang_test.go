@@ -2,6 +2,7 @@ package php
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -170,17 +171,18 @@ func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsNestedSourceTreesWithoutPermission(t *testing.T) {
+func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
-	dir := filepath.Join(root, "pkg", "src", "Models")
-	if err := os.Chmod(dir, 0); err != nil {
-		t.Fatal(err)
+	failing := filepath.Join(root, "pkg", "src", "Models")
+	real := readDir
+	readDir = func(dir string) ([]os.DirEntry, error) {
+		if dir == failing {
+			return nil, fs.ErrPermission
+		}
+		return real(dir)
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if _, err := os.ReadDir(dir); err == nil {
-		t.Skip("directory permissions are not enforced for this user")
-	}
+	t.Cleanup(func() { readDir = real })
 	generateFailing(t, root, "src/Models")
 }
 

@@ -182,6 +182,13 @@ testing_rust_test(
 )
 
 testing_rust_test(
+    name = "root_corpus_fresh_test",
+    size = "small",
+    data = ["//:module_srcs"],
+    deps = [":dx_testing"],
+)
+
+testing_rust_test(
     name = "dx_generated_fresh_test",
     data = ["//:module_srcs"],
     deps = [

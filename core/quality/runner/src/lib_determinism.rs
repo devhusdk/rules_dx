@@ -1,14 +1,6 @@
 use super::*;
-use crate::synthetic::{self, per_path};
+use crate::synthetic::{self, per_path, stage};
 use quality_result::{assert_all_equal, encode_validated, validate};
-
-fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
-    StageSpec {
-        tool_id: tool.to_owned(),
-        class_ids: classes.iter().map(ToString::to_string).collect(),
-        source_paths: sources.iter().map(ToString::to_string).collect(),
-    }
-}
 
 fn file(path: &str, body: &str) -> FileInput {
     FileInput {

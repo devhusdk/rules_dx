@@ -40,6 +40,22 @@ impl From<FlagError> for String {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShardOptions {
+    pub json: String,
+    pub out: String,
+    pub package: String,
+}
+
+#[inline]
+pub fn parse_shard_options(args: &[String]) -> Result<ShardOptions, FlagError> {
+    let mut flags = flags(args, &["--json", "--package", "--out"])?;
+    let json = flags.one("--json")?;
+    let package = flags.one("--package")?;
+    let out = flags.one("--out")?;
+    Ok(ShardOptions { json, out, package })
+}
+
 #[derive(Debug)]
 pub struct Flags {
     pairs: Vec<(String, String)>,

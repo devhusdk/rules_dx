@@ -1,17 +1,9 @@
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, json_text, known, point, unformatted_at,
+    FileFinding, ParseError, code_name, json_position, json_text, known, point, unformatted_at,
 };
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "psscriptanalyzer";
-
-fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .map(|number| number.max(1))
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 #[inline]
 pub fn parse_psscriptanalyzer(
@@ -46,8 +38,8 @@ pub fn parse_psscriptanalyzer(
                 return Err(ParseError::shape(TOOL, "missing message"));
             }
             let (start, end) = point(
-                position(diagnostic, "line")?,
-                position(diagnostic, "column")?,
+                json_position(TOOL, diagnostic, "line")?,
+                json_position(TOOL, diagnostic, "column")?,
             );
             findings.push(FileFinding {
                 file: checked.to_owned(),
@@ -114,7 +106,10 @@ pub fn parse_psscriptanalyzer_format(
                 if message.is_empty() {
                     return Err(ParseError::shape(TOOL, "missing message"));
                 }
-                let (start, end) = point(position(error, "line")?, position(error, "column")?);
+                let (start, end) = point(
+                    json_position(TOOL, error, "line")?,
+                    json_position(TOOL, error, "column")?,
+                );
                 findings.push(FileFinding {
                     file: checked.to_owned(),
                     finding: Finding {

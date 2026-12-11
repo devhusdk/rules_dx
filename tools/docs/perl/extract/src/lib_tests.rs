@@ -86,7 +86,7 @@ fn rejects_bad_input() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/perl.json".to_owned(),
         out: "out".to_owned(),
         package: "geo".to_owned(),
@@ -99,5 +99,5 @@ fn parse_reads_every_flag() {
     let args: Vec<String> = ["--json", "a", "--package", "p", "--out", "o"]
         .map(String::from)
         .to_vec();
-    assert_eq!(parse(&args).unwrap().package, "p");
+    assert_eq!(parse_shard_options(&args).unwrap().package, "p");
 }

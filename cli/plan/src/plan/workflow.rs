@@ -154,22 +154,9 @@ mod tests {
     use crate::plan::DOWNLOAD_ALL_FLAG;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::plan::RUSTC_DIAGNOSTICS_FLAG;
+    use crate::plan::resolved;
     use dx_error::ErrorKind;
-    use dx_process::Scope;
     use dx_testing::cli::strings;
-
-    fn resolved(targets: &[&str]) -> ResolvedScope {
-        ResolvedScope {
-            scope: if targets.is_empty() {
-                Scope::Repository
-            } else {
-                Scope::Labels(strings(targets))
-            },
-            targets: strings(targets),
-            excluded: Vec::new(),
-            kept: Vec::new(),
-        }
-    }
 
     #[test]
     fn workflow_plan_defaults_to_fail_fast_without_forced_keep_going() {

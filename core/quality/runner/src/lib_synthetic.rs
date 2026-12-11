@@ -64,6 +64,14 @@ pub(crate) fn collect_diagnostics(tool_id: &str, path: &str, text: &str) -> Vec<
     out
 }
 
+pub(crate) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
+    StageSpec {
+        tool_id: tool.to_owned(),
+        class_ids: classes.iter().map(ToString::to_string).collect(),
+        source_paths: sources.iter().map(ToString::to_string).collect(),
+    }
+}
+
 pub(crate) fn per_path<F: FnMut(&str, &str, &str) -> Result<String, RunnerError>>(
     mut apply: F,
 ) -> impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError> {

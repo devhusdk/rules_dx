@@ -1,19 +1,11 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, json_text, known_relative, known_spelled, point,
-    require_findings,
+    FileFinding, ParseError, as_text, code_name, json_position, json_text, known_relative,
+    known_spelled, point, require_findings,
 };
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 use std::path::Path;
 
 const TOOL: &str = "actionlint";
-
-fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .map(|number| number.max(1))
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 #[inline]
 pub fn parse_actionlint(
@@ -53,7 +45,10 @@ pub fn parse_actionlint(
         if kind.is_empty() {
             return Err(ParseError::shape(TOOL, "missing kind"));
         }
-        let (start, end) = point(position(entry, "line")?, position(entry, "column")?);
+        let (start, end) = point(
+            json_position(TOOL, entry, "line")?,
+            json_position(TOOL, entry, "column")?,
+        );
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {

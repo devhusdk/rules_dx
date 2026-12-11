@@ -118,7 +118,7 @@ fn rejects_bad_input() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/julia.json".to_owned(),
         out: "out".to_owned(),
         package: "geo".to_owned(),
@@ -136,6 +136,6 @@ fn run_reports_an_unreadable_input() {
 #[test]
 fn parse_reads_every_flag() {
     let args = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
-    let ok = parse(&args(&["--json", "a", "--package", "p", "--out", "o"])).unwrap();
+    let ok = parse_shard_options(&args(&["--json", "a", "--package", "p", "--out", "o"])).unwrap();
     assert_eq!(ok.package, "p");
 }

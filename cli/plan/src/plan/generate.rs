@@ -278,22 +278,10 @@ fn generate_summary(resolved: &ResolvedScope) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::resolved;
     use crate::resolve::exclude;
     use dx_process::Scope;
     use dx_testing::cli::strings;
-
-    fn resolved(targets: &[&str]) -> ResolvedScope {
-        ResolvedScope {
-            scope: if targets.is_empty() {
-                Scope::Repository
-            } else {
-                Scope::Labels(strings(targets))
-            },
-            targets: strings(targets),
-            excluded: Vec::new(),
-            kept: Vec::new(),
-        }
-    }
 
     #[test]
     fn generate_plan_runs_canonical_runner_repo_wide() {

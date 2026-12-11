@@ -78,7 +78,7 @@ fn rejects_malformed_documents() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/beam.json".to_owned(),
         out: "out".to_owned(),
         package: "geo".to_owned(),
@@ -95,6 +95,7 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parses_flags() {
-    let options = parse(&args(&["--json", "a", "--package", "p", "--out", "o"])).expect("parses");
+    let options = parse_shard_options(&args(&["--json", "a", "--package", "p", "--out", "o"]))
+        .expect("parses");
     assert_eq!(options.package, "p");
 }

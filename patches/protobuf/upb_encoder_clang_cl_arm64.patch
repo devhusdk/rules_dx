@@ -1,0 +1,14 @@
+Upstream: protocolbuffers/protobuf@849e1cbf91afbb70615f0978b336cf8a8f33733e
+
+diff --git a/upb/wire/internal/encoder.c b/upb/wire/internal/encoder.c
+--- a/upb/wire/internal/encoder.c
++++ b/upb/wire/internal/encoder.c
+@@ -172,7 +172,7 @@
+       "br %[addr]\n"
+       // Work around llvm/llvm-project#47432, where alignment directives inside
+       // functions crash the compiler when generating SEH info on windows.
+-      #ifndef __SEH__
++      #if !defined(__SEH__) && !defined(_WIN32)
+       ".p2align " UPB_BTI_SHIFT_IMM
+       #endif
+       "0:\n"

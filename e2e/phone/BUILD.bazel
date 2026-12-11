@@ -5,11 +5,7 @@ swift_library(
     name = "phone",
     srcs = ["PhoneApp.swift"],
     module_name = "phone",
-    target_compatible_with = select({
-        "@platforms//os:ios": [],
-        "@platforms//os:macos": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = ["@platforms//os:ios"],
     visibility = ["//visibility:public"],
 )
 

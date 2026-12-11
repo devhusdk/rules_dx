@@ -1,6 +1,7 @@
 """Analysis checks of the launch descriptors cli/launcher/defs.bzl writes."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "strip_exe")
 
 visibility("private")
 
@@ -12,7 +13,7 @@ def _subcommand_descriptor_impl(ctx):
             lines = action.content.splitlines()
     asserts.equals(env, 2 + len(ctx.attr.extra_lines), len(lines), str(lines))
     if len(lines) >= 2:
-        asserts.true(env, lines[0].startswith("program=") and lines[0].removesuffix(".exe").endswith("/" + ctx.attr.program), str(lines))
+        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("/" + ctx.attr.program), str(lines))
         asserts.equals(env, "arg=" + ctx.attr.subcommand, lines[1])
         asserts.equals(env, ctx.attr.extra_lines, lines[2:])
     return analysistest.end(env)

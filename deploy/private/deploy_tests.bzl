@@ -1,6 +1,7 @@
 """Unit and analysis tests for the deploy boundary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/private/testing:defs.bzl", "starlark_test")
 
 def deploy_observations(label, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
@@ -48,7 +49,7 @@ def _config_env_test_impl(ctx):
             target[RunEnvironmentInfo].environment,
         )
     exe = target[DefaultInfo].files_to_run.executable
-    asserts.equals(env, "deploy_tool", exe.basename.removesuffix(".exe"), "a deployment runs dx under the deploy_tool name")
+    asserts.equals(env, "deploy_tool", strip_exe(exe.basename), "a deployment runs dx under the deploy_tool name")
     runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
     asserts.true(
         env,

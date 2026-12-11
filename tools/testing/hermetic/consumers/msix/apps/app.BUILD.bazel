@@ -1,6 +1,5 @@
-load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
 load("@rules_dx//msix:defs.bzl", "msix_package", "msix_sign")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 cc_binary(
     name = "dxmsix",
@@ -32,10 +31,10 @@ msix_sign(
     package = ":app",
 )
 
-sh_test(
+cc_test(
     name = "tools_test",
     size = "small",
-    srcs = ["tools_test.sh"],
+    srcs = ["tools_test.cc"],
     args = [
         "$(rlocationpaths @dx_msix_tools//:x64)",
         "$(rlocationpaths @dx_msix_tools//:arm64)",
@@ -44,5 +43,5 @@ sh_test(
         "@dx_msix_tools//:arm64",
         "@dx_msix_tools//:x64",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_cc//cc/runfiles"],
 )

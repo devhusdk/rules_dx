@@ -40,7 +40,28 @@ fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
     Ok(Some(status.code().unwrap_or(1)))
 }
 
+fn logged(args: &[String]) -> Result<Option<i32>, String> {
+    if let Ok(log) = env::var("DX_FAKE_BAZEL_LOG")
+        && !log.is_empty()
+    {
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .map_err(|error| format!("open {log}: {error}"))?;
+        writeln!(file, "{} ", args.join(" ")).map_err(|error| format!("write {log}: {error}"))?;
+    }
+    let mod_only = env::var("DX_FAKE_BAZEL_MOD_ONLY").is_ok_and(|value| !value.is_empty());
+    if mod_only && !args.iter().any(|arg| arg == "mod") {
+        return Ok(Some(2));
+    }
+    Ok(None)
+}
+
 fn bazel(args: &[String]) -> Result<Option<i32>, String> {
+    if let Some(code) = logged(args)? {
+        return Ok(Some(code));
+    }
     if let Some(code) = gazelle(args)? {
         return Ok(Some(code));
     }

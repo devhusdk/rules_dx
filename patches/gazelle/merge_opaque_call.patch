@@ -1,6 +1,6 @@
 Upstream: bazel-contrib/bazel-gazelle#1215
 diff --git a/v2/rule/expr.go b/v2/rule/expr.go
-index 0c57106..80008a4 100644
+index 0c57106..7f1a2e9 100644
 --- a/v2/rule/expr.go
 +++ b/v2/rule/expr.go
 @@ -211,6 +211,7 @@ func stringValue(e bzl.Expr) string {
@@ -11,12 +11,15 @@ index 0c57106..80008a4 100644
  }
  
  // extractPlatformStringsExprs matches an expression and attempts to extract
-@@ -247,8 +248,12 @@ func extractPlatformStringsExprs(expr bzl.Expr) (platformStringsExprs, error) {
+@@ -247,8 +248,15 @@ func extractPlatformStringsExprs(expr bzl.Expr) (platformStringsExprs, error) {
  
  		case *bzl.CallExpr:
  			x, ok := part.X.(*bzl.Ident)
 -			if !ok || x.Name != "select" || len(part.List) != 1 {
 -				return platformStringsExprs{}, fmt.Errorf("expression could not be matched: callee other than select or wrong number of args")
++			if ok && x.Name == "glob" {
++				return platformStringsExprs{}, fmt.Errorf("expression could not be matched: glob call")
++			}
 +			if !ok || x.Name != "select" {
 +				ps.opaque = append(ps.opaque, part)
 +				continue
@@ -26,7 +29,7 @@ index 0c57106..80008a4 100644
  			}
  			arg, ok := part.List[0].(*bzl.DictExpr)
  			if !ok {
-@@ -294,6 +299,9 @@ func extractPlatformStringsExprs(expr bzl.Expr) (platformStringsExprs, error) {
+@@ -294,6 +302,9 @@ func extractPlatformStringsExprs(expr bzl.Expr) (platformStringsExprs, error) {
  			*dict = arg
  		}
  	}
@@ -36,7 +39,7 @@ index 0c57106..80008a4 100644
  	return ps, nil
  }
  
-@@ -329,16 +337,21 @@ func makePlatformStringsExpr(ps platformStringsExprs) bzl.Expr {
+@@ -329,16 +340,21 @@ func makePlatformStringsExpr(ps platformStringsExprs) bzl.Expr {
  		parts = append(parts, makeSelect(ps.platform))
  	}
  

@@ -1,0 +1,31 @@
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "a",
+    srcs = glob(["a*.py"]),
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "b",
+    srcs = glob(["b*.py"]) + ["b.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "c",
+    srcs = ["c.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = glob(["*.nothing"]),
+)
+
+python_library(
+    name = "d",
+    srcs = ["d.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = glob(["*.nothing"]) + [":stale"],
+)

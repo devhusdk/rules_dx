@@ -18,7 +18,5 @@ pub mod platform;
 pub mod reports;
 /// The resolve module.
 pub mod resolve;
-/// The slots module.
-pub mod slots;
 /// The stamp key module.
 pub mod stamp_key;

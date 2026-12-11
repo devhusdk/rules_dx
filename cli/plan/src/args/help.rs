@@ -242,12 +242,6 @@ fn render_env_help() -> String {
         writeln!(out, "  {env}=<{shape}>").unwrap_or_default();
         writeln!(out, "      Default for {flag}.").unwrap_or_default();
     }
-    out.push_str(
-        "  <auto|n|off> sizes build slots from memory, takes exactly n (1-1024), or takes none.\n",
-    );
-    out.push_str(
-        "  <duration> is seconds, or a number ending in s, m or h. 0 fails at once when no slot is free.\n",
-    );
     for (env, shape, meaning) in OTHER_ENV {
         writeln!(out, "  {env}=<{shape}>").unwrap_or_default();
         writeln!(out, "      {meaning}").unwrap_or_default();

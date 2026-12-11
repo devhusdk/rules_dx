@@ -1,6 +1,5 @@
 use super::{
-    RunMode, SetDetail, SlotGate, record_backend_error, record_named, runner_status,
-    unavailable_message,
+    RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use alloc::collections::BTreeMap;
@@ -8,13 +7,10 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
 };
-use dx_exec_core::failure;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
 use dx_path::workspace;
 use dx_plan::args::Invocation;
-use dx_plan::slots::Phase;
-use dx_plan::slots::Stop;
 use dx_process::root_lock;
 use dx_update::backend;
 use dx_update::backend::BackendError;
@@ -132,12 +128,6 @@ pub(super) fn execute_configured(
         return exit;
     }
     let mut outcomes = Outcomes::default();
-    let mut gate = SlotGate {
-        err: &mut *err,
-        events: &mut *out,
-        phase: Phase::new(invocation.command),
-        busy: None,
-    };
     let bazel = QueryBazel {
         query_runner,
         workspace,
@@ -145,18 +135,14 @@ pub(super) fn execute_configured(
     };
     let mut tools = UvTools::new(runner, &bazel, invocation.offline);
     for target in &resolved {
-        if let Err(stop) = run_configured_target(
+        run_configured_target(
             &mut outcomes,
             target,
             runner,
             &mut tools,
             workspace,
             invocation,
-            &mut gate,
-        ) {
-            drop(gate);
-            return failure::slot_stop(invocation.output, out, err, stop);
-        }
+        );
     }
     let refresh_failure = if invocation.applies()
         && !invocation.offline
@@ -170,8 +156,6 @@ pub(super) fn execute_configured(
     } else {
         None
     };
-    gate.phase.release();
-    drop(gate);
     let selected: Vec<String> = resolved
         .iter()
         .map(|target| target.set.name.clone())
@@ -195,10 +179,6 @@ pub(super) fn execute_configured(
     })
 }
 
-fn stop_of(gate: &mut SlotGate<'_>, code: i32) -> Stop {
-    gate.busy.take().map_or(Stop::Signal(code), Stop::Busy)
-}
-
 fn run_configured_target(
     outcomes: &mut Outcomes,
     target: &ResolvedTarget,
@@ -206,8 +186,7 @@ fn run_configured_target(
     tools: &mut UvTools<'_>,
     workspace: &Path,
     invocation: &Invocation,
-    gate: &mut SlotGate<'_>,
-) -> Result<(), Stop> {
+) {
     let Outcomes {
         ref mut attempted,
         ref mut details,
@@ -217,13 +196,13 @@ fn run_configured_target(
     let verb = mode.verb();
     if let Some((status, message)) = precheck(workspace, set, mode) {
         record_named(attempted, details, &set.name, status, message);
-        return Ok(());
+        return;
     }
     if let Some(error) = backend::host_env_refusal(set, mode == RunMode::Check, &|key| {
         env::var_os(key).is_some()
     }) {
         record_backend_error(attempted, details, &error, verb, &set.name);
-        return Ok(());
+        return;
     }
     let rejected = mode == RunMode::Update && (invocation.offline || invocation.frozen);
     let closure = closure_for(set.ecosystem, tools, rejected);
@@ -231,7 +210,7 @@ fn run_configured_target(
     let runs = match planned {
         Err(error) => {
             record_backend_error(attempted, details, &error, verb, &set.name);
-            return Ok(());
+            return;
         }
         Ok(CheckPlan::Pinned) => {
             record_named(
@@ -241,7 +220,7 @@ fn run_configured_target(
                 SetStatus::Pinned,
                 pinned_line(set),
             );
-            return Ok(());
+            return;
         }
         Ok(CheckPlan::Unavailable) => {
             record_named(
@@ -251,10 +230,10 @@ fn run_configured_target(
                 SetStatus::Unsupported,
                 unavailable_message(&set.name),
             );
-            return Ok(());
+            return;
         }
         Ok(CheckPlan::Staged(run)) => {
-            return run_staged(outcomes, target, &run, runner, workspace, mode, gate);
+            return run_staged(outcomes, target, &run, runner, workspace, mode);
         }
         Ok(CheckPlan::Run { argv, env }) => {
             vec![Run { argv, env }]
@@ -263,7 +242,7 @@ fn run_configured_target(
     };
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel).then(|| CheckGuard::take(workspace, set));
-    let launched = launch_all(gate, runner, workspace, &runs)?;
+    let launched = launch_all(runner, workspace, &runs);
     let ok = match mode {
         RunMode::Update => (SetStatus::Updated, success_line(set, &target.request)),
         RunMode::Check => (SetStatus::Current, current_line(set)),
@@ -271,29 +250,24 @@ fn run_configured_target(
     let (status, message) = runner_status(launched, verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
         record_check_wrote(attempted, details, set, verb, &wrote);
-        return Ok(());
+        return;
     }
     record_named(attempted, details, &set.name, status, message);
-    Ok(())
 }
 
 fn launch_all(
-    gate: &mut SlotGate<'_>,
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     runs: &[Run],
-) -> Result<io::Result<dx_process::ChildStatus>, Stop> {
+) -> io::Result<dx_process::ChildStatus> {
     let mut launched = Ok(dx_process::ChildStatus::exited(0));
     for run in runs {
-        if let Err(code) = gate.before(&run.argv) {
-            return Err(stop_of(gate, code));
-        }
-        launched = launch(gate, runner, workspace, &run.argv, &run.env);
+        launched = launch(runner, workspace, &run.argv, &run.env);
         if !matches!(&launched, Ok(status) if status.code == Some(0i32)) {
             break;
         }
     }
-    Ok(launched)
+    launched
 }
 
 fn record_check_wrote(
@@ -477,7 +451,6 @@ const fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
 }
 
 fn launch(
-    gate: &SlotGate<'_>,
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     argv: &[String],
@@ -497,10 +470,7 @@ fn launch(
         env_refs.push((key, value.as_str()));
     }
     if bazel {
-        match gate.phase.slot() {
-            Some(slot) => dx_process::Runner::run(&slot.runner(runner), argv, workspace, &env_refs),
-            None => runner.run(argv, workspace, &env_refs),
-        }
+        runner.run(argv, workspace, &env_refs)
     } else {
         runner.run_hermetic(argv, workspace, &env_refs)
     }
@@ -513,8 +483,7 @@ fn run_staged(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     mode: RunMode,
-    gate: &mut SlotGate<'_>,
-) -> Result<(), Stop> {
+) {
     let Outcomes {
         ref mut attempted,
         ref mut details,
@@ -522,25 +491,23 @@ fn run_staged(
     let set = &target.set;
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
-        gate.before(argv)?;
         let guarded = (mode == RunMode::Check).then(|| CheckGuard::take(workspace, set));
-        let launched = launch(gate, runner, workspace, argv, env);
-        Ok(ToolRun {
+        let launched = launch(runner, workspace, argv, env);
+        ToolRun {
             launched,
             wrote: guarded.and_then(|guard| guard.restore(workspace)),
-        })
+        }
     };
     let differing = match run_staged_core(run, workspace, &set.name, verb, &mut launch_tool) {
         Ok(differing) => differing,
-        Err(StagedError::Exit(code)) => return Err(stop_of(gate, code)),
-        Err(StagedError::Failed { message, code }) => {
+        Err(StagedError { message, code }) => {
             record_named(attempted, details, &set.name, SetStatus::Failed, message);
             if let Some(code_next) = code
                 && let Some(detail) = details.get_mut(&set.name)
             {
                 detail.failure_code = Some(code_next);
             }
-            return Ok(());
+            return;
         }
     };
     match mode {
@@ -592,7 +559,6 @@ fn run_staged(
             ),
         },
     }
-    Ok(())
 }
 
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {

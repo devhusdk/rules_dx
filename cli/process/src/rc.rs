@@ -2,11 +2,10 @@
 pub mod sections;
 
 use alloc::collections::BTreeSet;
-use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::remote_cache::{RemoteCache, RemoteState};
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
@@ -23,8 +22,6 @@ use std::time::UNIX_EPOCH;
 
 pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
-pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
-
 pub const DISK_CACHE_GC_MAX_SIZE: &str = "40G";
 
 pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
@@ -36,8 +33,6 @@ const GC_IDLE_DELAY_FLAG: &str = "--experimental_disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAGS: [&str; 2] = ["--sandbox_base", "--experimental_sandbox_base"];
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
-const SHM_SANDBOX_MB: u64 = 2 << 10u32;
-const MIN_ACTION_MB: u64 = 1 << 10u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
 const PRESET_WORKER_LIMIT_MB: &str = "4096";
 const PROFILE_FLAG: &str = "--profile";
@@ -98,8 +93,6 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     gc: CacheGc { disk: false },
     disk_cache: None,
     gc_idle_delay_secs: None,
-    local_cpu: VerbMask::ALL,
-    local_memory: VerbMask::ALL,
     nested_shared: None,
     profile_dir: None,
     rc_color: BazelRcColor::NONE,
@@ -114,10 +107,6 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
 };
 
 static CURRENT: OnceLock<BazelRcPolicy> = OnceLock::new();
-
-static SHARE: RwLock<Option<ShareSource>> = RwLock::new(None);
-
-static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 const JVM_OPTION_ENV: [&str; 3] = ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
 const USER_HEAP_OPTIONS: [&[&str]; 3] = [
@@ -140,16 +129,6 @@ impl VerbMask {
             .iter()
             .position(|known| *known == verb)
             .is_some_and(|bit| self.0 & (1 << bit) != 0)
-    }
-
-    fn where_rc_leaves_free(lines: &[sections::Line], resource: &str) -> Self {
-        RESOURCE_VERBS
-            .iter()
-            .filter(|verb| {
-                let options = sections::effective_options(lines, verb, &[]);
-                !rc_resource_in_effect(&options, resource)
-            })
-            .fold(Self::NONE, |mask, verb| mask.with(verb))
     }
 
     fn where_rc_sets(lines: &[sections::Line], flag: &str) -> Self {
@@ -263,8 +242,6 @@ pub struct BazelRcPolicy {
     pub disk_cache: Option<String>,
     pub gc: CacheGc,
     pub gc_idle_delay_secs: Option<u64>,
-    pub local_cpu: VerbMask,
-    pub local_memory: VerbMask,
     pub nested_shared: Option<PathBuf>,
     pub profile_dir: Option<PathBuf>,
     pub rc_color: BazelRcColor,
@@ -276,46 +253,6 @@ pub struct BazelRcPolicy {
     pub slot_heap_args: Vec<String>,
     pub slot_idle_secs: Option<u64>,
     pub slot_worker_mb: Option<u64>,
-}
-
-type ShareFn = Arc<dyn Fn() -> LocalShare + Send + Sync>;
-
-#[derive(Clone)]
-enum ShareSource {
-    Fixed(LocalShare),
-    Live(u64, ShareFn),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ShareToken(u64);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct LocalShare {
-    pub cpus: u64,
-    pub memory_mb: u64,
-}
-
-impl LocalShare {
-    #[must_use]
-    #[inline]
-    pub const fn new(cpus: u64, memory_mb: u64) -> Self {
-        Self { cpus, memory_mb }
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn parse(text: &str) -> Option<Self> {
-        let (cpu, memory) = text.trim().split_once(',')?;
-        let cpus = cpu.strip_prefix("cpu=")?.parse().ok()?;
-        let memory_mb = memory.strip_prefix("memory=")?.parse().ok()?;
-        (cpus > 0 && memory_mb > 0).then_some(Self { cpus, memory_mb })
-    }
-    #[must_use]
-    #[inline]
-    pub fn to_env(&self) -> String {
-        format!("cpu={},memory={}", self.cpus, self.memory_mb)
-    }
 }
 
 impl BazelRcPolicy {
@@ -499,8 +436,6 @@ impl BazelRcPolicy {
             },
             disk_cache,
             gc_idle_delay_secs,
-            local_cpu: VerbMask::where_rc_leaves_free(&lines, "cpu"),
-            local_memory: VerbMask::where_rc_leaves_free(&lines, "memory"),
             nested_shared: nested_shared_dir(&lines),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
@@ -624,12 +559,7 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
-    pub fn verb_options(
-        &self,
-        bazel_command: &str,
-        share: Option<&LocalShare>,
-        user_options: &[String],
-    ) -> Vec<String> {
+    pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return Vec::new();
         }
@@ -641,12 +571,10 @@ impl BazelRcPolicy {
         {
             options.push("--noremote_upload_local_results".to_owned());
         }
-        let in_shm = self.sandbox_base.as_ref().filter(|_| {
-            !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag)
-                && share.is_none_or(|local| {
-                    local.memory_mb >= SHM_SANDBOX_MB.saturating_add(MIN_ACTION_MB)
-                })
-        });
+        let in_shm = self
+            .sandbox_base
+            .as_ref()
+            .filter(|_| !SANDBOX_BASE_FLAGS.into_iter().any(user_sets_flag));
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
         }
@@ -675,27 +603,6 @@ impl BazelRcPolicy {
             && !user_sets_flag(WRITABLE_PATH_FLAG)
         {
             options.push(format!("{WRITABLE_PATH_FLAG}={}", dir.display()));
-        }
-        let Some(local) = share else {
-            return options;
-        };
-        let user_sets = |resource: &str| {
-            user_options.iter().enumerate().any(|(index, token)| {
-                let next = user_options
-                    .get(index.saturating_add(1))
-                    .map(String::as_str);
-                sets_local_resource(token, next, resource)
-            })
-        };
-        if self.local_cpu.contains(bazel_command) && !user_sets("cpu") {
-            options.push(format!("--local_resources=cpu={}", local.cpus));
-        }
-        if self.local_memory.contains(bazel_command) && !user_sets("memory") {
-            let sandbox = if in_shm.is_some() { SHM_SANDBOX_MB } else { 0 };
-            options.push(format!(
-                "--local_resources=memory={}",
-                local.memory_mb.saturating_sub(sandbox)
-            ));
         }
         options
     }
@@ -730,67 +637,6 @@ fn choose_sandbox_base(
     let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
     (linux && !ci && roomy && !sections::any_line_sets(lines, &SANDBOX_BASE_FLAGS))
         .then(|| SHM_DIR.to_owned())
-}
-
-fn rc_resource_in_effect(options: &[String], resource: &str) -> bool {
-    let mut in_effect = false;
-    for (index, token) in options.iter().enumerate() {
-        let next = options.get(index.saturating_add(1)).map(String::as_str);
-        if !sets_local_resource(token, next, resource) {
-            continue;
-        }
-        in_effect = !local_resources_value(token, next)
-            .is_some_and(|value| PRESET_LOCAL_RESOURCES.contains(&value));
-    }
-    in_effect
-}
-
-#[inline]
-pub fn set_share(share: Option<LocalShare>) {
-    if let Ok(mut current) = SHARE.write() {
-        *current = share.map(ShareSource::Fixed);
-    }
-}
-
-#[inline]
-pub fn clear_share(share: &LocalShare) {
-    if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(&ShareSource::Fixed(fixed)) if fixed == *share)
-    {
-        *current = None;
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn set_share_source<Source>(source: Source) -> ShareToken
-where
-    Source: Fn() -> LocalShare + Send + Sync + 'static,
-{
-    let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut current) = SHARE.write() {
-        *current = Some(ShareSource::Live(token, Arc::new(source)));
-    }
-    ShareToken(token)
-}
-
-#[inline]
-pub fn clear_share_source(token: ShareToken) {
-    if let Ok(mut current) = SHARE.write()
-        && matches!(current.as_ref(), Some(&ShareSource::Live(live, _)) if live == token.0)
-    {
-        *current = None;
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn share() -> Option<LocalShare> {
-    let source = SHARE.read().ok().and_then(|current| current.clone())?;
-    Some(match source {
-        ShareSource::Fixed(share) => share,
-        ShareSource::Live(_, ref callback) => callback(),
-    })
 }
 
 fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> Option<&'text str> {
@@ -887,17 +733,6 @@ fn gc_idle_delay_for(max_idle_secs: u64) -> Option<u64> {
     (max_idle_secs > 0 && delay < BAZEL_GC_IDLE_DELAY_SECS).then_some(delay.max(1))
 }
 
-fn local_resources_value<'text>(flag: &'text str, next: Option<&'text str>) -> Option<&'text str> {
-    flag_value(flag, next, "--local_resources")
-}
-
-fn sets_local_resource(token: &str, next: Option<&str>, resource: &str) -> bool {
-    let flag = token.trim_start_matches(['"', '\'']);
-    local_resources_value(flag, next)
-        .and_then(|value| value.strip_prefix(resource))
-        .is_some_and(|rest| rest.starts_with('='))
-}
-
 #[inline]
 pub fn configure(policy: BazelRcPolicy) {
     drop(CURRENT.set(policy));
@@ -964,7 +799,7 @@ pub fn current() -> &'static BazelRcPolicy {
 #[must_use]
 #[inline]
 pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<String> {
-    current().verb_options(bazel_command, share().as_ref(), user_options)
+    current().verb_options(bazel_command, user_options)
 }
 
 #[must_use]

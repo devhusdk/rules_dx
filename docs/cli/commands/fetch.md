@@ -30,7 +30,7 @@ dx fetch [--vendor[=DIR]] [--here] [--affected [--since <ref>|--base <ref>]] [--
 | `--debug` | Fetch for the `dx_build_debug` build mode. |
 | `--release` | Fetch for the `dx_build_release` build mode. No flag uses `dx_build_dev`. |
 | `-o, --output text\|json` | Choose the output format. |
-| `--workspace`, `-q`, `-v`, `--color`, `--build-slots`, `--build-slots-wait`, `--bazel-startup-option` | Global flags. |
+| `--workspace`, `-q`, `-v`, `--color`, `--bazel-startup-option` | Global flags. |
 
 Fetch with the build mode you build with. A repository only a release build needs is not fetched by `dx fetch`.
 

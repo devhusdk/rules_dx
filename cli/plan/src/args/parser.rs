@@ -7,11 +7,7 @@ use super::grammar::{self, Flags};
 use super::scope_error;
 use super::tokenizer::tokenize;
 use super::{ArgsError, Invocation};
-use core::time::Duration;
 use dx_adopt::defaults;
-use dx_adopt::defaults::BuildSlots;
-use dx_adopt::defaults::DX_BUILD_SLOTS_ENV;
-use dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
@@ -294,44 +290,7 @@ where
 #[must_use]
 #[inline]
 pub fn ci_ignores_env(name: &str, is_ci: bool) -> bool {
-    is_ci
-        && matches!(
-            name,
-            DX_OUTPUT_ENV | DX_BUILD_SLOTS_ENV | DX_BUILD_SLOTS_WAIT_ENV
-        )
-}
-
-fn resolve_build_slots(
-    flag: Option<String>,
-    env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<BuildSlots>, ArgsError> {
-    use dx_adopt::defaults::env_string;
-    let (source, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_ENV)) {
-        (Some(chosen), _) => ("--build-slots", chosen),
-        (None, Some(env)) => (DX_BUILD_SLOTS_ENV, env),
-        (None, None) => return Ok(None),
-    };
-    BuildSlots::parse(&value)
-        .map(Some)
-        .ok_or(ArgsError::BadBuildSlots {
-            origin: source,
-            value,
-        })
-}
-
-fn resolve_build_slots_wait(
-    flag: Option<String>,
-    env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<Duration>, ArgsError> {
-    use dx_adopt::defaults::{env_string, parse_wait};
-    let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
-        (Some(chosen), _) => ("--build-slots-wait", chosen),
-        (None, Some(env)) => (DX_BUILD_SLOTS_WAIT_ENV, env),
-        (None, None) => return Ok(None),
-    };
-    parse_wait(&value)
-        .map(Some)
-        .ok_or(ArgsError::BadBuildSlotsWait { origin, value })
+    is_ci && name == DX_OUTPUT_ENV
 }
 
 fn parse_inner<S>(
@@ -363,8 +322,6 @@ where
         path_only,
         report,
         fail_on,
-        build_slots,
-        build_slots_wait,
         include_edits,
         max_findings,
         apply,
@@ -453,8 +410,6 @@ where
         agent && !apply_without_output_flag,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
-    let build_slots_second = resolve_build_slots(build_slots, env_get)?;
-    let build_slots_wait_second = resolve_build_slots_wait(build_slots_wait, env_get)?;
     let color_name_second = color_name.unwrap_or_else(|| "auto".to_owned());
     let color = dx_output::ColorMode::parse(&color_name_second)
         .ok()
@@ -826,8 +781,6 @@ where
         output: output_second,
         reports,
         fail_on: fail_on_second,
-        build_slots: build_slots_second,
-        build_slots_wait: build_slots_wait_second,
         poll,
         include_edits,
         max_findings,

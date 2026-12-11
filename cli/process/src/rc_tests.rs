@@ -8,7 +8,6 @@ use crate::{
 };
 use std::env::consts::OS;
 use std::ffi::OsStr;
-use std::thread;
 
 #[cfg(windows)]
 const SYSTEM_RC: &str = "/programdata/bazel.bazelrc";
@@ -19,11 +18,6 @@ const GIB: u64 = 1 << 30;
 
 const LANE: slot_pool::Lane = slot_pool::Lane::new(300, slot_pool::BYTES_PER_SLOT);
 const SLOT_MEMORY: Option<u64> = Some(64u64 << 30u32);
-
-const SHARE_4: LocalShare = LocalShare {
-    cpus: 4,
-    memory_mb: 8192,
-};
 
 struct Machine {
     env: HashMap<&'static str, String>,
@@ -102,10 +96,7 @@ fn ci_reads_the_setup_bazel_rc_without_adding_a_cache_flag() {
         )
         .policy();
     assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/c")));
-    assert_eq!(
-        policy.verb_options("build", None, &[]),
-        <[String; 0]>::default()
-    );
+    assert_eq!(policy.verb_options("build", &[]), <[String; 0]>::default());
 }
 
 #[test]
@@ -146,21 +137,17 @@ fn local_reads_user_rc_and_shares_the_disk_cache() {
     assert_eq!(policy.disk_cache, Some(local_cache()));
     assert!(policy.gc.disk);
     assert_eq!(policy.gc_idle_delay_secs, None);
-    assert_eq!(policy.verb_options("test", None, &[]), cache_and_gc());
+    assert_eq!(policy.verb_options("test", &[]), cache_and_gc());
 }
 
 #[test]
 fn disk_cache_only_follows_build_verbs() {
     let policy = Machine::local().policy();
     for verb in ["build", "test", "coverage", "run"] {
-        assert_eq!(
-            policy.verb_options(verb, None, &[]),
-            cache_and_gc(),
-            "{verb}"
-        );
+        assert_eq!(policy.verb_options(verb, &[]), cache_and_gc(), "{verb}");
     }
     for verb in ["query", "cquery", "aquery", "info", "shutdown"] {
-        assert!(policy.verb_options(verb, None, &[]).is_empty(), "{verb}");
+        assert!(policy.verb_options(verb, &[]).is_empty(), "{verb}");
     }
 }
 
@@ -379,8 +366,6 @@ fn local_policy() -> BazelRcPolicy {
         gc: CacheGc { disk: true },
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
         gc_idle_delay_secs: None,
-        local_cpu: VerbMask::ALL,
-        local_memory: VerbMask::ALL,
         profile_dir: None,
         nested_shared: None,
         rc_color: BazelRcColor::NONE,
@@ -412,7 +397,6 @@ fn local_workflow_argv_adds_the_disk_cache_after_the_verb() {
     let argv = build_workflow_argv_with(
         ArgvPolicy {
             rc: &local_policy(),
-            share: None,
         },
         WorkflowArgv::new("build", unguarded("build"))
             .with_user_options(&["--disk_cache=".to_owned()])
@@ -438,7 +422,6 @@ fn local_query_argv_gets_no_disk_cache() {
     let argv = build_workflow_argv_with(
         ArgvPolicy {
             rc: &local_policy(),
-            share: Some(&SHARE_4),
         },
         WorkflowArgv::new("cquery", unguarded("cquery")).with_labels(&["//...".to_owned()]),
     )
@@ -452,201 +435,15 @@ fn shutdown_startup_opts_follow_the_policy() {
     assert_eq!(local_policy().startup_opts(), <[&str; 0]>::default());
 }
 
-fn local_cache_flags() -> Vec<String> {
-    [
-        vec!["--disk_cache=/c/dx/disk-cache".to_owned()],
-        gc_pair().to_vec(),
-    ]
-    .concat()
-}
-
-fn workflow(
-    policy: &BazelRcPolicy,
-    share: Option<&LocalShare>,
-    verb: &str,
-    user: &[&str],
-) -> Vec<String> {
-    let owned_user: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
-    build_workflow_argv_with(
-        ArgvPolicy { rc: policy, share },
-        WorkflowArgv::new(verb, unguarded(verb))
-            .with_user_options(&owned_user)
-            .with_required_options(&["--config=dx".to_owned()])
-            .with_labels(&["//...".to_owned()]),
-    )
-    .expect("argv")
-}
-
 #[test]
-fn a_share_adds_local_resources_after_the_disk_cache() {
-    for verb in ["build", "test", "coverage", "run"] {
-        assert_eq!(
-            workflow(&local_policy(), Some(&SHARE_4), verb, &[]),
-            [
-                vec!["bazel".to_owned(), verb.to_owned()],
-                local_cache_flags(),
-                strings(&[
-                    "--local_resources=cpu=4",
-                    "--local_resources=memory=8192",
-                    "--config=dx",
-                    "//...",
-                ]),
-            ]
-            .concat(),
-            "{verb}"
-        );
-    }
-    for verb in ["query", "info"] {
-        assert_eq!(
-            workflow(&local_policy(), Some(&SHARE_4), verb, &[]),
-            vec!["bazel", verb, "--config=dx", "//..."],
-            "{verb}"
-        );
-    }
-}
-
-#[test]
-fn no_share_adds_no_local_resources() {
-    assert_eq!(
-        workflow(&local_policy(), None, "build", &[]),
-        [
-            strings(&["bazel", "build"]),
-            local_cache_flags(),
-            strings(&["--config=dx", "//..."]),
-        ]
-        .concat()
-    );
-}
-
-#[test]
-fn hermetic_caps_local_resources_only_with_a_share() {
-    let hermetic = BazelRcPolicy::hermetic();
-    assert_eq!(
-        hermetic.verb_options("build", None, &[]),
-        <[String; 0]>::default()
-    );
-    assert_eq!(
-        hermetic.verb_options("build", Some(&SHARE_4), &[]),
-        vec![
-            "--local_resources=cpu=4".to_owned(),
-            "--local_resources=memory=8192".to_owned()
-        ]
-    );
-    assert!(!hermetic.gc.disk);
-    assert_eq!(hermetic.gc_idle_delay_secs, None);
-    let ci = Machine::local().env("CI", "true").policy();
-    assert!(ci.local_cpu == VerbMask::ALL && ci.local_memory == VerbMask::ALL);
-}
-
-fn resources(policy: &BazelRcPolicy) -> (bool, bool) {
-    (
-        policy.local_cpu.contains("build"),
-        policy.local_memory.contains("build"),
-    )
-}
-
-#[test]
-fn an_rc_resource_suppresses_only_that_resource() {
-    let cases = [
-        ("common --local_resources=cpu=4\n", (false, true)),
-        ("build --local_resources=memory=4096\n", (true, false)),
-        (
-            "build --local_resources memory=HOST_RAM*.3\n",
-            (true, false),
-        ),
-        (
-            "build \"--local_resources=cpu=HOST_CPUS-2\"\n",
-            (false, true),
-        ),
-        ("build --local_cpu_resources=6\n", (true, true)),
-        ("build --local_ram_resources=HOST_RAM*.4\n", (true, true)),
-    ];
-    for (text, want) in cases {
-        let policy = Machine::local().file("/home/u/.bazelrc", text).policy();
-        assert_eq!(resources(&policy), want, "{text}");
-        assert_eq!(policy.disk_cache, Some(local_cache()), "{text}");
-    }
-    let policy = Machine::local()
-        .file("/ws/.bazelrc", "common --local_resources=cpu=4\n")
-        .policy();
-    assert_eq!(
-        policy.verb_options("build", Some(&SHARE_4), &[]),
-        [
-            cache_and_gc(),
-            vec!["--local_resources=memory=8192".to_owned()]
-        ]
-        .concat()
-    );
-}
-
-#[test]
-fn preset_values_and_custom_resources_suppress_nothing() {
-    let policy = Machine::local()
-        .file(
-            "/ws/.bazelrc",
-            "common --local_resources=memory=HOST_RAM*.25\ncommon --local_resources=cpu=HOST_CPUS*.75\ncommon --local_resources=nested_bazel=2\n# common --local_resources=cpu=1\n",
-        )
-        .policy();
-    assert_eq!(resources(&policy), (true, true));
-}
-
-#[test]
-fn imported_rc_resources_are_honored() {
-    let policy = Machine::local()
-        .file("/ws/.bazelrc", "try-import %workspace%/user.bazelrc\n")
-        .file("/ws/user.bazelrc", "import /home/u/shared.bazelrc\n")
-        .file(
-            "/home/u/shared.bazelrc",
-            "build --local_resources=memory=2048\n",
-        )
-        .policy();
-    assert_eq!(resources(&policy), (true, false));
-}
-
-#[test]
-fn a_user_resource_after_the_separator_suppresses_only_that_resource() {
-    assert_eq!(
-        workflow(
-            &local_policy(),
-            Some(&SHARE_4),
-            "test",
-            &["--local_resources=memory=1000"]
-        ),
-        [
-            strings(&["bazel", "test"]),
-            local_cache_flags(),
-            strings(&[
-                "--local_resources=cpu=4",
-                "--local_resources=memory=1000",
-                "--config=dx",
-                "//...",
-            ]),
-        ]
-        .concat()
-    );
-}
-
-#[test]
-fn the_vendored_preset_suppresses_nothing() {
+fn the_vendored_preset_carries_the_disk_cache_gc_limits() {
     let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
-    for value in PRESET_LOCAL_RESOURCES {
-        assert!(
-            preset.contains(&format!("common --local_resources={value}\n")),
-            "{value}"
-        );
-    }
     for flag in [
         format!("common --experimental_disk_cache_gc_max_age={DISK_CACHE_GC_MAX_AGE}\n"),
         format!("common --experimental_disk_cache_gc_max_size={DISK_CACHE_GC_MAX_SIZE}\n"),
     ] {
         assert!(preset.contains(&flag), "{flag}");
     }
-    let file = dx_preset::PRESET_FILE;
-    let policy = Machine::local()
-        .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
-        .file(&format!("/ws/{file}"), &preset)
-        .policy();
-    assert_eq!(resources(&policy), (true, true), "{file}");
 }
 
 #[test]
@@ -743,91 +540,6 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
     }
 }
 
-#[test]
-fn a_share_round_trips_through_its_env_value() {
-    assert_eq!(SHARE_4.to_env(), "cpu=4,memory=8192");
-    assert_eq!(LocalShare::parse("cpu=4,memory=8192"), Some(SHARE_4));
-    for bad in [
-        "",
-        "cpu=4",
-        "cpu=x,memory=1",
-        "memory=1,cpu=4",
-        "cpu=0,memory=1",
-        "cpu=1,memory=-1",
-    ] {
-        assert_eq!(LocalShare::parse(bad), None, "{bad}");
-    }
-}
-
-#[test]
-fn the_process_share_clears_only_its_own_value() {
-    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    set_share(Some(SHARE_4));
-    assert_eq!(share(), Some(SHARE_4));
-    clear_share(&LocalShare {
-        cpus: 2,
-        memory_mb: 1,
-    });
-    assert_eq!(share(), Some(SHARE_4));
-    clear_share(&SHARE_4);
-    assert_eq!(share(), None);
-}
-
-#[test]
-fn a_live_share_source_is_read_on_every_call() {
-    use core::sync::atomic::{AtomicU64, Ordering};
-    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let cpus = Arc::new(AtomicU64::new(8));
-    let seen = Arc::clone(&cpus);
-    let token = set_share_source(move || LocalShare {
-        cpus: seen.load(Ordering::SeqCst),
-        memory_mb: 100,
-    });
-    assert_eq!(share().map(|local| local.cpus), Some(8));
-    let first = build_verb_options("build", &[]).join(" ");
-    cpus.store(3, Ordering::SeqCst);
-    assert_eq!(share().map(|local| local.cpus), Some(3));
-    let second = build_verb_options("build", &[]).join(" ");
-    assert!(first.contains("cpu=8"), "{first}");
-    assert!(second.contains("cpu=3"), "{second}");
-    let newer = set_share_source(|| SHARE_4);
-    clear_share_source(token);
-    assert_eq!(share(), Some(SHARE_4));
-    set_share(Some(LocalShare {
-        cpus: 2,
-        memory_mb: 1,
-    }));
-    clear_share_source(newer);
-    assert_eq!(share().map(|local| local.cpus), Some(2));
-    set_share(None);
-    assert_eq!(share(), None);
-    let live = set_share_source(|| SHARE_4);
-    assert_eq!(share(), Some(SHARE_4));
-    clear_share_source(live);
-    assert_eq!(share(), None);
-}
-
-#[test]
-fn a_poisoned_share_lock_is_left_alone() {
-    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    set_share(Some(SHARE_4));
-    drop(
-        thread::spawn(|| {
-            let _held = SHARE.write().expect("lock");
-            panic!("poison the share lock");
-        })
-        .join(),
-    );
-    assert!(SHARE.is_poisoned());
-    set_share(None);
-    clear_share(&SHARE_4);
-    clear_share_source(set_share_source(|| SHARE_4));
-    assert_eq!(share(), None);
-    SHARE.clear_poison();
-    assert_eq!(share(), Some(SHARE_4));
-    set_share(None);
-}
-
 fn idle_delay(secs: u64) -> String {
     format!("--experimental_disk_cache_gc_idle_delay={secs}s")
 }
@@ -842,7 +554,7 @@ fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {
         .file("/ws/.bazelrc", "startup --max_idle_secs=90\n")
         .policy();
     for verb in ["query", "cquery", "info", "shutdown"] {
-        assert!(policy.verb_options(verb, None, &[]).is_empty(), "{verb}");
+        assert!(policy.verb_options(verb, &[]).is_empty(), "{verb}");
     }
     let hermetic_policy = Machine::local()
         .env("BAZEL_TEST", "1")
@@ -850,7 +562,7 @@ fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {
         .policy();
     assert_eq!(hermetic_policy, BazelRcPolicy::hermetic());
     assert_eq!(
-        hermetic_policy.verb_options("build", None, &[]),
+        hermetic_policy.verb_options("build", &[]),
         <[String; 0]>::default()
     );
     let ci = Machine::local()
@@ -858,10 +570,7 @@ fn the_gc_pair_follows_only_build_verbs_and_never_hermetic_runs() {
         .file("/ws/.bazelrc", "startup --max_idle_secs=90\n")
         .policy();
     assert_ne!(ci, BazelRcPolicy::hermetic());
-    assert_eq!(
-        ci.verb_options("build", None, &[]),
-        <[String; 0]>::default()
-    );
+    assert_eq!(ci.verb_options("build", &[]), <[String; 0]>::default());
 }
 
 #[test]
@@ -897,7 +606,7 @@ fn any_rc_gc_bound_drops_the_pair_and_keeps_the_cache() {
         assert_eq!(policy.disk_cache, Some(local_cache()), "{path}: {text}");
         assert!(!policy.gc.disk, "{path}: {text}");
         assert_eq!(
-            policy.verb_options("build", None, &[]),
+            policy.verb_options("build", &[]),
             vec![format!("--disk_cache={}", local_cache())],
             "{path}: {text}"
         );
@@ -930,10 +639,7 @@ fn an_rc_disk_cache_drops_the_cache_and_the_pair() {
         .policy();
     assert_eq!(policy.disk_cache, None);
     assert!(!policy.gc.disk);
-    assert_eq!(
-        policy.verb_options("build", None, &[]),
-        <[String; 0]>::default()
-    );
+    assert_eq!(policy.verb_options("build", &[]), <[String; 0]>::default());
 }
 
 #[test]
@@ -947,13 +653,13 @@ fn user_gc_or_cache_args_drop_the_pair() {
         &["--disk_cache", "/x"],
     ] {
         assert_eq!(
-            policy.verb_options("build", None, &strings(user)),
+            policy.verb_options("build", &strings(user)),
             vec![cache.clone()],
             "{user:?}"
         );
     }
     assert_eq!(
-        policy.verb_options("build", None, &strings(&["--config=dx"])),
+        policy.verb_options("build", &strings(&["--config=dx"])),
         cache_and_gc()
     );
 }
@@ -965,7 +671,7 @@ fn a_short_max_idle_secs_adds_an_idle_delay_under_it() {
         .policy();
     assert_eq!(policy.gc_idle_delay_secs, Some(30));
     assert_eq!(
-        policy.verb_options("build", None, &[]),
+        policy.verb_options("build", &[]),
         [cache_and_gc(), vec![idle_delay(30)]].concat()
     );
     let own = Machine::local()
@@ -975,7 +681,7 @@ fn a_short_max_idle_secs_adds_an_idle_delay_under_it() {
         )
         .policy();
     assert_eq!(own.disk_cache, None);
-    assert_eq!(own.verb_options("test", None, &[]), vec![idle_delay(30)]);
+    assert_eq!(own.verb_options("test", &[]), vec![idle_delay(30)]);
     for (text, want) in [
         ("startup --max_idle_secs=900\n", None),
         ("startup --max_idle_secs=899\n", Some(299)),
@@ -1020,7 +726,7 @@ fn a_set_idle_delay_drops_the_dx_delay() {
         &["--experimental_disk_cache_gc_idle_delay", "1m"],
     ] {
         assert_eq!(
-            home_policy.verb_options("build", None, &strings(user)),
+            home_policy.verb_options("build", &strings(user)),
             cache_and_gc(),
             "{user:?}"
         );
@@ -1140,62 +846,6 @@ fn ws_policy(text: &str) -> BazelRcPolicy {
 }
 
 #[test]
-fn an_unused_config_group_suppresses_no_resource() {
-    let policy = ws_policy("build:big --local_resources=cpu=32\n");
-    assert_eq!(policy.local_cpu, VerbMask::ALL);
-    let config_policy = ws_policy("build:big --local_resources=cpu=32\nbuild --config=big\n");
-    assert_eq!(resources(&config_policy), (false, true));
-}
-
-#[test]
-fn build_beats_common_for_resources() {
-    let policy =
-        ws_policy("build --local_resources=cpu=4\ncommon --local_resources=cpu=HOST_CPUS*.75\n");
-    assert!(!policy.local_cpu.contains("build"));
-    let common_policy =
-        ws_policy("common --local_resources=cpu=4\nbuild --local_resources=cpu=HOST_CPUS*.75\n");
-    assert!(common_policy.local_cpu.contains("build"));
-}
-
-#[test]
-fn a_test_only_resource_line_leaves_build_and_run_free() {
-    let policy = ws_policy("test --local_resources=memory=2048\n");
-    for verb in ["build", "run"] {
-        assert!(policy.local_memory.contains(verb), "{verb}");
-    }
-    for verb in ["test", "coverage"] {
-        assert!(!policy.local_memory.contains(verb), "{verb}");
-    }
-    let share = LocalShare {
-        cpus: 2,
-        memory_mb: 1024,
-    };
-    let test = policy.verb_options("test", Some(&share), &[]);
-    assert!(!test.iter().any(|flag| flag.contains("memory")));
-    let build = policy.verb_options("build", Some(&share), &[]);
-    assert!(build.iter().any(|flag| flag.contains("memory")));
-}
-
-#[test]
-fn the_last_rc_file_wins_for_resources() {
-    let policy = Machine::local()
-        .file("/ws/.bazelrc", "build --local_resources=cpu=4\n")
-        .file(
-            "/home/u/.bazelrc",
-            "build --local_resources=cpu=HOST_CPUS*.75\n",
-        )
-        .policy();
-    assert!(policy.local_cpu.contains("build"));
-}
-
-#[test]
-fn a_platform_config_resource_suppresses_cpu() {
-    let text =
-        format!("common --enable_platform_specific_config\nbuild:{OS} --local_resources=cpu=2\n");
-    assert!(!ws_policy(&text).local_cpu.contains("build"));
-}
-
-#[test]
 fn disk_cache_follows_config_expansion() {
     let policy = ws_policy("build --config=cache\nbuild:cache --disk_cache=/x\n");
     assert_eq!(policy.disk_cache, None);
@@ -1223,7 +873,6 @@ fn a_latin1_comment_keeps_the_user_disk_cache_and_memory() {
     let policy = Machine::local().file("/ws/.bazelrc", &text).policy();
     assert_eq!(policy.disk_cache, None);
     assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/x")));
-    assert_eq!(resources(&policy), (true, false));
 }
 
 #[test]
@@ -1386,12 +1035,12 @@ fn read_only_remote_cache_turns_uploads_off() {
         .env("DX_REMOTE_CACHE_READ_ONLY", "1")
         .policy();
     assert!(policy.remote_cache_read_only);
-    let options = policy.verb_options("build", None, &[]);
+    let options = policy.verb_options("build", &[]);
     assert!(options.contains(&"--noremote_upload_local_results".to_owned()));
     let user = ["--remote_upload_local_results".to_owned()];
     assert!(
         !policy
-            .verb_options("build", None, &user)
+            .verb_options("build", &user)
             .contains(&"--noremote_upload_local_results".to_owned())
     );
     assert!(!Machine::local().policy().remote_cache_read_only);
@@ -1402,7 +1051,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
     let policy = Machine::local().env("DX_PROFILE_DIR", "/traces").policy();
     let traces: Vec<String> = ["build", "test"]
         .iter()
-        .flat_map(|verb| policy.verb_options(verb, None, &[]))
+        .flat_map(|verb| policy.verb_options(verb, &[]))
         .filter_map(|option| option.strip_prefix("--profile=").map(str::to_owned))
         .collect();
     assert_eq!(traces.len(), 2, "{traces:?}");
@@ -1417,7 +1066,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         assert!(name.ends_with(&format!("-{verb}.json.gz")), "{name}");
     }
     for verb in ["build", "test"] {
-        let options = policy.verb_options(verb, None, &[]);
+        let options = policy.verb_options(verb, &[]);
         let value = |flag: &str, suffix: &str| {
             options
                 .iter()
@@ -1435,7 +1084,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
         "--execution_log_binary_file=/mine.bin",
     ] {
         let user = ["--profile=/mine.json".to_owned(), log.to_owned()];
-        let options = policy.verb_options("build", None, &user);
+        let options = policy.verb_options("build", &user);
         assert!(!options.iter().any(|option| option.starts_with("--profile")));
         assert!(
             !options
@@ -1444,10 +1093,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
             "{log}: {options:?}"
         );
     }
-    assert_eq!(
-        policy.verb_options("query", None, &[]),
-        <[String; 0]>::default()
-    );
+    assert_eq!(policy.verb_options("query", &[]), <[String; 0]>::default());
     assert_eq!(Machine::local().policy().profile_dir, None);
 }
 
@@ -1697,7 +1343,7 @@ fn no_slot_idle_means_no_heap_flag() {
 fn worker_limit(policy: &BazelRcPolicy, verb: &str, user: &[&str]) -> Option<String> {
     let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
     policy
-        .verb_options(verb, None, &tokens)
+        .verb_options(verb, &tokens)
         .into_iter()
         .find(|option| option.starts_with(WORKER_LIMIT_FLAG))
 }
@@ -1854,10 +1500,7 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
     let mut policy = Machine::local().policy();
     policy.sandbox_base = Some("/dev/shm".to_owned());
     assert_eq!(
-        policy
-            .verb_options("test", None, &[])
-            .last()
-            .map(String::as_str),
+        policy.verb_options("test", &[]).last().map(String::as_str),
         Some("--sandbox_base=/dev/shm")
     );
     for user in [
@@ -1869,41 +1512,20 @@ fn a_command_line_sandbox_base_keeps_dx_from_adding_its_own() {
         let tokens: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
         assert!(
             !policy
-                .verb_options("test", None, &tokens)
+                .verb_options("test", &tokens)
                 .iter()
                 .any(|option| option.starts_with("--sandbox_base")),
             "{tokens:?}"
         );
     }
-    assert_eq!(
-        policy.verb_options("query", None, &[]),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
-fn dev_shm_hosts_the_sandbox_only_when_the_lane_share_has_room() {
-    let mut policy = Machine::local().policy();
-    policy.sandbox_base = Some("/dev/shm".to_owned());
-    let options =
-        |memory_mb: u64| policy.verb_options("test", Some(&LocalShare::new(4, memory_mb)), &[]);
-    let roomy = options(3u64 << 10u32);
-    assert!(roomy.contains(&"--sandbox_base=/dev/shm".to_owned()));
-    assert!(roomy.contains(&"--local_resources=memory=1024".to_owned()));
-    let tight = options((3u64 << 10u32) - 1);
-    assert!(
-        !tight
-            .iter()
-            .any(|option| option.starts_with("--sandbox_base"))
-    );
-    assert!(tight.contains(&"--local_resources=memory=3071".to_owned()));
+    assert_eq!(policy.verb_options("query", &[]), Vec::<String>::new());
 }
 
 const NESTED_RC: &str = "common --enable_platform_specific_config\nbuild:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested\nbuild:windows --test_env=DX_NESTED_SHARED=D:/dx-nested\n";
 
 fn nested_options(policy: &BazelRcPolicy, verb: &str, user: &[String]) -> Vec<String> {
     policy
-        .verb_options(verb, None, user)
+        .verb_options(verb, user)
         .into_iter()
         .filter(|option| option.starts_with("--sandbox_writable_path"))
         .collect()
@@ -2026,7 +1648,7 @@ impl Machine {
 fn remote_flags(policy: &BazelRcPolicy, verb: &str, user: &[&str]) -> Vec<String> {
     let user: Vec<String> = user.iter().map(|flag| (*flag).to_owned()).collect();
     policy
-        .verb_options(verb, None, &user)
+        .verb_options(verb, &user)
         .into_iter()
         .filter(|option| {
             option.starts_with("--remote")
@@ -2271,16 +1893,16 @@ fn the_slot_rc_holds_exactly_the_flags_a_slot_injects_apart_from_the_remote_cach
         for verb in RESOURCE_VERBS {
             assert_eq!(
                 sorted(sections::effective_options(&block.rc_lines, verb, &[])),
-                sorted(injected.verb_options(verb, None, &[])),
+                sorted(injected.verb_options(verb, &[])),
                 "{user:?} {verb}"
             );
             assert_eq!(
-                settled.slot_policy(false).verb_options(verb, None, &[]),
+                settled.slot_policy(false).verb_options(verb, &[]),
                 Vec::<String>::new(),
                 "{user:?} {verb}"
             );
             assert_eq!(
-                settled.slot_policy(true).verb_options(verb, None, &[]),
+                settled.slot_policy(true).verb_options(verb, &[]),
                 remote_flags(&remote, verb, &[]),
                 "{user:?} {verb}"
             );

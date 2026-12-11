@@ -57,8 +57,6 @@ dx license  [--here] [--affected [--since <ref>|--base <ref>]] [--offline] [--fr
 | `-q`, `--quiet` | Hides summaries. |
 | `-v`, `--verbose` | Shows more logs. |
 | `--color auto\|always\|never` | Sets color output. |
-| `--build-slots auto\|<n>\|off` | Sets build slots. |
-| `--build-slots-wait <duration>` | Gives up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option. Repeatable. |
 
 `dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
@@ -330,7 +328,7 @@ dx update --apply <set:package>
 | `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
 | `--bazel-startup-option <token>` | Passed to the Bazel runs of `cargo`, `maven`, `npm` and `nuget` sets. Repeatable. |
 | `-o`, `--output text\|json` | Sets the output format. JSON streams events while the command runs. |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--build-slots`, `--build-slots-wait` | Global flags, as for `dx security`. |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color` | Global flags, as for `dx security`. |
 
 `--report` and options after `--` exit `2`.
 
@@ -345,7 +343,7 @@ No selector selects every set. Unknown names and unowned paths exit `2` and list
 
 ### Check and apply
 
-A check validates the selected sets and writes nothing. It takes no [build slot](README.md#build-slots). `--apply` refreshes the locks.
+A check validates the selected sets and writes nothing. `--apply` refreshes the locks.
 
 - `--apply` runs Bazel for `cargo`, `maven` and `npm` sets.
 - `uv`, `ruby`, `cabal` and `cpan` sets run their lock tool in check mode: current, or failed when stale.

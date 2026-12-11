@@ -25,12 +25,6 @@ use dx_error::DxError;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports;
 use dx_plan::resolve::QueryRunner;
-use dx_plan::slots;
-use dx_plan::slots::AfterFirstLine;
-use dx_plan::slots::Phase;
-
-use dx_plan::slots::Stop;
-
 use dx_process_core::capture;
 
 const WATCH_POLL: Duration = Duration::from_millis(100);
@@ -226,12 +220,7 @@ where
     Ok(())
 }
 
-fn run_iteration(
-    iteration: &Invocation,
-    progress: Progress,
-    env: Env<'_>,
-    withdraw: &dyn Fn() -> bool,
-) -> Result<i32, i32> {
+fn run_iteration(iteration: &Invocation, env: Env<'_>, withdraw: &dyn Fn() -> bool) -> i32 {
     let Env {
         workspace,
         runner,
@@ -240,39 +229,25 @@ fn run_iteration(
         pid,
         nonce,
         out,
-        mut err,
+        err,
         ci,
         audit_today,
         proc_root,
         edit_commit_json,
         actions: _actions,
     } = env;
-    let mut notices = Vec::new();
-    let mut phase = Phase::new(iteration.command);
-    if let Err(stop) = phase.need(
-        slots::needs_slot(iteration.command),
-        &mut *err,
-        &mut notices,
-    ) {
-        return Err(match stop {
-            Stop::Signal(signo) => stopped(progress, out, err, signo),
-            busy @ Stop::Busy(_) => exec::slot_stop(iteration.output, out, err, busy),
-        });
-    }
-    let held = phase.slot().map(|slot| slot.runner(runner));
-    let mut iteration_out = AfterFirstLine::new(&mut *out, notices);
     let tally = ActionTally::default();
     let code = exec::execute_until(
         iteration,
         Env {
             workspace,
-            runner: held.as_ref().map_or(runner, |slot_runner| slot_runner),
+            runner,
             query_runner,
             temp_dir,
             pid,
             nonce,
-            out: &mut iteration_out,
-            err: &mut err,
+            out: &mut *out,
+            err: &mut *err,
             ci,
             audit_today,
             actions: &tally,
@@ -281,9 +256,8 @@ fn run_iteration(
         },
         withdraw,
     );
-    drop(phase);
     print_actions(iteration.output, &tally, &mut *err);
-    Ok(code)
+    code
 }
 
 fn announce_round(
@@ -451,10 +425,7 @@ fn watch(
             proc_root,
             edit_commit_json,
         };
-        let code = match run_iteration(&iteration, progress, iteration_env, &withdraw) {
-            Ok(code) => code,
-            Err(exit) => return exit,
-        };
+        let code = run_iteration(&iteration, iteration_env, &withdraw);
         if max_iterations == Some(round) {
             return code;
         }
@@ -529,20 +500,12 @@ fn changed_line(paths: &[PathBuf]) -> String {
 mod tests {
     use super::*;
     use crate::exec::test_support::expect_args_contain;
-    use crate::test_support;
-    use alloc::sync::Arc;
     use core::cell::Cell;
-    use core::sync::atomic::AtomicUsize;
-    use core::sync::atomic::Ordering;
     use dx_output::Threshold;
     use dx_plan::args;
-    use dx_plan::slots::Gate;
-    use dx_plan::slots::SLOT_ENV_VAR;
     use dx_process::ChildStatus;
     use serde_json::Value;
     use std::fs;
-    use std::sync::mpsc;
-    use std::thread;
 
     use crate::adopt::test_support::{
         NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
@@ -771,26 +734,6 @@ mod tests {
             self.events.borrow_mut().push("exited".to_owned());
             self.running.set(false);
             Ok(Some(ChildStatus::exited(0)))
-        }
-    }
-
-    struct SlotProbe {
-        busy: RefCell<Vec<(bool, bool)>>,
-        dir: PathBuf,
-        inner: CountingRunner,
-    }
-
-    impl dx_process::Runner for SlotProbe {
-        fn run(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> io::Result<ChildStatus> {
-            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
-            let busy = test_support::slot_busy(&self.dir, 1, marked);
-            self.busy.borrow_mut().push((busy, marked));
-            self.inner.run(argv, cwd, env)
         }
     }
 
@@ -1796,169 +1739,5 @@ mod tests {
         let events = runner.events.borrow();
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(events[0].starts_with("exit "), "{events:?}");
-    }
-
-    fn slot_watch(
-        dir: &Path,
-        words: &[&str],
-        max_iterations: Option<u32>,
-        wait_for_change: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
-    ) -> (i32, Vec<(bool, bool)>, String) {
-        let gate = Gate::new(dir.to_path_buf(), 1, "watch-tree".to_owned(), false);
-        slot_watch_through(gate, dir, words, max_iterations, wait_for_change)
-    }
-
-    fn slot_watch_through(
-        gate: Gate,
-        dir: &Path,
-        words: &[&str],
-        max_iterations: Option<u32>,
-        wait_for_change: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
-    ) -> (i32, Vec<(bool, bool)>, String) {
-        let harness = Harness::new("dx-watch-slot-");
-        let runner = SlotProbe {
-            busy: RefCell::new(Vec::new()),
-            dir: dir.to_path_buf(),
-            inner: CountingRunner {
-                seen: RefCell::new(Vec::new()),
-            },
-        };
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = slots::with_gate(Some(gate), || {
-            watch(
-                &invocation(words),
-                Env {
-                    workspace: &harness.workspace,
-                    runner: &runner,
-                    query_runner: &NullQuery,
-                    temp_dir: &harness.temp_dir,
-                    pid: 1,
-                    nonce: 1,
-                    out: &mut out,
-                    err: &mut err,
-                    ci: false,
-                    audit_today: None,
-                    actions: &ActionTally::default(),
-                    proc_root: Path::new("/proc"),
-                    edit_commit_json: None,
-                },
-                max_iterations,
-                &|| None,
-                wait_for_change,
-            )
-        });
-        let busy = runner.busy.into_inner();
-        (code, busy, String::from_utf8(err).expect("stderr"))
-    }
-
-    #[test]
-    fn watch_holds_a_slot_per_iteration_and_none_while_idle() {
-        let scratch = dx_test_scratch::scratch("dx-watch-slot-idle-").unwrap();
-        let dir = scratch.path().join("slots");
-        let idle_checks = Cell::new(0i32);
-        let (code, busy, err) = slot_watch(
-            &dir,
-            &["watch", "build", "//a:one"],
-            Some(2),
-            |_, timeout| {
-                if timeout > Duration::ZERO {
-                    assert!(
-                        test_support::slot_settles_free(&dir, 1),
-                        "watch holds a slot while idle"
-                    );
-                    idle_checks.set(idle_checks.get() + 1i32);
-                }
-                Ok(vec![PathBuf::from("/ws/a.rs")])
-            },
-        );
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(
-            busy,
-            [(true, true), (true, true)],
-            "each iteration builds under a slot its Bazel child sees"
-        );
-        assert_eq!(idle_checks.get(), 1i32);
-        assert!(test_support::slot_settles_free(&dir, 1));
-    }
-
-    #[test]
-    fn each_watch_iteration_reclaims() {
-        let scratch = dx_test_scratch::scratch("dx-watch-slot-reclaim-").unwrap();
-        let dir = scratch.path().join("slots");
-        let calls = Arc::new(AtomicUsize::new(0));
-        let counter = Arc::clone(&calls);
-        let gate =
-            Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reclaiming(move || {
-                let _unused = counter.fetch_add(1, Ordering::SeqCst);
-                Some("low disk: reclaimed".to_owned())
-            });
-        let (code, busy, err) = slot_watch_through(
-            gate,
-            &dir,
-            &["watch", "build", "//a:one"],
-            Some(2),
-            |_, _| Ok(vec![PathBuf::from("/ws/a.rs")]),
-        );
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(busy.len(), 2);
-        assert_eq!(calls.load(Ordering::SeqCst), 2, "one reclaim per iteration");
-        assert_eq!(err.matches("dx: low disk: reclaimed\n").count(), 2, "{err}");
-    }
-
-    #[test]
-    fn watch_iteration_waits_for_a_taken_slot() {
-        let scratch = dx_test_scratch::scratch("dx-watch-slot-wait-").unwrap();
-        let dir = scratch.path().join("slots");
-        let held = slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
-        let (blocked, waiting) = mpsc::channel();
-        let releaser = thread::spawn(move || {
-            waiting
-                .recv_timeout(Duration::from_secs(30))
-                .expect("the watch iteration waits for the slot");
-            drop(held);
-            waiting
-        });
-        let gate =
-            Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reaping(move |_, _| {
-                blocked.send(()).expect("the releaser is listening");
-                0
-            });
-        let (code, busy, err) = slot_watch_through(
-            gate,
-            &dir,
-            &["watch", "build", "//a:one"],
-            Some(1),
-            |_, _| Ok(Vec::new()),
-        );
-        drop(releaser.join().expect("join"));
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(busy, [(true, true)]);
-        assert_eq!(
-            err.matches("dx: waiting for a build slot (held by tree-a)")
-                .count(),
-            1,
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn watch_stops_with_slots_busy_when_the_wait_limit_runs_out() {
-        let scratch = dx_test_scratch::scratch("dx-watch-slot-busy-").unwrap();
-        let dir = scratch.path().join("slots");
-        let _held = slots::acquire(&dir, 1, "tree-a", &mut |_| {}).expect("hold");
-        let gate = Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false)
-            .waiting_at_most(Some(Duration::ZERO));
-        let (code, busy, err) = slot_watch_through(
-            gate,
-            &dir,
-            &["watch", "build", "//a:one"],
-            Some(1),
-            |_, _| Ok(Vec::new()),
-        );
-        assert_eq!(code, 1i32, "{err}");
-        assert!(busy.is_empty(), "no Bazel run without a slot");
-        assert!(err.contains("slots_busy"), "{err}");
-        assert!(err.contains("tree-a"), "{err}");
     }
 }

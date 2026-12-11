@@ -102,8 +102,6 @@ Every command takes these.
 | `-q`, `--quiet` | Hide summaries. |
 | `-v`, `--verbose` | Show more logs. |
 | `--color auto\|always\|never` | Color output. Default `auto`. |
-| `--build-slots auto\|<n>\|off` | [Build slots](#build-slots) for this run. |
-| `--build-slots-wait <duration>` | Give up waiting for a build slot after this long. `0` fails at once. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
 
 ## Shared Flags
@@ -188,54 +186,6 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `101` | dx crashed. |
 | `128` plus the signal | A signal stopped dx. Ctrl-C gives `130`. |
 
-## Build Slots
-
-A build slot is a turn to run Bazel on this machine. Commands that start Bazel
-work wait for a free slot, so parallel runs do not run out of memory. All
-worktrees on the machine share the slots.
-
-```sh
-dx build //... --build-slots 4
-dx test //... --build-slots-wait 10m
-```
-
-`--build-slots` takes:
-
-- `auto`: one slot per 8 GiB of the memory left after a system reserve, at
-  least 1 and at most 16. dx uses the machine memory,
-  or the cgroup limit if it is lower. This is the default inside a
-  `dx worktree` slot. See [`dx worktree`](worktree.md) for the formula.
-- `<n>`: exactly `n` slots, from 1 to 1024.
-- `off`: take no slot. This is the default outside a `dx worktree` slot.
-
-`DX_BUILD_SLOT_MEMORY` replaces the 8 GiB per slot. Give it in MiB, or as a
-number ending in `m` or `g`. dx ignores a value it cannot read, and zero.
-
-A waiting run prints `dx: waiting for a build slot` to stderr and starts when
-a slot frees. Run `dx status` to see who holds the slots. Ctrl-C ends the wait.
-
-By default a run waits forever. `--build-slots-wait <duration>` sets a limit:
-seconds, or a number ending in `s`, `m` or `h`. `0` fails at once when no slot
-is free. When the limit passes, dx exits 1 with the `slots_busy` error, which
-names the holders. In JSON mode the stream ends with an `error` event. A free
-slot is always taken, whatever the limit.
-
-When the host is under memory pressure and another run holds a slot, a waiting
-run may hold back from a free slot for up to 30 seconds.
-
-dx reads memory pressure like this:
-
-- Linux: `/proc/pressure/memory` `some avg10` is 10 or more. Without that file,
-  `MemAvailable` in `/proc/meminfo` is under 3 GiB.
-- macOS: the kernel level `kern.memorystatus_vm_pressure_level` is 2 or 4.
-- Other hosts: no signal, so a waiting run never holds back.
-
-While a run holds a slot, dx adds `--local_resources=cpu=<n>` with all host
-CPUs and `--local_resources=memory=<mb>` to Bazel `build`, `test`, `coverage`
-and `run`.
-dx skips each one when an rc file (such as `.bazelrc`) or your Bazel arguments
-already set it.
-
 ## Disk Space
 
 Before each Bazel run, dx checks free space on the workspace, the Bazel output
@@ -273,17 +223,14 @@ A flag on the command line wins over these.
 | Variable | What it does |
 | --- | --- |
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
-| `DX_BUILD_SLOTS=auto\|<n>\|off` | Default for `--build-slots`. |
-| `DX_BUILD_SLOTS_WAIT=<duration>` | Default for `--build-slots-wait`. |
-| `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per build slot. Default `8g`. |
+| `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
 | `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
 | `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |
 | `BUILD_WORKING_DIRECTORY=<dir>` | Your current directory under `bazel run`, for `--here` and a relative `worktree release <path>`. |
 
-In CI, dx ignores `DX_OUTPUT`, `DX_BUILD_SLOTS` and `DX_BUILD_SLOTS_WAIT`.
-Flags still work.
+In CI, dx ignores `DX_OUTPUT`. Flags still work.
 
 ## Global Shim
 

@@ -19,12 +19,10 @@ use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
-use dx_adopt::defaults::BuildSlots;
 use dx_exec_core::common;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
-use dx_plan::slots;
 use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
@@ -335,42 +333,6 @@ fn lease_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
     })
 }
 
-fn slots_check(dir: &Path) -> Option<dx_adopt::StatusCheck> {
-    let bad = slots::unusable_slot_files(dir);
-    if bad.is_empty() {
-        return None;
-    }
-    let list: Vec<String> = bad
-        .iter()
-        .map(|entry| format!("{} ({})", entry.0.display(), entry.1))
-        .collect();
-    Some(dx_adopt::StatusCheck {
-        detail: format!("dx cannot use slot files: {}", list.join(", ")),
-        hint: "fix the permissions of or remove these slot files".to_owned(),
-        name: "slots".to_owned(),
-        status: "warn".to_owned(),
-    })
-}
-
-fn share_check(
-    workspace: &Path,
-    env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<dx_adopt::StatusCheck> {
-    let report = slots::share_report(workspace, env_get, BuildSlots::Auto)?;
-    if report.held == 0 {
-        return None;
-    }
-    Some(dx_adopt::StatusCheck {
-        detail: format!(
-            "{} of {} build slots held; a new run gets {} cpus and {} MB",
-            report.held, report.count, report.next.cpus, report.next.memory_mb
-        ),
-        hint: "dx splits the machine across held build slots".to_owned(),
-        name: "share".to_owned(),
-        status: "ok".to_owned(),
-    })
-}
-
 fn remote_cache_check(
     workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -611,12 +573,6 @@ pub(crate) fn execute_status(
         checks.push(check);
     }
     let env_get = |name: &str| env::var(name).ok();
-    if let Some(check) = slots::slots_dir(&env_get).and_then(|dir| slots_check(&dir)) {
-        checks.push(check);
-    }
-    if let Some(check) = share_check(workspace, &env_get) {
-        checks.push(check);
-    }
     let cache_dir = dx_process::rc::user_cache_dir(&env_get);
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
@@ -779,22 +735,6 @@ mod tests {
         for check in [missing, fresh, ok, down] {
             assert!(!check.detail.contains("s3cr3t") && !check.hint.contains("s3cr3t"));
         }
-    }
-
-    #[test]
-    fn slots_check_names_unusable_slot_files_and_creates_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-slots-").unwrap();
-        let dir = scratch.path();
-        assert!(slots_check(dir).is_none());
-        fs::write(dir.join("slot-0.lock"), "").expect("file");
-        fs::create_dir_all(dir.join("slot-1.lock")).expect("dir");
-        fs::write(dir.join("other.txt"), "").expect("other");
-        let check = slots_check(dir).expect("slots check");
-        assert_eq!(check.name, "slots");
-        assert_eq!(check.status, "warn");
-        assert!(check.detail.contains("slot-1.lock"), "{}", check.detail);
-        assert!(!check.detail.contains("slot-0.lock"), "{}", check.detail);
-        assert_eq!(fs::read_dir(dir).expect("dir").count(), 3);
     }
 
     #[test]

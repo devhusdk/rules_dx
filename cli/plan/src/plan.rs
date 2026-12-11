@@ -109,8 +109,7 @@ pub fn bazel_argv(
 }
 
 pub(crate) fn with_global_policy<Out>(build: impl FnOnce(ArgvPolicy<'_>) -> Out) -> Out {
-    let share = rc::share();
-    build(ArgvPolicy::new(rc::current(), share.as_ref()))
+    build(ArgvPolicy::new(rc::current()))
 }
 
 #[inline]

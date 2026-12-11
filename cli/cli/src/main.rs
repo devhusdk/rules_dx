@@ -8,6 +8,7 @@ use core::iter;
 use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
 use dx_cli::exec::EDIT_COMMIT_JSON_ENV;
@@ -42,16 +43,15 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_plan::slots;
-use dx_plan::slots::AfterFirstLine;
-use dx_plan::slots::Gate;
 use dx_process::runner::BinaryLauncher;
+use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_process_core::groups;
 use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_tool_resolve::cli;
+use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
 use quality_preflight::terraform_preflight;
 use quality_runner::entry;
@@ -540,21 +540,6 @@ fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<I
     })
 }
 
-fn build_gate(
-    invocation: &Invocation,
-    workspace: &Path,
-    env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<Gate> {
-    slots::inherit_share(env_get);
-    Gate::from_env(
-        workspace,
-        env_get,
-        invocation.output == OutputMode::Json,
-        slots::effective_setting(invocation.build_slots, workspace),
-    )
-    .map(|gate| gate.waiting_at_most(invocation.build_slots_wait))
-}
-
 fn remove_run_dir(temp_dir: RunTempDir) {
     let temp_display = temp_dir.path().display().to_string();
     if let Err(error) = temp_dir.close() {
@@ -573,7 +558,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     let env_get = |name: &str| env::var(name).ok();
     dx_process::rc::configure_real_in(
         &workspace,
-        slots::slot_lane(&workspace, &env_get),
+        lease_for_dir(&workspace).map(|_| worktree_lane(&env_get)),
         remote_cache::configured(&workspace),
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
@@ -647,25 +632,6 @@ fn run() -> i32 {
     {
         write_stderr(&mut err, format_args!("{warning}\n"));
     }
-    let gate = build_gate(&invocation, &workspace, &env_get);
-    let slot = match gate
-        .as_ref()
-        .filter(|_| slots::holds_slot(&invocation))
-        .map_or(Ok(None), |gate| {
-            gate.hold(invocation.command, &mut err, &mut pending)
-        }) {
-        Ok(slot) => slot,
-        Err(stop) => {
-            drop(out.write_all(&pending));
-            return exec::slot_stop(invocation.output, &mut out, &mut err, stop);
-        }
-    };
-    let gate = if slot.is_some() { None } else { gate };
-    let held = slot.as_ref().map(|slot| slot.runner(&runner));
-    let slot_runner: &dyn dx_process::Runner = match held.as_ref() {
-        Some(held) => held,
-        None => &runner,
-    };
     preset_sync::sync_preset(&invocation, &workspace, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
@@ -679,26 +645,24 @@ fn run() -> i32 {
         &bazel_query_runner,
         invocation.raw_bazel_options(),
         |query_runner| {
-            slots::with_gate(gate, || {
-                execute(
-                    &invocation,
-                    Env {
-                        workspace: &workspace,
-                        runner: slot_runner,
-                        query_runner,
-                        temp_dir: temp_dir.path(),
-                        pid,
-                        nonce,
-                        out: &mut after_first,
-                        err: &mut err,
-                        ci: dx_process::is_ci(),
-                        audit_today: audit_today.as_deref(),
-                        actions: &actions,
-                        proc_root: Path::new("/proc"),
-                        edit_commit_json: edit_commit_json.as_deref(),
-                    },
-                )
-            })
+            execute(
+                &invocation,
+                Env {
+                    workspace: &workspace,
+                    runner: &runner,
+                    query_runner,
+                    temp_dir: temp_dir.path(),
+                    pid,
+                    nonce,
+                    out: &mut after_first,
+                    err: &mut err,
+                    ci: dx_process::is_ci(),
+                    audit_today: audit_today.as_deref(),
+                    actions: &actions,
+                    proc_root: Path::new("/proc"),
+                    edit_commit_json: edit_commit_json.as_deref(),
+                },
+            )
         },
     );
     print_actions(invocation.output, &actions, &mut err);

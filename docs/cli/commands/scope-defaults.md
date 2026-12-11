@@ -95,7 +95,7 @@ dx prints `dx: affected: resolving changes since <sha>` and then a summary on st
 
 `--output=json` adds `affected` to `command_started` with `base`, `changed_files`, `targets`, `widened` (a list of `scope` and `reason`), `whole_repo`, true when the changes select every target, and `resolved_by`. `resolved_by` is `files` when dx planned from git and its caches alone, and `bazel` when it had to run Bazel, which starts a Bazel server if none is running. dx caches the rule graph in `.dx/local`, keyed by the BUILD, `.bzl` and MODULE files, the names of all other files, the Bazel options and the dx and Bazel binaries. Slots of one `dx worktree` pool share these entries, so a slot whose tree another slot already planned needs no Bazel. `check --affected` adds `tests`. With `--coverage`, `tests` lists the tests of the `test` phase and `coverage_tests` the tests of the `coverage` phase.
 
-With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` prints `command_started` with `affected`, then `command_finished`, and text prints one affected target per line on stdout. Nothing is built, linted or tested, and the exit code is `0`. `--plan-only` takes no build slot, so it never waits behind builds in other worktrees.
+With `--plan-only` on `build`, `test`, `coverage` or `check`, `--output=json` prints `command_started` with `affected`, then `command_finished`, and text prints one affected target per line on stdout. Nothing is built, linted or tested, and the exit code is `0`.
 
 ### Errors
 

@@ -1,0 +1,37 @@
+Upstream: bazel-contrib/rules_cuda#562
+--- a/cuda/private/toolchain_configs/nvcc_msvc.bzl
++++ b/cuda/private/toolchain_configs/nvcc_msvc.bzl
+@@ -221,6 +221,25 @@
+         ],
+     )
+ 
++    external_include_paths_feature = feature(
++        name = "external_include_paths",
++        flag_sets = [
++            flag_set(
++                actions = [
++                    ACTION_NAMES.cuda_compile,
++                    ACTION_NAMES.device_link,
++                ],
++                flag_groups = [
++                    flag_group(
++                        flags = ["-isystem", "%{external_include_paths}"],
++                        iterate_over = "external_include_paths",
++                        expand_if_available = "external_include_paths",
++                    ),
++                ],
++            ),
++        ],
++    )
++
+     defines_feature = feature(
+         name = "defines",
+         enabled = True,
+@@ -646,6 +665,7 @@
+         arch_all_major_feature,
+         default_compile_flags_feature,
+         include_paths_feature,
++        external_include_paths_feature,
+         dbg_feature,
+         opt_feature,
+         fastbuild_feature,

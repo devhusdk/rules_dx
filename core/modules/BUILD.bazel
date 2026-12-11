@@ -355,7 +355,6 @@ write_source_files(
         ":update_pins_data",
         "//core/quality/testdata:update_all_languages",
         ":update_toolchains",
-        "//gazelle/common:update_lock_registry",
         "//tools/testing/conformance:update_quality",
     ],
     files = {

@@ -72,8 +72,8 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 		t.Errorf("test srcs = %q", got)
 	}
 	testImports := importNames(t, result.Imports[2])
-	if strings.Join(testImports, ",") != "helper,pytest" {
-		t.Errorf("test imports = %+v, want [helper pytest] (stub_only_dep ignored)", testImports)
+	if strings.Join(testImports, ",") != "coverage,helper,pytest" {
+		t.Errorf("test imports = %+v, want [coverage helper pytest] (stub_only_dep ignored)", testImports)
 	}
 	libImports := importNames(t, result.Imports[0])
 	if strings.Join(libImports, ",") != "helper,helper.suffix" {
@@ -840,7 +840,7 @@ func TestGeneratePackageLibrary(t *testing.T) {
 	if got := strings.Join(importNames(t, result.Imports[0]), ","); got != want {
 		t.Errorf("library refs = %q, want %q", got, want)
 	}
-	if got := strings.Join(importNames(t, result.Imports[1]), ","); got != "pkg.demo.core,pytest" {
+	if got := strings.Join(importNames(t, result.Imports[1]), ","); got != "coverage,pkg.demo.core,pytest" {
 		t.Errorf("test refs = %q", got)
 	}
 }

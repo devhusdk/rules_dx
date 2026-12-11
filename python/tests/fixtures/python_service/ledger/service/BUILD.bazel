@@ -2,6 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:resolve python click @dx_pypi_fixtures//click
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
+# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
 load("//python:defs.bzl", "python_library", "python_test")
 
 package(default_visibility = ["//python/tests/fixtures/python_service:__subpackages__"])
@@ -24,7 +25,7 @@ python_test(
     deps = [
         ":service",
         "//python/tests/fixtures/python_service/ledger/core",
-        "@dx_pypi_fixtures//coverage",  # keep
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

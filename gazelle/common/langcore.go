@@ -910,6 +910,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		}
 		deps[dep.Rel(from.Repo, from.Pkg).String()] = true
 	}
+	optional := func(ref ImportRef) bool {
+		return ref.Optional || (spec.Optional != nil && spec.Optional(ref.Root))
+	}
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
@@ -967,7 +970,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					}
 					continue
 				case len(ext) > 1:
-					if spec.Optional != nil && spec.Optional(name) {
+					if optional(ref) {
 						continue
 					}
 					spec.FailAmbiguous(from, name, formatLabels(ext))
@@ -977,7 +980,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
 				hint = spec.MissingExternalHint(from.Pkg, name)
 			}
-			if spec.Optional != nil && spec.Optional(name) {
+			if optional(ref) {
 				continue
 			}
 			spec.FailUnresolved(from, name, hint)
@@ -985,7 +988,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }) {
 				continue
 			}
-			if spec.Optional != nil && spec.Optional(name) {
+			if optional(ref) {
 				continue
 			}
 			spec.FailAmbiguous(from, name, FormatMatches(matches))

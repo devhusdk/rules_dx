@@ -391,7 +391,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			kind = testKind
 			if !p.plain {
-				refs = append(slices.Clone(refs), common.ImportRef{Spec: "pytest", Root: "pytest"})
+				refs = append(slices.Clone(refs), common.ImportRef{Spec: "pytest", Root: "pytest"}, common.ImportRef{Spec: "coverage", Root: "coverage", Optional: true})
 			}
 		}
 		r := rule.NewRule(kind, p.name)

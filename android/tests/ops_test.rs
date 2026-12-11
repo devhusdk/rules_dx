@@ -2,9 +2,7 @@
 mod tests {
     use dx_android_ops::util::Captured;
     use dx_android_ops::{adb, apk_set, check, sign};
-    use std::env;
     use std::fs;
-    use std::path::PathBuf;
 
     fn strings(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
@@ -142,7 +140,7 @@ mod tests {
 
     #[test]
     fn check_reads_every_entry_back() {
-        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        let dir = dx_testing::scratch_dir("entries_intact");
         let good = dir.join("good.zip");
         let mut writer = dx_archive_testing::RawZip::new();
         writer
@@ -165,7 +163,7 @@ mod tests {
 
     #[test]
     fn check_refuses_a_dot_dot_member() {
-        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        let dir = dx_testing::scratch_dir("dot_dot_member");
         let package = dir.join("up.zip");
         let mut writer = dx_archive_testing::RawZip::new();
         writer

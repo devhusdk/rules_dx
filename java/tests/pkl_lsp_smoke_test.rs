@@ -1,12 +1,9 @@
 use dx_testing::CommandExt as _;
-use dx_testing::{env_file, resolve_runfiles};
-use std::path::PathBuf;
+use dx_testing::{env_file, resolve_runfiles, scratch_dir};
 use std::process::{Command, Output};
 
 fn run(fixture: &str) -> Output {
-    let tmp = PathBuf::from(std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into()))
-        .join(format!("home_{fixture}"));
-    std::fs::create_dir_all(&tmp).unwrap_or_else(|error| panic!("mkdir: {error}"));
+    let tmp = scratch_dir(&format!("home_{fixture}"));
     let file = resolve_runfiles(&format!("_main/java/tests/{fixture}"));
     Command::new(env_file("LSP_CHECK"))
         .args(["--language-id", "pkl", "--timeout-ms", "30000", "--"])

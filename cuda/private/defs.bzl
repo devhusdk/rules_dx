@@ -61,10 +61,7 @@ _cuda_library_forward = dx_library_forward_rule(
     ),
 )
 
-_HOST_COMPILER = select({
-    Label("@platforms//os:windows"): "msvc",
-    "//conditions:default": "",
-})
+_HOST_COMPILER = on_windows("msvc", "")
 
 _MSVC_LINK_ON_WINDOWS = select({
     Label("//cuda/private/toolchain:windows_msvc"): [],
@@ -102,10 +99,7 @@ _cuda_forward_test = dx_executable_forward_rule(
     ),
 )
 
-_EMPTY_SRCS = select({
-    Label("@platforms//os:windows"): [Label("//cuda/private/toolchain:empty.cu")],
-    "//conditions:default": [],
-})
+_EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 
 _UPSTREAM_ONLY_UNDER_TRANSITION = select({
     Label("//cuda/private/toolchain:static_runtime_enabled"): [],
@@ -117,10 +111,7 @@ _ALLOW_UNSUPPORTED_COMPILER = select({
     "//conditions:default": ["nvcc_allow_unsupported_compiler"],
 })
 
-_STATIC_MSVCRT = select({
-    Label("@platforms//os:windows"): ["static_link_msvcrt_no_debug", "static_link_msvcrt_debug"],
-    "//conditions:default": [],
-})
+_STATIC_MSVCRT = on_windows(["static_link_msvcrt_no_debug", "static_link_msvcrt_debug"], [])
 
 def _cuda_features(features):
     features = features or []
@@ -132,10 +123,7 @@ _NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-boun
 
 _NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
 
-_MSVC_HOST_FLAGS = select({
-    Label("@platforms//os:windows"): ["-std=c++17", "-Xcompiler=/Zc:preprocessor"],
-    "//conditions:default": [],
-})
+_MSVC_HOST_FLAGS = on_windows(["-std=c++17", "-Xcompiler=/Zc:preprocessor"], [])
 
 def _cuda_copts(kwargs):
     """Returns kwargs with the dx nvcc warnings, -Werror unless warnings_as_errors is off, and the copts to check."""

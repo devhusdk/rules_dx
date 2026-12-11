@@ -237,7 +237,7 @@ dedup_action_test(
 filegroup(
     name = "runtime_native",
     srcs = select({
-        "@platforms//cpu:arm64": ["@dx_appimage_tools//:runtime_aarch64"],
+        "@platforms//cpu:aarch64": ["@dx_appimage_tools//:runtime_aarch64"],
         "//conditions:default": ["@dx_appimage_tools//:runtime_x86_64"],
     }),
     target_compatible_with = _LINUX,

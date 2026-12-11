@@ -8,7 +8,7 @@ load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -359,10 +359,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         deps = [":" + c_name],
         linkshared = True,
         linkopts = select(nif_linkopt_cases(str(Label("//erlang/private:nif_exports.lds")))),
-        additional_linker_inputs = select({
-            Label("@platforms//os:windows"): [],
-            "//conditions:default": [Label("//erlang/private:nif_exports.lds")],
-        }),
+        additional_linker_inputs = on_windows([], [Label("//erlang/private:nif_exports.lds")]),
         tags = tags,
         testonly = testonly,
         target_compatible_with = compatible,

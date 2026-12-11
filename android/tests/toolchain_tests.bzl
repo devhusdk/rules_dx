@@ -5,6 +5,7 @@ load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "ab
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
 load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "BUNDLETOOL_SHA256", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 
 def _packaging_checks():
@@ -271,7 +272,7 @@ def _android_checks():
     checks.append(expect_equal(
         "ndk constraints",
         PLATFORM_CONSTRAINTS["linux_x86_64"],
-        ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+        platform_constraints("linux_x86_64"),
     ))
     checks.append(expect_contains("no-match names the qualified host", no_match_error(), "linux_x86_64"))
     checks.append(expect_contains("no-match names the release", no_match_error(), "r27"))

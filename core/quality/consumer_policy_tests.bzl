@@ -1,9 +1,9 @@
 """Analysis proofs for the consumer-selected workspace policy."""
 
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "single_target")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -40,7 +40,7 @@ _exec_os = rule(
     doc = "Reports the operating system of the platform it is built for.",
     attrs = {
         "_windows_os": windows_os_attr(),
-        "_arm64_cpu": attr.label(default = "@platforms//cpu:arm64"),
+        "_arm64_cpu": attr.label(default = "@platforms//cpu:aarch64"),
         "_macos_os": attr.label(default = "@platforms//os:macos"),
         "_x86_64_cpu": attr.label(default = "@platforms//cpu:x86_64"),
     },

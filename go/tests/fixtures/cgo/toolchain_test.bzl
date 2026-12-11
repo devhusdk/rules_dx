@@ -93,7 +93,7 @@ def cgo_toolchain_tests(name, target_under_test):
     _gcc_test(
         name = name + "_gcc",
         gcc = select({
-            "@platforms//cpu:arm64": "dx_gcc_linux_aarch64",
+            "@platforms//cpu:aarch64": "dx_gcc_linux_aarch64",
             "//conditions:default": "dx_gcc_linux_x86_64",
         }),
         target_compatible_with = ["@platforms//os:linux"],

@@ -1,6 +1,7 @@
 """Analysis tests that the selected compiler decides the toolchain env of a native sdist build."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_key.bzl", "platform_constraints")
 
 _COMPILER = str(Label("//cc:compiler"))
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
@@ -70,8 +71,8 @@ _xcode_test = analysistest.make(_xcode_impl, config_settings = {_DEP_GROUP: "sdi
 def sdist_action_tests(name, target):
     """Asserts the toolchain env of the native sdist build under each compiler."""
     tests = []
-    linux = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
-    macos = ["@platforms//os:macos", "@platforms//cpu:aarch64"]
+    linux = platform_constraints("linux_x86_64")
+    macos = platform_constraints("macos_arm64")
     for compiler, rule, constraints in [("llvm", _llvm_test, linux), ("gcc", _gcc_test, linux), ("xcode_macos", _xcode_test, macos)]:
         test = "%s_%s" % (name, compiler)
         rule(

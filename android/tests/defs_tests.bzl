@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _split_checks():
@@ -94,7 +95,7 @@ def android_native_library_msvc_crt_tests(name, target, size = "small"):
         rule(
             name = test,
             size = size,
-            target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+            target_compatible_with = platform_constraints("windows_x86_64"),
             target_under_test = target,
         )
         tests.append(":" + test)

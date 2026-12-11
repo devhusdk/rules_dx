@@ -422,11 +422,11 @@ def compatible(flags):
     elif windows_x86_64:
         windows = ["@platforms//cpu:x86_64"]
     elif windows_arm64:
-        windows = ["@platforms//cpu:arm64"]
+        windows = ["@platforms//cpu:aarch64"]
     else:
         windows = linux
     return select({
-        "@platforms//os:macos": ["@platforms//cpu:arm64"] if macos_arm64 else linux,
+        "@platforms//os:macos": ["@platforms//cpu:aarch64"] if macos_arm64 else linux,
         "@platforms//os:windows": windows,
         "//conditions:default": linux,
     })

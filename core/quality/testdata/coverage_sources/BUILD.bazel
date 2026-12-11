@@ -76,7 +76,7 @@ coverage_fixture(
 coverage_fixture(
     name = "arm_only_lib",
     srcs = ["common.cc"] + select({
-        "@platforms//cpu:arm64": ["arm.cc"],
+        "@platforms//cpu:aarch64": ["arm.cc"],
         "//conditions:default": [],
     }),
 )

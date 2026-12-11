@@ -1,5 +1,7 @@
 """Windows launcher for js_binary build tools."""
 
+load("//core:platform_key.bzl", "on_windows")
+
 visibility(["//astro/...", "//javascript/...", "//typescript/..."])
 
 _LAUNCHER = "\r\n".join([
@@ -61,10 +63,7 @@ def js_build_tool(name, tool, tags = None, testonly = False, visibility = None):
     )
     native.alias(
         name = name,
-        actual = select({
-            Label("@platforms//os:windows"): ":" + name + "_windows",
-            "//conditions:default": tool,
-        }),
+        actual = on_windows(":" + name + "_windows", tool),
         tags = tags,
         testonly = testonly,
         visibility = visibility,

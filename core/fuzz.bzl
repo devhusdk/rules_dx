@@ -1,5 +1,6 @@
 """The libFuzzer binary rule and the `<name>_run` runner shared by the fuzz macros."""
 
+load("//core:platform_key.bzl", "on_windows")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
@@ -47,14 +48,8 @@ dx_fuzz_binary = rule(
 def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, **kwargs):
     """Declares `<name>` as a `dx_fuzz_binary` with `<name>_asan` and `<name>_noasan` variants."""
     inner_tags = [tag for tag in (tags or []) if tag != "dx-fuzz"]
-    windows = select({
-        Label("@platforms//os:windows"): [],
-        "//conditions:default": [Label("@platforms//:incompatible")],
-    })
-    not_windows = select({
-        Label("@platforms//os:windows"): [Label("@platforms//:incompatible")],
-        "//conditions:default": [],
-    })
+    windows = on_windows([], [Label("@platforms//:incompatible")])
+    not_windows = on_windows([Label("@platforms//:incompatible")], [])
     noasan_kwargs = dict(kwargs)
     noasan_kwargs["pinned_libfuzzer"] = False
     dx_fuzz_binary(
@@ -77,10 +72,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
     )
     native.alias(
         name = name,
-        actual = select({
-            Label("@platforms//os:windows"): ":" + name + "_noasan",
-            "//conditions:default": ":" + name + "_asan",
-        }),
+        actual = on_windows(":" + name + "_noasan", ":" + name + "_asan"),
         testonly = testonly,
         tags = tags,
         target_compatible_with = target_compatible_with,

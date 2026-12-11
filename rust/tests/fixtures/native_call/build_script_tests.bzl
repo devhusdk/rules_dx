@@ -211,7 +211,7 @@ def build_script_libstdcxx_test(name, target):
         name = name + "_arm64",
         size = "small",
         gcc = "dx_gcc_linux_aarch64",
-        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:arm64"],
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
         target_under_test = target,
     )
 
@@ -233,7 +233,7 @@ def build_script_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:arm64"],
+                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
                 target_under_test = target,
             )
             tests.append(arm64)
@@ -449,7 +449,7 @@ def rust_link_compiler_tests(name, target):
                 name = arm64,
                 size = "small",
                 gcc = "dx_gcc_linux_aarch64",
-                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:arm64"],
+                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
                 target_under_test = target,
             )
             tests.append(arm64)

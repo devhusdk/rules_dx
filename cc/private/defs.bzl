@@ -9,6 +9,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//tools/coverage:sh_test.bzl", "sh_test")
@@ -300,10 +301,7 @@ def cc_test(name, *, srcs = None, visibility = None, **kwargs):
         "//conditions:default": {},
     })
     if "linkstatic" not in kwargs:
-        kwargs["linkstatic"] = select({
-            Label("@platforms//os:windows"): True,
-            "//conditions:default": False,
-        })
+        kwargs["linkstatic"] = on_windows(True, False)
     dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, env = gcc_env | caller_env, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(

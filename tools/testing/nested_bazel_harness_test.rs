@@ -43,18 +43,18 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
         let first: Vec<&str> = first.iter().map(String::as_str).collect();
         let run = case.bazel(&first);
         assert!(run.status.success(), "{}", run.combined());
+        case.shutdown_server();
+        let unchanged = case.refetched(&first, "probe-2.log");
+        assert!(
+            unchanged.is_empty(),
+            "an unchanged repo env refetched repositories after a restart: {unchanged:?}"
+        );
         let second = query("b");
         let second: Vec<&str> = second.iter().map(String::as_str).collect();
-        case.shutdown_server();
-        let changed = case.refetched(&second, "probe-2.log");
+        let changed = case.refetched(&second, "probe-3.log");
         assert!(
             changed.iter().any(|context| context.contains("probe")),
             "a changed repo env did not refetch the probe: {changed:?}"
-        );
-        let unchanged = case.refetched(&second, "probe-3.log");
-        assert!(
-            unchanged.is_empty(),
-            "an unchanged repo env refetched repositories: {unchanged:?}"
         );
     }
 

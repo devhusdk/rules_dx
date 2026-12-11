@@ -2,6 +2,7 @@ use core::fmt::Arguments;
 use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering;
 use std::env;
+use std::ffi::OsString;
 use std::io;
 use std::io::Write;
 pub const DEFAULT_LOG_FILTER: &str = "warn";
@@ -112,7 +113,11 @@ pub fn color_enabled_for(mode: ColorMode) -> bool {
 }
 
 fn no_color_present() -> bool {
-    env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    no_color_in(|key| env::var_os(key))
+}
+
+fn no_color_in(lookup: impl Fn(&str) -> Option<OsString>) -> bool {
+    lookup("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
 #[must_use]
@@ -236,7 +241,6 @@ mod tests {
     use super::*;
     use dx_testing::CommandExt as _;
     use std::fmt::Write as _;
-    use std::fs;
     use std::io::Error;
     use std::io::Result;
     use std::process::Command;
@@ -573,52 +577,21 @@ mod tests {
 
     #[test]
     fn no_color_env_lookup_sees_empty_values() {
-        if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
-            let text = raw.to_string_lossy().into_owned();
-            let (_, sentinel) = text.split_once(':').expect("mode:path");
-            // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe {
-                env::set_var("NO_COLOR", "");
+        let lookup = |value: Option<&'static str>| {
+            move |key: &str| {
+                assert_eq!(key, "NO_COLOR");
+                value.map(OsString::from)
             }
-            assert!(!no_color_present(), "an empty NO_COLOR is ignored");
-            // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe {
-                env::set_var("NO_COLOR", "1");
-            }
-            assert!(no_color_present(), "a non-empty NO_COLOR counts");
-            // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe {
-                env::remove_var("NO_COLOR");
-            }
-            assert!(!no_color_present(), "removing NO_COLOR restores absence");
-            fs::write(sentinel, b"ok").expect("sentinel");
-            return;
-        }
-        let scratch = dx_test_scratch::scratch("dx-output-no-color-").unwrap();
-        let sentinel = scratch.path().join("sentinel");
-        let before = env::var_os("NO_COLOR");
-        let spawn = |mode: &str| {
-            Command::new(env::current_exe().expect("test binary"))
-                .args([
-                    "diagnostics::tests::no_color_env_lookup_sees_empty_values",
-                    "--exact",
-                ])
-                .env(
-                    "DX_OUTPUT_NO_COLOR_CHILD",
-                    format!("{mode}:{}", sentinel.display()),
-                )
-                .run_output()
-                .expect("spawn env child")
         };
-        let ok = spawn("empty");
-        let ok_out = String::from_utf8_lossy(&ok.stdout).into_owned();
-        dx_testing::assert_success(&ok);
-        assert!(sentinel.exists(), "child ran the assertions: {ok_out}");
-        assert_eq!(
-            env::var_os("NO_COLOR"),
-            before,
-            "child NO_COLOR mutation dies with the child"
+        assert!(
+            !no_color_in(lookup(Some(""))),
+            "an empty NO_COLOR is ignored"
         );
+        assert!(
+            no_color_in(lookup(Some("1"))),
+            "a non-empty NO_COLOR counts"
+        );
+        assert!(!no_color_in(lookup(None)), "an absent NO_COLOR is absence");
     }
 
     #[test]

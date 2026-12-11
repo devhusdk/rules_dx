@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_testing::CommandExt as _;
     use std::collections::HashMap;
 
     const NOTICE_WORDS_A: &str = "Fixture words for demo-lib-a.\n";
@@ -833,77 +832,20 @@ mod tests {
     }
 
     #[test]
-    fn system_verifier_bin_names_follow_env_overrides() {
-        if let Some(raw) = env::var_os("DX_INSTALL_VERIFY_CHILD") {
-            let raw2 = raw.to_string_lossy().into_owned();
-            let (mode, sentinel) = raw2.split_once(':').expect("mode:path");
-            // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe {
-                env::set_var("DX_VERIFY_COSIGN", "pinned-cosign");
-            }
-            // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe {
-                env::set_var("DX_VERIFY_GH", "pinned-gh");
-            }
-            let verifier = SystemVerifier;
-            assert_eq!(verifier.cosign_bin(), "pinned-cosign");
-            assert_eq!(verifier.gh_bin(), "pinned-gh");
-            assert!(mode != "panic", "intentional child failure");
-            fs::write(sentinel, b"ok").expect("sentinel");
-            // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe {
-                env::remove_var("DX_VERIFY_COSIGN");
-            }
-            // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe {
-                env::remove_var("DX_VERIFY_GH");
-            }
-            return;
-        }
-        let verifier = SystemVerifier;
-        assert_eq!(verifier.cosign_bin(), "cosign");
-        assert_eq!(verifier.gh_bin(), "gh");
-        let before = (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH"));
-        let scratch = dx_test_scratch::scratch("dx-install-").expect("scratch");
-        let sentinel = scratch.path().join("ran");
-        let spawn = |mode: &str| {
-            Command::new(env::current_exe().expect("test binary"))
-                .args([
-                    "tests::system_verifier_bin_names_follow_env_overrides",
-                    "--exact",
-                ])
-                .env(
-                    "DX_INSTALL_VERIFY_CHILD",
-                    format!("{mode}:{}", sentinel.display()),
-                )
-                .run_output()
-                .expect("spawn env child")
-        };
-        let poisoned = spawn("panic");
-        assert!(
-            !poisoned.status.success(),
-            "panicking child must fail: {}",
-            String::from_utf8_lossy(&poisoned.stdout)
-        );
+    fn verifier_bin_names_follow_env_overrides() {
+        let none = |_: &str| None;
+        assert_eq!(bin_from_env(&none, "DX_VERIFY_COSIGN", "cosign"), "cosign");
+        assert_eq!(bin_from_env(&none, "DX_VERIFY_GH", "gh"), "gh");
+        let vars = std::collections::BTreeMap::from([
+            ("DX_VERIFY_COSIGN", "pinned-cosign"),
+            ("DX_VERIFY_GH", "pinned-gh"),
+        ]);
+        let fake = |key: &str| vars.get(key).map(|value| (*value).to_owned());
         assert_eq!(
-            (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH")),
-            before,
-            "child env mutation dies with the child"
+            bin_from_env(&fake, "DX_VERIFY_COSIGN", "cosign"),
+            "pinned-cosign"
         );
-        let ok = spawn("run");
-        assert!(
-            ok.status.success(),
-            "child failed: {}{}",
-            String::from_utf8_lossy(&ok.stdout),
-            String::from_utf8_lossy(&ok.stderr)
-        );
-        assert!(sentinel.exists(), "child ran the assertions");
-        assert_eq!(
-            (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH")),
-            before,
-            "child env mutation dies with the child"
-        );
-        scratch.close().expect("cleanup");
+        assert_eq!(bin_from_env(&fake, "DX_VERIFY_GH", "gh"), "pinned-gh");
     }
 }
 
@@ -1073,13 +1015,17 @@ pub trait Verifier {
     fn sha256_file(&self, path: &Path) -> io::Result<String>;
 }
 
+fn bin_from_env(lookup: &dyn Fn(&str) -> Option<String>, key: &str, default: &str) -> String {
+    lookup(key).unwrap_or_else(|| default.to_owned())
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct SystemVerifier;
 
 impl Verifier for SystemVerifier {
     #[inline]
     fn cosign_bin(&self) -> String {
-        env::var("DX_VERIFY_COSIGN").unwrap_or_else(|_| "cosign".to_owned())
+        bin_from_env(&|key| env::var(key).ok(), "DX_VERIFY_COSIGN", "cosign")
     }
 
     #[inline]
@@ -1096,7 +1042,7 @@ impl Verifier for SystemVerifier {
 
     #[inline]
     fn gh_bin(&self) -> String {
-        env::var("DX_VERIFY_GH").unwrap_or_else(|_| "gh".to_owned())
+        bin_from_env(&|key| env::var(key).ok(), "DX_VERIFY_GH", "gh")
     }
 
     #[inline]

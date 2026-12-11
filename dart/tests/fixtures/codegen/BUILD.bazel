@@ -32,7 +32,6 @@ dart_codegen(
     target_compatible_with = DART_COMPATIBLE_WITH,
 )
 
-# keep
 dart_library(
     name = "codegen",
     srcs = [":model_gen"],

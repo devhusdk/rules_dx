@@ -1,0 +1,6 @@
+load("@rules_dx//zig:defs.bzl", "zig_library")
+
+zig_library(
+    name = "units",
+    main = "units/units.zig",
+)

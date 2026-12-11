@@ -1,0 +1,1 @@
+# gazelle:resolve cc erl_nif.h @erl//:erl_nif

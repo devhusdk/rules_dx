@@ -1,0 +1,8 @@
+load("@rules_dx//lua:defs.bzl", "lua_test")
+
+lua_test(
+    name = "probe_test",
+    size = "small",
+    srcs = ["probe_test.lua"],
+    main = "probe_test.lua",
+)

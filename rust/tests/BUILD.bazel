@@ -264,7 +264,6 @@ rust_platform_config_test(
     size = "small",
 )
 
-# keep
 rust_test(
     name = "wasi_run_unit_test",
     size = "small",

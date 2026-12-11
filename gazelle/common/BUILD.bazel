@@ -49,6 +49,7 @@ go_library(
         "external_npm.go",
         "external_pub.go",
         "external_python.go",
+        "generated.go",
         "htmlscripts.go",
         "idl.go",
         "ignore.go",

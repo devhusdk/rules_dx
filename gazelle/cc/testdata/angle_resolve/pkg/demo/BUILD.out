@@ -1,0 +1,10 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+# gazelle:resolve cc erl_nif.h @erl//:erl_nif
+
+cc_library(
+    name = "demo",
+    srcs = ["nif.cc"],
+    visibility = ["//visibility:public"],
+    deps = ["@erl//:erl_nif"],
+)

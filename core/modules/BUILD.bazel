@@ -28,7 +28,6 @@ rust_library(
     ],
 )
 
-# keep
 rust_library(
     name = "dx_platforms",
     srcs = ["generated/platforms.rs"],

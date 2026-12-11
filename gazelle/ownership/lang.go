@@ -267,7 +267,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	}
 	return common.MergeStaleOwned(args.File, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
-			return f.kind == existing.Kind() && (f.target == existing.Name() || len(existing.AttrStrings("srcs")) == 0)
+			return f.kind == existing.Kind() && f.target == existing.Name()
 		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles)
 	})
 }

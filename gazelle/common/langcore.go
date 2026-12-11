@@ -151,7 +151,7 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if hasExcludedSource(existing, excluded) {
+		if hasExcludedSource(existing, excluded) || ConsumesGenerated(file, existing) {
 			continue
 		}
 		if owns != nil && !owns(existing) {
@@ -240,6 +240,10 @@ type SingleFileSpec struct {
 	IsStdLib     func(name string) bool
 	Candidates   func(name string) []string
 	Wrap         func(imports []ImportRef) any
+}
+
+func MappedByOverride(c *config.Config, lang, name string) bool {
+	return mappedByOverride(c, lang, nil, name)
 }
 
 func mappedByOverride(c *config.Config, lang string, candidates func(string) []string, name string) bool {
@@ -583,14 +587,10 @@ func handwrittenLibraryTests(dir string, file *rule.File, spec SingleDirSpec, li
 }
 
 func hasSourceOnDisk(dir string, r *rule.Rule) bool {
-	for _, attr := range []string{"srcs", "hdrs"} {
-		for _, src := range r.AttrStrings(attr) {
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(ruleSources(r), func(src string) bool {
+		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
+		return err == nil
+	})
 }
 
 func ownsByName(dir, libName string) func(*rule.Rule) bool {
@@ -598,7 +598,7 @@ func ownsByName(dir, libName string) func(*rule.Rule) bool {
 		if libName != "" && r.Name() == libName {
 			return true
 		}
-		if r.Attr("srcs") == nil && r.Attr("hdrs") == nil {
+		if len(ruleSources(r)) == 0 {
 			return false
 		}
 		return !hasSourceOnDisk(dir, r)
@@ -607,14 +607,12 @@ func ownsByName(dir, libName string) func(*rule.Rule) bool {
 
 func withoutNestedSources(dir string, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
-		for _, attr := range []string{"srcs", "hdrs"} {
-			for _, src := range r.AttrStrings(attr) {
-				if !strings.Contains(src, "/") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
-					continue
-				}
-				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
-					return false
-				}
+		for _, src := range ruleSources(r) {
+			if !strings.Contains(src, "/") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+				return false
 			}
 		}
 		return owns == nil || owns(r)

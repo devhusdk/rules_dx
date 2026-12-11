@@ -536,3 +536,30 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 		t.Errorf("hints = %q", hints)
 	}
 }
+
+func TestExternalToolReposAreNotCandidatesForWorkspaceImports(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "third_party/maven_install.json", testMavenLock)
+	dotFile(t, root, "third_party/tool/maven_install.json", `{"packages": {"com.google.guava:guava": ["com.google.common.collect"], "org.tool:lib": ["org.tool"]}}`)
+	const directives = "# gazelle:dx_external maven third_party/tool/maven_install.json tool_maven\n# gazelle:dx_external maven third_party/maven_install.json\n"
+	workspace := cfg.Clone()
+	if errs := ConfigureExternal(workspace, "", directiveFile(t, "", directives)); errs != nil {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct{ imp, want string }{
+		{"com.google.common.collect.ImmutableList", "@maven//:com_google_guava_guava"},
+		{"org.tool.Thing", "@tool_maven//:org_tool_lib"},
+	} {
+		if got, _ := ExternalLabels(workspace, "maven", tc.imp); labelStrings(got) != tc.want {
+			t.Errorf("%s resolves to %q, want %q", tc.imp, labelStrings(got), tc.want)
+		}
+	}
+
+	toolOwn := workspace.Clone()
+	if errs := ConfigureExternal(toolOwn, "tool", directiveFile(t, "tool", "# gazelle:dx_external maven third_party/tool/maven_install.json tool_maven\n")); errs != nil {
+		t.Fatal(errs)
+	}
+	if got, _ := ExternalLabels(toolOwn, "maven", "com.google.common.collect.ImmutableList"); labelStrings(got) != "@tool_maven//:com_google_guava_guava" {
+		t.Errorf("tool package resolves to %q, want its own repo", labelStrings(got))
+	}
+}

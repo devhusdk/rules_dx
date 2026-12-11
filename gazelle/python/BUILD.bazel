@@ -31,6 +31,7 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/python",
         "@com_github_pelletier_go_toml_v2//:go-toml",

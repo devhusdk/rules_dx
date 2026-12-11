@@ -2,6 +2,8 @@ package python
 
 import (
 	"context"
+	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1148,5 +1150,27 @@ func TestGenerateFixtureTestonlySkipsExistingRule(t *testing.T) {
 	}
 	if gen["b"] == nil || !gen["b"].AttrBool("testonly") {
 		t.Errorf("new b lacks testonly")
+	}
+}
+
+func TestGenerateKeepsConditionalSources(t *testing.T) {
+	const build = `python_library(
+    name = "demo",
+    srcs = select({
+        ":on": ["demo.py"],
+        "//conditions:default": [],
+    }),
+)
+`
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	file := regenerate(t, map[string]string{"demo.py": "x = 1\n"}, build)
+	if logs.Len() != 0 {
+		t.Errorf("merge logged %q", logs.String())
+	}
+	got := string(file.Format())
+	if want := build[:strings.Index(build, "\n)")]; !strings.HasPrefix(got, want) {
+		t.Errorf("BUILD = %q, want conditional srcs kept as %q", got, want)
 	}
 }

@@ -229,20 +229,29 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	var out []label.Label
 	seen := map[label.Label]bool{}
 	hint := ""
-	for _, src := range idx.sources[ecosystem] {
-		labels, h := src.Manifest.Lookup(src.Repo, name)
-		for _, l := range labels {
-			if !seen[l] {
-				seen[l] = true
-				out = append(out, l)
+	primary := externalParsers[ecosystem].DefaultRepo
+	for _, tier := range []func(externalSource) bool{
+		func(src externalSource) bool { return primary != "" && src.Repo == primary },
+		func(src externalSource) bool { return primary == "" || src.Repo != primary },
+	} {
+		for _, src := range idx.sources[ecosystem] {
+			if !tier(src) {
+				continue
+			}
+			labels, h := src.Manifest.Lookup(src.Repo, name)
+			for _, l := range labels {
+				if !seen[l] {
+					seen[l] = true
+					out = append(out, l)
+				}
+			}
+			if hint == "" && h != "" {
+				hint = h + " (" + src.Path + ")"
 			}
 		}
-		if hint == "" && h != "" {
-			hint = h + " (" + src.Path + ")"
+		if len(out) > 0 {
+			return out, ""
 		}
-	}
-	if len(out) > 0 {
-		return out, ""
 	}
 	return nil, hint
 }

@@ -5,6 +5,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 java_test(
     name = "greet_test",
+    size = "small",
     srcs = ["GreetTest.java"],
     test_class = "greet.GreetTest",
     deps = [":greet"],
@@ -17,10 +18,7 @@ java_library(
         "Guava.java",
         "Helper.java",
     ],
-    deps = [
-        "@maven//:com_google_errorprone_error_prone_annotations",
-        "@maven//:com_google_guava_guava",
-    ],
+    deps = ["@maven//:com_google_guava_guava"],
 )
 
 real_source_target(

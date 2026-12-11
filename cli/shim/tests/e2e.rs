@@ -60,21 +60,19 @@ mod tests {
                 .expect("run launcher")
         }
 
-        #[cfg(unix)]
         fn run_with_bazel(&self, bin: &Path, args: &[&str]) -> Output {
             self.command(self.workspace.path(), args)
                 .env("PATH", bin)
+                .env("DX_STUB_CALLS", bin.join("calls"))
                 .run_output()
                 .expect("run launcher")
         }
 
-        #[cfg(unix)]
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
             let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
             let log = bin.path().join("calls");
-            let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", log.display());
-            let path = bin.path().join("bazel");
-            dx_testing::executable_script(&path, &script);
+            let path = bin.path().join(format!("bazel{}", env::consts::EXE_SUFFIX));
+            dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
             (bin, log)
         }
     }
@@ -241,7 +239,6 @@ mod tests {
         assert!(!fixture.cache.path().join("bin").join(VERSION).exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn bumping_the_bazel_dep_fetches_that_release() {
         let fixture = Fixture::new();
@@ -261,7 +258,6 @@ mod tests {
         assert!(!log.exists(), "bazel must not run for a release");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_source_override_or_the_rules_dx_repo_runs_bazel_from_source() {
         let fixture = Fixture::new();
@@ -384,7 +380,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_multi_line_dep_runs_bazel() {
         let fixture = Fixture::new();

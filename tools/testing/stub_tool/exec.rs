@@ -135,7 +135,24 @@ fn run_probe(arguments: &str) -> io::Result<ExitCode> {
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
+fn record(args: &[String]) -> io::Result<()> {
+    if let Some(log) = var("DX_STUB_CALLS") {
+        let mut file = OpenOptions::new().create(true).append(true).open(log)?;
+        writeln!(file, "{}", args.join(" "))?;
+    }
+    if let Some(log) = var("DX_STUB_ARGV") {
+        let mut file = fs::File::create(log)?;
+        for arg in args {
+            writeln!(file, "{arg}")?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn bazel(args: &[String]) -> Option<io::Result<ExitCode>> {
+    if var("DX_STUB_CALLS").is_some() || var("DX_STUB_ARGV").is_some() {
+        return Some(record(args).map(|()| ExitCode::SUCCESS));
+    }
     let beps = var("FAKE_BEPS")?;
     Some(fake_bazel(Path::new(&beps), args))
 }

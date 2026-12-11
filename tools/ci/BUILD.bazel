@@ -173,8 +173,14 @@ rust_test(
     aliases = aliases(),
     crate_name = "docs_scope_test",
     crate_root = "docs_scope_test.rs",
-    data = ["//tools/ci/docs_scope:docs_scope_bin"],
-    env = {"DX_DOCS_SCOPE_BIN": "$(rootpath //tools/ci/docs_scope:docs_scope_bin)"},
+    data = [
+        "//tools/ci/docs_scope:docs_scope_bin",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_DOCS_SCOPE_BIN": "$(rootpath //tools/ci/docs_scope:docs_scope_bin)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
     deps = [
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",

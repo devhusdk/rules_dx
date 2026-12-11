@@ -3,6 +3,7 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use super::*;
 use crate::lib_tests::{link, probe_argv};
 use dx_atomic_fs::lease;
+use std::env;
 use std::fs;
 use std::path::PathBuf;
 
@@ -425,12 +426,13 @@ fn holding_forwards_every_runner_call() {
     assert!(holding.free_disk_bytes(cwd).is_some());
 }
 
-#[cfg(unix)]
 #[test]
 fn tool_version_returns_the_first_line() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-runner-version").unwrap();
-    let tool = scratch.path().join("tool");
-    dx_testing::executable_script(&tool, "#!/bin/sh\necho 'tool 1.2.3'\n");
+    let tool = scratch
+        .path()
+        .join(format!("version-line{}", env::consts::EXE_SUFFIX));
+    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &tool);
     assert_eq!(runner().tool_version(&tool).as_deref(), Some("tool 1.2.3"));
 }

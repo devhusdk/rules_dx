@@ -139,6 +139,10 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             writeln!(io::stderr(), "ERROR: no such repository '@dx_tools'")?;
             status(2)
         }
+        "version-line" => {
+            writeln!(io::stdout(), "tool 1.2.3")?;
+            Ok(ExitCode::SUCCESS)
+        }
         "succeed" => Ok(ExitCode::SUCCESS),
         "no-such-remote" => {
             writeln!(io::stdout(), "https://github.com/owner/repo.git")?;

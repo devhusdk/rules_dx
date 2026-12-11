@@ -106,10 +106,12 @@ rust_test(
     data = [
         ":dx_shim_bin",
         ":fake_dx",
+        "//tools/testing/stub_tool",
     ],
     env = {
         "DX_FAKE_BIN": "$(rootpath :fake_dx)",
         "DX_SHIM_BIN": "$(rootpath :dx_shim_bin)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [
         ":dx_shim",

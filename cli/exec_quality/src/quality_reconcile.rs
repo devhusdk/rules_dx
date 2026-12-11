@@ -232,7 +232,7 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::TempDir;
+    use dx_test_scratch::TempDir;
 
     const ORIGINAL: [u8; 32] = [1; 32];
     const FIXED: [u8; 32] = [2; 32];

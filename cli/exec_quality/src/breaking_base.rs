@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn the_ref_becomes_an_image_built_at_the_merge_base() {
-        let temp = tempfile::tempdir().expect("tempdir");
+        let temp = dx_test_scratch::scratch("dx-exec-quality-").expect("tempdir");
         let (got, calls) = run(0, temp.path());
         let resolved = got.expect("resolved");
         let repo = temp.path().join("dx-buf-base-abc123");
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_failed_image_build_names_the_ref() {
-        let temp = tempfile::tempdir().expect("tempdir");
+        let temp = dx_test_scratch::scratch("dx-exec-quality-").expect("tempdir");
         let (got, _) = run(1, temp.path());
         let error = got.expect_err("failed");
         assert!(

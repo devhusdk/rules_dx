@@ -119,8 +119,8 @@ mod tests {
         assert_eq!(error.to_string(), "--java bin/java is not absolute");
     }
 
-    fn dir_with(names: &[&str]) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn dir_with(names: &[&str]) -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-lock-").expect("tempdir");
         for name in names {
             fs::write(dir.path().join(name), "").expect("write");
         }

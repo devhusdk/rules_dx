@@ -808,7 +808,7 @@ mod tests {
     }
 
     fn started_in(bytes: &[u8]) -> io::Result<bool> {
-        let dir = tempfile::tempdir()?;
+        let dir = dx_test_scratch::scratch("dx-bep-").map_err(io::Error::other)?;
         let path = dir.path().join("bep.bin");
         fs::write(&path, bytes)?;
         stream_started(&path)
@@ -930,7 +930,7 @@ mod tests {
 
     #[test]
     fn build_tool_version_comes_from_the_started_event() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-bep-").expect("tempdir");
         let path = dir.path().join("bep.bin");
         let mut bytes = vec![0x02, 0xff, 0xfe];
         bytes.extend(encoded(
@@ -1466,7 +1466,7 @@ mod tests {
 
     #[test]
     fn stream_readers_report_a_read_error_instead_of_spinning() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-bep-").expect("tempdir");
         if let Ok(started) = stream_started(dir.path()) {
             assert!(!started, "a directory holds no started event");
         }

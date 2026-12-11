@@ -166,8 +166,8 @@ mod tests {
         Script::default()
     }
 
-    fn workspace(files: &[&str], ignore: &str) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn workspace(files: &[&str], ignore: &str) -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-exec-test-reports-").expect("tempdir");
         for file in files {
             let path = dir.path().join(file);
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
@@ -180,7 +180,7 @@ mod tests {
     }
 
     fn run(
-        dir: &tempfile::TempDir,
+        dir: &dx_test_scratch::TempDir,
         tracked: &str,
         rules: &[String],
     ) -> Result<Vec<String>, Unavailable> {

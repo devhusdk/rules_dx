@@ -8,7 +8,7 @@ pub(crate) const RELEASED: &str =
 
 const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n}\n";
 
-pub(crate) fn patched_workspace(module: &str) -> tempfile::TempDir {
+pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
     let dir = temp_dir("patch-drop");
     for (rel, text) in [
         ("MODULE.bazel", module),

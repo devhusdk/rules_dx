@@ -240,7 +240,7 @@ mod tests {
     const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
 
     const TERMINAL: &str = "\u{e9} = 1\r\n";
-    fn temp_dir(prefix: &str) -> tempfile::TempDir {
+    fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")).unwrap()
     }
 

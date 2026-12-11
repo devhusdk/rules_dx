@@ -1365,7 +1365,7 @@ mod tests {
 
     #[test]
     fn a_missing_manifest_is_a_lookup_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         let gone = format!("gone/{}", Ecosystem::Npm.manifest_name());
         let target = dependency_sets::ResolvedTarget {
             set: dependency_sets::ResolvedSet {

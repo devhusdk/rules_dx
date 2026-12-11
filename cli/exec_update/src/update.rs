@@ -704,8 +704,8 @@ mod tests {
         }
     }
 
-    fn workspace(manifest: &str, source: &str) -> (tempfile::TempDir, Registry) {
-        let dir = tempfile::tempdir().unwrap();
+    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Registry) {
+        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
         fs::create_dir_all(dir.path().join("web")).unwrap();
         let manifest_path = format!("web/{}", Ecosystem::Npm.manifest_name());
         let lock_path = format!("web/{}", Ecosystem::Npm.lockfiles()[0]);

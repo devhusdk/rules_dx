@@ -920,7 +920,7 @@ mod tests {
     }
 
     struct Fixture {
-        _dir: tempfile::TempDir,
+        _dir: dx_test_scratch::TempDir,
         argv: PathBuf,
         origin: PathBuf,
         tools: Tools,

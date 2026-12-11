@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn the_trivy_database_is_downloaded_once_per_day() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
         let root = dir.path();
         let first = trivy_cache(Some(root), "2026-11-05", false, &fake_download)
             .expect("downloads")
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn offline_uses_the_newest_database_on_disk_or_fails() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
         let root = dir.path();
         let error = trivy_cache(Some(root), "2026-11-06", true, &never_download)
             .expect_err("nothing on disk");
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn a_download_without_a_database_is_refused() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
         let error = trivy_cache(Some(dir.path()), "2026-11-06", false, &|_| Ok(()))
             .expect_err("empty download");
         assert!(error.to_string().contains("db/metadata.json"), "{error}");

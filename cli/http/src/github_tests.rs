@@ -72,7 +72,7 @@ fn a_missing_token_is_reported_before_any_request() {
 fn a_failing_git_remote_lookup_reports_what_git_said() {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = dx_test_scratch::scratch("dx-http-").expect("tempdir");
     let git = dir.path().join("git");
     fs::write(
         &git,

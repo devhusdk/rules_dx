@@ -44,6 +44,7 @@ rust_test(
         "//cli/bep/proto:build_event_stream_rs",
         "//cli/bep/testing:dx_bep_testing",
         "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
         "//rust:prost",
     ],
 )

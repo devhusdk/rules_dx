@@ -29,8 +29,8 @@ impl Runner for ExitZero {
 }
 
 pub(crate) struct TestEnv {
-    _temp_guard: tempfile::TempDir,
-    _workspace_guard: tempfile::TempDir,
+    _temp_guard: dx_test_scratch::TempDir,
+    _workspace_guard: dx_test_scratch::TempDir,
     actions: ActionTally,
     proc_root: PathBuf,
     query: NoQuery,
@@ -113,7 +113,7 @@ impl Runner for Released {
     }
 }
 
-pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
+pub(crate) fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-update-test-{prefix}-")).unwrap()
 }
 

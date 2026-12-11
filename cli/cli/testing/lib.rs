@@ -73,8 +73,8 @@ pub trait Cli {
 
 #[derive(Debug)]
 pub struct Harness<C> {
-    pub temp_guard: tempfile::TempDir,
-    pub workspace_guard: tempfile::TempDir,
+    pub temp_guard: dx_test_scratch::TempDir,
+    pub workspace_guard: dx_test_scratch::TempDir,
     pub actions: ActionTally,
     pub app_code: Option<i32>,
     pub app_signal: Option<i32>,
@@ -908,10 +908,10 @@ impl Runner for FakeRunner {
 
 #[derive(Debug)]
 pub struct ManagedStageFixture {
-    pub artifacts_guard: tempfile::TempDir,
+    pub artifacts_guard: dx_test_scratch::TempDir,
     pub first: PathBuf,
     pub second: PathBuf,
-    pub workspace_guard: tempfile::TempDir,
+    pub workspace_guard: dx_test_scratch::TempDir,
 }
 
 impl ManagedStageFixture {
@@ -1004,7 +1004,7 @@ pub fn cut_off_bep(event: &str) -> Vec<u8> {
 }
 
 #[must_use]
-pub fn temp_dir(prefix: &str) -> tempfile::TempDir {
+pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
 }
 

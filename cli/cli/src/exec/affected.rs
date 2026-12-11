@@ -178,8 +178,8 @@ mod tests {
         );
     }
 
-    fn repo() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn repo() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
         drop(
             dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
@@ -525,7 +525,7 @@ mod tests {
         }
     }
 
-    fn commits_repo(subject: &str) -> tempfile::TempDir {
+    fn commits_repo(subject: &str) -> dx_test_scratch::TempDir {
         let dir = repo();
         let root = dir.path();
         drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
@@ -861,8 +861,8 @@ mod tests {
         assert_eq!(plan_17.targets, ["//a:t"]);
     }
 
-    fn fixture_repo() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn fixture_repo() -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
         drop(
             dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
@@ -974,7 +974,7 @@ mod tests {
 
     #[test]
     fn a_change_only_under_an_excluded_package_selects_nothing() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
         drop(
             dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
@@ -1641,7 +1641,7 @@ mod tests {
         )
     }
 
-    fn bumped_cargo_lock() -> (tempfile::TempDir, &'static str) {
+    fn bumped_cargo_lock() -> (dx_test_scratch::TempDir, &'static str) {
         let dir = repo();
         let root = dir.path();
         let lock = Ecosystem::Cargo.lockfiles()[0].as_str();
@@ -1928,8 +1928,8 @@ mod tests {
         );
     }
 
-    fn nested_repo(module: &str) -> (tempfile::TempDir, PathBuf) {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn nested_repo(module: &str) -> (dx_test_scratch::TempDir, PathBuf) {
+        let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
         let root = dir.path();
         drop(
             dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])

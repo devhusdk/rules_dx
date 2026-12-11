@@ -2671,7 +2671,20 @@ pub fn capture(mut command: Command, what: &str) -> Run {
         "nested {what}: {:.1}s: {head}",
         started.elapsed().as_secs_f64()
     );
+    if let Ok(done) = &run
+        && let Some(summary) = process_summary(&done.combined())
+    {
+        eprintln!("nested {what}: {summary}");
+    }
     run.unwrap_or_else(|error| panic!("run {what}: {error}"))
+}
+
+#[must_use]
+fn process_summary(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("INFO: ") && line.contains(" processes: "))
 }
 
 #[must_use]

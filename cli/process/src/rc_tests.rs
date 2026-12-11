@@ -1280,13 +1280,13 @@ fn import_path_joins_workspace_imports_per_component() {
 #[test]
 fn import_path_reads_under_a_verbatim_workspace() {
     let dir = dx_test_scratch::scratch("dx-rc-verbatim-").unwrap();
-    let ws = std::fs::canonicalize(dir.path()).expect("canonicalize");
+    let ws = fs::canonicalize(dir.path()).expect("canonicalize");
     assert!(matches!(
         ws.components().next(),
         Some(std::path::Component::Prefix(prefix)) if prefix.kind().is_verbatim()
     ));
-    std::fs::create_dir_all(ws.join("tools")).expect("mkdir");
-    std::fs::write(ws.join("tools").join("x.bazelrc"), "build --x\n").expect("write");
+    fs::create_dir_all(ws.join("tools")).expect("mkdir");
+    fs::write(ws.join("tools").join("x.bazelrc"), "build --x\n").expect("write");
     assert_eq!(
         read_file(&import_path("%workspace%/tools/x.bazelrc", &ws)).as_deref(),
         Some("build --x\n")

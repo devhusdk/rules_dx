@@ -1315,8 +1315,8 @@ fn remove_tree_reports_a_tree_held_open() {
     use std::os::windows::fs::OpenOptionsExt as _;
     let scratch = dx_test_scratch::scratch("dx-remove-tree-held-").unwrap();
     let tree = scratch.path().join("tree");
-    std::fs::create_dir_all(&tree).expect("tree");
-    let held = std::fs::OpenOptions::new()
+    fs::create_dir_all(&tree).expect("tree");
+    let held = fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)

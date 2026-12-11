@@ -1,11 +1,12 @@
 use dx_testing::{env_file, must};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 fn run_dx(subcommand: &str, args: &[&str]) -> dx_testing::Run {
-    let argv: Vec<&str> = core::iter::once(subcommand)
+    let full: Vec<&str> = core::iter::once(subcommand)
         .chain(args.iter().copied())
         .collect();
-    must(dx_testing::run(&env_file("DX"), &argv, &[]), subcommand)
+    must(dx_testing::run(&env_file("DX"), &full, &[]), subcommand)
 }
 
 fn read(path: &Path) -> Vec<u8> {
@@ -84,7 +85,10 @@ fn manifest_matches_the_binary_and_its_pdb() {
     let binary = env_file("DX_KNOWN_BINARY");
     let pe = dx_symbols::pe_codeview(&read(&binary)).unwrap();
     let json = dx_testing::read_json(&known_manifest()).unwrap();
-    let guid: String = pe.guid.iter().map(|byte| format!("{byte:02x}")).collect();
+    let guid = pe.guid.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap_or_default();
+        hex
+    });
     assert_eq!(json["guid"], guid);
     assert_eq!(json["age"], pe.age);
     assert_eq!(

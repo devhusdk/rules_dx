@@ -4,6 +4,7 @@ use std::os::windows::io::AsHandle as _;
 
 const ERROR_ACCESS_DENIED: i32 = 5;
 
+#[must_use]
 pub fn pid_alive(pid: u32) -> bool {
     match win32::open(pid, Access::Wait) {
         Ok(process) => win32::is_running(process.as_handle()).unwrap_or(false),
@@ -11,6 +12,7 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
+#[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     let process = win32::open(pid, Access::Query).ok()?;
     win32::creation_time(process.as_handle())
@@ -18,10 +20,12 @@ pub fn start_time(pid: u32) -> Option<String> {
         .map(|ticks| ticks.to_string())
 }
 
+#[must_use]
 pub fn boot_id() -> Option<String> {
     None
 }
 
+#[must_use]
 pub fn process_table() -> Vec<(u32, u32, String)> {
     win32::processes()
         .unwrap_or_default()
@@ -30,6 +34,7 @@ pub fn process_table() -> Vec<(u32, u32, String)> {
         .collect()
 }
 
+#[must_use]
 pub fn command_lines() -> Vec<ProcessInfo> {
     let mut infos = Vec::new();
     for entry in win32::processes().unwrap_or_default() {

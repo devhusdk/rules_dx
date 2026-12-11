@@ -1009,7 +1009,7 @@ mod portable_tests {
         let scratch = tempfile::tempdir().expect("tempdir");
         let home = scratch.path().to_path_buf();
         let workspaces = home.join(WORKSPACES);
-        std::fs::create_dir_all(&workspaces).expect("mkdir");
+        fs::create_dir_all(&workspaces).expect("mkdir");
         let flag = format!(
             "--workspace_directory={}",
             workspaces.join("consumer").display()

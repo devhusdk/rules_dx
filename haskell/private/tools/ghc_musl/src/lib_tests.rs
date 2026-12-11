@@ -45,18 +45,21 @@ fn a_tool_runs_its_bindist_binary_under_the_loader_with_its_extra_args() {
         vec![OsString::from("--numeric-version")],
     )
     .expect("plan");
+    let library_path = env::join_paths([
+        root.join("dx_closure/lib"),
+        root.join("lib/x86_64-linux-ghc-9.10.3"),
+    ])
+    .expect("library path");
     assert_eq!(
         planned,
         Plan {
-            args: [
-                "--library-path",
-                "/e/external/ghc/dx_closure/lib:/e/external/ghc/lib/x86_64-linux-ghc-9.10.3",
-                "/e/external/ghc/bin/ghc",
-                "-B/e/external/ghc/lib",
-                "--numeric-version",
-            ]
-            .map(OsString::from)
-            .to_vec(),
+            args: vec![
+                OsString::from("--library-path"),
+                library_path,
+                root.join("bin").join("ghc").into_os_string(),
+                OsString::from("-B/e/external/ghc/lib"),
+                OsString::from("--numeric-version"),
+            ],
             loader: PathBuf::from("/e/external/ghc/dx_closure/lib/ld-musl-x86_64.so.1"),
         }
     );

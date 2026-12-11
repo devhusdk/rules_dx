@@ -262,16 +262,19 @@ pub fn available_memory() -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
+#[must_use]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::macos::memsize()
 }
 
 #[cfg(windows)]
+#[must_use]
 pub fn available_memory() -> Option<u64> {
     dx_os_sys::win32::total_physical_memory().ok()
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[must_use]
 pub fn available_memory() -> Option<u64> {
     None
 }

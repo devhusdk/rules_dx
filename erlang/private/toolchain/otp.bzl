@@ -2,8 +2,6 @@
 
 load("//erlang/private:providers.bzl", "OtpInfo")
 
-TREE_ERLANG_HOME = "${RULES_ERLANG_HOME}"
-
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
 def _dx_otp_impl(ctx):
@@ -12,9 +10,6 @@ def _dx_otp_impl(ctx):
         DefaultInfo(files = tree),
         OtpInfo(
             version = ctx.attr.version,
-            release_dir_tar = None,
-            install_path = None,
-            erlang_home = TREE_ERLANG_HOME,
             version_file = ctx.file.root,
             tree = tree,
         ),
@@ -43,7 +38,7 @@ erlang_toolchain = rule(
     provides = [platform_common.ToolchainInfo],
 )
 
-def erlang_dirs(ctx):
-    """Returns the OTP home for shell scripts, None in place of a release tar, and the runfiles of the OTP tree."""
+def otp_runfiles(ctx):
+    """Returns the runfiles of the exec OTP tree."""
     otp = ctx.toolchains[_EXEC_TOOLCHAIN_TYPE].otpinfo
-    return (TREE_ERLANG_HOME, None, ctx.runfiles(transitive_files = depset([otp.version_file], transitive = [otp.tree])))
+    return ctx.runfiles(transitive_files = depset([otp.version_file], transitive = [otp.tree]))

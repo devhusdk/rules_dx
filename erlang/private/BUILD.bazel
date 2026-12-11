@@ -30,8 +30,6 @@ exports_files([
     "nif_exports.lds",
     "plt_build.escript",
     "providers.bzl",
-    "rules_erlang.BUILD.bazel",
-    "rules_erlang_private.BUILD.bazel",
     "xrl_yrl.bzl",
 ])
 
@@ -56,8 +54,6 @@ real_source_target(
         "erlang_getopt.BUILD.bazel",
         "erlfmt.BUILD.bazel",
         "katana_code.BUILD.bazel",
-        "rules_erlang.BUILD.bazel",
-        "rules_erlang_private.BUILD.bazel",
         "xrl_yrl.bzl",
     ],
     tags = ["corpus"],

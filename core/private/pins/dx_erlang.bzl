@@ -61,14 +61,6 @@ DATA = {
             ],
             "version": "1.2.1",
         },
-        "rules_erlang": {
-            "sha256": "830823cc562431cb61d7787bc716f3fa8101ef3afe57350c40f92379f262fde9",
-            "strip_prefix": "rules_erlang-13977b3309fd0b0d6795f322cffd86a8c161be64",
-            "urls": [
-                "https://github.com/bazelverse/rules_erlang/archive/13977b3309fd0b0d6795f322cffd86a8c161be64.tar.gz",
-            ],
-            "version": "13977b3309fd0b0d6795f322cffd86a8c161be64",
-        },
     },
     "cells": {
         "linux_arm64": {

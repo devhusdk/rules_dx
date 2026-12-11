@@ -207,7 +207,6 @@
       "archives/dx_katana_code",
       "archives/dx_rebar3",
       "archives/erlang_app_thoas",
-      "archives/rules_erlang",
       "cells",
       "hex/dx_erlang_argparse",
       "hex/dx_erlperf"

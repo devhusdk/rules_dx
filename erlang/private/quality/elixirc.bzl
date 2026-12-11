@@ -36,7 +36,7 @@ def _absolute(path):
 def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_libs_path, out, elixirc_opts, srcs):
     """Returns the argv of one elixirc replay, with placeholders for the execution root."""
     path = ":".join([_absolute(elixir_home) + _BIN, _absolute(erlang_root) + _BIN, _absolute(coreutils_path)])
-    command = [_absolute(env_program), "PATH=" + path, "RULES_ERLANG_HOME=" + _absolute(erlang_root)]
+    command = [_absolute(env_program), "PATH=" + path]
     if erl_libs_path:
         command.append("ERL_LIBS=" + _absolute(erl_libs_path))
     return command + [_absolute(elixir_home) + _BIN + "/elixirc", "-o", out] + elixirc_opts + srcs

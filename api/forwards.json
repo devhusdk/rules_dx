@@ -769,8 +769,6 @@
   {
     "attrs": [
       "compiled_suites",
-      "coverdata_to_lcov",
-      "is_windows",
       "size",
       "tags",
       "target",

@@ -13,7 +13,7 @@ load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwarg
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "beam_info")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
-load("//erlang/private/toolchain:otp.bzl", "erlang_dirs")
+load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
 load(":app.bzl", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
 load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
@@ -87,7 +87,7 @@ otp_launch_descriptor = _otp_launch_descriptor
 
 def otp_tool_binary_impl(ctx):
     """Implements `otp_tool_binary`: a launcher for one `bin/<tool>` of the resolved OTP tree."""
-    (_, _, erlang_runfiles) = erlang_dirs(ctx)
+    erlang_runfiles = otp_runfiles(ctx)
     root = ctx.toolchains[_EXEC_TOOLCHAIN_TYPE].otpinfo.version_file
     version_key = runfiles_path(ctx.workspace_name, root.short_path)
     otp_root = version_key.rpartition("/")[0]

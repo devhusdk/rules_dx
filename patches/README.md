@@ -179,7 +179,7 @@ hermeticbuild/rules_rust, so rules_dx patches them in two places:
 | `aspect_tools_telemetry` | 0.5.1 | `lockfile_notice_fact.patch` | Root only. The report repository reads the `notice_version` fact from `MODULE.bazel.lock` instead of a `last_notice` attribute, so a lockfile recorded from scratch matches a re-recorded one; with no fact it still shows the notice and skips the upload. Upstream is archived |
 | `with_cfg.bzl` | 0.12.0 | `fixed_values.patch` | A `with_cfg` setting set to a plain value goes into the transition directly instead of through a rule attribute, so the llvm runtime rules stay under Bazel's 200-attribute limit while they reset every `//config:runtime_reset.bzl` setting. `select()`, `None` and label values still go through an attribute (fmeum/with_cfg.bzl#284; drop when a with_cfg.bzl release has it) |
 
-## Patches in rules_dx repository rules: elvis, rules_cuda, rules_d, rules_dotnet, rules_erlang, rules_fortran, rules_haskell, rules_julia, rules_ocaml, rules_perl, rules_powershell, rules_ruby, rules_scala, rules_zig
+## Patches in rules_dx repository rules: elvis, rules_cuda, rules_d, rules_dotnet, rules_fortran, rules_haskell, rules_julia, rules_ocaml, rules_perl, rules_powershell, rules_ruby, rules_scala, rules_zig
 
 rules_dx applies these patches in its own repository rules, so consumers get them too and you need to do nothing:
 
@@ -189,7 +189,6 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 - `rules_fortran`: `toolchain_type_alias.patch`
 - `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`
 - `rules_haskell`: `coverage_wrapper_no_report.patch`, `prune_dropped_files.patch`, `hermetic_haskell.patch`, `cabal_rules.patch`, `cabal_mingw_transition.patch`, `cc_wrapper_windows_exe.patch`, `cc_toolchain_config_info.patch`, `cabal_llvm_ar.patch`, `cc_wrapper_darwin_ffi.patch`, `cabal_binary_dep_data.patch`, `cabal_static_exe.patch`, `cabal_ghcversion_relpath.patch`, `ghc_xcode_env.patch`, `llvm_backend.patch`, `toolchain_type_alias.patch`, `cabal_windows_relocatable.patch`, `cc_toolchain_inputs.patch`, `cc_wrapper_external_cc.patch`
-- `rules_erlang`: `04_otp_tree.patch`, `toolchain_type_alias.patch`, `10_dx_providers.patch`
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `toolchain_type_alias.patch`, `version_alias.patch`
 - `rules_ocaml`: `compile_env.patch`, `empty_glob.patch`, `hermetic_ocaml.patch`, `native_cc_env.patch`, `option_visibility.patch`, `platform_alias.patch`, `platform_names.patch`, `static_cc_deps.patch`, `toolchain_type_alias.patch`
 - `rules_perl`: `manifest_only_runfiles.patch`, `toolchain_type_alias.patch`, `repo_contents_cache.patch`

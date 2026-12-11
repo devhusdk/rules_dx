@@ -185,7 +185,6 @@ _UPSTREAM_BZL = [
     "@rules_flutter//flutter:providers",
     "@rules_flutter//flutter:web",
     "@rules_flutter//flutter/pub:extensions",
-    "@rules_erlang//:dx_bzl_srcs",
     "@rules_dotnet//dotnet:extensions",
     "@rules_fortran//fortran:defs",
     "@rules_go//go:def",

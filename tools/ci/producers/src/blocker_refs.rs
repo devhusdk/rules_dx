@@ -138,16 +138,16 @@ mod tests {
     #[test]
     fn owner_repo_refs_are_not_local() {
         assert_eq!(
-            refs(LOCAL, "Blocked on: bazelverse/rules_elixir#2\n"),
-            "bazelverse/rules_elixir 2 bazelverse/rules_elixir#2\n"
+            refs(LOCAL, "Blocked on: bazelbuild/bazel#2\n"),
+            "bazelbuild/bazel 2 bazelbuild/bazel#2\n"
         );
     }
 
     #[test]
     fn bare_number_after_a_cross_repo_ref_stays_local() {
         assert_eq!(
-            refs(LOCAL, "Blocked on: bazelverse/rules_elixir#2, #3\n"),
-            "bazelverse/rules_elixir 2 bazelverse/rules_elixir#2\ndevhusdk/rules_dx 3 #3\n"
+            refs(LOCAL, "Blocked on: bazelbuild/bazel#2, #3\n"),
+            "bazelbuild/bazel 2 bazelbuild/bazel#2\ndevhusdk/rules_dx 3 #3\n"
         );
     }
 

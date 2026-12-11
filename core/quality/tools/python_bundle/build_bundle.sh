@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${PYTHON_EXEC:?}"
-out="$(realpath -m "$1")"
+out_dir="$(dirname "$1")"
+out_dir="$(cd "${out_dir}" && pwd)"
+out="${out_dir}/${1##*/}"
 uv="$(realpath "$2")"
 marker="$3"
 platform="$4"
@@ -47,5 +49,26 @@ EOF
   chmod 755 "${root}/bin/${launcher}"
 fi
 find "${root}" -name __pycache__ -type d -prune -exec rm -rf {} +
-mkdir -p "$(dirname "${out}")"
-(cd "${root}" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - .) | gzip -n >"${out}"
+"${PYTHON_EXEC}" -I - "${root}" "${out}" <<'PY'
+import gzip, os, sys, tarfile
+
+root, out = sys.argv[1:]
+names = ["."]
+for parent, dirs, files in os.walk(root):
+    rel = os.path.relpath(parent, root)
+    names += [os.path.normpath(os.path.join(rel, name)) for name in dirs + files]
+
+
+def normalized(info):
+    info.mtime = 0
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    return info
+
+
+with open(out, "wb") as raw, gzip.GzipFile("", "wb", 9, raw, mtime=0) as packed:
+    with tarfile.open(fileobj=packed, mode="w", format=tarfile.GNU_FORMAT) as archive:
+        for name in sorted(names):
+            arcname = "." if name == "." else "./" + name
+            archive.add(os.path.join(root, name), arcname, recursive=False, filter=normalized)
+PY

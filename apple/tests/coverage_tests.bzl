@@ -1,17 +1,21 @@
 """Analysis checks that Apple bundle links pull in the clang profile runtime only under coverage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "apple_extra_toolchains")
 load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
+load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
 
 _PROFILE_FLAG = "-fprofile-instr-generate"
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
+_HOST_CPU = "x86_64" if "@platforms//cpu:x86_64" in HOST_CONSTRAINTS else "arm64"
+
 _APPLE_CELL = {
     EXTRA_TOOLCHAINS_SETTING: apple_extra_toolchains([]),
-    "//command_line_option:ios_multi_cpus": ["sim_arm64"],
-    "//command_line_option:macos_cpus": ["arm64"],
+    "//command_line_option:ios_multi_cpus": [MULTI_CPUS["simulator/" + _HOST_CPU]],
+    "//command_line_option:macos_cpus": [_HOST_CPU],
     "//command_line_option:xcode_version": XCODE_VERSION,
     "//command_line_option:xcode_version_config": _XCODES,
 }

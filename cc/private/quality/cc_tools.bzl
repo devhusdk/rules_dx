@@ -2,6 +2,8 @@
 
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
+_OBJC_UNSUPPORTED = {key: "objc_library builds only with an Apple toolchain" for key in ["linux_arm64", "linux_x86_64", "windows_arm64", "windows_x86_64"]}
+
 TOOLS = [
     tool(
         id = "clang_format",
@@ -46,12 +48,7 @@ TOOLS = [
                 family = "objc",
                 fix = "check_only",
                 platforms = ["macos_arm64"],
-                unsupported = {
-                    "linux_arm64": "objc_library builds only with an Apple toolchain",
-                    "linux_x86_64": "objc_library builds only with an Apple toolchain",
-                    "windows_arm64": "objc_library builds only with an Apple toolchain",
-                    "windows_x86_64": "objc_library builds only with an Apple toolchain",
-                },
+                unsupported = _OBJC_UNSUPPORTED,
             ),
         ],
     ),
@@ -94,12 +91,7 @@ TOOLS = [
                 family = "objc",
                 fix = "check_only",
                 platforms = ["macos_arm64"],
-                unsupported = {
-                    "linux_arm64": "objc_library builds only with an Apple toolchain",
-                    "linux_x86_64": "objc_library builds only with an Apple toolchain",
-                    "windows_arm64": "objc_library builds only with an Apple toolchain",
-                    "windows_x86_64": "objc_library builds only with an Apple toolchain",
-                },
+                unsupported = _OBJC_UNSUPPORTED,
             ),
         ],
     ),

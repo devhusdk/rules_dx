@@ -57,8 +57,10 @@ rust_test(
     data = [
         "//core/env:posix_metadata",
         "//core/env:windows_metadata",
+        "//tools/testing/stub_tool",
     ],
     env = {
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "DX_POSIX_METADATA": "$(rootpath //core/env:posix_metadata)",
         "DX_WINDOWS_METADATA": "$(rootpath //core/env:windows_metadata)",
     },

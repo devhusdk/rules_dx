@@ -196,11 +196,14 @@ mod tests {
                                 &[],
                                 crate::spawn::TIMEOUT,
                             )
-                            .map(|out| out.code)
+                            .map(|out| (out.code, out.stderr))
                         });
                         match ran {
-                            Ok(Some(0)) => {}
-                            Ok(code) => failed.push(format!("{name}: exit {code:?}")),
+                            Ok((Some(0), _stderr)) => {}
+                            Ok((code, stderr)) => failed.push(format!(
+                                "{name}: exit {code:?}, stderr {:?}",
+                                String::from_utf8_lossy(&stderr)
+                            )),
                             Err(err) => failed.push(format!("{name}: {err}")),
                         }
                     }
@@ -212,6 +215,11 @@ mod tests {
                 .flat_map(|handle| handle.join().expect("worker"))
                 .collect()
         });
-        assert!(failures.is_empty(), "{failures:?}");
+        assert!(
+            failures.is_empty(),
+            "{} failures, first: {:?}",
+            failures.len(),
+            failures.first()
+        );
     }
 }

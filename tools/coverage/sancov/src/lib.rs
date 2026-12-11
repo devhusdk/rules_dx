@@ -125,7 +125,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
         ));
     }
     let report = Path::new(&report_dir).join("sancov.dat");
-    dx_atomic_fs::write_atomic(&report, kept.as_bytes())
+    dx_atomic_fs::write_scratch(&report, kept.as_bytes())
         .map_err(|error| format!("cannot write {}: {error}", report.display()))?;
     Ok(code)
 }

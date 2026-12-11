@@ -80,7 +80,7 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
         let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
         lcov = crate::keep_sources(&lcov, &sources);
     }
-    dx_atomic_fs::write_atomic(&parsed.output, lcov.as_bytes()).map_err(|error| {
+    dx_atomic_fs::write_scratch(&parsed.output, lcov.as_bytes()).map_err(|error| {
         DxError::infra(format!("cannot write {}: {error}", parsed.output.display()))
     })
 }

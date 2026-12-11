@@ -268,7 +268,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn classifies_links_and_dangling_links() {
         let scratch = scratch("dx-fs-classify-link-").unwrap();
         let outside = scratch.path().join("outside");
@@ -278,9 +277,9 @@ mod tests {
         let file_link = scratch.path().join("file-link");
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
-        unix_fs::symlink(&file, &file_link).expect("file link");
-        unix_fs::symlink(&outside, &dir_link).expect("dir link");
-        unix_fs::symlink(scratch.path().join("gone"), &dangling).expect("dangling");
+        file_pointer(&file, &file_link).expect("file link");
+        directory_pointer(&outside, &dir_link).expect("dir link");
+        file_pointer(&scratch.path().join("gone"), &dangling).expect("dangling");
         assert_eq!(classify(&file_link).expect("file link"), EntryKind::Link);
         assert_eq!(
             classify(&dir_link).expect("dir link"),
@@ -659,7 +658,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn removes_links_without_following_them() {
         let scratch = scratch("dx-fs-remove-link-").unwrap();
         let outside_file = scratch.path().join("outside.txt");
@@ -670,9 +668,9 @@ mod tests {
         let file_link = scratch.path().join("file-link");
         let dir_link = scratch.path().join("dir-link");
         let dangling = scratch.path().join("dangling");
-        unix_fs::symlink(&outside_file, &file_link).expect("file link");
-        unix_fs::symlink(&outside_dir, &dir_link).expect("dir link");
-        unix_fs::symlink(scratch.path().join("gone"), &dangling).expect("dangling");
+        file_pointer(&outside_file, &file_link).expect("file link");
+        directory_pointer(&outside_dir, &dir_link).expect("dir link");
+        file_pointer(&scratch.path().join("gone"), &dangling).expect("dangling");
         for link in [&file_link, &dir_link, &dangling] {
             remove_managed(link).expect("remove link");
             assert_eq!(classify(link).expect("link gone"), EntryKind::Missing);

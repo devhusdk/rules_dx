@@ -1095,7 +1095,6 @@ fn real_fs_canonicalizes_dotdot_and_trailing_slash() {
     scratch.close().expect("cleanup");
 }
 
-#[cfg(unix)]
 #[test]
 fn real_fs_symlinked_root_canonicalizes() {
     let scratch = dx_test_scratch::scratch("dx-workspace-symlink-").unwrap();
@@ -1103,13 +1102,13 @@ fn real_fs_symlinked_root_canonicalizes() {
     let real = root.join("real");
     fs::create_dir_all(&real).expect("dirs");
     fs::write(real.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
-    let link = root.join("link");
-    symlink(&real, &link).expect("symlink");
+    let alias = root.join("link");
+    link(&real, &alias).expect("symlink");
     let canonical_real = fs::canonicalize(&real).expect("canonical");
-    let found = discover_real(&link.join("sub"), None).expect("symlink start");
+    let found = discover_real(&alias.join("sub"), None).expect("symlink start");
     assert_eq!(found, canonical_real);
-    let link_found = discover_real(&root, Some(link.as_path())).expect("symlink override");
-    assert_eq!(link_found, canonical_real);
+    let alias_found = discover_real(&root, Some(alias.as_path())).expect("symlink override");
+    assert_eq!(alias_found, canonical_real);
     scratch.close().expect("cleanup");
 }
 

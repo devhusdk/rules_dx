@@ -88,12 +88,14 @@ fn errors_name_the_line_and_column() {
     assert!(no_equals.contains("dx.toml:2:"), "{no_equals}");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
     let dir = scratch.path().to_path_buf();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
     assert!(matches!(load(&dir), Err(LoadProblem::Read { .. })));
 }
 

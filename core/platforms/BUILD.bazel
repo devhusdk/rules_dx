@@ -1,6 +1,6 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
+load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
 load(":unsupported.bzl", "unsupported_json")
@@ -132,9 +132,11 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "windows_x86_64",
-    constraint_values = platform_constraints("windows_x86_64"),
+platform_settings(
+    name = "windows_platform_settings",
+    names = [
+        "windows_x86_64",
+    ],
 )
 
 selects.config_setting_group(

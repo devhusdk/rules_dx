@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_go//go:def.bzl", "go_cross_binary")
-load("//core:platform_key.bzl", "exe_name", "on_windows")
+load("//core:platform_key.bzl", "exe_name", "on_windows", "platform_name")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 
 exports_files(
@@ -43,14 +44,7 @@ go_binary(
         "gopackagesdriver": "@rules_go//go/tools/gopackagesdriver",
         "oapi_codegen": "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
     }.items()
-    for host, go_platform in {
-        "linux_arm64": "linux_arm64",
-        "linux_x86_64": "linux_amd64",
-        "macos_arm64": "darwin_arm64",
-        "macos_x86_64": "darwin_amd64",
-        "windows_arm64": "windows_arm64",
-        "windows_x86_64": "windows_amd64",
-    }.items()
+    for host, go_platform in {key: platform_name(key, "go") for key in HOST_PLATFORMS}.items()
 ]
 
 go_test(

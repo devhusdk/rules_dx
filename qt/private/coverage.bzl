@@ -1,8 +1,5 @@
 """LLVM coverage for qt_cc_test."""
 
-load("//core:wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
-
-_CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 _LLVM_COMPILERS = ["clang", "clang-cl"]
 _OTHER_COMPILERS = ["gcc", "mingw-gcc", "msvc-cl"]
 _LLVM_FEATURES = ["llvm_coverage_map_format", "-gcc_coverage_map_format"]
@@ -41,57 +38,3 @@ def qt_coverage_failure(compiler, llvm_maps):
     if llvm_maps and compiler in _OTHER_COMPILERS:
         return "qt_cc_test coverage under the '%s' toolchain needs gcov coverage maps, but LLVM coverage features were added. Pass --compiler=%s." % (compiler, compiler)
     return ""
-
-def qt_coverage_toolchains():
-    """Returns the toolchains coverage needs to find llvm tools in the cc toolchain."""
-    return [config_common.toolchain_type(_CC_TOOLCHAIN_TYPE, mandatory = False)]
-
-def qt_coverage_attrs():
-    """Returns the attributes LLVM coverage collection needs."""
-    return dx_collect_cc_coverage_attr() | {
-        "_macos": attr.label(default = Label("@platforms//os:macos")),
-        "_llvm_cov": attr.label(default = Label("@llvm//tools:llvm-cov"), executable = True, allow_files = True, cfg = config.exec(exec_group = "test")),
-        "_llvm_profdata": attr.label(default = Label("@llvm//tools:llvm-profdata"), executable = True, allow_files = True, cfg = config.exec(exec_group = "test")),
-    }
-
-def _cc_toolchain(ctx):
-    info = ctx.toolchains[_CC_TOOLCHAIN_TYPE] if _CC_TOOLCHAIN_TYPE in ctx.toolchains else None
-    if info == None:
-        return None
-    return info.cc
-
-def _tool(cc_toolchain, basename):
-    if cc_toolchain == None:
-        return None
-    for f in cc_toolchain.all_files.to_list():
-        if f.basename == basename or f.basename == basename + ".exe":
-            return f
-    return None
-
-def qt_test_coverage(ctx, upstream):
-    """Returns the instrumented files and environment that collect LLVM coverage for a qt_cc_test."""
-    collector = ctx.executable._collect_cc_coverage
-    cc_toolchain = _cc_toolchain(ctx)
-    macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo])
-    toolchain_cov = _tool(cc_toolchain, "llvm-cov")
-    toolchain_profdata = _tool(cc_toolchain, "llvm-profdata")
-    llvm_cov = (None if macos else toolchain_cov) or ctx.executable._llvm_cov
-    llvm_profdata = (None if macos else toolchain_profdata) or ctx.executable._llvm_profdata
-
-    fallback = [toolchain_cov, toolchain_profdata] if macos and toolchain_cov and toolchain_profdata else []
-    transitive = []
-    if DxDataCoverageInfo in upstream:
-        data = upstream[DxDataCoverageInfo]
-        transitive = [data.metadata_files, data.instrumented_files]
-    instrumented = coverage_common.instrumented_files_info(
-        ctx,
-        dependency_attributes = ["upstream"],
-        metadata_files = depset([collector, llvm_cov, llvm_profdata] + fallback, transitive = transitive).to_list(),
-    )
-    env = {"CC_CODE_COVERAGE_SCRIPT": collector.path, "LLVM_COV": llvm_cov.path, "LLVM_PROFDATA": llvm_profdata.path}
-    if fallback:
-        env["DX_CC_LLVM_COV"] = fallback[0].path
-        env["DX_CC_LLVM_PROFDATA"] = fallback[1].path
-    if DxDataCoverageInfo not in upstream:
-        env["DX_COVERAGE_CLANG_OBJECTS"] = "test_binary"
-    return struct(instrumented = instrumented, env = dx_forwarded_run_environment(upstream, env))

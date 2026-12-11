@@ -2,22 +2,9 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
-    "external_repo_pytest_paths.patch",
-    "host_interpreter_windows_arm64.patch",
-    "host_libc_glibc.patch",
+    "unmerged_extras.patch",
     "hub_unknown_dep_group.patch",
-    "interpreter_exports_python_bin.patch",
-    "native_sdist_toolchain_env.patch",
-    "native_sdist_toolchain_flags.patch",
-    "pep517_msvc.patch",
     "pinned_pbs_index.patch",
-    "python_version_universal.patch",
-    "pytest_rootdir.patch",
-    "sdist_build_paths.patch",
-    "uv_extensions_bzl.patch",
-    "venv_bin_files.patch",
-    "win32_x86_32.patch",
-    "windows_runtime_libs.patch",
 ])
 
 real_source_target(

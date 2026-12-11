@@ -28,7 +28,6 @@ USER_MODULES = {
     "rules_kotlin": "rules_kotlin",
     "rules_m4": "rules_m4",
     "rules_oci": "rules_oci",
-    "rules_py": "rules_py",
     "rules_python": "rules_python",
     "rules_rs": "rules_rs",
     "rules_swift": "rules_swift",

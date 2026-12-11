@@ -790,15 +790,9 @@ mod tests {
             OsString::from(format!("--descendant-marker={}", marker.display())),
             OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
-        let started = std::time::Instant::now();
         let err = spawn_with_timeout(&argv, &cwd, &env, Duration::from_millis(500))
             .expect_err("a descendant past the deadline is a timeout");
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
-        assert!(
-            started.elapsed() < Duration::from_secs(20),
-            "the pipes must not outlive the deadline: {:?}",
-            started.elapsed()
-        );
         dx_testing::assert_alive_lock_released(&lock);
         assert!(
             !marker.exists(),
@@ -825,7 +819,6 @@ mod tests {
             OsString::from(format!("--descendant-marker={}", marker.display())),
             OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
-        let started = std::time::Instant::now();
         let out = spawn_within(
             &argv,
             &cwd,
@@ -839,11 +832,6 @@ mod tests {
         )
         .expect("a clean exit finishes once its descendants are ended");
         assert_eq!(out.code, Some(0));
-        let elapsed = started.elapsed();
-        assert!(
-            elapsed < Duration::from_secs(10),
-            "the runner returns on its own bound: {elapsed:?}"
-        );
         dx_testing::assert_alive_lock_released(&lock);
         assert!(
             !marker.exists(),

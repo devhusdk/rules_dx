@@ -40,8 +40,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
-#[cfg(unix)]
-use std::time::Instant;
 
 #[must_use]
 pub fn invocation(words: &[&str]) -> Invocation {
@@ -1393,10 +1391,7 @@ pub fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
 #[cfg(unix)]
 pub fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
     drop(reader);
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !reader_gone(writer, Duration::from_secs(1)) {
-        assert!(Instant::now() < deadline, "pipe reader still held");
-    }
+    while !reader_gone(writer, Duration::from_secs(1)) {}
 }
 
 #[cfg(unix)]

@@ -135,7 +135,12 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
 
+    use dx_atomic_fs::{PointerKind, create_pointer};
     use dx_test_scratch::{read_file, scratch, write_file};
+
+    fn link(target: impl AsRef<Path>, at: &Path) {
+        create_pointer(target.as_ref(), at, PointerKind::File).expect("link");
+    }
 
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
@@ -209,32 +214,29 @@ mod tests {
         assert!(!dir.path().join(FILE).exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_symlink_to_agents_is_never_written() {
         let dir = scratch("dx-claude-md-link-").unwrap();
         write_file(dir.path(), AGENTS, "# Agents\n");
-        std::os::unix::fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
+        link(AGENTS, &dir.path().join(FILE));
         assert_eq!(state(dir.path()).expect("state"), State::Linked);
         assert!(!write(dir.path()).expect("write"));
         assert_eq!(read_file(dir.path(), AGENTS), "# Agents\n");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_dangling_symlink_to_agents_is_never_written() {
         let dir = scratch("dx-claude-md-dangling-").unwrap();
-        std::os::unix::fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
+        link(AGENTS, &dir.path().join(FILE));
         assert!(!write(dir.path()).expect("write"));
         assert!(!dir.path().join(AGENTS).exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_symlink_to_another_file_is_written_through() {
         let dir = scratch("dx-claude-md-other-").unwrap();
         write_file(dir.path(), "docs/memory.md", "# Memory\n");
-        std::os::unix::fs::symlink("docs/memory.md", dir.path().join(FILE)).expect("link");
+        link(Path::new("docs").join("memory.md"), &dir.path().join(FILE));
         assert!(write(dir.path()).expect("write"));
         assert_eq!(
             read_file(dir.path(), "docs/memory.md"),

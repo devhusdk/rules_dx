@@ -29,11 +29,9 @@ pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use super::*;
 
     #[test]
-    #[cfg(unix)]
     fn link_replaces_the_old_target() {
         let scratch = dx_test_scratch::scratch("dx-ide-link-").unwrap();
         let first = scratch.path().join("first");

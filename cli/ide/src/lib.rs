@@ -561,7 +561,6 @@ mod tests {
             failed_plugins(root),
             Some(vec![("bad".to_owned(), "boom".to_owned())])
         );
-        #[cfg(unix)]
         assert!(root.join(".dx/local/ide/typescript/lib").exists());
         assert!(
             refresh_with(root, &runner, &[&bad, &typescript::PLUGIN])
@@ -602,7 +601,6 @@ mod tests {
         std::fs::write(root.join("src/app.tsx"), "").expect("tsx");
         let _unused2 = refresh(root, &runner).expect("with ts");
         assert_eq!(runner.calls.get(), 1);
-        #[cfg(unix)]
         assert_eq!(
             std::fs::read_link(root.join(".dx/local/ide/typescript/lib")).expect("link"),
             runner.lib.join("lib")
@@ -611,7 +609,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn python_links_the_interpreter_and_a_rerun_is_a_no_op() {
         let scratch = dx_test_scratch::scratch("dx-ide-py-").unwrap();
         let root = scratch.path();
@@ -636,7 +633,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn python_links_the_locked_packages_so_they_import() {
         let scratch = dx_test_scratch::scratch("dx-ide-py-site-").unwrap();
         let root = scratch.path();
@@ -666,7 +662,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn jdk_links_the_home_for_java_and_kotlin_and_reruns_as_a_no_op() {
         let scratch = dx_test_scratch::scratch("dx-ide-jdk-").unwrap();
         let root = scratch.path();
@@ -694,7 +689,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn dotnet_links_the_sdk_root_for_csharp_and_reruns_as_a_no_op() {
         let scratch = dx_test_scratch::scratch("dx-ide-dotnet-").unwrap();
         let root = scratch.path();

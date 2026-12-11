@@ -102,7 +102,10 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
     deps = E2E_CONSUMER_DEPS,
 )
 
@@ -118,7 +121,10 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
     deps = E2E_CONSUMER_DEPS,
 )
 
@@ -134,7 +140,10 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
     deps = E2E_CONSUMER_DEPS,
 )
 
@@ -150,7 +159,10 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
-    env_inherit = ["DX_E2E_BAZEL_FLAGS"],
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
     deps = E2E_CONSUMER_DEPS,
 )
 

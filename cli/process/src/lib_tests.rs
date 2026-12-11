@@ -1514,7 +1514,7 @@ pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
 #[cfg(windows)]
 pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
     if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, link)
+        dx_testing::link_dir(target, link)
     } else {
         std::os::windows::fs::symlink_file(target, link)
     }

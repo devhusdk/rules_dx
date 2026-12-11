@@ -1032,12 +1032,11 @@ pub(crate) fn entries(
 mod tests {
     #[cfg(unix)]
     use dx_testing::CommandExt as _;
-    #[cfg(unix)]
     mod symlinks {
         use crate::scaffold::tests::apply_init;
         use crate::scaffold::{entries as applied, scaffold_dest_within_root};
+        use dx_testing::link_dir;
         use std::fs;
-        use std::os::unix::fs::symlink;
         use std::path::Path;
 
         fn entries(dir: &Path) -> Vec<String> {
@@ -1061,7 +1060,7 @@ mod tests {
             let outside = scratch.path().join("outside");
             fs::create_dir_all(&root).expect("root");
             fs::create_dir_all(&outside).expect("outside");
-            symlink(&outside, root.join(".github")).expect("symlink");
+            link_dir(&outside, &root.join(".github")).expect("symlink");
             let err = applied(|sink| apply_init(&root, "demo", sink)).expect_err("escape refused");
             assert!(
                 err.to_string().contains(".github/workflows/ci.yml"),
@@ -1077,7 +1076,10 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-adopt-symlink-dangling-").unwrap();
             let root = scratch.path().join("root");
             fs::create_dir_all(&root).expect("root");
-            symlink(scratch.path().join("missing"), root.join(".github")).expect("symlink");
+            let missing = scratch.path().join("missing");
+            fs::create_dir_all(&missing).expect("missing");
+            link_dir(&missing, &root.join(".github")).expect("symlink");
+            fs::remove_dir(&missing).expect("remove");
             drop(scaffold_dest_within_root(&root, ".github/workflows/ci.yml").unwrap_err());
             scratch.close().expect("cleanup");
         }
@@ -1087,7 +1089,7 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-adopt-symlink-in-").unwrap();
             let root = scratch.path().join("root");
             fs::create_dir_all(root.join("real")).expect("real");
-            symlink(root.join("real"), root.join(".github")).expect("symlink");
+            link_dir(&root.join("real"), &root.join(".github")).expect("symlink");
             let written =
                 applied(|sink| apply_init(&root, "demo", sink)).expect("internal link allowed");
             assert!(written.contains(&".github/workflows/ci.yml".to_owned()));

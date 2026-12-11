@@ -563,10 +563,9 @@ fn watch_error(error: &notify::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::link_dir;
     use notify::{Error, Event};
     use notify_debouncer_mini::{DebouncedEvent, DebouncedEventKind};
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
     use std::thread;
 
     #[test]
@@ -638,7 +637,6 @@ mod tests {
         )));
     }
 
-    #[cfg(unix)]
     #[test]
     fn plan_skips_symlinks_and_ignored_dirs() {
         use notify::RecursiveMode::{NonRecursive, Recursive};
@@ -655,8 +653,8 @@ mod tests {
         ] {
             fs::create_dir_all(root.join(dir)).expect("tree");
         }
-        symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
-        symlink(root.join("src"), root.join("docs/src")).expect("docs link");
+        link_dir(&outside, &root.join("bazel-out")).expect("bazel-out link");
+        link_dir(&root.join("src"), &root.join("docs/src")).expect("docs link");
         let bazelignore = [PathBuf::from("vendor")];
         let mut plan = Vec::new();
         assert!(plan_watches(&root, &root, &bazelignore, &mut plan));
@@ -753,7 +751,7 @@ mod tests {
         fs::create_dir_all(root.join(".git")).expect("git dir");
         fs::create_dir_all(root.join("src")).expect("source dir");
         fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
-        symlink(&outside, root.join("bazel-out")).expect("bazel-out link");
+        link_dir(&outside, &root.join("bazel-out")).expect("bazel-out link");
         let session = WatchSession::start_with(&root, &[], false).expect("session starts");
         fs::write(outside.join("bin/out.o"), "built").expect("output write");
         fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");

@@ -1089,7 +1089,6 @@ fn logical_names_with_control_or_stream_characters_are_rejected() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn dangling_symlink_at_stage_is_replaced() {
     {
@@ -1099,7 +1098,10 @@ fn dangling_symlink_at_stage_is_replaced() {
         let options = options(root, staged_bin, metadata);
         let dx_dir = state::local_dir(&options.workspace_root);
         fs::create_dir_all(&dx_dir).expect("dx dir");
-        test_symlink(Path::new("nowhere"), &dx_dir.join(STAGE_DIR_NAME)).expect("dangling link");
+        let nowhere = root.join("nowhere");
+        fs::create_dir_all(&nowhere).expect("nowhere");
+        dx_testing::link_dir(&nowhere, &dx_dir.join(STAGE_DIR_NAME)).expect("dangling link");
+        fs::remove_dir(&nowhere).expect("remove target");
         assert_eq!(
             refresh(&options, &probe_symlink),
             Ok(RefreshOutcome::InstalledFresh)

@@ -1,0 +1,243 @@
+Upstream: the parts of the old pep517_msvc, venv_bin_files, sdist_build_paths, uv_extensions_bzl patches that aspect-build/rules_py#1662, #1670, #1732 and #1698 did not merge
+diff --git a/py/private/py_venv/venv.bzl b/py/private/py_venv/venv.bzl
+index c561c94..7caa440 100644
+--- a/py/private/py_venv/venv.bzl
++++ b/py/private/py_venv/venv.bzl
+@@ -294,7 +294,7 @@ def assemble_venv(
+     # a cached per-wheel prefix rather than formatting every component.
+     site_packages_prefix = site_packages_rel + "/"
+     target_prefix_by_sp = {}
+-    for tl, wheel_site_pkgs in top_level_to_site_pkgs.items():
++    for tl, wheel_site_pkgs in ({} if is_windows else top_level_to_site_pkgs).items():
+         out = ctx.actions.declare_symlink(site_packages_prefix + tl)
+         target_prefix = target_prefix_by_sp.get(wheel_site_pkgs)
+         if target_prefix == None:
+@@ -418,7 +418,7 @@ def assemble_venv(
+     # directory and records it in `known_paths`, so the `addsitedir` line that
+     # follows only scans it for `.pth` files.
+     def _format_imp(imp):
+-        if imp in fully_covered_site_pkgs:
++        if not is_windows and imp in fully_covered_site_pkgs:
+             return None
+         if imp.endswith("site-packages") and imp not in known_layout_site_pkgs:
+             return [
+diff --git a/uv/private/extension/BUILD.bazel b/uv/private/extension/BUILD.bazel
+index b4c5fe4..71efd31 100644
+--- a/uv/private/extension/BUILD.bazel
++++ b/uv/private/extension/BUILD.bazel
+@@ -23,7 +23,9 @@ bzl_library(
+         "//uv/private/whl_install:metadata",
+         "//uv/private/whl_install:repository",
+         "@bazel_lib//lib:resource_sets",
++        "@bazel_tools//tools/build_defs/repo:cache.bzl",  # keep
+         "@bazel_tools//tools/build_defs/repo:http.bzl",
++        "@bazel_tools//tools/build_defs/repo:utils.bzl",  # keep
+     ],
+ )
+ 
+diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
+index d4e9fe0..a99caff 100644
+--- a/uv/private/pep517_whl/tools/build_helper.py
++++ b/uv/private/pep517_whl/tools/build_helper.py
+@@ -642,6 +642,87 @@ def _add_cargo_and_ant(env: dict[str, str], tmpdir: str) -> None:
+         env["PATH"] = pathsep.join([ant_bin_dir, env.get("PATH", defpath)])
+ 
+ 
++def _is_clang_cl(value: str) -> bool:
++    return path.basename(value.split(" ")[0]).lower() == "clang-cl.exe"
++
++
++def _clang_cl_path_flag(flag: str) -> str:
++    for prefix in ("/imsvc", "/clang:", "/LIBPATH:", "/I"):
++        value = flag[len(prefix):]
++        if flag.startswith(prefix) and value and not path.isabs(value) and path.exists(value):
++            return '"{}{}"'.format(prefix, path.abspath(value))
++    return flag
++
++
++_CLANG_CL_SITECUSTOMIZE = """\
++import importlib.abc
++import importlib.machinery
++import sys
++
++_TOOLS = {tools!r}
++_MSVC_MODULES = ("distutils.compilers.C.msvc", "setuptools._distutils.compilers.C.msvc")
++
++
++class _ClangClFinder(importlib.abc.MetaPathFinder):
++    def find_spec(self, name, import_path, target=None):
++        if name not in _MSVC_MODULES:
++            return None
++        spec = importlib.machinery.PathFinder.find_spec(name, import_path)
++        if spec is None or spec.loader is None:
++            return spec
++        exec_module = spec.loader.exec_module
++
++        def patched(module):
++            exec_module(module)
++            find_exe = module._find_exe
++            module._find_exe = lambda exe, paths=None: _TOOLS.get(exe.lower()) or find_exe(exe, paths)
++
++        spec.loader.exec_module = patched
++        return spec
++
++
++sys.meta_path.insert(0, _ClangClFinder())
++"""
++
++
++def _clang_cl_env(env: dict[str, str], tmpdir: str) -> None:
++    cc = _absolutize_path(env["CC"].split(" ")[0])
++    llvm_bin = path.dirname(cc)
++    tools = {
++        "cl.exe": cc,
++        "link.exe": path.join(llvm_bin, "lld-link.exe"),
++        "lib.exe": path.join(llvm_bin, "llvm-lib.exe"),
++    }
++    site_dir = path.join(tmpdir, ".clang_cl_site")
++    _write_generated_file(path.join(site_dir, "sitecustomize.py"), _CLANG_CL_SITECUSTOMIZE.format(tools=tools))
++    env["PYTHONPATH"] = pathsep.join(entry for entry in (site_dir, env.get("PYTHONPATH")) if entry)
++
++    cxx_flags = env.get("CXXFLAGS", "").split()
++    libcxx_includes = []
++    for i, flag in enumerate(cxx_flags[:-1]):
++        if flag == "/clang:-isystem":
++            libcxx_includes += [flag, cxx_flags[i + 1]]
++    compile_flags = [flag for flag in env.get("CFLAGS", "").split() if flag != "-fPIC"] + libcxx_includes
++    env["CL"] = " ".join(_clang_cl_path_flag(flag) for flag in compile_flags)
++
++    link_flags = []
++    ldshared = env.get("LDSHAREDFLAGS", "").split()
++    for i, flag in enumerate(ldshared):
++        # _LINK_ reaches executable links too; setuptools passes /DLL itself.
++        if flag == "/clang:-Xlinker" and i + 1 < len(ldshared) and ldshared[i + 1] != "/clang:/DLL":
++            link_flags.append(ldshared[i + 1].removeprefix("/clang:"))
++        elif flag.startswith("-resource-dir="):
++            resource_dir = flag.split("=", 1)[1]
++            for runtime_dir in ("lib/windows", "lib/x86_64-pc-windows-msvc"):
++                if path.isdir(path.join(resource_dir, runtime_dir)):
++                    link_flags.append("/LIBPATH:" + path.abspath(path.join(resource_dir, runtime_dir)))
++    env["_LINK_"] = " ".join(_clang_cl_path_flag(flag) for flag in link_flags)
++
++    # rustc otherwise links with an installed Visual Studio's link.exe, which reads _LINK_ too.
++    for arch in ("X86_64", "AARCH64"):
++        env["CARGO_TARGET_{}_PC_WINDOWS_MSVC_LINKER".format(arch)] = tools["link.exe"]
++
++
+ def _compiler_env(
+     tmpdir: str,
+     execroot_marker: str | None = None,
+@@ -696,6 +777,14 @@ def _compiler_env(
+     # helper still runs there; bare tool names deliberately remain on PATH.
+     _absolutize_tool_paths(env)
+ 
++    if os.name == "nt" and len(sys.executable) >= 250:
++        # CreateProcess rejects a venv interpreter under the deep runfiles
++        # tree; run the short base interpreter against the venv packages.
++        env["PYTHONPATH"] = pathsep.join(entry for entry in sys.path if entry)
++        sys.executable = sys._base_executable
++    if os.name == "nt" and toolchain_flags and not cross and _is_clang_cl(env.get("CC", "")):
++        _clang_cl_env(env, tmpdir)
++        msvc = True
+     if msvc:
+         # setuptools finds cl.exe through PATH, INCLUDE and LIB from the
+         # toolchain, and only when it is told no Visual Studio is needed.
+@@ -703,6 +792,8 @@ def _compiler_env(
+             env.pop(key, None)
+         env["DISTUTILS_USE_SDK"] = "1"
+         env["MSSdk"] = "1"
++        for arch in ("X86_64", "AARCH64"):
++            env.setdefault("CARGO_TARGET_{}_PC_WINDOWS_MSVC_LINKER".format(arch), "rust-lld")
+         _add_cargo_and_ant(env, tmpdir)
+         return env
+ 
+@@ -1092,10 +1183,20 @@ def _configure_cargo_cross_env(build_env: dict[str, str], tmpdir: str, target_os
+ 
+ def _remap_rust_paths(env: dict[str, str], tmpdir: str, execroot: str) -> None:
+     """Map the per-action execroot out of the paths rustc embeds."""
++    flag = "--remap-path-prefix=" + execroot + "=."
++    if os.name == "nt":
++        # Windows can't run the script wrapper. A rustflags variable the build
++        # sets has already replaced the package's own rustflags, so extend it.
++        rustflags = env.get("CARGO_ENCODED_RUSTFLAGS")
++        if rustflags is None and "RUSTFLAGS" in env:
++            rustflags = "\x1f".join(env["RUSTFLAGS"].split())
++        if rustflags is not None:
++            env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(f for f in (rustflags, flag) if f)
++        return
+     # A wrapper rather than a rustflags variable, which would replace the
+-    # package's own rustflags. Windows can't run the script wrapper.
+-    if env.get("RUSTC") and os.name != "nt":
+-        _wrap_rustc(env, path.join(tmpdir, ".rules_py_rustc_remap"), ["--remap-path-prefix=" + execroot + "=."])
++    # package's own rustflags.
++    if env.get("RUSTC"):
++        _wrap_rustc(env, path.join(tmpdir, ".rules_py_rustc_remap"), [flag])
+ 
+ 
+ def _sbom_source_url(source_root: str) -> str:
+@@ -1581,6 +1682,26 @@ PARSER.add_argument("--target-os", default="", help="Target platform OS the whee
+ PARSER.add_argument("--target-libc", default="", help="Target platform C library the wheel must link against (glibc, musl, libsystem)")
+ PARSER.add_argument("--target-cpu", default="", help="Target platform CPU the wheel must be tagged for (x86_64, aarch64, ...)")
+ 
++def _msvc_worktree_root(output: str) -> str:
++    # Short (MAX_PATH, LNK1104) and outside the execroot, whose Cargo.toml cargo would claim as its workspace.
++    from tempfile import gettempdir
++
++    digest = hashlib.sha256(path.abspath(output).encode()).hexdigest()[:10]
++    return path.join(gettempdir(), "_pep517", digest)
++
++
++def _shorten_bin_dirs(env: dict[str, str], short_root: str) -> None:
++    # CreateProcess cannot start an executable past MAX_PATH, and the
++    # whl_install bin/ dirs deep in the runfiles tree hold maturin.exe and
++    # friends (WinError 206). Copy them under the short root instead.
++    entries = env.get("PATH", "").split(pathsep)
++    for i, entry in enumerate(entries):
++        if entry.endswith("actual_install.install" + os.sep + "bin") and path.isdir(entry):
++            entries[i] = path.join(short_root, "bin", str(i))
++            shutil.copytree(entry, entries[i])
++    env["PATH"] = pathsep.join(entries)
++
++
+ def main() -> None:
+     opts, _ = PARSER.parse_known_args()
+ 
+@@ -1589,6 +1710,11 @@ def main() -> None:
+     makedirs(tmp_root, exist_ok=False)
+ 
+     t = path.join(tmp_root, "worktree")
++    msvc_root = None
++    if opts.msvc or os.name == "nt":
++        msvc_root = _msvc_worktree_root(opts.output)
++        shutil.rmtree(msvc_root, ignore_errors=True)
++        t = path.join(msvc_root, "w")
+ 
+     shutil.unpack_archive(opts.srcarchive, t)
+ 
+@@ -1636,6 +1762,8 @@ def main() -> None:
+         msvc=opts.msvc,
+         toolchain_flags=opts.toolchain_flags,
+     )
++    if msvc_root:
++        _shorten_bin_dirs(build_env, msvc_root)
+ 
+     # cc_deps rides the same execroot cwd as _compiler_env: substitute the marker
+     # and inject the setuptools [build_ext] config before the backend chdirs.
+@@ -1719,7 +1847,7 @@ def main() -> None:
+     # After the cross setup, which finds the toolchain sysroot from RUSTC.
+     _remap_rust_paths(build_env, tmp_root, os.getcwd())
+ 
+-    with TemporaryFile(mode="w+") as build_log:
++    with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as build_log:
+         try:
+             if opts.monitor_memory:
+                 # Generated build tools include this dependency only when the
+@@ -1763,6 +1891,8 @@ def main() -> None:
+     built = path.join(outdir, inventory[0])
+     _stabilize_sboms(built, t)
+     os.replace(built, path.abspath(opts.output))
++    if msvc_root:
++        shutil.rmtree(msvc_root, ignore_errors=True)
+ 
+ 
+ if __name__ == "__main__":

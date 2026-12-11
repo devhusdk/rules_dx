@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py (issue and PR needed: loud error for a dep_group missing from the hub)
+Upstream: aspect-build/rules_py#1744
 diff --git a/uv/private/constraints/dep_group/unknown.bzl b/uv/private/constraints/dep_group/unknown.bzl
 new file mode 100644
 index 0000000..d7304bb

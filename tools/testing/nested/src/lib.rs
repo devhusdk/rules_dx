@@ -393,11 +393,13 @@ mod tests {
         );
         let flags = [
             "--remote_cache=grpcs://secret.example".to_owned(),
-            "--credential_helper=secret.example=/bin/true".to_owned(),
+            format!("--credential_helper=secret.example={}", probe().display()),
         ];
         let report = remote_report(&flags);
-        let named = "nested bazel remote cache: --remote_cache=<set> --credential_helper=<set>; credential helper ";
-        assert!(report.starts_with(named), "{report}");
+        assert_eq!(
+            report,
+            "nested bazel remote cache: --remote_cache=<set> --credential_helper=<set>; credential helper exits 0"
+        );
         assert!(!report.contains("secret.example"), "{report}");
     }
 

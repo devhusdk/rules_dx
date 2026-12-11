@@ -212,7 +212,6 @@ fn a_report_file_still_lands_beside_clean_output() {
 }
 
 #[test]
-#[cfg(any(unix, windows))]
 fn closed_pipe_starts_nothing() {
     let mut writer = closed_pipe();
     let harness = harness("q-closed-pipe", true);

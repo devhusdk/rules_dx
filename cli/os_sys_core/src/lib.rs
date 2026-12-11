@@ -1,4 +1,3 @@
-#[cfg(any(unix, windows))]
 pub mod fs;
 #[cfg(windows)]
 pub mod job_object;

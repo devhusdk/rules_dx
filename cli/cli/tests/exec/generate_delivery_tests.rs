@@ -203,7 +203,6 @@ fn a_child_failure_keeps_its_status_when_delivery_also_fails() {
 }
 
 #[test]
-#[cfg(any(unix, windows))]
 fn closed_pipe_starts_nothing() {
     let mut writer = closed_pipe();
     let harness = Harness::generate_witness("xyz\n", "g-closed-pipe");

@@ -5,7 +5,7 @@ load("@rules_ruby//ruby/private:download.bzl", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/private:pins_data.bzl", "PINS")
-load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test", "target_test")
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
@@ -55,13 +55,11 @@ def ruby_toolchain_contract_tests(name, size):
         size = size,
     )
 
-def _frozen_impl(ctx):
-    env = analysistest.begin(ctx)
-    bundle_env = analysistest.target_under_test(env)[BundlerInfo].env
+def _frozen_impl(env, target):
+    bundle_env = target[BundlerInfo].env
     asserts.equals(env, "true", bundle_env.get("BUNDLE_FROZEN"))
-    return analysistest.end(env)
 
-_frozen_test = analysistest.make(_frozen_impl)
+_frozen_test = target_test(_frozen_impl)
 
 def ruby_gems_frozen_tests(name, size):
     """Asserts the gem hub bundle runs with BUNDLE_FROZEN."""

@@ -1,6 +1,7 @@
 """Analysis tests that Rustc actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, and the same in the exec configuration."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 
 def _config_paths(argv):
     """Returns the arguments that name an output path in a configuration directory other than the mapped `cfg`."""
@@ -16,22 +17,20 @@ def _rustc_actions(target):
     """Returns the Rustc and RustcMetadata actions of a target by mnemonic."""
     return {a.mnemonic: a for a in target.actions if a.mnemonic in ["Rustc", "RustcMetadata"]}
 
-def _path_mapping_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = _rustc_actions(analysistest.target_under_test(env)).values()
+def _path_mapping_impl(env, target):
+    actions = _rustc_actions(target).values()
     asserts.true(env, len(actions) > 0, "no Rustc or RustcMetadata action")
     for action in actions:
         mapped = len([arg for arg in action.argv if "bazel-out/cfg/" in arg]) > 0
         asserts.true(env, mapped, "%s is not path mapped: %s" % (action.mnemonic, action.argv))
         asserts.equals(env, [], _config_paths(action.argv), "%s is path mapped but keeps configuration paths" % action.mnemonic)
-    return analysistest.end(env)
 
 _PATH_MAPPING_SETTINGS = {
     "//command_line_option:experimental_output_paths": "strip",
     str(Label("@rules_rust//rust/settings:cc_common_supports_path_mapping")): True,
 }
 
-path_mapping_test = analysistest.make(
+path_mapping_test = target_test(
     _path_mapping_impl,
     config_settings = _PATH_MAPPING_SETTINGS,
 )
@@ -50,18 +49,16 @@ _exec_pair = rule(
     },
 )
 
-def _path_mapping_exec_impl(ctx):
-    env = analysistest.begin(ctx)
-    pair = analysistest.target_under_test(env)[_ExecPairInfo]
+def _path_mapping_exec_impl(env, subject):
+    pair = subject[_ExecPairInfo]
     target = _rustc_actions(pair.target)
     exec = _rustc_actions(pair.exec)
     asserts.equals(env, sorted(target.keys()), sorted(exec.keys()), "the exec crate runs other Rustc actions")
     for mnemonic, action in target.items():
         asserts.equals(env, action.argv, exec[mnemonic].argv, "%s argv differs in the exec configuration, so the two never share a cache entry" % mnemonic)
         asserts.equals(env, action.env, exec[mnemonic].env, "%s env differs in the exec configuration" % mnemonic)
-    return analysistest.end(env)
 
-path_mapping_exec_test = analysistest.make(
+path_mapping_exec_test = target_test(
     _path_mapping_exec_impl,
     config_settings = _PATH_MAPPING_SETTINGS,
 )

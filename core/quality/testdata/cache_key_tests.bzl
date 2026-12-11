@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:real_core.bzl", "quality_execution_requirements")
@@ -32,10 +32,9 @@ def _volatile(text):
     found = [marker for marker in _VOLATILE if marker in text]
     return found + (["/"] if text.startswith("/") else [])
 
-def _cache_key_impl(ctx):
+def _cache_key_impl(env, target):
     """Checks every DxRealQuality, plan and parse action has an empty env, relative argv and a path-free request file."""
-    env = analysistest.begin(ctx)
-    actions = analysistest.target_under_test(env).actions
+    actions = target.actions
     quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.true(env, len(quality) > 0, "no DxRealQuality action on the target")
     for action in quality:
@@ -46,14 +45,13 @@ def _cache_key_impl(ctx):
     asserts.true(env, len(writes) > 0, "no request file write on the target")
     for write in writes:
         asserts.equals(env, [], _volatile(write.content), "%s holds an absolute or volatile path" % write.outputs.to_list()[0].basename)
-    return analysistest.end(env)
 
-quality_cache_key_test = analysistest.make(
+quality_cache_key_test = target_test(
     _cache_key_impl,
     extra_target_under_test_aspects = [format, lint],
 )
 
-quality_cache_key_shared_test = analysistest.make(
+quality_cache_key_shared_test = target_test(
     _cache_key_impl,
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect],
     config_settings = _SHARED,
@@ -156,18 +154,16 @@ quality_exec_key_workspace_test = analysistest.make(
     config_settings = _WORKSPACE,
 )
 
-def _runner_only_impl(ctx):
+def _runner_only_impl(env, target):
     """Checks the typecheck shard runs as one plan, one exec and one parse action."""
-    env = analysistest.begin(ctx)
-    mnemonics = [a.mnemonic for a in analysistest.target_under_test(env).actions]
+    mnemonics = [a.mnemonic for a in target.actions]
     asserts.equals(env, 1, len([m for m in mnemonics if m == "DxQualityPlan"]), "one plan action: %s" % mnemonics)
     asserts.equals(env, 1, len([m for m in mnemonics if m == "DxQualityParse"]), "one parse action: %s" % mnemonics)
     asserts.equals(env, 1, len([m for m in mnemonics if m == "DxRealQualityTypecheck"]), "one exec action between plan and parse: %s" % mnemonics)
-    return analysistest.end(env)
 
 def _typecheck_split_test(aspect, config):
     """Builds the split typecheck test for one aspect and config."""
-    return analysistest.make(
+    return target_test(
         _runner_only_impl,
         extra_target_under_test_aspects = [aspect],
         config_settings = config,

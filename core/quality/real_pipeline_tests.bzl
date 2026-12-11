@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "inherits_test_crate_sources", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
@@ -1357,15 +1357,13 @@ _unsupported_platform_test = platform_analysistest(
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])
 _ocaml_subject = config_subject_rule([real_ocaml_lint_aspect], [OutputGroupInfo])
 
-def _marked_tool_impl(ctx):
+def _marked_tool_impl(env, target):
     """Checks the tool alias resolves to the unavailable stub on the forced platform."""
-    env = analysistest.begin(ctx)
-    asserts.true(env, DxUnavailableToolInfo in analysistest.target_under_test(env), "want DxUnavailableToolInfo")
-    return analysistest.end(env)
+    asserts.true(env, DxUnavailableToolInfo in target, "want DxUnavailableToolInfo")
 
 _marked_tool_subject = platform_subject_rule([], [DxUnavailableToolInfo])
 
-_marked_tool_test = analysistest.make(_marked_tool_impl)
+_marked_tool_test = target_test(_marked_tool_impl)
 
 _zanuda_policy_test = platform_analysistest(
     _unsupported_platform_impl,

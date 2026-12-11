@@ -1,20 +1,19 @@
 """Analysis tests for avro_library."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//avro/private:defs.bzl", "avro_library")
 load("//avro/private:missing.bzl", "dx_missing_avro_cpp")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/private/testing:defs.bzl", "target_test")
 
-def _closure_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[AvroInfo]
+def _closure_impl(env, target):
+    info = target[AvroInfo]
     asserts.equals(env, ["top.avdl"], [f.basename for f in info.direct_srcs])
     asserts.equals(env, ["base.avsc", "top.avdl"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
     asserts.equals(env, 1, len(info.direct_deps))
-    return analysistest.end(env)
 
-_closure_test = analysistest.make(_closure_impl)
+_closure_test = target_test(_closure_impl)
 
 def avro_library_tests(name):
     """Instantiates the avro_library analysis tests."""

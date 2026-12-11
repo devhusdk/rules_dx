@@ -1,11 +1,11 @@
 """json_schema and json_schemas proofs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 
-def _schemas_config_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[DxNativeConfigInfo]
+def _schemas_config_impl(env, target):
+    info = target[DxNativeConfigInfo]
     asserts.equals(env, "check_jsonschema", info.tool_id)
     asserts.equals(env, "schemas.schemas.json", info.config.basename)
     asserts.equals(
@@ -33,6 +33,5 @@ def _schemas_config_impl(ctx):
         ],
         config["resources"],
     )
-    return analysistest.end(env)
 
-schemas_config_test = analysistest.make(_schemas_config_impl)
+schemas_config_test = target_test(_schemas_config_impl)

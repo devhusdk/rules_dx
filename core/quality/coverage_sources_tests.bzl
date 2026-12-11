@@ -1,8 +1,9 @@
 """Golden tests for the coverage source manifest aspect."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core:platform_key.bzl", "only_on")
+load("//core/private/testing:defs.bzl", "target_test")
 load(":coverage_sources.bzl", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
 
 visibility(["//core/..."])
@@ -70,16 +71,13 @@ _coverage_manifest = rule(
     },
 )
 
-def _generated_impl(ctx):
+def _generated_impl(env, target):
     """Checks that the target's manifest inputs hold its generated file."""
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
     asserts.equals(env, 1, len(target[OutputGroupInfo][DX_COVERAGE_SOURCES_OUTPUT_GROUP].to_list()), "want one manifest")
     files = [(file.is_source, file.short_path) for file in target[DxCoverageSourcesInfo].files.to_list()]
     asserts.equals(env, [(False, _PACKAGE + "gen.cc")], files)
-    return analysistest.end(env)
 
-_generated_test = analysistest.make(
+_generated_test = target_test(
     _generated_impl,
     config_settings = {
         "//command_line_option:collect_code_coverage": True,

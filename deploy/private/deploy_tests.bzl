@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
-load("//core/private/testing:defs.bzl", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test", "target_test")
 
 def deploy_observations(label, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):
     """Renders the expected analysis observations for one deployment subject."""
@@ -38,9 +38,7 @@ def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "
 
 _RELEASE_DEMO_CONFIG = "_main/deploy/private/release_demo_config.deploy.json"
 
-def _config_env_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _config_env_test_impl(env, target):
     asserts.true(env, RunEnvironmentInfo in target, "a configured deployment must set its run environment")
     if RunEnvironmentInfo in target:
         asserts.equals(
@@ -56,17 +54,13 @@ def _config_env_test_impl(ctx):
         "deploy/private/release_demo_config.deploy.json" in runfiles,
         "the config must ship in the deployment runfiles",
     )
-    return analysistest.end(env)
 
-_config_env_test = analysistest.make(_config_env_test_impl)
+_config_env_test = target_test(_config_env_test_impl)
 
-def _no_config_env_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _no_config_env_test_impl(env, target):
     asserts.false(env, RunEnvironmentInfo in target, "a deployment without config sets no run environment")
-    return analysistest.end(env)
 
-_no_config_env_test = analysistest.make(_no_config_env_test_impl)
+_no_config_env_test = target_test(_no_config_env_test_impl)
 
 def deploy_config_tests(name):
     """Checks that deployment exposes its config through DX_DEPLOY_CONFIG."""

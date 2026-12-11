@@ -1,6 +1,7 @@
 """Analysis tests for what a python target carries in its runfiles."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 
 def _runfiles_names(env):
     target = analysistest.target_under_test(env)
@@ -19,11 +20,8 @@ def _undeclared_impl(ctx):
 declared_dep_test = analysistest.make(_declared_impl)
 undeclared_dep_test = analysistest.make(_undeclared_impl)
 
-def _no_click_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _no_click_impl(env, target):
     bad = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list() if "/click/" in f.short_path]
     asserts.equals(env, [], bad, "click found in runfiles")
-    return analysistest.end(env)
 
-no_click_runfiles_test = analysistest.make(_no_click_impl)
+no_click_runfiles_test = target_test(_no_click_impl)

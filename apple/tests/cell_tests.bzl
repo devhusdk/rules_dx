@@ -1,10 +1,11 @@
 """Analysis checks for library cells and ad hoc signing under explicit Apple configurations."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "adhoc_signing_transition")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
@@ -98,13 +99,11 @@ signing_probe_device = rule(
     attrs = {"probe": attr.label(doc = "The signing probe.", cfg = adhoc_signing_transition, mandatory = True)},
 )
 
-def _adhoc_signing_impl(ctx):
-    env = analysistest.begin(ctx)
-    identity = analysistest.target_under_test(env)[_SigningProbeInfo].identity
+def _adhoc_signing_impl(env, target):
+    identity = target[_SigningProbeInfo].identity
     asserts.equals(env, "-", identity)
-    return analysistest.end(env)
 
-_adhoc_signing_test = analysistest.make(
+_adhoc_signing_test = target_test(
     _adhoc_signing_impl,
     config_settings = {_SIGNING_CERTIFICATE: "Apple Development"},
 )

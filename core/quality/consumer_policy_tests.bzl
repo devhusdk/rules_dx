@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "single_target")
 load(
     "//core/quality/testdata:all_languages.bzl",
@@ -165,15 +166,13 @@ _policy_config_test = analysistest.make(
 
 _tidy_subject = config_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 
-def _policy_clang_tidy_impl(ctx):
-    env = analysistest.begin(ctx)
+def _policy_clang_tidy_impl(env, target):
     tidy_inputs = []
-    for inputs in analysistest.target_under_test(env)[ClangSyntaxInfo].tidy_inputs:
+    for inputs in target[ClangSyntaxInfo].tidy_inputs:
         tidy_inputs += [f.basename for f in inputs.to_list()]
     asserts.true(env, ".clang-tidy" in tidy_inputs, "want .clang-tidy in the clang-tidy inputs, got " + str(tidy_inputs))
-    return analysistest.end(env)
 
-_policy_clang_tidy_test = analysistest.make(
+_policy_clang_tidy_test = target_test(
     _policy_clang_tidy_impl,
 )
 
@@ -197,12 +196,10 @@ _UNKNOWN_TYPECHECK_SETTINGS = {
     str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:python_unknown_typecheck_policy")),
 }
 
-def _lint_results_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, len(_output_group_names(analysistest.target_under_test(env), "dx_results")) > 0, "want lint results under a policy whose typecheck tool is unknown")
-    return analysistest.end(env)
+def _lint_results_impl(env, target):
+    asserts.true(env, len(_output_group_names(target, "dx_results")) > 0, "want lint results under a policy whose typecheck tool is unknown")
 
-_unknown_typecheck_lint_test = analysistest.make(
+_unknown_typecheck_lint_test = target_test(
     _lint_results_impl,
     config_settings = _UNKNOWN_TYPECHECK_SETTINGS,
     extra_target_under_test_aspects = [real_python_lint_aspect],

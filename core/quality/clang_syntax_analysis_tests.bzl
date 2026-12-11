@@ -7,6 +7,7 @@ load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspec
 load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 
@@ -15,10 +16,9 @@ visibility(["//core/quality/tests"])
 _syntax_subject = config_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 _lint_subject = config_subject_rule([real_cc_lint_aspect])
 
-def _windows_argv_impl(ctx):
+def _windows_argv_impl(env, target):
     """Checks a Windows target gets a full command line even with compiler_param_file on."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.true(env, len(info.argv) > 0, "want one replay")
     for argv in info.argv:
         for arg in argv:
@@ -26,22 +26,19 @@ def _windows_argv_impl(ctx):
         asserts.true(env, "clean.c" in " ".join(argv), "source missing in " + str(argv))
     for source in info.sources:
         asserts.true(env, source != "", "empty source")
-    return analysistest.end(env)
 
 _platform_subject = platform_subject_rule([clang_syntax_aspect], [ClangSyntaxInfo])
 
-_windows_argv_test = analysistest.make(_windows_argv_impl)
+_windows_argv_test = target_test(_windows_argv_impl)
 
-def _macos_objc_env_impl(ctx):
+def _macos_objc_env_impl(env, target):
     """Checks an Objective-C replay for macOS gets the Apple SDK environment of its target platform."""
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    info = target[ClangSyntaxInfo]
     asserts.true(env, len(info.envs) > 0, "want one replay")
     for action_env in info.envs:
         asserts.equals(env, "MacOSX", action_env.get("APPLE_SDK_PLATFORM"))
-    return analysistest.end(env)
 
-_macos_objc_env_test = analysistest.make(_macos_objc_env_impl)
+_macos_objc_env_test = target_test(_macos_objc_env_impl)
 
 def _no_tidy_config_impl(ctx):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""

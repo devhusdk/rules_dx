@@ -1,14 +1,13 @@
 """kubernetes_library and kubernetes_schemas proofs."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:owns_class_test.bzl", "owns_class_test")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 
 owns_kubernetes_class_test = owns_class_test("kubernetes", ["app.yaml"])
 
-def _schemas_config_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _schemas_config_impl(env, target):
     info = target[DxNativeConfigInfo]
     asserts.equals(env, "kubeconform", info.tool_id)
     asserts.equals(env, "schemas.kubeconform.json", info.config.basename)
@@ -21,6 +20,5 @@ def _schemas_config_impl(ctx):
         ],
         sorted([f.short_path.removeprefix("kubernetes/tests/") for f in info.closure.to_list()]),
     )
-    return analysistest.end(env)
 
-schemas_config_test = analysistest.make(_schemas_config_impl)
+schemas_config_test = target_test(_schemas_config_impl)

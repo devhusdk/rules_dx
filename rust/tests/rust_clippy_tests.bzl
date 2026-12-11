@@ -1,12 +1,11 @@
 """Tests of the dx clippy aspect."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
 
-def _clippy_out_dir_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = analysistest.target_under_test(env).actions
+def _clippy_out_dir_test_impl(env, target):
+    actions = target.actions
     clippy = [a for a in actions if a.mnemonic == "Clippy"]
     asserts.equals(env, 1, len(clippy), "want one Clippy action")
     crate_dirs = [f.dirname for a in actions if a.mnemonic in ["Rustc", "RustcMetadata"] for f in a.outputs.to_list()]
@@ -16,9 +15,8 @@ def _clippy_out_dir_test_impl(ctx):
         asserts.equals(env, 1, len(out_dirs), "want one --out-dir: %s" % clippy[0].argv)
         if len(out_dirs) == 1:
             asserts.false(env, out_dirs[0] in crate_dirs, "Clippy writes its .rmeta beside the crate outputs in " + out_dirs[0])
-    return analysistest.end(env)
 
-clippy_out_dir_test = analysistest.make(
+clippy_out_dir_test = target_test(
     _clippy_out_dir_test_impl,
     config_settings = {
         str(Label("@rules_rust//rust/settings:pipelined_compilation")): True,

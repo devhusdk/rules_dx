@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
@@ -84,16 +85,14 @@ hermetic_toolchain_test = analysistest.make(
     extra_target_under_test_aspects = [_compile_aspect],
 )
 
-def _coverage_keep_impl(ctx):
-    env = analysistest.begin(ctx)
-    commands = analysistest.target_under_test(env)[CudaCompileInfo].commands
+def _coverage_keep_impl(env, target):
+    commands = target[CudaCompileInfo].commands
     asserts.true(env, len(commands) > 0, "expected at least one CudaCompile action")
     for _, argv in commands:
         asserts.true(env, "--keep-dir" in argv, "a coverage compile must keep nvcc intermediates in --keep-dir")
         asserts.false(env, "--objdir-as-tempdir" in argv, "--objdir-as-tempdir moves kept files out of --keep-dir")
-    return analysistest.end(env)
 
-coverage_keep_test = analysistest.make(
+coverage_keep_test = target_test(
     _coverage_keep_impl,
     doc = "Asserts a coverage compile keeps nvcc intermediates where the coverage collector reads them.",
     config_settings = {
@@ -124,15 +123,12 @@ strict_flags_test = analysistest.make(
     extra_target_under_test_aspects = [_compile_aspect],
 )
 
-def _component_sources_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _component_sources_impl(env, target):
     asserts.true(env, QualitySourcesInfo in target, "component must declare its owned sources so real aspects skip it")
     if QualitySourcesInfo in target:
         asserts.equals(env, {}, target[QualitySourcesInfo].direct_sources)
-    return analysistest.end(env)
 
-component_sources_test = analysistest.make(
+component_sources_test = target_test(
     _component_sources_impl,
     doc = "Asserts a cuda_component_library owns no sources, so lint and format aspects do not read the redistributable.",
 )

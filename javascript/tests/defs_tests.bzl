@@ -1,10 +1,10 @@
 """Wrapper-contract tests for the JavaScript wrappers (item 2)."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
-load("//core/private/testing:defs.bzl", "expect_equal")
+load("//core/private/testing:defs.bzl", "expect_equal", "target_test")
 load("//javascript/private:defs.bzl", "javascript_binary_upstream_data", "javascript_test_rejection")
 
 visibility(["//..."])
@@ -201,14 +201,12 @@ def javascript_wrapper_contract_tests(name):
         ],
     )
 
-def _run_environment_forward_impl(ctx):
-    env = analysistest.begin(ctx)
-    run_env = analysistest.target_under_test(env)[RunEnvironmentInfo]
+def _run_environment_forward_impl(env, target):
+    run_env = target[RunEnvironmentInfo]
     asserts.equals(env, "1", run_env.environment.get("FOO"))
     asserts.true(env, "TESTBRIDGE_TEST_ONLY" in run_env.inherited_environment, str(run_env.inherited_environment))
-    return analysistest.end(env)
 
-_run_environment_forward_test = analysistest.make(_run_environment_forward_impl)
+_run_environment_forward_test = target_test(_run_environment_forward_impl)
 
 def javascript_run_environment_tests(name, target_under_test):
     """Asserts the Node forwarder merges the upstream RunEnvironmentInfo."""

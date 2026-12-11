@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:owns_class_test.bzl", "owns_class_test")
+load("//core/private/testing:defs.bzl", "target_test")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 owns_helm_class_test = owns_class_test(
@@ -25,12 +26,10 @@ chart_provider_test = analysistest.make(
     attrs = {"expected_release_name": attr.string(mandatory = True)},
 )
 
-def _external_chart_provider_impl(ctx):
-    env = analysistest.begin(ctx)
-    info = analysistest.target_under_test(env)[HelmChartInfo]
+def _external_chart_provider_impl(env, target):
+    info = target[HelmChartInfo]
     asserts.equals(env, "helm/tests/consumer", info.chart_root)
     asserts.equals(env, "release", info.release_name)
     asserts.equals(env, "default", info.namespace)
-    return analysistest.end(env)
 
-external_chart_provider_test = analysistest.make(_external_chart_provider_impl)
+external_chart_provider_test = target_test(_external_chart_provider_impl)

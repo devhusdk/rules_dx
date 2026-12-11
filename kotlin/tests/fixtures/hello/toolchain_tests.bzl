@@ -1,6 +1,7 @@
 """Analysis test that the resolved Kotlin toolchain does not report unused deps."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/private/testing:defs.bzl", "target_test")
 
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin:kt_toolchain_type"
 
@@ -18,18 +19,16 @@ _report_mode = rule(
     toolchains = [_KT_TOOLCHAIN_TYPE],
 )
 
-def _report_off_impl(ctx):
-    env = analysistest.begin(ctx)
-    mode = analysistest.target_under_test(env)[_ReportModeInfo].mode
+def _report_off_impl(env, target):
+    mode = target[_ReportModeInfo].mode
     asserts.equals(
         env,
         "off",
         mode,
         "Kotlin toolchain reports unused deps as %r; any reporting mode makes JdepsMerge open the kapt stub jar or the -kt.jar without declaring them" % mode,
     )
-    return analysistest.end(env)
 
-_report_off_test = analysistest.make(_report_off_impl)
+_report_off_test = target_test(_report_off_impl)
 
 def kotlin_report_unused_deps_off_test(name):
     """Asserts the resolved Kotlin toolchain has unused-deps reporting off."""

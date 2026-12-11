@@ -2733,14 +2733,13 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn paths_compare_through_symlinks_even_when_the_tail_is_gone() {
         let scratch = dx_test_scratch::scratch("dx-wt-links-").unwrap();
         let real = scratch.path().join("real");
         let link = scratch.path().join("link");
         fs::create_dir_all(real.join("x")).expect("real");
-        symlink(&real, &link).expect("link");
+        dx_testing::link_dir(&real, &link).expect("link");
         assert!(same_path(&link.join("x"), &real.join("x")));
         fs::remove_dir(real.join("x")).expect("remove");
         assert!(same_path(&link.join("x"), &real.join("x")));

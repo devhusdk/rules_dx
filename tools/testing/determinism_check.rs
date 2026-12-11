@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn relocated_mode_fails_a_spawn_that_missed_the_cache() {
-        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        let dir = dx_testing::scratch_dir("relocated_mode");
         fs::write(dir.join("first.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("second.zst"), CACHE_SECOND).unwrap();
         let args = ["first.zst".to_owned(), "second.zst".to_owned()];
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn diff_mode_reads_two_logs() {
-        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        let dir = dx_testing::scratch_dir("diff_mode");
         fs::write(dir.join("cache_first.log.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("cache_second.log.zst"), CACHE_SECOND).unwrap();
         let args =

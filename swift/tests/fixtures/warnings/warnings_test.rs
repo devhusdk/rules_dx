@@ -5,7 +5,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
 
     const WARNING: &str = "initialization of immutable value 'unused'";
@@ -32,7 +32,7 @@ mod tests {
     fn warnings_as_errors_fails_a_swift_warning() {
         let swift = env::var("DX_SWIFT").expect("DX_SWIFT");
         let fixture = env::var("DX_FIXTURE").expect("DX_FIXTURE");
-        let tmp = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
+        let tmp = dx_testing::scratch_dir("warnings");
         let source = tmp.join("warn.swift");
         let module_cache = tmp.join("module-cache");
         let _bytes = fs::copy(&fixture, &source).expect("copy the fixture");

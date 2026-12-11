@@ -37,6 +37,7 @@ rust_test(
     deps = [
         "//android/private/packaging/ops",
         "//cli/archive:dx_archive_testing",
+        "//tools/testing:dx_testing",
     ],
 )
 

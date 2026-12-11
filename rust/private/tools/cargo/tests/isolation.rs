@@ -3,7 +3,6 @@
 use dx_testing::CommandExt as _;
 
 use dx_testing::write;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -60,7 +59,7 @@ fn lock(dir: &Path, host: &Path) -> String {
 
 #[test]
 fn host_cargo_config_does_not_reach_the_lock_and_the_lock_is_stable() {
-    let root = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
+    let root = dx_testing::scratch_dir("isolation");
     let host = root.join("host");
     write(&host.join(".cargo/config.toml"), "this is not toml\n");
     let dir = workspace(&root);

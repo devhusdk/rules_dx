@@ -1,5 +1,4 @@
 use dx_testing::env_file as file;
-use std::env;
 use std::fs;
 use std::path::PathBuf;
 
@@ -18,8 +17,7 @@ fn javac(label: &str, source: &str) -> dx_testing::Run {
 }
 
 fn pmd(source: &str) -> dx_testing::Run {
-    let ruleset_file =
-        PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR is set")).join("ruleset.xml");
+    let ruleset_file = dx_testing::scratch_dir("ruleset").join("ruleset.xml");
     fs::write(
         &ruleset_file,
         "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UnnecessaryImport\"/>\n</ruleset>\n",

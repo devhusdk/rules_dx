@@ -1284,7 +1284,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part8() {
     );
     assert_argv(&zig_fmt_fix(Path::new(BIN), &[zig]), &["fmt"], &[]);
     let perl = Path::new("/scratch/sample.pl");
-    let perl_format = PERLCRITIC_FORMAT.replace('\\', "/");
+    let perl_format = dx_testing::posix_str(PERLCRITIC_FORMAT);
     assert_argv(
         &perlcritic_check(
             Path::new(BIN),
@@ -2436,14 +2436,12 @@ fn kubeconform_pins_local_schema_locations() {
     let invocation = kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv");
     let core = format!(
         "{}/{{{{.ResourceKind}}}}{{{{.KindSuffix}}}}.json",
-        config.core_dir.display()
-    )
-    .replace('\\', "/");
+        dx_testing::posix(&config.core_dir)
+    );
     let crd = format!(
         "{}/{{{{.Group}}}}/{{{{.ResourceKind}}}}_{{{{.ResourceAPIVersion}}}}.json",
-        config.crd_dir.display()
-    )
-    .replace('\\', "/");
+        dx_testing::posix(&config.crd_dir)
+    );
     assert_argv(
         &invocation,
         &["-strict"],

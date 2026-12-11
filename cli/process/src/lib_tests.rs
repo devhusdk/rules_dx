@@ -7,10 +7,7 @@ use std::fs::Permissions;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 
-#[cfg(windows)]
-const ROOT: &str = "C:";
-#[cfg(not(windows))]
-const ROOT: &str = "";
+const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
 
 struct FakeFs {
     broken: HashMap<PathBuf, String>,

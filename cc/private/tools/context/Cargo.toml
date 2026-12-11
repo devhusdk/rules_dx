@@ -9,6 +9,10 @@ name = "cc_context"
 path = "src/lib.rs"
 
 [[bin]]
+name = "banner"
+path = "banner/main.rs"
+
+[[bin]]
 name = "qualify"
 path = "qualify/main.rs"
 

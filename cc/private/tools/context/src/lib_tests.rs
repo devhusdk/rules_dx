@@ -504,21 +504,23 @@ fn an_msvc_action_with_argv_imsvc_needs_no_env() {
 }
 
 #[test]
-fn the_version_probe_resolves_argv0_and_skips_the_flag_for_cl() {
-    let scratch = dx_test_scratch::scratch("probe").unwrap();
-    let root = scratch.path();
-    let exec = root.join("exec");
-    let base = root.join("base");
-    fs::create_dir_all(base.join("external/llvm/bin")).expect("llvm dir");
-    fs::write(base.join("external/llvm/bin/clang-cl.exe"), "").expect("clang-cl");
-    let (bundled, bundled_args) = version_probe(&exec, &base, "external/llvm/bin/clang-cl.exe");
-    assert_eq!(bundled, base.join("external/llvm/bin/clang-cl.exe"));
-    assert_eq!(bundled_args, strings(&["--version"]));
-    let (host, host_args) = version_probe(&exec, &base, "external/msvc/bin/Hostx64/x64/CL.exe");
-    assert_eq!(host, exec.join("external/msvc/bin/Hostx64/x64/CL.exe"));
-    assert_eq!(host_args, Vec::<String>::new());
-    let (wrapper, _) = version_probe(&exec, &base, "bazel-out/bin/wrapper");
-    assert_eq!(wrapper, exec.join("bazel-out/bin/wrapper"));
+fn the_version_probe_skips_the_flag_for_cl() {
+    assert_eq!(
+        version_probe("external/llvm/bin/clang-cl.exe"),
+        strings(&["--version"])
+    );
+    assert_eq!(
+        version_probe("external/msvc/bin/Hostx64/x64/CL.exe"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        version_probe("external\\msvc\\bin\\cl.exe"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        version_probe("bazel-out/bin/wrapper"),
+        strings(&["--version"])
+    );
 }
 
 #[test]
@@ -621,7 +623,7 @@ fn response_files_decode_boms_and_nest() {
     fs::write(root.join("outer.rsp"), utf16).expect("outer");
     fs::write(root.join("inner.rsp"), b"\xEF\xBB\xBF/DB=2").expect("inner");
     let args = strings(&["cl.exe", "@outer.rsp", "/Tcfoo.c"]);
-    let expanded = expand_response_files(&args, root, Quoting::Windows).expect("expands");
+    let expanded = expand_response_files(&args, &[], root, Quoting::Windows).expect("expands");
     assert_eq!(expanded, strings(&["cl.exe", "/DA=1", "/DB=2", "/Tcfoo.c"]));
     assert_eq!(source_argument("//p:t", &expanded), Ok("foo.c"));
 }
@@ -631,8 +633,8 @@ fn a_self_including_response_file_fails() {
     let scratch = dx_test_scratch::scratch("cycle").unwrap();
     let root = scratch.path();
     fs::write(root.join("a.rsp"), "@a.rsp").expect("a");
-    let error =
-        expand_response_files(&strings(&["gcc", "@a.rsp"]), root, Quoting::Gnu).expect_err("cycle");
+    let error = expand_response_files(&strings(&["gcc", "@a.rsp"]), &[], root, Quoting::Gnu)
+        .expect_err("cycle");
     assert_eq!(
         error,
         Error::ResponseFileCycle {
@@ -646,8 +648,8 @@ fn an_invalid_utf8_response_file_fails() {
     let scratch = dx_test_scratch::scratch("badutf8").unwrap();
     let root = scratch.path();
     fs::write(root.join("a.rsp"), b"\xFF\xFF\xFF").expect("a");
-    let error =
-        expand_response_files(&strings(&["gcc", "@a.rsp"]), root, Quoting::Gnu).expect_err("bad");
+    let error = expand_response_files(&strings(&["gcc", "@a.rsp"]), &[], root, Quoting::Gnu)
+        .expect_err("bad");
     assert!(
         matches!(error, Error::ResponseFileEncoding { .. }),
         "{error}"
@@ -679,7 +681,7 @@ fn exported(arguments: &[&str], identity: Option<CompilerIdentity>) -> CompileCo
 fn qualify_accepts_exact_gnu_argv() {
     let graph = qualify_graph(PLAIN, "");
     let command = exported(&["/usr/bin/gcc", "-c", "pkg/probe.cc"], Some(gnu()));
-    let done = qualify(&graph, &[command], Path::new(".")).expect("qualified");
+    let done = qualify(&graph, &[command]).expect("qualified");
     assert_eq!(done.len(), 1);
     assert_eq!(done[0].driver, "Gnu");
 }
@@ -694,7 +696,7 @@ fn qualify_expands_param_file_with_spaced_backslash_path() {
         &["cl.exe", "/c", "C:\\Program Files\\x y\\a.cc"],
         Some(gnu()),
     );
-    let _qualified = qualify(&graph, &[command], Path::new(".")).expect("qualified");
+    let _qualified = qualify(&graph, &[command]).expect("qualified");
 }
 
 #[test]
@@ -702,7 +704,7 @@ fn qualify_rejects_dropped_argument() {
     let graph = qualify_graph(PLAIN, "");
     let command = exported(&["/usr/bin/gcc", "pkg/probe.cc"], Some(gnu()));
     assert!(matches!(
-        qualify(&graph, &[command], Path::new(".")),
+        qualify(&graph, &[command]),
         Err(Error::Unqualified { .. })
     ));
 }
@@ -712,7 +714,7 @@ fn qualify_rejects_changed_argv0() {
     let graph = qualify_graph(PLAIN, "");
     let command = exported(&["/usr/bin/cc", "-c", "pkg/probe.cc"], Some(gnu()));
     assert!(matches!(
-        qualify(&graph, &[command], Path::new(".")),
+        qualify(&graph, &[command]),
         Err(Error::Unqualified { .. })
     ));
 }
@@ -735,15 +737,14 @@ fn qualify_accepts_msvc_projected_prefix() {
         ],
         Some(msvc()),
     );
-    let _qualified = qualify(&graph, &[command], Path::new(".")).expect("qualified");
+    let _qualified = qualify(&graph, &[command]).expect("qualified");
 }
 
 #[test]
 fn qualify_accepts_clang_cl_argv_imsvc_unchanged() {
     let argv = ["clang-cl.exe", "/imsvcC:/inc", "/c", "a.cc"];
     let graph = qualify_graph(r#""clang-cl.exe","/imsvcC:/inc","/c","a.cc""#, "");
-    let done =
-        qualify(&graph, &[exported(&argv, Some(msvc()))], Path::new(".")).expect("qualified");
+    let done = qualify(&graph, &[exported(&argv, Some(msvc()))]).expect("qualified");
     assert_eq!(done[0].expected, done[0].exported);
 }
 
@@ -755,7 +756,7 @@ fn qualify_rejects_extra_injected_flag() {
         Some(msvc()),
     );
     assert!(matches!(
-        qualify(&graph, &[command], Path::new(".")),
+        qualify(&graph, &[command]),
         Err(Error::Unqualified { .. })
     ));
 }
@@ -766,7 +767,7 @@ fn qualify_rejects_unknown_driver_and_missing_identity() {
     let args = ["/usr/bin/gcc", "-c", "pkg/probe.cc"];
     let unknown = exported(&args, Some(identity("k8-fastbuild", Driver::Unknown)));
     for command in [unknown, exported(&args, None)] {
-        match qualify(&graph, &[command], Path::new(".")) {
+        match qualify(&graph, &[command]) {
             Err(Error::Unqualified { reason, .. }) => {
                 assert_eq!(reason, "no compiler identity with a known driver");
             }
@@ -780,7 +781,7 @@ fn qualify_rejects_missing_param_file() {
     let graph = qualify_graph(r#""cl.exe","@bazel-out/p.params""#, "");
     let command = exported(&["cl.exe", "/c"], Some(gnu()));
     assert!(matches!(
-        qualify(&graph, &[command], Path::new(".")),
+        qualify(&graph, &[command]),
         Err(Error::Unqualified { .. })
     ));
 }
@@ -803,37 +804,26 @@ fn retain_owned_drops_compile_actions_of_other_targets() {
 }
 
 #[test]
-fn qualify_reads_an_unlisted_param_file_from_the_execroot() {
-    let scratch = dx_test_scratch::scratch("qualify-param").unwrap();
-    let root = scratch.path();
-    fs::write(
-        root.join("probe.obj.params"),
-        "/c\r\n\"C:\\Program Files\\x y\\a.cc\"\r\n",
-    )
-    .expect("params");
-    let graph = qualify_graph(r#""cl.exe","@probe.obj.params""#, "");
-    let command = exported(
-        &["cl.exe", "/c", "C:\\Program Files\\x y\\a.cc"],
-        Some(gnu()),
+fn listed_param_files_expand_from_aquery_without_the_execroot() {
+    let nested = qualify_graph(
+        r#""/usr/bin/gcc","@bazel-out/p.params""#,
+        r#"{"execPath":"bazel-out/p.params","arguments":["-c","@bazel-out/q.params"]},{"execPath":"bazel-out/q.params","arguments":["pkg/probe.cc"]}"#,
     );
-    let _qualified = qualify(&graph, &[command], root).expect("qualified");
-    let missing = qualify_graph(r#""cl.exe","@gone.params""#, "");
-    let short = exported(&["cl.exe", "/c"], Some(gnu()));
-    assert!(matches!(
-        qualify(&missing, &[short], root),
-        Err(Error::Unqualified { .. })
-    ));
-}
-
-#[test]
-fn unquote_line_unescapes_quotes_in_quoted_lines() {
+    let execroot = Path::new("/no/such/execroot");
+    let nested_commands = nested
+        .compile_commands(execroot, &[gnu()])
+        .expect("commands");
     assert_eq!(
-        unquote_line(r#""/D__DATE__=\"redacted\"""#),
-        r#"/D__DATE__="redacted""#
+        nested_commands[0].arguments,
+        strings(&["/usr/bin/gcc", "-c", "pkg/probe.cc"])
     );
-    assert_eq!(
-        unquote_line(r#"/D__DATE__=\"redacted\""#),
-        r#"/D__DATE__="redacted""#
+    let graph = qualify_graph(
+        r#""/usr/bin/gcc","@bazel-out/p.params""#,
+        r#"{"execPath":"bazel-out/p.params","arguments":["-c","pkg/probe.cc"]}"#,
     );
-    assert_eq!(unquote_line("/c"), "/c");
+    let commands = graph
+        .compile_commands(execroot, &[gnu()])
+        .expect("commands");
+    let done = qualify(&graph, &commands).expect("qualified");
+    assert_eq!(done[0].expected, done[0].exported);
 }

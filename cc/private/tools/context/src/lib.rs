@@ -180,6 +180,12 @@ pub enum Driver {
     Unknown,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompilerBanner {
+    pub banner: String,
+    pub compiler: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CompilerIdentity {
     #[serde(default)]
@@ -287,7 +293,12 @@ impl AqueryGraph {
                 });
             let driver = identity.map_or(Driver::Unknown, |identity| identity.driver);
             let expanded = match rsp_quoting(&action.arguments, driver) {
-                Some(quoting) => expand_response_files(&action.arguments, execroot, quoting)?,
+                Some(quoting) => expand_response_files(
+                    &action.arguments,
+                    &action.param_files,
+                    execroot,
+                    quoting,
+                )?,
                 None => action.arguments.clone(),
             };
             let arguments = match identity {
@@ -433,22 +444,15 @@ pub fn read_identities(paths: &[PathBuf]) -> Result<Vec<CompilerIdentity>, Error
 
 #[must_use]
 #[inline]
-pub fn version_probe(execroot: &Path, output_base: &Path, argv0: &str) -> (PathBuf, Vec<String>) {
-    let in_output_base = output_base.join(argv0);
-    let path = if argv0.starts_with("external/") && in_output_base.exists() {
-        in_output_base
-    } else {
-        execroot.join(argv0)
-    };
-    let is_cl = path
+pub fn version_probe(argv0: &str) -> Vec<String> {
+    let is_cl = Path::new(&argv0.replace('\\', "/"))
         .file_stem()
         .is_some_and(|stem| stem.eq_ignore_ascii_case("cl"));
-    let args = if is_cl {
+    if is_cl {
         Vec::new()
     } else {
         vec!["--version".to_owned()]
-    };
-    (path, args)
+    }
 }
 
 fn msvc_context_arguments(
@@ -522,11 +526,7 @@ pub fn clang_tidy_projection(commands: &[CompileCommand]) -> Result<(), Error> {
 }
 
 #[inline]
-pub fn qualify(
-    graph: &AqueryGraph,
-    commands: &[CompileCommand],
-    execroot: &Path,
-) -> Result<Vec<Qualified>, Error> {
+pub fn qualify(graph: &AqueryGraph, commands: &[CompileCommand]) -> Result<Vec<Qualified>, Error> {
     let mut qualified = Vec::new();
     for command in commands {
         let fail = |reason: String| Error::Unqualified {
@@ -548,17 +548,12 @@ pub fn qualify(
         for argument in &action.arguments {
             match argument.strip_prefix('@') {
                 Some(path) => {
-                    let listed = action
-                        .param_files
-                        .iter()
-                        .find(|file| file.exec_path.replace('\\', "/") == path.replace('\\', "/"));
-                    if let Some(file) = listed {
-                        expected.extend(file.arguments.iter().cloned());
-                    } else {
-                        let text = read_response_file(execroot, path)
-                            .map_err(|err| fail(format!("param file '{path}': {err}")))?;
-                        expected.extend(text.lines().map(unquote_line));
-                    }
+                    let file = listed_param_file(&action.param_files, path).ok_or_else(|| {
+                        fail(format!(
+                            "param file '{path}' is not in the aquery paramFiles"
+                        ))
+                    })?;
+                    expected.extend(file.arguments.iter().cloned());
                 }
                 None => expected.push(argument.clone()),
             }
@@ -615,31 +610,43 @@ pub fn qualify(
     Ok(qualified)
 }
 
-fn unquote_line(line: &str) -> String {
-    let line = line.trim_end_matches('\r');
-    let inner = line
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap_or(line);
-    inner.replace("\\\"", "\"")
+fn listed_param_file<'files>(
+    param_files: &'files [ParamFile],
+    path: &str,
+) -> Option<&'files ParamFile> {
+    let path = path.replace('\\', "/");
+    param_files
+        .iter()
+        .find(|file| file.exec_path.replace('\\', "/") == path)
 }
 
 #[inline]
 pub fn expand_response_files(
     arguments: &[String],
+    param_files: &[ParamFile],
     execroot: &Path,
     quoting: Quoting,
 ) -> Result<Vec<String>, Error> {
     let mut expanded = Vec::with_capacity(arguments.len());
     let mut chain = Vec::new();
-    expand_into(arguments, execroot, quoting, &mut chain, &mut expanded)?;
+    let source = ResponseSource {
+        param_files,
+        execroot,
+        quoting,
+    };
+    expand_into(arguments, &source, &mut chain, &mut expanded)?;
     Ok(expanded)
+}
+
+struct ResponseSource<'src> {
+    param_files: &'src [ParamFile],
+    execroot: &'src Path,
+    quoting: Quoting,
 }
 
 fn expand_into(
     arguments: &[String],
-    execroot: &Path,
-    quoting: Quoting,
+    source: &ResponseSource<'_>,
     chain: &mut Vec<String>,
     expanded: &mut Vec<String>,
 ) -> Result<(), Error> {
@@ -656,10 +663,14 @@ fn expand_into(
                 path: path.to_owned(),
             });
         }
-        let response = read_response_file(execroot, path)?;
-        let tokens = tokenize_response(path, &response, quoting)?;
+        let tokens = if let Some(file) = listed_param_file(source.param_files, path) {
+            file.arguments.clone()
+        } else {
+            let response = read_response_file(source.execroot, path)?;
+            tokenize_response(path, &response, source.quoting)?
+        };
         chain.push(path.to_owned());
-        expand_into(&tokens, execroot, quoting, chain, expanded)?;
+        expand_into(&tokens, source, chain, expanded)?;
         let _popped = chain.pop();
     }
     Ok(())

@@ -325,83 +325,126 @@ fn init_and_completion_run_without_a_workspace() {
     scratch.close().expect("cleanup");
 }
 
-#[test]
-fn log_level_flag_exits_two_before_running() {
+fn log_level_flag_exits_two_before_running(words: &[&str]) {
     let scratch = sample_workspace("dx-log-level-flag-");
     let root = scratch.path();
-    for words in [
-        vec!["lint", "--log-level=debug"],
-        vec!["lint", "-v", "--log-level", "trace"],
-    ] {
-        let (code, out, err) = run_dx(root, &words, &[]);
-        assert_eq!(code, Some(2i32), "{words:?}: {err}");
-        assert!(out.is_empty(), "{words:?}: {out}");
-        assert!(err.contains("--log-level"), "{words:?}: {err}");
-    }
+    let (code, out, err) = run_dx(root, words, &[]);
+    assert_eq!(code, Some(2i32), "{words:?}: {err}");
+    assert!(out.is_empty(), "{words:?}: {out}");
+    assert!(err.contains("--log-level"), "{words:?}: {err}");
     scratch.close().expect("cleanup");
 }
 
 #[test]
-fn rust_log_does_not_change_dx_diagnostics() {
+fn log_level_flag_exits_two_before_running_with_an_equals_value() {
+    log_level_flag_exits_two_before_running(&["lint", "--log-level=debug"]);
+}
+
+#[test]
+fn log_level_flag_exits_two_before_running_with_a_separate_value() {
+    log_level_flag_exits_two_before_running(&["lint", "-v", "--log-level", "trace"]);
+}
+
+fn rust_log_does_not_change_dx_diagnostics(filter: &str) {
     let scratch = dx_test_scratch::scratch("dx-rust-log-").unwrap();
     let root = scratch.path();
     let marker = "dx invocation parsed";
-    for filter in ["trace", "info", "dx=trace", "off", "not a filter [", ""] {
-        let (code, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
-        assert_eq!(code, Some(0i32), "RUST_LOG={filter}: {err}");
-        assert!(
-            !err.contains(marker),
-            "default ignores RUST_LOG={filter}: {err}"
-        );
-        let (code_3, _, err_3) = run_dx(
-            root,
-            &["completion", "bash", "--verbose"],
-            &[("RUST_LOG", filter)],
-        );
-        assert_eq!(code_3, Some(0i32), "RUST_LOG={filter}: {err_3}");
-        assert!(
-            err_3.contains(marker),
-            "verbose ignores RUST_LOG={filter}: {err_3}"
-        );
-    }
+    let (code, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
+    assert_eq!(code, Some(0i32), "RUST_LOG={filter}: {err}");
+    assert!(
+        !err.contains(marker),
+        "default ignores RUST_LOG={filter}: {err}"
+    );
+    let (code_3, _, err_3) = run_dx(
+        root,
+        &["completion", "bash", "--verbose"],
+        &[("RUST_LOG", filter)],
+    );
+    assert_eq!(code_3, Some(0i32), "RUST_LOG={filter}: {err_3}");
+    assert!(
+        err_3.contains(marker),
+        "verbose ignores RUST_LOG={filter}: {err_3}"
+    );
+    scratch.close().expect("cleanup");
+}
+
+macro_rules! rust_log_tests {
+    ($($name:ident: $filter:expr;)*) => {
+        $(
+            #[test]
+            fn $name() {
+                rust_log_does_not_change_dx_diagnostics($filter);
+            }
+        )*
+    };
+}
+
+rust_log_tests! {
+    rust_log_trace_does_not_change_dx_diagnostics: "trace";
+    rust_log_info_does_not_change_dx_diagnostics: "info";
+    rust_log_dx_trace_does_not_change_dx_diagnostics: "dx=trace";
+    rust_log_off_does_not_change_dx_diagnostics: "off";
+    rust_log_invalid_filter_does_not_change_dx_diagnostics: "not a filter [";
+    rust_log_empty_does_not_change_dx_diagnostics: "";
+}
+
+#[test]
+fn verbose_without_rust_log_prints_the_diagnostics_marker() {
+    let scratch = dx_test_scratch::scratch("dx-rust-log-").unwrap();
+    let root = scratch.path();
+    let marker = "dx invocation parsed";
     let (code, _, err) = run_dx(root, &["completion", "bash", "--verbose"], &[]);
     assert_eq!(code, Some(0i32), "{err}");
     assert!(err.contains(marker), "{err}");
     scratch.close().expect("cleanup");
 }
 
-#[test]
-fn no_color_controls_auto_color_and_explicit_modes_win() {
+fn no_color_controls_auto_color_and_explicit_modes_win(
+    no_color: Option<&str>,
+    color: &str,
+    ansi: bool,
+) {
     let scratch = dx_test_scratch::scratch("dx-no-color-").unwrap();
     let root = scratch.path();
     let verbose = ["completion", "bash", "--verbose"];
     let escape = '\u{1b}';
-    for (no_color, color, ansi) in [
-        (None, "auto", false),
-        (Some("1"), "auto", false),
-        (Some(""), "auto", false),
-        (Some("1"), "never", false),
-        (Some(""), "always", true),
-        (Some("1"), "always", true),
-        (None, "always", true),
-    ] {
-        let color_arg = format!("--color={color}");
-        let mut words = verbose.to_vec();
-        words.push(&color_arg);
-        let mut envs = Vec::new();
-        if let Some(value) = no_color {
-            envs.push(("NO_COLOR", value));
-        }
-        let (code, out, err) = run_dx(root, &words, &envs);
-        assert_eq!(code, Some(0i32), "{no_color:?} {color}: {err}");
-        assert_eq!(
-            err.contains(escape),
-            ansi,
-            "NO_COLOR={no_color:?} --color={color}: {err:?}"
-        );
-        assert!(!out.contains(escape), "stdout stays plain: {out:?}");
+    let color_arg = format!("--color={color}");
+    let mut words = verbose.to_vec();
+    words.push(&color_arg);
+    let mut envs = Vec::new();
+    if let Some(value) = no_color {
+        envs.push(("NO_COLOR", value));
     }
+    let (code, out, err) = run_dx(root, &words, &envs);
+    assert_eq!(code, Some(0i32), "{no_color:?} {color}: {err}");
+    assert_eq!(
+        err.contains(escape),
+        ansi,
+        "NO_COLOR={no_color:?} --color={color}: {err:?}"
+    );
+    assert!(!out.contains(escape), "stdout stays plain: {out:?}");
     scratch.close().expect("cleanup");
+}
+
+macro_rules! no_color_tests {
+    ($($name:ident: $no_color:expr, $color:expr, $ansi:expr;)*) => {
+        $(
+            #[test]
+            fn $name() {
+                no_color_controls_auto_color_and_explicit_modes_win($no_color, $color, $ansi);
+            }
+        )*
+    };
+}
+
+no_color_tests! {
+    unset_no_color_leaves_auto_color_plain: None, "auto", false;
+    no_color_set_leaves_auto_color_plain: Some("1"), "auto", false;
+    empty_no_color_leaves_auto_color_plain: Some(""), "auto", false;
+    no_color_set_leaves_never_color_plain: Some("1"), "never", false;
+    empty_no_color_yields_to_always_color: Some(""), "always", true;
+    no_color_set_yields_to_always_color: Some("1"), "always", true;
+    unset_no_color_with_always_color: None, "always", true;
 }
 
 #[test]

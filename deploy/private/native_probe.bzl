@@ -5,8 +5,8 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 
 NATIVE_PROBE_COMPATIBLE = select({
-    "@platforms//os:linux": ["@platforms//cpu:x86_64"],
-    "@platforms//os:windows": ["@platforms//cpu:x86_64"],
+    Label("//core/env:linux_x86_64"): [],
+    Label("//core/env:windows_x86_64"): [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 

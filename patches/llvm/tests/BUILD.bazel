@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
@@ -44,11 +45,7 @@ platform_transition_filegroup(
 
 platform(
     name = "linux_arm64",
-    constraint_values = [
-        "@llvm//constraints/libc:gnu.2.39",
-        "@platforms//cpu:arm64",
-        "@platforms//os:linux",
-    ],
+    constraint_values = platform_constraints("linux_arm64") + ["@llvm//constraints/libc:gnu.2.39"],
 )
 
 platform_transition_filegroup(

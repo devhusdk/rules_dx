@@ -57,12 +57,12 @@ def names_unit_tests(name, size):
             expect_equal(
                 "os name on a native rule",
                 platforms_error(["android"], True),
-                "android needs a cpu: android_arm64 or android_x86_64",
+                "android needs a cpu: android_arm32 or android_arm64 or android_x86_64",
             ),
             expect_equal("duplicate entry", platforms_error(["linux_arm64", "linux_arm64"], False), "platforms lists linux_arm64 twice"),
             expect_equal(
                 "unknown entry",
-                platforms_error(["linux_amd64"], False).startswith("unknown platform linux_amd64: use one of android, android_arm64,"),
+                platforms_error(["linux_amd64"], False).startswith("unknown platform linux_amd64: use one of android, android_arm32, android_arm64,"),
                 True,
             ),
         ],
@@ -162,7 +162,7 @@ def transition_unit_tests(name, size):
             expect_equal("os-only windows entry moves to x86_64 from linux", move_to(["windows"], "linux_x86_64"), "windows_x86_64"),
             expect_equal(
                 "unknown entry fails the transition with the list error",
-                transition_error("", ["linux_amd64"], {}).startswith("unknown platform linux_amd64: use one of android, android_arm64,"),
+                transition_error("", ["linux_amd64"], {}).startswith("unknown platform linux_amd64: use one of android, android_arm32, android_arm64,"),
                 True,
             ),
             expect_equal("duplicate entry fails the transition", transition_error("", ["web", "web"], {}), "platforms lists web twice"),
@@ -237,7 +237,7 @@ def unknown_current_tests(name, size):
         name = name,
         size = size,
         target_under_test = "//platforms:current",
-        expected_failure_substring = "invalid value 'android'. Allowed values are [\"\", \"android_arm64\", \"android_x86_64\",",
+        expected_failure_substring = "invalid value 'android'. Allowed values are [\"\", \"android_arm32\", \"android_arm64\", \"android_x86_64\",",
     )
 
 def select_analysis_tests(name, size):

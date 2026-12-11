@@ -6,8 +6,8 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 _LINUX = select({
-    "@platforms//cpu:arm64": ["@platforms//os:linux"],
-    "@platforms//cpu:x86_64": ["@platforms//os:linux"],
+    "//core/env:linux_arm64": [],
+    "//core/env:linux_x86_64": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 

@@ -7,11 +7,9 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-_LINUX = [
-    "@platforms//os:linux",
-] + select({
-    "@platforms//cpu:arm64": [],
-    "@platforms//cpu:x86_64": [],
+_LINUX = select({
+    "//core/env:linux_arm64": [],
+    "//core/env:linux_x86_64": [],
     "//conditions:default": ["@platforms//:incompatible"],
 })
 

@@ -1232,6 +1232,10 @@ fn bazel_head_settings_follow_options_for_build_like_verbs_only() {
     assert_eq!(bare.argv("build").len() + 1, head.argv("build").len());
 }
 
+fn startup_argv(startup_options: &[String]) -> Vec<String> {
+    launcher_head(current(), startup_options)
+}
+
 #[test]
 fn command_head_matches_the_hand_assembled_launcher_verb_and_verb_options() {
     let policy = current();

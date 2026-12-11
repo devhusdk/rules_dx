@@ -785,13 +785,6 @@ pub fn settingless_argv(verb: SettinglessVerb, startup_options: &[String]) -> Ve
 #[cfg(test)]
 #[must_use]
 #[inline]
-pub(crate) fn startup_argv(startup_options: &[String]) -> Vec<String> {
-    launcher_head(current(), startup_options)
-}
-
-#[cfg(test)]
-#[must_use]
-#[inline]
 pub fn startup_argv_with(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
     launcher_head(policy, startup_options)
 }

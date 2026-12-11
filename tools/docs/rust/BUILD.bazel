@@ -63,7 +63,6 @@ rust_test(
         "DX_RUST_EXTRACT": "$(rootpath @dx_prebuilt//dx:rust_extract)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",

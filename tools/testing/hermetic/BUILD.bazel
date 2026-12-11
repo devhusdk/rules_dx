@@ -101,10 +101,12 @@ rust_test(
     data = [
         ":cpp_rust_manifest",
         "//dx/launch:dx",
+        "//tools/testing/stub_tool",
     ],
     env = {
         "DX_HERMETIC_DX": "$(rootpath //dx/launch:dx)",
         "DX_HERMETIC_MANIFEST": "$(rootpath :cpp_rust_manifest)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     target_compatible_with = MANIFEST_HOSTS,
     deps = [

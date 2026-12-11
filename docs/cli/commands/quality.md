@@ -17,9 +17,9 @@ dx format --apply //cli/...
 ## Usage
 
 ```text
-dx lint [--apply] [--diff] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
-dx typecheck [--apply] [--diff] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
-dx format [--apply] [--diff] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
+dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [--affected [--since <ref>|--base <ref>] [--lint-scope direct|closure]] [scope ...] [-- bazel-options ...]
+dx typecheck [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
+dx format [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--base <ref>]] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -27,11 +27,11 @@ dx format [--apply] [--diff] [--here] [--affected [--since <ref>|--base <ref>]] 
 | Flag | What it does |
 | --- | --- |
 | `--apply` | Write validated fixes. Text output prints `Applied: <path>` per file, then `Applied N file(s).` |
-| `--unsafe` | With `--apply` or `--diff`, also include the fixes a tool marks unsafe (ruff unsafe fixes, clippy `MaybeIncorrect`). Without either, exit `2`. JSON `command_started` carries `"unsafe_fixes": true`. Other tools apply only their safe fixes. |
+| `--unsafe` | With `--apply` or `--diff`, also include the fixes a tool marks unsafe (ruff unsafe fixes, clippy `MaybeIncorrect`). clippy applies its `MachineApplicable` suggestions with plain `--apply`. Without either, exit `2`. JSON `command_started` carries `"unsafe_fixes": true`. Other tools apply only their safe fixes. |
 | `--breaking-against[=REF]` | `lint` only. Also run `buf breaking` against the merge base of `HEAD` and `REF` (default `origin/HEAD`). |
 | `--online` | `lint` only. Check external links too. Needs network. |
 | `--platforms <host,...>` | `lint` only. Lint the selected targets for each listed host from this host: `linux_x86_64`, `linux_arm64`, `macos_x86_64`, `macos_arm64`, `windows_x86_64` or `windows_arm64`. Repeatable; comma separated. `dx` runs one build per host with `--platforms=@rules_dx//tools/platforms:<host>` and reports the findings of all hosts together, with the usual policy filtering. A finding that every host reports prints once. It covers Rust (clippy), Go (the `nogo` analyzers) and C and C++ (clang-tidy and compiler diagnostics). Check only: with `--apply` or `--diff`, exit `2`. A host whose build fails makes the result incomplete and exits with Bazel's code. |
-| `--diff` | Print a unified patch of the proposed fixes instead of findings. |
+| `--diff` | Print the edits as a unified patch on stdout instead of findings, and write nothing. With `--apply`, print the patch of what was written. Cannot be combined with `--output json`. |
 | `--fail-on info\|warning\|error` | Severity that fails the run. Default `warning`. |
 | `--report sarif=<dest>` | Write a SARIF report. Repeatable. `lint` and `typecheck` only; `format` has no report. |
 | `-o, --output text\|json` | Choose the output format. Default `text`, or `json` when a coding agent runs dx. |

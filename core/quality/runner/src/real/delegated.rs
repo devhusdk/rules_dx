@@ -400,18 +400,27 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let workspaces: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+        let mut findings = Self::clippy_upstream_findings(tool_id, tool, &workspaces)?;
+        for found in &mut findings {
+            let absolute = reanchor(tool_id, pairs, &found.file)?;
+            found.file = absolute.to_string_lossy().into_owned();
+        }
+        Ok(findings)
+    }
+
+    pub(super) fn clippy_upstream_findings(
+        tool_id: &str,
+        tool: &RealTool,
+        workspaces: &[&str],
+    ) -> Result<Vec<FileFinding>, RunnerError> {
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
             let bytes = std::fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parse_clippy(&bytes, Some(0i32), &workspaces),
+                parse_clippy(&bytes, Some(0i32), workspaces),
             )?);
-        }
-        for found in &mut findings {
-            let absolute = reanchor(tool_id, pairs, &found.file)?;
-            found.file = absolute.to_string_lossy().into_owned();
         }
         Ok(findings)
     }

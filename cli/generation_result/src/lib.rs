@@ -123,12 +123,6 @@ pub enum FileText<'a> {
     Modified(ModificationText<'a>),
 }
 
-#[must_use]
-#[inline]
-pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
-    dx_digest::blake3(bytes)
-}
-
 fn check_path(at: &str, path: &str) -> Result<(), Error> {
     match dx_path::reject_reason(path) {
         Some(reason) => Err(Error::BadPath {
@@ -185,7 +179,7 @@ fn modification_text<'a>(
             found: modification.original_digest.len(),
         });
     }
-    if modification.original_digest.as_slice() != digest(original.as_bytes()) {
+    if modification.original_digest.as_slice() != dx_digest::blake3(original.as_bytes()) {
         return Err(Error::DigestMismatch {
             path: path.to_owned(),
         });
@@ -503,7 +497,7 @@ mod tests {
 
     fn modification(content: &[u8]) -> Modification {
         Modification {
-            original_digest: digest(content).to_vec(),
+            original_digest: dx_digest::blake3(content).to_vec(),
             original_content: content.to_vec(),
             edits: vec![Edit {
                 start_byte: 0,
@@ -683,7 +677,7 @@ mod tests {
             0xc9, 0x49, 0x9b, 0xcb, 0x25, 0xc9, 0xad, 0xc1, 0x12, 0xb7, 0xcc, 0x9a, 0x93, 0xca,
             0xe4, 0x1f, 0x32, 0x62,
         ];
-        assert_eq!(digest(b""), expected);
+        assert_eq!(dx_digest::blake3(b""), expected);
         let manifest = sample(Mode::Default);
         let bytes = encode_validated(&manifest).unwrap();
         assert_eq!(decode_validated(&bytes).unwrap(), manifest);
@@ -883,7 +877,7 @@ mod tests {
             file_text(&modified.files[0]).unwrap(),
             FileText::Modified(ModificationText {
                 original: "abc\n",
-                original_digest: digest(b"abc\n").as_slice(),
+                original_digest: dx_digest::blake3(b"abc\n").as_slice(),
                 edits: vec![
                     Replacement {
                         start_byte: 0,

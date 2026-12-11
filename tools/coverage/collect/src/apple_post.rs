@@ -3,7 +3,7 @@ use crate::collect;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 const CANDIDATE_DEPTH: usize = 8;
 const CANDIDATE_LIMIT: usize = 20;
@@ -86,15 +86,16 @@ fn export(
     let cov = &tools.llvm_cov;
     let scratch = PathBuf::from(env::var("TEST_TMPDIR").unwrap_or_else(|_| ".".into()));
     let merged = scratch.join("_dx_merged.profdata");
-    let merge = Command::new(&profdata)
-        .args(profdata_args)
-        .args(["merge", "--sparse"])
-        .args(profiles)
-        .arg("--output")
-        .arg(&merged)
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", profdata.display()))?;
-    if !merge.status.success() {
+    let merge = crate::run_tool(
+        Command::new(&profdata)
+            .args(profdata_args)
+            .args(["merge", "--sparse"])
+            .args(profiles)
+            .arg("--output")
+            .arg(&merged),
+        &profdata,
+    )?;
+    if !merge.success() {
         return Err(format!(
             "llvm-profdata merge failed:\n{}",
             String::from_utf8_lossy(&merge.stderr)
@@ -102,20 +103,18 @@ fn export(
     }
     let arch = apple::llvm_arch(env::consts::ARCH);
     let manifest = env::var("COVERAGE_MANIFEST").ok();
-    let exported = Command::new(cov)
-        .args(apple::export_args(
+    let exported = crate::run_tool(
+        Command::new(cov).args(apple::export_args(
             &merged,
             root,
             objects,
             arch,
             manifest.as_deref(),
-        ))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", cov.display()))?;
+        )),
+        cov,
+    )?;
     crate::remove_scratch(&merged);
-    if !exported.status.success() {
+    if !exported.success() {
         let stderr = String::from_utf8_lossy(&exported.stderr);
         if stderr.contains("no coverage data found") {
             crate::warn("dx apple coverage: llvm-cov found no coverage data");

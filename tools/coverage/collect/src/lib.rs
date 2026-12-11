@@ -1,8 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 extern crate alloc;
 
 pub mod apple;
@@ -11,11 +6,16 @@ mod collect;
 mod gcov;
 mod linemap;
 
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+
+use dx_process_core::capture::{Captured, run_captured};
+
+const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
 
 macro_rules! debug_log {
     ($($arg:tt)*) => {
@@ -223,13 +223,14 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
         let copied = gcda.with_extension("gcno");
         let _bytes = fs::copy(&note, &copied)
             .map_err(|error| format!("cannot copy {}: {error}", note.display()))?;
-        let out = Command::new(&tool)
-            .args(gcov::gcov_args(dir, &gcda))
-            .current_dir(&ctx.execroot)
-            .env_remove("COVERAGE_DIR")
-            .output()
-            .map_err(|error| format!("cannot run {}: {error}", tool.display()))?;
-        if !out.status.success() {
+        let out = run_tool(
+            Command::new(&tool)
+                .args(gcov::gcov_args(dir, &gcda))
+                .current_dir(&ctx.execroot)
+                .env_remove("COVERAGE_DIR"),
+            &tool,
+        )?;
+        if !out.success() {
             return Err(format!(
                 "gcov failed:\n{}",
                 String::from_utf8_lossy(&out.stderr)
@@ -252,15 +253,10 @@ fn export(
     profile: &Path,
 ) -> Result<String, String> {
     let mut cmd = Command::new(cov);
-    let _builder = cmd
-        .args(collect::export_args(profile, &ctx.execroot, objects))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let _builder = cmd.args(collect::export_args(profile, &ctx.execroot, objects));
     debug_log!("Spawning {cmd:#?}");
-    let out = cmd
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", cov.display()))?;
-    if !out.status.success() {
+    let out = run_tool(&mut cmd, cov)?;
+    if !out.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         if stderr.contains("no coverage data found") {
             let listed: Vec<String> = objects
@@ -285,6 +281,11 @@ fn export(
     Ok(remapped)
 }
 
+pub(crate) fn run_tool(command: &mut Command, tool: &Path) -> Result<Captured, String> {
+    run_captured(command, TOOL_TIMEOUT)
+        .map_err(|error| format!("cannot run {}: {error}", tool.display()))
+}
+
 fn merge(profdata: &Path, inputs: &[PathBuf], output: &Path) -> Result<(), String> {
     let mut cmd = Command::new(profdata);
     let _builder = cmd
@@ -294,10 +295,8 @@ fn merge(profdata: &Path, inputs: &[PathBuf], output: &Path) -> Result<(), Strin
         .arg("--output")
         .arg(output);
     debug_log!("Spawning {cmd:#?}");
-    let out = cmd
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", profdata.display()))?;
-    if out.status.success() {
+    let out = run_tool(&mut cmd, profdata)?;
+    if out.success() {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&out.stderr).into_owned())

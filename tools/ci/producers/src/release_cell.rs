@@ -1,13 +1,16 @@
 use core::time::Duration;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_process_core::capture::run_checked;
+use dx_process_core::capture::{run_captured, run_checked};
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
@@ -165,14 +168,11 @@ impl Bazel {
     }
 
     fn run(&self, args: &[&str]) -> Result<(), String> {
-        let status = self
-            .command(args)
-            .status()
-            .map_err(|error| format!("spawn bazel: {error}"))?;
-        if status.success() {
+        let outcome = streamed(&self.command(args))?;
+        if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
             Ok(())
         } else {
-            Err(format!("bazel {} failed: {status}", args.join(" ")))
+            Err(format!("bazel {} failed: {outcome:?}", args.join(" ")))
         }
     }
 
@@ -268,12 +268,9 @@ fn make_writable(_path: &Path) -> Result<(), String> {
 }
 
 fn codesign(args: &[&str], path: &Path) -> Result<bool, String> {
-    Command::new(CODESIGN)
-        .args(args)
-        .arg(path)
-        .status()
-        .map(|status| status.success())
-        .map_err(|error| format!("spawn {CODESIGN}: {error}"))
+    run_captured(Command::new(CODESIGN).args(args).arg(path), TOOL_TIMEOUT)
+        .map(|run| run.success())
+        .map_err(|error| error.to_string())
 }
 
 fn checksum_line(file: &Path, name: &str) -> Result<String, String> {
@@ -638,14 +635,28 @@ fn qualify_cell(env: &Env, out: &Path, inputs: &QualifyInputs<'_>) -> Result<(),
         .arg("--out")
         .arg(out.join(format!("{}.json", env.cell)))
         .args(inputs.qualify_symbols);
-    let status = qualify
-        .status()
-        .map_err(|error| format!("spawn {}: {error}", inputs.tool.display()))?;
-    if status.success() {
+    let outcome = streamed(&qualify)?;
+    if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
         Ok(())
     } else {
-        Err(format!("release_cell qualify failed: {status}"))
+        Err(format!("release_cell qualify failed: {outcome:?}"))
     }
+}
+
+fn streamed(command: &Command) -> Result<StreamOutcome, String> {
+    let argv = iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(OsStr::to_owned)
+        .collect();
+    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
+    let spec = StreamSpec::new(
+        argv,
+        cwd,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        lifecycle::stream_group(),
+    );
+    lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+        .map_err(|error| format!("spawn {}: {error}", command.get_program().to_string_lossy()))
 }
 
 fn run_output(command: &mut Command, timeout: Duration) -> Result<String, String> {

@@ -1,8 +1,3 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 extern crate alloc;
 
 #[cfg(test)]
@@ -11,14 +6,18 @@ mod lib_tests;
 use alloc::collections::BTreeSet;
 use core::error::Error;
 use core::fmt;
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf, StripPrefixError};
 
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_process_core::capture::{RunError, run_captured};
+
+const MDBOOK_TIMEOUT: Duration = Duration::from_mins(10);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
@@ -86,8 +85,8 @@ pub enum BuildError {
         route: String,
     },
     MdbookExit {
+        code: Option<i32>,
         mdbook: String,
-        status: ExitStatus,
     },
     MdbookReported {
         line: String,
@@ -111,7 +110,7 @@ pub enum BuildError {
     },
     RunMdbook {
         mdbook: String,
-        source: io::Error,
+        source: RunError,
     },
     Stage {
         from: PathBuf,
@@ -183,12 +182,10 @@ impl fmt::Display for BuildError {
                 write!(f, "cannot run mdbook '{mdbook}': {source}")
             }
             Self::MdbookReported { ref line } => write!(f, "mdbook reported {line}"),
-            Self::MdbookExit {
-                ref mdbook,
-                ref status,
-            } => {
-                write!(f, "mdbook {mdbook} exited with {status}")
-            }
+            Self::MdbookExit { ref mdbook, code } => match code {
+                Some(code) => write!(f, "mdbook {mdbook} exited with code {code}"),
+                None => write!(f, "mdbook {mdbook} was killed by a signal"),
+            },
             Self::NoRenderedIndex {
                 ref index,
                 ref route,
@@ -217,9 +214,9 @@ impl Error for BuildError {
         match *self {
             Self::Io(ref error) => Some(error),
             Self::OutsideApiTree { ref source, .. } => Some(source),
+            Self::RunMdbook { ref source, .. } => Some(source),
             Self::Staging(ref source)
             | Self::Stage { ref source, .. }
-            | Self::RunMdbook { ref source, .. }
             | Self::Alias { ref source, .. } => Some(source),
             Self::EmptyRoute
             | Self::NotMarkdown { .. }
@@ -445,12 +442,14 @@ pub fn run(options: &Options) -> Result<(), BuildError> {
     if let Some(parent) = out.parent() {
         path_io::create_dir_all(parent)?;
     }
-    let build = Command::new(&options.mdbook)
-        .arg("build")
-        .arg("--dest-dir")
-        .arg(&out)
-        .arg(&book)
-        .output();
+    let build = run_captured(
+        Command::new(&options.mdbook)
+            .arg("build")
+            .arg("--dest-dir")
+            .arg(&out)
+            .arg(&book),
+        MDBOOK_TIMEOUT,
+    );
     drop(scratch);
     let output = build.map_err(|source| BuildError::RunMdbook {
         mdbook: options.mdbook.clone(),
@@ -462,10 +461,10 @@ pub fn run(options: &Options) -> Result<(), BuildError> {
         String::from_utf8_lossy(&output.stderr)
     );
     check_log(&log)?;
-    if !output.status.success() {
+    if !output.success() {
         return Err(BuildError::MdbookExit {
+            code: output.code,
             mdbook: options.mdbook.clone(),
-            status: output.status,
         });
     }
     write_aliases(&pages, &out)

@@ -98,6 +98,7 @@ rust_binary(
     deps = all_crate_deps(normal = True) + [
         ":support_matrix",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/process_core:dx_process_core",
     ],
 )
 

@@ -554,6 +554,7 @@ rust_test(
     ],
     env = {"LLVM_OTOOL": "$(rlocationpath @llvm//tools:llvm-otool)"},
     target_compatible_with = ["@platforms//os:macos"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 starlark_test(

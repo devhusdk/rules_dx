@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -96,7 +92,7 @@ mod tests {
         argv.push(output_flag.replace(OBJECT_TOKEN, &object.display().to_string()));
         let output = Command::new(&argv[0])
             .args(&argv[1..])
-            .output()
+            .run_output()
             .expect("the qualified driver runs");
         let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
         text.push_str(&String::from_utf8_lossy(&output.stderr));

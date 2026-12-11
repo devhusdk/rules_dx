@@ -1,11 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
 
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::process::Command;
 
@@ -26,7 +22,7 @@ mod tests {
         } else {
             armed
         };
-        let output = selected.output().expect("run rego_test");
+        let output = selected.run_output().expect("run rego_test");
         let text = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),

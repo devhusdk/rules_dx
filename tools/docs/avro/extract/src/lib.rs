@@ -113,6 +113,18 @@ struct Builder<'a> {
     symbols: BTreeMap<String, Symbol>,
 }
 
+struct Entry<'doc> {
+    id: String,
+    display: String,
+    kind: SymbolKind,
+    signature: String,
+    doc: &'doc str,
+    line: u64,
+    parent: Option<String>,
+    params: Vec<Param>,
+    returns: Option<Returns>,
+}
+
 impl Builder<'_> {
     fn enumeration(&mut self, value: &Value, enclosing: &str) {
         let (namespace, simple) = split_name(value, enclosing);
@@ -121,30 +133,30 @@ impl Builder<'_> {
         }
         let id = self.id_of(&namespace, &simple, None);
         let line = self.find_line(&simple, 1);
-        self.push(
-            id.clone(),
-            full_name(&namespace, &simple),
-            SymbolKind::Enum,
-            format!("enum {simple}"),
-            str_of(value, "doc"),
+        self.push(Entry {
+            id: id.clone(),
+            display: full_name(&namespace, &simple),
+            kind: SymbolKind::Enum,
+            signature: format!("enum {simple}"),
+            doc: str_of(value, "doc"),
             line,
-            None,
-            Vec::new(),
-            None,
-        );
+            parent: None,
+            params: Vec::new(),
+            returns: None,
+        });
         let symbols = value.get("symbols").and_then(Value::as_array);
         for symbol in symbols.into_iter().flatten().filter_map(Value::as_str) {
-            self.push(
-                self.id_of(&namespace, &simple, Some(symbol)),
-                format!("{}.{symbol}", full_name(&namespace, &simple)),
-                SymbolKind::EnumVariant,
-                symbol.to_owned(),
-                "",
+            self.push(Entry {
+                id: self.id_of(&namespace, &simple, Some(symbol)),
+                display: format!("{}.{symbol}", full_name(&namespace, &simple)),
+                kind: SymbolKind::EnumVariant,
+                signature: symbol.to_owned(),
+                doc: "",
                 line,
-                Some(id.clone()),
-                Vec::new(),
-                None,
-            );
+                parent: Some(id.clone()),
+                params: Vec::new(),
+                returns: None,
+            });
         }
     }
 
@@ -169,17 +181,17 @@ impl Builder<'_> {
         }
         let size = value.get("size").and_then(Value::as_u64).unwrap_or(0);
         let line = self.find_line(&simple, 1);
-        self.push(
-            self.id_of(&namespace, &simple, None),
-            full_name(&namespace, &simple),
-            SymbolKind::TypeAlias,
-            format!("fixed {simple}({size})"),
-            str_of(value, "doc"),
+        self.push(Entry {
+            id: self.id_of(&namespace, &simple, None),
+            display: full_name(&namespace, &simple),
+            kind: SymbolKind::TypeAlias,
+            signature: format!("fixed {simple}({size})"),
+            doc: str_of(value, "doc"),
             line,
-            None,
-            Vec::new(),
-            None,
-        );
+            parent: None,
+            params: Vec::new(),
+            returns: None,
+        });
     }
 
     fn id_of(&self, namespace: &str, simple: &str, member: Option<&str>) -> String {
@@ -217,17 +229,17 @@ impl Builder<'_> {
             return;
         }
         let id = self.id_of(&namespace, &simple, None);
-        self.push(
-            id.clone(),
-            full_name(&namespace, &simple),
-            SymbolKind::Interface,
-            format!("protocol {simple}"),
-            str_of(value, "doc"),
-            0,
-            None,
-            Vec::new(),
-            None,
-        );
+        self.push(Entry {
+            id: id.clone(),
+            display: full_name(&namespace, &simple),
+            kind: SymbolKind::Interface,
+            signature: format!("protocol {simple}"),
+            doc: str_of(value, "doc"),
+            line: 0,
+            parent: None,
+            params: Vec::new(),
+            returns: None,
+        });
         for ty in value
             .get("types")
             .and_then(Value::as_array)
@@ -271,20 +283,20 @@ impl Builder<'_> {
             if message.get("one-way").and_then(Value::as_bool) == Some(true) {
                 signature.push_str(" (one-way)");
             }
-            self.push(
-                self.id_of(&namespace, &simple, Some(message_name)),
-                format!("{}.{message_name}", full_name(&namespace, &simple)),
-                SymbolKind::Method,
+            self.push(Entry {
+                id: self.id_of(&namespace, &simple, Some(message_name)),
+                display: format!("{}.{message_name}", full_name(&namespace, &simple)),
+                kind: SymbolKind::Method,
                 signature,
-                str_of(message, "doc"),
-                0,
-                Some(id.clone()),
+                doc: str_of(message, "doc"),
+                line: 0,
+                parent: Some(id.clone()),
                 params,
-                Some(Returns {
+                returns: Some(Returns {
                     r#type: response,
                     doc: String::new(),
                 }),
-            );
+            });
             for ty in message
                 .get("request")
                 .and_then(Value::as_array)
@@ -296,22 +308,18 @@ impl Builder<'_> {
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "each argument is a distinct input of the call"
-    )]
-    fn push(
-        &mut self,
-        id: String,
-        display: String,
-        kind: SymbolKind,
-        signature: String,
-        doc: &str,
-        line: u64,
-        parent: Option<String>,
-        params: Vec<Param>,
-        returns: Option<Returns>,
-    ) {
+    fn push(&mut self, entry: Entry<'_>) {
+        let Entry {
+            id,
+            display,
+            kind,
+            signature,
+            doc,
+            line,
+            parent,
+            params,
+            returns,
+        } = entry;
         let doc = doc.trim().to_owned();
         let mut extensions = Vec::new();
         if doc.is_empty() {
@@ -363,17 +371,17 @@ impl Builder<'_> {
         } else {
             "record"
         };
-        self.push(
-            id.clone(),
-            full_name(&namespace, &simple),
-            SymbolKind::Class,
-            format!("{keyword} {simple}"),
-            str_of(value, "doc"),
+        self.push(Entry {
+            id: id.clone(),
+            display: full_name(&namespace, &simple),
+            kind: SymbolKind::Class,
+            signature: format!("{keyword} {simple}"),
+            doc: str_of(value, "doc"),
             line,
-            None,
-            Vec::new(),
-            None,
-        );
+            parent: None,
+            params: Vec::new(),
+            returns: None,
+        });
         let fields = value.get("fields").and_then(Value::as_array);
         for field in fields.into_iter().flatten() {
             let name = str_of(field, "name");
@@ -390,17 +398,17 @@ impl Builder<'_> {
             } else {
                 self.find_line(name, line)
             };
-            self.push(
-                self.id_of(&namespace, &simple, Some(name)),
-                format!("{}.{name}", full_name(&namespace, &simple)),
-                SymbolKind::Field,
+            self.push(Entry {
+                id: self.id_of(&namespace, &simple, Some(name)),
+                display: format!("{}.{name}", full_name(&namespace, &simple)),
+                kind: SymbolKind::Field,
                 signature,
-                str_of(field, "doc"),
-                field_line,
-                Some(id.clone()),
-                Vec::new(),
-                None,
-            );
+                doc: str_of(field, "doc"),
+                line: field_line,
+                parent: Some(id.clone()),
+                params: Vec::new(),
+                returns: None,
+            });
             self.walk(ty, &namespace);
         }
     }

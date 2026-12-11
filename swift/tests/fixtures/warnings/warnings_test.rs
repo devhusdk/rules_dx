@@ -1,11 +1,8 @@
 //! Checks that `-warnings-as-errors` fails a Swift warning.
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
 
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -21,7 +18,7 @@ mod tests {
             .arg(module_cache)
             .args(flags)
             .arg(source)
-            .output()
+            .run_output()
             .expect("run swift");
         let text = format!(
             "{}{}",

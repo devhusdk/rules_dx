@@ -1,15 +1,14 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, Write as _};
+use std::iter;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use runfiles::Runfiles;
+
+const RUNFILES_VARS: [&str; 3] = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "JAVA_RUNFILES"];
 
 fn warn(message: &str) {
     let _ignored: io::Result<()> = writeln!(io::stderr(), "repin_all: {message}");
@@ -35,15 +34,20 @@ fn main() -> ExitCode {
         args.push(option);
     }
     args.extend(user_args);
-    let status = Command::new(&dx)
-        .args(&args)
-        .current_dir(&workspace)
-        .env_remove("RUNFILES_DIR")
-        .env_remove("RUNFILES_MANIFEST_FILE")
-        .env_remove("JAVA_RUNFILES")
-        .status();
-    let code = match status {
-        Ok(done) => done.code().unwrap_or(1i32),
+    let vars = env::vars_os()
+        .filter(|(key, _)| !RUNFILES_VARS.iter().any(|name| key == *name))
+        .collect();
+    let spec = StreamSpec::new(
+        iter::once(dx.clone().into_os_string())
+            .chain(args)
+            .collect(),
+        PathBuf::from(workspace),
+        EnvPolicy::Controlled { vars },
+        lifecycle::stream_group(),
+    );
+    let code = match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
+        Ok(StreamOutcome::Exited(exit)) => exit.code().unwrap_or(1i32),
+        Ok(_) => 1i32,
         Err(error) => {
             warn(&format!("cannot run {}: {error}", dx.display()));
             1i32

@@ -295,30 +295,30 @@ fn member_symbol(
         | SymbolKind::Event
         | SymbolKind::Slot => format!("{}.{short}", parent.name),
     };
-    let mut symbol = symbol(
-        format!(
+    let mut symbol = symbol(SymbolParts {
+        id: format!(
             "{}{}.{}",
             parent.prefix,
             qualified(parent.name),
             qualified(short)
         ),
-        item_kind,
-        signature,
-        short.to_owned(),
-        body(
+        kind: item_kind,
+        signature_text: signature,
+        display_name: short.to_owned(),
+        doc: body(
             &string(item, "summary", &item_at)?,
             &string(item, "description", &item_at)?,
         ),
         params,
         returns,
-        SourceRef {
+        source: SourceRef {
             file: parent.file.to_owned(),
             line: number(item, "line", &item_at)?,
             generated: parent.generated,
         },
-        Some(parent.id.to_owned()),
-        parent.config,
-    );
+        member_of: Some(parent.id.to_owned()),
+        config: parent.config,
+    });
     let examples = strings(item, "usage", &item_at)?;
     symbol.examples = examples.iter().map(|example| normalize(example)).collect();
     Ok(Some(symbol))
@@ -366,22 +366,22 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
             &string(module, "summary", &named_at)?,
             &string(module, "description", &named_at)?,
         );
-        symbols.push(symbol(
-            module_id.clone(),
+        symbols.push(symbol(SymbolParts {
+            id: module_id.clone(),
             kind,
-            format!("module {name}"),
-            name.clone(),
+            signature_text: format!("module {name}"),
+            display_name: name.clone(),
             doc,
-            Vec::new(),
-            None,
-            SourceRef {
+            params: Vec::new(),
+            returns: None,
+            source: SourceRef {
                 file: file.clone(),
                 line: number(module, "line", &named_at)?,
                 generated,
             },
-            None,
-            &config,
-        ));
+            member_of: None,
+            config: &config,
+        }));
         let parent = Parent {
             at: &named_at,
             config: &config,
@@ -410,11 +410,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
     Ok(shard)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input of the call"
-)]
-fn symbol(
+struct SymbolParts<'config> {
     id: String,
     kind: SymbolKind,
     signature_text: String,
@@ -424,8 +420,22 @@ fn symbol(
     returns: Option<Returns>,
     source: SourceRef,
     member_of: Option<String>,
-    config: &str,
-) -> Symbol {
+    config: &'config str,
+}
+
+fn symbol(parts: SymbolParts<'_>) -> Symbol {
+    let SymbolParts {
+        id,
+        kind,
+        signature_text,
+        display_name,
+        doc,
+        params,
+        returns,
+        source,
+        member_of,
+        config,
+    } = parts;
     let mut incomplete = Vec::new();
     if doc.is_empty() {
         incomplete.push("doc");

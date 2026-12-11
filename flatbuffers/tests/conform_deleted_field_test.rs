@@ -1,10 +1,6 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::process::Command;
 
@@ -20,7 +16,7 @@ mod tests {
             .args(["--conform-includes", ".", "-o"])
             .arg(out)
             .arg(&library)
-            .output()
+            .run_output()
             .expect("run flatc");
         let text = format!(
             "{}{}",

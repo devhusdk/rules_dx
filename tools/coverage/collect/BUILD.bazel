@@ -27,7 +27,7 @@ rust_library(
     crate_name = "collect_native",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True),
+    deps = all_crate_deps(normal = True) + ["//cli/process_core:dx_process_core"],
 )
 
 rust_binary(
@@ -82,7 +82,7 @@ rust_test(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
     ],
-    deps = [],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rust_test(

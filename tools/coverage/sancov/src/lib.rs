@@ -1,28 +1,26 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs the test and the pinned llvm tools, which exit on their own"
-)]
-
+use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::iter;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
 use dx_error::stdio::eprint_line;
+use dx_process_core::capture::run_captured_with_input;
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+
+const TOOL_TIMEOUT: Duration = Duration::from_mins(10);
 
 fn resolve(runfiles: &runfiles::Runfiles, var: &str) -> Result<PathBuf, String> {
     let key = env::var(var).map_err(|error| format!("{var}: {error}"))?;
     runfiles::rlocation!(runfiles, &key).ok_or_else(|| format!("cannot resolve {var}={key}"))
 }
 
-fn checked(command: &mut Command, what: &str) -> Result<Vec<u8>, String> {
-    let out = command
-        .stderr(Stdio::piped())
-        .stdout(Stdio::piped())
-        .output()
+fn checked(command: &mut Command, input: Option<&[u8]>, what: &str) -> Result<Vec<u8>, String> {
+    let out = run_captured_with_input(command, input, TOOL_TIMEOUT)
         .map_err(|error| format!("cannot run {what}: {error}"))?;
-    if !out.status.success() {
+    if !out.success() {
         return Err(format!(
             "{what} failed:\n{}",
             String::from_utf8_lossy(&out.stderr)
@@ -43,6 +41,7 @@ fn symbolize(
         let dsym = scratch.join("test.dSYM");
         let _log = checked(
             Command::new(tool).arg(test).arg("-o").arg(&dsym),
+            None,
             "dsymutil",
         )?;
         let mut hint = OsString::from("--dsym-hint=");
@@ -57,13 +56,9 @@ fn symbolize(
         addresses.push_str(address);
         addresses.push('\n');
     }
-    let input = scratch.join("addresses.txt");
-    fs::write(&input, addresses)
-        .map_err(|error| format!("cannot write {}: {error}", input.display()))?;
-    let stdin = fs::File::open(&input)
-        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let out = checked(
-        Command::new(symbolizer).args(&args).stdin(stdin),
+        Command::new(symbolizer).args(&args),
+        Some(addresses.as_bytes()),
         "llvm-symbolizer",
     )?;
     String::from_utf8(out).map_err(|error| format!("llvm-symbolizer wrote non-UTF-8: {error}"))
@@ -79,19 +74,30 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     fs::create_dir_all(&scratch)
         .map_err(|error| format!("cannot create {}: {error}", scratch.display()))?;
     let pcs_path = scratch.join("pcs.txt");
-    let mut command = Command::new(&test);
-    let configured = command.args(args).env_remove("DX_RUNTIME_TOOL");
-    let status = if coverage_dir.is_some() {
-        configured.env("DX_SANCOV_PCS", &pcs_path)
-    } else {
-        configured
+    let mut vars: Vec<(OsString, OsString)> = env::vars_os()
+        .filter(|(key, _)| key != "DX_RUNTIME_TOOL")
+        .collect();
+    if coverage_dir.is_some() {
+        vars.push(("DX_SANCOV_PCS".into(), pcs_path.clone().into_os_string()));
     }
-    .status()
-    .map_err(|error| format!("cannot run {}: {error}", test.display()))?;
-    let code = status
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1);
+    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
+    let spec = StreamSpec::new(
+        iter::once(test.clone().into_os_string())
+            .chain(args.iter().cloned())
+            .collect(),
+        cwd,
+        EnvPolicy::Controlled { vars },
+        lifecycle::stream_group(),
+    );
+    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+        .map_err(|error| format!("cannot run {}: {error}", test.display()))?;
+    let code = if let StreamOutcome::Exited(exit) = outcome {
+        exit.code()
+    } else {
+        None
+    }
+    .and_then(|code| u8::try_from(code).ok())
+    .unwrap_or(1);
     let Some(report_dir) = coverage_dir else {
         return Ok(code);
     };

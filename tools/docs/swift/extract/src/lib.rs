@@ -182,16 +182,16 @@ impl Assembly<'_> {
 
         let signature = fragments(entry.node.get("declarationFragments"));
         let (doc, mut params, returns) = split_doc(&doc_lines(entry.node));
-        let mut symbol = build(
-            &format!("{LANGUAGE}:{package}:{id}"),
-            entry.kind,
+        let mut symbol = build(SymbolParts {
+            id: &format!("{LANGUAGE}:{package}:{id}"),
+            kind: entry.kind,
             signature,
-            name,
-            Some(&format!("{LANGUAGE}:{package}:{member_of}")),
+            display: name,
+            member_of: Some(&format!("{LANGUAGE}:{package}:{member_of}")),
             doc,
-            place.map(|spot| source_ref(sources, spot)).transpose()?,
-            config_text,
-        );
+            source: place.map(|spot| source_ref(sources, spot)).transpose()?,
+            config: config_text,
+        });
         if let Some(target) = &entry.extends {
             symbol.extensions.push(Extension {
                 key: KEY_EXTENDS.to_owned(),
@@ -210,20 +210,28 @@ impl Assembly<'_> {
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input of the call"
-)]
-fn build(
-    id: &str,
+struct SymbolParts<'text> {
+    id: &'text str,
     kind: SymbolKind,
     signature: String,
-    display: &str,
-    member_of: Option<&str>,
+    display: &'text str,
+    member_of: Option<&'text str>,
     doc: String,
     source: Option<SourceRef>,
-    config: &str,
-) -> Symbol {
+    config: &'text str,
+}
+
+fn build(parts: SymbolParts<'_>) -> Symbol {
+    let SymbolParts {
+        id,
+        kind,
+        signature,
+        display,
+        member_of,
+        doc,
+        source,
+        config,
+    } = parts;
     Symbol {
         id: id.to_owned(),
         kind: kind as i32,
@@ -387,18 +395,18 @@ pub fn convert(
     let mut symbols: Vec<Symbol> = Vec::new();
 
     let module_place = order.first().map(|first| (*first, 1));
-    symbols.push(build(
-        &format!("{LANGUAGE}:{package}:{module_id}"),
-        SymbolKind::Module,
-        format!("import {module}"),
-        module,
-        None,
-        String::new(),
-        module_place
+    symbols.push(build(SymbolParts {
+        id: &format!("{LANGUAGE}:{package}:{module_id}"),
+        kind: SymbolKind::Module,
+        signature: format!("import {module}"),
+        display: module,
+        member_of: None,
+        doc: String::new(),
+        source: module_place
             .map(|place| source_ref(sources, place))
             .transpose()?,
-        &config_text,
-    ));
+        config: &config_text,
+    }));
 
     for entry in &entries {
         symbols.push(assembly.symbol(entry)?);

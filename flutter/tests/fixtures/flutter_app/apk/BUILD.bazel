@@ -55,6 +55,7 @@ rust_test(
             "@platforms//os:linux",
         ],
     }),
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

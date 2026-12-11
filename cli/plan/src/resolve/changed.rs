@@ -470,13 +470,14 @@ fn run_git_lines(
     let result = runner
         .run_query(&command_line, workspace)
         .map_err(|error| git_failure(what, &error.to_string()))?;
-    if result.code != Some(0i32) {
-        return Err(git_failure(
-            what,
-            &git_exit_detail(&result.stderr, result.code),
-        ));
-    }
-    let text = str::from_utf8(&result.stdout).map_err(|error| {
+    let stdout = dx_process_core::capture::git_stdout(result.code, result.stdout, result.stderr)
+        .map_err(|error| match error {
+            dx_process_core::capture::GitError::Exit { code, stderr, .. } => {
+                git_failure(what, &git_exit_detail(&stderr, code))
+            }
+            other => git_failure(what, &other.to_string()),
+        })?;
+    let text = str::from_utf8(&stdout).map_err(|error| {
         dx_error::DxError::failure(format!(
             "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
         ))

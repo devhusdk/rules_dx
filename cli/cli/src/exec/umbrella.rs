@@ -32,7 +32,6 @@ use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter};
 use dx_process::Runner;
-use dx_process_core::capture::DEFAULT_TIMEOUT;
 use dx_process_core::interrupted;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
@@ -1690,10 +1689,8 @@ pub(super) fn lint_commits(
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
-    let mut command = dx_process_core::capture::git(workspace);
-    let _configured = command.args(args);
-    match dx_process_core::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
-        Ok(output) => Some(output.stdout_text()),
+    match dx_process_core::capture::run_git(workspace, args) {
+        Ok(stdout) => Some(String::from_utf8_lossy(&stdout).into_owned()),
         Err(error) => {
             tracing::info!(%error, ?args, "git failed");
             None

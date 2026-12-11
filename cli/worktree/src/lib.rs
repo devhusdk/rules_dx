@@ -61,6 +61,13 @@ impl WorktreeError {
         Self::refused("git_failed", &format!("git {command} failed: {stderr}"))
     }
 
+    pub(crate) fn git_failed<S>(args: &[S], error: &dx_process_core::capture::GitError) -> Self
+    where
+        S: AsRef<OsStr>,
+    {
+        Self::git(args, &error.stderr_text())
+    }
+
     pub(crate) fn refused(code: &'static str, message: &str) -> Self {
         Self {
             code,

@@ -54,7 +54,29 @@ mod tests {
         }
     }
 
-    fn replay(action: &Value, root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
+        for tree in list(&action["runfiles_trees"]) {
+            let tool = text(tree);
+            let executable = list(&action["inputs"])
+                .iter()
+                .find(|input| text(&input[1]) == tool)
+                .map(|input| mapped(&text(&input[0]), strip))
+                .ok_or_else(|| format!("{tool} is not an input"))?;
+            let base = root.join(format!("{executable}.runfiles"));
+            for path in list(&tools[&tool]) {
+                let path = text(path);
+                let source = dx_testing::rlocation(&path).map_err(|err| err.to_string())?;
+                link(&source, &base.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn replay(
+        action: &Value,
+        tools: &Value,
+        root: &Path,
+    ) -> Result<Vec<(String, Vec<u8>)>, String> {
         let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
         let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
         for input in list(&action["inputs"]) {
@@ -62,6 +84,7 @@ mod tests {
             let source = dx_testing::rlocation(&text(&input[1])).map_err(|err| err.to_string())?;
             link(&source, &root.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
+        stage_trees(action, tools, root, strip)?;
         let outputs: Vec<String> = list(&action["outputs"])
             .iter()
             .map(|out| mapped(&text(&out[0]), strip))
@@ -78,7 +101,14 @@ mod tests {
         } else {
             PathBuf::from(program)
         });
-        let _unused = command.args(rest).current_dir(root).env_clear();
+        let _unused = command.current_dir(root).env_clear();
+        if action["param_file"].as_bool().unwrap_or(false) {
+            fs::write(root.join("replay.params"), rest.join("\n"))
+                .map_err(|err| format!("write params: {err}"))?;
+            let _params = command.arg("@replay.params");
+        } else {
+            let _args = command.args(rest);
+        }
         if let Some(vars) = action["env"].as_object() {
             let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
         }
@@ -116,8 +146,16 @@ mod tests {
         let mut problems = Vec::new();
         for (index, action) in actions.iter().enumerate() {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
-            let first = replay(action, &scratch.join(format!("{index}a")));
-            let second = replay(action, &scratch.join(format!("{index}b")));
+            let first = replay(
+                action,
+                &manifest["tools"],
+                &scratch.join(format!("{index}a")),
+            );
+            let second = replay(
+                action,
+                &manifest["tools"],
+                &scratch.join(format!("{index}b")),
+            );
             match (first, second) {
                 (Ok(one), Ok(two)) => problems.extend(
                     one.iter()

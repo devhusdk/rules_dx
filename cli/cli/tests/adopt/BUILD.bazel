@@ -32,6 +32,7 @@ rust_test(
     },
     deps = [
         "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

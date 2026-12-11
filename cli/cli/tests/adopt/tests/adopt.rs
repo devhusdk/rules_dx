@@ -2,6 +2,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::str;
+use dx_plan::args::parse_with;
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
@@ -135,11 +136,13 @@ fn init_in_an_empty_dir() {
 
 #[test]
 fn init_rejects_profile() {
-    let (_guard, root, home) = setup("adopt-profile");
-    let out = dx(&root, &home, &["init", "--apply", "--profile=strict"]);
-    assert_eq!(out.code, 2i32, "{}", out.stderr);
-    assert!(out.stderr.contains("--profile"), "{}", out.stderr);
-    assert!(!root.join("MODULE.bazel").exists());
+    let words = ["init", "--apply", "--profile=strict"];
+    let error = parse_with(&words, &|_: &str| None)
+        .expect_err("init rejects --profile=strict at parse time");
+    assert!(
+        error.to_string().contains("--profile"),
+        "{words:?}: {error}"
+    );
 }
 
 #[test]

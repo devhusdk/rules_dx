@@ -1,0 +1,13 @@
+Upstream: none
+--- a/d/private/rules/BUILD.bazel
++++ b/d/private/rules/BUILD.bazel
+@@ -29,7 +29,8 @@
+     deps = [
+         "@rules_cc//cc:action_names_bzl",
+         "@rules_cc//cc:find_cc_toolchain_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
+     ],
+ )
+ 

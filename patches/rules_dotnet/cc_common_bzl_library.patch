@@ -1,0 +1,12 @@
+Upstream: none
+--- a/dotnet/private/rules/publish_binary/BUILD.bazel
++++ b/dotnet/private/rules/publish_binary/BUILD.bazel
+@@ -117,7 +117,7 @@
+         "//dotnet/private:common",
+         "//dotnet/private/rules/ready_to_run",
+         "@rules_cc//cc:action_names_bzl",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
+     ],
+ )
+ 

@@ -1,0 +1,23 @@
+Upstream: none
+--- a/fortran/private/BUILD.bazel
++++ b/fortran/private/BUILD.bazel
+@@ -15,7 +15,8 @@
+     deps = [
+         ":providers",
+         "@rules_cc//cc:find_cc_toolchain_bzl",  # for stardoc
+-        "@rules_cc//cc/common",  # for stardoc
++        "@rules_cc//cc/common:cc_common",  # for stardoc
++        "@rules_cc//cc/common:cc_info",  # for stardoc
+     ],
+ )
+ 
+@@ -30,7 +31,8 @@
+         ":compile",
+         ":providers",
+         "@rules_cc//cc:find_cc_toolchain_bzl",  # for stardoc
+-        "@rules_cc//cc/common",  # for stardoc
++        "@rules_cc//cc/common:cc_common",  # for stardoc
++        "@rules_cc//cc/common:cc_info",  # for stardoc
+     ],
+ )
+ 

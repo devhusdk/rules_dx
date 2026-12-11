@@ -1,0 +1,111 @@
+Upstream: none
+--- a/python/private/BUILD.bazel
++++ b/python/private/BUILD.bazel
+@@ -278,7 +278,10 @@
+         ":rule_builders",
+         "@bazel_skylib//lib:dicts",
+         "@bazel_skylib//rules:common_settings",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+ )
+ 
+@@ -337,7 +340,10 @@
+         ":reexports",
+         ":toolchain_types",
+         "@bazel_skylib//lib:paths",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+         "@rules_python_internal//:rules_python_config",
+     ],
+ )
+@@ -369,14 +375,22 @@
+     srcs = ["current_py_cc_headers.bzl"],
+     deps = [
+         ":toolchain_types",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+ )
+ 
+ bzl_library(
+     name = "current_py_cc_libs",
+     srcs = ["current_py_cc_libs.bzl"],
+-    deps = ["@rules_cc//cc/common"],
++    deps = [
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
++    ],
+ )
+ 
+ bzl_library(
+@@ -499,7 +513,12 @@
+ bzl_library(
+     name = "py_cc_link_params_info",
+     srcs = ["py_cc_link_params_info.bzl"],
+-    deps = ["@rules_cc//cc/common"],
++    deps = [
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
++    ],
+ )
+ 
+ bzl_library(
+@@ -521,7 +540,10 @@
+         ":py_cc_toolchain_info",
+         ":sentinel_impl",
+         "@bazel_skylib//rules:common_settings",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+ )
+ 
+@@ -572,7 +594,10 @@
+         "@bazel_skylib//lib:paths",
+         "@bazel_skylib//lib:structs",
+         "@bazel_skylib//rules:common_settings",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+         "@rules_python_internal//:rules_python_config",
+     ],
+ )
+@@ -845,12 +870,18 @@
+         # NOTE: As of rules_cc 0.10, cc:bzl_srcs no longer contains
+         # everything and sub-targets must be used instead
+         "@rules_cc//cc:bzl_srcs",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+         "@rules_cc//cc/toolchains:toolchain_rules",
+     ],
+     deps = [
+         ":bazel_tools",
+-        "@rules_cc//cc/common",
++        "@rules_cc//cc/common:cc_common",
++        "@rules_cc//cc/common:cc_info",
++        "@rules_cc//cc/common:cc_shared_library_hint_info",
++        "@rules_cc//cc/common:cc_shared_library_info",
+     ],
+ )
+ 

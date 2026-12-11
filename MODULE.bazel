@@ -44,6 +44,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
+        "//patches/rules_rust:cc_common_bzl_library.patch",
     ],
     strip = 1,
 )
@@ -256,6 +257,7 @@ single_version_override(
         "//patches/rules_python:install_name_tool.patch",
         "//patches/rules_python:lock_extension.patch",
         "//patches/rules_python:host_independent.patch",
+        "//patches/rules_python:cc_common_bzl_library.patch",
     ],
     version = "2.5.1",
 )
@@ -497,6 +499,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/rules_java:toolchains_gate.patch",
+        "//patches/rules_java:cc_common_bzl_library.patch",
     ],
     version = "10.0.0",
 )
@@ -1122,6 +1125,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:target_runtime.patch",
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
         "//patches/rules_dotnet:exec_compiler_wrapper.patch",
+        "//patches/rules_dotnet:cc_common_bzl_library.patch",
     ],
     pins = "//dotnet:pins.json",
 )
@@ -1290,6 +1294,7 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_d:toolchain_type_alias.patch",
+        "//patches/rules_d:cc_common_bzl_library.patch",
     ],
     pins = "//d:pins.json",
 )
@@ -1430,6 +1435,7 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
+        "//patches/rules_fortran:cc_common_bzl_library.patch",
     ],
     pins = "//fortran:pins.json",
 )
@@ -1440,6 +1446,7 @@ dx_pins.archive(
         "//patches/rules_julia:locate_installed_package.patch",
         "//patches/rules_julia:toolchain_type_alias.patch",
         "//patches/rules_julia:version_alias.patch",
+        "//patches/rules_julia:cc_common_bzl_library.patch",
         "//patches/rules_julia:julia_1_13.patch",
     ],
     pins = "//julia:pins.json",

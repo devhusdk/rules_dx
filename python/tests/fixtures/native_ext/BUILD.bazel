@@ -6,8 +6,8 @@ load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
 
-# gazelle:resolve python dxlinked :dxlinked
-# gazelle:resolve python dxnative :dxnative
+# gazelle:resolve python dxlinked :stubs
+# gazelle:resolve python dxnative :stubs
 
 package(
     default_testonly = True,
@@ -46,13 +46,17 @@ python_library(
         "dxnative.pyi",
     ],
     imports = ["."],
+    deps = [
+        ":dxlinked",
+        ":dxnative",
+    ],
 )
 
 python_test(
     name = "native_ext_test",
     testonly = True,
     srcs = ["native_ext_test.py"],
-    data = [":stubs"] + on_windows(
+    data = on_windows(
         ["//cc/private/toolchain:msvc_vcruntime"],
         [],
     ),
@@ -73,8 +77,7 @@ python_test(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     deps = [
-        ":dxlinked",
-        ":dxnative",
+        ":stubs",
         "@rules_python//python/runfiles",
     ],
 )

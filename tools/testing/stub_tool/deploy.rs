@@ -157,6 +157,20 @@ fn apitool(args: &[String]) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn flutter_dart(args: &[String]) -> io::Result<ExitCode> {
+    let shim = if cfg!(windows) {
+        "flutter.bat"
+    } else {
+        "flutter"
+    };
+    if beside_exe("../../..")?.join(shim).is_file()
+        && let Some(root) = env::var_os("FLUTTER_ROOT")
+    {
+        fs::write(PathBuf::from(root).join("seen"), "shim")?;
+    }
+    apitool(args)
+}
+
 fn apicompat(args: &[String]) -> io::Result<ExitCode> {
     log_line("args", args, false)?;
     log_env("env")?;
@@ -214,6 +228,7 @@ pub(crate) fn run(mode: &str, args: &[String]) -> Option<io::Result<ExitCode>> {
         "semver-checks" => Some(semver_checks(args)),
         "apidiff" => Some(apidiff(args)),
         "apitool" => Some(apitool(args)),
+        "dart" => Some(flutter_dart(args)),
         "cargo-no-license" => Some(cargo_failure(&["error: no license or license-file"])),
         _ => None,
     }

@@ -39,15 +39,11 @@ type Tools = (PathBuf, PathBuf);
 enum PubError {
     ApiCheck(ApiCheckError),
     Apitool(RunError),
-    #[cfg(unix)]
     BadFlutterDart {
         path: PathBuf,
     },
     BaselineExport(ApiCheckError),
-    #[cfg(unix)]
     FlutterSdk(io::Error),
-    #[cfg(not(unix))]
-    FlutterUnsupported,
     InvalidBaseline {
         baseline: String,
     },
@@ -127,15 +123,9 @@ impl fmt::Display for PubError {
             Self::InvalidBaseline { ref baseline } => {
                 write!(f, "pub_deploy: invalid api_baseline '{baseline}'")
             }
-            #[cfg(unix)]
             Self::FlutterSdk(ref source) => write!(f, "pub_deploy: flutter SDK: {source}"),
-            #[cfg(unix)]
             Self::BadFlutterDart { ref path } => {
                 write!(f, "pub_deploy: bad flutter dart {}", path.display())
-            }
-            #[cfg(not(unix))]
-            Self::FlutterUnsupported => {
-                f.write_str("pub_deploy: flutter SDK trees are not supported here")
             }
             Self::BaselineExport(ref source) => {
                 write!(f, "pub_deploy: api compat: {source}")
@@ -152,17 +142,12 @@ impl error::Error for PubError {
         match *self {
             Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),
             Self::Apitool(ref source) | Self::Run(ref source) => Some(source),
-            #[cfg(unix)]
-            Self::FlutterSdk(ref source) => Some(source),
-            Self::TempDir(ref source) => Some(source),
+            Self::FlutterSdk(ref source) | Self::TempDir(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
             Self::JoinPaths(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
-            #[cfg(not(unix))]
-            Self::FlutterUnsupported => None,
-            #[cfg(unix)]
-            Self::BadFlutterDart { .. } => None,
-            Self::InvalidBaseline { .. }
+            Self::BadFlutterDart { .. }
+            | Self::InvalidBaseline { .. }
             | Self::NameMismatch { .. }
             | Self::NoChangelog
             | Self::NoChangelogHeading { .. }
@@ -398,7 +383,7 @@ fn pub_api_check(
     let pubspec = fs::read_to_string(staging.join(manifest_name())).unwrap_or_default();
     let needs_flutter =
         pubspec_is_flutter(&pubspec) || pubspec.lines().any(|line| line.trim() == "sdk: flutter");
-    if needs_flutter && (cfg!(not(unix)) || flutter.is_none()) {
+    if needs_flutter && flutter.is_none() {
         return Ok(Outcome::Skipped(
             "flutter packages need the pinned flutter SDK".to_owned(),
         ));
@@ -425,11 +410,56 @@ fn pub_api_check(
     result
 }
 
-#[cfg(unix)]
+fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
+    if from.is_dir() {
+        fs::create_dir_all(to)?;
+        for entry in fs::read_dir(from)? {
+            let name = entry?.file_name();
+            link_or_copy(&from.join(&name), &to.join(&name))?;
+        }
+        return Ok(());
+    }
+    let real = fs::canonicalize(from)?;
+    fs::hard_link(&real, to).or_else(|_| fs::copy(&real, to).map(drop))
+}
+
+fn link_entry(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(from, to);
+    #[cfg(windows)]
+    let linked = if from.is_dir() {
+        std::os::windows::fs::symlink_dir(from, to)
+    } else {
+        std::os::windows::fs::symlink_file(from, to)
+    };
+    linked.or_else(|_| link_or_copy(from, to))
+}
+
+fn write_flutter_shim(bin: &Path, dart: &Path) -> io::Result<()> {
+    let dart = dart.display().to_string();
+    if cfg!(windows) {
+        if dart.contains(['%', '"', '^', '!', '\r', '\n']) {
+            return Err(io::Error::other(format!(
+                "unsafe character in dart path {dart}"
+            )));
+        }
+        return fs::write(
+            bin.join("flutter.bat"),
+            format!("@echo off\r\n\"{dart}\" pub %*\r\n"),
+        );
+    }
+    let shim = bin.join("flutter");
+    let quoted = dx_process_core::shell::quote(&dart);
+    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} pub \"$@\"\n"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
 fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubError> {
-    use dx_process_core::shell;
-    use std::fs::Permissions;
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
     let fail = PubError::FlutterSdk;
     let sdk = flutter_dart
         .parent()
@@ -443,30 +473,24 @@ fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubErro
     for entry in fs::read_dir(sdk).map_err(fail)? {
         let name = entry.map_err(fail)?.file_name();
         if name != "bin" {
-            symlink(sdk.join(&name), dart_sdk.join(&name)).map_err(fail)?;
+            link_entry(&sdk.join(&name), &dart_sdk.join(&name)).map_err(fail)?;
         }
     }
-    let dart = dart_sdk.join("bin/dart");
+    let dart_name = format!("dart{}", env::consts::EXE_SUFFIX);
+    let runtime_name = format!("dartaotruntime{}", env::consts::EXE_SUFFIX);
+    let dart = dart_sdk.join("bin").join(&dart_name);
     for entry in fs::read_dir(sdk.join("bin")).map_err(fail)? {
         let name = entry.map_err(fail)?.file_name();
         let from = sdk.join("bin").join(&name);
         let to = dart_sdk.join("bin").join(&name);
-        if name == "dart" || name == "dartaotruntime" {
-            let _unused452 = fs::copy(&from, &to).map_err(fail)?;
+        if name == dart_name.as_str() || name == runtime_name.as_str() {
+            link_or_copy(&from, &to).map_err(fail)?;
         } else {
-            symlink(&from, &to).map_err(fail)?;
+            link_entry(&from, &to).map_err(fail)?;
         }
     }
-    let shim = bin.join("flutter");
-    let quoted = shell::quote(&dart.display().to_string());
-    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} pub \"$@\"\n")).map_err(fail)?;
-    fs::set_permissions(&shim, Permissions::from_mode(0o755)).map_err(fail)?;
+    write_flutter_shim(&bin, &dart).map_err(fail)?;
     Ok(dart)
-}
-
-#[cfg(not(unix))]
-fn flutter_sdk_tree(_: &Path, _: &Path) -> Result<PathBuf, PubError> {
-    Err(PubError::FlutterUnsupported)
 }
 
 fn pub_api_compare(
@@ -1092,35 +1116,24 @@ mod tests {
             run("pub_demo", "1.1.0", &flutter),
             Outcome::Skipped("flutter packages need the pinned flutter SDK".to_owned())
         );
-        #[cfg(unix)]
-        {
-            let sdk = scratch.path().join("flutter_sdk/dart-sdk");
-            fs::create_dir_all(sdk.join("bin")).expect("sdk");
-            fs::create_dir_all(sdk.join("lib")).expect("lib");
-            let seen = scratch.path().join("seen");
-            let pinned = sdk.join("bin/dart");
-            dx_testing::executable_script(
-                &pinned,
-                &format!(
-                    "#!/bin/sh\n[ -x \"$(dirname \"$0\")/../../../flutter\" ] && echo \"shim $FLUTTER_ROOT\" > '{}'\nwhile [ $# -gt 0 ]; do\n  [ \"$1\" = --report-file-path ] && cp '{}' \"$2\"\n  shift\ndone\nexit 0\n",
-                    seen.display(),
-                    report.display()
-                ),
-            );
-            let root = scratch.path().join("flutter_root");
-            let pinned_sdk = Some((pinned.as_path(), root.as_path()));
-            let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
-            assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
-            assert_eq!(
-                fs::read_to_string(&seen).expect("seen").trim(),
-                format!("shim {}", root.display())
-            );
-            let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
-            assert!(matches!(
-                conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
-                Ok(())
-            ));
-        }
+        let sdk = scratch.path().join("flutter_sdk/dart-sdk");
+        fs::create_dir_all(sdk.join("lib")).expect("lib");
+        fs::create_dir_all(sdk.join("bin")).expect("bin");
+        fs::copy(&report, sdk.join("bin/report.json"))
+            .map(drop)
+            .expect("report");
+        let pinned = stub_tool(&sdk.join("bin"), "dart");
+        let root = scratch.path().join("flutter_root");
+        fs::create_dir_all(&root).expect("root");
+        let pinned_sdk = Some((pinned.as_path(), root.as_path()));
+        let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
+        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
+        assert_eq!(fs::read_to_string(root.join("seen")).expect("seen"), "shim");
+        let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
+        assert!(matches!(
+            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
+            Ok(())
+        ));
     }
 
     fn fake_dart(dir: &Path, exit: i32) -> PathBuf {

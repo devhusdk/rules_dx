@@ -1258,15 +1258,10 @@ mod tests {
         assert_eq!(lines[39], "line 50 [redacted]");
     }
 
-    #[cfg(unix)]
     #[test]
     fn cargo_publish_shows_cargo_reason() {
         let scratch = scratch_dir();
-        let fake = scratch.path().join("cargo");
-        dx_testing::executable_script(
-            &fake,
-            "#!/bin/sh\necho 'error: crate version 0.0.0 is already uploaded' >&2\necho \"token $CARGO_REGISTRY_TOKEN\" >&2\nexit 101\n",
-        );
+        let fake = stub_tool(scratch.path(), "cargo-uploaded");
         let error = cargo_publish(&fake, &[], &scratch.path().join(manifest_name()), "s3cret")
             .expect_err("publish fails");
         assert!(matches!(
@@ -1290,17 +1285,12 @@ mod tests {
         assert!(!message.contains("s3cret"), "{message}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn package_check_fails_with_cargo_message() {
         let scratch = scratch_dir();
         let files = nested_crate(&scratch.path().join("in/pkg"));
         let mapped = crates_package_paths(&files).expect("paths");
-        let fake = scratch.path().join("cargo");
-        dx_testing::executable_script(
-            &fake,
-            "#!/bin/sh\necho 'error: no license or license-file' >&2\nexit 101\n",
-        );
+        let fake = stub_tool(scratch.path(), "cargo-no-license");
         let error = crates_package_check(&fake, &[], &mapped).expect_err("rejected");
         assert!(matches!(
             error,
@@ -1314,8 +1304,8 @@ mod tests {
             message.contains("cargo: error: no license or license-file"),
             "{message}"
         );
-        fs::write(&fake, "#!/bin/sh\nexit 0\n").expect("rewrite");
-        crates_package_check(&fake, &[], &mapped).expect("expected success");
+        let passing = stub_tool(scratch.path(), "succeed");
+        crates_package_check(&passing, &[], &mapped).expect("expected success");
     }
 
     #[test]

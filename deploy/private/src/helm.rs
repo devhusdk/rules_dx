@@ -373,10 +373,9 @@ pub(crate) fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-#[cfg(unix)]
 mod tests {
     use super::*;
-    use crate::test_support::scratch_dir;
+    use crate::test_support::{scratch_dir, stub_tool};
 
     const CHART: &str = "apiVersion: v2\nname: demo\nversion: \"1.2.3\" # release\n";
 
@@ -402,14 +401,7 @@ mod tests {
     }
 
     fn fake_helm(dir: &Path, exit: i32) -> PathBuf {
-        let path = dir.join("helm");
-        let log = dir.join("calls.txt");
-        let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\nif [ \"$1\" = package ]; then : > \"$4/demo-1.2.3.tgz\"; fi\nif [ \"$2\" = login ]; then cat >> '{log}'; fi\n[ \"$1\" = lint ] && exit {exit}\nexit 0\n",
-            log = log.display()
-        );
-        dx_testing::executable_script(&path, &script);
-        path
+        stub_tool(dir, &format!("helm-{exit}"))
     }
 
     fn fixture(chart: &str) -> Fixture {

@@ -1125,18 +1125,10 @@ mod tests {
         ));
     }
 
-    #[cfg(unix)]
     fn fake_dart(dir: &Path, exit: i32) -> PathBuf {
-        let path = dir.join("dart");
-        let shown = dir.display();
-        let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{shown}/args.txt'\nenv >> '{shown}/env.txt'\nexit {exit}\n"
-        );
-        dx_testing::executable_script(&path, &script);
-        path
+        stub_tool(dir, &format!("append-{exit}"))
     }
 
-    #[cfg(unix)]
     #[test]
     fn publish_keeps_the_token_out_of_argv() {
         if env_test_in_child("pub_dev::tests::publish_keeps_the_token_out_of_argv") {
@@ -1159,7 +1151,6 @@ mod tests {
         assert!(!env.contains("DX_LEAK_PROBE"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn tool_failure_is_reported_without_the_token() {
         let scratch = scratch_dir();

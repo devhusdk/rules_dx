@@ -1208,18 +1208,13 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         });
     }
 
-    #[cfg(unix)]
     fn fake_dotnet(dir: &Path, nuget_version: &str, exit: i32) -> PathBuf {
-        let path = dir.join("dotnet");
-        let shown = dir.display();
-        let script = format!(
-            "#!/bin/sh\nif [ \"$2\" = \"--version\" ]; then printf 'NuGet Command Line\\n{nuget_version}\\n'; exit 0; fi\nprintf '%s\\n' \"$@\" > '{shown}/args.txt'\nenv > '{shown}/env.txt'\nexit {exit}\n"
-        );
-        dx_testing::executable_script(&path, &script);
-        path
+        stub_tool(
+            dir,
+            &format!("nuget-{}-{exit}", nuget_version.replace('.', "_")),
+        )
     }
 
-    #[cfg(unix)]
     #[test]
     fn nuget_live_push_keeps_the_key_out_of_argv() {
         if env_test_in_child("nuget::tests::nuget_live_push_keeps_the_key_out_of_argv") {
@@ -1248,7 +1243,6 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(!env.contains("DX_LEAK_PROBE"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn nuget_live_push_refuses_nuget_older_than_7_6() {
         let scratch = scratch_dir();
@@ -1267,7 +1261,6 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         assert!(!scratch.path().join("args.txt").exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn nuget_live_push_surfaces_tool_failure() {
         let scratch = scratch_dir();

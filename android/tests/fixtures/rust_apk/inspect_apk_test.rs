@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use dx_testing::package::{elf_facts, zip_entry, zip_listing};
+    use dx_testing::package::{abi_machine, elf_facts, zip_entry, zip_listing};
     use dx_testing::path_text;
     use std::path::Path;
 
@@ -14,14 +14,6 @@ mod tests {
         "liblog.so",
         "libandroid.so",
     ];
-
-    fn machine(abi: &str) -> &'static str {
-        match abi {
-            "arm64-v8a" => "aarch64",
-            "x86_64" => "x86_64",
-            other => panic!("unknown abi {other}"),
-        }
-    }
 
     fn aapt(args: &[&str], apk: &Path, rest: &[&str]) -> String {
         let run = dx_testing::command_for(&dx_testing::env_file("DX_AAPT"), &[])
@@ -94,7 +86,11 @@ mod tests {
             let so = so_name(abi);
             assert!(listing.contains(&so), "apk misses {so}");
             let facts = elf_facts(&zip_entry(&apk, &so).expect("lib is in the apk"));
-            assert_eq!(facts.machine, machine(abi), "{so} is not built for {abi}");
+            assert_eq!(
+                facts.machine,
+                abi_machine(abi),
+                "{so} is not built for {abi}"
+            );
             assert!(
                 facts
                     .symbols

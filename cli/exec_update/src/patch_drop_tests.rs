@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_env::{Released, temp_dir};
+use crate::test_env::Released;
 use dx_test_scratch::read_file;
 
 pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n    ],\n    version = \"1.0.0\",\n)\n";
@@ -10,7 +10,7 @@ pub(crate) const RELEASED: &str =
 const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n}\n";
 
 pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
-    let dir = temp_dir("patch-drop");
+    let dir = dx_test_scratch::scratch("dx-exec-update-test-patch-drop-").unwrap();
     for (rel, text) in [
         ("MODULE.bazel", module),
         (patch_fix::UPSTREAM_SCRIPT, ""),

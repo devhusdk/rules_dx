@@ -240,10 +240,6 @@ mod tests {
     const ORIGINAL: &[u8] = "\u{e9} = 1\r\nbad\r\n".as_bytes();
 
     const TERMINAL: &str = "\u{e9} = 1\r\n";
-    fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")).unwrap()
-    }
-
     fn finding(snapshot: Snapshot, start: u64) -> DiagnosticEvent {
         DiagnosticEvent {
             path: Some("a.py".to_owned()),
@@ -279,7 +275,7 @@ mod tests {
 
     #[test]
     fn check_reads_the_unchanged_original_even_when_the_candidate_differs() {
-        let workspace = temp_dir("reports-check");
+        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-check-").unwrap();
         fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let status = [finding(Snapshot::Initial, 9)];
         let (snapshots, result) =
@@ -295,7 +291,7 @@ mod tests {
 
     #[test]
     fn applied_run_keeps_original_and_terminal_versions_apart() {
-        let workspace = temp_dir("reports-applied");
+        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-applied-").unwrap();
         fs::write(workspace.path().join("a.py"), TERMINAL).expect("write");
         let status = [
             finding(Snapshot::Initial, 9),
@@ -317,7 +313,7 @@ mod tests {
 
     #[test]
     fn intervening_edit_is_refused() {
-        let workspace = temp_dir("reports-edited");
+        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-edited-").unwrap();
         fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
@@ -326,7 +322,7 @@ mod tests {
 
     #[test]
     fn missing_digest_is_refused() {
-        let workspace = temp_dir("reports-nodigest");
+        let workspace = dx_test_scratch::scratch("dx-exec-quality-test-reports-nodigest-").unwrap();
         fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let mut collected = collected();
         collected.original_digests.clear();

@@ -63,8 +63,10 @@ impl TestEnv {
     }
 
     pub(crate) fn new(name: &str) -> Self {
-        let workspace_guard = temp_dir(&format!("{name}-ws"));
-        let temp_guard = temp_dir(&format!("{name}-tmp"));
+        let workspace_guard =
+            dx_test_scratch::scratch(&format!("dx-exec-update-test-{name}-ws-")).unwrap();
+        let temp_guard =
+            dx_test_scratch::scratch(&format!("dx-exec-update-test-{name}-tmp-")).unwrap();
         let workspace = workspace_guard.path().to_path_buf();
         let git = workspace.join(".git");
         for dir in ["objects", "refs"] {
@@ -111,10 +113,6 @@ impl Runner for Released {
         }
         Ok(ChildStatus::exited(self.code))
     }
-}
-
-pub(crate) fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch(&format!("dx-exec-update-test-{prefix}-")).unwrap()
 }
 
 pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {

@@ -1,5 +1,5 @@
 use super::stream_output_tests::{finished_exit, json_events, run_dirs_in};
-use super::test_support::{closed_pipe, hang_up, reader_gone};
+use super::test_support::{SAMPLE_MODULE, closed_pipe, hang_up, reader_gone};
 use alloc::ffi::CString;
 use core::time::Duration;
 use dx_os_sys::process::{Presence, SIGHUP, SIGINT, SIGKILL, SIGTERM, group_of, probe, signal};
@@ -19,7 +19,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" query "*|*" cquery "*|*" info "*)
   [ -n "$FAKE_QUERY_PROBE_ARGS" ] || exit 0
@@ -225,7 +224,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         fs::create_dir_all(dir).expect("probe dir");
     }
     if !workspace.join("MODULE.bazel").exists() {
-        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+        fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
     }
     fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");

@@ -346,7 +346,7 @@ mod tests {
     use super::super::managed_env::{empty_env_id, stage_env_side};
     use super::super::test_support::{
         Harness, build_metrics_line, commit_clean_pair, event, event_kinds, finished_actions,
-        json_events, quiet_proc, temp_dir,
+        json_events, quiet_proc,
     };
     use core::time::Duration;
     use dx_atomic_fs::lease;
@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn managed_empty_sides_derive_the_managed_empty_identities() {
-        let workspace = temp_dir("managed-empty-sides-ws");
+        let workspace = dx_test_scratch::scratch("dx-exec-test-managed-empty-sides-ws-").unwrap();
         let workspace_2 = workspace.path();
         let codegen_plan = dx_codegen::collect_plan(&[]).expect("empty codegen plan");
         let (staged, _lease) =

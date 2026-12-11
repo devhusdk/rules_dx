@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let owned = dir.path().join("owned.php");
         fs::write(&owned, b"owned").expect("file");
         let dep = dir.path().join("dep.php");
@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let tree = dir.path().join("ebin");
         fs::create_dir_all(tree.join("sub")).expect("layout");
         fs::write(tree.join("b.beam"), b"b").expect("file");
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn file_lists_stage_each_rel_once_and_skip_sources() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let types = dir.path().join("dep.d.ts");
         fs::write(&types, b"export {};").expect("file");
         let config = dir.path().join("tsconfig.json");
@@ -671,7 +671,7 @@ mod tests {
 
     #[test]
     fn inputs_are_read_from_the_exec_path_under_the_workspace_name() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let exec = dir.path().join("a.py");
         fs::write(&exec, b"x = 1\n").expect("source file");
         let mappings = [("a.py".to_owned(), exec.display().to_string())];
@@ -727,7 +727,7 @@ mod tests {
             "{path}"
         );
         assert!(!detail.is_empty(), "{path}");
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let malformed = dir.path().join("malformed.json");
         fs::write(&malformed, b"{not json").expect("request file");
         let malformed_error = run_request(
@@ -747,7 +747,7 @@ mod tests {
 
     #[test]
     fn request_tools_become_real_tools() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let file = dir.path().join("ruff.toml");
         fs::write(&file, b"line-length = 1\n").expect("tool file");
         let venv = dir.path().join("venv");
@@ -842,7 +842,7 @@ mod tests {
 
     #[test]
     fn resolve_lists_keep_extensions_and_skip_taken_paths() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let list = dir.path().join("opa-resolves.txt");
         fs::write(
             &list,
@@ -899,7 +899,7 @@ mod tests {
 
     #[test]
     fn resolve_lists_strip_the_longest_root() {
-        let dir = tempfile::tempdir().expect("scratch");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("scratch");
         let list = dir.path().join("buf-resolves.txt");
         fs::write(
             &list,
@@ -960,11 +960,11 @@ mod tests {
 
     #[test]
     fn site_packages_prefers_the_wheel_install_layout() {
-        let root = tempfile::tempdir().expect("tempdir");
+        let root = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let site = root.path().join("lib/python3.12/site-packages");
         fs::create_dir_all(&site).expect("layout");
         assert_eq!(site_packages(root.path().to_path_buf()), site);
-        let bare = tempfile::tempdir().expect("tempdir");
+        let bare = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         assert_eq!(
             site_packages(bare.path().to_path_buf()),
             bare.path().to_path_buf()

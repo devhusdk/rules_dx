@@ -639,7 +639,7 @@ mod semanticdb_tests {
 
     #[test]
     fn only_semanticdb_members_are_extracted_from_a_fat_jar() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let jar = jar(
             dir.path(),
             &[
@@ -659,7 +659,7 @@ mod semanticdb_tests {
 
     #[test]
     fn scalafix_classpath_is_repeatable_on_one_scratch() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let scratch = quality_exec::scratch::Scratch::create(dir.path()).expect("scratch");
         let rel = "dx-scalafix/owned/a.jar";
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
@@ -690,7 +690,7 @@ mod semanticdb_tests {
 
     #[test]
     fn a_dot_dot_member_is_refused() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let jar = jar(dir.path(), &["META-INF/semanticdb/../../../escape"]);
         let err = extract_semanticdb(&jar, &dir.path().join("out")).expect_err("refused");
         assert!(err.contains("'..'"), "{err}");

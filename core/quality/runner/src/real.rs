@@ -824,7 +824,7 @@ mod tests {
 
     #[test]
     fn a_manifest_named_without_the_suffix_is_taken_when_it_exists() {
-        let dir = tempfile::TempDir::new().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let bare = dir.path().join("prettier");
         let named = format!("{}.runfiles_manifest", bare.display());
         std::fs::write(&named, "").expect("wrote manifest");
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn a_javascript_manifest_is_taken_only_when_it_exists() {
-        let dir = tempfile::TempDir::new().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let binary = dir.path().join("prettier");
         std::fs::create_dir_all(dir.path().join("prettier.runfiles")).expect("runfiles tree");
         assert_eq!(launcher_env("prettier", &binary), Vec::new());
@@ -906,7 +906,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_finds_its_own_tree_is_left_alone() {
-        let dir = tempfile::TempDir::new().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-quality-").expect("tempdir");
         let binary = dir.path().join("biome");
         std::fs::write(dir.path().join("biome.runfiles_manifest"), "").expect("wrote manifest");
         for tool_id in ["buildifier", "biome"] {

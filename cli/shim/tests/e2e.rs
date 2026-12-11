@@ -18,9 +18,9 @@ mod tests {
     const VERSION: &str = "1.2.3";
 
     struct Fixture {
-        cache: tempfile::TempDir,
+        cache: dx_test_scratch::TempDir,
         server: Server,
-        workspace: tempfile::TempDir,
+        workspace: dx_test_scratch::TempDir,
     }
 
     impl Fixture {
@@ -45,11 +45,11 @@ mod tests {
             let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
             server.release(VERSION, &asset, &fake, &fake);
-            let workspace = tempfile::tempdir().expect("workspace");
+            let workspace = dx_test_scratch::scratch("dx-shim-").expect("workspace");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
             Self {
                 server,
-                cache: tempfile::tempdir().expect("cache"),
+                cache: dx_test_scratch::scratch("dx-shim-").expect("cache"),
                 workspace,
             }
         }
@@ -69,8 +69,8 @@ mod tests {
         }
 
         #[cfg(unix)]
-        fn stub_bazel() -> (tempfile::TempDir, PathBuf) {
-            let bin = tempfile::tempdir().expect("bin");
+        fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
+            let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
             let log = bin.path().join("calls");
             let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", log.display());
             let path = bin.path().join("bazel");
@@ -310,7 +310,7 @@ mod tests {
     fn worktree_in_the_main_checkout_runs_dx_built_from_head_elsewhere() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
-        let bin = tempfile::tempdir().expect("bin");
+        let bin = dx_test_scratch::scratch("dx-shim-").expect("bin");
         let log = bin.path().join("calls");
         let script = format!(
             "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",

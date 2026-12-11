@@ -41,6 +41,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
         "//core/quality/manifest:quality_manifest_lib",
     ],
 )

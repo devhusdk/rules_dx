@@ -2264,7 +2264,7 @@ fn file_independent_tools_batch() {
 #[test]
 fn batched_probe_spawns_deliver_every_byte() {
     let probe = dx_testing::process_probe();
-    let session = tempfile::TempDir::new().expect("scratch");
+    let session = dx_test_scratch::scratch("dx-commands-").expect("scratch");
     let ambient: Vec<(OsString, OsString)> = Vec::new();
     let env = crate::exec::hermetic_env(session.path(), &[], &ambient);
     let head = vec![probe.into_os_string(), OsString::from("--print-argv")];
@@ -2313,7 +2313,7 @@ fn batched_probe_spawns_deliver_every_byte() {
 #[test]
 fn probe_spawn_preserves_shell_metacharacters() {
     let probe = dx_testing::process_probe();
-    let session = tempfile::TempDir::new().expect("scratch");
+    let session = dx_test_scratch::scratch("dx-commands-").expect("scratch");
     let ambient: Vec<(OsString, OsString)> = Vec::new();
     let env = crate::exec::hermetic_env(session.path(), &[], &ambient);
     let tricky = vec![

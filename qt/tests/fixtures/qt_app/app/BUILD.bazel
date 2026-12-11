@@ -1,10 +1,11 @@
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_test")
 
-_QML_META = select({
-    "@platforms//os:linux": [],
-    "//conditions:default": ["@dx_qt//:quick"],
-})
+_QML_META = on_os(
+    ["@dx_qt//:quick"],
+    linux = [],
+)
 
 qt_cc_binary(
     name = "tally",

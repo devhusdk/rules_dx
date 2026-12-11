@@ -4,7 +4,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_binary", "platform_
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "on_os", "on_windows", "platform_constraints")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
@@ -120,10 +120,10 @@ _WINDOWS_CHILD_TOOLS = [
     "uic",
 ]
 
-_QT_FONTS = select({
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@dx_qt//:fonts"],
-})
+_QT_FONTS = on_os(
+    ["@dx_qt//:fonts"],
+    macos = [],
+)
 
 [
     child_runfiles(
@@ -187,10 +187,10 @@ rust_test(
     ] + _QT_FONTS + _VCRUNTIME + on_windows(_WINDOWS_CHILDREN, []) + select({
         "@dx_qt//:windows_x86_64": [":console_fixture_windows_x86_64"],
         "//conditions:default": [],
-    }) + select({
-        "@platforms//os:macos": ["@dx_qt//:display_cocoa"],
-        "//conditions:default": [],
-    }),
+    }) + on_os(
+        [],
+        macos = ["@dx_qt//:display_cocoa"],
+    ),
     env = select({
         "@platforms//os:macos": _QT_TEST_ENV,
         "@dx_qt//:windows_x86_64": dict(

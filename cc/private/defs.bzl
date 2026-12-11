@@ -4,6 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_libra
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -286,10 +287,7 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""
     kwargs = _cc_kwargs(kwargs, srcs)
     linkopts = kwargs.pop("linkopts", None) or []
-    build_id = select({
-        Label("@platforms//os:linux"): ["-Wl,--build-id=sha1"],
-        "//conditions:default": [],
-    })
+    build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
     dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, linkopts = build_id + linkopts, **kwargs)
 
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):

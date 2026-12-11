@@ -1,5 +1,6 @@
 """qt_bundle: the Qt runtime of one binary as a deployable archive."""
 
+load("//core:platform_key.bzl", "on_os")
 load("//qt/private/toolchain:needs.bzl", "QtNeedsInfo")
 load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
 load(":cells.bzl", "QT_BUNDLE_COMPATIBLE_WITH")
@@ -144,11 +145,7 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
     _qt_bundle(
         name = name,
         binary = binary,
-        display_plugins = select({
-            "@platforms//os:macos": [qt + "//:display_cocoa"] if len(display) > 0 else [],
-            "@platforms//os:windows": [],
-            "//conditions:default": [qt + "//:display_" + platform for platform in display],
-        }),
+        display_plugins = on_os([qt + "//:display_" + platform for platform in display], macos = [qt + "//:display_cocoa"] if len(display) > 0 else [], windows = []),
         license_files = [qt + "//:licenses"] + licenses,
         needs = qt + "//:needs",
         qml_modules = qml_modules,

@@ -1,13 +1,14 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//core:fuzz.bzl", "dx_fuzz_binary")
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary")
 
-_SUPPORTED = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_SUPPORTED = on_os(
+    ["@platforms//:incompatible"],
+    linux = [],
+    macos = [],
+)
 
 rust_binary(
     name = "instrument",
@@ -24,10 +25,10 @@ cc_binary(
     srcs = ["@dx_libfuzzer_dotnet//:libfuzzer-dotnet.cc"],
     copts = ["-fsanitize=fuzzer"],
     linkopts = ["-fsanitize=fuzzer"],
-    linkstatic = select({
-        "@platforms//os:macos": False,
-        "//conditions:default": True,
-    }),
+    linkstatic = on_os(
+        True,
+        macos = False,
+    ),
     target_compatible_with = _SUPPORTED + select({
         "@llvm//config:fuzzer_enabled": [],
         "//conditions:default": ["@platforms//:incompatible"],

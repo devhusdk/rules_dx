@@ -2,6 +2,7 @@ load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -41,19 +42,19 @@ alias(
 
 alias(
     name = "kcov_or_none",
-    actual = select({
-        "@platforms//os:linux": "@dx_prebuilt//:kcov",
-        "//conditions:default": ":none",
-    }),
+    actual = on_os(
+        ":none",
+        linux = "@dx_prebuilt//:kcov",
+    ),
     visibility = VIS_TOOLS_PUBLIC,
 )
 
 alias(
     name = "to_lcov_or_none",
-    actual = select({
-        "@platforms//os:linux": "@dx_prebuilt//:runtime",
-        "//conditions:default": ":none",
-    }),
+    actual = on_os(
+        ":none",
+        linux = "@dx_prebuilt//:runtime",
+    ),
     visibility = VIS_TOOLS_PUBLIC,
 )
 

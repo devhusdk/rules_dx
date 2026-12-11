@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "on_os")
 load("@rules_dx//deploy:defs.bzl", "qt_consumer_archive")
 load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test")
 load("//core:platform_key.bzl", "on_windows")
@@ -6,10 +7,10 @@ load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-_QML_META = select({
-    "@platforms//os:linux": [],
-    "//conditions:default": ["@dx_qt//:quick"],
-})
+_QML_META = on_os(
+    ["@dx_qt//:quick"],
+    linux = [],
+)
 
 _NTDLL = on_windows(
     ["ntdll.lib"],

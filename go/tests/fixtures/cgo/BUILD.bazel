@@ -2,7 +2,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
@@ -22,11 +22,11 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-_UNIX = select({
-    "@platforms//os:linux": [],
-    "@platforms//os:macos": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_UNIX = on_os(
+    ["@platforms//:incompatible"],
+    linux = [],
+    macos = [],
+)
 
 _CGO_SUBJECT = selects.with_or({
     (
@@ -106,10 +106,10 @@ go_library(
     ],
     cdeps = [":cxx_adder"],
     cgo = True,
-    clinkopts = select({
-        "@platforms//os:linux": ["-Wl,-z,now"],
-        "//conditions:default": [],
-    }),
+    clinkopts = on_os(
+        [],
+        linux = ["-Wl,-z,now"],
+    ),
     copts = ["-DDX_CGO_COPT=1"],
     importpath = "rules_dx/go/tests/fixtures/cgo/cxx",
     target_compatible_with = _CGO_SUBJECT,

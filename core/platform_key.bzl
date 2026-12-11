@@ -35,6 +35,17 @@ def on_windows(yes, otherwise):
     """Returns a select that is `yes` on Windows and `otherwise` elsewhere."""
     return select({"@platforms//os:windows": yes, "//conditions:default": otherwise})
 
+def on_os(default, windows = None, macos = None, linux = None):
+    """Returns a select with a value per named OS and `default` for every other OS."""
+    cases = {"//conditions:default": default}
+    if windows != None:
+        cases[Label("@platforms//os:windows")] = windows
+    if macos != None:
+        cases[Label("@platforms//os:macos")] = macos
+    if linux != None:
+        cases[Label("@platforms//os:linux")] = linux
+    return select(cases)
+
 def exe_name(name, windows):
     """Returns the executable file name of a tool."""
     return name + exe_suffix(windows)

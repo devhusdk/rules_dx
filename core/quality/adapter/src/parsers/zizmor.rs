@@ -1,14 +1,9 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, require_findings};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, json_text, known_spelled, require_findings,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zizmor";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn severity(name: &str) -> Result<ToolSeverity, ParseError> {
     match name {
@@ -84,8 +79,8 @@ pub fn parse_zizmor(
         if entry.get("ignored").and_then(serde_json::Value::as_bool) == Some(true) {
             continue;
         }
-        let rule_id = text(entry, "ident")?;
-        let message = text(entry, "desc")?.trim();
+        let rule_id = json_text(TOOL, entry, "ident")?;
+        let message = json_text(TOOL, entry, "desc")?.trim();
         if rule_id.is_empty() || message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing ident or desc"));
         }

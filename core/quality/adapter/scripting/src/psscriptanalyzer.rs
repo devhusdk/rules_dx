@@ -1,14 +1,9 @@
-use quality_finding::common::{FileFinding, ParseError, code_name, known, point, unformatted_at};
+use quality_finding::common::{
+    FileFinding, ParseError, code_name, json_text, known, point, unformatted_at,
+};
 use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "psscriptanalyzer";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
     value
@@ -28,14 +23,14 @@ pub fn parse_psscriptanalyzer(
     let mut findings = Vec::new();
     let mut reported: Vec<&str> = Vec::new();
     for entry in &entries {
-        let checked = known(TOOL, files, text(entry, "path")?)?;
+        let checked = known(TOOL, files, json_text(TOOL, entry, "path")?)?;
         reported.push(checked);
         let diagnostics = entry
             .get("diagnostics")
             .and_then(serde_json::Value::as_array)
             .ok_or_else(|| ParseError::shape(TOOL, "missing diagnostics"))?;
         for diagnostic in diagnostics {
-            let severity = match text(diagnostic, "severity")? {
+            let severity = match json_text(TOOL, diagnostic, "severity")? {
                 "Information" => ToolSeverity::Info,
                 "Warning" => ToolSeverity::Warning,
                 "Error" | "ParseError" => ToolSeverity::Error,
@@ -46,7 +41,7 @@ pub fn parse_psscriptanalyzer(
                     ));
                 }
             };
-            let message = text(diagnostic, "message")?;
+            let message = json_text(TOOL, diagnostic, "message")?;
             if message.is_empty() {
                 return Err(ParseError::shape(TOOL, "missing message"));
             }
@@ -58,7 +53,7 @@ pub fn parse_psscriptanalyzer(
                 file: checked.to_owned(),
                 finding: Finding {
                     tool_id: TOOL.to_owned(),
-                    rule_id: text(diagnostic, "rule")?.to_owned(),
+                    rule_id: json_text(TOOL, diagnostic, "rule")?.to_owned(),
                     message: message.to_owned(),
                     severity,
                     start,
@@ -104,7 +99,7 @@ pub fn parse_psscriptanalyzer_format(
     let mut findings = Vec::new();
     let mut reported: Vec<&str> = Vec::new();
     for entry in &entries {
-        let checked = known(TOOL, files, text(entry, "path")?)?;
+        let checked = known(TOOL, files, json_text(TOOL, entry, "path")?)?;
         if reported.contains(&checked) {
             return Err(ParseError::shape(TOOL, format!("{checked} reported twice")));
         }
@@ -115,7 +110,7 @@ pub fn parse_psscriptanalyzer_format(
                 .filter(|listed| !listed.is_empty())
                 .ok_or_else(|| ParseError::shape(TOOL, "empty parse_errors"))?;
             for error in listed {
-                let message = text(error, "message")?;
+                let message = json_text(TOOL, error, "message")?;
                 if message.is_empty() {
                     return Err(ParseError::shape(TOOL, "missing message"));
                 }

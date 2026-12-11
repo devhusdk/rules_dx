@@ -1,5 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, known_spelled, point, require_findings,
+    FileFinding, ParseError, as_text, code_name, json_text, known_spelled, point, require_findings,
 };
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
@@ -16,13 +16,6 @@ fn go_quoted(path: &str) -> String {
     }
     quoted.push('"');
     quoted
-}
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
 fn finding(
@@ -134,9 +127,9 @@ pub fn parse_checkmake(
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let file = known_spelled(TOOL, files, text(entry, "file_name")?)?;
-        let rule_id = text(entry, "rule")?;
-        let message = text(entry, "violation")?.trim();
+        let file = known_spelled(TOOL, files, json_text(TOOL, entry, "file_name")?)?;
+        let rule_id = json_text(TOOL, entry, "rule")?;
+        let message = json_text(TOOL, entry, "violation")?.trim();
         if rule_id.is_empty() || message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing rule or violation"));
         }

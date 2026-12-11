@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+use super::common::{FileFinding, ParseError, as_text, code_name, json_text, known_spelled, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cfn_lint";
@@ -6,13 +6,6 @@ const TOOL: &str = "cfn_lint";
 const EXIT_ERROR: i32 = 2;
 const EXIT_WARNING: i32 = 4;
 const EXIT_INFO: i32 = 8;
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn place(value: &serde_json::Value, key: &str) -> Result<(u64, u64), ParseError> {
     let at = value
@@ -69,12 +62,12 @@ pub fn parse_cfn_lint(
                     TOOL,
                     format!(
                         "finding without a file: {}",
-                        text(entry, "Message").unwrap_or("")
+                        json_text(TOOL, entry, "Message").unwrap_or("")
                     ),
                 )
             })?;
         let checked = known_spelled(TOOL, files, filename)?;
-        let (severity, bit) = match text(entry, "Level")? {
+        let (severity, bit) = match json_text(TOOL, entry, "Level")? {
             "Error" => (ToolSeverity::Error, EXIT_ERROR),
             "Warning" => (ToolSeverity::Warning, EXIT_WARNING),
             "Informational" => (ToolSeverity::Info, EXIT_INFO),
@@ -87,7 +80,7 @@ pub fn parse_cfn_lint(
             .and_then(serde_json::Value::as_str)
             .filter(|id| !id.is_empty())
             .ok_or_else(|| ParseError::shape(TOOL, "missing Rule.Id"))?;
-        let message = text(entry, "Message")?.trim();
+        let message = json_text(TOOL, entry, "Message")?.trim();
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing Message"));
         }

@@ -1,6 +1,6 @@
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_lexical, require_findings,
-    unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, json_text, known_lexical,
+    require_findings, unformatted_at,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -9,13 +9,6 @@ const TOOL: &str = "tombi";
 const NOT_FORMATTED: &str = "not-formatted";
 
 const IO_ERROR: &str = "io-error";
-
-fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
-}
 
 fn start(entry: &serde_json::Value) -> Result<TextPosition, ParseError> {
     let range = entry
@@ -62,9 +55,9 @@ pub fn parse_tombi(
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let file = known_lexical(TOOL, files, text(entry, "path")?)?;
-        let rule_id = text(entry, "code")?;
-        let message = text(entry, "message")?.trim();
+        let file = known_lexical(TOOL, files, json_text(TOOL, entry, "path")?)?;
+        let rule_id = json_text(TOOL, entry, "code")?;
+        let message = json_text(TOOL, entry, "message")?.trim();
         if rule_id == IO_ERROR {
             return Err(ParseError::shape(TOOL, format!("{file}: {message}")));
         }
@@ -72,7 +65,7 @@ pub fn parse_tombi(
             findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
             continue;
         }
-        let severity = match text(entry, "level")? {
+        let severity = match json_text(TOOL, entry, "level")? {
             "error" => ToolSeverity::Error,
             "warning" => ToolSeverity::Warning,
             other => return Err(ParseError::shape(TOOL, format!("unknown level {other:?}"))),

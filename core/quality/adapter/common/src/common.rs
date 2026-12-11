@@ -719,6 +719,18 @@ pub fn rewrite_format(
 }
 
 #[inline]
+pub fn json_text<'input>(
+    tool: &'static str,
+    value: &'input serde_json::Value,
+    key: &str,
+) -> Result<&'input str, ParseError> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
+}
+
+#[inline]
 pub fn as_text<'input>(tool: &'static str, bytes: &'input [u8]) -> Result<&'input str, ParseError> {
     core::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         detail: err.to_string(),

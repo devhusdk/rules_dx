@@ -75,7 +75,7 @@ pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl Display) 
 }
 
 pub(crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
-    dx_atomic_fs::copy_atomic(src, dest)?;
+    dx_atomic_fs::copy_scratch(src, dest)?;
     let want = dx_digest::sha256_file_hex(src)?;
     let got = dx_digest::sha256_file_hex(dest)?;
     if want != got {

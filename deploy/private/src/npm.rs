@@ -772,11 +772,11 @@ pub(crate) fn npm_deploy_main_checked(
         return 1;
     }
     for (src, base) in [(&tgz_path, &tgz_base), (&feed_path, &feed_base)] {
-        if dx_atomic_fs::copy_atomic(src, &outdir.join(base)).is_err() {
+        if dx_atomic_fs::copy_scratch(src, &outdir.join(base)).is_err() {
             stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
             return 1;
         }
-        if dx_atomic_fs::copy_atomic(src, &feed_dir.join(base)).is_err() {
+        if dx_atomic_fs::copy_scratch(src, &feed_dir.join(base)).is_err() {
             stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
             return 1;
         }

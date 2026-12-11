@@ -547,8 +547,8 @@ pub(crate) fn archive_stage_release(
     let checksum_base = basename(checksum_src)?;
     let tarball_dest = outdir.join(&tarball_base);
     let checksum_dest = outdir.join(&checksum_base);
-    dx_atomic_fs::copy_atomic(tarball_src, &tarball_dest)?;
-    dx_atomic_fs::copy_atomic(checksum_src, &checksum_dest)?;
+    dx_atomic_fs::copy_scratch(tarball_src, &tarball_dest)?;
+    dx_atomic_fs::copy_scratch(checksum_src, &checksum_dest)?;
     Ok((app_name, tarball_dest, checksum_dest))
 }
 

@@ -162,9 +162,6 @@ fn install_forwarding() {
     }
 }
 
-#[cfg(not(any(unix, windows)))]
-fn install_forwarding() {}
-
 #[cfg(unix)]
 fn die_by_signal(signo: i32) {
     if signo > 0 {

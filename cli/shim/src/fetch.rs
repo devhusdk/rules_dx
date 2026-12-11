@@ -335,12 +335,6 @@ fn clear_interrupt() {
     }
 }
 
-#[cfg(not(any(unix, windows)))]
-const fn watch_interrupt(_path: &Path) {}
-
-#[cfg(not(any(unix, windows)))]
-const fn clear_interrupt() {}
-
 #[cfg(test)]
 mod tests {
     use super::{download_failed_message, http_status_message, mismatch_message};

@@ -424,11 +424,6 @@ fn keep_handles_private() -> Result<(), String> {
         .map_err(|error| format!("cannot keep the standard handles from the descendant: {error}"))
 }
 
-#[cfg(not(any(unix, windows)))]
-fn own_group(command: &mut Command) -> &mut Command {
-    command
-}
-
 #[cfg(unix)]
 extern "C" fn count_sigint(_signo: i32) {
     use core::mem::ManuallyDrop;

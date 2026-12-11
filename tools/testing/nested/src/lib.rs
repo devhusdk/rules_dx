@@ -12,10 +12,6 @@ mod signal;
 #[path = "signal_windows.rs"]
 mod signal;
 
-#[cfg(not(any(unix, windows)))]
-#[path = "signal_other.rs"]
-mod signal;
-
 #[cfg(test)]
 #[cfg(unix)]
 mod tests {
@@ -1480,11 +1476,6 @@ impl Processes {
                 .collect(),
         }
     }
-
-    #[cfg(not(any(unix, windows)))]
-    fn snapshot() -> Self {
-        Self { table: Vec::new() }
-    }
 }
 
 #[derive(Debug)]
@@ -2630,11 +2621,6 @@ fn reaper_log(home: &Path) -> Stdio {
     File::create(home.join(REAPER_LOG)).map_or_else(|_| Stdio::null(), Into::into)
 }
 
-#[cfg(not(any(unix, windows)))]
-fn spawn_reaper(_launcher: &Path, _owner: u32, _home: &Path, _stderr: Stdio) -> Option<Child> {
-    None
-}
-
 fn pid_list(pids: &[u32]) -> String {
     let names: Vec<String> = pids.iter().map(u32::to_string).collect();
     format!("[{}]", names.join(", "))
@@ -2771,7 +2757,6 @@ fn command_head(command: &Command) -> String {
     iter::once(name).chain(args).collect::<Vec<_>>().join(" ")
 }
 
-#[cfg(any(unix, windows))]
 fn release_at_exit() {
     unsafe extern "C" {
         fn atexit(callback: extern "C" fn()) -> i32;
@@ -2781,9 +2766,6 @@ fn release_at_exit() {
         let _status = atexit(release_hook);
     }
 }
-
-#[cfg(not(any(unix, windows)))]
-fn release_at_exit() {}
 
 extern "C" fn release_hook() {
     release();

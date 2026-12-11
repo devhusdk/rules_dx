@@ -7,7 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-# keep
 d_library(
     name = "geometry",
     srcs = ["geometry/shapes.d"],

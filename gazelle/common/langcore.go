@@ -146,8 +146,12 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	if file == nil {
 		return result
 	}
+	excluded := excludePatterns(file)
 	for _, existing := range file.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
+			continue
+		}
+		if hasExcludedSource(existing, excluded) {
 			continue
 		}
 		if owns != nil && !owns(existing) {
@@ -156,6 +160,29 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 	}
 	return result
+}
+
+func excludePatterns(file *rule.File) []string {
+	var patterns []string
+	for _, d := range file.Directives {
+		if d.Key == "exclude" {
+			patterns = append(patterns, d.Value)
+		}
+	}
+	return patterns
+}
+
+func hasExcludedSource(r *rule.Rule, patterns []string) bool {
+	for _, attr := range []string{"srcs", "hdrs"} {
+		for _, src := range r.AttrStrings(attr) {
+			for _, pattern := range patterns {
+				if ok, _ := path.Match(pattern, src); ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func GeneratedBinary(r *rule.Rule, attr string) bool {

@@ -18,14 +18,12 @@ kotlin_library(
     srcs = ["Greet.kt"],
 )
 
-# keep
 kotlin_library(
     name = "lint_dirty",
     srcs = ["LintDirty.kt"],
     tags = ["manual"],
 )
 
-# keep
 kotlin_library(
     name = "format_dirty",
     srcs = ["FormatDirty.kt"],

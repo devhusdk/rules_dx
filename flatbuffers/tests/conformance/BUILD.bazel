@@ -15,7 +15,6 @@ flatbuffers_library(
     srcs = ["clean.fbs"],
 )
 
-# keep
 flatbuffers_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.fbs"],

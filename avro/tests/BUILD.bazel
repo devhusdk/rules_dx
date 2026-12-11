@@ -39,7 +39,6 @@ avro_cc_library(
     ],
 )
 
-
 cc_test(
     name = "cc_roundtrip_test",
     srcs = ["cc_roundtrip_test.cc"],
@@ -108,7 +107,6 @@ avro_cc_library(
     namespace = "dx_test",
     deps = [":shape_avsc"],
 )
-
 
 cc_test(
     name = "cc_shape_avsc_roundtrip_test",

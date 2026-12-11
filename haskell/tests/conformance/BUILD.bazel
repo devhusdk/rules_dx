@@ -19,7 +19,6 @@ haskell_library(
     deps = ["@dx_haskell_toolchains//lib:base"],  # keep
 )
 
-# keep
 haskell_library(
     name = "lint_dirty",
     srcs = ["LintDirty.hs"],
@@ -28,7 +27,6 @@ haskell_library(
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
-# keep
 haskell_library(
     name = "format_dirty",
     srcs = ["FormatDirty.hs"],

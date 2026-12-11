@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
 
+# gazelle:resolve julia OrderedCollections @julia_app_deps//:OrderedCollections
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files(glob([
@@ -8,9 +10,9 @@ exports_files(glob([
     "src/*.jl",
 ]))
 
-# keep
 julia_library(
     name = "Stats",
+    testonly = True,
     srcs = ["src/Stats.jl"],
     data = ["Project.toml"],
     deps = ["@julia_app_deps//:OrderedCollections"],
@@ -22,9 +24,9 @@ julia_test(
     deps = [":Stats"],
 )
 
-# keep
 real_source_target(
     name = "corpus_starlark",
+    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

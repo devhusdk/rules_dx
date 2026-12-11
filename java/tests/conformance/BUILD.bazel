@@ -17,14 +17,12 @@ java_library(
     srcs = ["Greet.java"],
 )
 
-# keep
 java_library(
     name = "lint_dirty",
     srcs = ["LintDirty.java"],
     tags = ["manual"],
 )
 
-# keep
 java_library(
     name = "format_dirty",
     srcs = ["FormatDirty.java"],

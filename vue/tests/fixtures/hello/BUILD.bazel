@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
+# gazelle:resolve vue vue/tests/fixtures/hello/helper :helper_lib
 # gazelle:exclude Hello.test.js
 # gazelle:exclude helper.js
 
@@ -10,20 +11,18 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-# keep
 vue_library(
     name = "hello_lib",
+    testonly = True,
     srcs = ["HelloGreeting.vue"],
     deps = [":helper_lib"],
 )
 
-# keep
 javascript_library(
     name = "helper_lib",
     srcs = ["helper.js"],
 )
 
-# keep
 vue_test(
     name = "hello_test",
     size = "small",

@@ -17,7 +17,6 @@ swift_library(
     module_name = "Conformance",
 )
 
-# keep
 swift_library(
     name = "lint_dirty",
     testonly = True,
@@ -26,7 +25,6 @@ swift_library(
     tags = ["manual"],
 )
 
-# keep
 swift_library(
     name = "format_dirty",
     testonly = True,

@@ -6,7 +6,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-# keep
 haskell_library(
     name = "geometry",
     srcs = ["src/Geometry.hs"],

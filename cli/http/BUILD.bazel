@@ -29,6 +29,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
     ],
 )
 
@@ -57,6 +58,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
     ],
 )
 

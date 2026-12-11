@@ -5,10 +5,11 @@ use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
 use dx_plan::disk::WARN_BELOW_ENV;
+use dx_testing::CommandExt as _;
 use quality_result::proto::FileSnapshot;
 use std::fs;
 use std::io;
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
 use std::path::PathBuf;
@@ -183,7 +184,10 @@ impl Consumer {
     }
 
     fn run(&self, args: &[&str], env: &[(&str, &str)], bazel: bool) -> Outcome {
-        let output = self.command(args, env, bazel).output().expect("dx runs");
+        let output = self
+            .command(args, env, bazel)
+            .run_output()
+            .expect("dx runs");
         Outcome {
             bazel: self.bazel_calls(),
             err: String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -218,17 +222,23 @@ impl Consumer {
 
     fn run_closed_stdout(&self, args: &[&str], env: &[(&str, &str)]) -> Outcome {
         let stdout = Stdio::from(closed_pipe());
-        let output = self
+        let mut child = self
             .command(args, env, true)
             .stdout(stdout)
             .stderr(Stdio::piped())
-            .output()
-            .expect("dx runs");
+            .spawn()
+            .expect("dx starts");
+        let status =
+            dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits");
+        let mut stderr = Vec::new();
+        if let Some(mut pipe) = child.stderr.take() {
+            drop(pipe.read_to_end(&mut stderr));
+        }
         Outcome {
             bazel: self.bazel_calls(),
-            err: String::from_utf8_lossy(&output.stderr).into_owned(),
+            err: String::from_utf8_lossy(&stderr).into_owned(),
             out: String::new(),
-            status: output.status,
+            status,
         }
     }
 

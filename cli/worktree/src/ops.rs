@@ -1417,7 +1417,18 @@ fn lease_once(
     }
     pool.write(&placeholder)?;
     drop(lock);
-    let outcome = switch_slot(pool, host, slot, fresh, reclaimed, &start, branch, &target);
+    let outcome = switch_slot(
+        pool,
+        host,
+        &SlotSwitch {
+            branch,
+            fresh,
+            reclaimed,
+            slot,
+            start: &start,
+            target: &target,
+        },
+    );
     let path = pool.slot_path(slot);
     if let Err(error) = outcome {
         if fresh {
@@ -1518,20 +1529,24 @@ fn make_room(
     ))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input"
-)]
-fn switch_slot(
-    pool: &Pool,
-    host: &dyn Host,
-    slot: u32,
+struct SlotSwitch<'input> {
+    branch: &'input str,
     fresh: bool,
     reclaimed: bool,
-    start: &Start,
-    branch: &str,
-    target: &str,
-) -> Result<(), WorktreeError> {
+    slot: u32,
+    start: &'input Start,
+    target: &'input str,
+}
+
+fn switch_slot(pool: &Pool, host: &dyn Host, switch: &SlotSwitch<'_>) -> Result<(), WorktreeError> {
+    let SlotSwitch {
+        branch,
+        fresh,
+        reclaimed,
+        slot,
+        start,
+        target,
+    } = *switch;
     let path = pool.slot_path(slot);
     stop_check(host)?;
     if fresh {

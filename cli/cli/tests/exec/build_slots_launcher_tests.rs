@@ -1,3 +1,4 @@
+use dx_testing::CommandExt as _;
 use std::fs;
 use std::process::{Command, Stdio};
 
@@ -73,7 +74,7 @@ fn build_lines_with_env(
         .env("ARGV_LOG", &log)
         .envs(env.iter().copied())
         .stdin(Stdio::null())
-        .output()
+        .run_output()
         .expect("dx runs");
     let lines = fs::read_to_string(&log)
         .unwrap_or_default()

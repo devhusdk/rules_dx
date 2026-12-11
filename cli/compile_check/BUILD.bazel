@@ -10,6 +10,7 @@ rust_library(
     crate_name = "dx_compile_check",
     crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
+    deps = ["//cli/process_core:dx_process_core"],
 )
 
 rust_binary(
@@ -31,6 +32,7 @@ rust_test(
     coverage_lib = ":dx_compile_check",
     crate_name = "dx_compile_check",
     crate_root = "src/lib.rs",
+    deps = ["//cli/process_core:dx_process_core"],
 )
 
 rust_test(

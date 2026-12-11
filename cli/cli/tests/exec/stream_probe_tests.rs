@@ -10,6 +10,7 @@ use dx_os_sys::tty::foreground_group;
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_plan::slots::MAX_SLOTS;
 use dx_plan::slots::Slot;
+use dx_testing::CommandExt as _;
 use std::fs;
 use std::io;
 #[cfg(target_os = "linux")]
@@ -56,11 +57,10 @@ struct Run {
 }
 
 struct Pty {
-    #[cfg_attr(
-        not(target_os = "linux"),
-        expect(dead_code, reason = "only linux tests write to the master")
-    )]
+    #[cfg(target_os = "linux")]
     master: fs::File,
+    #[cfg(not(target_os = "linux"))]
+    _master: fs::File,
     slave: CString,
 }
 
@@ -261,7 +261,10 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
 fn open_pty() -> Pty {
     let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
     Pty {
+        #[cfg(target_os = "linux")]
         master: fs::File::from(master),
+        #[cfg(not(target_os = "linux"))]
+        _master: fs::File::from(master),
         slave,
     }
 }
@@ -361,7 +364,10 @@ fn a_closed_stdout_ends_the_run_promptly() {
         let status = dx_command(scratch.path(), words, "--stdout-bytes=8388608")
             .stdout(writer)
             .stderr(Stdio::null())
-            .status()
+            .spawn()
+            .map(|mut child| {
+                dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+            })
             .expect("dx runs");
         assert_eq!(status.code(), want, "{words:?}: {status:?}");
     }
@@ -779,7 +785,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
             next_words.push("--output=json");
         }
         let next = dx_command(run.dir(), &next_words, "")
-            .output()
+            .run_output()
             .expect("next dx runs");
         let gone = wait_until_gone(query, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(query);
@@ -839,7 +845,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
             .map(|word| if *word == "test" { "build" } else { word })
             .collect();
         let next = dx_command(run.dir(), &next_words, "")
-            .output()
+            .run_output()
             .expect("next dx runs");
         let gone = wait_until_gone(build, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(build);
@@ -875,7 +881,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
             assert_eq!(finished_exit(&events), Some(0));
         }
         let quiet = dx_command(run.dir(), &next_words, "")
-            .output()
+            .run_output()
             .expect("quiet dx runs");
         assert!(
             !String::from_utf8_lossy(&quiet.stderr).contains("leftover"),
@@ -997,7 +1003,10 @@ fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
     let status = command
         .stdout(writer)
         .stderr(Stdio::null())
-        .status()
+        .spawn()
+        .map(|mut child| {
+            dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+        })
         .expect("dx runs");
     assert_eq!(status.code(), Some(141i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
@@ -1078,7 +1087,10 @@ fn a_failing_destination_is_an_operational_failure() {
                 .expect("/dev/full"),
         )
         .stderr(Stdio::null())
-        .status()
+        .spawn()
+        .map(|mut child| {
+            dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+        })
         .expect("dx runs");
     assert_eq!(status.code(), Some(1i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
@@ -1101,7 +1113,10 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
         let status = command
             .stdout(writer)
             .stderr(Stdio::null())
-            .status()
+            .spawn()
+            .map(|mut child| {
+                dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+            })
             .expect("dx runs");
         assert_eq!(status.code(), Some(141i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
@@ -1159,7 +1174,10 @@ fn quality_with_a_failing_destination_starts_nothing() {
                     .expect("/dev/full"),
             )
             .stderr(Stdio::null())
-            .status()
+            .spawn()
+            .map(|mut child| {
+                dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+            })
             .expect("dx runs");
         assert_eq!(status.code(), Some(1i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
@@ -1177,7 +1195,10 @@ fn generate_and_adoption_with_stdout_closed_start_nothing() {
         let status = command
             .stdout(writer)
             .stderr(Stdio::null())
-            .status()
+            .spawn()
+            .map(|mut child| {
+                dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+            })
             .expect("dx runs");
         assert_eq!(status.code(), Some(141i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
@@ -1199,7 +1220,10 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
                     .expect("/dev/full"),
             )
             .stderr(Stdio::null())
-            .status()
+            .spawn()
+            .map(|mut child| {
+                dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits")
+            })
             .expect("dx runs");
         assert_eq!(status.code(), Some(1i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");

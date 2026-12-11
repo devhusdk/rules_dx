@@ -234,6 +234,7 @@ pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
     use std::fmt::Write as _;
     use std::fs;
     use std::io::Error;
@@ -479,7 +480,7 @@ mod tests {
             for &(key, value) in envs {
                 let _unused6 = cmd.env(key, value);
             }
-            let output = cmd.output().expect("spawn diagnostics child");
+            let output = cmd.run_output().expect("spawn diagnostics child");
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
             let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
             assert!(
@@ -563,7 +564,7 @@ mod tests {
                 "--exact",
             ])
             .env("DX_OUTPUT_PIPED_CHILD", "1")
-            .output()
+            .run_output()
             .expect("spawn piped child");
         let out = String::from_utf8_lossy(&child.stdout);
         let err = String::from_utf8_lossy(&child.stderr);
@@ -607,7 +608,7 @@ mod tests {
                     "DX_OUTPUT_NO_COLOR_CHILD",
                     format!("{mode}:{}", sentinel.display()),
                 )
-                .output()
+                .run_output()
                 .expect("spawn env child")
         };
         let ok = spawn("empty");

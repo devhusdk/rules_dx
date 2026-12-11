@@ -353,10 +353,6 @@ pub fn archive_extract(path: &Path, dir: &Path) -> io::Result<Vec<(String, u32, 
     archive_extract_capped(path, dir, 512 << 20, 1 << 30)
 }
 
-#[expect(
-    clippy::create_dir,
-    reason = "extraction fails when the dir already exists"
-)]
 fn archive_extract_capped(
     path: &Path,
     dir: &Path,
@@ -364,7 +360,7 @@ fn archive_extract_capped(
     max_total_bytes: u64,
 ) -> io::Result<Vec<(String, u32, String)>> {
     fs::create_dir_all(dir.parent().unwrap_or(dir))?;
-    fs::create_dir(dir)?;
+    fs::DirBuilder::new().recursive(false).create(dir)?;
     let limits = dx_archive::Limits {
         max_entry_bytes,
         max_total_bytes,

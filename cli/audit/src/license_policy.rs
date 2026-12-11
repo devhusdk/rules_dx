@@ -197,10 +197,6 @@ pub(crate) struct LicensesFile {
     inventory: Vec<LicenseInventory>,
     #[serde(default)]
     policy: PolicyFile,
-    #[expect(
-        dead_code,
-        reason = "`parse_file` checks it before the rest of the file"
-    )]
     schema_version: u32,
 }
 
@@ -429,8 +425,18 @@ fn parse_file(text: &str) -> Result<LicensesFile, PolicyProblem> {
     })?;
     conventions::check_schema_version(table.get("schema_version"))
         .map_err(|problem| invalid(problem.to_string()))?;
-    toml::from_str(text)
-        .map_err(|error: de::Error| invalid(toml_message(text, &error, error.message().to_owned())))
+    let file: LicensesFile = toml::from_str(text).map_err(|error: de::Error| {
+        invalid(toml_message(text, &error, error.message().to_owned()))
+    })?;
+    if file.schema_version != conventions::CURRENT_SCHEMA_VERSION {
+        return Err(invalid(
+            ConventionProblem::UnsupportedSchemaVersion {
+                found: i64::from(file.schema_version),
+            }
+            .to_string(),
+        ));
+    }
+    Ok(file)
 }
 
 #[inline]

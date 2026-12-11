@@ -1,5 +1,6 @@
 use super::test_support;
 use super::test_support::Harness;
+use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -94,7 +95,7 @@ fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
         .env("GIT_CEILING_DIRECTORIES", base)
         .env("TMPDIR", base.join("tmp"))
         .stdin(Stdio::null())
-        .output()
+        .run_output()
         .expect("dx runs")
 }
 

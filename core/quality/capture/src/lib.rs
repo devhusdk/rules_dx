@@ -1,15 +1,10 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
+use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::Command;
 
 #[cfg(test)]
 mod tests;
@@ -187,33 +182,18 @@ fn program(name: &str) -> String {
     }
 }
 
-fn exit_code(status: ExitStatus) -> i32 {
-    if let Some(code) = status.code() {
-        return code;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        if let Some(signal) = status.signal() {
-            return 128i32.saturating_add(signal);
-        }
-    }
-    1i32
-}
-
 fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     let Some((name, rest)) = command.split_first() else {
         return Err("no program after --".to_owned());
     };
-    let (mut stderr_log, mut stdout_stdio, stderr_stdio) = match request.stderr.as_ref() {
+    let (mut stderr_log, mut stdout_file, stderr_file) = match request.stderr.as_ref() {
         Some(path) => {
             let file = create(path)?;
             let log = clone(&file, path)?;
             let shared = (request.stdout.as_ref() == Some(path))
                 .then(|| clone(&file, path))
-                .transpose()?
-                .map(Stdio::from);
-            (Some(log), shared, Some(Stdio::from(file)))
+                .transpose()?;
+            (Some(log), shared, Some(file))
         }
         None => (None, None, None),
     };
@@ -222,15 +202,18 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
         .as_ref()
         .filter(|path| Some(*path) != request.stderr.as_ref())
     {
-        stdout_stdio = Some(Stdio::from(create(path)?));
+        stdout_file = Some(create(path)?);
     }
-    let outcome = Command::new(program(name))
-        .args(rest)
-        .stdout(stdout_stdio.unwrap_or_else(Stdio::inherit))
-        .stderr(stderr_stdio.unwrap_or_else(Stdio::inherit))
-        .status();
+    let mut tool = Command::new(program(name));
+    let _args = tool.args(rest);
+    let route = |file: Option<File>| {
+        file.map_or(StreamOutput::Inherit, |out| {
+            StreamOutput::File(Box::new(out))
+        })
+    };
+    let outcome = run_command_routed(&tool, route(stdout_file), route(stderr_file));
     match outcome {
-        Ok(status) => Ok(exit_code(status)),
+        Ok(exit) => Ok(exit.shell_code()),
         Err(spawn_error) => {
             let message = format!("capture: {name}: {spawn_error}\n");
             match stderr_log.as_mut() {

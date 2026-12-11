@@ -56,16 +56,17 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
         startup: &[],
         workspace: &harness.workspace,
     };
-    let (findings, incomplete, diagnostics) = dx_exec_audit::run_secrets(
-        &harness.workspace,
-        &Unavailable,
-        &harness.query,
-        &bazel,
-        &harness.temp,
-        1,
-        0,
-        false,
-    );
+    let (findings, incomplete, diagnostics) =
+        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+            bazel: &bazel,
+            nonce: 0,
+            offline: false,
+            pid: 1,
+            query_runner: &harness.query,
+            runner: &Unavailable,
+            temp_dir: &harness.temp,
+            workspace: &harness.workspace,
+        });
     assert!(findings.is_empty(), "{findings:?}");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert!(
@@ -495,16 +496,17 @@ fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEve
         startup: &[],
         workspace: &harness.workspace,
     };
-    let (findings, incomplete, diagnostics) = dx_exec_audit::run_secrets(
-        &harness.workspace,
-        &runner,
-        &harness.query,
-        &bazel,
-        &harness.temp,
-        7,
-        3,
-        false,
-    );
+    let (findings, incomplete, diagnostics) =
+        dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+            bazel: &bazel,
+            nonce: 3,
+            offline: false,
+            pid: 7,
+            query_runner: &harness.query,
+            runner: &runner,
+            temp_dir: &harness.temp,
+            workspace: &harness.workspace,
+        });
     assert!(findings.is_empty(), "{findings:?}");
     assert_eq!(incomplete, None);
     let calls = runner.calls.borrow();
@@ -605,16 +607,16 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
         startup: &[],
         workspace: &harness.workspace,
     };
-    let (_, incomplete, _) = dx_exec_audit::run_secrets(
-        &harness.workspace,
-        &runner,
-        &harness.query,
-        &bazel,
-        &harness.temp,
-        7,
-        3,
-        false,
-    );
+    let (_, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+        bazel: &bazel,
+        nonce: 3,
+        offline: false,
+        pid: 7,
+        query_runner: &harness.query,
+        runner: &runner,
+        temp_dir: &harness.temp,
+        workspace: &harness.workspace,
+    });
     let error = incomplete.expect("config error");
     assert!(error.contains(".gitleaks.toml:4:"), "{error}");
     assert!(runner.calls.borrow().is_empty());

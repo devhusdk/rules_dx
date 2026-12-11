@@ -1,5 +1,3 @@
-#![expect(dead_code, reason = "each test uses a subset of the helpers")]
-
 extern crate alloc;
 
 use alloc::sync::Arc;
@@ -15,30 +13,33 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
 
-#[derive(Clone)]
-pub(super) enum Reply {
+#[derive(Clone, Debug)]
+pub enum Reply {
     Ok(Vec<u8>),
     Stall,
     Status(u16),
     Truncated(Vec<u8>, usize),
 }
 
-pub(super) struct Server {
+#[derive(Debug)]
+pub struct Server {
     base: String,
     hits: Arc<AtomicUsize>,
     routes: Arc<Mutex<HashMap<String, Reply>>>,
 }
 
 impl Server {
-    pub(super) fn base(&self) -> &str {
+    #[must_use]
+    pub fn base(&self) -> &str {
         &self.base
     }
 
-    pub(super) fn hits(&self) -> usize {
+    #[must_use]
+    pub fn hits(&self) -> usize {
         self.hits.load(Ordering::SeqCst)
     }
 
-    pub(super) fn release(&self, version: &str, asset: &str, body: &[u8], sidecar_for: &[u8]) {
+    pub fn release(&self, version: &str, asset: &str, body: &[u8], sidecar_for: &[u8]) {
         self.route(&format!("/v{version}/{asset}"), Reply::Ok(body.to_vec()));
         self.route(
             &format!("/v{version}/{asset}.sha256"),
@@ -46,18 +47,15 @@ impl Server {
         );
     }
 
-    pub(super) fn route(&self, path: &str, reply: Reply) {
-        drop(
-            self.routes
-                .lock()
-                .expect("routes")
-                .insert(format!("/releases{path}"), reply),
-        );
+    pub fn route(&self, path: &str, reply: Reply) {
+        if let Ok(mut routes) = self.routes.lock() {
+            drop(routes.insert(format!("/releases{path}"), reply));
+        }
     }
 
-    pub(super) fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let base = format!("http://{}/releases", listener.local_addr().expect("addr"));
+    pub fn start() -> io::Result<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let base = format!("http://{}/releases", listener.local_addr()?);
         let routes: Arc<Mutex<HashMap<String, Reply>>> = Arc::default();
         let hits = Arc::new(AtomicUsize::new(0));
         let (routes_in, hits_in) = (Arc::clone(&routes), Arc::clone(&hits));
@@ -68,16 +66,20 @@ impl Server {
                 drop(thread::spawn(move || serve(stream, &shared)));
             }
         }));
-        Self { base, hits, routes }
+        Ok(Self { base, hits, routes })
     }
 
-    pub(super) fn url(&self, version: &str, asset: &str) -> String {
+    #[must_use]
+    pub fn url(&self, version: &str, asset: &str) -> String {
         format!("{}/v{version}/{asset}", self.base)
     }
 }
 
 fn serve(stream: TcpStream, routes: &Mutex<HashMap<String, Reply>>) {
-    let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+    let Ok(clone) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(clone);
     let mut line = String::new();
     if reader.read_line(&mut line).is_err() {
         return;
@@ -93,9 +95,8 @@ fn serve(stream: TcpStream, routes: &Mutex<HashMap<String, Reply>>) {
     }
     let reply = routes
         .lock()
-        .expect("routes")
-        .get(&path)
-        .cloned()
+        .ok()
+        .and_then(|table| table.get(&path).cloned())
         .unwrap_or(Reply::Status(404));
     let mut out = stream;
     drop(match reply {
@@ -129,23 +130,25 @@ fn respond_partial(out: &mut TcpStream) -> io::Result<()> {
     out.flush()
 }
 
-pub(super) fn dead_base() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let addr = listener.local_addr().expect("addr");
+pub fn dead_base() -> io::Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
     drop(listener);
-    format!("http://{addr}/releases")
+    Ok(format!("http://{addr}/releases"))
 }
 
-pub(super) fn host_asset() -> (String, String) {
+#[must_use]
+pub fn host_asset() -> Option<(String, String)> {
     let (os, arch) = protocol::host_platform();
-    let platform = protocol::platform(os, arch).expect("supported host");
-    (
+    let platform = protocol::platform(os, arch)?;
+    Some((
         protocol::asset_name(platform),
         protocol::cache_file_name(platform),
-    )
+    ))
 }
 
-pub(super) fn leftovers(dir: &Path) -> Vec<String> {
+#[must_use]
+pub fn leftovers(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .map(|entries| {
             entries

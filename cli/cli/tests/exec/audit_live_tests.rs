@@ -1226,16 +1226,16 @@ fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
         workspace: &harness.workspace,
         startup: &[],
     };
-    let (findings, incomplete, _) = dx_exec_audit::run_secrets(
-        &harness.workspace,
-        &runner,
-        &RealGit,
-        &bazel,
-        &harness.temp,
-        process::id(),
-        1,
-        false,
-    );
+    let (findings, incomplete, _) = dx_exec_audit::run_secrets(&dx_exec_audit::SecretsScan {
+        bazel: &bazel,
+        nonce: 1,
+        offline: false,
+        pid: process::id(),
+        query_runner: &RealGit,
+        runner: &runner,
+        temp_dir: &harness.temp,
+        workspace: &harness.workspace,
+    });
     let mut paths: Vec<String> = findings
         .into_iter()
         .filter_map(|finding| finding.path)

@@ -1,4 +1,5 @@
 use crate::dune::encode_prefix;
+use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -24,10 +25,11 @@ pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
     let cwd =
         env::current_dir().map_err(|error| format!("{NAME}: no working directory: {error}"))?;
     let map = prefix_map(env::var("BUILD_PATH_PREFIX_MAP").ok(), &cwd);
-    let status = Command::new(&compiler)
-        .args(args)
-        .env("BUILD_PATH_PREFIX_MAP", map)
-        .status()
-        .map_err(|error| format!("{NAME}: cannot run {}: {error}", compiler.to_string_lossy()))?;
-    Ok(status.code().unwrap_or(1))
+    let exit = run_command_streamed(
+        Command::new(&compiler)
+            .args(args)
+            .env("BUILD_PATH_PREFIX_MAP", map),
+    )
+    .map_err(|error| format!("{NAME}: cannot run {}: {error}", compiler.to_string_lossy()))?;
+    Ok(exit.code().unwrap_or(1))
 }

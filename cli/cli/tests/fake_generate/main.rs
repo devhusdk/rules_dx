@@ -1,8 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
-
+use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -39,7 +35,7 @@ fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
     };
     let status = moded
         .args(args.iter().skip_while(|arg| *arg != "--").skip(1))
-        .status()
+        .run_status()
         .map_err(|error| format!("run gazelle: {error}"))?;
     Ok(Some(status.code().unwrap_or(1)))
 }

@@ -1030,6 +1030,7 @@ pub(crate) fn entries(
 
 #[cfg(test)]
 mod tests {
+    use dx_testing::CommandExt as _;
     #[cfg(unix)]
     mod symlinks {
         use crate::scaffold::tests::apply_init;
@@ -1363,7 +1364,7 @@ mod tests {
             .arg(script)
             .current_dir(root)
             .env("PATH", "/fake/bin")
-            .output()
+            .run_output()
             .expect("sh runs");
         let path = String::from_utf8_lossy(&output.stdout).into_owned();
         let dx_ran = root.join("dx-ran").exists();

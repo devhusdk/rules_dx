@@ -1,3 +1,4 @@
+use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -98,7 +99,7 @@ fn run(
         )
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())
-        .output()
+        .run_output()
         .expect("dx runs");
     let report = fs::read_to_string(workspace.join("junit.xml")).ok();
     let results = fs::read(workspace.join("results.json"))

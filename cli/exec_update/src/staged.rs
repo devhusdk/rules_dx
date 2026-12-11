@@ -66,20 +66,7 @@ fn open_up(dir: &Path) {
             continue;
         };
         if meta.is_dir() {
-            let mut permissions = meta.permissions();
-            #[expect(
-                clippy::permissions_set_readonly_false,
-                reason = "the directory must be writable to be removed"
-            )]
-            permissions.set_readonly(false);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                permissions.set_mode(0o700);
-            }
-            if let Err(error) = fs::set_permissions(&path, permissions) {
-                tracing::info!(%error, path = %path.display(), "cannot make writable");
-            }
+            dx_os_sys::fs::make_writable(&path);
             open_up(&path);
         }
     }

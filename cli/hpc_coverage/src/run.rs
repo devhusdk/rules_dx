@@ -1,4 +1,5 @@
 use dx_error::stdio;
+use dx_process_core::lifecycle::run_command_streamed;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -58,11 +59,8 @@ fn status(
     args: &[OsString],
     env: &[(&str, &OsString)],
 ) -> Result<i32, Failure> {
-    Command::new(program)
-        .args(args)
-        .envs(env.iter().copied())
-        .status()
-        .map(|status| status.code().unwrap_or(1i32))
+    run_command_streamed(Command::new(program).args(args).envs(env.iter().copied()))
+        .map(|exit| exit.code().unwrap_or(1i32))
         .map_err(|error| {
             let program = Path::new(program).display();
             (1i32, format!("cannot run {program}: {error}"))

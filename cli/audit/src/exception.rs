@@ -135,10 +135,6 @@ pub(crate) struct SecurityFile {
     exception: Vec<toml::Spanned<RiskException>>,
     #[serde(default)]
     fail_on: Option<Vec<AdvisoryKind>>,
-    #[expect(
-        dead_code,
-        reason = "`parse_file` checks it before the rest of the file"
-    )]
     schema_version: u32,
     #[serde(default)]
     #[schemars(with = "Vec<UncoveredAcceptance>")]
@@ -352,8 +348,18 @@ fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
     })?;
     conventions::check_schema_version(table.get("schema_version"))
         .map_err(|problem| invalid(problem.to_string()))?;
-    toml::from_str(text)
-        .map_err(|error: de::Error| invalid(toml_message(text, &error, error.message().to_owned())))
+    let file: SecurityFile = toml::from_str(text).map_err(|error: de::Error| {
+        invalid(toml_message(text, &error, error.message().to_owned()))
+    })?;
+    if file.schema_version != conventions::CURRENT_SCHEMA_VERSION {
+        return Err(invalid(
+            conventions::ConventionProblem::UnsupportedSchemaVersion {
+                found: i64::from(file.schema_version),
+            }
+            .to_string(),
+        ));
+    }
+    Ok(file)
 }
 
 pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {

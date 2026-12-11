@@ -177,6 +177,7 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
 
 #[cfg(windows)]
 fn ctrl_c_stops_the_watch(app_args: &str) {
+    use dx_testing::CommandExt as _;
     let mut watch = Watch::start_with(Some(app_args));
     let child_lock = watch.state.join("child-2");
     watch.until("the first app", |state| {
@@ -184,7 +185,7 @@ fn ctrl_c_stops_the_watch(app_args: &str) {
     });
     let sent = Command::new(dx_testing::process_probe())
         .arg(format!("--ctrl-c-console={}", watch.child.id()))
-        .status()
+        .run_status()
         .expect("helper runs");
     assert!(sent.success(), "the Ctrl-C helper failed: {sent:?}");
     let stopped = dx_test_wait::child_exits(&mut watch.child, Duration::from_secs(30));

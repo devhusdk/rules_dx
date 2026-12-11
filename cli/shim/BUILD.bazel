@@ -69,19 +69,29 @@ rust_test(
     ],
 )
 
+rust_library(
+    name = "release_server",
+    testonly = True,
+    srcs = ["tests/support/server.rs"],
+    crate_name = "release_server",
+    crate_root = "tests/support/server.rs",
+    deps = [
+        ":dx_shim",
+        "//cli/digest:dx_digest",
+    ],
+)
+
 rust_test(
     name = "fetch_test",
     size = "small",
-    srcs = [
-        "tests/fetch.rs",
-        "tests/support/server.rs",
-    ],
+    srcs = ["tests/fetch.rs"],
     aliases = aliases(),
     crate_name = "fetch_test",
     crate_root = "tests/fetch.rs",
     # keep
     deps = [
         ":dx_shim",
+        ":release_server",
         "//cli/digest:dx_digest",
         "@dx_crates//tempfile",
     ],
@@ -90,10 +100,7 @@ rust_test(
 rust_test(
     name = "e2e_test",
     size = "small",
-    srcs = [
-        "tests/e2e.rs",
-        "tests/support/server.rs",
-    ],
+    srcs = ["tests/e2e.rs"],
     aliases = aliases(),
     crate_name = "e2e_test",
     crate_root = "tests/e2e.rs",
@@ -108,7 +115,7 @@ rust_test(
     # keep
     deps = [
         ":dx_shim",
-        "//cli/digest:dx_digest",
+        ":release_server",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "@dx_crates//tempfile",

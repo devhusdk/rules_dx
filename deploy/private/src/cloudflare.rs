@@ -668,25 +668,43 @@ fn pages_deploy_with(
             );
         }
     };
-    let code = pages_deploy_staged(launch, &files, wrangler, env, &work, intent, out, err);
+    let code = pages_deploy_staged(
+        launch,
+        &StagedPages {
+            env,
+            files: &files,
+            intent,
+            work: &work,
+            wrangler,
+        },
+        out,
+        err,
+    );
     dx_atomic_fs::discard_dir(&work);
     code
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input of the call"
-)]
+struct StagedPages<'input> {
+    env: &'input PagesEnv,
+    files: &'input [PagesFile],
+    intent: &'input str,
+    work: &'input Path,
+    wrangler: &'input Path,
+}
+
 fn pages_deploy_staged(
     launch: &PagesLaunch<'_>,
-    files: &[PagesFile],
-    wrangler: &Path,
-    env: &PagesEnv,
-    work: &Path,
-    intent: &str,
+    staged_pages: &StagedPages<'_>,
     out: &mut dyn io::Write,
     err: &mut dyn io::Write,
 ) -> i32 {
+    let StagedPages {
+        env,
+        files,
+        intent,
+        work,
+        wrangler,
+    } = *staged_pages;
     let name = launch.deploy_name;
     let staged = work.join("site");
     let home = work.join("home");
@@ -1718,11 +1736,13 @@ exit 7
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let code = pages_deploy_staged(
                 &launch("main"),
-                files,
-                &wrangler,
-                &env(TOKEN),
-                work,
-                "production",
+                &StagedPages {
+                    env: &env(TOKEN),
+                    files,
+                    intent: "production",
+                    work,
+                    wrangler: &wrangler,
+                },
                 &mut out,
                 &mut err,
             );

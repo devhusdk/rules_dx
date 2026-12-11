@@ -99,6 +99,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/bazelrc:dx_preset",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -87,21 +87,16 @@ pub fn make_writable(path: &Path) {
     if metadata.file_type().is_symlink() {
         return;
     }
-    let mut permissions = metadata.permissions();
     #[cfg(unix)]
-    {
+    let applied = {
         use std::os::unix::fs::PermissionsExt as _;
+        let mut permissions = metadata.permissions();
         permissions.set_mode(permissions.mode() | 0o700);
-    }
-    #[cfg(not(unix))]
-    {
-        #[expect(
-            clippy::permissions_set_readonly_false,
-            reason = "the directory must be writable to be removed"
-        )]
-        permissions.set_readonly(false);
-    }
-    if std::fs::set_permissions(path, permissions).is_err() && !metadata.is_dir() {
+        std::fs::set_permissions(path, permissions).is_ok()
+    };
+    #[cfg(windows)]
+    let applied = clear_readonly(path);
+    if !applied && !metadata.is_dir() {
         return;
     }
     if metadata.is_dir() {
@@ -109,6 +104,23 @@ pub fn make_writable(path: &Path) {
             make_writable(&entry.path());
         }
     }
+}
+
+#[cfg(windows)]
+fn clear_readonly(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_READONLY, GetFileAttributesW, INVALID_FILE_ATTRIBUTES, SetFileAttributesW,
+    };
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: wide is NUL-terminated and outlives the call.
+    let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
+    if attributes == INVALID_FILE_ATTRIBUTES {
+        return false;
+    }
+    // SAFETY: wide is NUL-terminated and outlives the call.
+    unsafe { SetFileAttributesW(wide.as_ptr(), attributes & !FILE_ATTRIBUTE_READONLY) != 0i32 }
 }
 
 #[cfg(unix)]

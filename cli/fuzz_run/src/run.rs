@@ -1,12 +1,13 @@
 use core::hash::{BuildHasher as _, Hasher as _};
 use core::time::Duration;
+use dx_process_core::lifecycle::run_command_streamed;
 use std::collections::hash_map::RandomState;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{self, Path, PathBuf};
-use std::process::{self, Command, ExitStatus};
+use std::process::{self, Command};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- --out <dir> [--time <seconds>] [--jobs <n>] [--corpus <dir>]\n       bazel run <name>_run -- --repro <file>";
@@ -239,17 +240,6 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
     Ok(())
 }
 
-fn exit_code(status: ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        if let Some(signal) = status.signal() {
-            return 128i32.saturating_add(signal);
-        }
-    }
-    status.code().unwrap_or(1)
-}
-
 pub(crate) fn main_code(args: &[String]) -> i32 {
     match run(args) {
         Ok(code) => code,
@@ -326,8 +316,8 @@ fn execute(
         if let Some(dir) = cwd {
             let _dir: &mut Command = command.current_dir(dir);
         }
-        match command.status() {
-            Ok(status) => Ok(exit_code(status)),
+        match run_command_streamed(&command) {
+            Ok(exit) => Ok(exit.shell_code()),
             Err(error) => Err((127i32, format!("fuzz runner: {}: {error}", bin.display()))),
         }
     };

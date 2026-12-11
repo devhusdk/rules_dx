@@ -1,17 +1,7 @@
-#![expect(
-    clippy::disallowed_methods,
-    reason = "tests run local programs under the Bazel test timeout"
-)]
-#[cfg(test)]
-#[path = "support/server.rs"]
-mod release_server;
-
-#[cfg(windows)]
-use dx_testing as _;
-
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
+    use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::io::Write as _;
@@ -20,10 +10,9 @@ mod tests {
 
     use dx_shim::protocol;
 
-    use super::release_server;
     #[cfg(unix)]
-    use super::release_server::Reply;
-    use super::release_server::Server;
+    use release_server::Reply;
+    use release_server::Server;
 
     const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
@@ -52,8 +41,8 @@ mod tests {
         }
 
         fn new() -> Self {
-            let server = Server::start();
-            let (asset, _) = release_server::host_asset();
+            let server = Server::start().expect("server");
+            let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
             server.release(VERSION, &asset, &fake, &fake);
             let workspace = tempfile::tempdir().expect("workspace");
@@ -67,7 +56,7 @@ mod tests {
 
         fn run(&self, args: &[&str]) -> Output {
             self.command(self.workspace.path(), args)
-                .output()
+                .run_output()
                 .expect("run launcher")
         }
 
@@ -75,7 +64,7 @@ mod tests {
         fn run_with_bazel(&self, bin: &Path, args: &[&str]) -> Output {
             self.command(self.workspace.path(), args)
                 .env("PATH", bin)
-                .output()
+                .run_output()
                 .expect("run launcher")
         }
 
@@ -145,7 +134,7 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .arg(raw)
-            .output()
+            .run_output()
             .expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
         assert!(output.stdout.ends_with(b"arg=[\xff\xfe]\n"));
@@ -196,7 +185,7 @@ mod tests {
             .env_clear()
             .env("DX_CACHE_DIR", fixture.cache.path())
             .env("DX_RELEASE_BASE_URL", fixture.server.base())
-            .output()
+            .run_output()
             .expect("sh");
         assert_eq!(stdout(&shell).lines().last(), Some("143"));
     }
@@ -207,8 +196,11 @@ mod tests {
         assert!(fixture.run(&["one"]).status.success());
         let output = fixture
             .command(fixture.workspace.path(), &["two"])
-            .env("DX_RELEASE_BASE_URL", release_server::dead_base())
-            .output()
+            .env(
+                "DX_RELEASE_BASE_URL",
+                release_server::dead_base().expect("dead base"),
+            )
+            .run_output()
             .expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
         assert!(stdout(&output).ends_with("arg=[two]\n"));
@@ -219,9 +211,9 @@ mod tests {
         let fixture = Fixture::new();
         let nested = fixture.workspace.path().join("a/b/c");
         fs::create_dir_all(&nested).expect("nested");
-        let output = fixture.command(&nested, &["x"]).output().expect("run");
+        let output = fixture.command(&nested, &["x"]).run_output().expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
-        let (_, file) = release_server::host_asset();
+        let (_, file) = release_server::host_asset().expect("supported host");
         assert!(
             fixture
                 .cache
@@ -236,13 +228,13 @@ mod tests {
     #[test]
     fn dx_version_env_overrides_module_bazel() {
         let fixture = Fixture::new();
-        let (asset, _) = release_server::host_asset();
+        let (asset, _) = release_server::host_asset().expect("supported host");
         let fake = fake_dx();
         fixture.server.release("4.5.6", &asset, &fake, &fake);
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .env("DX_VERSION", "4.5.6")
-            .output()
+            .run_output()
             .expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
         assert!(fixture.cache.path().join("bin/4.5.6").is_dir());
@@ -253,7 +245,7 @@ mod tests {
     #[test]
     fn bumping_the_bazel_dep_fetches_that_release() {
         let fixture = Fixture::new();
-        let (asset, _) = release_server::host_asset();
+        let (asset, _) = release_server::host_asset().expect("supported host");
         let fake = fake_dx();
         fixture.server.release("1.2.4", &asset, &fake, &fake);
         fs::write(
@@ -308,7 +300,7 @@ mod tests {
             ])
             .args(args)
             .current_dir(root)
-            .output()
+            .run_output()
             .expect("git");
         assert!(output.status.success(), "{}", stderr(&output));
     }
@@ -332,7 +324,7 @@ mod tests {
             let output = fixture
                 .command(root, args)
                 .env("PATH", &path)
-                .output()
+                .run_output()
                 .expect("run launcher");
             assert!(output.status.success(), "{}", stderr(&output));
             stdout(&output)
@@ -420,14 +412,14 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &["x"])
             .env("DX_VERSION", VERSION)
-            .output()
+            .run_output()
             .expect("run");
         assert!(output.status.success(), "{}", stderr(&output));
         assert!(fixture.server.hits() >= 2usize);
         let where_output = fixture
             .command(fixture.workspace.path(), &["shim", "where"])
             .env("DX_VERSION", VERSION)
-            .output()
+            .run_output()
             .expect("run");
         assert!(stdout(&where_output).contains("source: DX_VERSION\n"));
     }
@@ -438,7 +430,7 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .env("DX_VERSION", "../../etc")
-            .output()
+            .run_output()
             .expect("run");
         assert_eq!(output.status.code(), Some(2i32));
         assert!(stderr(&output).starts_with("dx: DX_VERSION must be a plain semver"));
@@ -451,7 +443,7 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .env("DX_RELEASE_BASE_URL", "http://example.com/r")
-            .output()
+            .run_output()
             .expect("run");
         assert_eq!(output.status.code(), Some(2i32));
         assert!(stderr(&output).starts_with("dx: DX_RELEASE_BASE_URL must use https://"));
@@ -464,7 +456,7 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &[])
             .env("SSL_CERT_FILE", &missing)
-            .output()
+            .run_output()
             .expect("run");
         assert_eq!(output.status.code(), Some(1i32));
         assert_eq!(stdout(&output), "");
@@ -478,7 +470,7 @@ mod tests {
     #[test]
     fn checksum_mismatch_exits_1_and_runs_nothing() {
         let fixture = Fixture::new();
-        let (asset, file) = release_server::host_asset();
+        let (asset, file) = release_server::host_asset().expect("supported host");
         fixture
             .server
             .release(VERSION, &asset, b"pwned", &fake_dx());
@@ -510,7 +502,7 @@ mod tests {
         }
         let dir = fixture.cache.path().join("bin").join(VERSION);
         assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
-        let (_, file) = release_server::host_asset();
+        let (_, file) = release_server::host_asset().expect("supported host");
         let mut names: Vec<String> = fs::read_dir(&dir)
             .expect("dir")
             .flatten()
@@ -552,7 +544,7 @@ mod tests {
         let output = fixture
             .command(fixture.workspace.path(), &["shim", "where"])
             .env("DX_CACHE_DIR", &cache)
-            .output()
+            .run_output()
             .expect("run launcher");
         assert_eq!(output.status.code(), Some(0i32), "{}", stderr(&output));
         assert!(
@@ -587,7 +579,7 @@ mod tests {
     fn sigterm_mid_download_leaves_no_part_file() {
         use core::time::Duration;
         let fixture = Fixture::new();
-        let (asset, _) = release_server::host_asset();
+        let (asset, _) = release_server::host_asset().expect("supported host");
         fixture
             .server
             .route(&format!("/v{VERSION}/{asset}"), Reply::Stall);
@@ -614,7 +606,7 @@ mod tests {
         .expect("download starts");
         let _killed = Command::new("kill")
             .args(["-TERM", &child.id().to_string()])
-            .status()
+            .run_status()
             .expect("kill");
         let status = child.wait().expect("wait");
         assert_eq!(status.code(), Some(143i32));

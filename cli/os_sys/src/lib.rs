@@ -1,11 +1,3 @@
-#![cfg_attr(
-    all(test, unix),
-    expect(
-        clippy::disallowed_methods,
-        reason = "tests run local programs under the Bazel test timeout"
-    )
-)]
-
 #[cfg(unix)]
 extern crate alloc;
 

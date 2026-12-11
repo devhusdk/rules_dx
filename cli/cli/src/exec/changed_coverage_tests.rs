@@ -4,6 +4,7 @@ use dx_plan::args::AffectedHandoff;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::base;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_testing::CommandExt as _;
 use dx_testing::cli;
 use std::fs;
 #[cfg(unix)]
@@ -35,7 +36,7 @@ impl QueryRunner for RealGit {
         let output = Command::new(&argv[0])
             .args(&argv[1..])
             .current_dir(cwd)
-            .output()?;
+            .run_output()?;
         Ok(QueryResult {
             code: output.status.code(),
             stderr: output.stderr,

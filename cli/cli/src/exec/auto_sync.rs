@@ -12,11 +12,7 @@ use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
 use std::io;
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the bundle is built for this one call"
-)]
-pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
+pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     let builds = matches!(
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check
@@ -64,7 +60,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
             out: &mut io::sink(),
             err: &mut captured,
             actions: &actions,
-            ..env
+            ..*env
         },
     );
     if code == 0i32 {

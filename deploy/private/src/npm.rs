@@ -408,16 +408,16 @@ pub fn npm_pack_main(argv: &[String]) -> i32 {
     let tgz_out_path = PathBuf::from(tgz_out);
     let feed_out_path = PathBuf::from(feed_out);
     let srcs_path: Vec<PathBuf> = srcs.iter().map(PathBuf::from).collect();
-    match npm_create_pack(
-        &package_owned,
-        &tag_next,
-        &registry_owned,
-        &access_owned,
-        &provenance_owned,
-        &tgz_out_path,
-        &feed_out_path,
-        &srcs_path,
-    ) {
+    match npm_create_pack(&NpmPack {
+        access: &access_owned,
+        feed_out: &feed_out_path,
+        package: &package_owned,
+        provenance: &provenance_owned,
+        registry: &registry_owned,
+        srcs: &srcs_path,
+        tag: &tag_next,
+        tgz_out: &tgz_out_path,
+    }) {
         Ok(_) => 0,
         Err(error) => {
             stderr_line(format_args!("npm_pack: {error}"));
@@ -833,20 +833,28 @@ pub(crate) fn npm_deploy_main_checked(
     0i32
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a distinct input of the call"
-)]
-pub(crate) fn npm_create_pack(
-    package: &str,
-    tag: &str,
-    registry: &str,
-    access: &str,
-    provenance: &str,
-    tgz_out: &Path,
-    feed_out: &Path,
-    srcs: &[PathBuf],
-) -> io::Result<String> {
+pub(crate) struct NpmPack<'input> {
+    access: &'input str,
+    feed_out: &'input Path,
+    package: &'input str,
+    provenance: &'input str,
+    registry: &'input str,
+    srcs: &'input [PathBuf],
+    tag: &'input str,
+    tgz_out: &'input Path,
+}
+
+pub(crate) fn npm_create_pack(pack: &NpmPack<'_>) -> io::Result<String> {
+    let NpmPack {
+        access,
+        feed_out,
+        package,
+        provenance,
+        registry,
+        srcs,
+        tag,
+        tgz_out,
+    } = *pack;
     if let Some(error) = npm_access_error(package, access)
         .or_else(|| npm_provenance_error(access, registry, provenance))
     {
@@ -1009,16 +1017,16 @@ mod tests {
         fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write src");
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
-        let digest = npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "public",
-            "required",
-            &tgz,
-            &feed,
-            slice::from_ref(&src),
-        )
+        let digest = npm_create_pack(&NpmPack {
+            access: "public",
+            feed_out: &feed,
+            package: "npm-demo",
+            provenance: "required",
+            registry: "https://registry.npmjs.org",
+            srcs: slice::from_ref(&src),
+            tag: "latest",
+            tgz_out: &tgz,
+        })
         .expect("pack");
         assert_eq!(digest, dx_digest::sha256_file_hex(&tgz).expect("hex"));
         let (name, tag, registry, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
@@ -1064,16 +1072,16 @@ mod tests {
         fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write src");
         let good = scratch.path().join("good.tgz");
         drop(
-            npm_create_pack(
-                "npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
-                "required",
-                &good,
-                &scratch.path().join("good.feed.json"),
-                slice::from_ref(&src),
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &scratch.path().join("good.feed.json"),
+                package: "npm-demo",
+                provenance: "required",
+                registry: "https://registry.npmjs.org",
+                srcs: slice::from_ref(&src),
+                tag: "latest",
+                tgz_out: &good,
+            })
             .expect("pack"),
         );
         assert_eq!(npm_tar_members(&good).expect("members").len(), 1);
@@ -1113,16 +1121,16 @@ mod tests {
         let srcs = nested_npm_package(&scratch.join("in/pkg"));
         let tgz = scratch.join("nested.tgz");
         drop(
-            npm_create_pack(
-                "npm-nested",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
-                "required",
-                &tgz,
-                &scratch.join("nested.feed.json"),
-                &srcs,
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &scratch.join("nested.feed.json"),
+                package: "npm-nested",
+                provenance: "required",
+                registry: "https://registry.npmjs.org",
+                srcs: &srcs,
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         tgz
@@ -1154,16 +1162,16 @@ mod tests {
         fs::set_permissions(cli, Permissions::from_mode(0o755)).expect("chmod");
         let tgz = scratch.path().join("modes.tgz");
         drop(
-            npm_create_pack(
-                "npm-nested",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
-                "required",
-                &tgz,
-                &scratch.path().join("modes.feed.json"),
-                &srcs,
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &scratch.path().join("modes.feed.json"),
+                package: "npm-nested",
+                provenance: "required",
+                registry: "https://registry.npmjs.org",
+                srcs: &srcs,
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         let mut modes = BTreeMap::new();
@@ -1318,16 +1326,16 @@ mod tests {
         let tgz = scratch.path().join("out.tgz");
         let feed = scratch.path().join("out.feed.json");
         drop(
-            npm_create_pack(
-                "@s/npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "restricted",
-                "none",
-                &tgz,
-                &feed,
-                &[pkg.join(manifest_name())],
-            )
+            npm_create_pack(&NpmPack {
+                access: "restricted",
+                feed_out: &feed,
+                package: "@s/npm-demo",
+                provenance: "none",
+                registry: "https://registry.npmjs.org",
+                srcs: &[pkg.join(manifest_name())],
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         let run = |args: Vec<OsString>| {
@@ -1545,16 +1553,16 @@ mod tests {
         fs::write(&src, b"{\"name\": \"npm-demo\", \"version\": \"0.0.0\"}\n").expect("write");
         let tgz = scratch.path().join("out.tgz");
         let feed = scratch.path().join("out.feed.json");
-        let error = npm_create_pack(
-            "npm-demo",
-            "latest",
-            "https://registry.npmjs.org",
-            "restricted",
-            "none",
-            &tgz,
-            &feed,
-            &[src],
-        )
+        let error = npm_create_pack(&NpmPack {
+            access: "restricted",
+            feed_out: &feed,
+            package: "npm-demo",
+            provenance: "none",
+            registry: "https://registry.npmjs.org",
+            srcs: &[src],
+            tag: "latest",
+            tgz_out: &tgz,
+        })
         .expect_err("mismatch");
         assert!(
             error.to_string().contains("needs a scoped package"),
@@ -1575,16 +1583,16 @@ mod tests {
         let tgz = scratch.path().join("out.tgz");
         let feed = scratch.path().join("out.feed.json");
         drop(
-            npm_create_pack(
-                "@s/npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "restricted",
-                "none",
-                &tgz,
-                &feed,
-                &[src],
-            )
+            npm_create_pack(&NpmPack {
+                access: "restricted",
+                feed_out: &feed,
+                package: "@s/npm-demo",
+                provenance: "none",
+                registry: "https://registry.npmjs.org",
+                srcs: &[src],
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         let (name, _, registry, access, _) = npm_verify_pack(&tgz, &feed).expect("verify");
@@ -1636,16 +1644,16 @@ mod tests {
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
         drop(
-            npm_create_pack(
-                "npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
-                "required",
-                &tgz,
-                &feed,
-                &[manifest, src],
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &feed,
+                package: "npm-demo",
+                provenance: "required",
+                registry: "https://registry.npmjs.org",
+                srcs: &[manifest, src],
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         let (name, _, _, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
@@ -1679,16 +1687,16 @@ mod tests {
         let tgz = scratch.path().join("npm_demo.tgz");
         let feed = scratch.path().join("npm_demo.feed.json");
         drop(
-            npm_create_pack(
-                "npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
-                "required",
-                &tgz,
-                &feed,
-                slice::from_ref(&src),
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &feed,
+                package: "npm-demo",
+                provenance: "required",
+                registry: "https://registry.npmjs.org",
+                srcs: slice::from_ref(&src),
+                tag: "latest",
+                tgz_out: &tgz,
+            })
             .expect("pack"),
         );
         let (name, tag, registry, _, _) = npm_verify_pack(&tgz, &feed).expect("verify");
@@ -1763,16 +1771,16 @@ mod tests {
         let bracketed = runfiles.join("[id].js");
         fs::write(&bracketed, b"module.exports = 1;\n").expect("write bracketed");
         drop(
-            npm_create_pack(
-                "npm-demo",
-                "latest",
-                "https://registry.npmjs.org",
-                "public",
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &runfiles.join("npm_demo.feed.json"),
+                package: "npm-demo",
                 provenance,
-                &runfiles.join("npm_demo.tgz"),
-                &runfiles.join("npm_demo.feed.json"),
-                &[src, bracketed],
-            )
+                registry: "https://registry.npmjs.org",
+                srcs: &[src, bracketed],
+                tag: "latest",
+                tgz_out: &runfiles.join("npm_demo.tgz"),
+            })
             .expect("pack"),
         );
         runfiles
@@ -1840,16 +1848,16 @@ mod tests {
         fs::write(&src, b"{\"name\": \"x\", \"version\": \"1.0.0\"}\n").expect("write");
         let tgz = scratch.path().join("x.tgz");
         let feed = scratch.path().join("x.feed.json");
-        let error = npm_create_pack(
-            "@s/x",
-            "latest",
-            "https://registry.npmjs.org",
-            "restricted",
-            "required",
-            &tgz,
-            &feed,
-            &[src],
-        )
+        let error = npm_create_pack(&NpmPack {
+            access: "restricted",
+            feed_out: &feed,
+            package: "@s/x",
+            provenance: "required",
+            registry: "https://registry.npmjs.org",
+            srcs: &[src],
+            tag: "latest",
+            tgz_out: &tgz,
+        })
         .expect_err("restricted provenance");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(!tgz.exists() && !feed.exists());
@@ -2133,16 +2141,16 @@ mod tests {
         let index = runfiles.join("index.d.ts");
         fs::write(&index, b"export declare function b(): void;\n").expect("index");
         drop(
-            npm_create_pack(
-                "npm-demo",
-                "latest",
-                &registry,
-                "public",
-                "none",
-                &runfiles.join("npm_demo.tgz"),
-                &runfiles.join("npm_demo.feed.json"),
-                &[manifest, index],
-            )
+            npm_create_pack(&NpmPack {
+                access: "public",
+                feed_out: &runfiles.join("npm_demo.feed.json"),
+                package: "npm-demo",
+                provenance: "none",
+                registry: &registry,
+                srcs: &[manifest, index],
+                tag: "latest",
+                tgz_out: &runfiles.join("npm_demo.tgz"),
+            })
             .expect("pack"),
         );
         let marker = scratch.path().join("extractor-ran");

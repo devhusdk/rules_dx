@@ -552,13 +552,7 @@ fn failed_report_write_keeps_stale_report_bytes() {
     fs::set_permissions(&reports, permissions).expect("readonly");
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
-    let mut restored = fs::metadata(&reports).expect("metadata").permissions();
-    #[expect(
-        clippy::permissions_set_readonly_false,
-        reason = "the test restores write access"
-    )]
-    restored.set_readonly(false);
-    fs::set_permissions(&reports, restored).expect("writable");
+    dx_os_sys::fs::make_writable(&reports);
     let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     if dx_test_scratch::running_as_root() {
         assert_eq!(code, 0i32, "{err}");

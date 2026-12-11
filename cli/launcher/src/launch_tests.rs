@@ -3,6 +3,7 @@ use crate::launch::{
     descriptor_path, parse, plan, run, runfiles_env,
 };
 use dx_path::Resolver;
+use dx_testing::CommandExt as _;
 use std::env::current_dir;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -394,7 +395,7 @@ fn run_scrubs_unset_variables() {
     dx_testing::copy_executable(&launcher, &app);
     let status = Command::new(&app)
         .env("EXEC_LAUNCHER_UNSET_PROBE", "1")
-        .status()
+        .run_status()
         .unwrap();
     assert_eq!(status.code(), Some(0i32));
 }

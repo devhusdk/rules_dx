@@ -1,3 +1,4 @@
+use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -83,9 +84,7 @@ pub(crate) fn plan(
 pub(crate) fn run(program: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
     let tool = tool_of(&program.to_string_lossy())?;
     let planned = plan(tool, &|name| env::var(name).ok(), args)?;
-    let status = Command::new(&planned.program)
-        .args(&planned.args)
-        .status()
+    let exit = run_command_streamed(Command::new(&planned.program).args(&planned.args))
         .map_err(|error| format!("{PREFIX}{tool}: cannot run {}: {error}", planned.program))?;
-    Ok(status.code().unwrap_or(1))
+    Ok(exit.code().unwrap_or(1))
 }

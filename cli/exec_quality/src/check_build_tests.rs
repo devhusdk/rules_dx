@@ -61,6 +61,7 @@ fn shared_build(
                 .map(|(label, aspect)| (label.map(str::to_owned), aspect.map(str::to_owned)))
                 .collect()
         }),
+        failures: None,
         unread: 2,
     }
 }

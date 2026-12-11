@@ -1,6 +1,10 @@
 use super::test_support::*;
-use dx_exec_reports::build_failures::{ReportedFailures, report_build_failures};
+use dx_bep::Foreign;
+use dx_exec_reports::build_failures::{
+    ReportedFailures, read_build_failures, report_build_failures, report_collected, report_unseen,
+};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::io::Error;
@@ -602,4 +606,47 @@ fn an_empty_or_cut_off_stream_is_not_compile_only() {
         &mut err,
     );
     assert_eq!(missing, Ok(ReportedFailures::default()));
+}
+
+#[test]
+fn a_failure_set_read_once_reports_like_reading_the_stream_each_time() {
+    let harness = Harness::new("bf-collected");
+    let rustc = compile_action(&harness, "//a:lib", "Rustc", RENDERED_E0308);
+    let skipped = json!({
+        "id": {"targetCompleted": {"label": "//c:top"}},
+        "completed": {"success": false},
+    })
+    .to_string();
+    let bep = harness.temp.join("collected.bep.bin");
+    fs::write(&bep, encode_bep(&[rustc, skipped].join("\n")).expect("bep")).expect("bep");
+    let foreign = Foreign::default();
+    let output = dx_output::OutputMode::Json;
+    let (mut read_out, mut read_err) = (Vec::new(), Vec::new());
+    let read = report_unseen(
+        &bep,
+        &foreign,
+        output,
+        (&mut read_out, &mut read_err),
+        &mut BTreeSet::new(),
+    );
+    let collected = read_build_failures(&bep).expect("readable stream");
+    let mut printed = BTreeSet::new();
+    for round in 0..2 {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let reused = report_collected(
+            &collected,
+            &foreign,
+            output,
+            (&mut out, &mut err),
+            &mut printed,
+        );
+        assert_eq!(reused, read, "round {round}");
+        if round == 0 {
+            assert_eq!(out, read_out);
+            assert_eq!(err, read_err);
+        } else {
+            assert!(out.is_empty(), "already printed failures are not repeated");
+        }
+    }
+    assert!(read_build_failures(&harness.temp.join("absent.bep")).is_none());
 }

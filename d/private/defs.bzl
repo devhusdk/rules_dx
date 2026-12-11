@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _d_test = "d_test")
 load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
-load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -135,25 +135,10 @@ _d_fuzzer_driver = dx_private_dep_rule(
 
 def d_fuzz_test(name, *, srcs = None, visibility = None, tags = None, dopts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
-
-    flags = select({
-        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
-        "//conditions:default": [],
-    })
-    _d_fuzzer_driver(
-        name = name + "_fuzz_driver",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        target_compatible_with = D_COMPATIBLE_WITH,
-        visibility = ["//visibility:private"],
-    )
-    driver = select({
-        Label("@llvm//config:fuzzer_enabled"): [],
-        "//conditions:default": [":" + name + "_fuzz_driver"],
-    })
+    fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), target_compatible_with = D_COMPATIBLE_WITH)
     kwargs["target_compatible_with"] = (kwargs.get("target_compatible_with") or []) + D_COMPATIBLE_WITH
-    deps = (kwargs.pop("deps", None) or []) + driver
-    dx_fuzz_test(name, d_binary, {"srcs": srcs, "deps": deps, "dopts": flags + (dopts or []), "linkopts": flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    deps = (kwargs.pop("deps", None) or []) + fuzzer.driver
+    dx_fuzz_test(name, d_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def d_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A d_binary run by `dx bench`; it writes dx-bench.json to TEST_UNDECLARED_OUTPUTS_DIR."""

@@ -2,7 +2,7 @@
 
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
 
-visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
+visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
 
 _CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 

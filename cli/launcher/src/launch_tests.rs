@@ -1,6 +1,6 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
-    descriptor_path, parse, plan, run, runfiles_env,
+    descriptor_path, parse, plan, run, run_with, runfiles_env,
 };
 use dx_path::Resolver;
 use dx_testing::CommandExt as _;
@@ -532,7 +532,11 @@ fn a_copy_without_a_descriptor_or_runfiles_names_the_missing_runfiles() {
     let scratch = dx_test_scratch::scratch("exec_launcher_bare_").unwrap();
     let dir = scratch.path().to_path_buf();
     for name in ["qmllint", "qmllint.exe"] {
-        let error = run(&dir.join(name), &[]).unwrap_err().to_string();
+        let error = run_with(&dir.join(name), &[], || {
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        })
+        .unwrap_err()
+        .to_string();
         assert!(error.starts_with("no runfiles beside "), "{error}");
     }
 }

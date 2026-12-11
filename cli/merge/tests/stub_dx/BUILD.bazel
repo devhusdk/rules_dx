@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary")
+
+package(default_testonly = True)
+
+rust_binary(
+    name = "stub_dx",
+    srcs = ["main.rs"],
+    crate_name = "stub_dx",
+    crate_root = "main.rs",
+    visibility = ["//cli/merge:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

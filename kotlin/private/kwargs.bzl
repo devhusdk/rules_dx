@@ -1,7 +1,6 @@
 """Keyword-argument defaults shared by the kotlin wrappers."""
 
 load("//core:wrapper.bzl", "dx_src_path", "dx_without_warnings_attr")
-load("//java/private:coverage.bzl", "DX_JVM_TEST_RUNNER")
 
 _KOTLIN_TEST_ROOTS = [
     "src/test/java/",
@@ -49,10 +48,3 @@ def kotlin_test_entry_kwargs(name, srcs, package, kwargs):
     if test_class == None:
         return kwargs
     return dict(kwargs, test_class = test_class)
-
-def kotlin_test_main_class(test_class):
-    """Returns the select dict for the kt_jvm_test main_class."""
-    return {
-        str(Label("//core/platforms:coverage_windows")): test_class,
-        "//conditions:default": DX_JVM_TEST_RUNNER,
-    }

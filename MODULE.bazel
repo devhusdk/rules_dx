@@ -529,6 +529,7 @@ single_version_override(
         "//patches/rules_kotlin:kotlin_filegroup_android.patch",
         "//patches/rules_kotlin:registered_toolchains_lazy.patch",
         "//patches/rules_kotlin:options_capabilities_target.patch",
+        "//patches/rules_kotlin:windows_coverage_test_suite.patch",
     ],
     version = "2.4.21",
 )

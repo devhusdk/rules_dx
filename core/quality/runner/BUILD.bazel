@@ -108,6 +108,7 @@ rust_binary(
 
 rust_binary(
     name = "matrix_harness",
+    testonly = True,
     srcs = ["src/matrix_harness.rs"],
     aliases = aliases(),
     crate_name = "matrix_harness",
@@ -116,6 +117,7 @@ rust_binary(
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
         "@dx_crates//thiserror",

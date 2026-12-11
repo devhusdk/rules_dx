@@ -1073,7 +1073,9 @@ fn unified_diff(expected: &str, actual: &str) -> String {
     out.join("\n")
 }
 
-fn update_expect() -> bool {
+#[must_use]
+#[inline]
+pub fn update_expect() -> bool {
     env::var("UPDATE_EXPECT").as_deref() == Ok("1")
 }
 

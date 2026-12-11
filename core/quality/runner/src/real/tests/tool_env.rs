@@ -1724,7 +1724,19 @@ fn assert_wrappers(
 ) {
     let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
     if case.path_tools.is_empty() || case.tool_id == "pkl_lsp" {
-        assert_eq!(spawned_path, None, "{label} sets no PATH");
+        let mut host = Vec::new();
+        let _made =
+            super::super::tool_env::plan(case.tool_id, &case_tool(case, root).0, None, &mut host)
+                .expect("tool env plan");
+        let expected = host
+            .iter()
+            .find(|pair| pair.0 == "PATH")
+            .map(|pair| text_of(&pair.1));
+        assert_eq!(
+            spawned_path.map(|at| spawned_env[at].1.clone()),
+            expected,
+            "{label} sets only the PATH its tool env pins"
+        );
         return;
     }
     let at = spawned_path.unwrap_or_else(|| panic!("{label} sets PATH"));

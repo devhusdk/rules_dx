@@ -5,6 +5,7 @@ use alloc::collections::BTreeMap;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
     Capture, Convergence, EXECROOT, FILE_DIRS, FILES, Plan, Run, Runfiles, SCRATCH, SCRATCH_JSON,
+    SCRATCH_URL,
 };
 use quality_preflight::terraform_preflight::SUBCOMMAND;
 use quality_result::decode_validated;
@@ -1516,7 +1517,7 @@ fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
     );
     let (plan_path, planned) = planned_from(&root, &request);
     let args = check_argv(&planned);
-    let pinned = format!("file://{SCRATCH}/dx-taplo-schemas/s.json");
+    let pinned = format!("{SCRATCH_URL}/dx-taplo-schemas/s.json");
     assert!(args.contains(&pinned), "{args:?}");
     let fixture = Fixture {
         _dir: dir,

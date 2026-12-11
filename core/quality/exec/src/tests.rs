@@ -3,13 +3,15 @@ use crate::engine::{ExecError, file_units, without_verbatim};
 use crate::schema::PathTool;
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, FixGroup, Plan,
-    Rendered, Run, Runfiles, SCHEMA_VERSION, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Stage, Step,
+    Rendered, Run, Runfiles, SCHEMA_VERSION, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, SCRATCH_URL,
+    Stage, Step,
 };
 use crate::scratch::Scratch;
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
 use crate::{
-    Root, detokenized, execute, launcher, quoted_parent_dirs, run_cli, scrubbed, spawn, tokenized,
+    Root, detokenized, execute, expanded, file_url, launcher, quoted_parent_dirs, run_cli,
+    scrubbed, spawn, tokenized,
 };
 use alloc::collections::BTreeMap;
 use core::iter;
@@ -2033,5 +2035,20 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     assert_eq!(
         String::from_utf8_lossy(&capture.runs[0].stdout).trim_end(),
         output_text
+    );
+}
+
+#[test]
+fn file_url_spells_drive_and_unix_roots_with_forward_slashes() {
+    assert_eq!(
+        file_url(r"C:\Users\a b\x#1\scratch"),
+        "file:///C:/Users/a%20b/x%231/scratch"
+    );
+    assert_eq!(file_url("/tmp/x/y"), "file:///tmp/x/y");
+    assert_eq!(file_url("/t\u{e9}st/100%"), "file:///t%C3%A9st/100%25");
+    assert_eq!(file_url("/"), "file:///");
+    assert_eq!(
+        expanded(&format!("{SCRATCH_URL}/s.json"), r"C:\x\y", ""),
+        "file:///C:/x/y/s.json"
     );
 }

@@ -7,6 +7,7 @@ pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
 pub const SCRATCH_PARENT: &str = "${scratch_parent}";
+pub const SCRATCH_URL: &str = "${scratch_url}";
 pub const FILES: &str = "${files}";
 pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";

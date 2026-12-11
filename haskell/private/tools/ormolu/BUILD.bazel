@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "only_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -10,10 +11,7 @@ exports_files(_PROJECT + ["cabal.lock.json"])
 
 build_test(
     name = "ormolu_build_test",
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//haskell/private/toolchain:cell_linux_arm64"]),
     targets = ["@haskell_ormolu_hackage//:ormolu-exe-ormolu"],
 )
 

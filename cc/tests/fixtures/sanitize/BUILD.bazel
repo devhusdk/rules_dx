@@ -1,5 +1,6 @@
 load("//cc:defs.bzl", "cc_test")
 load("//cc/tests:defs_tests.bzl", "cc_gcc_asan_env_tests")
+load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
@@ -7,18 +8,16 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-_LINUX = select({
-    "//core/env:linux_arm64": [],
-    "//core/env:linux_x86_64": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_LINUX = only_on([
+    "//core/env:linux_arm64",
+    "//core/env:linux_x86_64",
+])
 
-_LINUX_MACOS = select({
-    "//cc/private/toolchain:linux_arm64": [],
-    "//cc/private/toolchain:linux_x86_64": [],
-    "//cc/private/toolchain:macos_arm64": [],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
+_LINUX_MACOS = only_on([
+    "//cc/private/toolchain:linux_arm64",
+    "//cc/private/toolchain:linux_x86_64",
+    "//cc/private/toolchain:macos_arm64",
+])
 
 cc_test(
     name = "asan_test",

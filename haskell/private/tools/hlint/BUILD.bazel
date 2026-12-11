@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "only_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -11,11 +12,10 @@ exports_files(_PROJECT + ["cabal.lock.json"])
 
 build_test(
     name = "hlint_build_test",
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_arm64": [],
-        "//haskell/private/toolchain:cell_macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//haskell/private/toolchain:cell_linux_arm64",
+        "//haskell/private/toolchain:cell_macos_arm64",
+    ]),
     targets = ["@haskell_hlint_hackage//:hlint-exe-hlint"],
 )
 
@@ -27,10 +27,7 @@ real_source_target(
 
 build_test(
     name = "hlint_clock_hsc2hs_build_test",
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//haskell/private/toolchain:cell_linux_x86_64"]),
     targets = ["@haskell_hlint_hackage//:clock"],
 )
 
@@ -38,10 +35,7 @@ platform_transition_filegroup(
     name = "clock_musl",
     testonly = True,
     srcs = ["@haskell_hlint_hackage//:clock"],
-    target_compatible_with = select({
-        "//haskell/private/toolchain:cell_linux_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//haskell/private/toolchain:cell_linux_x86_64"]),
     target_platform = "//tools/platforms:linux_x86_64_musl",
 )
 

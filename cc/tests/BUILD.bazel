@@ -4,7 +4,7 @@ load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -396,11 +396,10 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["asan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:linux_arm64": [],
-        "//cc/private/toolchain:linux_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//cc/private/toolchain:linux_arm64",
+        "//cc/private/toolchain:linux_x86_64",
+    ]),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
 
@@ -410,11 +409,10 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["ubsan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:linux_arm64": [],
-        "//cc/private/toolchain:linux_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//cc/private/toolchain:linux_arm64",
+        "//cc/private/toolchain:linux_x86_64",
+    ]),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
 
@@ -424,11 +422,10 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["tsan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:linux_arm64": [],
-        "//cc/private/toolchain:linux_x86_64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on([
+        "//cc/private/toolchain:linux_arm64",
+        "//cc/private/toolchain:linux_x86_64",
+    ]),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
 
@@ -438,10 +435,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["asan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
 
@@ -451,10 +445,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["ubsan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
 
@@ -464,10 +455,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        "//cc/private/toolchain:macos_arm64": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
 

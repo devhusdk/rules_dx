@@ -42,7 +42,6 @@ rust_test(
         "DX_MISSING_OBSERVATION_MANIFEST": "$(rlocationpath :red_missing_observation_manifest)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 

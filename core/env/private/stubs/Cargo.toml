@@ -7,3 +7,7 @@ edition = "2024"
 [[bin]]
 name = "tool_sh"
 path = "src/bin_tool.rs"
+
+[[bin]]
+name = "doctor"
+path = "src/bin_doctor.rs"

@@ -2,11 +2,11 @@ use crate::env_key;
 use crate::oci;
 use crate::schema::{
     Capture, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix, Plan, Rendered,
-    Run, SCRATCH, Stage, Step,
+    Run, SCRATCH, SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::spawn::{self, Output};
-use crate::{Root, expanded, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper};
+use crate::{Root, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -618,7 +618,11 @@ impl Engine<'_> {
         let recorded = argv
             .iter()
             .skip(1)
-            .map(|arg| arg.replace(root, SCRATCH).replace(&exec_root, EXECROOT))
+            .map(|arg| {
+                arg.replace(&file_url(root), SCRATCH_URL)
+                    .replace(root, SCRATCH)
+                    .replace(&exec_root, EXECROOT)
+            })
             .collect();
         Ok(Spawned {
             args: recorded,

@@ -1687,7 +1687,7 @@ fn write_only_slot_settings(
     patterns: &Path,
 ) -> Result<bool, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_atomic(&to, b"").map_err(WorktreeError::from)?;
+    dx_atomic_fs::write_scratch(&to, b"").map_err(WorktreeError::from)?;
     if slot_takes_user_bazelrc(dest, patterns) && write_slot_bazelrc(host, dest, "")? {
         return Ok(true);
     }
@@ -1697,12 +1697,12 @@ fn write_only_slot_settings(
 
 fn write_slot_bazelrc(host: &dyn Host, dest: &Path, user: &str) -> Result<bool, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    dx_atomic_fs::write_atomic(&to, user.as_bytes()).map_err(WorktreeError::from)?;
+    dx_atomic_fs::write_scratch(&to, user.as_bytes()).map_err(WorktreeError::from)?;
     let block = host.slot_rc(dest);
     if block.is_empty() {
         return Ok(false);
     }
-    dx_atomic_fs::write_atomic(&to, with_slot_block(&block, user).as_bytes())
+    dx_atomic_fs::write_scratch(&to, with_slot_block(&block, user).as_bytes())
         .map_err(WorktreeError::from)?;
     Ok(true)
 }

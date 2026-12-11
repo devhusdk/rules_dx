@@ -1939,7 +1939,7 @@ mod tests {
     }
 
     fn rooted(path: &str) -> PathBuf {
-        resolved(Path::new("/")).join(path.trim_start_matches('/'))
+        resolved(&Path::new("/").join(path.trim_start_matches('/')))
     }
 
     #[test]

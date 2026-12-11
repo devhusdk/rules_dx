@@ -492,15 +492,14 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn failed_tag_check_uploads_nothing() {
         let dir = dx_testing::scratch_dir("rd-noup");
-        let mark = dir.join("called");
+        let program = fake_gh(&dir.join("bin"), "", "", 0);
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
-            program: fake_gh(&dir.join("bin"), &format!("touch {}", mark.display())),
+            program: program.clone(),
             token: None,
             api: release_api(None),
         };
@@ -516,7 +515,7 @@ mod tests {
         .expect("ledger");
         assert_eq!(code, 1i32);
         assert_eq!(states(&text), [("tag-local".into(), "failed".into())]);
-        assert!(!mark.exists());
+        assert!(!fake_gh_args(&program).exists());
     }
 
     #[test]
@@ -540,22 +539,27 @@ mod tests {
         assert_eq!(resolve_assets(&argv[..1]), Vec::<String>::new());
     }
 
-    #[cfg(unix)]
-    fn fake_gh(dir: &Path, body: &str) -> String {
+    fn fake_gh(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> String {
         std::fs::create_dir_all(dir).expect("dir");
-        let script = dir.join("gh");
-        dx_testing::executable_script(&script, &format!("#!/bin/sh\n{body}\n"));
+        let script = dir.join(format!("sidecar{}", std::env::consts::EXE_SUFFIX));
+        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &script);
+        std::fs::write(script.with_extension("stdout"), stdout).expect("stdout");
+        std::fs::write(script.with_extension("stderr"), stderr).expect("stderr");
+        std::fs::write(script.with_extension("exit"), exit.to_string()).expect("exit");
         script.to_string_lossy().into_owned()
     }
 
-    #[cfg(unix)]
+    fn fake_gh_args(program: &str) -> PathBuf {
+        Path::new(program).with_extension("args")
+    }
+
     #[test]
     fn gh_failure_output_never_leaks_the_token() {
         let dir = dx_testing::scratch_dir("rd-leak");
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
-            program: fake_gh(&dir.join("bin"), "echo \"token s3cret-token\" >&2; exit 1"),
+            program: fake_gh(&dir.join("bin"), "", "token s3cret-token\n", 1),
             token: Some("s3cret-token".to_owned()),
             api: release_api(None),
         };
@@ -570,7 +574,6 @@ mod tests {
         assert!(text.contains("***"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn matching_draft_release_validates_and_publish_stays_unauthorized() {
         let dir = dx_testing::scratch_dir("rd-ok");
@@ -581,7 +584,7 @@ mod tests {
             "{{\"draft\":true,\"assets\":[{{\"name\":\"a.bin\",\"digest\":\"sha256:{sha}\"}}]}}"
         );
         let backend = GhBackend {
-            program: fake_gh(&dir.join("bin"), &format!("echo '{json}'")),
+            program: fake_gh(&dir.join("bin"), &format!("{json}\n"), "", 0),
             token: None,
             api: release_api(None),
         };
@@ -596,19 +599,13 @@ mod tests {
         assert!(text.contains("\"operation\": \"publish\""));
     }
 
-    #[cfg(unix)]
     #[test]
     fn view_lists_releases_and_filters_by_tag() {
         let dir = dx_testing::scratch_dir("rd-view");
-        let args = dir.join("args");
+        let program = fake_gh(&dir.join("bin"), "{\"draft\":true}\n", "", 0);
+        let args = fake_gh_args(&program);
         let backend = GhBackend {
-            program: fake_gh(
-                &dir.join("bin"),
-                &format!(
-                    "printf '%s\\n' \"$@\" > {}; echo '{{\"draft\":true}}'",
-                    args.display()
-                ),
-            ),
+            program,
             token: None,
             api: release_api(None),
         };
@@ -628,14 +625,13 @@ mod tests {
         assert!(seen.iter().any(|arg| arg.contains("v1.2.3")), "{seen:?}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn view_without_a_matching_release_fails_naming_the_tag() {
         let dir = dx_testing::scratch_dir("rd-none");
         let asset = dir.join("a.bin");
         std::fs::write(&asset, b"x").expect("asset");
         let backend = GhBackend {
-            program: fake_gh(&dir.join("bin"), "exit 0"),
+            program: fake_gh(&dir.join("bin"), "", "", 0),
             token: None,
             api: release_api(None),
         };

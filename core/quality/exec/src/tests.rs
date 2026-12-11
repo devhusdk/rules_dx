@@ -1714,6 +1714,24 @@ fn a_spawn_under_the_exec_root_is_recorded_with_the_execroot_token() {
     assert_eq!(run.args, vec!["echo".to_owned(), under]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_scratch_url_spawn_is_recorded_with_the_scratch_url_token() {
+    let root = temp("record-scratch-url");
+    let mut only = stage(&["a.toml"], None);
+    let under = format!("{SCRATCH_URL}/schema.json");
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        under.clone(),
+    ]))];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run")
+    };
+    assert_eq!(run.args, vec!["echo".to_owned(), under]);
+}
+
 #[test]
 fn a_scratch_url_spawn_is_recorded_with_the_scratch_url_token() {
     let root = temp("record-scratch-url");

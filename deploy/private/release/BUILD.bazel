@@ -389,6 +389,8 @@ rust_test(
     size = "small",
     aliases = aliases(),
     crate = ":release_driver",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",

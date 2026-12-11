@@ -148,11 +148,11 @@ def _build_script_cc_env_impl(ctx):
         host_cxxflags = ""
     msvc = rust.target_triple.str.endswith("-windows-msvc")
     clang_cl = msvc and paths.basename(target_tools["CC"]).startswith("clang-cl")
-    msvc_tools = [ctx.attr._msvc_lib[DefaultInfo], ctx.attr._clang_cl[DefaultInfo]] if msvc else []
+    msvc_tools = [ctx.attr.msvc_lib[DefaultInfo], ctx.attr.clang_cl[DefaultInfo]] if msvc else []
     variables = {
         "DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC": "1" if clang_cl else "",
         "DX_BS_CFLAGS": _UNDEF_ISO_STDIO if coverage and msvc else "",
-        "DX_BS_CLANG_CL": _pwd_tool(ctx.file._clang_cl.path) if msvc else "",
+        "DX_BS_CLANG_CL": _pwd_tool(ctx.file.clang_cl.path) if msvc else "",
         "DX_BS_CXXFLAGS": "",
         "DX_BS_HOST_CFLAGS": host_cflags,
         "DX_BS_HOST_CXXFLAGS": host_cxxflags,
@@ -170,8 +170,8 @@ build_script_cc_env = rule(
     implementation = _build_script_cc_env_impl,
     doc = "Publishes `DX_BS_*` make variables with the target and exec cc tools and flags, and the exec MSVC archiver and clang-cl, for `rust_build_script`.",
     attrs = {
-        "_clang_cl": attr.label(
-            default = Label("//rust/private/tools/msvc_paths:clang_cl"),
+        "clang_cl": attr.label(
+            doc = "The exec clang-cl, set when the target is Windows.",
             allow_single_file = True,
             cfg = "exec",
         ),
@@ -179,8 +179,8 @@ build_script_cc_env = rule(
             default = Label("@rules_cc//cc:current_cc_toolchain"),
             cfg = "exec",
         ),
-        "_msvc_lib": attr.label(
-            default = Label("//rust/private/tools/msvc_paths:msvc_lib"),
+        "msvc_lib": attr.label(
+            doc = "The exec MSVC archiver, set when the target is Windows.",
             cfg = "exec",
         ),
     },

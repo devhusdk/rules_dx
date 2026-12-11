@@ -1049,7 +1049,7 @@ mod tests {
         dx_testing::executable_script(
             &apidiff,
             &format!(
-                "#!/bin/sh\ntouch {}\ncase \"$*\" in *-w*) exit 0;; esac\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
+                "#!/bin/sh\ntouch {}\nfor a; do [ \"$a\" = -w ] && exit 0; done\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
                 marker.display()
             ),
         );

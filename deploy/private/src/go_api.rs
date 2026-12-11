@@ -454,7 +454,7 @@ mod tests {
         dx_testing::executable_script(
             &fake,
             &format!(
-                "#!/bin/sh\necho \"$@\" >> {}\ncase \"$*\" in *-w*) exit 0;; esac\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
+                "#!/bin/sh\necho \"$@\" >> {}\nfor a; do [ \"$a\" = -w ] && exit 0; done\necho 'Incompatible changes:'\necho '- Hello: removed'\n",
                 args_log.display()
             ),
         );

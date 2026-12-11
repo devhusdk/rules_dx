@@ -389,7 +389,6 @@ rust_test(
         "MAVEN_GNUPG_PUBKEY": "$(rlocationpath testdata/maven/gnupg/pubkey.asc)",
         "MAVEN_GNUPG_SIGNATURE": "$(rlocationpath testdata/maven/gnupg/payload.txt.asc)",
     },
-    shard_count = 8,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

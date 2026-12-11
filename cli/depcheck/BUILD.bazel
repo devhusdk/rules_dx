@@ -156,11 +156,11 @@ rust_test(
         "//cli/gomod:dx_gomod",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
+        "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//pep440_rs",
         "@dx_crates//regex",
         "@dx_crates//semver",
         "@dx_crates//serde_json",
-        "@dx_crates//tempfile",
         "@dx_crates//thiserror",
         "@dx_crates//toml",
         "@dx_crates//yaml_serde",
@@ -177,8 +177,8 @@ rust_test(
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/gomod:dx_gomod",
+        "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//clap",
-        "@dx_crates//tempfile",
     ],
 )
 

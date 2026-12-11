@@ -263,7 +263,7 @@ mod tests {
     use super::*;
 
     fn eco_case(eco: Language, files: &[(&str, &str)], manifest: &str, lock: &str) -> Vec<String> {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
         for entry in files {
             let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text);
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn go_import_without_a_require_is_missing() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-depcheck-").expect("tempdir");
         write(
             dir.path(),
             manifest(Ecosystem::Go),

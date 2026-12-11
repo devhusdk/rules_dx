@@ -1,9 +1,10 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 
+# gazelle:resolve perl Runfiles @rules_perl//perl/runfiles
+
 package(default_visibility = ["//visibility:public"])
 
-# keep
 perl_library(
     name = "dx_probe",
     srcs = ["lib/DxProbe.pm"],
@@ -16,9 +17,10 @@ perl_binary(
     deps = [":dx_probe"],
 )
 
-# keep
 perl_test(
     name = "probe_test",
+    size = "small",
+    testonly = True,
     srcs = ["t/probe.t"],
     data = [
         "data.txt",
@@ -35,9 +37,10 @@ perl_test(
     ],
 )
 
-# keep
 perl_test(
     name = "launcher_test",
+    size = "small",
+    testonly = True,
     srcs = ["t/launcher.t"],
     data = [":probe"],
     env = {"PROBE_BIN": "$(rlocationpath :probe)"},

@@ -63,7 +63,7 @@ perl_library(
     testonly = True,
     srcs = ["Clean.pm"],
     tags = ["manual"],
-    deps = [":not_perl"],  # keep
+    deps = [":not_perl"],
 )
 
 failure_test(

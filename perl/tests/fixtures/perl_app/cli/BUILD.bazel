@@ -2,6 +2,8 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_test")
 
+# gazelle:resolve perl Runfiles @rules_perl//perl/runfiles
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files(
@@ -40,10 +42,10 @@ perl_binary(
     ],
 )
 
-# keep
 perl_test(
     name = "launcher_test",
     size = "medium",
+    testonly = True,
     srcs = ["t/launcher.t"],
     data = [":stockctl"],
     env = select({
@@ -61,9 +63,9 @@ perl_test(
     deps = ["@rules_perl//perl/runfiles"],
 )
 
-# keep
 real_source_target(
     name = "corpus_starlark",
+    testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -129,7 +129,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
         dir: None,
         expect_inputs: None,
         filled: false,
-        inputs: PathBuf::from("cli/prebuilt/inputs.json"),
+        inputs: PathBuf::from("bazel-bin/cli/prebuilt/inputs.json"),
         manifests: Vec::new(),
         pins: PathBuf::from("cli/prebuilt/pins.bzl"),
         repo: "devhusdk/rules_dx".to_owned(),

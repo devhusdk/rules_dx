@@ -670,7 +670,7 @@ mod tests {
         let all = manifests(&manifest(), &gazelle_manifest());
         let error = fill_pins::fill_from_manifests("v1.2.3", &all, PINS, "{}", REPO).unwrap_err();
         assert!(
-            error.contains("run dx run //cli/prebuilt:update_inputs"),
+            error.contains("//cli/prebuilt:inputs_generated has no llvm_runtimes"),
             "{error}"
         );
     }
@@ -814,7 +814,7 @@ mod tests {
             fill_pins::same_inputs("v1.2.3", r#"{"llvm_runtimes": "beef"}"#, main).unwrap_err();
         assert_eq!(
             error,
-            "v1.2.3 built llvm_runtimes from other inputs than cli/prebuilt/inputs.json, so its prebuilts do not apply; release from a commit with these inputs"
+            "v1.2.3 built llvm_runtimes from other inputs than //cli/prebuilt:inputs_generated of the default branch, so its prebuilts do not apply; release from a commit with these inputs"
         );
         assert!(fill_pins::same_inputs("v1.2.3", "{}", main).is_err());
     }

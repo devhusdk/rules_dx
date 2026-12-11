@@ -777,11 +777,7 @@ impl Session {
             _ => None,
         };
         let read = |path: &Path| fs::read_to_string(path).ok();
-        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
-            command,
-            None,
-            &[],
-        )
+        rc::BazelRcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(command, &[])
     }
 
     fn execute(&mut self, exec: Exec<'_>) -> Result<Outcome, String> {

@@ -75,7 +75,7 @@ with zipfile.ZipFile(path, "w") as z:
 
     impl Consumer {
         fn ambient_uv_ran(&self) -> bool {
-            self.ambient.join("ambient-uv-ran").exists()
+            self.ambient.join("bin/ambient-uv-ran").exists()
         }
 
         fn dx(&self, args: &[&str], uv: Option<&str>) -> Run {
@@ -147,21 +147,12 @@ with zipfile.ZipFile(path, "w") as z:
             );
             write(&ambient.join("home/.config/uv/uv.toml"), HOSTILE_CONFIG);
             write(&ambient.join("xdg/uv/uv.toml"), HOSTILE_CONFIG);
-            #[cfg(unix)]
-            {
-                fs::create_dir_all(ambient.join("bin")).expect("bin dir");
-                let fake = ambient.join("bin/uv");
-                dx_testing::executable_script(
-                    &fake,
-                    &format!(
-                        "#!/bin/sh\ntouch '{}'\nexit 0\n",
-                        ambient.join("ambient-uv-ran").display()
-                    ),
-                );
-                let bazel = ambient.join("bin/bazel");
-                dx_testing::executable_script(
-                    &bazel,
-                    "#!/bin/sh\necho \"ERROR: no such repository '@dx_tools'\" >&2\nexit 2\n",
+            let bin = ambient.join("bin");
+            fs::create_dir_all(&bin).expect("bin dir");
+            for tool in ["uv", "bazel"] {
+                dx_testing::copy_executable(
+                    &env_file("DX_STUB_TOOL"),
+                    &bin.join(format!("{tool}{}", env::consts::EXE_SUFFIX)),
                 );
             }
             Self {

@@ -243,6 +243,8 @@ rust_test(
     coverage_lib = ":quality_runner_lib",
     crate_name = "quality_runner",
     crate_root = "src/lib.rs",
+    data = ["//tools/testing/stub_tool"],
+    env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = [
         ":quality_real_tools",
         "//cli/archive:dx_archive",
@@ -263,6 +265,7 @@ rust_test(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
         "//core/quality/tools/xml:quality_xml_check",
+        "//tools/testing:dx_testing",
         "@dx_crates//clap",
         "@dx_crates//serde",
         "@dx_crates//serde_json",

@@ -289,11 +289,21 @@ impl Session {
         what: &str,
         deadline: Instant,
     ) -> Result<serde_json::Value, Error> {
+        let mut seen = 0;
         loop {
-            let message = self.next_event(what, deadline)?;
-            if let Some(diagnostics) = diagnostics_for(&message, uri) {
-                return Ok(diagnostics);
+            self.drain()?;
+            {
+                let log = self.log.borrow();
+                if let Some(diagnostics) = log
+                    .iter()
+                    .skip(seen)
+                    .find_map(|message| diagnostics_for(message, uri))
+                {
+                    return Ok(diagnostics);
+                }
+                seen = log.len();
             }
+            let _unused13 = self.next_event(what, deadline)?;
         }
     }
 
@@ -819,6 +829,10 @@ mod tests {
             .wait_publication("file:///a", true, "non-empty", soon())
             .expect("non-empty publication");
         assert_eq!(loaded["diagnostics"][0]["message"], "bad");
+        let logged = session
+            .wait_diagnostics("file:///a", "logged diagnostics", Instant::now())
+            .expect("diagnostics already in the log are found");
+        assert_eq!(logged, loaded["diagnostics"]);
         let again = session
             .wait_publication("file:///a", false, "again", soon())
             .expect("log is searched first");

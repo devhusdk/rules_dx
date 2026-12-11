@@ -809,7 +809,7 @@ module "parent" {
 
     #[test]
     fn check_file_follows_local_modules() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-terraform-preflight-").expect("tempdir");
         let root = dir.path();
         let write = |rel: &str, text: &str| {
             let path = root.join(rel);
@@ -918,7 +918,7 @@ run "b" {
 
     #[test]
     fn check_init_dir_reads_every_file_init_reads() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-terraform-preflight-").expect("tempdir");
         let root = dir.path();
         let write = |rel: &str, text: &str| {
             let path = root.join(rel);
@@ -987,7 +987,7 @@ run "b" {
 
     #[test]
     fn the_subcommand_reports_problems_by_exit_code_and_report_line() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-terraform-preflight-").expect("tempdir");
         let root = dir.path();
         let bad = root.join("bad.tf");
         fs::write(

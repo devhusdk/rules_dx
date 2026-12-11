@@ -73,7 +73,7 @@ fn structure_test_layout(root: &Path) -> PathBuf {
 
 #[test]
 fn container_structure_test_reports_failed_tests_on_the_build_file() {
-    let root = tempfile::tempdir().expect("root");
+    let root = dx_test_scratch::scratch("dx-quality-").expect("root");
     let image = structure_test_layout(root.path());
     let config = root.path().join("test.yaml");
     std::fs::write(&config, "schemaVersion: \"2.0.0\"\n").expect("config");

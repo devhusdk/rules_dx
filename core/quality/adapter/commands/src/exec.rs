@@ -770,7 +770,7 @@ mod tests {
         assert!(err.to_string().contains("timed out"));
     }
 
-    fn descendant_scratch() -> tempfile::TempDir {
+    fn descendant_scratch() -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch("dx-descendant-").expect("descendant marker scratch")
     }
 

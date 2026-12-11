@@ -239,6 +239,7 @@ fn detached_descendant_argv() -> Vec<String> {
     ])
 }
 
+#[cfg(unix)]
 #[test]
 fn run_returns_while_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
@@ -267,6 +268,7 @@ fn run_returns_while_a_descendant_keeps_stdout() {
     assert!(!finished.exists(), "the run waited for the descendant");
 }
 
+#[cfg(unix)]
 #[test]
 fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();

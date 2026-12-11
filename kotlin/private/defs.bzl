@@ -11,7 +11,7 @@ load("//java/private:coverage.bzl", "dx_jvm_test_coverage")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs", "kotlin_test_main_class")
+load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
 
@@ -117,8 +117,6 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
     upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
     if upstream_kwargs.get("test_class") in (None, "") and upstream_kwargs.get("main_class") in (None, ""):
         fail("kotlin_test //{}:{}: cannot infer test_class from srcs; set test_class.".format(package, name))
-    if upstream_kwargs.get("main_class") in (None, ""):
-        upstream_kwargs = dict(upstream_kwargs, main_class = select(kotlin_test_main_class(upstream_kwargs["test_class"])))
     dx_wrap_test(
         name,
         _kt_jvm_test,

@@ -5,6 +5,7 @@ exports_files([
     "kotlin_filegroup_android.patch",
     "options_capabilities_target.patch",
     "registered_toolchains_lazy.patch",
+    "windows_coverage_test_suite.patch",
 ])
 
 real_source_target(

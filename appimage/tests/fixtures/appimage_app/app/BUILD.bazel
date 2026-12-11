@@ -1,8 +1,7 @@
 # gazelle:resolve cc greet.h //appimage/tests/fixtures/appimage_app/greet:greet
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
-load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/coverage:sh_test.bzl", "sh_test")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -15,7 +14,7 @@ exports_files([
     "dxappimage.png",
     "greeting.txt",
     "main.c",
-    "run_test.sh",
+    "run_test.cc",
 ])
 
 cc_binary(
@@ -44,16 +43,17 @@ config_setting(
     values = {"copt": "-DDX_CONSUMER_PROBE"},
 )
 
-sh_test(
+cc_test(
     name = "run_test",
     size = "small",
-    srcs = ["run_test.sh"],
-    args = ["$(rootpaths :app)"] + select({
+    srcs = ["run_test.cc"],
+    args = ["$(rlocationpaths :app)"] + select({
         ":consumer_probe": ["on"],
         "//conditions:default": ["off"],
     }),
     data = [":app"],
     target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_cc//cc/runfiles"],
 )
 
 real_source_target(

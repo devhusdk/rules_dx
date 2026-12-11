@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "except_on")
 load("//core/modules:versions.bzl", "RUBY_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
@@ -64,10 +64,7 @@ rust_test(
     srcs = ["bundle_install_exit_status_test.rs"],
     data = ["@rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl"],
     env = {"TEMPLATE": "$(rlocationpath @rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl)"},
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["//tools/testing:dx_testing"],
 )
 

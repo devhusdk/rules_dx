@@ -50,6 +50,10 @@ def only_on(settings):
     """Returns a select that is compatible under any of the settings and incompatible elsewhere."""
     return select({setting: [] for setting in settings} | {"//conditions:default": [Label("@platforms//:incompatible")]})
 
+def except_on(settings):
+    """Returns a select that is incompatible under any of the settings and compatible elsewhere."""
+    return select({setting: [Label("@platforms//:incompatible")] for setting in settings} | {"//conditions:default": []})
+
 def exe_name(name, windows):
     """Returns the executable file name of a tool."""
     return name + exe_suffix(windows)

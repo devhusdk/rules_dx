@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
@@ -81,10 +82,7 @@ raw_build_script_coverage_env_test(
 raw_build_script_prefix_map_test(
     name = "raw_build_script_prefix_map_test",
     size = "small",
-    target_compatible_with = select({
-        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on(["@rules_cc//cc/compiler:msvc-cl"]),
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
 )
 
@@ -240,10 +238,7 @@ rust_test(
 build_test(
     name = "release_tools_build_test",
     size = "small",
-    target_compatible_with = select({
-        "//rust/private/quality/tools:windows_arm64": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on(["//rust/private/quality/tools:windows_arm64"]),
     targets = [
         "//rust/private/quality/tools:deadnix",
         "//rust/private/quality/tools:selene",

@@ -1,5 +1,5 @@
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -29,10 +29,7 @@ rust_library(
     allow_unsafe_code = True,
     crate_name = "dx_apple_ops",
     crate_root = "src/lib.rs",
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     visibility = [
         "//apple:__subpackages__",
         "//cli/cli:__pkg__",
@@ -54,10 +51,7 @@ rust_binary(
     name = "apple_ops",
     srcs = ["src/main.rs"],
     crate_root = "src/main.rs",
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     visibility = ["//visibility:public"],
     deps = [":ops"],
 )
@@ -66,20 +60,14 @@ dx_subcommand(
     name = "create_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["create-test-simulator"],
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 dx_subcommand(
     name = "delete_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["delete-test-simulator"],
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 rust_library(

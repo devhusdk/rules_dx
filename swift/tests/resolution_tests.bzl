@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 _TYPE = "@rules_swift//toolchains:toolchain_type"
 
@@ -22,35 +23,9 @@ _resolved = rule(
     toolchains = [_TYPE],
 )
 
-def _at_pair_impl(_settings, attr):
-    return {
-        "//command_line_option:extra_execution_platforms": [attr.exec_platform],
-        "//command_line_option:platforms": [attr.platform],
-        str(Label("//config:toolchains")): True,
-    }
-
-_at_pair_transition = transition(
-    implementation = _at_pair_impl,
-    inputs = [],
-    outputs = [
-        "//command_line_option:extra_execution_platforms",
-        "//command_line_option:platforms",
-        str(Label("//config:toolchains")),
-    ],
-)
-
-def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][ResolvedInfo]]
-
 _forward = rule(
-    implementation = _forward_impl,
-    doc = "Forwards the Swift toolchain of resolved built for an exec and target platform.",
-    attrs = {
-        "exec_platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the execution platform."),
-        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_pair_transition, providers = [ResolvedInfo], mandatory = True, doc = "The resolved rule."),
-        "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
-    },
+    doc = "Forwards the resolved toolchains built for an exec and target platform.",
+    **resolution_forward_args(ResolvedInfo)
 )
 
 def _test_impl(ctx):
@@ -74,26 +49,16 @@ _CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
 
 def swift_resolution_tests(name, size):
     """Declares one test per Linux exec and target pair that checks the Swift toolchain it resolves to; only the host pair runs without --//config:cross_tests."""
-    _resolved(name = name + "_resolved", tags = ["manual"])
-    tests = []
-    for exec_platform, exec_cpu in _CPUS.items():
-        for platform, target_cpu in _CPUS.items():
-            case = "{}_{}_to_{}".format(name, exec_platform, platform)
-            _forward(
-                name = case + "_subject",
-                exec_platform = "//tools/platforms:" + exec_platform,
-                platform = "//tools/platforms:" + platform,
-                resolved = ":" + name + "_resolved",
-                tags = ["manual"],
-                testonly = True,
-            )
-            _test(
-                name = case + "_test",
-                size = size,
-                exec_root = Label("@dx_swift_linux_" + exec_cpu + "//:files").repo_root,
-                target_root = Label("@dx_swift_linux_" + target_cpu + "//:files").repo_root,
-                target_compatible_with = ["@platforms//os:linux"] + cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
-                target_under_test = ":" + case + "_subject",
-            )
-            tests.append(":" + case + "_test")
-    native.test_suite(name = name, tests = tests)
+    resolution_suite(name, _resolved, _forward, _test, [
+        {
+            "name": "{}_to_{}".format(exec_platform, platform),
+            "subject": {"exec_platform": "//tools/platforms:" + exec_platform, "platform": "//tools/platforms:" + platform},
+            "test": {
+                "exec_root": Label("@dx_swift_linux_" + exec_cpu + "//:files").repo_root,
+                "target_root": Label("@dx_swift_linux_" + target_cpu + "//:files").repo_root,
+            },
+            "compatible_with": ["@platforms//os:linux"] + cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
+        }
+        for exec_platform, exec_cpu in _CPUS.items()
+        for platform, target_cpu in _CPUS.items()
+    ], size)

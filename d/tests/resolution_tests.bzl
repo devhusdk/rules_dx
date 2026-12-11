@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
 _TYPE = str(Label("//d:toolchain_type"))
 
@@ -17,35 +18,9 @@ _resolved = rule(
     toolchains = [_TYPE],
 )
 
-def _at_pair_impl(_settings, attr):
-    return {
-        "//command_line_option:extra_execution_platforms": [attr.exec_platform],
-        "//command_line_option:platforms": [attr.platform],
-        str(Label("//config:toolchains")): True,
-    }
-
-_at_pair_transition = transition(
-    implementation = _at_pair_impl,
-    inputs = [],
-    outputs = [
-        "//command_line_option:extra_execution_platforms",
-        "//command_line_option:platforms",
-        str(Label("//config:toolchains")),
-    ],
-)
-
-def _forward_impl(ctx):
-    return [ctx.attr.resolved[0][_ResolvedInfo]]
-
 _forward = rule(
-    implementation = _forward_impl,
-    doc = "Forwards the D toolchain of resolved built for an exec and target platform.",
-    attrs = {
-        "exec_platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the execution platform."),
-        "platform": attr.label(providers = [platform_common.PlatformInfo], mandatory = True, doc = "Label of the target platform."),
-        "resolved": attr.label(cfg = _at_pair_transition, providers = [_ResolvedInfo], mandatory = True, doc = "The resolved rule."),
-        "_allowlist_function_transition": attr.label(default = Label("@bazel_tools//tools/allowlists/function_transition_allowlist")),
-    },
+    doc = "Forwards the resolved toolchains built for an exec and target platform.",
+    **resolution_forward_args(_ResolvedInfo)
 )
 
 def _test_impl(ctx):
@@ -75,26 +50,12 @@ _CASES = [
 
 def d_resolution_tests(name, size):
     """Declares one test per D exec and target cell that checks the toolchain it resolves to; only the host cell runs without --//config:cross_tests."""
-    _resolved(name = name + "_resolved", tags = ["manual"])
-    tests = []
-    for exec_platform, platform in _CASES:
-        cell = exec_platform if exec_platform == platform else exec_platform + "_to_" + platform
-        case = name + "_" + cell
-        _forward(
-            name = case + "_subject",
-            exec_platform = "//tools/platforms:" + exec_platform,
-            platform = "//tools/platforms:" + platform,
-            resolved = ":" + name + "_resolved",
-            tags = ["manual"],
-            testonly = True,
-        )
-        _test(
-            name = case + "_test",
-            size = size,
-            exec_cell = exec_platform,
-            target_cell = platform,
-            target_compatible_with = cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
-            target_under_test = ":" + case + "_subject",
-        )
-        tests.append(":" + case + "_test")
-    native.test_suite(name = name, tests = tests)
+    resolution_suite(name, _resolved, _forward, _test, [
+        {
+            "name": exec_platform if exec_platform == platform else exec_platform + "_to_" + platform,
+            "subject": {"exec_platform": "//tools/platforms:" + exec_platform, "platform": "//tools/platforms:" + platform},
+            "test": {"exec_cell": exec_platform, "target_cell": platform},
+            "compatible_with": cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
+        }
+        for exec_platform, platform in _CASES
+    ], size)

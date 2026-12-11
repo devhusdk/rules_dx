@@ -1,4 +1,5 @@
 use core::fmt::Display;
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -6,8 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_path::Resolver;
+use dx_process_core::capture::run_captured;
 
 pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
+
+const OPA_TIMEOUT: Duration = Duration::from_hours(1);
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Descriptor {
@@ -128,23 +132,19 @@ pub(crate) fn run(
     })?;
     let root = scratch.join("rego_tree");
     stage(&resolver, &descriptor, &root)?;
-    let output = Command::new(&opa_path)
-        .args(opa_args(test_only, user_args))
-        .current_dir(&root)
-        .output()
-        .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("cannot run {}: {error}", opa_path.display()),
-            )
-        })?;
+    let output = run_captured(
+        Command::new(&opa_path)
+            .args(opa_args(test_only, user_args))
+            .current_dir(&root),
+        OPA_TIMEOUT,
+    )
+    .map_err(|error| bad(error.to_string()))?;
     let code = output
-        .status
-        .code()
+        .code
         .ok_or_else(|| bad("opa ended without an exit code"))?;
     Ok(Outcome {
         code: u8::try_from(code).unwrap_or(1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stdout: output.stdout_text(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
 }

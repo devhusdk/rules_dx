@@ -1,8 +1,13 @@
+use core::time::Duration;
 use std::env;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use dx_process_core::capture::run_captured;
+
+const GENERATE_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -43,16 +48,20 @@ fn generate(args: &Args, cwd: &Path, scratch: &Path) -> Result<i32, String> {
     for dir in [&home, &cache] {
         fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     }
-    let status = Command::new(cwd.join(&args.tool))
-        .env("PATH", go_dir(cwd, &args.go)?)
-        .env("HOME", &home)
-        .env("GOCACHE", &cache)
-        .arg("-o")
-        .arg(&args.out)
-        .args(&args.rest)
-        .status()
-        .map_err(|error| format!("{}: {error}", args.tool.display()))?;
-    Ok(match status.code() {
+    let output = run_captured(
+        Command::new(cwd.join(&args.tool))
+            .env("PATH", go_dir(cwd, &args.go)?)
+            .env("HOME", &home)
+            .env("GOCACHE", &cache)
+            .arg("-o")
+            .arg(&args.out)
+            .args(&args.rest),
+        GENERATE_TIMEOUT,
+    )
+    .map_err(|error| format!("{}: {error}", args.tool.display()))?;
+    let _shown: io::Result<()> = io::stdout().write_all(&output.stdout);
+    let _ignored: io::Result<()> = io::stderr().write_all(&output.stderr);
+    Ok(match output.code {
         Some(code) => u8::try_from(code).map_or(1, i32::from),
         None => 1,
     })

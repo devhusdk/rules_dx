@@ -1,18 +1,19 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use msvc_paths::{Rewriter, edit_args, exit_code, link_copy_dir, rustc_temp_file, split_option};
+use msvc_paths::{
+    Rewriter, edit_args, exit_code, link_copy_dir, run_bounded, rustc_temp_file, split_option,
+};
 
 const REPRODUCIBLE_ARGS: [&str; 3] = ["/Brepro", r"/pdbsourcepath:X:\dx", "/pdbaltpath:%_PDB%"];
+
+const TOOL_LIMIT: Duration = Duration::from_hours(1);
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|err| {
@@ -69,11 +70,13 @@ fn run() -> io::Result<ExitCode> {
         }
     }
 
-    let status = Command::new(rust_lld(&rewriter)?)
-        .args(["-flavor", "link"])
-        .args(&args)
-        .args(REPRODUCIBLE_ARGS)
-        .status();
+    let status = run_bounded(
+        Command::new(rust_lld(&rewriter)?)
+            .args(["-flavor", "link"])
+            .args(&args)
+            .args(REPRODUCIBLE_ARGS),
+        TOOL_LIMIT,
+    );
     fs::remove_dir_all(&copy_dir).unwrap_or(());
     Ok(exit_code(status?))
 }

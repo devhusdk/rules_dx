@@ -1,14 +1,12 @@
 extern crate alloc;
 
-mod fake;
-
 use alloc::rc::Rc;
 use core::cell::Cell;
 use std::path::PathBuf;
 
 use dx_apple_ops::test_sim::{create, delete, owner};
 use dx_apple_ops::xcode::Tools;
-use fake::{Fake, env, fail, ok};
+use dx_apple_ops_fake::{Fake, env, fail, ok};
 
 const RUNTIMES: &str = "== Runtimes ==
 iOS 17.5 (17.5 - 21F79) - com.apple.CoreSimulator.SimRuntime.iOS-17-5

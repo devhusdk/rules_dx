@@ -1,15 +1,15 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs the flisp the build just compiled, which exits on its own"
-)]
 
 use core::fmt::Write as _;
+use core::time::Duration;
+use dx_process_core::capture::{Captured, run_captured_with_input};
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{self, Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
+
+const FLISP_TIMEOUT: Duration = Duration::from_mins(30);
 
 enum Io<'src> {
     Boot(&'src str),
@@ -124,12 +124,8 @@ fn run_flisp(
         fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
     let mut command = Command::new(&copy);
     let _script: &mut Command = command.arg(script);
-    match *io {
-        Io::Filter(path) => {
-            let input = fs::File::open(path).map_err(|error| format!("open {path}: {error}"))?;
-            let output = fs::File::create(out).map_err(|error| format!("create {out}: {error}"))?;
-            let _stdio: &mut Command = command.stdin(input).stdout(output);
-        }
+    let input = match *io {
+        Io::Filter(path) => Some(fs::read(path).map_err(|error| format!("read {path}: {error}"))?),
         Io::Boot(path) => {
             let entry = Path::new(path);
             let dir = entry.parent().unwrap_or_else(|| Path::new("."));
@@ -138,21 +134,20 @@ fn run_flisp(
                 .ok_or_else(|| format!("{} names no file", entry.display()))?;
             let absolute_out =
                 path::absolute(out).map_err(|error| format!("absolute {out}: {error}"))?;
-            let _stdio: &mut Command = command
-                .arg(dir)
-                .arg(name)
-                .arg(absolute_out)
-                .stdin(Stdio::null());
+            let _args: &mut Command = command.arg(dir).arg(name).arg(absolute_out);
+            None
         }
-    }
-    let status = command
-        .status()
-        .map_err(|error| format!("run flisp: {error}"))?;
-    if status.success() {
-        Ok(())
+    };
+    let ran = run_captured_with_input(&mut command, input.as_deref(), FLISP_TIMEOUT)
+        .and_then(Captured::into_success)
+        .map_err(|error| format!("flisp {script}: {error}"))?;
+    let _ignored: io::Result<()> = io::stderr().write_all(&ran.stderr);
+    if matches!(*io, Io::Filter(_)) {
+        fs::write(out, &ran.stdout).map_err(|error| format!("write {out}: {error}"))?;
     } else {
-        Err(format!("flisp {script} failed: {status}"))
+        let _shown: io::Result<()> = io::stdout().write_all(&ran.stdout);
     }
+    Ok(())
 }
 
 fn run(args: &[String]) -> Result<(), String> {

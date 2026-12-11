@@ -1,12 +1,10 @@
-mod fake;
-
 use std::path::PathBuf;
 
 use dx_apple_ops::run_macos::run;
 use dx_apple_ops::util::Output;
 use dx_apple_ops::xcode::{DITTO, PLUTIL, Tools};
+use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{scratch, write};
-use fake::{Fake, args, env, fail, ok};
 
 fn tools(fake: &Fake) -> Tools<'_> {
     Tools {

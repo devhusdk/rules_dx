@@ -1,17 +1,17 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
+use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
+use dx_process_core::capture::run_captured;
 use serde::Serialize;
 use serde::ser::{SerializeStruct as _, Serializer};
+
+const BENCH_TIMEOUT: Duration = Duration::from_hours(2);
 
 struct Document<'results> {
     results: Vec<Entry<'results>>,
@@ -106,16 +106,21 @@ fn run(args: &[String]) -> Result<(), String> {
     let outputs = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR")
         .map(PathBuf::from)
         .ok_or("TEST_UNDECLARED_OUTPUTS_DIR is not set")?;
-    let output = Command::new(binary)
-        .args(rest)
-        .env("CRITERION_HOME", outputs.join("criterion"))
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|error| format!("could not run {binary}: {error}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let _ignored: io::Result<()> = write!(io::stdout(), "{stdout}");
-    if !output.status.success() {
-        return Err(format!("{binary} failed: {}", output.status));
+    let output = run_captured(
+        Command::new(binary)
+            .args(rest)
+            .env("CRITERION_HOME", outputs.join("criterion")),
+        BENCH_TIMEOUT,
+    )
+    .map_err(|error| format!("could not run {binary}: {error}"))?;
+    let _ignored: io::Result<()> = io::stderr().write_all(&output.stderr);
+    let stdout = output.stdout_text();
+    let _shown: io::Result<()> = write!(io::stdout(), "{stdout}");
+    if !output.success() {
+        let status = output
+            .code
+            .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}"));
+        return Err(format!("{binary} failed with {status}"));
     }
     let results = parse_bencher(&stdout);
     if results.is_empty() {

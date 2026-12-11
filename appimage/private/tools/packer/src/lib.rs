@@ -1,15 +1,13 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
+use core::time::Duration;
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use dx_process_core::capture::run_captured;
 use serde_json::{Value, json};
 use std::env;
 use std::ffi::OsStr;
@@ -17,6 +15,8 @@ use std::ffi::OsStr;
 pub use dx_digest::sha256_hex;
 
 const FIXED_ARGS: usize = 13;
+
+const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
 
 pub const FILE_COMMAND: &str = "file";
 
@@ -390,26 +390,30 @@ fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
 }
 
 fn run_tool(request: &Request, app: &Path, path: &Path) -> Result<(), String> {
-    let output = Command::new(path.join("appimagetool"))
-        .arg("--runtime-file")
-        .arg(&request.runtime)
-        .arg("--no-appstream")
-        .arg(app)
-        .arg(&request.image)
-        .env_clear()
-        .env("PATH", path)
-        .env("ARCH", &request.arch)
-        .env("LC_ALL", "C")
-        .env("SOURCE_DATE_EPOCH", "0")
-        .output()
-        .map_err(|error| format!("run appimagetool: {error}"))?;
-    if output.status.success() {
+    let output = run_captured(
+        Command::new(path.join("appimagetool"))
+            .arg("--runtime-file")
+            .arg(&request.runtime)
+            .arg("--no-appstream")
+            .arg(app)
+            .arg(&request.image)
+            .env_clear()
+            .env("PATH", path)
+            .env("ARCH", &request.arch)
+            .env("LC_ALL", "C")
+            .env("SOURCE_DATE_EPOCH", "0"),
+        TOOL_TIMEOUT,
+    )
+    .map_err(|error| format!("run appimagetool: {error}"))?;
+    if output.success() {
         return Ok(());
     }
     Err(format!(
         "appimagetool failed with {}\n{}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
+        output
+            .code
+            .map_or_else(|| "a signal".to_owned(), |code| format!("exit {code}")),
+        output.stdout_text(),
         String::from_utf8_lossy(&output.stderr)
     ))
 }

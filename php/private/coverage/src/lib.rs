@@ -1,16 +1,13 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
 use core::fmt::Write as _;
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, ExitCode};
+use std::process::{self, ExitCode};
 
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
 
@@ -124,9 +121,17 @@ fn run(request: &Request) -> Result<i32, String> {
     let tree = real_tree(&request.tree)?;
     let scratch = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
     let clover = scratch.join(format!("clover.{}.xml", process::id()));
-    let status = Command::new(&request.php)
-        .args(php_args(request, &tree, &clover))
-        .status()
+    let argv = std::iter::once(request.php.clone())
+        .chain(php_args(request, &tree, &clover))
+        .collect();
+    let cwd = env::current_dir().map_err(|err| format!("no working directory: {err}"))?;
+    let spec = StreamSpec::new(
+        argv,
+        cwd,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        lifecycle::stream_group(),
+    );
+    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
         .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
     if let Some(output) =
@@ -134,7 +139,10 @@ fn run(request: &Request) -> Result<i32, String> {
     {
         convert(&clover, Path::new(&output), &marker(&request.tree))?;
     }
-    Ok(status.code().unwrap_or(1))
+    Ok(match outcome {
+        StreamOutcome::Exited(exit) => exit.code().unwrap_or(1),
+        _ => 1,
+    })
 }
 
 #[inline]

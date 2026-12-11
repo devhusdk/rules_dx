@@ -1,6 +1,8 @@
 use std::env;
+use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Command;
+
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 
 use crate::util::{Outcome, apks_in, missing, usage};
 
@@ -93,12 +95,22 @@ pub(crate) fn run(args: &[String]) -> Outcome {
         return Err(missing(format!("no adb executable at {}", adb.display())));
     }
     let adb_args = adb_args(&flags).map_err(usage)?;
-    let status = Command::new(&adb)
-        .args(adb_args)
-        .status()
+    let command_line = std::iter::once(adb.clone().into_os_string())
+        .chain(adb_args.into_iter().map(OsString::from))
+        .collect();
+    let cwd =
+        env::current_dir().map_err(|error| missing(format!("no working directory: {error}")))?;
+    let spec = StreamSpec::new(
+        command_line,
+        cwd,
+        EnvPolicy::Inherited { extra: Vec::new() },
+        lifecycle::stream_group(),
+    );
+    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
         .map_err(|error| missing(format!("cannot run {}: {error}", adb.display())))?;
-    Ok(status
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .unwrap_or(1))
+    let code = match outcome {
+        StreamOutcome::Exited(exit) => exit.code(),
+        _ => None,
+    };
+    Ok(code.and_then(|value| u8::try_from(value).ok()).unwrap_or(1))
 }

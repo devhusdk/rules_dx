@@ -83,6 +83,7 @@ rust_binary(
     srcs = ["julia_src_gen.rs"],
     crate_name = "julia_src_gen",
     crate_root = "julia_src_gen.rs",
+    deps = ["//cli/process_core:dx_process_core"],
 )
 
 # keep
@@ -92,6 +93,7 @@ rust_test(
     srcs = ["julia_src_gen.rs"],
     crate_name = "julia_src_gen",
     crate_root = "julia_src_gen.rs",
+    deps = ["//cli/process_core:dx_process_core"],
 )
 
 real_source_target(

@@ -1,15 +1,13 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-#![expect(
-    clippy::disallowed_methods,
-    reason = "runs local tools that exit on their own"
-)]
 
 use core::fmt;
 use core::iter;
+use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
+use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 fn main() -> ExitCode {
     match run() {
@@ -28,37 +26,49 @@ fn run() -> io::Result<ExitCode> {
         .map(PathBuf::from)
         .ok_or_else(|| bad("no argv[0]"))?;
     let plan = dx_js_launcher::plan(&exe, argv.get(1..).unwrap_or_default())?;
-    let mut command = Command::new(&plan.program);
-    let _: &mut Command = command.args(&plan.node_args).arg("--").arg(&plan.entry);
-    let _: &mut Command = command.args(&plan.args);
-    for (name, value) in plan.env_set.iter().map(|pair| (&pair.0, &pair.1)) {
-        let _: &mut Command = command.env(name, value);
+    let child: Vec<OsString> = iter::once(plan.program.clone().into())
+        .chain(plan.node_args.iter().map(OsString::from))
+        .chain([OsString::from("--"), plan.entry.clone().into()])
+        .chain(plan.args.iter().map(OsString::from))
+        .collect();
+    let mut extra: Vec<(OsString, OsString)> = plan
+        .env_set
+        .iter()
+        .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
+        .collect();
+    extra.extend(
+        plan.env_default
+            .iter()
+            .filter(|pair| env::var_os(&pair.0).is_none())
+            .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1))),
+    );
+    if let Some(path) = prefixed_path(&plan.path_prefix)? {
+        extra.push((OsString::from("PATH"), path));
     }
-    for (name, value) in plan.env_default.iter().map(|pair| (&pair.0, &pair.1)) {
-        if env::var_os(name).is_none() {
-            let _: &mut Command = command.env(name, value);
-        }
-    }
-    prepend_path(&mut command, &plan.path_prefix)?;
-    let status = command.status()?;
+    let spec = StreamSpec::new(
+        child,
+        env::current_dir()?,
+        EnvPolicy::Inherited { extra },
+        lifecycle::stream_group(),
+    );
+    let code = match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)? {
+        StreamOutcome::Exited(exit) => exit.code(),
+        _ => None,
+    };
     Ok(ExitCode::from(
-        status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .unwrap_or(1),
+        code.and_then(|value| u8::try_from(value).ok()).unwrap_or(1),
     ))
 }
 
-fn prepend_path(command: &mut Command, prefix: &Path) -> io::Result<()> {
+fn prefixed_path(prefix: &Path) -> io::Result<Option<OsString>> {
     if prefix.as_os_str().is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let current: Vec<PathBuf> = env::var_os("PATH")
         .map(|path| env::split_paths(&path).collect())
         .unwrap_or_default();
     let path = env::join_paths(iter::once(prefix.to_path_buf()).chain(current)).map_err(bad)?;
-    let _: &mut Command = command.env("PATH", path);
-    Ok(())
+    Ok(Some(path))
 }
 
 fn bad(message: impl fmt::Display) -> io::Error {

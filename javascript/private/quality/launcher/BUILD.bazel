@@ -26,7 +26,10 @@ rust_binary(
     aliases = aliases(),
     crate_name = "js_launcher",
     crate_root = "src/main.rs",
-    deps = [":dx_js_launcher"],
+    deps = [
+        ":dx_js_launcher",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 real_source_target(

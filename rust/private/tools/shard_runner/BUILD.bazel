@@ -9,7 +9,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//cli/process_core:dx_process_core",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 rust_test(

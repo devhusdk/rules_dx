@@ -1,7 +1,16 @@
+use core::time::Duration;
 use std::env;
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
+
+use dx_process_core::capture::run_captured;
+use dx_process_core::lifecycle::{
+    self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec, StreamStdin,
+};
+
+const CAPTURE_TIMEOUT: Duration = Duration::from_hours(1);
 
 pub const BUNDLE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: 0x0004_0000,
@@ -52,11 +61,11 @@ pub struct System;
 impl Runner for System {
     #[inline]
     fn capture(&self, cmd: &Cmd) -> Output {
-        match command(cmd).output() {
+        match run_captured(&mut command(cmd), CAPTURE_TIMEOUT) {
             Ok(output) => Output {
-                code: output.status.code(),
+                code: output.code,
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-                stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+                stdout: output.stdout_text(),
             },
             Err(error) => Output {
                 code: None,
@@ -68,8 +77,25 @@ impl Runner for System {
 
     #[inline]
     fn inherit(&self, cmd: &Cmd) -> Option<i32> {
-        let status = command(cmd).status().ok()?;
-        status.code()
+        let argv = std::iter::once(OsString::from(&cmd.program))
+            .chain(cmd.args.iter().map(OsString::from))
+            .collect();
+        let extra = cmd
+            .env
+            .iter()
+            .map(|pair| (OsString::from(&pair.0), OsString::from(&pair.1)))
+            .collect();
+        let mut spec = StreamSpec::new(
+            argv,
+            env::current_dir().ok()?,
+            EnvPolicy::Inherited { extra },
+            lifecycle::stream_group(),
+        );
+        spec.stdin = StreamStdin::Null;
+        match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None).ok()? {
+            StreamOutcome::Exited(exit) => exit.code(),
+            _ => None,
+        }
     }
 }
 
@@ -111,8 +137,7 @@ pub fn exit_code(code: Option<i32>) -> u8 {
 
 fn command(cmd: &Cmd) -> Command {
     let mut command = Command::new(&cmd.program);
-    let _unused1 = command.args(&cmd.args).envs(cmd.env.iter().cloned());
-    let _unused2 = command.stdin(Stdio::null());
+    let _unused = command.args(&cmd.args).envs(cmd.env.iter().cloned());
     command
 }
 

@@ -41,6 +41,7 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
         "@dx_crates//libc",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
@@ -79,16 +80,23 @@ dx_subcommand(
     }),
 )
 
+rust_library(
+    name = "fake",
+    testonly = True,
+    srcs = ["fake.rs"],
+    crate_name = "dx_apple_ops_fake",
+    crate_root = "fake.rs",
+    deps = [":ops"],
+)
+
 # keep
 rust_test(
     name = "app_check_test",
     size = "small",
-    srcs = [
-        "app_check_test.rs",
-        "fake.rs",
-    ],
+    srcs = ["app_check_test.rs"],
     crate_root = "app_check_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/archive:dx_archive_testing",
         "//cli/digest:dx_digest",
@@ -101,12 +109,10 @@ rust_test(
 rust_test(
     name = "codesign_test",
     size = "small",
-    srcs = [
-        "codesign_test.rs",
-        "fake.rs",
-    ],
+    srcs = ["codesign_test.rs"],
     crate_root = "codesign_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -116,12 +122,10 @@ rust_test(
 rust_test(
     name = "export_test",
     size = "small",
-    srcs = [
-        "export_test.rs",
-        "fake.rs",
-    ],
+    srcs = ["export_test.rs"],
     crate_root = "export_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
@@ -133,12 +137,10 @@ rust_test(
 rust_test(
     name = "library_check_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "library_check_test.rs",
-    ],
+    srcs = ["library_check_test.rs"],
     crate_root = "library_check_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -148,12 +150,10 @@ rust_test(
 rust_test(
     name = "notarize_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "notarize_test.rs",
-    ],
+    srcs = ["notarize_test.rs"],
     crate_root = "notarize_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -163,12 +163,10 @@ rust_test(
 rust_test(
     name = "run_macos_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "run_macos_test.rs",
-    ],
+    srcs = ["run_macos_test.rs"],
     crate_root = "run_macos_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -178,12 +176,10 @@ rust_test(
 rust_test(
     name = "simctl_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "simctl_test.rs",
-    ],
+    srcs = ["simctl_test.rs"],
     crate_root = "simctl_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
@@ -195,36 +191,34 @@ rust_test(
 rust_test(
     name = "swift_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "swift_test.rs",
-    ],
+    srcs = ["swift_test.rs"],
     crate_root = "swift_test.rs",
-    deps = [":ops"],
+    deps = [
+        ":fake",
+        ":ops",
+    ],
 )
 
 # keep
 rust_test(
     name = "test_sim_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "test_sim_test.rs",
-    ],
+    srcs = ["test_sim_test.rs"],
     crate_root = "test_sim_test.rs",
-    deps = [":ops"],
+    deps = [
+        ":fake",
+        ":ops",
+    ],
 )
 
 # keep
 rust_test(
     name = "xcode_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "xcode_test.rs",
-    ],
+    srcs = ["xcode_test.rs"],
     crate_root = "xcode_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/test_scratch:dx_test_scratch",
     ],
@@ -249,12 +243,10 @@ exports_files(
 rust_test(
     name = "xcframework_check_test",
     size = "small",
-    srcs = [
-        "fake.rs",
-        "xcframework_check_test.rs",
-    ],
+    srcs = ["xcframework_check_test.rs"],
     crate_root = "xcframework_check_test.rs",
     deps = [
+        ":fake",
         ":ops",
         "//cli/archive:dx_archive_testing",
         "//cli/test_scratch:dx_test_scratch",

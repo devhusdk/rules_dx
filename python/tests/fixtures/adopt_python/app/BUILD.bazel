@@ -27,7 +27,7 @@ python_test(
     deps = [
         ":envelopes",
         ":handlers",
-        "@dx_pypi_fixtures//coverage",  # keep
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

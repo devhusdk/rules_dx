@@ -125,6 +125,7 @@ type ImportRef struct {
 	Ext       string
 	ModuleExt string
 	Relative  bool
+	Optional  bool
 }
 
 var JSModuleExts = []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}

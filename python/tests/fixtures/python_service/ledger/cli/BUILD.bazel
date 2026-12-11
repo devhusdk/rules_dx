@@ -2,6 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:resolve python click @dx_pypi_fixtures//click
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
+# gazelle:resolve python coverage @dx_pypi_fixtures//coverage
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_visibility = [
@@ -54,7 +55,7 @@ python_test(
         ":cli",
         "//python/tests/fixtures/python_service/ledger/core",
         "@dx_pypi_fixtures//click",
-        "@dx_pypi_fixtures//coverage",  # keep
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -77,7 +78,7 @@ python_test(
     env = {"BROKEN_BIN": "$(rootpath :broken)"},
     imports = ["../.."],
     deps = [
-        "@dx_pypi_fixtures//coverage",  # keep
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

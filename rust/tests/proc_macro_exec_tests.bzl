@@ -45,7 +45,7 @@ def _check_rust_analyzer(env, _ctx, target):
     crate = target[rust_common.crate_info]
     info = target[RustAnalyzerInfo]
     asserts.equals(env, crate.name, info.crate.name)
-    asserts.equals(env, sorted([dep.crate_info.name for dep in crate.deps.to_list()]), sorted([dep.crate.name for dep in info.deps]))
+    asserts.equals(env, sorted([dep.crate_info.name for dep in crate.deps.to_list() if dep.crate_info]), sorted([dep.crate.name for dep in info.deps]))
 
 def _check_rust_analyzer_dylib(env, _ctx, target):
     """rust-analyzer discovery gets the exec-built dylib of a forwarded proc macro."""
@@ -57,9 +57,9 @@ def _check_clippy(env, _ctx, target):
     asserts.true(env, len(target[DxClippyInfo].diagnostics) > 0, "no clippy diagnostics for " + str(target.label))
 
 def _check_test_crate(env, ctx, target):
-    """A test of a proc macro forwarder builds the proc macro and its deps for the target platform."""
+    """A test of a proc macro forwarder builds the proc macro and its crate deps, not its native link deps, for the target platform."""
     crate = target[rust_common.crate_info] if rust_common.crate_info in target else target[rust_common.test_crate_info].crate
-    deps = {dep.crate_info.name: dep.crate_info.output for dep in crate.deps.to_list()}
+    deps = {dep.crate_info.name: dep.crate_info.output for dep in crate.deps.to_list() if dep.crate_info}
     asserts.equals(env, sorted(ctx.attr.crates), sorted(deps.keys()))
     for name, output in deps.items():
         asserts.false(env, "-exec" in output.root.path, "{} is built in {}".format(name, output.root.path))

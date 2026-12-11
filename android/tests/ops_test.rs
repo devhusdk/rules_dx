@@ -2,11 +2,8 @@
 mod tests {
     use dx_android_ops::util::Captured;
     use dx_android_ops::{adb, apk_set, check, sign};
+    use dx_testing::cli::strings;
     use std::fs;
-
-    fn strings(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
-    }
 
     #[test]
     fn adb_flags_let_the_last_one_win() {

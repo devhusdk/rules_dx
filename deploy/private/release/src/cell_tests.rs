@@ -1,6 +1,7 @@
 use super::*;
 use core::cell::RefCell;
 use core::slice;
+use dx_testing::cli::strings;
 
 const EM_X86_64: u16 = 62;
 const EM_AARCH64: u16 = 183;
@@ -1053,10 +1054,6 @@ fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     )
     .expect_err("no dir");
     assert!(missing[0].starts_with("cannot read records"), "{missing:?}");
-}
-
-fn strings(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(ToString::to_string).collect()
 }
 
 #[test]

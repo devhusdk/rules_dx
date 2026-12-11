@@ -185,6 +185,7 @@ pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::cli::strings;
     use std::path::Path;
 
     fn le(value: u64, width: usize) -> Vec<u8> {
@@ -319,10 +320,6 @@ mod tests {
         assert!(!import_allowed("linux", "LIBC.so.6", &[]));
         assert!(!import_allowed("linux", "libssl.so.3", &[]));
         assert!(!import_allowed("solaris", "libc.so.6", &[]));
-    }
-
-    fn strings(names: &[&str]) -> Vec<String> {
-        names.iter().map(|name| (*name).to_owned()).collect()
     }
 
     #[test]

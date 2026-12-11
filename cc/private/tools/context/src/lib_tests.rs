@@ -1,4 +1,5 @@
 use super::*;
+use dx_testing::cli::strings;
 
 const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
 
@@ -337,10 +338,6 @@ fn a_bundle_carries_the_database_and_the_bound_policy() {
 fn a_malformed_record_fails_closed() {
     let error = AqueryGraph::parse("{").expect_err("malformed");
     assert!(matches!(error, Error::Malformed(_)), "{error}");
-}
-
-fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(ToString::to_string).collect()
 }
 
 fn windows(text: &str) -> Vec<String> {

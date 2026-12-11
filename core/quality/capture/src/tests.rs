@@ -1,14 +1,11 @@
 use super::*;
+use dx_testing::cli::strings;
 
 const NO_XCODE: Placeholders<'_> = Placeholders {
     developer_dir: None,
     execution_root: "/root",
     sdkroot: None,
 };
-
-fn strings(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
-}
 
 fn fake_tool() -> String {
     dx_testing::env_file("FAKE_TOOL")

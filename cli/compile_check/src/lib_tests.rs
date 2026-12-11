@@ -1,8 +1,5 @@
 use super::*;
-
-fn strings(args: &[&str]) -> Vec<String> {
-    args.iter().map(|&arg| arg.to_owned()).collect()
-}
+use dx_testing::cli::strings;
 
 #[test]
 fn parse_splits_options_and_steps() {

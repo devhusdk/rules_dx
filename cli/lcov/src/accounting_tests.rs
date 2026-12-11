@@ -1,6 +1,7 @@
 use super::*;
 use core::fmt::Write as _;
 use dx_error::ErrorKind;
+use dx_testing::cli::strings;
 
 fn marker(kind: &str) -> String {
     ["LCOV", "_EXCL", kind].concat()
@@ -611,10 +612,6 @@ fn duplicate_records_union_with_max_hits() {
     let load = sources(&[("a.rs", "fn a() {}\nfn b() {}\nfn c() {}\n")]);
     let result = account(&manifests, &documents, &load);
     assert_eq!((result.covered_lines, result.eligible_lines), (2, 3));
-}
-
-fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(|item| (*item).to_owned()).collect()
 }
 
 #[test]

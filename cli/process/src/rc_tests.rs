@@ -1,4 +1,5 @@
 use super::*;
+use dx_testing::cli::strings;
 
 use std::collections::HashMap;
 
@@ -543,10 +544,6 @@ fn the_preset_remote_cache_defaults_yield_to_the_home_rc() {
 
 fn idle_delay(secs: u64) -> String {
     format!("--experimental_disk_cache_gc_idle_delay={secs}s")
-}
-
-fn strings(args: &[&str]) -> Vec<String> {
-    args.iter().map(|arg| (*arg).to_owned()).collect()
 }
 
 #[test]

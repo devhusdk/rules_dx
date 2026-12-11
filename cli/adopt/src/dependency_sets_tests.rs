@@ -82,6 +82,7 @@ mod link_confinement {
     }
 }
 use super::*;
+use dx_testing::cli::strings;
 #[cfg(unix)]
 use std::os::unix::fs as unix_fs;
 #[cfg(unix)]
@@ -116,10 +117,6 @@ const GO_MOD_TEXT: &str =
     "module example.com/m\n\ngo 1.22\n\nrequire github.com/google/go-cmp v0.7.0\n";
 
 type Spec<'src> = (&'src str, Ecosystem, &'src [&'src str], &'src [&'src str]);
-
-fn strings(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
-}
 
 fn try_registry(specs: &[Spec<'_>]) -> Result<Registry, DependencySetsError> {
     let mut sets = Vec::new();

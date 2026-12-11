@@ -6,6 +6,7 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
     use dx_testing::assert_success;
+    use dx_testing::exit_codes::stderr;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
     use std::env;
     use std::fs;
@@ -63,10 +64,6 @@ mod tests {
             let _unused4 = command.env(name, value);
         }
         command.run_output().expect("launcher runs")
-    }
-
-    fn stderr(output: &Output) -> String {
-        String::from_utf8_lossy(&output.stderr).into_owned()
     }
 
     fn released(out: &Path) -> Vec<String> {

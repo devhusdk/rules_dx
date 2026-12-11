@@ -6,6 +6,7 @@ mod scratch;
 mod tests {
     use super::*;
     use core::time::Duration;
+    use dx_testing::cli::strings;
     use std::env;
     use std::sync::{Condvar, Mutex, PoisonError};
 
@@ -78,10 +79,6 @@ mod tests {
             }
             Ok(dx_digest::sha256_hex(url.as_bytes()))
         }
-    }
-
-    fn strings(args: &[&str]) -> Vec<String> {
-        args.iter().map(|arg| (*arg).to_owned()).collect()
     }
 
     #[test]

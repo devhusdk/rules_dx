@@ -2,6 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
+    use dx_testing::exit_codes::stderr;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -33,10 +34,6 @@ mod tests {
             .args(&argv[1..])
             .run_output()
             .expect("spawn cosign")
-    }
-
-    fn stderr(output: &Output) -> String {
-        String::from_utf8_lossy(&output.stderr).into_owned()
     }
 
     fn trusting_cosign(scratch: &Path) -> PathBuf {

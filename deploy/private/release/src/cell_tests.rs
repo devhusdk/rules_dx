@@ -64,12 +64,12 @@ impl Runner for FakeRunner {
 type Members = Vec<(String, Vec<u8>, u32)>;
 
 struct Fixture {
-    _dir: tempfile::TempDir,
+    _dir: dx_test_scratch::TempDir,
     inputs: QualifyInputs,
 }
 
 pub(crate) struct Release {
-    pub dir: tempfile::TempDir,
+    pub dir: dx_test_scratch::TempDir,
     pub expected: Expected,
     pub matrix: Vec<Cell>,
 }
@@ -387,7 +387,7 @@ fn members_of(cell: &Cell, exe: Vec<u8>) -> Members {
 }
 
 fn stage(cell: Cell, members: Members) -> Fixture {
-    let dir = tempfile::TempDir::new().expect("tempdir");
+    let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
     for sub in ["out", "rebuild", "template", "checkout"] {
         fs::create_dir_all(dir.path().join(sub)).expect("mkdir");
     }
@@ -892,7 +892,7 @@ fn parse_matrix_reads_cells_and_rejects_bad_ones() {
 }
 
 pub(crate) fn release() -> Release {
-    let dir = tempfile::TempDir::new().expect("tempdir");
+    let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
     fs::create_dir_all(dir.path().join("records")).expect("records");
     fs::create_dir_all(dir.path().join("archives")).expect("archives");
     let mut matrix = Vec::new();
@@ -1570,7 +1570,7 @@ fn parse_qualify_args_needs_consumer_and_checkout_together() {
 
 #[test]
 fn rename_with_retry_moves_and_gives_up() {
-    let dir = tempfile::TempDir::new().expect("tempdir");
+    let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
     let from = dir.path().join("from");
     let to = dir.path().join("to");
     let none = Duration::ZERO;
@@ -1631,7 +1631,7 @@ fn cell_errors_keep_their_sources() {
     assert!(matches!(json, CellError::MatrixJson(_)), "{json:?}");
     assert!(json.source().is_some());
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
     let missing = dir.path().join("missing.json");
     let read = read_matrix(&missing.to_string_lossy()).expect_err("no matrix");
     assert!(

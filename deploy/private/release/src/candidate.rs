@@ -2028,7 +2028,7 @@ mod tests {
         let entries = vec![("a.txt".to_owned(), 0o644)];
         let error = read_batch(&b"0123 blob x\nh\n"[..], SHA, &entries).expect_err("size");
         assert!(Error::source(&error).is_some_and(<dyn Error>::is::<ParseIntError>));
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
         let candidate = Candidate::new("1.2.3", SHA).expect("candidate");
         let missing = dir.path().join("missing.tar.gz");
         let error_2 = stage_local_registry(&dir.path().join("registry"), &candidate, &missing)

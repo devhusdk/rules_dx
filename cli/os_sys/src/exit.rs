@@ -87,8 +87,3 @@ fn wait_gone_until(pid: u32, deadline: Instant) -> io::Result<bool> {
         Some(deadline.saturating_duration_since(Instant::now())),
     )
 }
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn wait_gone_until(_pid: u32, _deadline: Instant) -> io::Result<bool> {
-    Err(io::Error::from(io::ErrorKind::Unsupported))
-}

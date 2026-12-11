@@ -351,9 +351,9 @@ fn inspect_reads_the_running_test_binary() {
     let images = inspect(&bytes).unwrap();
     #[cfg(windows)]
     let want = Format::Pe;
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(target_os = "macos")]
     let want = Format::MachO;
-    #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let want = Format::Elf;
     assert_eq!(images[0].format, want);
     assert!(images.iter().any(|image| image.machine == ARCH));

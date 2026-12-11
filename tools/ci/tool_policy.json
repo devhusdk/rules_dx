@@ -167,6 +167,7 @@
       "archives/nfpm_linux_arm64",
       "archives/nfpm_linux_x86_64",
       "archives/nfpm_macos_arm64",
+      "archives/nfpm_macos_x86_64",
       "archives/nfpm_windows_arm64",
       "archives/nfpm_windows_x86_64",
       "archives/opam_linux_arm64",

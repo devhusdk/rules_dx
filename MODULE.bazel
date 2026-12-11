@@ -1117,6 +1117,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:toolchain_type_alias.patch",
         "//patches/rules_dotnet:target_runtime.patch",
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
+        "//patches/rules_dotnet:exec_compiler_wrapper.patch",
     ],
     pins = "//dotnet:pins.json",
 )
@@ -1584,6 +1585,12 @@ dx_pins.archive(
     required = ["nfpm"],
 )
 dx_pins.archive(
+    name = "nfpm_macos_x86_64",
+    build = "//deploy/private/tools:nfpm.BUILD.bazel",
+    pins = "//deploy/private/pins:pins.json",
+    required = ["nfpm"],
+)
+dx_pins.archive(
     name = "nfpm_windows_arm64",
     build = "//deploy/private/tools:nfpm_windows.BUILD.bazel",
     pins = "//deploy/private/pins:pins.json",
@@ -1900,6 +1907,7 @@ use_repo(
     "nfpm_linux_arm64",
     "nfpm_linux_x86_64",
     "nfpm_macos_arm64",
+    "nfpm_macos_x86_64",
     "nfpm_windows_arm64",
     "nfpm_windows_x86_64",
     "opam_linux_arm64",

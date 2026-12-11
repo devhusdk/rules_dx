@@ -1,0 +1,40 @@
+Upstream: none (rules_dx only: picks the compiler wrapper by the execution platform through @rules_dx//cli/exec_os, so a Linux-targeted compile on a Windows host runs the .bat)
+diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
+--- a/dotnet/private/common.bzl
++++ b/dotnet/private/common.bzl
+@@ -6,6 +6,7 @@
+ load("@bazel_skylib//lib:sets.bzl", "sets")
+ load("@bazel_skylib//lib:shell.bzl", "shell")
+ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
++load("@rules_dx//cli/exec_os:defs.bzl", "ExecOsInfo")
+ load("//dotnet/private:nuget_version.bzl", "nuget_version")
+ load(
+     "//dotnet/private:providers.bzl",
+@@ -196,10 +197,10 @@
+         ctx: The rule context.
+ 
+     Returns:
+-        The wrapper script for the target platform.
++        The wrapper script for the execution platform, where the compiler runs.
+     """
+ 
+-    return ctx.executable._compiler_wrapper_bat if targets_windows(ctx) else ctx.executable._compiler_wrapper_sh
++    return ctx.executable._compiler_wrapper_bat if ctx.attr._exec_os[ExecOsInfo].windows else ctx.executable._compiler_wrapper_sh
+ 
+ def _worker_executable(worker):
+     files_to_run = worker[DefaultInfo].files_to_run
+diff -ruN a/dotnet/private/rules/common/attrs.bzl b/dotnet/private/rules/common/attrs.bzl
+--- a/dotnet/private/rules/common/attrs.bzl
++++ b/dotnet/private/rules/common/attrs.bzl
+@@ -216,6 +216,11 @@
+         cfg = "exec",
+         allow_single_file = True,
+     ),
++    "_exec_os": attr.label(
++        doc = "The OS of the execution platform, which picks the compiler wrapper",
++        default = Label("@rules_dx//cli/exec_os"),
++        cfg = "exec",
++    ),
+     "_pack_set": attr.string(
+         doc = "The reference packs to compile against, set by the rule to match the toolchain type it resolves.",
+         default = USER_PACKS,

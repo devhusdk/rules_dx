@@ -1,7 +1,5 @@
 use super::*;
 
-#[cfg(unix)]
-use core::iter::empty;
 use std::collections::{HashMap, HashSet};
 #[cfg(unix)]
 use std::fs::Permissions;
@@ -1276,21 +1274,20 @@ fn probe_is_none_when_the_program_is_missing() {
     assert_eq!(probe("dx-no-such-program-2174", ["x"]), None);
 }
 
-#[cfg(unix)]
 #[test]
 fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
-    assert_eq!(probe("sh", ["-c", "echo hi"]).as_deref(), Some("hi\n"));
-    assert_eq!(probe("sh", ["-c", "echo partial; exit 1"]), None);
-    assert_eq!(probe("false", empty::<&str>()), None);
-}
-
-#[cfg(windows)]
-#[test]
-fn probe_returns_stdout_only_on_success() {
-    let _fork = dx_testing::forking();
-    assert!(probe("cmd", ["/C", "echo hi"]).is_some_and(|text| text.starts_with("hi")));
-    assert_eq!(probe("cmd", ["/C", "exit 1"]), None);
+    let scratch = dx_test_scratch::scratch("dx-probe-stdout-").unwrap();
+    let stub = |name: &str| {
+        let path = scratch
+            .path()
+            .join(format!("{name}{}", env::consts::EXE_SUFFIX));
+        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
+        path.to_string_lossy().into_owned()
+    };
+    assert_eq!(probe(&stub("echo-args"), ["hi"]).as_deref(), Some("hi\n"));
+    assert_eq!(probe(&stub("partial-fail"), ["x"]), None);
+    assert_eq!(probe(&stub("fail"), ["x"]), None);
 }
 
 #[cfg(unix)]

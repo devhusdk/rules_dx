@@ -109,6 +109,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/generate:dx_generate",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

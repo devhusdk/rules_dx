@@ -150,14 +150,8 @@ fn failed_write_keeps_other_written_files() {
     );
 }
 
-#[cfg(unix)]
 fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(windows)]
-fn file_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
-    std::os::windows::fs::symlink_file(target, link)
+    dx_os_sys_core::fs::symlink_file(target, link)
 }
 
 #[test]

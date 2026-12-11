@@ -242,19 +242,9 @@ mod tests {
     use std::fs::Permissions;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_dir;
 
-    #[cfg(windows)]
     fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
-        symlink_dir(target, link)
-    }
-
-    #[cfg(unix)]
-    fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
-        symlink(target, link)
+        dx_os_sys::fs::symlink_dir(target, link)
     }
 
     #[test]

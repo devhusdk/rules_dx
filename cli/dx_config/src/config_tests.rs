@@ -92,10 +92,7 @@ fn errors_name_the_line_and_column() {
 fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
     let dir = scratch.path().to_path_buf();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_file(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
+    dx_os_sys_core::fs::symlink_file(&dir.join("gone.toml"), &dir.join("dx.toml")).unwrap();
     assert!(matches!(load(&dir), Err(LoadProblem::Read { .. })));
 }
 

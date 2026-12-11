@@ -118,18 +118,12 @@ mod tests {
     use super::*;
     use std::io::ErrorKind;
 
-    #[cfg(unix)]
-    fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
-        std::os::unix::fs::symlink(target, link)
-    }
-
-    #[cfg(windows)]
     fn link(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         let target = target.as_ref();
         if target.is_dir() {
-            std::os::windows::fs::symlink_dir(target, link)
+            dx_os_sys_core::fs::symlink_dir(target, link.as_ref())
         } else {
-            std::os::windows::fs::symlink_file(target, link)
+            dx_os_sys_core::fs::symlink_file(target, link.as_ref())
         }
     }
 

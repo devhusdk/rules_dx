@@ -72,9 +72,11 @@ struct PlatformTable {
 
 struct ToolchainRow {
     exec: Option<Vec<String>>,
+    exec_key: Option<String>,
     name: String,
     settings: Vec<String>,
     target: Option<Vec<String>>,
+    target_key: Option<String>,
     toolchain: String,
     toolchain_type: String,
     variant_settings: usize,
@@ -1263,6 +1265,7 @@ fn kind_rows(
     kind: &ToolchainKind,
     table: &PlatformTable,
 ) -> Result<Vec<ToolchainRow>, String> {
+    let has_exec = matches!(kind.side, "exec" | "both");
     let has_target = matches!(kind.side, "target" | "both");
     let cells: Vec<Option<Cell<'_>>> = if kind.platforms.is_some() {
         kind_cells(kind, table).into_iter().map(Some).collect()
@@ -1326,7 +1329,15 @@ fn kind_rows(
             rows.push(ToolchainRow {
                 name: name.join("_"),
                 exec,
+                exec_key: cell
+                    .as_ref()
+                    .filter(|_| has_exec)
+                    .map(|known| known.exec.to_owned()),
                 target,
+                target_key: cell
+                    .as_ref()
+                    .filter(|_| has_target)
+                    .map(|known| known.target.to_owned()),
                 settings,
                 toolchain: toolchain_target(
                     &kind.target,
@@ -1379,15 +1390,31 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
     let mut text = format!(
         "# gazelle:ignore\n# Generated from {lang}/lang.json and platforms/platforms.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.\n\nexports_files([\"BUILD.bazel\"], visibility = [\"//core/modules:__pkg__\"])\n\nfilegroup(\n    name = \"module_srcs\",\n    srcs = [\"BUILD.bazel\"],\n    visibility = [\"//:__pkg__\"],\n)\n"
     );
+    let mut uses_platform_constraints = false;
     for row in rows {
         write!(text, "\ntoolchain(\n    name = \"{}\",\n", row.name)
             .map_err(|error| error.to_string())?;
-        for (attr, list) in [
-            ("exec_compatible_with", &row.exec),
-            ("target_compatible_with", &row.target),
+        for (attr, list, key) in [
+            ("exec_compatible_with", &row.exec, &row.exec_key),
+            ("target_compatible_with", &row.target, &row.target_key),
         ] {
             if let Some(labels) = list.as_ref() {
-                label_list(&mut text, attr, labels)?;
+                let base = key
+                    .as_ref()
+                    .and_then(|name| platform_rows.platforms.get(name).map(|entry| (name, entry)))
+                    .map(|(name, entry)| {
+                        string_list(&entry["constraints"], "platform constraints")
+                            .map(|constraints| (name, constraints))
+                    })
+                    .transpose()?
+                    .filter(|(_, constraints)| labels.starts_with(constraints));
+                if let Some((name, constraints)) = base {
+                    uses_platform_constraints = true;
+                    let extra = labels.get(constraints.len()..).unwrap_or_default();
+                    constraint_call(&mut text, attr, name, extra)?;
+                } else {
+                    label_list(&mut text, attr, labels)?;
+                }
             }
         }
         if !row.settings.is_empty() {
@@ -1400,7 +1427,32 @@ fn toolchains_build(lang: &str, manifest: &Value, table: &Value) -> Result<Strin
         )
         .map_err(|error| error.to_string())?;
     }
+    if uses_platform_constraints {
+        text.insert_str(
+            0,
+            "load(\"//core:platform_key.bzl\", \"platform_constraints\")\n\n",
+        );
+    }
     Ok(text)
+}
+
+fn constraint_call(
+    text: &mut String,
+    attr: &str,
+    key: &str,
+    extra: &[String],
+) -> Result<(), String> {
+    write!(text, "    {attr} = platform_constraints(\"{key}\")")
+        .map_err(|error| error.to_string())?;
+    if !extra.is_empty() {
+        let quoted = extra
+            .iter()
+            .map(|label| format!("\"{label}\""))
+            .collect::<Vec<_>>();
+        write!(text, " + [{}]", quoted.join(", ")).map_err(|error| error.to_string())?;
+    }
+    text.push_str(",\n");
+    Ok(())
 }
 
 fn label_list(text: &mut String, attr: &str, labels: &[String]) -> Result<(), String> {
@@ -1952,7 +2004,7 @@ mod tests {
     }
 
     #[test]
-    fn toolchains_build_is_load_free_and_most_constrained_first() {
+    fn toolchains_build_loads_platform_constraints_and_puts_most_constrained_first() {
         let manifest = serde_json::json!({"toolchains": {
             "type": "@rules_dx//x:toolchain_type",
             "platforms": ["linux_arm64", "web_wasm32"],
@@ -1961,10 +2013,15 @@ mod tests {
         let mut table = sample_platforms();
         table["os"]["web"] = serde_json::json!(["@platforms//os:none", "@x//:extra"]);
         let text = toolchains_build("x", &manifest, &table).unwrap();
-        assert!(!text.contains("load("));
+        assert!(text.starts_with(
+            "load(\"//core:platform_key.bzl\", \"platform_constraints\")\n\n# gazelle:ignore\n"
+        ));
         assert!(row_at(&text, "exec_web_wasm32") < row_at(&text, "exec_linux_arm64"));
         assert!(text.contains("toolchain = \"@hub//:arm64_gnu\""));
-        assert!(text.contains("\"@platforms//cpu:aarch64\""));
+        assert!(
+            text.contains("    exec_compatible_with = platform_constraints(\"linux_arm64\"),\n")
+        );
+        assert!(!text.contains("@platforms//cpu:aarch64"));
         let boot_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64", "web_wasm32"],
@@ -1985,8 +2042,13 @@ mod tests {
         }});
         let side_text = toolchains_build("x", &side_manifest, &sample_platforms()).unwrap();
         assert!(side_text.contains("toolchain = \"@h_linux_arm64//:toolchain\""));
-        assert!(side_text.contains("    exec_compatible_with = ["));
-        assert!(side_text.contains("    target_compatible_with = ["));
+        assert!(
+            side_text.contains("    exec_compatible_with = platform_constraints(\"linux_arm64\"),")
+        );
+        assert!(
+            side_text
+                .contains("    target_compatible_with = platform_constraints(\"linux_arm64\"),")
+        );
         let run_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "platforms": ["linux_arm64"],
@@ -1997,7 +2059,7 @@ mod tests {
         let run_text = toolchains_build("x", &run_manifest, &sample_platforms()).unwrap();
         assert!(row_at(&run_text, "target_linux_arm64").is_some());
         assert!(row_at(&run_text, "exec_run_linux_arm64").is_some());
-        assert!(!run_text.contains("target_compatible_with = [\n        \"@platforms//os:linux\",\n        \"@platforms//cpu:aarch64\",\n    ],\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
+        assert!(!run_text.contains("target_compatible_with = platform_constraints(\"linux_arm64\"),\n    toolchain = \"@h_linux_arm64//:toolchain\",\n    toolchain_type = \"@l//:b\""));
         let settings_manifest = serde_json::json!({"toolchains": {
             "type": "@l//:a",
             "target": "@l//:one",
@@ -2025,7 +2087,7 @@ mod tests {
         let libc_text = toolchains_build("x", &libc_manifest, &libc_table).unwrap();
         assert!(row_at(&libc_text, "linux_arm64_musl") < row_at(&libc_text, "both_linux_arm64"));
         assert!(libc_text.contains("toolchain = \"@h_linux_arm64_musl//:t\""));
-        assert!(libc_text.contains("        \"@l//:musl\",\n    ],\n    target_settings"));
+        assert!(libc_text.contains(" + [\"@l//:musl\"],\n    target_settings"));
         assert!(libc_text.contains("_exec_cc_linux_arm64\",\n    exec_compatible_with"));
         assert!(libc_text.contains("        \"@l//:cc\",\n"));
         assert_eq!(libc_text.matches("        \"@l//:on\",\n").count(), 4);
@@ -2352,7 +2414,11 @@ mod tests {
             serde_json::json!({"os": {"linux": ["@l//:os"]}}),
         ))
         .unwrap();
-        assert!(text.contains("        \"@l//:os\",\n    ],\n    toolchain = "));
+        assert!(
+            text.contains(
+                "platform_constraints(\"linux_arm64\") + [\"@l//:os\"],\n    toolchain = "
+            )
+        );
         let duplicate = serde_json::json!({
             "type": "t", "target": "@h//:t", "platforms": ["linux_arm64"],
             "extra": [{"name": "x", "type": "u", "target": "@h//:u", "side": "exec"}, {"name": "x", "type": "v", "target": "@h//:v"}]

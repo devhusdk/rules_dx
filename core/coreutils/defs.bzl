@@ -58,11 +58,11 @@ coreutils_toolchain = rule(
 )
 
 def coreutils(ctx):
-    """Returns the resolved coreutils: `binary`, `files` to add as inputs, and `path` for PATH."""
+    """Returns the resolved coreutils binary, files and path."""
     return ctx.toolchains[COREUTILS_TOOLCHAIN_TYPE].coreutils
 
 def coreutils_copy(ctx, src, out, mnemonic):
-    """Copies src to out as a real file with the pinned `cp` applet; the rule must list `COREUTILS_TOOLCHAIN_TYPE`."""
+    """Copies src to out as a real file with the pinned cp."""
     tools = coreutils(ctx)
     ctx.actions.run(
         mnemonic = mnemonic,

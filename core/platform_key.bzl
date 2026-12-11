@@ -1,4 +1,4 @@
-"""The `<os>_<cpu>` platform key that lang.json and every pins.json use, and the constraints it names."""
+"""The platform key and the constraints it names."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
@@ -32,7 +32,7 @@ def exe_suffix(windows):
     return ".exe" if windows else ""
 
 def on_windows(yes, otherwise):
-    """Returns a select that is `yes` on Windows and `otherwise` elsewhere."""
+    """Returns a select of yes on Windows and otherwise elsewhere."""
     return select({"@platforms//os:windows": yes, "//conditions:default": otherwise})
 
 def exe_name(name, windows):

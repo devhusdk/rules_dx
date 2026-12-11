@@ -91,7 +91,7 @@ _DOCKERFILE_STEMS = ["Dockerfile", "Containerfile"]
 _DOCKERFILE_SUFFIXES = [".Dockerfile", ".dockerfile", ".Containerfile", ".containerfile"]
 
 def is_dockerfile_name(basename):
-    """Reports whether one file basename names a Dockerfile; `*.dockerignore` never does."""
+    """Reports whether a file basename names a Dockerfile."""
     if basename.endswith(".dockerignore"):
         return False
     for stem in _DOCKERFILE_STEMS:
@@ -294,7 +294,7 @@ def helper_admits(ctx):
     return kind.file_label not in _INERT_RULE_FILES
 
 def forwarded_upstream(attrs, provider):
-    """Returns the `upstream` target of `attrs` when it carries `provider`, else None."""
+    """Returns the upstream target when it carries the provider."""
     if not hasattr(attrs, "upstream"):
         return None
     upstream = single_target(attrs.upstream)

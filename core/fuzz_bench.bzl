@@ -8,7 +8,7 @@ _TEST_KWARGS = ("size", "timeout", "env", "args", "flaky", "shard_count", "targe
 _RUNNER_KWARGS = ("args", "target_compatible_with")
 
 def split_test_kwargs(kwargs, keys = _TEST_KWARGS):
-    """Returns (build, run): `run` holds the test-shaped kwargs the visible target takes, `build` the rest."""
+    """Splits kwargs into build and run parts."""
     build = {key: value for key, value in kwargs.items() if key not in keys and key not in ("tags", "testonly")}
     run = {key: value for key, value in kwargs.items() if key in keys}
     return build, run

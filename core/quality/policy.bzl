@@ -21,11 +21,11 @@ FamilyPolicyInfo = provider(
 QualityPolicyInfo = provider(
     doc = "Canonical aggregate workspace policy: family ID to section.",
     fields = {
-        "bases": "Dict[str, Target]: tool ID to the config target rules_dx ships, own bases over those of `extends`.",
-        "configs": "Dict[str, Target]: tool ID to the native config target (carrying DxNativeConfigInfo) every target uses unless its aspect_hints bind one: `declared` over `bases`.",
-        "declared": "Dict[str, Target]: tool ID to the config target declared in `configs`, own configs over those of `extends`.",
+        "bases": "Dict[str, Target]: tool ID to the shipped config target.",
+        "configs": "Dict[str, Target]: tool ID to the native config target every target uses.",
+        "declared": "Dict[str, Target]: tool ID to the declared config target.",
         "families": "Dict[str, FamilyPolicyInfo]: family ID to its section.",
-        "shipped_bases": "Bool: tools with no config in `configs` use their //config:config_<tool> flag, own value or that of `extends`.",
+        "shipped_bases": "Bool: whether tools without a config use the shipped flag.",
     },
 )
 

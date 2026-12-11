@@ -30,7 +30,7 @@ def _resolves_impl(ctx):
     return analysistest.end(env)
 
 def resolves_test_rule(flag, toolchain):
-    """An analysis test that a probe resolves `toolchain` when `flag` is `other`."""
+    """An analysis test that a probe resolves the toolchain."""
     return analysistest.make(
         _resolves_impl,
         config_settings = {

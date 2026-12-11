@@ -1,4 +1,4 @@
-"""Pure helpers that describe the project layout `dart format` and `dart analyze` need."""
+"""Pure helpers that describe the Dart project layout."""
 
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
@@ -13,7 +13,7 @@ def _is_external(package_root):
     return package_root.startswith("../")
 
 def dart_external_root(package_root):
-    """Maps an external `../<repo>[/<sub>]` package root onto the shared `_external/` scratch dir."""
+    """Maps an external package root onto the scratch directory."""
     return "_external/" + package_root[3:]
 
 def dart_merge_packages(packages, extra):
@@ -68,7 +68,7 @@ def dart_pubspec_stub(packages, name, sdk_version = ""):
     return "\n".join(lines) + "\n"
 
 def dart_pubspec_stubs(packages, sdk_version = ""):
-    """Returns sorted `(scratch_path, content)` stubs, one per in-repo package root."""
+    """Returns sorted stub files, one per in-repo package root."""
     chosen = {}
     for pkg in packages:
         if _is_external(pkg.package_root) or not pkg.package_name:

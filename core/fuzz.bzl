@@ -1,4 +1,4 @@
-"""The libFuzzer binary rule and the `<name>_run` runner shared by the fuzz macros."""
+"""The libFuzzer binary rule and runner shared by the fuzz macros."""
 
 load("//core:platform_key.bzl", "on_windows")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
@@ -46,7 +46,7 @@ dx_fuzz_binary = rule(
 )
 
 def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, **kwargs):
-    """Declares `<name>` as a `dx_fuzz_binary` with `<name>_asan` and `<name>_noasan` variants."""
+    """Declares a fuzz binary with sanitized and unsanitized variants."""
     inner_tags = [tag for tag in (tags or []) if tag != "dx-fuzz"]
     windows = on_windows([], [Label("@platforms//:incompatible")])
     not_windows = on_windows([Label("@platforms//:incompatible")], [])
@@ -102,7 +102,7 @@ _dx_fuzz_run = rule(
 )
 
 def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, visibility = None):
-    """Defines `<name>_run`, the runner `dx fuzz` calls for the fuzz binary `fuzz`."""
+    """Defines the runner for a fuzz binary."""
     _dx_fuzz_run(
         name = name + "_run",
         args = [engine, "$(rootpath {})".format(fuzz)] + ([target] if target else []) + (["$(rootpath {})".format(harness)] if harness else []),
@@ -112,7 +112,7 @@ def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None
     )
 
 def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libfuzzer", target = "", fuzz = None, harness = None, **attrs):
-    """Declares the fuzz binary `<name>` with `rule` and the `<name>_run` runner `dx fuzz` calls."""
+    """Declares a fuzz binary and its runner."""
     rule(
         name = name,
         testonly = True,
@@ -123,7 +123,7 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
     dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, visibility = visibility)
 
 def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
-    """Declares `<name>_fuzz_driver` with `driver_rule` and returns the struct(flags, driver) the libFuzzer binary adds."""
+    """Declares the fuzz driver and returns its flags and target."""
     flags = select({
         Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
         "//conditions:default": [],
@@ -154,7 +154,7 @@ def dx_fuzz_test(
         target = "",
         test = False,
         **kwargs):
-    """Declares the private `<name>_bin` with `binary_rule`, the fuzz binary `<name>` and the `<name>_run` runner."""
+    """Declares the private binary, the fuzz binary and its runner."""
     if test:
         build, run = split_test_kwargs(kwargs)
         run = with_default_size(run)

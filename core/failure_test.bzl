@@ -12,7 +12,7 @@ def _starlark_failure_impl(ctx):
     return analysistest.end(env)
 
 def failure_test_rule(config_settings = {}, extra_target_under_test_aspects = [], cross_tests = False):
-    """Returns an expected-failure analysis test rule that applies `config_settings` and `extra_target_under_test_aspects`; cross_tests is passed to platform_analysistest."""
+    """Returns an expected-failure analysis test rule."""
     return platform_analysistest(
         _starlark_failure_impl,
         expect_failure = True,

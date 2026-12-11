@@ -1,5 +1,6 @@
 """The updater rejects hostile archive members and extracts nothing else."""
 
+import contextlib
 import dataclasses
 import hashlib
 import io
@@ -7,16 +8,15 @@ import pathlib
 import stat
 import tarfile
 import tempfile
-import unittest
 import urllib.request
 import warnings
 import zipfile
-from collections.abc import Callable
-from typing import Literal, Self, override
+from collections.abc import Callable, Iterator
+from typing import Literal, Self
 from unittest import mock
 
-import update
 import pytest
+import update
 
 PAYLOAD = b"#!/bin/sh\necho hi\n"
 EXE_MODE = 0o755
@@ -303,24 +303,26 @@ def fake_response(body: bytes, length: int | None = None) -> FakeResponse:
     return FakeResponse(io.BytesIO(body), headers)
 
 
-class UpdateArchiveTest(unittest.TestCase):
+class TestUpdateArchive:
     """The updater rejects hostile archive members and extracts nothing else."""
 
-    @override
-    def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    def _isolate(self, tmp_path: pathlib.Path) -> Iterator[None]:
         """Escalate warnings and create the per-test directories.
 
-        Returns
-        -------
+        Yields
+        ------
         None
+            Control to the test.
 
         """
-        self.enterContext(warnings.catch_warnings())
-        warnings.simplefilter("error")
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp_path = pathlib.Path(tmp.name)
-        self.work, self.outside = make_dirs(self.tmp_path)
+        with contextlib.ExitStack() as stack:
+            self.stack = stack
+            stack.enter_context(warnings.catch_warnings())
+            warnings.simplefilter("error")
+            self.tmp_path = tmp_path
+            self.work, self.outside = make_dirs(self.tmp_path)
+            yield
 
     def fresh_dirs(self) -> Dirs:
         """Create another empty work and outside directory pair.
@@ -332,7 +334,7 @@ class UpdateArchiveTest(unittest.TestCase):
 
         """
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        self.stack.callback(tmp.cleanup)
         return make_dirs(pathlib.Path(tmp.name))
 
     def fetch(self, *results: FakeResponse | Exception) -> list[str]:
@@ -361,49 +363,55 @@ class UpdateArchiveTest(unittest.TestCase):
                 raise result
             return result
 
-        self.enterContext(
-            mock.patch.object(update.time, "sleep")
+        self.stack.enter_context(mock.patch.object(update.time, "sleep"))
+        self.stack.enter_context(
+            mock.patch.object(update.urllib.request, "urlopen", urlopen)
         )
-        self.enterContext(mock.patch.object(update.urllib.request, "urlopen", urlopen))
         return calls
 
-    def test_tar_rejects(self) -> None:
+    @pytest.mark.parametrize("kind", TAR_KINDS)
+    @pytest.mark.parametrize(
+        "build", tar_reject_cases().values(), ids=list(tar_reject_cases())
+    )
+    def test_tar_rejects(self, kind: str, build: Build) -> None:
         """Check that tar rejects.
 
-        Returns
-        -------
-        None
+        Parameters
+        ----------
+        kind : str
+            The tar compression kind.
+        build : Build
+            Writes the hostile archive members.
 
         """
-        for kind in TAR_KINDS:
-            for case, build in tar_reject_cases().items():
-                with self.subTest(kind=kind, case=case):
-                    work, outside = self.fresh_dirs()
-                    name = "a." + kind
-                    asset = work / name
-                    make_tar(asset, build, kind)
-                    with pytest.raises(SystemExit):
-                        update.tar_members(asset, work, "bin/tool", kind)
-                    assert list(outside.iterdir()) == []
-                    assert [p.name for p in work.iterdir()] == [name]
+        work, outside = self.fresh_dirs()
+        name = "a." + kind
+        asset = work / name
+        make_tar(asset, build, kind)
+        with pytest.raises(SystemExit):
+            update.tar_members(asset, work, "bin/tool", kind)
+        assert list(outside.iterdir()) == []
+        assert [p.name for p in work.iterdir()] == [name]
 
-    def test_zip_rejects(self) -> None:
+    @pytest.mark.parametrize(
+        "entries", ZIP_REJECT_CASES.values(), ids=list(ZIP_REJECT_CASES)
+    )
+    def test_zip_rejects(self, entries: list[tuple[str, bytes, int]]) -> None:
         """Check that zip rejects.
 
-        Returns
-        -------
-        None
+        Parameters
+        ----------
+        entries : list[tuple[str, bytes, int]]
+            The hostile zip entries.
 
         """
-        for case, entries in ZIP_REJECT_CASES.items():
-            with self.subTest(case=case):
-                work, outside = self.fresh_dirs()
-                asset = work / "a.zip"
-                make_zip(asset, entries)
-                with pytest.raises(SystemExit):
-                    update.zip_members(asset, work, "bin/tool")
-                assert list(outside.iterdir()) == []
-                assert [p.name for p in work.iterdir()] == ["a.zip"]
+        work, outside = self.fresh_dirs()
+        asset = work / "a.zip"
+        make_zip(asset, entries)
+        with pytest.raises(SystemExit):
+            update.zip_members(asset, work, "bin/tool")
+        assert list(outside.iterdir()) == []
+        assert [p.name for p in work.iterdir()] == ["a.zip"]
 
     def test_tar_accepts(self) -> None:
         """Check that tar accepts.
@@ -414,24 +422,37 @@ class UpdateArchiveTest(unittest.TestCase):
 
         """
         for kind in TAR_KINDS:
-            with self.subTest(kind=kind):
-                work, outside = self.fresh_dirs()
-                asset = work / ("a." + kind)
+            work, outside = self.fresh_dirs()
+            asset = work / ("a." + kind)
 
-                def build(tar: tarfile.TarFile) -> None:
-                    add_special(tar, "./bin/", tarfile.DIRTYPE)
-                    add_file(tar, "./bin/tool")
-                    add_file(tar, "README", b"doc", 0o644)
+            def build(tar: tarfile.TarFile) -> None:
+                add_special(tar, "./bin/", tarfile.DIRTYPE)
+                add_file(tar, "./bin/tool")
+                add_file(tar, "README", b"doc", 0o644)
 
-                make_tar(asset, build, kind)
-                members, exe_path, digest = update.tar_members(
-                    asset, work, "bin/tool", kind
-                )
-                assert members == [{"name": "./bin", "size": 0, "mode": "0o777", "is_executable": False}, {"name": "./bin/tool", "size": len(PAYLOAD), "mode": "0o755", "is_executable": True}, {"name": "README", "size": README_SIZE, "mode": "0o644", "is_executable": False}]
-                assert exe_path.read_bytes() == PAYLOAD
-                assert digest == hashlib.sha256(PAYLOAD).hexdigest()
-                assert not (work / "README").exists()
-                assert list(outside.iterdir()) == []
+            make_tar(asset, build, kind)
+            members, exe_path, digest = update.tar_members(
+                asset, work, "bin/tool", kind
+            )
+            assert members == [
+                {"name": "./bin", "size": 0, "mode": "0o777", "is_executable": False},
+                {
+                    "name": "./bin/tool",
+                    "size": len(PAYLOAD),
+                    "mode": "0o755",
+                    "is_executable": True,
+                },
+                {
+                    "name": "README",
+                    "size": README_SIZE,
+                    "mode": "0o644",
+                    "is_executable": False,
+                },
+            ]
+            assert exe_path.read_bytes() == PAYLOAD
+            assert digest == hashlib.sha256(PAYLOAD).hexdigest()
+            assert not (work / "README").exists()
+            assert list(outside.iterdir()) == []
 
     def test_zip_accepts(self) -> None:
         """Check that zip accepts.
@@ -452,7 +473,21 @@ class UpdateArchiveTest(unittest.TestCase):
             ],
         )
         members, exe_path, digest = update.zip_members(asset, work, "bin/tool")
-        assert members == [{"name": "bin/", "size": 0, "mode": "0o755", "is_executable": False}, {"name": "bin/tool", "size": len(PAYLOAD), "mode": "0o755", "is_executable": True}, {"name": "README", "size": README_SIZE, "mode": "0o644", "is_executable": False}]
+        assert members == [
+            {"name": "bin/", "size": 0, "mode": "0o755", "is_executable": False},
+            {
+                "name": "bin/tool",
+                "size": len(PAYLOAD),
+                "mode": "0o755",
+                "is_executable": True,
+            },
+            {
+                "name": "README",
+                "size": README_SIZE,
+                "mode": "0o644",
+                "is_executable": False,
+            },
+        ]
         assert exe_path.read_bytes() == PAYLOAD
         assert digest == hashlib.sha256(PAYLOAD).hexdigest()
         assert not (work / "README").exists()
@@ -521,7 +556,7 @@ class UpdateArchiveTest(unittest.TestCase):
         None
 
         """
-        self.enterContext(
+        self.stack.enter_context(
             mock.patch.object(
                 update,
                 "download",
@@ -570,7 +605,7 @@ class UpdateArchiveTest(unittest.TestCase):
         tmp_path = self.tmp_path
         asset = tmp_path / "runtime-rc.tar.xz"
         make_tar(asset, lambda tar: add_file(tar, "etc/rc", b"rules"), "tar.xz")
-        self.enterContext(mock.patch.object(update, "check_tlpdb"))
+        self.stack.enter_context(mock.patch.object(update, "check_tlpdb"))
         spec = {
             "runtime": [
                 {
@@ -587,7 +622,11 @@ class UpdateArchiveTest(unittest.TestCase):
         files = update.runtime_files(spec, tmp_path)
         assert files[0]["member_sha256"] == hashlib.sha256(b"rules").hexdigest()
         assert files[0]["sha256"] == hashlib.sha256(asset.read_bytes()).hexdigest()
-        assert files[1] == {"path": "etc/cnf", "content": "a = b\n", "sha256": hashlib.sha256(b"a = b\n").hexdigest()}
+        assert files[1] == {
+            "path": "etc/cnf",
+            "content": "a = b\n",
+            "sha256": hashlib.sha256(b"a = b\n").hexdigest(),
+        }
 
     def test_runtime_files_reject_missing_member(self) -> None:
         """Check that runtime files reject missing member.
@@ -601,7 +640,7 @@ class UpdateArchiveTest(unittest.TestCase):
         make_tar(
             tmp_path / "runtime-rc.tar.xz", lambda tar: add_file(tar, "x"), "tar.xz"
         )
-        self.enterContext(mock.patch.object(update, "check_tlpdb"))
+        self.stack.enter_context(mock.patch.object(update, "check_tlpdb"))
         spec = {
             "runtime": [
                 {
@@ -646,7 +685,3 @@ class UpdateArchiveTest(unittest.TestCase):
 
         """
         assert update.starlark("a\nb") == '"a\\nb"'
-
-
-if __name__ == "__main__":
-    unittest.main()

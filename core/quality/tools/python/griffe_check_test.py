@@ -2,7 +2,6 @@
 
 import pathlib
 import sys
-import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
@@ -10,7 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 import griffe_check
 
 
-class GriffeCheckTestCase(unittest.TestCase):
+class TestGriffeCheck:
     """Runs the driver with the library call replaced."""
 
     def test_arguments_reach_the_library(self) -> None:
@@ -44,7 +43,3 @@ class GriffeCheckTestCase(unittest.TestCase):
                 ["check", "pkg", "--against", "v1", "--search", "src"]
             )
         assert code == 1
-
-
-if __name__ == "__main__":
-    unittest.main()

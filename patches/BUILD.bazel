@@ -1,9 +1,12 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
+load("@rules_dx//python:defs.bzl", "python_test")
+load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":users.bzl", "USER_MODULES", "user_patches_rs")
+
+# gazelle:resolve python pytest @dx_quality_pypi//pytest
 
 _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
 
@@ -18,13 +21,14 @@ py_binary(
     main = "render.py",
 )
 
-py_unittest_test(
+python_test(
     name = "render_unit_test",
     srcs = [
         "render.py",
         "render_test.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
 
@@ -34,7 +38,7 @@ py_binary(
     main = "users.py",
 )
 
-py_unittest_test(
+python_test(
     name = "users_unit_test",
     size = "small",
     srcs = [
@@ -51,10 +55,11 @@ py_unittest_test(
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
         "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
     },
+    imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
 
-py_unittest_test(
+python_test(
     name = "shipped_index_test",
     size = "small",
     srcs = ["shipped_index_test.py"],
@@ -62,13 +67,16 @@ py_unittest_test(
         "//core/modules:toolchain_indexes.bzl",
         "//patches/rules_py:pinned_pbs_index.patch",
     ],
+    dep_group = "dx-python-tools-test",
     env = {
         "PY_PATCH": "$(rootpath //patches/rules_py:pinned_pbs_index.patch)",
         "TOOLCHAIN_INDEXES": "$(rootpath //core/modules:toolchain_indexes.bzl)",
     },
+    imports = ["."],
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
-py_unittest_test(
+python_test(
     name = "reproducible_repos_test",
     size = "small",
     srcs = [
@@ -83,6 +91,7 @@ py_unittest_test(
         "//patches/rules_flutter:patches",
         "//patches/rules_scala:patches",
     ],
+    dep_group = "dx-python-tools-test",
     env = {
         "PATCHES": " ".join([
             "$(rootpaths //patches/bazel_linux_packages:patches)",
@@ -93,6 +102,8 @@ py_unittest_test(
         ]),
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     },
+    imports = ["."],
+    deps = ["@dx_quality_pypi//pytest"],
 )
 
 py_binary(
@@ -101,7 +112,7 @@ py_binary(
     main = "upstream.py",
 )
 
-py_unittest_test(
+python_test(
     name = "upstream_unit_test",
     size = "small",
     srcs = [
@@ -109,6 +120,7 @@ py_unittest_test(
         "upstream_test.py",
     ],
     dep_group = "dx-python-tools-test",
+    imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
 

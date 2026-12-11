@@ -1,7 +1,5 @@
 """Tests for render."""
 
-import unittest
-
 import pytest
 import render
 
@@ -20,7 +18,7 @@ README = (
 )
 
 
-class RenderTest(unittest.TestCase):
+class TestRender:
     """Tests for render."""
 
     def test_sets_version(self) -> None:
@@ -143,7 +141,3 @@ class RenderTest(unittest.TestCase):
         )
         with pytest.raises(SystemExit):
             render.render(module, README)
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -3,9 +3,7 @@
 import os
 import re
 import tomllib
-import unittest
 from pathlib import Path
-from typing import override
 
 KEPT = ["COM818", "D417", "ISC001", "ISC002", "RUF100", "W605"]
 STYLE_ONLY = ["COM812", "D401", "E501", "Q000", "W291"]
@@ -13,11 +11,10 @@ PREVIEW_ONLY = ["E111", "E114", "E117"]
 RULE_CODE = re.compile(r"[A-Z]+[0-9]{3,4}")
 
 
-class ExclusionsTest(unittest.TestCase):
+class TestExclusions:
     """Reads config.toml and checks its rule list."""
 
-    @override
-    def setUp(self) -> None:
+    def setup_method(self) -> None:
         """Load the shipped config."""
         path = Path(os.environ["RUFF_TOML"])
         self.lint = tomllib.loads(path.read_text(encoding="utf-8"))["lint"]
@@ -42,7 +39,3 @@ class ExclusionsTest(unittest.TestCase):
     def test_preview_only_rules_are_not_listed(self) -> None:
         """Selecting a preview-only rule does nothing."""
         assert not set(PREVIEW_ONLY) & set(self.lint["select"])
-
-
-if __name__ == "__main__":
-    unittest.main()

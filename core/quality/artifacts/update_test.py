@@ -6,8 +6,7 @@ import pathlib
 import struct
 import sys
 import tempfile
-import unittest
-from typing import override
+from collections.abc import Iterator
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -32,7 +31,7 @@ library
 """
 
 
-class HadolintShellcheckGuardTest(unittest.TestCase):
+class TestHadolintShellcheckGuard:
     """Cover hadolint shellcheck guard."""
 
     def test_pinned_shellcheck_inside_the_cabal_range_passes(self) -> None:
@@ -91,7 +90,7 @@ class HadolintShellcheckGuardTest(unittest.TestCase):
         )
 
 
-class KubeconformPinTest(unittest.TestCase):
+class TestKubeconformPin:
     """Cover kubeconform pin."""
 
     def test_every_platform_uses_the_upstream_checksums_file(self) -> None:
@@ -110,7 +109,7 @@ class KubeconformPinTest(unittest.TestCase):
             assert f"/v{version}/" in platform["url"]
 
 
-class ChecksumsFilePinTest(unittest.TestCase):
+class TestChecksumsFilePin:
     """Cover checksums file pin."""
 
     def _check(self, tool: str, checksums_name: str) -> None:
@@ -152,7 +151,7 @@ class ChecksumsFilePinTest(unittest.TestCase):
         self._check("jsonnet_lint", "checksums.txt")
 
 
-class ReleaseBuildPinTest(unittest.TestCase):
+class TestReleaseBuildPin:
     """Cover release build pin."""
 
     def test_other_origins_are_not_checked(self) -> None:
@@ -205,7 +204,7 @@ class ReleaseBuildPinTest(unittest.TestCase):
         assert update.release_build_error(spec) is not None
 
 
-class HelmPinTest(unittest.TestCase):
+class TestHelmPin:
     """Cover helm pin."""
 
     def test_every_platform_uses_the_per_asset_checksum_file(self) -> None:
@@ -223,7 +222,7 @@ class HelmPinTest(unittest.TestCase):
             assert f"/helm-v{spec['upstream_version']}-" in platform["url"]
 
 
-class PublishedDigestsTest(unittest.TestCase):
+class TestPublishedDigests:
     """Cover published digests."""
 
     def test_sha256sum_lines_name_their_assets(self) -> None:
@@ -261,7 +260,7 @@ class PublishedDigestsTest(unittest.TestCase):
         assert update.published_digests("AA\n", "a.tar.gz") == {"a.tar.gz": "aa"}
 
 
-class CargoDenyPinTest(unittest.TestCase):
+class TestCargoDenyPin:
     """Cover cargo deny pin."""
 
     def test_every_platform_uses_the_per_asset_digest_file(self) -> None:
@@ -297,7 +296,7 @@ def _pinned_artifacts(path: pathlib.Path) -> update.Spec:
         return json.load(handle)["trivy"]
 
 
-class TrivyPinTest(unittest.TestCase):
+class TestTrivyPin:
     """Cover trivy pin."""
 
     def test_every_platform_uses_the_upstream_checksums_file(self) -> None:
@@ -350,7 +349,7 @@ def _pe(machine: int, path: pathlib.Path) -> None:
     path.write_bytes(data)
 
 
-class PeMachineTest(unittest.TestCase):
+class TestPeMachine:
     """Cover pe machine."""
 
     def _check(self, machine: int, cpu: str) -> None:
@@ -417,7 +416,7 @@ class PeMachineTest(unittest.TestCase):
                 update.check_pe_machine("tool.exe", {"cpu": "x86_64"}, path)
 
 
-class PypiDigestTest(unittest.TestCase):
+class TestPypiDigest:
     """Cover pypi digest."""
 
     def _meta(self, url: str = PYPI_URL, sha: str = "abc") -> update.Spec:
@@ -472,7 +471,7 @@ class PypiDigestTest(unittest.TestCase):
         assert "not published" in error
 
 
-class ArgsTest(unittest.TestCase):
+class TestArgs:
     """Cover args."""
 
     def test_parse(self) -> None:
@@ -501,23 +500,22 @@ class ArgsTest(unittest.TestCase):
             update.parse_args(["--tool", "nope"])
 
 
-class RequireToolTest(unittest.TestCase):
+class TestRequireTool:
     """Cover require tool."""
 
-    @override
-    def setUp(self) -> None:
-        """Provide setUp.
+    @pytest.fixture(autouse=True)
+    def _isolated_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
+        """Point PATH at an empty directory.
 
-        Returns
-        -------
+        Yields
+        ------
         None
+            Control to the test.
 
         """
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        env = mock.patch.dict(os.environ, {"PATH": self.tmp.name, "PATHEXT": ".EXE"})
-        env.start()
-        self.addCleanup(env.stop)
+        self.tmp = tmp_path
+        with mock.patch.dict(os.environ, {"PATH": str(tmp_path), "PATHEXT": ".EXE"}):
+            yield
 
     def make_tool(self, filename: str) -> str:
         """Create an empty executable on the isolated PATH.
@@ -533,7 +531,7 @@ class RequireToolTest(unittest.TestCase):
             The created path.
 
         """
-        path = pathlib.Path(self.tmp.name) / filename
+        path = self.tmp / filename
         path.write_text("", encoding="utf-8")
         path.chmod(EXE_MODE)
         return str(path)
@@ -549,7 +547,9 @@ class RequireToolTest(unittest.TestCase):
         path = self.make_tool("tool")
         assert update.require_tool("tool") == path
 
-    @unittest.skipUnless(sys.platform == "win32", "PATHEXT applies only on Windows")
+    @pytest.mark.skipif(
+        sys.platform != "win32", reason="PATHEXT applies only on Windows"
+    )
     def test_finds_windows_executable_through_pathext(self) -> None:
         """Check that finds windows executable through pathext.
 
@@ -577,7 +577,7 @@ class RequireToolTest(unittest.TestCase):
         )
 
 
-class VerifyOnlyPathTest(unittest.TestCase):
+class TestVerifyOnlyPath:
     """Cover verify only path."""
 
     def test_verify_only_does_not_need_the_file_tool_on_path(self) -> None:
@@ -599,7 +599,7 @@ class VerifyOnlyPathTest(unittest.TestCase):
             assert update.main(["--verify-only"]) is None
 
 
-class PinsTest(unittest.TestCase):
+class TestPins:
     """Cover pins."""
 
     def test_version_expands_in_every_string(self) -> None:
@@ -649,7 +649,7 @@ class PinsTest(unittest.TestCase):
             }
 
 
-class LockTest(unittest.TestCase):
+class TestLock:
     """Cover lock."""
 
     def test_lock_is_sorted_json_keyed_by_tool_and_platform(self) -> None:
@@ -737,24 +737,22 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
     path.write_bytes(ehdr + headers + (body if dynamic else b""))
 
 
-class ElfTest(unittest.TestCase):
+class TestElf:
     """Cover elf."""
 
-    @override
-    def setUp(self) -> None:
-        """Provide setUp.
+    @pytest.fixture(autouse=True)
+    def _empty_path(self, tmp_path: pathlib.Path) -> Iterator[None]:
+        """Empty PATH and choose the tool path.
 
-        Returns
-        -------
+        Yields
+        ------
         None
+            Control to the test.
 
         """
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = pathlib.Path(self.tmp.name) / "tool"
-        old_path = os.environ.get("PATH")
-        os.environ["PATH"] = ""
-        self.addCleanup(os.environ.__setitem__, "PATH", old_path or "")
+        self.path = tmp_path / "tool"
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            yield
 
     def test_static_executable(self) -> None:
         """Check that static executable.
@@ -803,7 +801,3 @@ class ElfTest(unittest.TestCase):
         self.path.write_bytes(b"MZ")
         with pytest.raises(SystemExit):
             update.elf_linkage(self.path)
-
-
-if __name__ == "__main__":
-    unittest.main()

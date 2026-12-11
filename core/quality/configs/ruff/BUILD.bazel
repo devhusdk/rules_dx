@@ -1,7 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_py//py:defs.bzl", "py_unittest_test")
 load("//core/quality:native_config.bzl", "ruff_config")
+load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 exports_files(
     glob(
@@ -29,12 +31,14 @@ ruff_config(
     visibility = ["//visibility:public"],
 )
 
-py_unittest_test(
+python_test(
     name = "exclusions_test",
     size = "small",
     srcs = ["exclusions_test.py"],
     data = ["config.toml"],
+    dep_group = "hello",
     env = {"RUFF_TOML": "$(rootpath config.toml)"},
+    deps = ["@dx_pypi_fixtures//pytest"],
 )
 
 real_source_target(

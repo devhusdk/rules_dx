@@ -3,9 +3,7 @@
 import os
 import sys
 import tempfile
-import unittest
 from pathlib import Path
-from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -14,11 +12,10 @@ import languages
 BLOB = languages.REPO_BLOB
 
 
-class ConsumerModuleTest(unittest.TestCase):
+class TestConsumerModule:
     """Check which consumer MODULE.bazel text a page shows."""
 
-    @override
-    def setUp(self) -> None:
+    def setup_method(self) -> None:
         """Write a template and one fixture with its own module under a scratch root."""
         self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         template = self.root / languages.CONSUMER_TEMPLATE
@@ -48,7 +45,7 @@ class ConsumerModuleTest(unittest.TestCase):
         assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
 
 
-class ManifestEntryTest(unittest.TestCase):
+class TestManifestEntry:
     """Check how runfiles manifest lines split into key and target."""
 
     def test_plain_line_splits_at_the_first_space(self) -> None:
@@ -61,7 +58,7 @@ class ManifestEntryTest(unittest.TestCase):
         assert languages.manifest_entry(line) == ("_main/a b", "C:/Users/J D\\q\n")
 
 
-class PlatformNamesTest(unittest.TestCase):
+class TestPlatformNames:
     """Check the display names of the platforms a page lists."""
 
     def test_every_host_has_a_display_name(self) -> None:
@@ -77,7 +74,7 @@ class PlatformNamesTest(unittest.TestCase):
         assert set(languages.PLATFORM_NAMES) == hosts
 
 
-class RebaseLinksTest(unittest.TestCase):
+class TestRebaseLinks:
     """Check how rebase_links rewrites relative links."""
 
     def test_consumer_directory_becomes_blob_url(self) -> None:
@@ -123,7 +120,3 @@ class RebaseLinksTest(unittest.TestCase):
         """Leave absolute and fenced links unchanged."""
         text = "[a](https://example.com/x)\n```\n[b](tests/consumer)\n```"
         assert languages.rebase_links(text, "flutter") == text
-
-
-if __name__ == "__main__":
-    unittest.main()

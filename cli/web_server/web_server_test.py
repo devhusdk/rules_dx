@@ -7,12 +7,10 @@ import re
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
-import unittest
 from pathlib import Path
-from typing import override
 
+import pytest
 import web_server
 
 NOT_FOUND = http.HTTPStatus.NOT_FOUND
@@ -90,7 +88,9 @@ def _ipv6_loopback() -> bool:
     return True
 
 
-needs_ipv6 = unittest.skipUnless(_ipv6_loopback(), "no IPv6 loopback on this host")
+needs_ipv6 = pytest.mark.skipif(
+    not _ipv6_loopback(), reason="no IPv6 loopback on this host"
+)
 
 
 def _launch(root: str, host: str) -> subprocess.Popen[str]:
@@ -186,15 +186,13 @@ def _resolved(root: str, target: str) -> str:
     return resolved
 
 
-class WebServerTest(unittest.TestCase):
+class TestWebServer:
     """Request resolution and launch behaviour of the staged web server."""
 
-    @override
-    def setUp(self) -> None:
+    @pytest.fixture(autouse=True)
+    def _staged(self, tmp_path: Path) -> None:
         """Stage a served root in a temporary directory."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp_path, self.root = stage(Path(tmp.name))
+        self.tmp_path, self.root = stage(tmp_path)
 
     def test_serves_declared_files(self) -> None:
         """Check serves declared files."""
@@ -207,8 +205,7 @@ class WebServerTest(unittest.TestCase):
     def test_rejects_outside_root(self) -> None:
         """Check rejects outside root."""
         for target in OUTSIDE_ROOT_TARGETS:
-            with self.subTest(target=target):
-                assert web_server.resolve(self.root, target) is None
+            assert web_server.resolve(self.root, target) is None
 
     def test_rejects_absolute_path_on_posix(self) -> None:
         """Check rejects absolute path on posix."""
@@ -273,21 +270,15 @@ class WebServerTest(unittest.TestCase):
     def test_is_loopback(self) -> None:
         """Check is loopback."""
         for host, expected in LOOPBACK_CASES:
-            with self.subTest(host=host):
-                assert web_server.is_loopback(host) is expected
+            assert web_server.is_loopback(host) is expected
 
     def test_launch_refuses_non_loopback(self) -> None:
         """Check launch refuses non loopback."""
         for host in NON_LOOPBACK_HOSTS:
-            with self.subTest(host=host):
-                process = _launch(self.root, host)
-                try:
-                    _, error = process.communicate(timeout=20)
-                finally:
-                    _stop(process)
-                assert process.returncode == USAGE_EXIT_CODE
-                assert "refuses non-loopback host" in error
-
-
-if __name__ == "__main__":
-    unittest.main()
+            process = _launch(self.root, host)
+            try:
+                _, error = process.communicate(timeout=20)
+            finally:
+                _stop(process)
+            assert process.returncode == USAGE_EXIT_CODE
+            assert "refuses non-loopback host" in error

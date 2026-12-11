@@ -1,4 +1,4 @@
-load("@dx_crates//dx_exec_reports:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_exec_reports:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -18,7 +18,6 @@ rust_library(
         "src/skipped_targets.rs",
         "src/uv_tools.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "//cli:clippy.toml",
         "//core/platforms:unsupported",
@@ -43,7 +42,6 @@ rust_library(
 rust_test(
     name = "dx_exec_reports_test",
     size = "small",
-    aliases = aliases(),
     compile_data = ["//core/platforms:unsupported"],
     crate = ":dx_exec_reports",
     rustc_env = {

@@ -1,4 +1,3 @@
-load("@dx_crates//cli_entrypoint_tests:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,7 +9,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["entrypoint_test.rs"],
-    aliases = aliases(),
     crate_name = "consumer_dx_entry",
     crate_root = "entrypoint_test.rs",
     data = [
@@ -101,7 +99,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["completion_test.rs"],
-    aliases = aliases(),
     crate_name = "consumer_dx_completion",
     crate_root = "completion_test.rs",
     data = [

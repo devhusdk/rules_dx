@@ -1,4 +1,4 @@
-load("@dx_crates//quality_commands:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_commands:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -14,7 +14,6 @@ rust_library(
         "src/launch.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(),
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -37,7 +36,6 @@ rust_test(
         "src/launch_tests.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":quality_commands",
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",

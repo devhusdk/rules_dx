@@ -1,4 +1,4 @@
-load("@dx_crates//dx_env_plan:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_env_plan:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,7 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_env_plan",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_env_plan",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -29,7 +28,6 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_env_plan",
     crate_name = "dx_env_plan",
     crate_root = "src/lib.rs",

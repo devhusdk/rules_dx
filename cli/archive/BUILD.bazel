@@ -1,4 +1,4 @@
-load("@dx_crates//dx_archive:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_archive:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -27,7 +27,6 @@ rust_library(
         "src/lib.rs",
         "src/write.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_archive",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/os_sys_core:dx_os_sys_core"],
@@ -37,7 +36,6 @@ rust_library(
     name = "dx_archive_testing",
     testonly = True,
     srcs = ["src/testing.rs"],
-    aliases = aliases(),
     crate_name = "dx_archive_testing",
     crate_root = "src/testing.rs",
     deps = all_crate_deps(
@@ -53,7 +51,6 @@ rust_test(
         "src/tests.rs",
         "src/write.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_archive",
     crate_name = "dx_archive",
     crate_root = "src/lib.rs",

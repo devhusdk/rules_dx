@@ -1,4 +1,4 @@
-load("@dx_crates//dx_cli:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_cli:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
@@ -80,7 +80,6 @@ rust_library(
         "src/portable_git.rs",
         "src/startup.rs",
     ],
-    aliases = aliases(),
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
@@ -128,7 +127,6 @@ rust_library(
 rust_binary(
     name = "dx",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     allow_unsafe_code = True,
     crate_name = "dx",
     crate_root = "src/main.rs",
@@ -253,7 +251,6 @@ github_deploy(
 rust_binary(
     name = "dx_man",
     srcs = ["src/bin_man.rs"],
-    aliases = aliases(),
     crate_name = "dx_man",
     crate_root = "src/bin_man.rs",
     deps = [
@@ -275,7 +272,6 @@ genrule(
 rust_test(
     name = "dx_man_test",
     size = "small",
-    aliases = aliases(),
     crate = ":dx_man",
     deps = [
         "//cli/error:dx_error",
@@ -343,7 +339,6 @@ rust_test(
         "src/startup.rs",
         "src/test_support.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "//cli:clippy.toml",
         "src/exec/testdata/bazel_build_metrics.json",
@@ -422,7 +417,6 @@ rust_library(
         "testing/delivery_sink.rs",
         "testing/lib.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_cli_testing",
     crate_root = "testing/lib.rs",
     deps = [
@@ -461,7 +455,6 @@ rust_test(
         "tests/exec/audit_reports_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_audit_test",
     crate_root = "tests/exec/audit.rs",
     data = _EXEC_TEST_DATA,
@@ -505,7 +498,6 @@ rust_test(
         "tests/exec/test_case_launcher_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_launchers_test",
     crate_root = "tests/exec/launchers.rs",
     data = _EXEC_TEST_DATA + ["//tools/testing/stub_tool"],
@@ -558,7 +550,6 @@ rust_test(
         "tests/exec/text_output_tests.rs",
         "tests/exec/workflow_delivery_tests.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_output_test",
     crate_root = "tests/exec/output.rs",
     data = _EXEC_TEST_DATA,
@@ -602,7 +593,6 @@ rust_test(
         "tests/exec/quality_shared_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_quality_test",
     crate_root = "tests/exec/quality.rs",
     data = _EXEC_TEST_DATA,
@@ -648,7 +638,6 @@ rust_test(
         "tests/exec/test_reports_sources_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_test_reports_test",
     crate_root = "tests/exec/test_reports.rs",
     data = _EXEC_TEST_DATA,
@@ -678,7 +667,6 @@ rust_test(
         "tests/exec/update_version_add_tests.rs",
         "tests/exec/update_version_tests.rs",
     ],
-    aliases = aliases(),
     crate_name = "exec_update_test",
     crate_root = "tests/exec/update.rs",
     data = _EXEC_TEST_DATA,

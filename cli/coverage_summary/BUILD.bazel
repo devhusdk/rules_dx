@@ -1,4 +1,4 @@
-load("@dx_crates//dx_coverage_summary:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_coverage_summary:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -17,7 +17,6 @@ exports_files([
 rust_binary(
     name = "coverage_summary",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "coverage_summary",
     crate_root = "src/main.rs",
     deps = [
@@ -29,7 +28,6 @@ rust_binary(
 rust_library(
     name = "dx_coverage_summary",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_coverage_summary",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI,
@@ -43,7 +41,6 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_coverage_summary",
     crate_name = "dx_coverage_summary",
     crate_root = "src/lib.rs",
@@ -60,7 +57,6 @@ rust_test(
         "src/main.rs",
         "src/main_tests.rs",
     ],
-    aliases = aliases(),
     crate_name = "coverage_summary",
     crate_root = "src/main.rs",
     deps = [

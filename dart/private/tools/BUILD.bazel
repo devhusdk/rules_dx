@@ -1,4 +1,4 @@
-load("@dx_crates//dart_tools:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dart_tools:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_test")
@@ -16,7 +16,6 @@ rust_test(
     name = "format_cli_test",
     size = "small",
     srcs = ["format_cli_test.rs"],
-    aliases = aliases(),
     crate_name = "format_cli_test",
     crate_root = "format_cli_test.rs",
     data = [":dart"],
@@ -35,7 +34,6 @@ rust_test(
     name = "analyze_cli_test",
     size = "small",
     srcs = ["analyze_cli_test.rs"],
-    aliases = aliases(),
     crate_name = "analyze_cli_test",
     crate_root = "analyze_cli_test.rs",
     data = [":dart"],

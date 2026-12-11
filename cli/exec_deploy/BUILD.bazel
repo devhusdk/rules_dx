@@ -1,4 +1,3 @@
-load("@dx_crates//dx_exec_deploy:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -9,7 +8,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_deploy",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_deploy",
     crate_root = "src/lib.rs",
@@ -26,7 +24,6 @@ rust_library(
 rust_test(
     name = "dx_exec_deploy_test",
     size = "small",
-    aliases = aliases(),
     compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_deploy",
     deps = [

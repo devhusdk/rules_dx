@@ -1,10 +1,8 @@
-load("@crates//trim:data.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
 rust_library(
     name = "trim",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "trim",
     crate_root = "src/lib.rs",
     edition = "2021",

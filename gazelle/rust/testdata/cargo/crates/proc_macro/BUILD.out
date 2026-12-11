@@ -1,10 +1,9 @@
-load("@crates//flavors-derive:data.bzl", "aliases", "all_crate_deps")
+load("@crates//flavors-derive:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_proc_macro", "rust_test")
 
 rust_proc_macro(
     name = "flavors_derive",
     srcs = ["source/derive.rs"],
-    aliases = aliases(),
     crate_name = "flavors_derive",
     crate_root = "source/derive.rs",
     edition = "2021",
@@ -15,7 +14,6 @@ rust_proc_macro(
 rust_test(
     name = "flavors_derive_test",
     size = "small",
-    aliases = aliases(),
     crate = ":flavors_derive",
     deps = all_crate_deps(
         normal = True,

@@ -1,4 +1,4 @@
-load("@dx_crates//quality_result:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_result:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -12,7 +12,6 @@ rust_library(
         "src/build_deps.rs",
         "src/lib.rs",
     ],
-    aliases = aliases(),
     crate_name = "quality_result",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_CLI + [
@@ -30,7 +29,6 @@ rust_library(
 rust_test(
     name = "quality_result_test",
     size = "small",
-    aliases = aliases(),
     crate = ":quality_result",
     deps = all_crate_deps(
         normal = True,
@@ -51,7 +49,6 @@ exports_files([
 rust_binary(
     name = "print_result",
     srcs = ["src/print.rs"],
-    aliases = aliases(),
     crate_name = "print_result",
     crate_root = "src/print.rs",
     visibility = VIS_QUALITY_CLI + ["//erlang/tests/fixtures/negative:__pkg__"],

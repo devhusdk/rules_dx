@@ -2,7 +2,7 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@dx_crates//modules_tests:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -39,7 +39,6 @@ rust_test(
     name = "consumer_deps_test",
     size = "small",
     srcs = ["consumer_deps_test.rs"],
-    aliases = aliases(),
     crate_name = "consumer_deps_test",
     crate_root = "consumer_deps_test.rs",
     data = [
@@ -62,7 +61,6 @@ rust_test(
     name = "lang_json_test",
     size = "small",
     srcs = ["lang_json_test.rs"],
-    aliases = aliases(),
     crate_name = "lang_json_test",
     crate_root = "lang_json_test.rs",
     data = [
@@ -86,7 +84,6 @@ rust_test(
     name = "toolchains_test",
     size = "small",
     srcs = ["toolchains_test.rs"],
-    aliases = aliases(),
     crate_name = "toolchains_test",
     crate_root = "toolchains_test.rs",
     data = [

@@ -1,4 +1,3 @@
-load("@dx_crates//quality_tests:data.bzl", "aliases")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:suite_membership.bzl", "suite_membership_test")
@@ -17,7 +16,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["qt_adapter_test.rs"],
-    aliases = aliases(),
     crate_name = "qt_adapter_test",
     crate_root = "qt_adapter_test.rs",
     data = [
@@ -48,7 +46,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["column_units_test.rs"],
-    aliases = aliases(),
     crate_name = "column_units_test",
     crate_root = "column_units_test.rs",
     data = [

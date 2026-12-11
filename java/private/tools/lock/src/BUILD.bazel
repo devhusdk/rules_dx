@@ -1,4 +1,4 @@
-load("@dx_crates//maven_lock:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -8,7 +8,6 @@ package(default_visibility = ["//visibility:private"])
 rust_library(
     name = "maven_lock_lib",
     srcs = ["resolve.rs"],
-    aliases = aliases(),
     crate_name = "maven_lock",
     crate_root = "resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -22,7 +21,6 @@ rust_library(
 rust_binary(
     name = "java_lock",
     srcs = ["main.rs"],
-    aliases = aliases(),
     crate_name = "maven_lock",
     crate_root = "main.rs",
     visibility = ["//visibility:public"],
@@ -33,7 +31,6 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [

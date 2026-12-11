@@ -1,4 +1,4 @@
-load("@dx_crates//ci_tests:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
@@ -24,7 +24,6 @@ rust_test(
     name = "input_validation_test",
     size = "small",
     srcs = ["input_validation_test.rs"],
-    aliases = aliases(),
     crate_name = "input_validation_test",
     crate_root = "input_validation_test.rs",
     data = [
@@ -58,7 +57,6 @@ rust_test(
         "evidence_inputs_test.rs",
         "evidence_rules/status.rs",
     ],
-    aliases = aliases(),
     crate_name = "evidence_inputs_test",
     crate_root = "evidence_inputs_test.rs",
     data = [
@@ -93,7 +91,6 @@ nested_bazel_test(
     name = "e2e_consumer_test",
     size = "enormous",
     srcs = ["e2e_consumer_test.rs"],
-    aliases = aliases(),
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
@@ -112,7 +109,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "e2e_generate_clean_test",
     srcs = ["e2e_consumer_test.rs"],
-    aliases = aliases(),
     args = [
         "--exact",
         "tests::generate_keeps_the_committed_files",
@@ -131,7 +127,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "e2e_internal_bzl_test",
     srcs = ["e2e_consumer_test.rs"],
-    aliases = aliases(),
     args = [
         "--exact",
         "tests::loading_an_internal_bzl_fails_as_not_visible",
@@ -150,7 +145,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "e2e_root_only_tag_test",
     srcs = ["e2e_consumer_test.rs"],
-    aliases = aliases(),
     args = [
         "--exact",
         "tests::a_dependency_that_sets_a_root_only_tag_warns_once",
@@ -170,7 +164,6 @@ rust_test(
     name = "docs_scope_test",
     size = "small",
     srcs = ["docs_scope_test.rs"],
-    aliases = aliases(),
     crate_name = "docs_scope_test",
     crate_root = "docs_scope_test.rs",
     data = [
@@ -194,7 +187,6 @@ rust_test(
     name = "cargo_deny_test",
     size = "small",
     srcs = ["cargo_deny_test.rs"],
-    aliases = aliases(),
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
@@ -222,7 +214,6 @@ rust_test(
     name = "cargo_deny_advisories_test",
     size = "medium",
     srcs = ["cargo_deny_test.rs"],
-    aliases = aliases(),
     crate_name = "cargo_deny_test",
     crate_root = "cargo_deny_test.rs",
     data = [
@@ -255,7 +246,6 @@ rust_test(
     name = "actionlint_test",
     size = "small",
     srcs = ["actionlint_test.rs"],
-    aliases = aliases(),
     crate_name = "actionlint_test",
     crate_root = "actionlint_test.rs",
     data = [
@@ -287,7 +277,6 @@ rust_test(
     name = "clean_tree_test",
     size = "small",
     srcs = ["clean_tree_test.rs"],
-    aliases = aliases(),
     crate_name = "clean_tree_test",
     crate_root = "clean_tree_test.rs",
     data = [
@@ -308,7 +297,6 @@ rust_test(
     name = "secret_flags_test",
     size = "small",
     srcs = ["secret_flags_test.rs"],
-    aliases = aliases(),
     crate_name = "secret_flags_test",
     crate_root = "secret_flags_test.rs",
     data = [
@@ -333,7 +321,6 @@ rust_test(
     name = "setup_bazel_scripts_test",
     size = "small",
     srcs = ["setup_bazel_scripts_test.rs"],
-    aliases = aliases(),
     crate_name = "setup_bazel_scripts_test",
     crate_root = "setup_bazel_scripts_test.rs",
     data = [
@@ -356,7 +343,6 @@ rust_test(
     name = "setup_bazel_startup_test",
     size = "small",
     srcs = ["setup_bazel_startup_test.rs"],
-    aliases = aliases(),
     crate_name = "setup_bazel_startup_test",
     crate_root = "setup_bazel_startup_test.rs",
     data = [
@@ -381,7 +367,6 @@ rust_test(
     name = "small_arm_mac_test",
     size = "small",
     srcs = ["small_arm_mac_test.rs"],
-    aliases = aliases(),
     crate_name = "small_arm_mac_test",
     crate_root = "small_arm_mac_test.rs",
     data = ["small_arm_mac.sh"],
@@ -397,7 +382,6 @@ rust_test(
     name = "setup_bazel_windows_test",
     size = "small",
     srcs = ["setup_bazel_windows_test.rs"],
-    aliases = aliases(),
     crate_name = "setup_bazel_windows_test",
     crate_root = "setup_bazel_windows_test.rs",
     data = ["//.github:actions/setup-bazel/windows.sh"],
@@ -413,7 +397,6 @@ rust_test(
     name = "crate_platform_pins_test",
     size = "small",
     srcs = ["crate_platform_pins_test.rs"],
-    aliases = aliases(),
     crate_name = "crate_platform_pins_test",
     crate_root = "crate_platform_pins_test.rs",
     data = ["//:MODULE.bazel"],
@@ -428,7 +411,6 @@ rust_test(
     name = "config_consistency_test",
     size = "small",
     srcs = ["config_consistency_test.rs"],
-    aliases = aliases(),
     crate_name = "config_consistency_test",
     crate_root = "config_consistency_test.rs",
     data = [
@@ -477,7 +459,6 @@ rust_test(
     name = "release_assets_test",
     size = "small",
     srcs = ["release_assets_test.rs"],
-    aliases = aliases(),
     crate_name = "release_assets_test",
     crate_root = "release_assets_test.rs",
     data = [
@@ -495,7 +476,6 @@ rust_test(
     name = "workflow_pins_test",
     size = "small",
     srcs = ["workflow_pins_test.rs"],
-    aliases = aliases(),
     crate_name = "workflow_pins_test",
     crate_root = "workflow_pins_test.rs",
     data = [
@@ -511,7 +491,6 @@ rust_test(
     name = "tool_policy_test",
     size = "small",
     srcs = ["tool_policy_test.rs"],
-    aliases = aliases(),
     crate_name = "tool_policy_test",
     crate_root = "tool_policy_test.rs",
     data = [
@@ -554,7 +533,6 @@ rust_test(
     name = "check_forwarding_test",
     size = "small",
     srcs = ["check_forwarding_test.rs"],
-    aliases = aliases(),
     crate_name = "check_forwarding_test",
     crate_root = "check_forwarding_test.rs",
     data = [
@@ -574,7 +552,6 @@ rust_test(
     name = "ci_layout_test",
     size = "small",
     srcs = ["ci_layout_test.rs"],
-    aliases = aliases(),
     crate_name = "ci_layout_test",
     crate_root = "ci_layout_test.rs",
     data = ["//.github:workflows"],
@@ -589,7 +566,6 @@ rust_test(
     name = "check_flags_test",
     size = "small",
     srcs = ["check_flags_test.rs"],
-    aliases = aliases(),
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
     data = ["check.sh"],

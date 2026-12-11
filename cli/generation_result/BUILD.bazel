@@ -1,4 +1,4 @@
-load("@dx_crates//generation_result:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//generation_result:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -12,7 +12,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "generation_result",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "generation_result",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -25,7 +24,6 @@ rust_library(
 rust_test(
     name = "generation_result_test",
     size = "small",
-    aliases = aliases(),
     crate = ":generation_result",
     deps = all_crate_deps(
         normal = True,

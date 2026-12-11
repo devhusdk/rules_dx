@@ -1,4 +1,3 @@
-load("@dx_crates//dx_docs_serve:data.bzl", "aliases")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,7 +10,6 @@ exports_files(["src/lib.rs"])
 rust_library(
     name = "dx_docs_serve",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_docs_serve",
     crate_root = "src/lib.rs",
     deps = [],
@@ -20,7 +18,6 @@ rust_library(
 rust_test(
     name = "dx_docs_serve_test",
     size = "small",
-    aliases = aliases(),
     crate = ":dx_docs_serve",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )

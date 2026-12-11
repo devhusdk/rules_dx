@@ -1,4 +1,4 @@
-load("@dx_crates//dx_lock:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_lock:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -37,7 +37,6 @@ rust_library(
         "src/model.rs",
         "src/scratch.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_lock",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -53,7 +52,6 @@ rust_library(
 rust_test(
     name = "dx_lock_test",
     size = "small",
-    aliases = aliases(),
     crate = ":dx_lock",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -96,7 +94,6 @@ rust_binary(
     name = "fixture_resolver",
     testonly = True,
     srcs = ["tests/fixture_resolver.rs"],
-    aliases = aliases(),
     crate_name = "fixture_resolver",
     crate_root = "tests/fixture_resolver.rs",
     deps = [
@@ -108,7 +105,6 @@ rust_test(
     name = "lock_test",
     size = "small",
     srcs = ["tests/lock_test.rs"],
-    aliases = aliases(),
     crate_name = "lock_test",
     crate_root = "tests/lock_test.rs",
     data = [

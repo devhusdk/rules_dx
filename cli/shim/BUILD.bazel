@@ -1,4 +1,4 @@
-load("@dx_crates//dx_shim:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_shim:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -15,7 +15,6 @@ rust_library(
         "src/protocol.rs",
         "src/run.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_shim",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -32,7 +31,6 @@ rust_library(
 rust_binary(
     name = "dx_shim_bin",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "dx",
     crate_root = "src/main.rs",
     deps = [
@@ -51,7 +49,6 @@ rust_test(
         "src/protocol_tests.rs",
         "src/run.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_shim",
     crate_name = "dx_shim",
     crate_root = "src/lib.rs",
@@ -87,7 +84,6 @@ rust_test(
     name = "fetch_test",
     size = "small",
     srcs = ["tests/fetch.rs"],
-    aliases = aliases(),
     crate_name = "fetch_test",
     crate_root = "tests/fetch.rs",
     deps = [
@@ -102,7 +98,6 @@ rust_test(
     name = "e2e_test",
     size = "small",
     srcs = ["tests/e2e.rs"],
-    aliases = aliases(),
     crate_name = "e2e_test",
     crate_root = "tests/e2e.rs",
     data = [
@@ -157,7 +152,6 @@ real_source_target(
 rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
-    aliases = aliases(),
     crate_name = "fake_dx",
     crate_root = "fake/fake_dx.rs",
     deps = [],

@@ -1,4 +1,4 @@
-load("@dx_crates//site_browser:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//site_browser:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
@@ -32,7 +32,6 @@ exports_files(
 rust_library(
     name = "dx_site_browser",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "dx_site_browser",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/atomic_fs:dx_atomic_fs"],
@@ -45,7 +44,6 @@ rust_test(
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
-    aliases = aliases(),
     coverage_lib = ":dx_site_browser",
     crate_name = "dx_site_browser",
     crate_root = "src/lib.rs",

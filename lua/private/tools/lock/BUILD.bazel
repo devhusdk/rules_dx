@@ -1,4 +1,4 @@
-load("@dx_crates//lua_lock:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//lua_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -12,7 +12,6 @@ rust_library(
         "src/resolve.rs",
         "src/rockspec.rs",
     ],
-    aliases = aliases(),
     crate_name = "lua_lock",
     crate_root = "src/resolve.rs",
     visibility = ["//cli/cli:__pkg__"],
@@ -25,7 +24,6 @@ rust_library(
 rust_binary(
     name = "lua_lock",
     srcs = ["src/main.rs"],
-    aliases = aliases(),
     crate_name = "lua_lock",
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
@@ -42,7 +40,6 @@ rust_test(
     name = "resolve_test",
     size = "small",
     srcs = ["resolve_test.rs"],
-    aliases = aliases(),
     crate_name = "resolve_test",
     crate_root = "resolve_test.rs",
     data = [

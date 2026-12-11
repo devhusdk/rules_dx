@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("@dx_crates//dx_ecosystems:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_ecosystems:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -10,7 +10,6 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 rust_library(
     name = "dx_ecosystems",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     compile_data = [
         "ecosystems.json",
         "languages.json",
@@ -27,7 +26,6 @@ rust_test(
         "src/lib.rs",
         "src/tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "ecosystems.json",
         "languages.json",

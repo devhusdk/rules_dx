@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@dx_crates//appimage_packer:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//appimage_packer:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -10,7 +10,6 @@ package(default_visibility = ["//appimage:__subpackages__"])
 rust_library(
     name = "appimage_packer_lib",
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     crate_name = "appimage_packer",
     crate_root = "src/lib.rs",
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -39,7 +38,6 @@ rust_binary(
 
 rust_test(
     name = "appimage_packer_test",
-    aliases = aliases(),
     crate = ":appimage_packer_lib",
     env = {"RUST_TEST_THREADS": "1"},
     deps = all_crate_deps(

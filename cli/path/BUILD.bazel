@@ -1,4 +1,4 @@
-load("@dx_crates//dx_path:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_path:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -39,7 +39,6 @@ rust_library(
         "src/verbatim.rs",
         "src/workspace.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_path",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + [
@@ -60,7 +59,6 @@ rust_library(
 rust_test(
     name = "dx_path_test",
     size = "small",
-    aliases = aliases(),
     crate = ":dx_path",
     visibility = VIS_CLI_PLATFORM + [
         "//cli/launcher:__pkg__",

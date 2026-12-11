@@ -856,19 +856,25 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 	if len(l.errors) != 0 || len(result.Gen) == 0 {
 		t.Fatalf("errors = %v, gen = %d", l.errors, len(result.Gen))
 	}
-	want := map[string]string{"@hub//app:data.bzl": "aliases,all_crate_deps", "@crates//:other.bzl": "aliases"}
+	want := map[string]string{"@hub//app:data.bzl": "all_crate_deps", "@crates//:other.bzl": "aliases"}
 	if got := symbols(file); !maps.Equal(got, want) {
 		t.Errorf("loads = %v, want %v", got, want)
 	}
 
-	generate("[package]\nname = \"app\"\nedition = \"2024\"\n", file)
-	want["@hub//app:data.bzl"] = "aliases"
+	generate("[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nser = { package = \"serde\", version = \"1\" }\n", file)
+	want["@hub//app:data.bzl"] = "aliases,all_crate_deps"
 	if got := symbols(file); !maps.Equal(got, want) {
-		t.Errorf("loads without external deps = %v, want %v", got, want)
+		t.Errorf("loads with a renamed dep = %v, want %v", got, want)
 	}
 
-	generate("[package]\nname = \"renamed-app\"\nedition = \"2024\"\n", file)
-	if got := symbols(file); got["@hub//renamed-app:data.bzl"] != "aliases" || len(got) != 2 {
+	generate("[package]\nname = \"app\"\nedition = \"2024\"\n", file)
+	delete(want, "@hub//app:data.bzl")
+	if got := symbols(file); !maps.Equal(got, want) {
+		t.Errorf("loads without deps = %v, want %v", got, want)
+	}
+
+	generate("[package]\nname = \"renamed-app\"\nedition = \"2024\"\n[dependencies]\nser = { package = \"serde\", version = \"1\" }\n", file)
+	if got := symbols(file); got["@hub//renamed-app:data.bzl"] != "aliases,all_crate_deps" || len(got) != 2 {
 		t.Errorf("renamed package loads = %v", got)
 	}
 

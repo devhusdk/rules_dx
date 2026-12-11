@@ -1,4 +1,4 @@
-load("@dx_crates//quality_adapter:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//quality_adapter:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -114,7 +114,6 @@ rust_library(
         "src/severity.rs",
         "src/zig_guard.rs",
     ],
-    aliases = aliases(),
     compile_data = [":severity_gen"],
     crate_name = "quality_adapter",
     crate_root = "src/lib.rs",
@@ -132,7 +131,6 @@ rust_library(
 rust_test(
     name = "quality_adapter_test",
     size = "small",
-    aliases = aliases(),
     compile_data = [":severity_gen"],
     crate = ":quality_adapter",
     data = [
@@ -169,7 +167,6 @@ rust_test(
     name = "parsers_test",
     size = "small",
     srcs = ["tests/parsers_test.rs"],
-    aliases = aliases(),
     crate_name = "parsers_test",
     crate_root = "tests/parsers_test.rs",
     deps = [

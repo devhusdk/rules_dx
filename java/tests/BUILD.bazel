@@ -1,4 +1,3 @@
-load("@dx_crates//quality_tools_jvm:data.bzl", "aliases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true")
@@ -188,7 +187,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["pkl_lsp_smoke_test.rs"],
-    aliases = aliases(),
     crate_name = "pkl_lsp_smoke_test",
     crate_root = "pkl_lsp_smoke_test.rs",
     data = [

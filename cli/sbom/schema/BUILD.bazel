@@ -1,4 +1,4 @@
-load("@dx_crates//dx_sbom_schema:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_sbom_schema:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -21,7 +21,6 @@ rust_library(
     name = "dx_sbom_schema",
     testonly = True,
     srcs = ["src/lib.rs"],
-    aliases = aliases(),
     compile_data = [
         "@dx_sbom_schemas//:bom-1.6.schema.json",
         "@dx_sbom_schemas//:jsf-0.82.schema.json",
@@ -42,7 +41,6 @@ rust_test(
         "src/lib.rs",
         "src/tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "@dx_sbom_schemas//:bom-1.6.schema.json",
         "@dx_sbom_schemas//:jsf-0.82.schema.json",

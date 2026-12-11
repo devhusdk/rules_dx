@@ -1,4 +1,4 @@
-load("@dx_crates//dx_update:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_update:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -72,7 +72,6 @@ rust_library(
         "src/recovery.rs",
         "src/report.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_update",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -156,7 +155,6 @@ rust_test(
         "src/report.rs",
         "src/root_sets_tests.rs",
     ],
-    aliases = aliases(),
     compile_data = [
         "//:MODULE.bazel",
         "//third_party/dotnet:extension.bzl",

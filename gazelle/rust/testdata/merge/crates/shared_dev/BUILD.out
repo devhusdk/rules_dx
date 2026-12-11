@@ -1,4 +1,3 @@
-load("@crates//shared_dev:data.bzl", "aliases")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
 rust_test(

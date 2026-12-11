@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@dx_crates//dx_deploy_tools:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -238,7 +238,6 @@ rust_library(
         "src/signing.rs",
         "src/stage.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_deploy_tools",
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
@@ -264,7 +263,6 @@ rust_library(
 rust_binary(
     name = "deploy_tool",
     srcs = ["src/bin_deploy_tool.rs"],
-    aliases = aliases(),
     crate_name = "deploy_tool",
     crate_root = "src/bin_deploy_tool.rs",
     visibility = ["//visibility:public"],
@@ -274,7 +272,6 @@ rust_binary(
 rust_binary(
     name = "nfpm_stage",
     srcs = ["src/bin_nfpm_stage.rs"],
-    aliases = aliases(),
     crate_name = "nfpm_stage",
     crate_root = "src/bin_nfpm_stage.rs",
     visibility = ["//visibility:public"],
@@ -340,7 +337,6 @@ rust_test(
         "src/stage.rs",
         "src/test_support.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     compile_data = ["testdata/pub/apitool_report.json"],
     coverage_lib = ":dx_deploy_tools",

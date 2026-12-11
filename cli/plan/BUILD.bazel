@@ -1,4 +1,4 @@
-load("@dx_crates//dx_plan:data.bzl", "aliases", "all_crate_deps")
+load("@dx_crates//dx_plan:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_bench", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -82,7 +82,6 @@ rust_library(
         "src/resolve/types.rs",
         "src/stamp_key.rs",
     ],
-    aliases = aliases(),
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_CLI + [
@@ -212,7 +211,6 @@ rust_test(
         "src/resolve/types.rs",
         "src/stamp_key.rs",
     ],
-    aliases = aliases(),
     allow_unsafe_code = True,
     compile_data = [
         "//docs:tutorial.md",

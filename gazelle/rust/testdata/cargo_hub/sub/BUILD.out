@@ -1,10 +1,9 @@
-load("@dx_quality_crates//hub_tool:data.bzl", "aliases", "all_crate_deps")
+load("@dx_quality_crates//hub_tool:data.bzl", "all_crate_deps")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 
 rust_binary(
     name = "hub_tool",
     srcs = ["main.rs"],
-    aliases = aliases(),
     crate_name = "hub_tool",
     crate_root = "main.rs",
     edition = "2021",

@@ -115,13 +115,6 @@ fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &Path,
 ) -> Result<Invocation, ResolveError> {
-    if invocation
-        .affected_handoff
-        .as_ref()
-        .is_some_and(|handoff| handoff.whole_repo_tests)
-    {
-        return Ok(invocation.clone());
-    }
     let coverage = dx_config::load(workspace)
         .map_err(|problem| ResolveError::Config {
             message: problem.to_string(),
@@ -744,11 +737,9 @@ mod tests {
         write_bep_artifact,
     };
     use core::fmt::Write as _;
-    use dx_config::CoverageConfig;
     use dx_output::OutputMode;
     use dx_plan::args;
     use dx_plan::args::AGENT_QUIET_FLAGS;
-    use dx_plan::args::AffectedHandoff;
     use dx_plan::plan;
     use dx_testing::cli;
     use flate2::Compression;
@@ -766,26 +757,6 @@ mod tests {
             assert_eq!(run.argv.len(), 1, "{run:?}");
             assert!(run.argv[0].contains(&"fetch".to_owned()), "{run:?}");
         }
-    }
-
-    #[test]
-    fn whole_repo_tests_coverage_checks_no_minimum() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        dx_test_scratch::write(
-            dir.path(),
-            "dx.toml",
-            "schema_version = 1\n\n[coverage]\nmin = 100\n",
-        )
-        .unwrap();
-        let mut coverage = invocation(&["coverage", "//:smoke"]);
-        let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
-        assert_eq!(configured.coverage_minimums.min, Some(100));
-        coverage.affected_handoff = Some(AffectedHandoff {
-            whole_repo_tests: true,
-            ..AffectedHandoff::default()
-        });
-        let exempt = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
-        assert_eq!(exempt.coverage_minimums, CoverageConfig::default());
     }
 
     #[test]

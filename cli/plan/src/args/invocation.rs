@@ -27,7 +27,6 @@ pub struct AffectedHandoff {
     pub lint: Vec<String>,
     pub tests: Vec<String>,
     pub typecheck: Vec<String>,
-    pub whole_repo_tests: bool,
     pub writable: Option<Vec<String>>,
 }
 
@@ -411,11 +410,6 @@ impl Invocation {
         } else {
             Vec::new()
         }
-    }
-
-    #[inline]
-    pub fn analysis_only(&mut self) {
-        self.bazel_options.push("--nobuild".to_owned());
     }
 
     #[must_use]
@@ -1556,13 +1550,6 @@ mod tests {
         assert_eq!(inv.quiet_bazel_options(), quiet_flags());
         inv.verbose = true;
         assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn analysis_only_stops_the_build_after_analysis() {
-        let mut build = parsed(&["build", "--", "--jobs=4"]);
-        build.analysis_only();
-        assert_eq!(build.raw_bazel_options(), ["--jobs=4", "--nobuild"]);
     }
 
     #[test]

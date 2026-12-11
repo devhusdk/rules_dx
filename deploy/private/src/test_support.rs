@@ -3,6 +3,7 @@ use crate::tar_archive;
 use alloc::sync::Arc;
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
+use dx_test_scratch::TempDir;
 use dx_testing::CommandExt as _;
 use std::collections::HashMap;
 use std::env;
@@ -14,7 +15,6 @@ use std::path::PathBuf;
 use std::process;
 use std::sync::Mutex;
 use std::thread;
-use tempfile::TempDir;
 
 const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";

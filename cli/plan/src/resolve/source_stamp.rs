@@ -284,7 +284,7 @@ mod tests {
     use dx_testing::cli::strings;
     use std::time::UNIX_EPOCH;
 
-    fn workspace() -> tempfile::TempDir {
+    fn workspace() -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-resolve-source-stamp-").unwrap();
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();

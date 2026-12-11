@@ -381,7 +381,7 @@ mod tests {
     const CHART: &str = "apiVersion: v2\nname: demo\nversion: \"1.2.3\" # release\n";
 
     struct Fixture {
-        dir: tempfile::TempDir,
+        dir: dx_test_scratch::TempDir,
         files: Vec<HelmFile>,
     }
 

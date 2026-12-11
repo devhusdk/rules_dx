@@ -985,7 +985,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
             Some("/rf")
         );
         assert_eq!(pages_runfiles_root(None, None), None);
-        let dir = tempfile::TempDir::new().expect("dir");
+        let dir = dx_test_scratch::scratch("dx-deploy-").expect("dir");
         let exe = dir.path().join("prog");
         assert_eq!(
             pages_runfiles_root(Some(String::new()), Some(exe.clone())),
@@ -999,8 +999,8 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
         );
     }
 
-    fn site(files: &[(&str, &str)]) -> tempfile::TempDir {
-        let dir = tempfile::TempDir::new().expect("site");
+    fn site(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
+        let dir = dx_test_scratch::scratch("dx-deploy-").expect("site");
         for rel_row in files {
             let (ref rel, ref body) = *rel_row;
             let path = dir.path().join(rel);
@@ -1032,7 +1032,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
         environment: &str,
         token: &str,
     ) -> (i32, String, String, String) {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
         let script = format!(
             "RECORD={}\nENVIRONMENT={environment}\n{body}",
@@ -1096,7 +1096,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
     fn pages_stage_copies_and_verifies_each_file() {
         let dir = site(&[("index.html", "<html></html>"), ("app/app.js", "run();")]);
         let files = pages_scan_site(dir.path()).expect("scan");
-        let staged = tempfile::TempDir::new().expect("staged");
+        let staged = dx_test_scratch::scratch("dx-deploy-").expect("staged");
         pages_stage(&files, staged.path()).expect("stage");
         for file in &files {
             assert_eq!(
@@ -1163,7 +1163,7 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
 
     #[test]
     fn mismatched_ambient_account_runs_nothing() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let wrangler = fake_wrangler(tools.path(), "exit 0");
         let site = site(&SITE);
         let mut run_env = env(TOKEN);
@@ -1262,7 +1262,7 @@ exit 7
             pages_scan_site(dir.path()).expect_err("index"),
             PagesError::NoIndex { .. }
         ));
-        let empty = tempfile::TempDir::new().expect("empty");
+        let empty = dx_test_scratch::scratch("dx-deploy-").expect("empty");
         assert!(matches!(
             pages_scan_site(empty.path()).expect_err("empty"),
             PagesError::SiteEmpty { .. }
@@ -1424,7 +1424,7 @@ exit 7
 
     #[test]
     fn main_refuses_arguments() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let (code, _, err) = run_main(
             &["prog", "--dry-run"],
             &[("CLOUDFLARE_API_TOKEN", TOKEN)],
@@ -1436,7 +1436,7 @@ exit 7
     }
 
     fn run_gated(vars: &[(&str, &str)], files: &[(&str, &str)]) -> (i32, String, String, bool) {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
         let script = format!(
             "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
@@ -1586,7 +1586,7 @@ exit 7
 
     #[test]
     fn main_deploys_with_the_process_environment() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
         let script = format!(
             "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
@@ -1616,7 +1616,7 @@ exit 7
 
     #[test]
     fn main_defaults_the_build_mode_label() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let record = tools.path().join("record.txt");
         let script = format!(
             "RECORD={}\nENVIRONMENT=preview\n{RECORD_AND_SUCCEED}",
@@ -1706,7 +1706,7 @@ exit 7
 
     #[test]
     fn work_directory_failure_runs_nothing() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let wrangler = fake_wrangler(tools.path(), "exit 0");
         let site = site(&SITE);
         let fail = |_: &str| -> io::Result<PathBuf> { Err(Error::other("no space")) };
@@ -1726,7 +1726,7 @@ exit 7
 
     #[test]
     fn staging_failures_run_nothing() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let wrangler = fake_wrangler(tools.path(), "exit 0");
         let run = |work: &Path, files: &[PagesFile]| {
             let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -1755,7 +1755,7 @@ exit 7
             source: tools.path().join("absent"),
             size: 0,
         };
-        let work = tempfile::TempDir::new().expect("work");
+        let work = dx_test_scratch::scratch("dx-deploy-").expect("work");
         let (code_inner, err_inner) = run(work.path(), &[missing]);
         assert_eq!(code_inner, 1i32);
         assert!(err_inner.contains("cannot stage index.html"), "{err_inner}");
@@ -1765,7 +1765,7 @@ exit 7
             source: wrangler.clone(),
             size: 0,
         };
-        let work_checked = tempfile::TempDir::new().expect("work");
+        let work_checked = dx_test_scratch::scratch("dx-deploy-").expect("work");
         fs::create_dir_all(work_checked.path().join("site")).expect("site");
         fs::write(work_checked.path().join("site/a"), "x").expect("blocker");
         let (code_next, err_next) = run(work_checked.path(), &[nested]);
@@ -1775,7 +1775,7 @@ exit 7
 
     #[test]
     fn missing_wrangler_is_reported() {
-        let tools = tempfile::TempDir::new().expect("tools");
+        let tools = dx_test_scratch::scratch("dx-deploy-").expect("tools");
         let site = site(&SITE);
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = pages_deploy_run(
@@ -1801,7 +1801,7 @@ exit 7
     #[test]
     fn verify_main_writes_the_manifest_and_rejects_bad_sites() {
         let dir = site(&SITE);
-        let out = tempfile::TempDir::new().expect("out");
+        let out = dx_test_scratch::scratch("dx-deploy-").expect("out");
         let manifest = out.path().join("m.json");
         let argv = |site: &Path, branch: &str| {
             vec![

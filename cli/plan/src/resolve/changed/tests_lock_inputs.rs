@@ -242,7 +242,7 @@ fn root_extension_binding_does_not_reach_a_segment() {
     );
 }
 
-pub(super) fn crate_workspace(prefix: &str) -> tempfile::TempDir {
+pub(super) fn crate_workspace(prefix: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::scratch(prefix).unwrap();
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", &crate_module()).unwrap();

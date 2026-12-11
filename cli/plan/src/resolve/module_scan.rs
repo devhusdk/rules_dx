@@ -237,7 +237,7 @@ mod tests {
         ModuleScan::new(root, &[], &strings(flags)).key(&strings(ARGV))
     }
 
-    fn outer() -> tempfile::TempDir {
+    fn outer() -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-resolve-module-scan-").unwrap();
         write(scratch.path(), "MODULE.bazel", "module(name = \"rules\")\n").unwrap();
         write(scratch.path(), "cuda/pins.json", "{}\n").unwrap();

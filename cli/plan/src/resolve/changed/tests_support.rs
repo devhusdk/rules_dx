@@ -58,7 +58,7 @@ pub(super) struct Update {
 pub(super) struct EditWorkspace {
     pub(super) base_lock: String,
     pub(super) base_module: String,
-    pub(super) scratch: tempfile::TempDir,
+    pub(super) scratch: dx_test_scratch::TempDir,
 }
 
 pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {

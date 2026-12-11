@@ -511,9 +511,10 @@ fn ty_steps(
         return Ok(Vec::new());
     }
     let mut dirs: Vec<PathBuf> = Vec::new();
-    let resolved: Vec<PathBuf> = around
-        .resolves
-        .iter()
+    let mut names: Vec<&String> = around.resolves.iter().collect();
+    names.sort();
+    let resolved: Vec<PathBuf> = names
+        .into_iter()
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
     for known in checked.iter().chain(resolved.iter()) {

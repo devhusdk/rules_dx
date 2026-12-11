@@ -50,7 +50,7 @@ SHARD_SPECS = {
     },
 }
 
-def _ty_hook(target, _ctx, _resolved, _capability, _what, _shared):
+def _ty_hook(target, ctx, _resolved, _capability, _what, _shared):
     if _PyInfo not in target:
         return real_context()
     transitive = getattr(target[_PyInfo], "transitive_sources", None)
@@ -67,6 +67,15 @@ def _ty_hook(target, _ctx, _resolved, _capability, _what, _shared):
         search_dirs.append(f)
 
         search_paths.append(f.path if f.short_path.endswith(".install") else f.dirname)
+    built = [f for f in sources.to_list() if not f.is_source and not f.is_directory]
+    generated = [f.path for f in built]
+    roots = {f.root.path: True for f in built}
+    for imported in getattr(target[_PyInfo], "imports", depset()).to_list():
+        repo, _, rest = imported.partition("/")
+        for out_root in roots:
+            root = out_root + ("" if repo == ctx.workspace_name else "/external/" + repo) + "/" + rest
+            if root not in search_paths and any([path.startswith(root + "/") for path in generated]):
+                search_paths.append(root)
     return real_context(early_inputs = search_dirs, resolve_lists = [real_resolve_list(sources, ["py", "pyi"])], options = {"search_paths": search_paths})
 
 HOOK_ORDER = ["ty"]

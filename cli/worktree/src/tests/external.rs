@@ -1,4 +1,4 @@
-use crate::host::Host;
+use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops::PruneExternal;
 use crate::ops::PruneKept;

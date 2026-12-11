@@ -2005,6 +2005,36 @@ fn buf_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
 }
 
 #[test]
+fn ty_searches_the_resolves_in_the_order_the_parse_stages_them() {
+    let (_dir, root, request) = tool_request(&TY, "typecheck", "x: int = 1\n");
+    let late = root.join("v1/b.py");
+    let early = root.join("_virtual/b.py");
+    for helper in [&late, &early] {
+        fs::create_dir_all(helper.parent().unwrap()).unwrap();
+        fs::write(helper, "y = 2\n").unwrap();
+    }
+    edited(&request, |doc| {
+        doc["resolves"] = json!([
+            {"workspace": "v1/b.py", "exec": late.to_str().unwrap()},
+            {"workspace": "_virtual/b.py", "exec": early.to_str().unwrap()},
+        ]);
+    });
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let searched = argv_pairs(
+        &planned.stages[0].checks[0].command.argv,
+        "--extra-search-path",
+    );
+    assert_eq!(
+        searched,
+        [
+            scratch_path(SCRATCH, "app"),
+            scratch_path(SCRATCH, "_virtual"),
+            scratch_path(SCRATCH, "v1"),
+        ]
+    );
+}
+
+#[test]
 fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
     let (dir, root, request) = tool_request(&TY, "typecheck", "x: int = 1\n");
     let helper = root.join("lib/b.py");

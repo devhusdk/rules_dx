@@ -1,4 +1,4 @@
-use crate::host::Host;
+use crate::host::Host as _;
 use crate::host::{DiskSpace, Server};
 use crate::ops::PruneCache;
 use crate::ops::PruneKeptBase;

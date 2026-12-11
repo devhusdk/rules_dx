@@ -95,7 +95,6 @@ rust_test(
     ),
     deps = [
         ":dx_os_sys",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing:dx_testing",
     ],
 )

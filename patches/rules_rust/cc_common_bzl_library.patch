@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: bazelbuild/rules_rust#4571
 --- a/docs/BUILD.bazel
 +++ b/docs/BUILD.bazel
 @@ -327,7 +327,11 @@

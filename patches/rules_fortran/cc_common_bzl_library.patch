@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: miinso/rules_fortran#87
 --- a/fortran/private/BUILD.bazel
 +++ b/fortran/private/BUILD.bazel
 @@ -15,7 +15,8 @@

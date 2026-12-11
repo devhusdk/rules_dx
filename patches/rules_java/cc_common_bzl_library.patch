@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: bazelbuild/rules_java#407
 --- a/java/bazel/rules/BUILD.bazel
 +++ b/java/bazel/rules/BUILD.bazel
 @@ -32,7 +32,9 @@

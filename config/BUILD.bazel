@@ -886,10 +886,7 @@ exports_files(
         "runtime_reset.bzl",
         "tool_defaults.bzl",
     ],
-    visibility = [
-        "//cli/prebuilt:__pkg__",
-        "//tools/api:__pkg__",
-    ],
+    visibility = ["//cli/prebuilt:__pkg__"],
 )
 
 real_source_target(

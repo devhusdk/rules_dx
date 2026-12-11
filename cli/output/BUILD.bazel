@@ -30,7 +30,6 @@ rust_library(
     crate_name = "dx_output",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + [
-        "//tools/api:__pkg__",
         "//tools/testing/process_probe:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [

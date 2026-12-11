@@ -232,10 +232,6 @@ mod tests {
             &["core/fetch.bzl", "core/host.bzl"],
         ),
         ("terraform/private/provider_repo.bzl", &["core/fetch.bzl"]),
-        (
-            "tools/api/stardoc/extensions.bzl",
-            &["tools/bazelisk/release.bzl"],
-        ),
         ("tools/bazelrc/repos.bzl", &[]),
         ("tools/ci/repos.bzl", &[]),
         ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),

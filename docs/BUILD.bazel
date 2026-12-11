@@ -36,7 +36,6 @@ real_source_target(
         "bazel-preset.md",
         "quality-configs.md",
         "support-matrix.md",
-        "supported-surface.md",
         "//.github:workflows/README.md",
         "//:AGENTS.md",
         "//android/tests/fixtures/adopt_android:README.md",
@@ -129,12 +128,6 @@ copy_file(
     name = "bazel_preset",
     src = "//tools/bazelrc:page.md",
     out = "bazel-preset.md",
-)
-
-copy_file(
-    name = "supported_surface",
-    src = "//tools/api:surface_page.md",
-    out = "supported-surface.md",
 )
 
 genrule(

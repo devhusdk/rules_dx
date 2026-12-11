@@ -26,11 +26,6 @@ real_source_target(
     visibility = ["//:__subpackages__"],
 )
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/api:__pkg__"],
-)
-
 filegroup(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],

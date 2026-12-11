@@ -97,8 +97,3 @@ exports_files([
     "extensions.bzl",
     "lang.json",
 ])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/api:__pkg__"],
-)

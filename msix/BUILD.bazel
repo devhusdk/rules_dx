@@ -52,8 +52,5 @@ filegroup(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//msix/tests:__pkg__",
-        "//tools/api:__pkg__",
-    ],
+    visibility = ["//msix/tests:__pkg__"],
 )

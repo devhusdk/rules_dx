@@ -10,7 +10,6 @@ load("//javascript:defs.bzl", "javascript_library")
 # gazelle:resolve rust marker_proto //core/env/private/proto:marker_proto_rs
 # gazelle:resolve rust proto //core/quality/result/proto:result_proto_rs
 # gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust stardoc_output_proto //tools/api/stardoc:stardoc_output_proto_rs
 # gazelle:resolve rust runfiles @rules_rust//rust/runfiles
 # gazelle:resolve rust chrono @dx_crates//chrono
 # gazelle:resolve rust serde @dx_crates//serde
@@ -428,7 +427,6 @@ filegroup(
         "//ansible:module_srcs",
         "//ansible/private/quality:module_srcs",
         "//ansible/private/tools/lock:module_srcs",
-        "//api:module_srcs",
         "//api_spec:module_srcs",
         "//api_spec/private:module_srcs",
         "//api_spec/private/codegen:module_srcs",
@@ -1018,7 +1016,6 @@ filegroup(
         "//toolchains/swift:module_srcs",
         "//toolchains/zig:module_srcs",
         "//tools/api:module_srcs",
-        "//tools/api/stardoc:module_srcs",
         "//tools/bazelisk:module_srcs",
         "//tools/bazelrc:module_srcs",
         "//tools/ci:module_srcs",

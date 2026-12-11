@@ -41,8 +41,3 @@ exports_files([
     "lang.json",
     "proto.bzl",
 ])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/api:__pkg__"],
-)

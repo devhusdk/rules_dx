@@ -20,7 +20,6 @@ rust_library(
         "src/args/grammar.rs",
         "src/args/help.rs",
         "src/args/invocation.rs",
-        "src/args/pages.rs",
         "src/args/parser.rs",
         "src/args/test_tags.rs",
         "src/args/tokenizer.rs",
@@ -83,7 +82,6 @@ rust_library(
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_CLI + [
-        "//tools/api:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
@@ -146,7 +144,6 @@ rust_test(
         "src/args/grammar.rs",
         "src/args/help.rs",
         "src/args/invocation.rs",
-        "src/args/pages.rs",
         "src/args/parser.rs",
         "src/args/parser_commands.rs",
         "src/args/parser_core.rs",

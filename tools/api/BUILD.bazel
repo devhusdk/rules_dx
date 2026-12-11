@@ -1,45 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/modules:langs.bzl", "LANGS")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/testing/consumer:fixtures.bzl", "CONSUMER_FIXTURES")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":bzl_srcs.bzl", "bzl_srcs")
-load(":public_builds.bzl", "public_builds", "public_bzl")
+load(":public_bzl.bzl", "public_bzl")
 
 package(default_visibility = VIS_TOOLS)
-
-_DEPS = [
-    "//cli/dx_config",
-    "//cli/families:dx_families",
-    "//cli/module_bazel:dx_module_bazel",
-    "//cli/output:dx_output",
-    "//cli/plan:dx_plan",
-    "//rust:prost",
-    "//tools/api/stardoc:stardoc_output_proto_rs",
-    "@dx_crates//serde",
-    "@dx_crates//serde_json",
-]
-
-_SNAPSHOT_SRCS = [
-    "//config:BUILD.bazel",
-    "//config:config_flags.bzl",
-]
-
-_LANG_BUILDS = ["//%s:BUILD.bazel" % lang for lang in sorted(LANGS)]
-
-_COMMAND_BUILDS = [
-    "//:BUILD.bazel",
-    "//deploy:BUILD.bazel",
-    "//dx:BUILD.bazel",
-    "//dx/launch:BUILD.bazel",
-]
-
-_BUILDS_ENV = {
-    "DX_API_COMMAND_BUILDS": " ".join(["$(rootpath %s)" % build for build in _COMMAND_BUILDS]),
-    "DX_API_LANG_BUILDS": " ".join(["$(rootpath %s)" % build for build in _LANG_BUILDS]),
-    "DX_API_PACKAGE_BUILDS": "$(rootpaths :public_builds)",
-}
 
 _STARLARK_SRCS = [
     "//android:defs.bzl",
@@ -261,11 +227,6 @@ bzl_srcs(
     for name, src in _STARLARK_DOCS.items()
 ]
 
-public_builds(
-    name = "public_builds",
-    srcs = ["//:module_srcs"],
-)
-
 public_bzl(
     name = "public_bzl",
     srcs = ["//:module_srcs"],
@@ -276,114 +237,18 @@ filegroup(
     srcs = [":%s.binaryproto" % name for name in _STARLARK_DOCS],
 )
 
-_FORWARDS_SUBPACKAGES = {
-    "apple": [
-        "desk",
-        "phone",
-    ],
-    "haskell": ["src"],
-    "ocaml": [
-        "src",
-        "test",
-    ],
-}
-
-_FORWARDS_PACKAGES = [
-    package
-    for lang in CONSUMER_FIXTURES
-    for package in ["%s/tests/consumer" % lang] + ["%s/tests/consumer/%s" % (lang, sub) for sub in _FORWARDS_SUBPACKAGES.get(lang, [])]
-]
-
-_FORWARDS_SCOPES = ["@dx_api_fixtures//%s:dx_api_forwards_scope" % package for package in _FORWARDS_PACKAGES]
-
-genquery(
-    name = "forwards_query",
-    expression = "attr(generator_function, '.', deps(%s, 1))" % " + ".join(_FORWARDS_SCOPES),
-    opts = [
-        "--output=streamed_jsonproto",
-        "--proto:default_values=false",
-        "--proto:rule_inputs_and_outputs=false",
-    ],
-    scope = _FORWARDS_SCOPES,
-)
-
-rust_binary(
-    name = "update",
-    srcs = [
-        "forwards.rs",
-        "page.rs",
-        "snapshot.rs",
-        "update.rs",
-    ],
-    compile_data = _SNAPSHOT_SRCS,
-    crate_name = "update",
-    crate_root = "update.rs",
-    data = [
-        ":forwards_query",
-        ":public_builds",
-        ":starlark_docs",
-    ] + _LANG_BUILDS + _COMMAND_BUILDS,
-    env = _BUILDS_ENV | {
-        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
-        "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
-    },
-    deps = _DEPS + ["@rules_rust//rust/runfiles"],
-)
-
-_PAGE_ENV = _BUILDS_ENV | {
-    "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
-    "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
-}
-
-genrule(
-    name = "surface_page",
-    srcs = [
-        ":forwards_query",
-        ":public_builds",
-        ":starlark_docs",
-    ] + _LANG_BUILDS + _COMMAND_BUILDS,
-    outs = ["surface_page.md"],
-    cmd = " ".join(['%s="%s"' % item for item in _PAGE_ENV.items()]) + " $(execpath :update) --page $@",
-    tools = [":update"],
-    visibility = ["//docs:__pkg__"],
-)
-
-rust_test(
-    name = "update_test",
-    size = "small",
-    crate = ":update",
-    deps = ["//tools/testing:dx_testing"],
-)
-
 rust_test(
     name = "api_test",
     size = "small",
-    srcs = [
-        "api_test.rs",
-        "forwards.rs",
-        "snapshot.rs",
-    ],
-    compile_data = _SNAPSHOT_SRCS,
-    crate_name = "api_test",
+    srcs = ["api_test.rs"],
     crate_root = "api_test.rs",
-    data = [
-        ":forwards_query",
-        ":public_builds",
-        ":public_bzl",
-        ":starlark_docs",
-        "//api:forwards.json",
-        "//api:snapshot",
-    ] + _LANG_BUILDS + _COMMAND_BUILDS,
-    env = _BUILDS_ENV | {
-        "DX_API_FORWARDS": "$(rlocationpath //api:forwards.json)",
-        "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
+    data = [":public_bzl"],
+    env = {
         "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
         "DX_API_NOT_EXTRACTED": " ".join(_NOT_EXTRACTED),
         "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",
-        "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
-        "DX_API_SNAPSHOT": "$(rlocationpaths //api:snapshot)",
     },
-    deps = _DEPS + ["//tools/testing:dx_testing"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 filegroup(
@@ -397,7 +262,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "bzl_srcs.bzl",
-        "public_builds.bzl",
+        "public_bzl.bzl",
     ],
     tags = ["corpus"],
 )

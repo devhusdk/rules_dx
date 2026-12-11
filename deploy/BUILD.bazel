@@ -11,11 +11,6 @@ exports_files([
     "verify_test.rs",
 ])
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//tools/api:__pkg__"],
-)
-
 rust_binary(
     name = "bootstrap_offline",
     srcs = ["bootstrap_offline.rs"],

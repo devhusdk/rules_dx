@@ -495,11 +495,16 @@ action_replay_test(
 action_replay_test(
     name = "kotlin_action_replay_test",
     targets = ["//kotlin/tests/fixtures/hello"],
+    tools = [
+        "@rules_kotlin//src/main/kotlin:build",
+        "@rules_kotlin//src/main/kotlin:jdeps_merger",
+    ],
 )
 
 action_replay_test(
     name = "scala_action_replay_test",
     targets = ["//scala/tests/fixtures/hello"],
+    tools = ["@rules_scala//src/java/io/bazel/rulesscala/scalac"],
 )
 
 action_replay_test(
@@ -510,6 +515,10 @@ action_replay_test(
 action_replay_test(
     name = "haskell_action_replay_test",
     targets = ["//haskell/tests/fixtures/runtime:probe_bin"],
+    tools = [
+        "@rules_haskell//haskell:cc_wrapper-python",
+        "@rules_haskell//haskell:ghc_wrapper",
+    ],
 )
 
 test_suite(

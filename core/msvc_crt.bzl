@@ -20,6 +20,15 @@ _NOT_WINDOWS = DxMsvcCrtInfo(crt_static = False, dynamic = depset())
 MSVC_CRT_FROM_RUST = "//core:msvc_crt_from_rust"
 MSVC_STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]
 _FEATURES = "//command_line_option:features"
+_COPT = "//command_line_option:copt"
+
+MSVC_LEGACY_WIDE_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
+
+def msvc_coverage_copts(copts, msvc, coverage):
+    """Returns copts that undefine ISO wide stdio when MSVC C links rustc's legacy-stdio profiler runtime."""
+    if msvc and coverage and MSVC_LEGACY_WIDE_STDIO not in copts:
+        return copts + [MSVC_LEGACY_WIDE_STDIO]
+    return copts
 
 def msvc_crt_static_settings(features):
     """Returns the features and flag after a Rust target forces the static CRT on its subtree."""
@@ -38,12 +47,14 @@ def msvc_crt_reset_settings(features, from_rust):
     }
 
 def _crt_reset_impl(settings, _attr):
-    return msvc_crt_reset_settings(settings[_FEATURES], settings[MSVC_CRT_FROM_RUST])
+    out = msvc_crt_reset_settings(settings[_FEATURES], settings[MSVC_CRT_FROM_RUST])
+    out[_COPT] = [c for c in settings[_COPT] if c != MSVC_LEGACY_WIDE_STDIO]
+    return out
 
 dx_msvc_crt_reset_transition = transition(
     implementation = _crt_reset_impl,
-    inputs = [_FEATURES, MSVC_CRT_FROM_RUST],
-    outputs = [_FEATURES, MSVC_CRT_FROM_RUST],
+    inputs = [_FEATURES, MSVC_CRT_FROM_RUST, _COPT],
+    outputs = [_FEATURES, MSVC_CRT_FROM_RUST, _COPT],
 )
 
 def _crt_static(argv):

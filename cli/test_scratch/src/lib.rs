@@ -178,22 +178,27 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
             "tag.gpgsign=false",
         ])
         .args(args);
-    let output = capture::run_captured(&mut cmd, GIT_DEADLINE)
-        .map_err(|err| format!("git {args:?} in {}: {err}", root.display()))?;
-    if !output.success() {
-        let stderr = output.stderr_text();
-        let detail = if stderr.is_empty() {
-            output.stdout_text().trim().to_owned()
-        } else {
-            stderr
-        };
-        let status = output.code.map_or_else(
-            || "killed by a signal".to_owned(),
-            |code| format!("exit {code}"),
-        );
-        return Err(format!("git {args:?} failed ({status}): {detail}"));
+    match capture::run_git_command(&mut cmd, GIT_DEADLINE) {
+        Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
+        Err(capture::GitError::Exit {
+            code,
+            stderr,
+            stdout,
+        }) => {
+            let stderr = String::from_utf8_lossy(&stderr).trim().to_owned();
+            let detail = if stderr.is_empty() {
+                String::from_utf8_lossy(&stdout).trim().to_owned()
+            } else {
+                stderr
+            };
+            let status = code.map_or_else(
+                || "killed by a signal".to_owned(),
+                |code| format!("exit {code}"),
+            );
+            Err(format!("git {args:?} failed ({status}): {detail}"))
+        }
+        Err(error) => Err(format!("git {args:?} in {}: {error}", root.display())),
     }
-    Ok(output.stdout_text().trim().to_owned())
 }
 
 #[inline]

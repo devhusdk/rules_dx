@@ -21,6 +21,7 @@ use dx_plan::reports;
 use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::SelectionContext;
 use dx_process::ChildStatus;
+use dx_process_core::capture::DEFAULT_TIMEOUT;
 use quality_result::proto::Convergence;
 use std::io;
 use std::process;

@@ -64,12 +64,9 @@ where
 {
     let mut cmd = command(cwd);
     let _unused3 = cmd.args(args);
-    let output = capture::run_captured(&mut cmd, WRITE_TIMEOUT)
-        .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
-    if output.success() {
-        return Ok(output.stdout_text());
-    }
-    Err(WorktreeError::git(args, &output.stderr_text()))
+    capture::run_git_command(&mut cmd, WRITE_TIMEOUT)
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+        .map_err(|error| WorktreeError::git_failed(args, &error))
 }
 
 pub(super) fn run_until<S>(

@@ -351,6 +351,94 @@ pub fn run_captured_with(
     }
 }
 
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum GitError {
+    Exit {
+        code: Option<i32>,
+        stderr: Vec<u8>,
+        stdout: Vec<u8>,
+    },
+    Run(RunError),
+}
+
+impl GitError {
+    #[inline]
+    #[must_use]
+    pub fn stderr_text(&self) -> String {
+        match *self {
+            Self::Exit { ref stderr, .. } => String::from_utf8_lossy(stderr).trim().to_owned(),
+            Self::Run(ref error) => error.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for GitError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Exit { code, .. } => {
+                let status = code.map_or_else(
+                    || "a signal".to_owned(),
+                    |exit_code| format!("exit {exit_code}"),
+                );
+                write!(f, "git failed with {status}: {}", self.stderr_text())
+            }
+            Self::Run(ref error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for GitError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Exit { .. } => None,
+            Self::Run(ref error) => Some(error),
+        }
+    }
+}
+
+impl From<RunError> for GitError {
+    #[inline]
+    fn from(error: RunError) -> Self {
+        Self::Run(error)
+    }
+}
+
+#[inline]
+pub fn git_stdout(
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+) -> Result<Vec<u8>, GitError> {
+    if code == Some(0) {
+        Ok(stdout)
+    } else {
+        Err(GitError::Exit {
+            code,
+            stderr,
+            stdout,
+        })
+    }
+}
+
+#[inline]
+pub fn run_git_command(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, GitError> {
+    let output = run_captured(command, timeout)?;
+    git_stdout(output.code, output.stdout, output.stderr)
+}
+
+#[inline]
+pub fn run_git<S>(workspace: &Path, args: &[S]) -> Result<Vec<u8>, GitError>
+where
+    S: AsRef<OsStr>,
+{
+    let mut command = git(workspace);
+    let _configured = command.args(args);
+    run_git_command(&mut command, DEFAULT_TIMEOUT)
+}
+
 #[inline]
 pub fn run_checked(command: &mut Command, timeout: Duration) -> Result<Captured, RunError> {
     run_captured(command, timeout)?.into_success()

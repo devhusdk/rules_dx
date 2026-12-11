@@ -72,9 +72,9 @@ dx_runner_attr_test(
         "tags": [
             "dx-bench",
             "extra",
-            "resources:cpu:2",
             "resources:memory:2048",
         ],
+        "test_cpu": 2,
         "timeout": "long",
     },
     runner = "sized_bench",

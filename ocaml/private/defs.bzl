@@ -17,7 +17,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_s
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
 load(
@@ -235,6 +235,10 @@ def _launcher_impl(ctx):
         _run_environment_info(ctx, upstream),
     ]
 
+def _test_impl(ctx):
+    """Runs _launcher_impl and reserves test_cpu CPUs for the test action."""
+    return _launcher_impl(ctx) + dx_test_cpu_execution_info(ctx)
+
 def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs = dx_forward_attrs(allow_files = _SOURCE_EXTS, upstream_providers = None, extra_attrs = extra, upstream_cfg = _toolchain, upstream_aspects = upstream_aspects)
     attrs.update(dx_forward_data_attr())
@@ -253,14 +257,14 @@ _ocaml_forward_binary = rule(
 )
 
 def _test_attrs():
-    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | {
+    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_test_cpu_attr() | {
         "_bisect_collect": attr.label(default = "//ocaml/private/coverage:collect", executable = True, cfg = "target"),
         "_bisect_report": attr.label(default = "//ocaml/private/coverage:report_or_none", cfg = "target"),
         "_bisect_to_lcov": attr.label(default = "//ocaml/private/coverage:to_lcov_or_none", cfg = no_coverage_transition),
     })
 
 _ocaml_forward_test = rule(
-    implementation = _launcher_impl,
+    implementation = _test_impl,
     doc = "Runs one rules_ocaml bytecode test on the pinned ocamlrun.",
     test = True,
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
@@ -269,7 +273,7 @@ _ocaml_forward_test = rule(
 )
 
 _ocaml_forward_bench_test = rule(
-    implementation = _launcher_impl,
+    implementation = _test_impl,
     doc = "Runs one rules_ocaml native benchmark: the target and everything below it build with the sys emitter.",
     test = True,
     cfg = _native,

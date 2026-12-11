@@ -1,7 +1,7 @@
 """Unit tests proving optional-provider forwarding warns instead of silently skipping."""
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
-load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_test_resource_tags")
+load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
@@ -449,13 +449,18 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "test upstream keeps non-manual tags",
-                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "cpu:4"]}),
-                {"tags": [DX_UPSTREAM_TAG, "cpu:4"], "size": "small", "visibility": ["//visibility:private"]},
+                dx_test_upstream_kwargs({"tags": [DX_UPSTREAM_TAG, "block-network"]}),
+                {"tags": [DX_UPSTREAM_TAG, "block-network"], "size": "small", "visibility": ["//visibility:private"]},
             ),
             expect_equal(
                 "test upstream adds manual",
-                dx_test_upstream_kwargs({"tags": ["cpu:4"]}),
-                {"tags": ["cpu:4", DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
+                dx_test_upstream_kwargs({"tags": ["block-network"]}),
+                {"tags": ["block-network", DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
+            ),
+            expect_equal(
+                "test upstream drops cpu reservations, which would reach every build action",
+                dx_test_upstream_kwargs({"tags": ["cpu:4", "resources:cpu:2", "resources:memory:512"]})["tags"],
+                ["resources:memory:512", DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "test upstream drops shard_count, the forwarder shards",
@@ -479,8 +484,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "test upstream rewrites skip tags and adds manual",
-                dx_test_upstream_kwargs({"tags": ["no-lint", "cpu:4"]})["tags"],
-                ["dx:no-lint", "cpu:4", DX_UPSTREAM_TAG],
+                dx_test_upstream_kwargs({"tags": ["no-lint", "block-network"]})["tags"],
+                ["dx:no-lint", "block-network", DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "test upstream rewrites skip tags after manual",
@@ -559,8 +564,8 @@ def wrapper_shape_kwargs_tests(name):
             ),
             expect_equal(
                 "binary upstream appends manual after user tags",
-                dx_binary_upstream_kwargs({"tags": ["no-format", "cpu:4"]}, [])["tags"],
-                ["dx:no-format", "cpu:4", DX_UPSTREAM_TAG],
+                dx_binary_upstream_kwargs({"tags": ["no-format", "block-network"]}, [])["tags"],
+                ["dx:no-format", "block-network", DX_UPSTREAM_TAG],
             ),
             expect_equal(
                 "binary upstream forces private visibility and keeps copts",
@@ -578,9 +583,9 @@ def wrapper_shape_kwargs_tests(name):
                 {"size": "small"},
             ),
             expect_equal(
-                "test forward keeps manual",
+                "test forward keeps manual and moves cpu to test_cpu",
                 dx_test_forward_kwargs({"tags": [DX_UPSTREAM_TAG, "cpu:4"]}),
-                {"tags": [DX_UPSTREAM_TAG, "cpu:4"], "size": "small"},
+                {"tags": [DX_UPSTREAM_TAG], "size": "small", "test_cpu": 4},
             ),
             expect_equal(
                 "test forward keeps manual-only",
@@ -807,14 +812,14 @@ def wrapper_resource_tags_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "forward kwargs add resource tags to empty tags",
+                "forward kwargs add the memory tag to empty tags",
                 dx_test_forward_kwargs({"size": "large", "tags": []})["tags"],
-                ["resources:cpu:2", "resources:memory:2048"],
+                ["resources:memory:2048"],
             ),
             expect_equal(
-                "forward kwargs add resource tags after user tags",
+                "forward kwargs add the memory tag after user tags",
                 dx_test_forward_kwargs({"size": "large", "tags": ["x"]})["tags"],
-                ["x", "resources:cpu:2", "resources:memory:2048"],
+                ["x", "resources:memory:2048"],
             ),
             expect_equal(
                 "forward kwargs keep small empty tags empty",
@@ -837,39 +842,64 @@ def wrapper_resource_tags_tests(name):
                 [],
             ),
             expect_equal(
-                "large tests declare two cpus and 2 GB",
+                "large tests declare 2 GB",
                 dx_test_resource_tags("large", ["a"]),
-                ["a", "resources:cpu:2", "resources:memory:2048"],
+                ["a", "resources:memory:2048"],
             ),
             expect_equal(
-                "enormous tests declare four cpus and 4 GB",
+                "enormous tests declare 4 GB",
                 dx_test_resource_tags("enormous", None),
-                ["resources:cpu:4", "resources:memory:4096"],
+                ["resources:memory:4096"],
             ),
             expect_equal(
-                "explicit resource tags win",
-                dx_test_resource_tags("large", ["resources:memory:512", "resources:cpu:1"]),
-                ["resources:memory:512", "resources:cpu:1"],
+                "explicit memory tags win and cpu tags leave",
+                dx_test_resource_tags("large", ["resources:memory:512", "resources:cpu:1", "cpu:3"]),
+                ["resources:memory:512"],
             ),
             expect_equal(
-                "a lone nested_bazel tag keeps the default cpu and memory",
+                "a lone nested_bazel tag keeps the default memory",
                 dx_test_resource_tags("large", ["resources:nested_bazel:1"]),
-                ["resources:nested_bazel:1", "resources:cpu:2", "resources:memory:2048"],
+                ["resources:nested_bazel:1", "resources:memory:2048"],
             ),
             expect_equal(
-                "a lone cpu tag keeps the default memory",
-                dx_test_resource_tags("large", ["resources:cpu:8"]),
-                ["resources:cpu:8", "resources:memory:2048"],
+                "small and unsized tests reserve no cpu",
+                [dx_test_cpu("small", ["a"]), dx_test_cpu(None, None)],
+                [0, 0],
             ),
             expect_equal(
-                "forwarded large tests carry the resource tags",
+                "large and enormous tests reserve 2 and 4 cpus",
+                [dx_test_cpu("large", None), dx_test_cpu("enormous", [])],
+                [2, 4],
+            ),
+            expect_equal(
+                "an explicit cpu tag wins over the size default, in either spelling",
+                [dx_test_cpu("large", ["resources:cpu:8"]), dx_test_cpu("enormous", ["cpu:1"]), dx_test_cpu("small", ["resources:cpu:3"])],
+                [8, 1, 3],
+            ),
+            expect_equal(
+                "without_cpu_tags drops both spellings and keeps the rest",
+                dx_without_cpu_tags(["cpu:4", "a", "resources:cpu:2", "resources:memory:1", "@platforms//cpu:x86_64"]),
+                ["a", "resources:memory:1", "@platforms//cpu:x86_64"],
+            ),
+            expect_equal(
+                "zero cpus returns no execution info",
+                dx_test_execution_info(0),
+                [],
+            ),
+            expect_equal(
+                "cpus become a resources:cpu execution requirement of the test action",
+                [info.requirements for info in dx_test_execution_info(2)],
+                [{"resources:cpu:2": ""}],
+            ),
+            expect_equal(
+                "forwarded large tests carry memory as a tag and cpu as test_cpu",
                 dx_test_forward_kwargs({"size": "large", "tags": ["a"]}),
-                {"size": "large", "tags": ["a", "resources:cpu:2", "resources:memory:2048"]},
+                {"size": "large", "tags": ["a", "resources:memory:2048"], "test_cpu": 2},
             ),
             expect_equal(
                 "nested Bazel tests keep 2 cpus and 2560 MB through the test wrapper",
-                [t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")],
-                ["resources:cpu:2", "resources:memory:2560", "resources:nested_bazel:1"],
+                [[t for t in dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["tags"] if t.startswith("resources:")], dx_test_forward_kwargs({"size": "large", "tags": NESTED_BAZEL_TAGS})["test_cpu"]],
+                [["resources:memory:2560", "resources:nested_bazel:1"], 2],
             ),
             expect_equal(
                 "nested Bazel tests default to size large",

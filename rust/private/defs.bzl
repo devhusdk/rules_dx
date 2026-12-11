@@ -12,7 +12,7 @@ load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "dx_msvc_crt_aspect", "dx_msvc
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -618,7 +618,7 @@ def _rust_wasi_run_test_impl(ctx):
         dx_run_environment(ctx, RunEnvironmentInfo(environment = environment)),
         upstream[_rust_common.crate_info],
         upstream[_rust_common.dep_info],
-    ] + ([upstream[_rust_common.test_crate_info]] if _rust_common.test_crate_info in upstream else [])
+    ] + ([upstream[_rust_common.test_crate_info]] if _rust_common.test_crate_info in upstream else []) + dx_test_cpu_execution_info(ctx)
 
 _rust_wasi_run_test = rule(
     implementation = _rust_wasi_run_test_impl,
@@ -633,7 +633,7 @@ _rust_wasi_run_test = rule(
         "upstream": attr.label(doc = "The test crate built for wasm32-wasip1.", mandatory = True, cfg = _wasi_test_transition),
         "_managed": attr.label(default = _WASMTIME, allow_single_file = True),
         "_runner": attr.label(default = "//tools/testing/wasi:wasi_test_runner", executable = True, cfg = no_coverage_transition),
-    } | dx_run_env_attrs(),
+    } | dx_run_env_attrs() | dx_test_cpu_attr(),
     provides = [_rust_common.crate_info, _rust_common.dep_info],
 )
 

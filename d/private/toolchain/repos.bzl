@@ -2,7 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
 load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
@@ -112,7 +112,7 @@ def _extract_7z(rctx, cell):
     """Unpacks a .7z LDC archive with the pinned 7-Zip and drops the scratch archive."""
     seven_zip = seven_zip_fetch(rctx, SEVEN_ZIP_DIR)
     archive = SCRATCH_DIR + "/" + cell.archive
-    fetch_pinned(rctx, urls = cell.urls, sha256 = cell.sha256, download_as = archive)
+    fetch_pin(rctx, cell, download_as = archive)
     seven_zip_extract(rctx, seven_zip, archive, SCRATCH_DIR + "/out")
     rctx.delete(archive)
     for child in rctx.path(SCRATCH_DIR + "/out/" + cell.strip_prefix).readdir():
@@ -121,7 +121,7 @@ def _extract_7z(rctx, cell):
 
 def _overlay_addon(rctx, addon):
     """Overlays the kept paths of an LDC addon package onto the repository root."""
-    fetch_pinned(rctx, urls = addon.urls, sha256 = addon.sha256, output = ADDON_DIR)
+    fetch_pin(rctx, addon, output = ADDON_DIR)
     for path in addon.keep:
         rctx.rename(ADDON_DIR + "/" + path, path)
     rctx.delete(ADDON_DIR)
@@ -131,7 +131,7 @@ def _ldc_impl(rctx):
     if cell.archive.endswith(".7z"):
         _extract_7z(rctx, cell)
     else:
-        fetch_pinned(rctx, urls = cell.urls, sha256 = cell.sha256, strip_prefix = cell.strip_prefix)
+        fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
     if cell.addon:
         _overlay_addon(rctx, cell.addon)
     for path in ldc_required_paths(cell):

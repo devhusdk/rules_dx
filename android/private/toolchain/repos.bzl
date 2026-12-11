@@ -4,6 +4,7 @@ load("//android/private/platforms:defs.bzl", "api_floor", "constraint_list")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_ndk_revision_errors")
 load("//android/private/sdk:repos.bzl", "ANDROID_NDK_CLANG_VERSION", "ANDROID_NDK_REVISION", "NDK_ARTIFACTS", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repository_name")
 load("//core:cells.bzl", "unsupported_constraint")
+load("//core:toolchain_hub.bzl", "toolchain_target")
 
 def toolchain_repo_errors(revision, api_level, cxx_runtime):
     """Returns one error string per rejected toolchain repository selection."""
@@ -69,15 +70,7 @@ cc_toolchain(
     toolchain_identifier = "ndk-{tuple}-android",
 )
 
-toolchain(
-    name = "ndk_cc_toolchain_{tuple}_{host}",
-    exec_compatible_with = {exec_compatible_with},
-    target_compatible_with = {compatible_with},
-    target_settings = ["{toolchains_on}"],
-    toolchain = ":cc_toolchain_{tuple}_{host}",
-    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
-)
-"""
+{toolchain}"""
 
 _HOST_BUILD = """
 filegroup(name = "native_tools_{host}", srcs = [])
@@ -105,10 +98,7 @@ _TUPLE_TRIPLE = {
     "emulator": "x86_64-linux-android",
 }
 
-_TUPLE_CONSTRAINTS = {
-    name: '["' + '", "'.join(constraint_list(name)) + '"]'
-    for name in ["device", "emulator"]
-}
+_TUPLE_CONSTRAINTS = {name: constraint_list(name) for name in ["device", "emulator"]}
 
 def _list(values):
     return '["' + '", "'.join(values) + '"]'
@@ -142,9 +132,14 @@ def toolchain_build(ndks, api_level, cxx_runtime):
                 resource_dir = prebuilt + "/lib/clang/" + ANDROID_NDK_CLANG_VERSION + "/include",
                 cxx_include_dir = sysroot + "/usr/include/c++/v1",
                 ndk_sysroot = sysroot,
-                compatible_with = _TUPLE_CONSTRAINTS[name],
-                exec_compatible_with = _list(PLATFORM_CONSTRAINTS[host]),
-                toolchains_on = _TOOLCHAINS_ON,
+                toolchain = toolchain_target(
+                    name = "ndk_cc_toolchain_{}_{}".format(name, host),
+                    exec_compatible_with = PLATFORM_CONSTRAINTS[host],
+                    target_compatible_with = _TUPLE_CONSTRAINTS[name],
+                    target_settings = [_TOOLCHAINS_ON],
+                    toolchain = ":cc_toolchain_{}_{}".format(name, host),
+                    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+                ),
             ))
     chunks.extend([
         "filegroup(",

@@ -259,6 +259,7 @@ fn differing_locks(
 }
 
 pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Result<(), DxError> {
+    let mut targets = Vec::with_capacity(differing.len());
     for (rel, bytes) in differing {
         let path = match workspace::resolve_target_in_workspace(workspace, &rel) {
             Ok(path) => path,
@@ -281,14 +282,19 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
                 ));
             }
         };
-        if let Err(error) = dx_atomic_fs::write_atomic(&path, &bytes) {
-            return Err(DxError::from_io(
-                format!("cannot write {rel}: {error}"),
-                &error,
-            ));
-        }
+        targets.push((path, bytes, rel));
     }
-    Ok(())
+    let batch: Vec<(&Path, &[u8])> = targets
+        .iter()
+        .map(|(path, bytes, _)| (path.as_path(), bytes.as_slice()))
+        .collect();
+    dx_atomic_fs::write_atomic_all(&batch).map_err(|(failed, error)| {
+        let rel = targets
+            .iter()
+            .find(|(path, _, _)| *path == failed)
+            .map_or_else(|| failed.display().to_string(), |(_, _, rel)| rel.clone());
+        DxError::from_io(format!("cannot write {rel}: {error}"), &error)
+    })
 }
 
 #[cfg(test)]

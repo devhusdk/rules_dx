@@ -67,6 +67,7 @@ type SingleLangSpec struct {
 	Fallback            []string
 	ImplicitDeps        []string
 	Lookups             func(pkg, name string) []string
+	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
 
@@ -323,6 +324,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		Lookups:             l.spec.Lookups,
+		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
 		External:            external,
 		MissingExternalHint: missing,

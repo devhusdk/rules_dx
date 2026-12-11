@@ -1,0 +1,8 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+
+cc_test(
+    name = "demo_test",
+    size = "small",
+    srcs = ["demo_test.cc"],
+    deps = ["@rules_cc//cc/runfiles"],
+)

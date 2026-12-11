@@ -1895,15 +1895,8 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     fn fake_npm(dir: &Path, exit: i32) -> PathBuf {
-        let path = dir.join("npm");
-        let shown = dir.display();
-        let script = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{shown}/args.txt'\nenv > '{shown}/env.txt'\nexit {exit}\n"
-        );
-        dx_testing::executable_script(&path, &script);
-        path
+        stub_tool(dir, &format!("record-{exit}"))
     }
 
     #[test]
@@ -1922,7 +1915,6 @@ mod tests {
         assert!(error.to_string().contains("checksum mismatch"), "{error}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn npm_run_publish_passes_policy_and_keeps_the_token_out_of_args() {
         if env_test_in_child(
@@ -1979,7 +1971,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn npm_run_publish_refuses_a_token_that_breaks_the_npmrc_line() {
         let scratch = scratch_dir();
@@ -2050,7 +2041,7 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = stage_npm_demo(scratch.path(), "none");
-        drop(fake_npm(&runfiles, 0));
+        drop(stub_tool(&runfiles, "npm"));
         fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
         let args_file = runfiles.join("args.txt");
         let pinned = NpmApiSettings {
@@ -2115,7 +2106,7 @@ mod tests {
         for dir in [&runfiles, &bin] {
             fs::create_dir_all(dir).expect("dir");
         }
-        drop(fake_npm(&bin, 0));
+        drop(stub_tool(&bin, "npm"));
         let published = scratch.path().join("published.tgz");
         types_package("0.9.0", "export declare function a(): void;\n", &published);
         let tarball = fs::read(&published).expect("published");

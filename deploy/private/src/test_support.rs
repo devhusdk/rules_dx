@@ -16,6 +16,12 @@ use std::process;
 use std::sync::Mutex;
 use std::thread;
 
+pub(crate) fn stub_tool(dir: &Path, mode: &str) -> PathBuf {
+    let stub = dir.join(format!("{mode}{}", env::consts::EXE_SUFFIX));
+    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
+    stub
+}
+
 const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
 

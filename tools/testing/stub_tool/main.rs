@@ -1,3 +1,5 @@
+mod deploy;
+
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -139,6 +141,9 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             Ok(ExitCode::from(2))
         }
         other => {
+            if let Some(result) = deploy::run(other, args) {
+                return result;
+            }
             writeln!(io::stderr(), "stub_tool: unknown mode {other}")?;
             Ok(ExitCode::from(99))
         }

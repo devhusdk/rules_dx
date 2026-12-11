@@ -6,7 +6,10 @@ package(default_testonly = True)
 
 rust_binary(
     name = "stub_tool",
-    srcs = ["main.rs"],
+    srcs = [
+        "deploy.rs",
+        "main.rs",
+    ],
     crate_name = "stub_tool",
     crate_root = "main.rs",
     visibility = VIS_TOOLS_CLI_TEST,

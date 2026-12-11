@@ -1191,7 +1191,7 @@ fn bazel_head_puts_startup_before_the_verb_and_options_after_verb_options() {
     let argv = head.argv("run");
     let mut expected = startup_argv(&head.startup);
     expected.push("run".to_owned());
-    expected.extend(build_verb_options("run", &head.options));
+    expected.extend(rc::build_verb_options("run", &head.options));
     expected.push("--config=dx_build_dev".to_owned());
     assert_eq!(argv, expected);
     let verb = argv.iter().position(|arg| arg == "run").expect("verb");
@@ -1233,10 +1233,37 @@ fn bazel_head_settings_follow_options_for_build_like_verbs_only() {
 }
 
 #[test]
+fn command_head_matches_the_hand_assembled_launcher_verb_and_verb_options() {
+    let policy = current();
+    for verb in ["build", "test", "coverage", "run", "query", "info", "fetch"] {
+        for user in [&[][..], &["--config=dx".to_owned()][..]] {
+            for startup in [&[][..], &["--output_base=/ob".to_owned()][..]] {
+                let mut old = startup_argv(startup);
+                old.push(verb.to_owned());
+                old.extend(policy.verb_options(verb, user));
+                assert_eq!(
+                    policy.command_head(startup, verb, user),
+                    old,
+                    "{verb} {user:?} {startup:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn settingless_argv_is_the_startup_head_and_verb() {
+    let startup = vec!["--output_base=/ob".to_owned()];
+    let mut expected = startup_argv(&startup);
+    expected.push("query".to_owned());
+    assert_eq!(settingless_argv(SettinglessVerb::Query, &startup), expected);
+}
+
+#[test]
 fn default_bazel_head_is_the_bare_startup_verb_and_verb_options() {
     let mut expected = startup_argv(&[]);
     expected.push("build".to_owned());
-    expected.extend(build_verb_options("build", &[]));
+    expected.extend(rc::build_verb_options("build", &[]));
     assert_eq!(BazelHead::default().argv("build"), expected);
 }
 

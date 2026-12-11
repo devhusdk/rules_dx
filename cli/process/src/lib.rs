@@ -92,7 +92,7 @@ use std::process::Command;
 
 use core::time::Duration;
 use dx_process_core::{capture, interrupted, launcher_argv0, lifecycle};
-use rc::{BazelRcPolicy, build_verb_options, current};
+use rc::{BazelRcPolicy, current};
 use std::env;
 use std::fs;
 use std::fs::File;
@@ -241,9 +241,7 @@ impl BazelHead {
     #[must_use]
     #[inline]
     pub fn argv(&self, verb: &str) -> Vec<String> {
-        let mut argv = launcher_head(current(), &self.startup);
-        argv.push(verb.to_owned());
-        argv.extend(build_verb_options(verb, &self.options));
+        let mut argv = current().command_head(&self.startup, verb, &self.options);
         argv.extend(self.options.iter().cloned());
         if takes_shared_settings(verb) {
             argv.extend(self.settings.iter().cloned());
@@ -781,11 +779,10 @@ impl SettinglessVerb {
 #[must_use]
 #[inline]
 pub fn settingless_argv(verb: SettinglessVerb, startup_options: &[String]) -> Vec<String> {
-    let mut argv = startup_argv(startup_options);
-    argv.push(verb.name().to_owned());
-    argv
+    current().command_head(startup_options, verb.name(), &[])
 }
 
+#[cfg(test)]
 #[must_use]
 #[inline]
 pub(crate) fn startup_argv(startup_options: &[String]) -> Vec<String> {
@@ -1165,17 +1162,15 @@ pub fn build_workflow_argv_with(
         }
     }
     let canonical = check_protected(user_options, protected)?;
-    let verb_options = policy.rc.verb_options(bazel_command, &canonical);
-    let mut argv = launcher_head(policy.rc, startup_options);
+    let mut argv = policy
+        .rc
+        .command_head(startup_options, bazel_command, &canonical);
     argv.reserve(
-        1usize
-            .saturating_add(verb_options.len())
-            .saturating_add(required_options.len())
+        required_options
+            .len()
             .saturating_add(canonical.len())
             .saturating_add(labels.len()),
     );
-    argv.push(bazel_command.to_owned());
-    argv.extend(verb_options);
     argv.extend(canonical);
     argv.extend(required_options.iter().cloned());
     if labels.iter().any(|label| label.starts_with('-')) {

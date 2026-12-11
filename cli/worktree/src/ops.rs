@@ -37,8 +37,6 @@ pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const SCAN_EXTRA: usize = 4;
 
-const OLD_GIT_HOOK_MARK: &str = "# Written by dx worktree add, which rewrites it.";
-
 const SLOT_UNCLEAN: &str = "slot_unclean";
 
 const IN_USE: &str = "in use";
@@ -992,21 +990,6 @@ pub(crate) fn lease(
     lease_locked(pool, host, who, request, skip, warnings, lock)
 }
 
-fn drop_old_git_hook(main: &Path) -> Result<(), WorktreeError> {
-    let hook = main.join(git::line(
-        main,
-        &["rev-parse", "--git-path", "hooks/reference-transaction"],
-    )?);
-    match fs::read(&hook) {
-        Ok(bytes) if String::from_utf8_lossy(&bytes).lines().nth(1) == Some(OLD_GIT_HOOK_MARK) => {
-            Ok(fs::remove_file(&hook)?)
-        }
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
-}
-
 pub(crate) fn lease_locked(
     pool: &Pool,
     host: &dyn Host,
@@ -1019,18 +1002,7 @@ pub(crate) fn lease_locked(
     let mut skip = skipped.to_vec();
     loop {
         match lease_once(pool, host, who, request, &skip, warnings, lock) {
-            Ok(mut added) => {
-                if let Err(error) = drop_old_git_hook(&pool.main) {
-                    added.warnings.push(Warning {
-                        code: "git_hook_failed",
-                        message: format!(
-                            "cannot remove the old dx git hook of the main checkout: {}",
-                            error.message
-                        ),
-                    });
-                }
-                return Ok(added);
-            }
+            Ok(added) => return Ok(added),
             Err(Missed::Failed(error)) => return Err(error),
             Err(Missed::Unclean {
                 slot,

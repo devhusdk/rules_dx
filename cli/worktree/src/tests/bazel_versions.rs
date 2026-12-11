@@ -27,28 +27,6 @@ fn an_add_writes_no_git_config_or_git_hook_into_the_main_checkout() {
 }
 
 #[test]
-fn an_add_removes_only_the_git_hook_dx_wrote() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let hook = fixture.main.join(".git/hooks/reference-transaction");
-    fs::create_dir_all(hook.parent().expect("hooks dir")).expect("hooks dir");
-    let theirs = "#!/bin/sh\n# a user's hook\nexit 0\n";
-    fs::write(&hook, theirs).expect("hook");
-    let _unused253 = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
-    assert_eq!(fs::read_to_string(&hook).expect("hook"), theirs);
-    fs::write(
-        &hook,
-        "#!/bin/sh\n# Written by dx worktree add, which rewrites it.\nexit 0\n",
-    )
-    .expect("hook");
-    let added = ops::add(&pool, &host, &who("s2", 10), &create("feature/b")).expect("add");
-    assert!(!hook.exists());
-    assert!(added.warnings.is_empty(), "{:?}", added.warnings);
-}
-
-#[test]
 fn bazel_clean_is_refused_only_in_a_slot() {
     let fixture = Fixture::new();
     let _unused254 = dx_test_scratch::git(

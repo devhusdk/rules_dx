@@ -37,11 +37,8 @@ fn write_staged(root: &Path, tools: &[(&str, &str, &[&str])]) -> (PathBuf, PathB
     for tool in tools {
         let (bin_name, owner, hosts) = *tool;
         let real = targets.join(bin_name);
-        let script = format!("#!/bin/sh\necho {bin_name}\n");
-        #[cfg(unix)]
-        dx_testing::executable_script(&real, &script);
-        #[cfg(not(unix))]
-        fs::write(&real, script).expect("write target");
+        dx_atomic_fs::discard_file(&real);
+        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &real);
         for host in hosts {
             dx_atomic_fs::discard_file(staged_bin.join(host));
             test_symlink(&real, &staged_bin.join(host)).expect("stage link");
@@ -485,25 +482,14 @@ fn fresh_install_noop_and_replacement() {
     dx_atomic_fs::discard_dir(&root);
 }
 
-#[cfg(windows)]
-fn native_tool(target: &Path) -> &'static [&'static str] {
-    let _unused = fs::copy(env::current_exe().expect("test binary"), target).expect("native tool");
-    &["--list"]
-}
-
-#[cfg(unix)]
-fn native_tool(_target: &Path) -> &'static [&'static str] {
-    &[]
-}
-
 #[test]
 fn workspace_path_with_spaces_installs() {
     let scratch = dx_test_scratch::scratch("dx-env-test-with space-").unwrap();
     let root = scratch.path().to_path_buf();
-    let host = host::host_filename_for("a", cfg!(windows));
-    let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &[host.as_str()])]);
-    let target = root.join("targets").join("a");
-    let args = native_tool(&target);
+    let host = host::host_filename_for("succeed", cfg!(windows));
+    let (staged_bin, metadata, _) =
+        write_staged(&root, &[("succeed", "//o:succeed", &[host.as_str()])]);
+    let target = root.join("targets").join("succeed");
     let mut opts = options(&root, staged_bin, metadata);
     opts.os = env::consts::OS;
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
@@ -513,7 +499,6 @@ fn workspace_path_with_spaces_installs() {
         fs::canonicalize(&target).expect("canonical target")
     );
     let output = Command::new(&link)
-        .args(args)
         .run_output()
         .expect("run installed tool");
     assert!(output.status.success());

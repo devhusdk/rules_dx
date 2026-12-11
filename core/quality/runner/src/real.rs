@@ -589,7 +589,7 @@ mod real_fixtures;
 mod real_helm;
 
 #[cfg(test)]
-#[path = "real_tools.rs"]
+#[path = "real_tools/mod.rs"]
 mod real_tools;
 
 #[cfg(test)]

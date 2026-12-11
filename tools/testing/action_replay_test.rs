@@ -100,6 +100,36 @@ mod tests {
         Ok(env)
     }
 
+    fn count(spec: &Map<String, Value>, key: &str) -> Result<usize, String> {
+        spec.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or_else(|| format!("param_file.{key} is not a count"))
+    }
+
+    struct Base(PathBuf);
+
+    #[cfg(windows)]
+    impl Drop for Base {
+        fn drop(&mut self) {
+            drop(fs::remove_dir(&self.0));
+        }
+    }
+
+    #[cfg(windows)]
+    fn short_base(scratch: &Path) -> Base {
+        let volume = scratch.ancestors().last().unwrap_or(scratch);
+        let base = volume.join(format!("dxr{}", std::process::id()));
+        dx_testing::link_dir(scratch, &base)
+            .unwrap_or_else(|err| panic!("junction {}: {err}", base.display()));
+        Base(base)
+    }
+
+    #[cfg(not(windows))]
+    fn short_base(scratch: &Path) -> Base {
+        Base(scratch.to_path_buf())
+    }
+
     fn replay(
         action: &Value,
         tools: &Value,
@@ -130,12 +160,27 @@ mod tests {
             PathBuf::from(program)
         });
         let _unused = command.current_dir(root).env_clear();
-        if action["param_file"].as_bool().unwrap_or(false) {
-            fs::write(root.join("replay.params"), rest.join("\n"))
-                .map_err(|err| format!("write params: {err}"))?;
-            let _params = command.arg("@replay.params");
-        } else {
-            let _args = command.args(rest);
+        match action["param_file"].as_object() {
+            Some(spec) => {
+                let head = count(spec, "head")?;
+                let tail = count(spec, "tail")?;
+                let body_len = rest
+                    .len()
+                    .checked_sub(head + tail)
+                    .ok_or("argv is shorter than its param file frame")?;
+                let (before, remainder) = rest.split_at(head);
+                let (body, after) = remainder.split_at(body_len);
+                fs::write(root.join("replay.params"), body.join("\n"))
+                    .map_err(|err| format!("write params: {err}"))?;
+                let prefix = spec.get("prefix").map_or_else(String::new, text);
+                let _framed = command
+                    .args(before)
+                    .arg(format!("{prefix}replay.params"))
+                    .args(after);
+            }
+            None => {
+                let _args = command.args(rest);
+            }
         }
         if let Some(vars) = action["env"].as_object() {
             let _env = command.envs(vars.iter().map(|(key, value)| (key, text(value))));
@@ -170,7 +215,8 @@ mod tests {
             )
             .unwrap();
         }
-        let scratch = dx_testing::scratch_dir("replay");
+        let base = short_base(&dx_testing::scratch_dir("replay"));
+        let scratch = base.0.as_path();
         let actions = list(&manifest["actions"]);
         let mut problems = Vec::new();
         for (index, action) in actions.iter().enumerate() {

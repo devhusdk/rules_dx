@@ -1,5 +1,7 @@
 """Fetches the upstream CycloneDX and SPDX JSON schemas by url and sha256."""
 
+load("//core:fetch.bzl", "fetch_pinned")
+
 _CYCLONEDX = "https://raw.githubusercontent.com/CycloneDX/specification/1.6/schema/"
 
 _SCHEMAS = {
@@ -23,7 +25,7 @@ _SCHEMAS = {
 
 def _sbom_schemas_repo_impl(rctx):
     for name, pin in _SCHEMAS.items():
-        rctx.download(url = [pin.url], sha256 = pin.sha256, output = name)
+        fetch_pinned(rctx, [pin.url], sha256 = pin.sha256, download_as = name)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", "exports_files(glob([\"*.json\"]), visibility = [\"//visibility:public\"])\n")
     return rctx.repo_metadata(reproducible = True)

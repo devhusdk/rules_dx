@@ -1,5 +1,7 @@
 """Repository rule that fetches the GCC runtime license texts and joins them into one notice."""
 
+load("//core:fetch.bzl", "fetch_pinned")
+
 HEADER = """libstdc++ and libgcc_s are part of the GNU Compiler Collection and are
 licensed under the GNU General Public License version 3 with the GCC Runtime
 Library Exception version 3.1. The exception text comes first, then the
@@ -14,10 +16,8 @@ def runtime_notice(exception, license):
     return HEADER + exception + "\n" + SEPARATOR + "\n\n" + license
 
 def _gcc_runtime_notice_impl(rctx):
-    exception = rctx.download(url = rctx.attr.exception_urls, sha256 = rctx.attr.exception_sha256, output = "COPYING.RUNTIME")
-    license = rctx.download(url = rctx.attr.license_urls, sha256 = rctx.attr.license_sha256, output = "COPYING3")
-    if not exception.success or not license.success:
-        fail("could not download the GCC runtime license texts")
+    fetch_pinned(rctx, rctx.attr.exception_urls, sha256 = rctx.attr.exception_sha256, download_as = "COPYING.RUNTIME")
+    fetch_pinned(rctx, rctx.attr.license_urls, sha256 = rctx.attr.license_sha256, download_as = "COPYING3")
     rctx.file("NOTICE.txt", runtime_notice(rctx.read("COPYING.RUNTIME"), rctx.read("COPYING3")))
     rctx.file("BUILD.bazel", 'exports_files(["COPYING.RUNTIME", "COPYING3", "NOTICE.txt"], visibility = ["//visibility:public"])\n')
     return rctx.repo_metadata(reproducible = True)

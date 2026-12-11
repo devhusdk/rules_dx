@@ -69,9 +69,15 @@ mod tests {
             ],
         ),
         ("cc/private/toolchain/hub_repo.bzl", &[]),
-        ("cc/private/toolchain/runtime_notice.bzl", &[]),
-        ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
-        ("cli/sbom/schema/extensions.bzl", &[]),
+        (
+            "cc/private/toolchain/runtime_notice.bzl",
+            &["core/fetch.bzl"],
+        ),
+        (
+            "cli/bep/proto/repo.bzl",
+            &["core/fetch.bzl", "tools/bazelisk/release.bzl"],
+        ),
+        ("cli/sbom/schema/extensions.bzl", &["core/fetch.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         ("config/rust_settings.bzl", &[]),
         (
@@ -102,7 +108,10 @@ mod tests {
                 "d/private/toolchain/pins.bzl",
             ],
         ),
-        ("deploy/private/release/inventory_texts.bzl", &[]),
+        (
+            "deploy/private/release/inventory_texts.bzl",
+            &["core/fetch.bzl"],
+        ),
         ("elixir/private/hex.bzl", &["core/fetch.bzl"]),
         ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
         (

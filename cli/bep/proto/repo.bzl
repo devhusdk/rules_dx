@@ -1,5 +1,6 @@
 """Module extension that fetches the build event stream protos of the Bazel release in .bazelversion."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//tools/bazelisk:release.bzl", "bazel_release")
 
 _PATHS = [
@@ -35,11 +36,7 @@ proto_library(
 
 def _build_event_stream_repo_impl(rctx):
     for path, sha256 in rctx.attr.files.items():
-        rctx.download(
-            url = "{}/{}".format(rctx.attr.base_url, path),
-            output = path,
-            sha256 = sha256,
-        )
+        fetch_pinned(rctx, ["{}/{}".format(rctx.attr.base_url, path)], sha256 = sha256, download_as = path)
     rctx.file("BUILD.bazel", _BUILD)
     return rctx.repo_metadata(reproducible = True)
 

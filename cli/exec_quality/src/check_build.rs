@@ -7,6 +7,7 @@ use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, Env, PhaseKind, own_account, read_output_events, resolve_failed, server_died,
 };
+use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::ActionCounts;
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
@@ -74,6 +75,7 @@ struct SharedBuild {
     code: i32,
     events: Option<Rc<dx_bep::OutputEvents>>,
     failing: Option<BTreeSet<Failing>>,
+    failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
     unread: usize,
 }
@@ -92,6 +94,7 @@ pub(crate) struct SharedRead {
     pub bep: PathBuf,
     pub code: i32,
     pub events: Option<Rc<dx_bep::OutputEvents>>,
+    pub failures: Option<Rc<dx_bep::BuildFailures>>,
     pub foreign: Foreign,
 }
 
@@ -185,6 +188,7 @@ impl SharedChecks {
         Ok(self.build.as_ref().map(|build| SharedRead {
             bep: build.bep.clone(),
             events: build.events.clone(),
+            failures: build.failures.clone(),
             foreign: build.foreign(request.command),
             code: build.phase_code(request.command),
             actions,
@@ -294,6 +298,10 @@ impl SharedBuild {
         let code = run_build(request, env, kind, &plan.argv, &bep, &mut actions)?;
         let events = read_output_events(&bep).ok().map(Rc::new);
         let failing = failing_targets(events.as_deref(), code, env);
+        let failures = (code != 0i32)
+            .then(|| read_build_failures(&bep))
+            .flatten()
+            .map(Rc::new);
         let resolved_members = members
             .iter()
             .map(|(command, resolved)| Member {
@@ -313,6 +321,7 @@ impl SharedBuild {
             bazel_options: request.bazel_options.clone(),
             code,
             failing,
+            failures,
             unread: commands.len(),
         };
         Ok(Some((build, actions)))

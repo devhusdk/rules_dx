@@ -41,7 +41,7 @@ use dx_exec_core::guidance::{apply_hint, rerun_hint};
 use dx_exec_core::notice_codes::{
     CODE_CHANGES_PROPOSED, CODE_CONFIG_READERS_UNCHECKED, CODE_TOOL_SKIPPED,
 };
-use dx_exec_reports::build_failures::report_unseen;
+use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
     ActionCounts, DiagnosticEvent, FindingCounts, FinishedCounts, NoticeEvent, OutputMode,
@@ -776,13 +776,22 @@ fn shared_build_run(
     let failures = if read.code == 0i32 {
         Vec::new()
     } else {
-        let reported = report_unseen(
-            &read.bep,
-            &read.foreign,
-            request.common.output,
-            (&mut *env.out, &mut *env.err),
-            &mut printed.borrow_mut(),
-        )?;
+        let reported = match &read.failures {
+            Some(failures) => report_collected(
+                failures,
+                &read.foreign,
+                request.common.output,
+                (&mut *env.out, &mut *env.err),
+                &mut printed.borrow_mut(),
+            ),
+            None => report_unseen(
+                &read.bep,
+                &read.foreign,
+                request.common.output,
+                (&mut *env.out, &mut *env.err),
+                &mut printed.borrow_mut(),
+            ),
+        }?;
         vec![BuildFailure {
             build_stage: reported.build_stage,
             code: read.code,

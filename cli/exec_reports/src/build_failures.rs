@@ -5,7 +5,7 @@ use alloc::collections::BTreeSet;
 use core::fmt;
 use core::fmt::Write as _;
 use dx_bep::Foreign;
-use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
+use dx_bep::{BuildFailure, BuildFailures, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
 use dx_output::{
     BuildFailureEvent, FailureDiagnostic, FailureRelated, NoticeEvent, OutputMode,
@@ -374,6 +374,24 @@ pub fn report_unseen(
         }
     };
     let collected = collect_build_failures(BufReader::new(file));
+    report_collected(&collected, foreign, output, (out, err), printed)
+}
+
+#[must_use]
+#[inline]
+pub fn read_build_failures(bep: &Path) -> Option<BuildFailures> {
+    let file = File::open(bep).ok()?;
+    Some(collect_build_failures(BufReader::new(file)))
+}
+
+#[inline]
+pub fn report_collected(
+    collected: &BuildFailures,
+    foreign: &Foreign,
+    output: OutputMode,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+    printed: &mut BTreeSet<String>,
+) -> Result<ReportedFailures, i32> {
     let mut events: Vec<BuildFailureEvent> = collected
         .failures
         .iter()

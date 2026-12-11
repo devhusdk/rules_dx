@@ -2,7 +2,7 @@ load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "a
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "archive_deploy")
 load("//javascript:defs.bzl", "javascript_web_app")
@@ -130,10 +130,7 @@ cc_test(
         "DX_TASKS_BOARD": "$(rootpath assets/board.txt)",
         "DX_TASKS_NOTES": "$(rootpath assets/notes.txt)",
     },
-    target_compatible_with = select({
-        ":macos_coverage": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on([":macos_coverage"]),
     deps = [":tasks_interface"],
 )
 

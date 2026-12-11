@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load(":results.bzl", "spotbugs_results")
@@ -111,10 +112,7 @@ rust_test(
         ":uses_api_results",
     ],
     tags = ["no-coverage"],
-    target_compatible_with = select({
-        ":coverage": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = except_on([":coverage"]),
     deps = ["//tools/testing:dx_testing"],
 )
 

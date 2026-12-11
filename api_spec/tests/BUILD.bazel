@@ -2,6 +2,7 @@
 load("@dx_crates//api_spec_tests:data.bzl", "aliases", "all_crate_deps")
 load("//api_spec:defs.bzl", "api_spec_go_client", "api_spec_library", "api_spec_python_client", "api_spec_rust_client", "api_spec_typescript_client")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/private/testing:defs.bzl", "starlark_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -14,10 +15,7 @@ load(":codegen_tests.bzl", "go_client_action_test")
 
 package(default_visibility = ["//visibility:private"])
 
-_NEEDS_PROGENITOR = select({
-    "//rust/private/quality/tools:windows_arm64": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
+_NEEDS_PROGENITOR = except_on(["//rust/private/quality/tools:windows_arm64"])
 
 api_spec_library(
     name = "spec",

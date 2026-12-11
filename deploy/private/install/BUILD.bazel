@@ -1,5 +1,5 @@
 load("@dx_crates//dx_install_tools:data.bzl", "aliases")
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -67,10 +67,7 @@ rust_test(
         "DX_COSIGN_FIXTURES": "$(rootpath tests/fixtures/ca.pem)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = on_windows(
-        ["@platforms//:incompatible"],
-        [],
-    ),
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":dx_install_tools",
         "//cli/test_scratch:dx_test_scratch",

@@ -15,7 +15,8 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .iter()
         .find(|path| {
             path.file_name()
-                .is_some_and(|name| name == "dotnet" || name == "dotnet.exe")
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| dx_path::host::strip_executable_suffix(name) == "dotnet")
         })
         .and_then(|dotnet| dotnet.parent())
         .ok_or_else(|| DxError::failure("the .NET SDK was not built"))?;

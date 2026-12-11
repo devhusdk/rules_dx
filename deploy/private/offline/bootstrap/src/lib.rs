@@ -10,6 +10,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::host::{Arch, Os};
 use dx_path::state;
 use dx_path::state::ADVISORY;
 use std::env;
@@ -240,13 +241,13 @@ pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<
 #[must_use]
 #[inline]
 pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("linux", "x86_64") => Some("bazelisk-linux-amd64"),
-        ("linux", "aarch64") => Some("bazelisk-linux-arm64"),
-        ("macos", "x86_64") => Some("bazelisk-darwin-amd64"),
-        ("macos", "aarch64") => Some("bazelisk-darwin-arm64"),
-        ("windows", "x86_64") => Some("bazelisk-windows-amd64.exe"),
-        ("windows", "aarch64") => Some("bazelisk-windows-arm64.exe"),
+    match (Os::parse(os)?, Arch::parse(arch)?) {
+        (Os::Linux, Arch::X86_64) => Some("bazelisk-linux-amd64"),
+        (Os::Linux, Arch::Arm64) => Some("bazelisk-linux-arm64"),
+        (Os::Macos, Arch::X86_64) => Some("bazelisk-darwin-amd64"),
+        (Os::Macos, Arch::Arm64) => Some("bazelisk-darwin-arm64"),
+        (Os::Windows, Arch::X86_64) => Some("bazelisk-windows-amd64.exe"),
+        (Os::Windows, Arch::Arm64) => Some("bazelisk-windows-arm64.exe"),
         _ => None,
     }
 }

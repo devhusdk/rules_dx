@@ -1,28 +1,8 @@
 use core::num::NonZeroUsize;
 use std::{env, fs, thread};
 
+use dx_path::host::{Arch, Os};
 use dx_shim::protocol;
-
-#[must_use]
-pub(crate) fn canonical_cpu(raw: &str) -> Option<&'static str> {
-    let lowered = raw.to_lowercase();
-    match lowered.as_str() {
-        "x86_64" | "x64" | "amd64" => Some("x86_64"),
-        "aarch64" | "arm64" => Some("arm64"),
-        _ => None,
-    }
-}
-
-#[must_use]
-pub(crate) fn canonical_os(raw: &str) -> Option<&'static str> {
-    let lowered = raw.to_lowercase();
-    match lowered.as_str() {
-        "linux" => Some("linux"),
-        "darwin" | "macos" => Some("macos"),
-        "windows" | "win32" => Some("windows"),
-        _ => None,
-    }
-}
 
 fn display_host(os: &str, arch: &str) -> String {
     let label = match os {
@@ -31,7 +11,7 @@ fn display_host(os: &str, arch: &str) -> String {
         "windows" => "Windows",
         other => other,
     };
-    let cpu = canonical_cpu(arch).unwrap_or(arch);
+    let cpu = Arch::parse(arch).map_or(arch, |known| known.as_str());
     format!("{label} {cpu}")
 }
 
@@ -45,8 +25,8 @@ pub fn host_refusal() -> Option<String> {
 #[must_use]
 #[inline]
 pub fn platform_key(os_raw: &str, cpu_raw: &str) -> Option<String> {
-    match (canonical_os(os_raw), canonical_cpu(cpu_raw)) {
-        (Some(os), Some(cpu)) => Some(format!("{os}_{cpu}")),
+    match (Os::parse(os_raw), Arch::parse(cpu_raw)) {
+        (Some(os), Some(cpu)) => Some(format!("{}_{}", os.as_str(), cpu.as_str())),
         _ => None,
     }
 }
@@ -135,8 +115,8 @@ fn bench_host_class(os: &str, arch: &str, model: &str, cores: usize) -> String {
     }
     let slug = slug.trim_end_matches('-');
     let name = if slug.is_empty() { "unknown" } else { slug };
-    let os_key = canonical_os(os).unwrap_or(os);
-    let cpu = canonical_cpu(arch).unwrap_or(arch);
+    let os_key = Os::parse(os).map_or(os, |known| known.as_str());
+    let cpu = Arch::parse(arch).map_or(arch, |known| known.as_str());
     format!("{os_key}-{cpu}-{name}-{cores}")
 }
 
@@ -229,22 +209,6 @@ mod tests {
             Some("macos_arm64".to_owned())
         );
         assert_eq!(platform_key("solaris", "sparc"), None);
-    }
-
-    #[test]
-    fn canonical_mapping_accepts_upstream_spellings() {
-        assert_eq!(canonical_os("Linux"), Some("linux"));
-        assert_eq!(canonical_os("Darwin"), Some("macos"));
-        assert_eq!(canonical_os("macos"), Some("macos"));
-        assert_eq!(canonical_os("windows"), Some("windows"));
-        assert_eq!(canonical_os("win32"), Some("windows"));
-        assert_eq!(canonical_cpu("AArch64"), Some("arm64"));
-        assert_eq!(canonical_cpu("arm64"), Some("arm64"));
-        assert_eq!(canonical_cpu("x86_64"), Some("x86_64"));
-        assert_eq!(canonical_cpu("AMD64"), Some("x86_64"));
-        assert_eq!(canonical_cpu("x64"), Some("x86_64"));
-        assert_eq!(canonical_os("solaris"), None);
-        assert_eq!(canonical_cpu("sparc"), None);
     }
 
     #[test]

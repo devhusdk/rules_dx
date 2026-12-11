@@ -458,7 +458,7 @@ pub fn stop(
 
 fn base(word: &str) -> &str {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
-    name.strip_suffix(".exe").unwrap_or(name)
+    dx_path::host::strip_executable_suffix(name)
 }
 
 fn is_git(word: &str) -> bool {
@@ -815,7 +815,7 @@ fn runs_dx(command: &str) -> bool {
             return false;
         };
         match base(first) {
-            "dx" | "dx.cmd" | "dx.exe" => true,
+            "dx" => true,
             "bazel" | "bazelisk" => rest.iter().any(|word| word.ends_with(":dx")),
             _ => false,
         }
@@ -953,7 +953,7 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
                 found.extend(current.clone());
                 continue;
             }
-            "dx" | "dx.cmd" | "dx.exe" => {
+            "dx" => {
                 let sub = words.iter().copied().find(|word| !word.starts_with('-'));
                 if sub.is_some_and(|name| DX_MUTATING.contains(&name)) {
                     found.extend(current.clone());

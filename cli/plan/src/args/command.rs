@@ -71,7 +71,10 @@ mod tests {
                 "dx {} output capability",
                 command.name()
             );
-            assert!(command.output_caps().json || !command.output_caps().streamed);
+            assert!(
+                command.output_caps().json || !command.output_caps().streamed,
+                "{command:?}"
+            );
         }
         let in_order = |names: &[Command]| -> Vec<Command> {
             all.iter()
@@ -201,7 +204,7 @@ mod tests {
         ];
         assert_eq!(commands.len(), Command::value_variants().len());
         for command in commands {
-            assert_eq!(Command::parse(command.name()), Some(command));
+            assert_eq!(Command::parse(command.name()), Some(command), "{command:?}");
             assert_eq!(
                 command.to_possible_value().expect("named").get_name(),
                 command.name()
@@ -216,7 +219,11 @@ mod tests {
     fn registry_names_round_trip_and_reject_excluded_commands() {
         use clap::ValueEnum as _;
         for command in Command::value_variants() {
-            assert_eq!(Command::parse(command.name()), Some(*command));
+            assert_eq!(
+                Command::parse(command.name()),
+                Some(*command),
+                "{command:?}"
+            );
         }
         for excluded in ["doctor", "configure", "bogus"] {
             assert_eq!(
@@ -529,11 +536,16 @@ mod tests {
             );
         }
         for entry in &COMMANDS {
-            assert_eq!(entry.name, entry.command.meta().name);
-            assert_eq!(entry.describe, entry.command.describe());
-            assert_eq!(entry.usage, entry.command.usage());
-            assert_eq!(entry.scopes, entry.command.scopes_text());
-            assert_eq!(entry.scope_policy, entry.command.scope_policy());
+            assert_eq!(entry.name, entry.command.meta().name, "{}", entry.name);
+            assert_eq!(entry.describe, entry.command.describe(), "{}", entry.name);
+            assert_eq!(entry.usage, entry.command.usage(), "{}", entry.name);
+            assert_eq!(entry.scopes, entry.command.scopes_text(), "{}", entry.name);
+            assert_eq!(
+                entry.scope_policy,
+                entry.command.scope_policy(),
+                "{}",
+                entry.name
+            );
         }
         let mut seen: Vec<Command> = Vec::new();
         for entry in &COMMANDS {

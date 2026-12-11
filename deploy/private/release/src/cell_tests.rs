@@ -477,7 +477,7 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
         let fixture = stage(cell.clone(), members);
         let runner = FakeRunner::new();
         let record = qualify(&fixture.inputs, &runner);
-        assert_eq!(check_names(&record), CHECKS);
+        assert_eq!(check_names(&record), CHECKS, "{format}");
         assert!(
             record
                 .checks
@@ -486,12 +486,16 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
             "{format}: {:#?}",
             record.checks
         );
-        assert_eq!(record.result, Verdict::Ok);
-        assert_eq!(record.schema, RECORD_SCHEMA);
-        assert_eq!(record.binary.machine, cell.machine);
-        assert_eq!(record.binary.sha256, dx_digest::sha256_hex(&exe));
-        assert_eq!(record.binary.bytes, wide(exe.len()));
-        assert_eq!(record.archive.name, cell.archive_name());
+        assert_eq!(record.result, Verdict::Ok, "{format}");
+        assert_eq!(record.schema, RECORD_SCHEMA, "{format}");
+        assert_eq!(record.binary.machine, cell.machine, "{format}");
+        assert_eq!(
+            record.binary.sha256,
+            dx_digest::sha256_hex(&exe),
+            "{format}"
+        );
+        assert_eq!(record.binary.bytes, wide(exe.len()), "{format}");
+        assert_eq!(record.archive.name, cell.archive_name(), "{format}");
         assert_eq!(
             record.members.len(),
             4usize.saturating_add(cell.runtime.len())
@@ -526,7 +530,7 @@ fn qualify_passes_the_host_binary_in_tar_gz_and_zip() {
                 .join(&cell.exe)
                 .is_file()
         );
-        assert!(!fixture.inputs.work.join(INSTALL_DIR).exists());
+        assert!(!fixture.inputs.work.join(INSTALL_DIR).exists(), "{format}");
     }
 }
 
@@ -537,16 +541,16 @@ fn qualify_passes_a_synthetic_cell_and_round_trips_the_record() {
         let record = qualify(&fixture.inputs, &FakeRunner::new());
         assert_eq!(record.result, Verdict::Ok, "{:#?}", record.checks);
         assert_eq!(record.binary.format, "elf");
-        assert!(record.binary.bytes > 0);
+        assert!(record.binary.bytes > 0, "{format}");
         assert_eq!(record.binary.abi, "static");
         assert_eq!(
             record.binary.needed,
             ["libc.so.6", "libextra.so.1", "libm.so.6"]
         );
         let text = record.render().expect("render");
-        assert!(text.is_ascii());
+        assert!(text.is_ascii(), "{format}");
         let back: CellRecord = serde_json::from_str(&text).expect("parse");
-        assert_eq!(back, record);
+        assert_eq!(back, record, "{format}");
     }
 }
 

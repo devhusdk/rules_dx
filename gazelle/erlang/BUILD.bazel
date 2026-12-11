@@ -54,6 +54,7 @@ go_test(
     ],
     embed = [":erlang"],
     pure = "on",
+    deps = ["//gazelle/common/linktest"],
 )
 
 real_source_target(

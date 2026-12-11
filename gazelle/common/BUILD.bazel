@@ -135,6 +135,17 @@ go_test(
     pure = "on",
 )
 
+go_test(
+    name = "common_symlink_test",
+    srcs = ["buildsnapshot_symlink_test.go"],
+    embed = [":common"],
+    pure = "on",
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

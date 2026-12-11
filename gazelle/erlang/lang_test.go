@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -123,9 +125,7 @@ func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shared, "demo.erl"), []byte("-module(demo).\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(shared, filepath.Join(pkg, SrcDir)); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
+	linktest.Link(t, filepath.Join("..", "..", "shared", "src"), filepath.Join(pkg, SrcDir))
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root},
 		Dir:    pkg,

@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetTargetingPackInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core:rlocation.bzl", "repo_relative_path")
+load("//core:rlocation.bzl", "file_path", "repo_relative_path")
 load("//core/quality:sources.bzl", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
@@ -71,9 +71,6 @@ dotnet_docs_collect_aspect = aspect(
     doc = "Reads the compile facts of a rules_dotnet C# or F# library behind a rules_dx wrapper.",
 )
 
-def _path(file):
-    return file.path
-
 def _context_json(info, language, refs_file):
     framework_names = sorted([ref.basename for ref in info.framework_refs])
     if language == "fsharp":
@@ -122,7 +119,7 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
     refs_file = ctx.actions.declare_file(stem + ".refs.txt")
     refs_lines = ctx.actions.args()
     refs_lines.set_param_file_format("multiline")
-    refs_lines.add_all(info.dep_refs, map_each = _path, uniquify = True)
+    refs_lines.add_all(info.dep_refs, map_each = file_path, uniquify = True)
     ctx.actions.write(refs_file, refs_lines)
     context = ctx.actions.declare_file(stem + ".context.json")
     ctx.actions.write(context, json.encode(_context_json(info, language, refs_file)))

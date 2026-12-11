@@ -2,7 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
-load("//core:rlocation.bzl", "repo_relative_path")
+load("//core:rlocation.bzl", "file_path", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
 visibility(["//..."])
@@ -14,9 +14,6 @@ def _root_relative(src, root):
     if root and path.startswith(root + "/"):
         path = path[len(root) + 1:]
     return path
-
-def _path(file):
-    return file.path
 
 def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extract_tool):
     """Runs protoc and the extractor for one proto_library."""
@@ -30,7 +27,7 @@ def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extra
     names = [_root_relative(src, root) for src in sources]
     args = ctx.actions.args()
     args.add("--proto_path=" + (root if root else "."))
-    args.add_joined("--descriptor_set_in", descriptor_sets, join_with = ";" if windows else ":", map_each = _path, omit_if_empty = True)
+    args.add_joined("--descriptor_set_in", descriptor_sets, join_with = ";" if windows else ":", map_each = file_path, omit_if_empty = True)
     args.add("--include_source_info")
     args.add("--descriptor_set_out", descriptor)
     args.add_all(sources)

@@ -1,20 +1,10 @@
 """Writes the native launcher of a Qt tool and its descriptor."""
 
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
 
-_COVERAGE = "//command_line_option:collect_code_coverage"
-
-def _no_coverage_transition_impl(_settings, _attr):
-    return {_COVERAGE: False}
-
-_no_coverage_transition = transition(
-    implementation = _no_coverage_transition_impl,
-    inputs = [],
-    outputs = [_COVERAGE],
-)
-
 NATIVE_LAUNCHER_ATTRS = {
-    "_exec_launcher": attr.label(default = Label("@qt_launcher//:launcher"), executable = True, cfg = _no_coverage_transition, doc = "The native launcher."),
+    "_exec_launcher": attr.label(default = Label("@qt_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
     "_windows_os": windows_os_attr(),
 }
 

@@ -144,6 +144,18 @@ impl Arch {
 
 #[must_use]
 #[inline]
+pub fn host_arch(os: Os, arch: Arch, sysctl: &dyn Fn(&str) -> Option<String>) -> Arch {
+    if os != Os::Macos || arch != Arch::X86_64 {
+        return arch;
+    }
+    let on_apple_silicon = ["hw.optional.arm64", "sysctl.proc_translated"]
+        .iter()
+        .any(|key| sysctl(key).is_some_and(|value| value.trim() == "1"));
+    if on_apple_silicon { Arch::Arm64 } else { arch }
+}
+
+#[must_use]
+#[inline]
 pub fn executable_suffix(name: &str) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
     EXECUTABLE_SUFFIXES
@@ -211,6 +223,16 @@ mod tests {
         assert_eq!(Arch::X86_64.as_str(), "x86_64");
         assert_eq!(Arch::X86_64.oci(), "amd64");
         assert_eq!(Arch::Arm64.oci(), "arm64");
+    }
+
+    #[test]
+    fn host_arch_reports_arm64_under_translation() {
+        let set = |key: &str| (key == "sysctl.proc_translated").then(|| "1\n".to_owned());
+        let none = |_: &str| None;
+        assert_eq!(host_arch(Os::Macos, Arch::X86_64, &set), Arch::Arm64);
+        assert_eq!(host_arch(Os::Macos, Arch::X86_64, &none), Arch::X86_64);
+        assert_eq!(host_arch(Os::Linux, Arch::X86_64, &set), Arch::X86_64);
+        assert_eq!(host_arch(Os::Macos, Arch::Arm64, &none), Arch::Arm64);
     }
 
     #[test]

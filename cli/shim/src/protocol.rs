@@ -8,7 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_path::host::{Arch, Os};
+use dx_path::host::{Arch, Os, host_arch};
 use dx_process_core::capture;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
@@ -228,13 +228,14 @@ pub fn effective_arch(
     arch: &'static str,
     sysctl: &dyn Fn(&str) -> Option<String>,
 ) -> &'static str {
-    if Os::parse(os) != Some(Os::Macos) || arch != "x86_64" {
+    let Some(host_os) = Os::parse(os) else {
         return arch;
+    };
+    if arch == "x86_64" && host_arch(host_os, Arch::X86_64, sysctl) == Arch::Arm64 {
+        "aarch64"
+    } else {
+        arch
     }
-    let on_apple_silicon = ["hw.optional.arm64", "sysctl.proc_translated"]
-        .iter()
-        .any(|key| sysctl(key).is_some_and(|value| value.trim() == "1"));
-    if on_apple_silicon { "aarch64" } else { arch }
 }
 
 #[inline]

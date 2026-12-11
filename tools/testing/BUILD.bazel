@@ -415,6 +415,7 @@ rust_test(
     ],
     deps = [
         ":dx_testing",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/image:dx_testing_image",
     ],

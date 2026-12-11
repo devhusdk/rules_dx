@@ -491,14 +491,8 @@ pub(super) fn pkl_lsp_invocation(
     let jar = companion("pkl-lsp.jar")?;
     let natives = companion("pkl-lsp-natives.jar")?;
     let home = scratch_root.join(PKL_LSP_HOME_REL);
-    Ok(commands::pkl_lsp_check(
-        &tool.binary,
-        &java,
-        &jar,
-        &natives,
-        &home,
-        files,
-    ))
+    commands::pkl_lsp_check(&tool.binary, &java, &jar, &natives, &home, files)
+        .map_err(|error| execution(TOOL, format!("pkl_lsp classpath: {error}")))
 }
 
 pub(super) fn bare_tool(tool: &RealTool) -> RealTool {

@@ -1718,7 +1718,6 @@ pub fn topiary_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TOPIARY_FIX_ARGS, files, "")
 }
 
-#[must_use]
 pub fn pkl_lsp_check(
     lsp_check: &Path,
     java: &Path,
@@ -1726,12 +1725,10 @@ pub fn pkl_lsp_check(
     natives: &Path,
     home: &Path,
     files: &[&Path],
-) -> Invocation {
+) -> Result<Invocation, std::env::JoinPathsError> {
     let mut user_home = OsString::from("-Duser.home=");
     user_home.push(home);
-    let mut classpath = jar.as_os_str().to_owned();
-    classpath.push(if cfg!(windows) { ";" } else { ":" });
-    classpath.push(natives);
+    let classpath = std::env::join_paths([jar, natives])?;
     let mut argv = vec![
         lsp_check.as_os_str().to_owned(),
         OsString::from("--language-id"),
@@ -1746,10 +1743,10 @@ pub fn pkl_lsp_check(
         OsString::from("--"),
     ];
     argv.extend(files.iter().map(|path| path.as_os_str().to_owned()));
-    Invocation {
+    Ok(Invocation {
         argv,
         cwd_rel: String::new(),
-    }
+    })
 }
 
 #[must_use]

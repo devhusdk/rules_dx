@@ -4,7 +4,7 @@ mod tests {
     use dx_testing::serde_json;
     use dx_testing::serde_json::Value;
     use dx_testing::{read, write};
-    use std::env::{self, consts::EXE_SUFFIX, var};
+    use std::env::{self, var};
     use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
@@ -106,12 +106,14 @@ mod tests {
         );
         let python = env
             .base
-            .join(format!("fake-bin/python{EXE_SUFFIX}"))
+            .join("fake-bin")
+            .join(dx_path::host::host_filename("python"))
             .display()
             .to_string();
         let uv = env
             .base
-            .join(format!("fake-bin/uv{EXE_SUFFIX}"))
+            .join("fake-bin")
+            .join(dx_path::host::host_filename("uv"))
             .display()
             .to_string();
         let out = run_env(

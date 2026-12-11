@@ -6,7 +6,7 @@ use dx_test_scratch::{TempDir, scratch};
 use dx_testing::CommandExt as _;
 use dx_testing::{env_file, resolve_runfiles};
 use dx_testing::{read, write};
-use std::env::{self, consts::EXE_SUFFIX};
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,13 +33,15 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
             "DX_UV_BIN",
             home.parent()
                 .expect("base")
-                .join(format!("fake-bin/uv{EXE_SUFFIX}")),
+                .join("fake-bin")
+                .join(dx_path::host::host_filename("uv")),
         )
         .env(
             "DX_UV_PYTHON",
             home.parent()
                 .expect("base")
-                .join(format!("fake-bin/python{EXE_SUFFIX}")),
+                .join("fake-bin")
+                .join(dx_path::host::host_filename("python")),
         )
         .args(args)
         .arg("--workspace")

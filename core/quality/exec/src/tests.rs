@@ -14,7 +14,7 @@ use crate::{
 use alloc::collections::BTreeMap;
 use core::iter;
 use core::time::Duration;
-use std::env::{self, consts::EXE_SUFFIX};
+use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
@@ -2070,7 +2070,10 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     let output = joined(&root, &["out", "execroot", "_main", "bazel-out", "x"]);
     let output_text = output.to_str().expect("utf8").to_owned();
     let mut echo = running(vec![
-        format!("{EXECROOT}/external/repo/bin/tool{EXE_SUFFIX}"),
+        format!(
+            "{EXECROOT}/external/repo/bin/{}",
+            dx_path::host::host_filename("tool")
+        ),
         "echo".to_owned(),
         output_text.clone(),
     ]);

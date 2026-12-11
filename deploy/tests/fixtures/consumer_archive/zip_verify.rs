@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use std::env::{self, consts};
+    use std::env;
     use std::fs;
     #[test]
     fn archive_lists_extracts_and_hashes_in_process() {
@@ -21,7 +21,7 @@ mod tests {
             Some(dx_digest::sha256_hex(&bytes).as_str())
         );
         let bare = dx_testing::env_text("DX_ARCHIVE_APP");
-        let app = format!("{bare}{}", consts::EXE_SUFFIX);
+        let app = dx_path::host::host_filename(&bare);
         let runtime = dx_testing::env_text("DX_ARCHIVE_RUNTIME");
         let mut want: Vec<String> = dx_testing::env_text("DX_ARCHIVE_MEMBERS")
             .split(',')

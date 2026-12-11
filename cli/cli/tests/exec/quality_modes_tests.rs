@@ -192,6 +192,23 @@ fn diff_mode_emits_patch_only() {
 }
 
 #[test]
+fn diff_mode_with_unsafe_prints_patch_and_writes_nothing() {
+    for flags in [&["lint", "--diff"][..], &["lint", "--diff", "--unsafe"][..]] {
+        let harness = Harness::umbrella_findings("diff-unsafe");
+        let (code, out, _) = harness.run(flags);
+        assert_eq!(code, 1i32, "{flags:?}");
+        assert!(out.contains("--- a/src/a.py"), "{flags:?}: {out}");
+        assert!(out.contains("+++ b/src/a.py"), "{flags:?}: {out}");
+        assert!(!out.contains("Applied"), "{flags:?}: {out}");
+        assert_eq!(
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            b"x = 1\n",
+            "{flags:?}"
+        );
+    }
+}
+
+#[test]
 fn sarif_file_report_writes_after_validation() {
     let mut harness = Harness::new("sarif");
     harness.write_source("src/a.py", "x = 1\n");

@@ -1035,15 +1035,33 @@ pub(super) fn clippy_delegated_related_context_resolves_against_declared_files()
 }
 
 #[test]
-pub(super) fn clippy_delegated_fix_is_check_only() {
+pub(super) fn clippy_delegated_fix_applies_machine_applicable_suggestions() {
     let fixture = upstream_file("fix", DELEGATED_CLIPPY_WARN);
     let path = fixture.path().to_path_buf();
     let backend = backend_for("clippy", delegated_tool(path.clone()), no_spawn);
     let patched = backend
         .apply_fix("clippy", "src/main.rs", "let y = v.len() == 0;\n", "lint")
-        .expect("check-only keeps input");
+        .expect("machine applicable suggestion applies");
     fs::remove_file(&path).expect("remove upstream fixture");
-    assert_eq!(patched, "let y = v.len() == 0;\n");
+    assert_eq!(patched, "let y = !v.is_empty();\n");
+}
+
+#[test]
+pub(super) fn clippy_delegated_fix_applies_maybe_incorrect_only_with_unsafe() {
+    let body = DELEGATED_CLIPPY_WARN.replace("MachineApplicable", "MaybeIncorrect");
+    let fixture = upstream_file("unsafe", &body);
+    let path = fixture.path().to_path_buf();
+    let source = "let y = v.len() == 0;\n";
+    let safe = backend_for("clippy", delegated_tool(path.clone()), no_spawn)
+        .apply_fix("clippy", "src/main.rs", source, "lint")
+        .expect("safe run keeps the unsafe suggestion out");
+    let risky = backend_for("clippy", delegated_tool(path.clone()), no_spawn)
+        .with_unsafe_fixes(true)
+        .apply_fix("clippy", "src/main.rs", source, "lint")
+        .expect("unsafe run applies the suggestion");
+    fs::remove_file(&path).expect("remove upstream fixture");
+    assert_eq!(safe, source);
+    assert_eq!(risky, "let y = !v.is_empty();\n");
 }
 
 #[test]

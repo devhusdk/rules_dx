@@ -6,6 +6,7 @@ use quality_commands::exec::MirrorContents;
 use crate::StageSpec;
 use quality_commands::launch::ResolvedTool;
 use quality_exec::schema::FILES;
+use quality_finding::{FixApplicability, Suggestion};
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
@@ -441,6 +442,7 @@ pub(super) struct FixSession<'session> {
     capability: &'session str,
     known: &'session BTreeSet<String>,
     scratches: BTreeMap<usize, SessionScratch>,
+    suggested: BTreeSet<String>,
 }
 
 impl<'session> FixSession<'session> {
@@ -465,6 +467,9 @@ impl<'session> FixSession<'session> {
         let tool_id = stage.tool_id.as_str();
         let backend = self.backend;
         let tool = backend.tool(tool_id)?;
+        if tool_id == "clippy" && !matches!(self.capability, "audit" | "typecheck") {
+            return self.apply_clippy_suggestions(tool, current, targets);
+        }
         let route = fix_route(tool_id, tool, self.capability)?;
         if matches!(route, Route::Keep) || targets.is_empty() {
             return targets
@@ -527,6 +532,42 @@ impl<'session> FixSession<'session> {
         run_batches(&call, session, current, targets, batches, &names)
     }
 
+    fn apply_clippy_suggestions(
+        &mut self,
+        tool: &RealTool,
+        current: &BTreeMap<String, String>,
+        targets: &[String],
+    ) -> Result<BTreeMap<String, String>, RunnerError> {
+        let pending: Vec<&str> = targets
+            .iter()
+            .filter(|path| !self.suggested.contains(*path))
+            .map(String::as_str)
+            .collect();
+        let mut by_path: BTreeMap<String, Vec<Suggestion>> = BTreeMap::new();
+        if !pending.is_empty() {
+            for found in RealBackend::clippy_upstream_findings("clippy", tool, &pending)? {
+                by_path
+                    .entry(found.file)
+                    .or_default()
+                    .extend(found.finding.suggestions);
+            }
+        }
+        let unsafe_fixes = self.backend.unsafe_fixes;
+        let mut fixed = BTreeMap::new();
+        for path in targets {
+            let text = text_of(current, path)?;
+            let next = match by_path.remove(path) {
+                Some(suggestions) => splice_suggestions(&text, suggestions, unsafe_fixes),
+                None => text,
+            };
+            if pending.contains(&path.as_str()) {
+                let _unused = self.suggested.insert(path.clone());
+            }
+            let _unused = fixed.insert(path.clone(), next);
+        }
+        Ok(fixed)
+    }
+
     pub(super) const fn new(
         backend: &'session RealBackend,
         capability: &'session str,
@@ -537,6 +578,7 @@ impl<'session> FixSession<'session> {
             capability,
             known,
             scratches: BTreeMap::new(),
+            suggested: BTreeSet::new(),
         }
     }
 
@@ -1128,6 +1170,30 @@ fn placeholders_except(
         })
         .map(|candidate| (candidate.clone(), String::new()))
         .collect()
+}
+
+fn splice_suggestions(text: &str, mut suggestions: Vec<Suggestion>, unsafe_fixes: bool) -> String {
+    suggestions.retain(|item| unsafe_fixes || item.applicability == FixApplicability::Safe);
+    suggestions.sort_by_key(|item| (item.start, item.end));
+    suggestions.dedup();
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for item in suggestions {
+        let (Ok(start), Ok(end)) = (usize::try_from(item.start), usize::try_from(item.end)) else {
+            continue;
+        };
+        let Ok(replacement) = core::str::from_utf8(&item.replacement) else {
+            continue;
+        };
+        if start < cursor || text.get(start..end).is_none() {
+            continue;
+        }
+        out.push_str(text.get(cursor..start).unwrap_or_default());
+        out.push_str(replacement);
+        cursor = end;
+    }
+    out.push_str(text.get(cursor..).unwrap_or_default());
+    out
 }
 
 fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {

@@ -18,7 +18,7 @@ build_script_cc_env(
         "//conditions:default": None,
     }),
     msvc_lib = select({
-        "@platforms//os:windows": "@dx_prebuilt//:msvc_lib",
+        "@platforms//os:windows": "//rust/private/tools/msvc_paths:msvc_lib",
         "//conditions:default": None,
     }),
     visibility = ["//visibility:public"],

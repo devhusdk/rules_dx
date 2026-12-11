@@ -137,7 +137,6 @@ def _checks():
         expect_equal("a root asset may name the runtime", runtime_root.overrides.keys(), ["runtime"]),
         expect_contains("an unpinned ldoc_main builds from source", source_native, 'name = "ldoc_main",\n    actual = "@rules_dx//tools/docs/lua:ldoc_main",'),
         expect_contains("an unpinned msvc_link builds from source", source_native, 'name = "msvc_link",\n    actual = "@rules_dx//rust/private/tools/msvc_paths:msvc_link",'),
-        expect_contains("an unpinned msvc_lib builds from source", source_native, 'name = "msvc_lib",\n    actual = "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",'),
         expect_contains("the registry lists each python tool for fill_pins", registry_lines(), "cfn_lint windows_arm64 dx-cfn-lint-windows-arm64.tar.gz"),
         expect_false("a python tool is no native tool", "yamllint" in NATIVE_TOOLS),
         expect_equal("a jar tool is no native tool", [t for t in JAR_TOOLS if t in NATIVE_TOOLS], []),

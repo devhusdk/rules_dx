@@ -142,7 +142,6 @@ TOOLS = {
     "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"),
     "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver"),
     "msvc_link": _tool("msvc_link", "@rules_dx//rust/private/tools/msvc_paths:msvc_link", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
-    "msvc_lib": _tool("msvc_lib", "@rules_dx//rust/private/tools/msvc_paths:msvc_lib", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
     "deadnix": _tool("deadnix", "@rules_dx//rust/private/quality/tools:deadnix_source", platforms = _EXEC_NATIVE_PLATFORMS),
     "progenitor": _tool("progenitor", "@rules_dx//rust/private/quality/tools:progenitor_source", platforms = _EXEC_NATIVE_PLATFORMS),
     "selene": _tool("selene", "@rules_dx//rust/private/quality/tools:selene_source", platforms = _EXEC_NATIVE_PLATFORMS),

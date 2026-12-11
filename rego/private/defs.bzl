@@ -2,7 +2,7 @@
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "RegoInfo")
@@ -67,10 +67,7 @@ def _rego_test_impl(ctx):
         lines.append("file=" + rlocation_path(ctx, staged[dest]) + "\t" + dest)
     manifest = ctx.actions.declare_file(ctx.label.name + "_rego_test.manifest")
     ctx.actions.write(manifest, "\n".join(lines) + "\n")
-    if target_is_windows(ctx):
-        executable = ctx.actions.declare_file(ctx.label.name + ".exe")
-    else:
-        executable = ctx.actions.declare_file(ctx.label.name)
+    executable = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = executable, target_file = ctx.executable._launcher, is_executable = True)
     runfiles = ctx.runfiles(files = staged.values() + [manifest, opa])
     runfiles = runfiles.merge(ctx.attr._launcher[0][DefaultInfo].default_runfiles)

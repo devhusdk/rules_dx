@@ -1,5 +1,6 @@
 """The platforms the Swift wrappers build for, from swift/lang.json plus iOS."""
 
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:platform_support.bzl", "compatible_with", "lang_platforms", "platform_support")
 
 _CPUS = {"arm64": "aarch64", "x86_64": "x86_64"}
@@ -10,8 +11,8 @@ PLATFORM_SUPPORT = platform_support(
     "//swift/private:defs.bzl",
     "SWIFT_COMPATIBLE_WITH",
     [["@platforms//os:ios"]] + [
-        ["@platforms//os:" + os, "@platforms//cpu:" + cpu]
-        for os, cpu in sorted(SWIFT_PLATFORMS.values())
+        platform_constraints(id)
+        for id in sorted(SWIFT_PLATFORMS)
     ],
     [Label("@platforms//os:ios")] + [
         Label("//swift/private/platforms:is_{}_{}".format(os, cpu))

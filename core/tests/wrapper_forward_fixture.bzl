@@ -1,6 +1,7 @@
 """Fake upstream rules and forwarders for the shared wrapper forward check self-test."""
 
 load("//core:conformance.bzl", "dx_wrapper_contract_tests", "dx_wrapper_forward_observations", "dx_wrapper_forward_subject")
+load("//core:platform_key.bzl", "exe_name")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_symlink_default_info", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -11,7 +12,7 @@ def _fake_upstream_impl(ctx):
         return [DefaultInfo(files = depset(ctx.files.srcs), runfiles = ctx.runfiles(files = ctx.files.srcs))] + providers
     providers.append(RunEnvironmentInfo(environment = ctx.attr.run_env, inherited_environment = ctx.attr.run_env_inherit))
     program = ctx.executable._program
-    exe = ctx.actions.declare_file(ctx.label.name + "_exe" + (".exe" if program.extension == "exe" else ""))
+    exe = ctx.actions.declare_file(exe_name(ctx.label.name + "_exe", program.extension == "exe"))
     ctx.actions.symlink(output = exe, target_file = program, is_executable = True)
     return [DefaultInfo(
         executable = exe,

@@ -1,6 +1,6 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
-load("//core:platform_key.bzl", "on_windows")
+load("//core:platform_key.bzl", "exe_name", "on_windows")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
@@ -81,7 +81,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
 
 def _dx_fuzz_run_impl(ctx):
     runner = ctx.attr.runner[0][DefaultInfo].files_to_run.executable
-    executable = ctx.actions.declare_file(ctx.label.name + (".exe" if runner.extension == "exe" else ""))
+    executable = ctx.actions.declare_file(exe_name(ctx.label.name, runner.extension == "exe"))
     ctx.actions.symlink(output = executable, target_file = runner, is_executable = True)
     runfiles = ctx.runfiles(files = [executable] + ctx.files.data).merge(ctx.attr.runner[0][DefaultInfo].default_runfiles)
     for data in ctx.attr.data:

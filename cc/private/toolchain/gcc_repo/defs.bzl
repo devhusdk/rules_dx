@@ -62,9 +62,8 @@ def _gcc_toolchain_impl(rctx):
     sha256 = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["sha256"]
     fetch_pinned(
         rctx,
-        urls = url,
+        urls = [url],
         sha256 = sha256,
-        canonical_id = url,
         auth = use_netrc(read_user_netrc(rctx), [url], {}),
     )
     _sysroot_relative_linker_scripts(rctx)

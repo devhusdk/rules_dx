@@ -1,64 +1,52 @@
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
 [
     platform(
-        name = "linux_" + cpu,
+        name = "linux_" + platform_name(key, "swift"),
         constraint_values = [
             "@llvm//constraints/cxxstdlib:libstdcxx.11.5.0",
             "@llvm//constraints/libc:gnu.2.35",
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:linux",
-        ],
+        ] + platform_constraints(key),
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
     ]
 ]
 
 [
     platform(
-        name = "exec_linux_" + cpu,
-        constraint_values = [
-            "@llvm//constraints/libc:gnu.2.35",
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:linux",
-        ],
+        name = "exec_linux_" + platform_name(key, "swift"),
+        constraint_values = ["@llvm//constraints/libc:gnu.2.35"] + platform_constraints(key),
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
     ]
 ]
 
 [
     config_setting(
-        name = "is_linux_" + cpu,
-        constraint_values = [
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:linux",
-        ],
+        name = "is_linux_" + platform_name(key, "swift"),
+        constraint_values = platform_constraints(key),
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
     ]
 ]
 
 [
     config_setting(
-        name = "is_windows_" + cpu,
-        constraint_values = [
-            "@platforms//cpu:" + cpu,
-            "@platforms//os:windows",
-        ],
+        name = "is_windows_" + platform_name(key, "swift"),
+        constraint_values = platform_constraints(key),
     )
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "windows_arm64",
+        "windows_x86_64",
     ]
 ]
 

@@ -1,4 +1,5 @@
 load("@dx_crates//dx_testing:data.bzl", "aliases")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -98,31 +99,27 @@ child_runfiles(
 
 [
     config_setting(
-        name = "nested_bazel_" + os + "_" + cpu,
-        constraint_values = [
-            "@platforms//os:" + os,
-            "@platforms//cpu:" + cpu,
-        ],
+        name = "nested_bazel_" + key,
+        constraint_values = platform_constraints(key),
     )
-    for os in [
-        "linux",
-        "macos",
-        "windows",
-    ]
-    for cpu in [
-        "aarch64",
-        "x86_64",
+    for key in [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
     ]
 ]
 
 alias(
     name = "nested_bazel_bin",
     actual = select({
-        ":nested_bazel_linux_aarch64": "@nested_bazel_linux_arm64//file",
+        ":nested_bazel_linux_arm64": "@nested_bazel_linux_arm64//file",
         ":nested_bazel_linux_x86_64": "@nested_bazel_linux_x86_64//file",
-        ":nested_bazel_macos_aarch64": "@nested_bazel_darwin_arm64//file",
+        ":nested_bazel_macos_arm64": "@nested_bazel_darwin_arm64//file",
         ":nested_bazel_macos_x86_64": "@nested_bazel_darwin_x86_64//file",
-        ":nested_bazel_windows_aarch64": "@nested_bazel_windows_arm64//file",
+        ":nested_bazel_windows_arm64": "@nested_bazel_windows_arm64//file",
         ":nested_bazel_windows_x86_64": "@nested_bazel_windows_x86_64//file",
         "//conditions:default": ":nested_bazel_unpinned",
     }),

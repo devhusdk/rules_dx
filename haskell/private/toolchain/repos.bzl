@@ -2,7 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "qualified_cells", "runtime_urls")
 
@@ -504,10 +504,9 @@ def _musl_config(rctx, cell_name):
     return config
 
 def _cross_libdir(rctx, target):
-    fetch_pinned(
+    fetch_pin(
         rctx,
-        urls = target.ghc.urls,
-        sha256 = target.ghc.sha256,
+        target.ghc,
         strip_prefix = target.ghc.strip_prefix,
         output = TARGET_DIR,
     )
@@ -538,16 +537,14 @@ def _ghc_repo_impl(rctx):
         rctx.file("REPO.bazel", "")
         rctx.file("BUILD.bazel", _UNAVAILABLE_BUILD)
         return rctx.repo_metadata(reproducible = True)
-    fetch_pinned(
+    fetch_pin(
         rctx,
-        urls = host.ghc.urls,
-        sha256 = host.ghc.sha256,
+        host.ghc,
         strip_prefix = host.ghc.strip_prefix,
     )
-    fetch_pinned(
+    fetch_pin(
         rctx,
-        urls = host.cabal.urls,
-        sha256 = host.cabal.sha256,
+        host.cabal,
         output = "cabal",
     )
     for path in GHC_DROPPED_PATHS:

@@ -1,6 +1,6 @@
 """The cached repository rule that builds one Bundler tree from the dx lock of one gem set."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin")
 load("//core/private/pins:dx_ruby.bzl", "DATA")
 
 visibility(["//ruby/..."])
@@ -62,13 +62,13 @@ def _ruby_gems_impl(rctx):
             fail("gem %s needs exactly one archive in the lock" % package["name"])
         archive = package["archives"][0]
         full_name = "%s-%s" % (package["name"], package["version"])
-        fetch_pinned(rctx, urls = archive["urls"], sha256 = archive["sha256"], download_as = "%s/%s.gem" % (_CACHE, full_name))
+        fetch_pin(rctx, archive, download_as = "%s/%s.gem" % (_CACHE, full_name))
         executables += [executable for executable in _executables(rctx, full_name) if executable not in executables]
         gems.append(":" + full_name)
         fragments.append("rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, "%s/%s.gem" % (_CACHE, full_name)))
     rctx.delete("_unpacked")
     bundler = "bundler-" + _BUNDLER["version"]
-    fetch_pinned(rctx, urls = _BUNDLER["urls"], sha256 = _BUNDLER["sha256"], download_as = "%s/%s.gem" % (_CACHE, bundler))
+    fetch_pin(rctx, _BUNDLER, download_as = "%s/%s.gem" % (_CACHE, bundler))
     gems.append(":" + bundler)
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, "%s/%s.gem" % (_CACHE, bundler)))
     gemfile = rctx.attr.gemfile

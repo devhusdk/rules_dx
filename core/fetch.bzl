@@ -24,6 +24,12 @@ def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", out
         return rctx.download(url = urls, output = download_as, sha256 = sha256, integrity = integrity, executable = executable, canonical_id = canonical_id, headers = headers, auth = auth, allow_fail = allow_fail)
     return rctx.download_and_extract(url = urls, output = output, sha256 = sha256, integrity = integrity, canonical_id = canonical_id, stripPrefix = strip_prefix, type = type, headers = headers, auth = auth, allow_fail = allow_fail)
 
+def fetch_pin(rctx, pin, **kwargs):
+    """Downloads the pin, a struct or dict with urls and sha256, through fetch_pinned."""
+    if type(pin) == "dict":
+        return fetch_pinned(rctx, urls = pin["urls"], sha256 = pin["sha256"], **kwargs)
+    return fetch_pinned(rctx, urls = pin.urls, sha256 = pin.sha256, **kwargs)
+
 def _under(output, path):
     return path if output == "." else output + "/" + path
 

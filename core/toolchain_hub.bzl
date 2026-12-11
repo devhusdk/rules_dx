@@ -3,7 +3,7 @@
 load(":cell_archive.bzl", "cell_repo")
 load(":platform_key.bzl", "platform_constraints", "platform_key")
 
-visibility(["//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//qt/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
+visibility(["//android/...", "//cc/...", "//core/...", "//cuda/...", "//d/...", "//deploy/...", "//elixir/...", "//erlang/...", "//fortran/...", "//haskell/...", "//lua/...", "//msix/...", "//ocaml/...", "//powershell/...", "//python/...", "//qt/...", "//rust/...", "//scala/...", "//swift/...", "//tools/..."])
 
 def toolchain_target(name, toolchain, toolchain_type, exec_compatible_with = None, target_compatible_with = None, target_settings = None, visibility = None):
     """Returns one toolchain() target; attributes left as None are omitted."""

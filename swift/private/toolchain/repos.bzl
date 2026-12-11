@@ -1,6 +1,6 @@
 """Repository rules for the Swift Linux toolchain and the stub of the Windows one."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell")
 
 SWIFT_LINUX_CPUS = ["aarch64", "x86_64"]
@@ -157,7 +157,7 @@ _PATCHELF = "_patchelf"
 def _fetch_pinned_tool(repository_ctx, cells, cell, output):
     """Downloads the cell's pin of a dx_pins tool into output and returns the path of its binary."""
     pin = json.decode(cells)[cell]
-    fetch_pinned(repository_ctx, urls = pin["urls"], sha256 = pin["sha256"], output = output, strip_prefix = pin.get("strip_prefix", ""))
+    fetch_pin(repository_ctx, pin, output = output, strip_prefix = pin.get("strip_prefix", ""))
     return repository_ctx.path(output + "/" + pin["binary"])
 
 def _linux_host(repository_ctx):

@@ -1,6 +1,7 @@
 use super::test_support::{Harness, encode_bep, install_fake_bazel};
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
+use dx_plan::args::parse_with;
 use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use quality_result::proto::FileSnapshot;
@@ -240,12 +241,16 @@ fn assert_terminal_failure(outcome: &Outcome, code: &str, cause: &str, exit: i32
 
 #[test]
 fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
+    let cwd = ["build", "--cwd", "src"];
+    assert!(
+        parse_with(&cwd, &|_: &str| None).is_err(),
+        "dx {cwd:?} must be rejected by the parser"
+    );
     let consumer = Consumer::new();
     for (flags, env) in JSON_MODES {
         for (args, code) in [
             (vec!["build", "no/such/path"], "invalid_scope"),
             (vec!["run", "no/such/path"], "invalid_scope"),
-            (vec!["build", "--cwd", "src"], "invalid_arguments"),
             (vec!["build", "--dry-run"], "invalid_arguments"),
         ] {
             let outcome = consumer.run(&with_mode(&args, flags), env, true);

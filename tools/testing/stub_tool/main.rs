@@ -95,6 +95,21 @@ fn reject_ref(args: &[String]) -> Result<ExitCode, io::Error> {
     status(0)
 }
 
+fn sidecar(args: &[String]) -> Result<ExitCode, io::Error> {
+    let me = env::current_exe()?;
+    let beside = |extension: &str| me.with_extension(extension);
+    let mut lines = String::new();
+    for arg in args {
+        lines.push_str(arg);
+        lines.push('\n');
+    }
+    fs::write(beside("args"), lines)?;
+    io::stdout().write_all(&fs::read(beside("stdout")).unwrap_or_default())?;
+    io::stderr().write_all(&fs::read(beside("stderr")).unwrap_or_default())?;
+    let code = fs::read_to_string(beside("exit")).ok();
+    status(code.and_then(|text| text.trim().parse().ok()).unwrap_or(0))
+}
+
 fn run(args: &[String]) -> Result<ExitCode, io::Error> {
     let name = mode().unwrap_or_default();
     match name.as_str() {
@@ -158,6 +173,7 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             writeln!(io::stdout(), "tool 1.2.3")?;
             Ok(ExitCode::SUCCESS)
         }
+        "sidecar" => sidecar(args),
         "succeed" => Ok(ExitCode::SUCCESS),
         "no-such-remote" => {
             writeln!(io::stdout(), "https://github.com/owner/repo.git")?;

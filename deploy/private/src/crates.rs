@@ -231,7 +231,7 @@ pub(crate) fn crates_build_vendor(
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)?;
             }
-            dx_atomic_fs::copy_atomic(src, &dest)?;
+            dx_atomic_fs::copy_scratch(src, &dest)?;
             let got = dx_digest::sha256_file_hex(&dest)?;
             if want != got {
                 return Err(io::Error::new(

@@ -304,7 +304,7 @@ fn rc_files(
 ) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if read_user_rc {
-        files.extend(super::system_rc(env_get, cfg!(windows)));
+        files.extend(super::system_rc(env_get, Os::host()));
     }
     files.push(workspace.join(".bazelrc"));
     if read_user_rc {

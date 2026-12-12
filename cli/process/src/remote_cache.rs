@@ -3,6 +3,7 @@
 mod tests;
 
 use core::time::Duration;
+use dx_path::host::Os;
 use std::fs;
 use std::io;
 use std::net::{TcpStream, ToSocketAddrs as _};
@@ -172,12 +173,13 @@ impl RemoteState {
         else {
             return Ok(());
         };
-        let extension = if cfg!(windows) { "cmd" } else { "sh" };
+        let os = Os::host();
+        let extension = if os == Os::Windows { "cmd" } else { "sh" };
         let path = cache_dir
             .join("dx")
             .join("remote-cache")
             .join(format!("{}-{header}.{extension}", self.host));
-        let script = helper_script(header, &self.key_envs, &self.key_files, cfg!(windows));
+        let script = helper_script(header, &self.key_envs, &self.key_files, os);
         if fs::read_to_string(&path).ok().as_deref() != Some(script.as_str()) {
             dx_atomic_fs::write_atomic(&path, script.as_bytes())?;
             dx_os_sys::fs::set_executable(&path)?;
@@ -279,8 +281,8 @@ pub fn key_files(env_get: &dyn Fn(&str) -> Option<String>, host: &str) -> Vec<Pa
     files
 }
 
-fn helper_script(header: &str, envs: &[&str], files: &[PathBuf], windows: bool) -> String {
-    if windows {
+fn helper_script(header: &str, envs: &[&str], files: &[PathBuf], os: Os) -> String {
+    if os == Os::Windows {
         let reads: String = envs
             .iter()
             .map(|name| format!("if not defined key set \"key=%{name}%\"\r\n"))

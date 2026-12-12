@@ -409,6 +409,7 @@ pub(super) fn module_cache<'a>(
     runner: &'a dyn QueryRunner,
     registries: &[&[module_inputs::RegistryFile]],
 ) -> impl Fn(&str) -> Option<String> + 'a {
+    use dx_path::host::Os;
     use dx_process::rc;
     use std::env;
     use std::fs;
@@ -417,6 +418,7 @@ pub(super) fn module_cache<'a>(
         workspace,
         &|path| fs::read_to_string(path).ok(),
         startup_options,
+        Os::host(),
     );
     let urls: BTreeMap<String, String> = registries
         .iter()

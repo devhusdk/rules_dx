@@ -12,6 +12,7 @@ use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use core::mem;
 use dx_error::stdio;
+use dx_path::host::Os;
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -446,7 +447,7 @@ impl BazelRcPolicy {
             remote_cache_read_only: is_ci_value(env_get("DX_REMOTE_CACHE_READ_ONLY").as_deref()),
             sandbox_base: choose_sandbox_base(
                 &lines,
-                cfg!(target_os = "linux"),
+                Os::host(),
                 ci,
                 crate::disk_space(Path::new(SHM_DIR)).map(|space| space.free),
             ),
@@ -646,12 +647,12 @@ fn nested_shared_dir(lines: &[sections::Line]) -> Option<PathBuf> {
 
 fn choose_sandbox_base(
     lines: &[sections::Line],
-    linux: bool,
+    os: Os,
     ci: bool,
     shm_free: Option<u64>,
 ) -> Option<String> {
     let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
-    (linux && !ci && roomy && !sections::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
+    (os == Os::Linux && !ci && roomy && !sections::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
         .then(|| SHM_DIR.to_owned())
 }
 
@@ -844,16 +845,12 @@ fn home_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     dx_path::host::home_with(env_get).map(PathBuf::from)
 }
 
-pub(crate) fn system_rc(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    windows: bool,
-) -> Option<PathBuf> {
-    if windows {
-        env_get("ProgramData")
+pub(crate) fn system_rc(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<PathBuf> {
+    match os {
+        Os::Windows => env_get("ProgramData")
             .filter(|value| !value.is_empty())
-            .map(|data| PathBuf::from(data).join("bazel.bazelrc"))
-    } else {
-        Some(PathBuf::from("/etc/bazel.bazelrc"))
+            .map(|data| PathBuf::from(data).join("bazel.bazelrc")),
+        _ => Some(PathBuf::from("/etc/bazel.bazelrc")),
     }
 }
 
@@ -864,6 +861,7 @@ pub fn repository_caches(
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
     startup_options: &[String],
+    os: Os,
 ) -> Vec<PathBuf> {
     let lines = sections::load_rc(env_get, workspace, read_file, true, startup_options);
     let mut flagged = Vec::new();
@@ -914,7 +912,7 @@ pub fn repository_caches(
         bases.push(PathBuf::from("/private/var/tmp"));
         bases.extend(
             non_empty("USERPROFILE")
-                .filter(|_| cfg!(windows))
+                .filter(|_| os == Os::Windows)
                 .map(PathBuf::from),
         );
         for base in bases {

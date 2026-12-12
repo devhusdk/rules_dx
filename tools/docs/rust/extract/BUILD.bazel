@@ -24,7 +24,10 @@ rust_library(
     crate_name = "dx_docs_rust_extract",
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
-    deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/path:dx_path",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
 )
 
 rust_binary(
@@ -51,6 +54,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/ir/ir:documentation_ir",
     ],

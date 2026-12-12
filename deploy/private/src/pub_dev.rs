@@ -16,6 +16,7 @@ use core::error;
 use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
+use dx_path::host::Os;
 use dx_process_core::capture::RunError;
 use std::env;
 use std::env::JoinPathsError;
@@ -446,9 +447,9 @@ fn link_entry(from: &Path, to: &Path) -> io::Result<()> {
     linked.or_else(|_| link_or_copy(from, to))
 }
 
-fn write_flutter_shim(bin: &Path, dart: &Path) -> io::Result<()> {
+fn write_flutter_shim(bin: &Path, dart: &Path, os: Os) -> io::Result<()> {
     let dart = dart.display().to_string();
-    if cfg!(windows) {
+    if os == Os::Windows {
         if dart.contains(['%', '"', '^', '!', '\r', '\n']) {
             return Err(io::Error::other(format!(
                 "unsafe character in dart path {dart}"
@@ -500,7 +501,7 @@ fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubErro
             link_entry(&from, &to).map_err(fail)?;
         }
     }
-    write_flutter_shim(&bin, &dart).map_err(fail)?;
+    write_flutter_shim(&bin, &dart, Os::host()).map_err(fail)?;
     Ok(dart)
 }
 
@@ -926,6 +927,33 @@ mod tests {
             ])
         } else {
             Env::from([("PATH", "")])
+        }
+    }
+
+    #[test]
+    fn the_flutter_shim_is_a_batch_file_on_windows_and_a_script_elsewhere() {
+        let scratch = scratch_dir();
+        let bin = scratch.path();
+        write_flutter_shim(bin, Path::new("C:/dart/dart.exe"), Os::Windows).unwrap();
+        assert_eq!(
+            fs::read_to_string(bin.join("flutter.bat")).unwrap(),
+            "@echo off\r\n\"C:/dart/dart.exe\" pub %*\r\n"
+        );
+        assert!(!bin.join("flutter").exists());
+        let unsafe_dart = write_flutter_shim(bin, Path::new("C:/100%/dart.exe"), Os::Windows);
+        assert!(
+            unsafe_dart
+                .unwrap_err()
+                .to_string()
+                .contains("unsafe character")
+        );
+        for os in [Os::Linux, Os::Macos] {
+            write_flutter_shim(bin, Path::new("/sdk/dart"), os).unwrap();
+            assert!(
+                fs::read_to_string(bin.join("flutter"))
+                    .unwrap()
+                    .starts_with("#!/bin/sh\nexec ")
+            );
         }
     }
 

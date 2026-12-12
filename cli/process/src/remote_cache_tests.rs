@@ -133,7 +133,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
 fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
     let file = PathBuf::from("/home/u/.config/dx/remote-cache/it's");
     let envs = [KEY_ENV, BUILDBUDDY_KEY_ENV];
-    let posix = helper_script(HEADER, &envs, core::slice::from_ref(&file), false);
+    let posix = helper_script(HEADER, &envs, core::slice::from_ref(&file), Os::Linux);
     assert!(posix.starts_with("#!/bin/sh\n"), "{posix}");
     let dx_env = posix.find("${DX_REMOTE_CACHE_KEY:-}").expect("dx variable");
     let buildbuddy_env = posix
@@ -145,7 +145,7 @@ fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
         "{posix}"
     );
     assert!(posix.contains("x-buildbuddy-api-key"), "{posix}");
-    let windows = helper_script(HEADER, &envs, &[file], true);
+    let windows = helper_script(HEADER, &envs, &[file], Os::Windows);
     assert!(windows.contains("set /p key=<"), "{windows}");
     assert!(windows.contains("%DX_REMOTE_CACHE_KEY%"), "{windows}");
 }

@@ -91,10 +91,110 @@ mod tests {
 
     #[test]
     fn call_deadline_follows_the_test_timeout_above_the_floor() {
-        assert_eq!(call_deadline(None), CALL_DEADLINE_FLOOR);
-        assert_eq!(call_deadline(Some("junk")), CALL_DEADLINE_FLOOR);
-        assert_eq!(call_deadline(Some("60")), CALL_DEADLINE_FLOOR);
-        assert_eq!(call_deadline(Some("3000")), Duration::from_secs(2970));
+        for (os, floor) in [(Os::Linux, 300), (Os::Macos, 300), (Os::Windows, 1500)] {
+            let floor = Duration::from_secs(floor);
+            assert_eq!(call_deadline_floor(os), floor);
+            assert_eq!(call_deadline(os, None), floor);
+            assert_eq!(call_deadline(os, Some("junk")), floor);
+            assert_eq!(call_deadline(os, Some("60")), floor);
+            assert_eq!(call_deadline(os, Some("3000")), Duration::from_secs(2970));
+        }
+        assert_eq!(
+            call_deadline(Os::Linux, Some("1000")),
+            Duration::from_secs(970)
+        );
+        assert_eq!(
+            call_deadline(Os::Windows, Some("1000")),
+            Duration::from_mins(25)
+        );
+    }
+
+    #[test]
+    fn nested_root_is_hashed_only_on_windows() {
+        let tmpdir = Path::new("/t/tmp");
+        assert_eq!(nested_root(Os::Linux, tmpdir), tmpdir.join("nested"));
+        assert_eq!(nested_root(Os::Macos, tmpdir), tmpdir.join("nested"));
+        assert_eq!(nested_root(Os::Windows, tmpdir), windows_root(tmpdir));
+        assert_ne!(nested_root(Os::Windows, tmpdir), tmpdir.join("nested"));
+    }
+
+    #[test]
+    fn only_windows_resets_the_home_and_pins_the_output_base() {
+        let home = Path::new("/h");
+        let root = Path::new("/h/w");
+        assert!(!resets_home(Os::Linux));
+        assert!(!resets_home(Os::Macos));
+        assert!(resets_home(Os::Windows));
+        assert_eq!(output_base_flag(Os::Linux, home, root), None);
+        assert_eq!(output_base_flag(Os::Macos, home, root), None);
+        assert_eq!(
+            output_base_flag(Os::Windows, home, root),
+            Some(windows_output_base(home, root))
+        );
+    }
+
+    #[test]
+    fn the_output_user_root_is_shared_except_on_windows() {
+        let home = Path::new("/h");
+        let shared = Path::new("/s");
+        for os in [Os::Linux, Os::Macos] {
+            let root = output_user_root(os, Some(shared), home);
+            assert!(root.starts_with(shared.join(OUTPUT_ROOTS)), "{root:?}");
+            assert_eq!(output_user_root(os, None, home), home.join(USER_ROOT));
+        }
+        assert_eq!(
+            output_user_root(Os::Windows, Some(shared), home),
+            home.join(USER_ROOT)
+        );
+        assert_eq!(
+            output_user_root(Os::Windows, None, home),
+            home.join(USER_ROOT)
+        );
+    }
+
+    #[test]
+    fn the_sh_toolchain_skips_linux_and_an_empty_path() {
+        assert!(!sh_toolchain_applies(Os::Linux, "/bin/bash"));
+        assert!(sh_toolchain_applies(Os::Macos, "/bin/bash"));
+        assert!(sh_toolchain_applies(Os::Windows, "/bin/bash"));
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(!sh_toolchain_applies(os, ""));
+        }
+    }
+
+    #[test]
+    fn only_windows_rechecks_command_lines_before_killing() {
+        assert!(!rechecks_command_line(Os::Linux));
+        assert!(!rechecks_command_line(Os::Macos));
+        assert!(rechecks_command_line(Os::Windows));
+    }
+
+    #[test]
+    fn only_windows_falls_back_to_remove_dir_for_an_entry() {
+        let dir = scratch("nested-remove-entry-");
+        let sub = dir.path().join("sub");
+        fs::create_dir_all(&sub).expect("mkdir");
+        assert!(remove_entry(Os::Linux, &sub).is_err());
+        assert!(remove_entry(Os::Macos, &sub).is_err());
+        assert!(sub.exists());
+        remove_entry(Os::Windows, &sub).expect("remove dir");
+        assert!(!sub.exists());
+        let file = dir.path().join("f");
+        fs::write(&file, "x").expect("write");
+        remove_entry(Os::Linux, &file).expect("remove file");
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn matching_folds_case_only_on_windows() {
+        assert_eq!(normalized(Os::Linux, r"C:\A\b"), "C:/A/b");
+        assert_eq!(normalized(Os::Macos, r"C:\A\b"), "C:/A/b");
+        assert_eq!(normalized(Os::Windows, r"C:\A\b"), "c:/a/b");
+        let flag = "--workspace_directory=";
+        let line = "java --workspace_directory=C:/Users/ME/w";
+        assert!(names_dir(Os::Windows, line, flag, "c:/users/me/w"));
+        assert!(!names_dir(Os::Linux, line, flag, "c:/users/me/w"));
+        assert!(!names_dir(Os::Macos, line, flag, "c:/users/me/w"));
     }
 
     fn config(root: &Path, bazel: &Path) -> Config {
@@ -230,12 +330,7 @@ mod tests {
     fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
         let fixture = Fixture::new();
         let tmpdir = fixture.tmpdir();
-        let expected = if cfg!(windows) {
-            windows_root(&tmpdir)
-        } else {
-            tmpdir.join("nested")
-        };
-        assert_eq!(fixture.config(&[]).root, expected);
+        assert_eq!(fixture.config(&[]).root, nested_root(Os::host(), &tmpdir));
         let bazel = fixture.dir.path().join("bazel").into_os_string();
         let error = Config::from_parts(&lookup(vec![(PINNED_ENV, bazel)]), &resolve)
             .expect_err("no tmpdir");
@@ -624,7 +719,7 @@ mod tests {
         })
         .expect("server");
         let user_root = server.user_root();
-        if cfg!(windows) {
+        if matches!(Os::host(), Os::Windows) {
             assert_eq!(user_root, server.home().join(USER_ROOT));
             return;
         }
@@ -850,7 +945,8 @@ mod portable_tests {
             let (_, value) = command.get_envs().find(|&(key, _)| key == "BAZEL_SH")?;
             value.map(|text| text.to_string_lossy().into_owned())
         };
-        let toolchain = sh_toolchain_applies().then(|| SH_TOOLCHAIN_PATH.to_owned());
+        let toolchain = sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH)
+            .then(|| SH_TOOLCHAIN_PATH.to_owned());
         assert_eq!(bazel_sh(&[]), toolchain);
         assert_eq!(
             bazel_sh(&[("BAZEL_SH", "/mine/bash")]).as_deref(),
@@ -983,46 +1079,76 @@ mod portable_tests {
     fn workspace_match_accepts_backslashes_case_verbatim_prefix_and_quotes() {
         let flag = "--workspace_directory=";
         let line = "java.exe \"--workspace_directory=C:\\Users\\me\\.dxnb\\0\\w\\consumer\" --x";
-        assert!(names_dir(line, flag, "C:/Users/me/.dxnb/0/w"));
-        assert!(names_dir(line, flag, r"\\?\C:\Users\me\.dxnb\0\w"));
-        assert!(names_dir(line, flag, "C:/Users/me/.dxnb/0/w/consumer"));
+        assert!(names_dir(Os::host(), line, flag, "C:/Users/me/.dxnb/0/w"));
+        assert!(names_dir(
+            Os::host(),
+            line,
+            flag,
+            r"\\?\C:\Users\me\.dxnb\0\w"
+        ));
+        assert!(names_dir(
+            Os::host(),
+            line,
+            flag,
+            "C:/Users/me/.dxnb/0/w/consumer"
+        ));
         assert_eq!(
-            names_dir(line, flag, "c:/users/ME/.dxnb/0/w"),
-            cfg!(windows)
+            names_dir(Os::host(), line, flag, "c:/users/ME/.dxnb/0/w"),
+            matches!(Os::host(), Os::Windows)
         );
         assert!(names_dir(
+            Os::host(),
             "java\0--output_user_root=/b/0/u\0x",
             "",
             "/b/0/u"
         ));
-        assert!(names_dir("--workspace_directory=/a/ws", flag, "/a/ws/"));
+        assert!(names_dir(
+            Os::host(),
+            "--workspace_directory=/a/ws",
+            flag,
+            "/a/ws/"
+        ));
         let share = r"java.exe --workspace_directory=\\?\UNC\srv\s\w --x";
-        assert!(names_dir(share, flag, r"\\srv\s\w"));
-        assert!(names_dir(share, flag, r"\\?\UNC\srv\s\w"));
-        assert!(!names_dir(share, flag, r"UNC\srv\s\w"));
+        assert!(names_dir(Os::host(), share, flag, r"\\srv\s\w"));
+        assert!(names_dir(Os::host(), share, flag, r"\\?\UNC\srv\s\w"));
+        assert!(!names_dir(Os::host(), share, flag, r"UNC\srv\s\w"));
     }
 
     #[test]
     fn workspace_match_rejects_a_sibling_prefix() {
         let flag = "--workspace_directory=";
         assert!(!names_dir(
+            Os::host(),
             "java --workspace_directory=/a/ws2",
             flag,
             "/a/ws"
         ));
         assert!(!names_dir(
+            Os::host(),
             "java --workspace_directory=/a/ws2/x",
             flag,
             "/a/ws"
         ));
         assert!(!names_dir(
+            Os::host(),
             "java --x--workspace_directory=/a/ws",
             flag,
             "/a/ws"
         ));
-        assert!(!names_dir("java --output_user_root=/b/0/u2", "", "/b/0/u"));
-        assert!(!names_dir("java --workspace_directory=/a/ws", flag, ""));
+        assert!(!names_dir(
+            Os::host(),
+            "java --output_user_root=/b/0/u2",
+            "",
+            "/b/0/u"
+        ));
+        assert!(!names_dir(
+            Os::host(),
+            "java --workspace_directory=/a/ws",
+            flag,
+            ""
+        ));
         assert!(names_dir(
+            Os::host(),
             "java --workspace_directory=/a/ws2 --workspace_directory=/a/ws/c",
             flag,
             "/a/ws"
@@ -1292,6 +1418,7 @@ use std::time::Instant;
 
 use core::ops::Deref;
 use dx_os_sys::exit;
+use dx_path::host::Os;
 #[cfg(unix)]
 use dx_process_core::lifecycle::Exit;
 #[cfg(unix)]
@@ -1364,7 +1491,12 @@ const REAP_ENV: &str = "DX_NESTED_REAP";
 const REAPER_LOG: &str = "reaper.log";
 const REAPER_WAITING: &str = "nested bazel reaper: waiting for owner";
 
-const CALL_DEADLINE_FLOOR: Duration = Duration::from_secs(if cfg!(windows) { 1500 } else { 300 });
+const fn call_deadline_floor(os: Os) -> Duration {
+    Duration::from_secs(match os {
+        Os::Windows => 1500,
+        _ => 300,
+    })
+}
 
 const CALL_DEADLINE_MARGIN: Duration = Duration::from_secs(30);
 
@@ -1418,11 +1550,7 @@ impl Config {
         let tmpdir = env_path(lookup, TMPDIR_ENV).ok_or_else(|| {
             format!("{TMPDIR_ENV} is not set; a nested Bazel runs only inside a test")
         })?;
-        let root = if cfg!(windows) {
-            windows_root(&tmpdir)
-        } else {
-            tmpdir.join("nested")
-        };
+        let root = nested_root(Os::host(), &tmpdir);
         let heap = text("DX_NESTED_BAZEL_HEAP")
             .filter(|heap| !heap.is_empty())
             .unwrap_or_else(|| DEFAULT_HEAP.to_owned());
@@ -1532,7 +1660,7 @@ impl Server {
     #[inline]
     pub fn acquire(config: Config) -> Result<Self, String> {
         let home = config.root.clone();
-        let user_root = output_user_root(config.shared.as_deref(), &home);
+        let user_root = output_user_root(Os::host(), config.shared.as_deref(), &home);
         let mut server = Self {
             config,
             home,
@@ -1540,7 +1668,7 @@ impl Server {
             reaper: None,
             user_root,
         };
-        if cfg!(windows) {
+        if resets_home(Os::host()) {
             reset(&server.home)?;
         }
         for dir in [server.home.join(WORKSPACES), server.home.join(HOME_DIR)] {
@@ -1561,7 +1689,7 @@ impl Server {
                 Err(error) => {
                     shared::warn(&format!("nested bazel: {error}; using private caches"));
                     server.config.shared = None;
-                    server.user_root = output_user_root(None, &server.home);
+                    server.user_root = output_user_root(Os::host(), None, &server.home);
                 }
             }
         }
@@ -1981,6 +2109,13 @@ fn fnv1a(text: &str) -> u64 {
         })
 }
 
+fn nested_root(os: Os, tmpdir: &Path) -> PathBuf {
+    match os {
+        Os::Windows => windows_root(tmpdir),
+        _ => tmpdir.join("nested"),
+    }
+}
+
 fn windows_root(tmpdir: &Path) -> PathBuf {
     let hash = fnv1a(&tmpdir.to_string_lossy());
     let mut root = PathBuf::new();
@@ -1990,13 +2125,21 @@ fn windows_root(tmpdir: &Path) -> PathBuf {
     root.join(format!("n{:06x}", hash >> 40i32))
 }
 
-fn output_user_root(shared: Option<&Path>, home: &Path) -> PathBuf {
+fn output_user_root(os: Os, shared: Option<&Path>, home: &Path) -> PathBuf {
     match shared {
-        Some(root) if !cfg!(windows) => root
+        Some(root) if !matches!(os, Os::Windows) => root
             .join(OUTPUT_ROOTS)
             .join(format!("{:016x}", fnv1a(&home.to_string_lossy()))),
         _ => home.join(USER_ROOT),
     }
+}
+
+fn output_base_flag(os: Os, home: &Path, root: &Path) -> Option<String> {
+    matches!(os, Os::Windows).then(|| windows_output_base(home, root))
+}
+
+const fn resets_home(os: Os) -> bool {
+    matches!(os, Os::Windows)
 }
 
 fn windows_output_base(home: &Path, root: &Path) -> String {
@@ -2043,6 +2186,14 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
+fn remove_entry(os: Os, path: &Path) -> Result<(), Error> {
+    fs::remove_file(path).or_else(|error| match os {
+        Os::Windows => fs::remove_dir(path)
+            .map_err(|dir_error| Error::new(error.kind(), format!("{error}; {dir_error}"))),
+        _ => Err(error),
+    })
+}
+
 #[inline]
 pub fn reset(root: &Path) -> Result<(), String> {
     fs::create_dir_all(root)
@@ -2056,15 +2207,7 @@ pub fn reset(root: &Path) -> Result<(), String> {
             dx_os_sys::fs::make_writable(&path);
             fs::remove_dir_all(&path)
         } else {
-            fs::remove_file(&path).or_else(|error| {
-                if cfg!(windows) {
-                    fs::remove_dir(&path).map_err(|dir_error| {
-                        Error::new(error.kind(), format!("{error}; {dir_error}"))
-                    })
-                } else {
-                    Err(error)
-                }
-            })
+            remove_entry(Os::host(), &path)
         };
         removed.map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
     }
@@ -2366,18 +2509,17 @@ fn alive_unix(pid: u32) -> bool {
     signal::alive(pid) && !procs::zombie(pid)
 }
 
-fn normalized(text: &str) -> String {
+fn normalized(os: Os, text: &str) -> String {
     let slashed_text = dx_path::without_verbatim_in(&text.replace('\\', "/"));
-    if cfg!(windows) {
-        slashed_text.to_lowercase()
-    } else {
-        slashed_text
+    match os {
+        Os::Windows => slashed_text.to_lowercase(),
+        _ => slashed_text,
     }
 }
 
-fn names_dir(cmdline: &str, flag: &str, dir: &str) -> bool {
-    let line = normalized(cmdline);
-    let normal_dir = normalized(dir);
+fn names_dir(os: Os, cmdline: &str, flag: &str, dir: &str) -> bool {
+    let line = normalized(os, cmdline);
+    let normal_dir = normalized(os, dir);
     let trimmed = normal_dir.trim_end_matches('/');
     if trimmed.is_empty() {
         return false;
@@ -2409,7 +2551,7 @@ fn names_dir(cmdline: &str, flag: &str, dir: &str) -> bool {
 fn owned_in(processes: &Processes, pid: u32, user_root: &Path) -> bool {
     processes
         .command_line(pid)
-        .is_some_and(|line| names_dir(&line, "", &user_root.to_string_lossy()))
+        .is_some_and(|line| names_dir(Os::host(), &line, "", &user_root.to_string_lossy()))
 }
 
 #[cfg(test)]
@@ -2462,7 +2604,7 @@ fn workspace_prefixes(workspaces: &Path) -> Vec<String> {
 fn in_workspaces(cmdline: &str, prefixes: &[String]) -> bool {
     prefixes
         .iter()
-        .any(|prefix| names_dir(cmdline, "--workspace_directory=", prefix))
+        .any(|prefix| names_dir(Os::host(), cmdline, "--workspace_directory=", prefix))
 }
 
 #[must_use]
@@ -2498,7 +2640,7 @@ fn slot_servers(user_root: &Path, workspaces: &Path) -> Vec<u32> {
 }
 
 fn slot_owns(cmdline: &str, user_root: &Path, workspaces: &Path) -> bool {
-    names_dir(cmdline, "", &user_root.to_string_lossy())
+    names_dir(Os::host(), cmdline, "", &user_root.to_string_lossy())
         || in_workspaces(cmdline, &workspace_prefixes(workspaces))
 }
 
@@ -2512,7 +2654,9 @@ fn kill_slot_servers(user_root: &Path, workspaces: &Path) -> Vec<u32> {
 #[inline]
 pub fn kill_servers(user_root: &Path) -> Vec<u32> {
     let root = user_root.to_string_lossy();
-    kill_pids(servers(user_root), &|line| names_dir(line, "", &root))
+    kill_pids(servers(user_root), &|line| {
+        names_dir(Os::host(), line, "", &root)
+    })
 }
 
 #[must_use]
@@ -2524,13 +2668,17 @@ pub fn kill_servers_in_workspaces(workspaces: &Path) -> Vec<u32> {
     })
 }
 
+const fn rechecks_command_line(os: Os) -> bool {
+    matches!(os, Os::Windows)
+}
+
 fn kill_pids(mut pids: Vec<u32>, still_ours: &dyn Fn(&str) -> bool) -> Vec<u32> {
     pids.sort_unstable();
     pids.dedup();
     if pids.is_empty() {
         return pids;
     }
-    if cfg!(windows) {
+    if rechecks_command_line(Os::host()) {
         let processes = Processes::snapshot();
         pids.retain(|pid| {
             processes
@@ -2555,8 +2703,8 @@ fn stripped(key: &str) -> bool {
             .any(|prefix| key.starts_with(prefix))
 }
 
-const fn sh_toolchain_applies() -> bool {
-    !cfg!(target_os = "linux") && !SH_TOOLCHAIN_PATH.is_empty()
+const fn sh_toolchain_applies(os: Os, path: &str) -> bool {
+    !matches!(os, Os::Linux) && !path.is_empty()
 }
 
 fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front: &[&Path]) {
@@ -2573,7 +2721,7 @@ fn apply_env_at(home: &Path, command: &mut Command, envs: &[(&str, &str)], front
     let user_home = home.join(HOME_DIR);
     let _home = command.env("HOME", &user_home);
     let _profile = command.env("USERPROFILE", &user_home);
-    if sh_toolchain_applies() {
+    if sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH) {
         let _sh = command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
     }
     let mut path = None;
@@ -2605,8 +2753,8 @@ fn wrapper_at(home: &Path) -> PathBuf {
 fn bazel_command_at(home: &Path, root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Command {
     let mut command = Command::new(wrapper_at(home));
     let _startup = command.current_dir(root).args(STARTUP);
-    if cfg!(windows) {
-        let _base = command.arg(windows_output_base(home, root));
+    if let Some(flag) = output_base_flag(Os::host(), home, root) {
+        let _base = command.arg(flag);
     }
     let _args = command.args(args);
     apply_env_at(home, &mut command, envs, &[]);
@@ -2691,11 +2839,12 @@ fn reap(owner: &str, workspaces: &Path) -> i32 {
     0
 }
 
-fn call_deadline(test_timeout: Option<&str>) -> Duration {
+fn call_deadline(os: Os, test_timeout: Option<&str>) -> Duration {
+    let floor = call_deadline_floor(os);
     test_timeout
         .and_then(|value| value.trim().parse::<u64>().ok())
         .map(|secs| Duration::from_secs(secs).saturating_sub(CALL_DEADLINE_MARGIN))
-        .map_or(CALL_DEADLINE_FLOOR, |limit| limit.max(CALL_DEADLINE_FLOOR))
+        .map_or(floor, |limit| limit.max(floor))
 }
 
 fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> {
@@ -2749,7 +2898,7 @@ fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
 #[track_caller]
 #[inline]
 pub fn capture(mut command: Command, what: &str) -> Run {
-    let limit = call_deadline(env::var("TEST_TIMEOUT").ok().as_deref());
+    let limit = call_deadline(Os::host(), env::var("TEST_TIMEOUT").ok().as_deref());
     let head = command_head(&command);
     let started = Instant::now();
     let run = output_within(&mut command, limit);

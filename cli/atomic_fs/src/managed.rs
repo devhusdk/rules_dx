@@ -1,4 +1,4 @@
-use dx_os_sys_core::fs::{symlink_dir, symlink_file};
+use dx_os_sys_core::fs::{is_link, symlink_dir, symlink_file};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -34,7 +34,7 @@ pub enum PointerKind {
 #[inline]
 pub fn classify(path: &Path) -> io::Result<EntryKind> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => Ok(EntryKind::Link),
+        Ok(_) if is_link(path) => Ok(EntryKind::Link),
         Ok(meta) if meta.is_dir() => Ok(EntryKind::Directory),
         Ok(_) => Ok(EntryKind::File),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(EntryKind::Missing),

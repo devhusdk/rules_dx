@@ -150,6 +150,139 @@ pub fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
     return std::os::windows::fs::symlink_dir(target, link);
 }
 
+/// Creates a directory link: a junction on Windows (no privilege needed), a symlink on unix.
+#[inline]
+pub fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return junction::create(target, link);
+}
+
+/// Returns true when the path is a symlink or a Windows junction.
+#[inline]
+#[must_use]
+pub fn is_link(path: &Path) -> bool {
+    #[cfg(unix)]
+    return std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    #[cfg(windows)]
+    return junction::is_link(path);
+}
+
+/// Reads the target of a symlink or a Windows junction.
+#[inline]
+pub fn read_dir_link(path: &Path) -> io::Result<std::path::PathBuf> {
+    std::fs::read_link(path)
+}
+
+#[cfg(windows)]
+mod junction {
+    use std::fs::{self, OpenOptions};
+    use std::io;
+    use std::os::windows::ffi::OsStrExt as _;
+    use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+    use std::os::windows::io::AsRawHandle as _;
+    use std::path::Path;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
+    use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
+
+    const HEADER_LEN: usize = 8;
+    const MOUNT_POINT_FIELDS_LEN: usize = 8;
+    const MAX_REPARSE_DATA_LEN: usize = 16 * 1024 - HEADER_LEN;
+
+    pub(super) fn is_link(path: &Path) -> bool {
+        fs::symlink_metadata(path).is_ok_and(|meta| {
+            meta.file_type().is_symlink()
+                || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+                    && fs::read_link(path).is_ok())
+        })
+    }
+
+    pub(super) fn create(target: &Path, link: &Path) -> io::Result<()> {
+        let absolute = if target.is_relative() {
+            link.parent()
+                .map_or_else(|| target.to_path_buf(), |parent| parent.join(target))
+        } else {
+            target.to_path_buf()
+        };
+        let absolute = std::path::absolute(absolute)?;
+        let buffer = mount_point_buffer(&absolute)?;
+        fs::DirBuilder::new().create(link)?;
+        let result = set_reparse_point(link, &buffer);
+        if result.is_err() {
+            drop(fs::remove_dir(link));
+        }
+        result
+    }
+
+    fn mount_point_buffer(absolute: &Path) -> io::Result<Vec<u8>> {
+        let full: Vec<u16> = absolute.as_os_str().encode_wide().collect();
+        let verbatim: Vec<u16> = r"\\?\".encode_utf16().collect();
+        let print = full.strip_prefix(verbatim.as_slice()).unwrap_or(&full);
+        let substitute: Vec<u16> = r"\??\"
+            .encode_utf16()
+            .chain(print.iter().copied())
+            .collect();
+        let substitute_bytes = substitute.len() * 2;
+        let print_bytes = print.len() * 2;
+        let data_len = MOUNT_POINT_FIELDS_LEN + substitute_bytes + 2 + print_bytes + 2;
+        if data_len > MAX_REPARSE_DATA_LEN {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "junction target path is too long",
+            ));
+        }
+        let field = |value: usize| u16::try_from(value).map_err(io::Error::other);
+        let mut buffer = Vec::with_capacity(HEADER_LEN + data_len);
+        buffer.extend_from_slice(&IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
+        buffer.extend_from_slice(&field(data_len)?.to_le_bytes());
+        buffer.extend_from_slice(&0u16.to_le_bytes());
+        buffer.extend_from_slice(&0u16.to_le_bytes());
+        buffer.extend_from_slice(&field(substitute_bytes)?.to_le_bytes());
+        buffer.extend_from_slice(&field(substitute_bytes + 2)?.to_le_bytes());
+        buffer.extend_from_slice(&field(print_bytes)?.to_le_bytes());
+        for unit in substitute
+            .iter()
+            .chain([&0])
+            .chain(print.iter())
+            .chain([&0])
+        {
+            buffer.extend_from_slice(&unit.to_le_bytes());
+        }
+        Ok(buffer)
+    }
+
+    fn set_reparse_point(link: &Path, buffer: &[u8]) -> io::Result<()> {
+        let directory = OpenOptions::new()
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(link)?;
+        let length = u32::try_from(buffer.len()).map_err(io::Error::other)?;
+        let mut returned = 0_u32;
+        // SAFETY: the handle is open for the call, buffer holds length initialized bytes, and no output buffer or overlapped is used.
+        let ok = unsafe {
+            DeviceIoControl(
+                directory.as_raw_handle(),
+                FSCTL_SET_REPARSE_POINT,
+                buffer.as_ptr().cast(),
+                length,
+                core::ptr::null_mut(),
+                0,
+                &raw mut returned,
+                core::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 fn clear_readonly(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt as _;

@@ -201,9 +201,29 @@ fn run_with_aspects(
     aspects: &[String],
     answers: &[&str],
 ) -> (AffectedPlan, GitRunner) {
+    run_naming(root, command, lint, aspects, &[], answers)
+}
+
+fn run_naming(
+    root: &Path,
+    command: Command,
+    lint: LintScope,
+    aspects: &[String],
+    named: &[String],
+    answers: &[&str],
+) -> (AffectedPlan, GitRunner) {
     let runner = GitRunner::new(answers);
     let base = affected_base(root, &runner, None).expect("base");
-    let plan = plan(command, root, &runner, &[], aspects, base, lint).expect("plan");
+    let plan = plan(
+        command,
+        root,
+        &runner,
+        &[],
+        aspects,
+        base,
+        Scoping { lint, named },
+    )
+    .expect("plan");
     assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
     (plan, runner)
 }

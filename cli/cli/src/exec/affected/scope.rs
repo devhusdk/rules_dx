@@ -16,6 +16,12 @@ use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+#[derive(Clone, Copy)]
+pub(crate) struct Scoping<'a> {
+    pub(crate) lint: LintScope,
+    pub(crate) named: &'a [String],
+}
+
 pub(super) fn scope_to_graph(
     plan: &mut AffectedPlan,
     selection: &mut AffectedSelection,
@@ -23,7 +29,7 @@ pub(super) fn scope_to_graph(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    requested_lint: LintScope,
+    scoping: Scoping<'_>,
 ) -> Result<(), PlanError> {
     let secrets_scan = command == Command::Security;
     if selection.targets.is_empty() {
@@ -42,10 +48,11 @@ pub(super) fn scope_to_graph(
         return Ok(());
     }
     let reached = graph.affected(&selection.targets);
-    let mut rules = graph.buildable(reached.clone(), &selection.targets);
+    let admitted = graph.buildable(reached, scoping.named);
+    let mut rules = admitted.clone();
     rules.retain(|rule| !exclude::covered(&excludes, rule));
     let tests = if tests_only(command) || command == Command::Check {
-        let mut tests = graph.affected_tests(&selection.targets, &reached);
+        let mut tests = graph.affected_tests(&selection.targets, &admitted);
         tests.retain(|test| !exclude::covered(&excludes, test));
         tests
     } else {
@@ -59,7 +66,7 @@ pub(super) fn scope_to_graph(
     };
     owners.retain(|rule| !exclude::covered(&excludes, rule));
     let checked = graph.checked(rules.clone());
-    let mut lint = if quality && lint_scope(selection, requested_lint) == LintScope::Dependents {
+    let mut lint = if quality && lint_scope(selection, scoping.lint) == LintScope::Dependents {
         checked.clone()
     } else if quality {
         graph.checked(graph.own_sources_and_direct_users(&selection.targets))
@@ -103,7 +110,7 @@ pub(crate) fn plan(
     startup_options: &[String],
     aspect_labels: &[String],
     base: String,
-    lint: LintScope,
+    scoping: Scoping<'_>,
 ) -> Result<AffectedPlan, PlanError> {
     let git = capture::git_program().to_path_buf();
     let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
@@ -184,7 +191,7 @@ pub(crate) fn plan(
             workspace,
             runner,
             startup_options,
-            lint,
+            scoping,
         )?;
         return Ok(plan);
     }
@@ -195,7 +202,7 @@ pub(crate) fn plan(
         workspace,
         runner,
         startup_options,
-        lint,
+        scoping,
     )?;
     if let Some(graph) = plan.graph.as_ref() {
         plan.skipped_packages = graph.unloaded_packages();
@@ -236,7 +243,7 @@ pub(super) fn whole_repo_plan(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-    lint: LintScope,
+    scoping: Scoping<'_>,
 ) -> Result<(), PlanError> {
     let everything = vec!["//...".to_owned()];
     if matches!(
@@ -251,7 +258,7 @@ pub(super) fn whole_repo_plan(
             workspace,
             runner,
             startup_options,
-            lint,
+            scoping,
         )?;
     } else {
         plan.targets.clone_from(&everything);

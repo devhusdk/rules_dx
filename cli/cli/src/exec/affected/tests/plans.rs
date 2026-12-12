@@ -402,22 +402,57 @@ fn quality_scopes_skip_rules_that_cannot_report_while_tests_keep_them() {
 }
 
 #[test]
-fn check_builds_manual_owners_but_not_manual_dependents_and_lints_nothing_when_every_owner_is_manual()
- {
+fn manual_owners_and_dependents_are_left_out_and_a_non_manual_wrapper_is_kept() {
     let dir = repo();
     write(dir.path(), "a/a.txt", "changed\n").unwrap();
     let manual = json!([{"name": "tags", "stringListValue": ["manual"]}]);
     let graph = rules_graph(&[
         json!({"name": "//a:hand", "ruleInput": ["//a:a.txt"], "attribute": manual}),
-        json!({"name": "//a:mid", "ruleInput": ["//a:hand"], "attribute": manual}),
-        json!({"name": "//a:bin", "ruleInput": ["//a:mid"]}),
+        json!({"name": "//a:wrapper_test", "ruleClass": "sh_test", "ruleInput": ["//a:hand"]}),
+        json!({"name": "//a:hand_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"], "attribute": manual}),
     ]);
-    let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-    assert_eq!(plan.targets, ["//a:bin", "//a:hand"]);
-    assert!(plan.format.is_empty(), "{:?}", plan.format);
-    assert!(plan.lint.is_empty(), "{:?}", plan.lint);
-    let (plan_9, _) = run(dir.path(), Command::Lint, &[&graph]);
-    assert!(plan_9.empty(), "{:?}", plan_9.targets);
+    for command in [Command::Build, Command::Test, Command::Check] {
+        let (plan, _) = run(dir.path(), command, &[&graph]);
+        assert_eq!(plan.targets, ["//a:wrapper_test"], "{command:?}");
+    }
+    let (check, _) = run(dir.path(), Command::Check, &[&graph]);
+    assert_eq!(check.tests, ["//a:wrapper_test"]);
+    assert!(check.format.is_empty(), "{:?}", check.format);
+    assert_eq!(check.lint, ["//a:wrapper_test"]);
+}
+
+#[test]
+fn a_manual_target_named_on_the_command_line_is_still_selected() {
+    let dir = repo();
+    write(dir.path(), "a/a.txt", "changed\n").unwrap();
+    let manual = json!([{"name": "tags", "stringListValue": ["manual"]}]);
+    let graph = rules_graph(&[
+        json!({"name": "//a:hand", "ruleInput": ["//a:a.txt"], "attribute": manual}),
+        json!({"name": "//a:hand_test", "ruleClass": "sh_test", "ruleInput": ["//a:a.txt"], "attribute": manual}),
+        json!({"name": "//a:wrapper_test", "ruleClass": "sh_test", "ruleInput": ["//a:hand"]}),
+    ]);
+    let named = vec!["//a:hand".to_owned(), "//a:hand_test".to_owned()];
+    let (plan, _) = run_naming(
+        dir.path(),
+        Command::Build,
+        LintScope::DirectUsers,
+        &[],
+        &named,
+        &[&graph],
+    );
+    assert_eq!(
+        plan.targets,
+        ["//a:hand", "//a:hand_test", "//a:wrapper_test"]
+    );
+    let (tests, _) = run_naming(
+        dir.path(),
+        Command::Test,
+        LintScope::DirectUsers,
+        &[],
+        &named,
+        &[&graph],
+    );
+    assert_eq!(tests.targets, ["//a:hand_test", "//a:wrapper_test"]);
 }
 
 #[test]

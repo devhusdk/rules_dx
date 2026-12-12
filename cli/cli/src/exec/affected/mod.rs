@@ -16,7 +16,7 @@ use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base, since_base};
 use dx_plan::resolve::{QueryRunner, RuleGraph, exclude, resolve};
 use model::{AffectedPlan, BUILD_FILE_NAMES, InjectAffected, LintScope, resolving_line};
-use scope::plan;
+use scope::{Scoping, plan};
 use serde_json::Value;
 use std::io;
 use std::io::Write;
@@ -124,10 +124,13 @@ fn resolve_plan(
         &invocation.bazel_startup_options,
         &registry::all_aspect_labels(),
         base,
-        if invocation.lint_closure {
-            LintScope::Dependents
-        } else {
-            LintScope::DirectUsers
+        Scoping {
+            lint: if invocation.lint_closure {
+                LintScope::Dependents
+            } else {
+                LintScope::DirectUsers
+            },
+            named: &invocation.targets,
         },
     )?;
     if !invocation.targets.is_empty() && !plan.empty() {

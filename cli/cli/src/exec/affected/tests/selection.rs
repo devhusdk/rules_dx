@@ -483,7 +483,10 @@ fn since_replaces_the_merge_base() {
         &[],
         &[],
         base.clone(),
-        LintScope::DirectUsers,
+        Scoping {
+            lint: LintScope::DirectUsers,
+            named: &[],
+        },
     )
     .expect("plan");
     assert_eq!(plan.changed_files, ["a/b.txt"]);

@@ -782,28 +782,21 @@ mod tests {
         scratch.close().expect("cleanup");
     }
 
+    #[cfg(unix)]
     #[test]
     fn link_leaf_creates_and_keeps_a_current_symlink() {
         let scratch = scratch("dx-fs-leaf-link-").unwrap();
         let artifact = scratch.path().join("artifact.txt");
         fs::write(&artifact, b"one").expect("artifact");
         let leaf = scratch.path().join("leaf");
-        if skip_without_link_privileges(&link_leaf(&artifact, &leaf, Os::Linux).map_err(|error| {
-            match error {
-                LeafError::Replace(error) | LeafError::Link(error) => error,
-            }
-        })) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-            scratch.close().expect("cleanup");
-            return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-        }
+        link_leaf(&artifact, &leaf, Os::Linux).expect("link");
         assert_eq!(fs::read_link(&leaf).expect("link"), artifact);
         link_leaf(&artifact, &leaf, Os::Linux).expect("idempotent");
         assert_eq!(fs::read_link(&leaf).expect("link"), artifact);
         scratch.close().expect("cleanup");
     }
 
+    #[cfg(unix)]
     #[test]
     fn link_leaf_replaces_a_stale_symlink() {
         let scratch = scratch("dx-fs-leaf-stale-").unwrap();
@@ -812,12 +805,7 @@ mod tests {
         fs::write(&first, b"one").expect("first");
         fs::write(&second, b"two").expect("second");
         let leaf = scratch.path().join("leaf");
-        if skip_without_link_privileges(&symlink_file(&first, &leaf)) {
-            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
-            scratch.close().expect("cleanup");
-            return;
-            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
-        }
+        symlink_file(&first, &leaf).expect("stale link");
         link_leaf(&second, &leaf, Os::Linux).expect("replace");
         assert_eq!(fs::read_link(&leaf).expect("link"), second);
         scratch.close().expect("cleanup");

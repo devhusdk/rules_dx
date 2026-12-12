@@ -19,9 +19,7 @@ rust_library(
         "DX_PREBUILT_ARCHIVES": "$(execpath //cli/prebuilt:archives)",
         "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:registry)",
     },
-    deps = all_crate_deps(
-        normal = True,
-    ) + [
+    deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/module_bazel:dx_module_bazel",

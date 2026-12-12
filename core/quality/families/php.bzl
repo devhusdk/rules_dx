@@ -1,8 +1,8 @@
 """PHP real quality aspects."""
 
+load("//core:rlocation.bzl", "external_path")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
-load("//php/private:php.bzl", "external_path")
 load("//php/private:providers.bzl", "PhpInfo")
 
 visibility("public")

@@ -381,8 +381,8 @@ pub(crate) fn owners_in_graph(
 mod tests {
     use super::*;
     use crate::resolve::query::quote_label;
+    use crate::resolve::resolve;
     use crate::resolve::rule_graph::QUERY_FLAGS;
-    use crate::resolve::{SelectionContext, resolve, resolve_for_test_with_selection, resolve_run};
     use dx_process::Scope;
     use dx_test_scratch::write;
 
@@ -1015,6 +1015,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_are_neither_file_nor_dir() {
+        use crate::resolve::{SelectionContext, resolve_for_test_with_selection, resolve_run};
+
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-symlink-kind-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "target.txt", "x\n").unwrap();

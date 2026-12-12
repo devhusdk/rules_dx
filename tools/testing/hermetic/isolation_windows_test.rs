@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
+use dx_path::host::Os;
 use dx_testing::CommandExt as _;
 use hermetic::{AclGroup, Isolation, Net, Outcome, WINDOWS_DENIED_MARKER, capture};
 
@@ -58,7 +59,7 @@ impl Scene {
     fn run(&self, net: Net, args: &[&str]) -> Result<Outcome, String> {
         let mut command = vec![self.probe.to_string_lossy().into_owned()];
         command.extend(args.iter().map(|arg| (*arg).to_owned()));
-        capture(self.isolation.command(net, &command))
+        capture(self.isolation.command(Os::host(), net, &command))
     }
 }
 

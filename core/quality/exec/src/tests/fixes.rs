@@ -234,3 +234,27 @@ fn per_file_on_failure_adds_optional_runs() {
         vec![(false, Some(1i32)), (true, Some(1i32)), (true, Some(0i32))]
     );
 }
+
+fn reported_fix_run(report: &str, clean_skips_fix: bool) -> Capture {
+    let root = temp(&format!("reported_{clean_skips_fix}"));
+    let mut fixer = fix("upper", 24_000);
+    fixer.clean_skips_fix = clean_skips_fix;
+    let mut only = stage(&["a.toml"], Some(fixer));
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        report.to_owned(),
+    ]))];
+    run_plan(&root, &plan(&root, &[("a.toml", "low")], vec![only]))
+}
+
+#[test]
+fn a_clean_check_skips_the_fix_only_when_the_stage_asks_for_it() {
+    let lowered = BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())]);
+    let clean = r#"[{"filePath":"a.toml","messages":[]}]"#;
+    let found = r#"[{"filePath":"a.toml","messages":[{"ruleId":"x"}]}]"#;
+    assert_eq!(reported_fix_run(clean, false).changed, lowered);
+    assert_eq!(reported_fix_run(clean, true).changed, BTreeMap::new());
+    assert_eq!(reported_fix_run(found, true).changed, lowered);
+    assert_eq!(reported_fix_run("not json", true).changed, lowered);
+}

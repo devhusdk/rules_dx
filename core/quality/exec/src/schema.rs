@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 20;
+pub const SCHEMA_VERSION: u64 = 21;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -86,6 +86,7 @@ pub struct Fix {
     pub accept: Vec<i32>,
     pub batch_budget: u64,
     pub cell_sources: bool,
+    pub clean_skips_fix: bool,
     pub command: Command,
     pub crash: Vec<String>,
     pub groups: Vec<FixGroup>,
@@ -164,6 +165,26 @@ pub struct Run {
     pub optional: bool,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
+}
+
+impl Run {
+    #[inline]
+    #[must_use]
+    pub fn reports_no_messages(&self) -> bool {
+        self.code == Some(0i32)
+            && serde_json::from_slice::<Value>(&self.stdout)
+                .ok()
+                .and_then(|document| {
+                    document.as_array().map(|files| {
+                        files.iter().all(|file| {
+                            file.get("messages")
+                                .and_then(Value::as_array)
+                                .is_some_and(Vec::is_empty)
+                        })
+                    })
+                })
+                .unwrap_or(false)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -274,6 +295,7 @@ impl Fix {
             accept: codes(field(doc, "accept")?, "accept")?,
             batch_budget: unsigned(field(doc, "batch_budget")?, "batch_budget")?,
             cell_sources: flag(field(doc, "cell_sources")?, "cell_sources")?,
+            clean_skips_fix: flag(field(doc, "clean_skips_fix")?, "clean_skips_fix")?,
             command: Command::from_value(field(doc, "command")?)?,
             crash: texts(field(doc, "crash")?, "crash")?,
             match_newlines: flag(field(doc, "match_newlines")?, "match_newlines")?,
@@ -293,6 +315,7 @@ impl Fix {
             ("accept", code_array(&self.accept)),
             ("batch_budget", Value::from(self.batch_budget)),
             ("cell_sources", Value::Bool(self.cell_sources)),
+            ("clean_skips_fix", Value::Bool(self.clean_skips_fix)),
             ("command", self.command.to_value()),
             ("crash", string_array(&self.crash)),
             (

@@ -181,16 +181,26 @@ impl Engine<'_> {
             .map_err(|err| failed(tool, format!("scratch cleanup: {err}")))
     }
 
-    fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<(), ExecError> {
+    fn check_all(&self, texts: &Texts, runs: &mut Vec<Run>) -> Result<Vec<bool>, ExecError> {
+        let mut clean = Vec::with_capacity(self.plan.stages.len());
         for (index, stage) in self.plan.stages.iter().enumerate() {
+            let before = runs.len();
             self.check(index, stage, texts, runs)?;
+            clean.push(
+                runs.get(before..)
+                    .is_some_and(|added| added.iter().all(Run::reports_no_messages)),
+            );
         }
-        Ok(())
+        Ok(clean)
     }
 
-    fn converge(&self, initial: &Texts) -> Result<(Texts, u32, Convergence), ExecError> {
+    fn converge(
+        &self,
+        initial: &Texts,
+        clean: &[bool],
+    ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut sessions = BTreeMap::new();
-        let outcome = self.rounds(&mut sessions, initial);
+        let outcome = self.rounds(&mut sessions, initial, clean);
         let mut closed = Ok(());
         for (index, session) in sessions {
             let tool = self
@@ -485,6 +495,7 @@ impl Engine<'_> {
         &self,
         sessions: &mut BTreeMap<usize, Session>,
         initial: &Texts,
+        clean: &[bool],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut current = initial.clone();
         let mut seen = vec![initial.clone()];
@@ -508,6 +519,13 @@ impl Engine<'_> {
                     if !current.contains_key(path) {
                         return Err(ExecError(format!("missing file {path:?}")));
                     }
+                }
+                let already_clean = round == 1
+                    && clean.get(index) == Some(&true)
+                    && stage.fix.as_ref().is_some_and(|fix| fix.clean_skips_fix)
+                    && targets.iter().all(|path| current.get(path) == initial.get(path));
+                if already_clean {
+                    continue;
                 }
                 let mut fixed = self.fix(sessions, index, stage, &current, &targets)?;
                 for path in &targets {
@@ -1043,10 +1061,10 @@ pub(crate) fn execute(
             .collect::<Result<_, _>>()?,
     };
     let mut runs = Vec::new();
-    engine.check_all(&initial, &mut runs)?;
-    let (terminal, rounds, convergence) = engine.converge(&initial)?;
+    let clean = engine.check_all(&initial, &mut runs)?;
+    let (terminal, rounds, convergence) = engine.converge(&initial, &clean)?;
     if terminal != initial {
-        engine.check_all(&terminal, &mut runs)?;
+        let _rechecked = engine.check_all(&terminal, &mut runs)?;
     }
     let changed = terminal
         .into_iter()

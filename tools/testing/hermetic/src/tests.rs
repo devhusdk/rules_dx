@@ -1,9 +1,61 @@
-use super::*;
+use crate::constants::{
+    ACTION_FLAGS, AMBIENT_MARKER, DX_PROBES, HOME_MARKER, HOME_RC, MACOS_DENIED_MARKER,
+    MISS_MARKER, NETWORK_MARKER, REQUIRED_PROBES, SCHEMA, SDK_DIRS, TOOL_DIRS,
+    WINDOWS_DENIED_MARKER, shim, shim_name,
+};
+#[cfg(unix)]
+use crate::constants::{APPLE_SUPPORT_SKIP, LEAKS_PACKAGE};
+use crate::evidence::{
+    CoveredSource, check_coverage, coverage_sources, owned_prefixes, required_probes,
+    verify_evidence,
+};
+use crate::isolation::Isolation;
+use crate::manifest::{
+    Expect, HostPaths, Manifest, Net, checked_dest, failure_probe_name, parse_manifest,
+};
+use crate::paths::{
+    action_path, ambient_is_masked, ambient_shim_path, applets_dir, canonical, host_bash, markers,
+    miss_marker, msvc_denies_apply, network_evidence, real_home, sdk_candidates, shell_flag,
+    tool_dirs, windows_bash, windows_host_dirs, windows_msvc_denies, windows_passthrough,
+    windows_tool_dirs,
+};
+use crate::probes::{
+    ambient_tools, artifacts, built_query, capture, copy_latest_profile, leak_flags, leaks_build,
+    leaks_build_host, leaks_build_windows, passwd_home, probe_expectation, real_ids, status_id,
+    unique_machines, verdict, wasm_machine,
+};
+use crate::qualify::{host_msvc_denies, lock_differs, windows_run_account};
+use crate::session::{Outcome, Probe, Session};
+#[cfg(unix)]
+use crate::startup::remove_root;
+use crate::startup::{
+    check_windows_sh, command_line_batches, declares_local_rule, detected_windows_sh,
+    dx_startup_options, dx_windows_path, external_bzl, external_dirs, host, isolation_check_result,
+    isolation_check_script, preflight_argv, qualification_root_for, quoted_len, refetch_candidates,
+    show_repo_rules, startup_flags_for, windows_output_base,
+};
+use crate::workspace::{
+    accepted_licenses, bazel_real, consumer_build, find_bazelisk, git, materialize, read_head,
+    relocatable, rename_preset, without_license_tags, write,
+};
+#[cfg(unix)]
+use crate::workspace::{copy, executable};
 use core::time::Duration;
 #[cfg(unix)]
 use dx_adopt::user_patches::MODULES;
+use dx_digest::sha256_hex;
+use dx_path::host::Os;
+use serde_json::Value;
+use serde_json::json;
+use std::env;
+use std::env::consts::ARCH;
+use std::fs;
+use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::SystemTime;
 
 const CPP_RUST_LANGUAGES: &[&str] = &["cpp", "rust"];

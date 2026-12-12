@@ -69,7 +69,7 @@ rust_test(
     crate_name = "quality_exec",
     crate_root = "src/lib.rs",
     data = [":fake_tool"],
-    env = {"DX_FAKE_TOOL": "$(rootpath :fake_tool)"},
+    env = {"FAKE_TOOL": "$(rlocationpath :fake_tool)"},
     deps = [
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",

@@ -512,6 +512,13 @@ pub fn env_file(var: &str) -> PathBuf {
 #[must_use]
 #[track_caller]
 #[inline]
+pub fn fake_tool() -> String {
+    env_file("FAKE_TOOL").to_string_lossy().into_owned()
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
 pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
     env_text(var)
         .split_whitespace()

@@ -14,6 +14,7 @@ use crate::{
 use alloc::collections::BTreeMap;
 use core::iter;
 use core::time::Duration;
+use dx_testing::fake_tool;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -38,16 +39,6 @@ fn joined(base: &Path, parts: &[&str]) -> PathBuf {
     parts
         .iter()
         .fold(base.to_owned(), |path, part| path.join(part))
-}
-
-fn fake_tool() -> String {
-    let rel = env::var("DX_FAKE_TOOL").expect("DX_FAKE_TOOL");
-    env::current_dir()
-        .expect("cwd")
-        .join(rel)
-        .to_str()
-        .expect("utf8")
-        .to_owned()
 }
 
 pub(crate) fn temp(name: &str) -> PathBuf {

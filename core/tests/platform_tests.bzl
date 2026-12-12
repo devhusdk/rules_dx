@@ -1,8 +1,6 @@
 """Analysis tests proving the shared platform probe."""
 
-load("//core/modules:platforms.bzl", "PLATFORMS")
-load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints")
-load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/private/testing:defs.bzl", "starlark_test")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
 def platform_probe_tests(name):
@@ -64,22 +62,4 @@ aspect_field field_count=1
 aspect_field has_subject=True
 aspect_field subject_label=//core/tests:{n}_split_subject
 aspect_field transitive_count=0""".format(n = name),
-    )
-
-def platform_constraints_tests(name):
-    """Checks the repository-rule constraint table against platforms/platforms.json."""
-    spelled = {key: key.removesuffix("arm64") + "aarch64" if key.endswith("_arm64") else key for key in PLATFORMS}
-    starlark_test(
-        name = name,
-        size = "small",
-        mode = "unit",
-        checks = [
-            expect_equal("same platforms", sorted(PLATFORM_CONSTRAINTS.keys()), sorted(spelled.values())),
-        ] + [
-            expect_equal(key + " constraints", cell_constraints(key), PLATFORMS[key]["constraints"])
-            for key in sorted(PLATFORMS)
-        ] + [
-            expect_equal(key + " aarch64 spelling", PLATFORM_CONSTRAINTS[spelled[key]], PLATFORMS[key]["constraints"])
-            for key in sorted(PLATFORMS)
-        ],
     )

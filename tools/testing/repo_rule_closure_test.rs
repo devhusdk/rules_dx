@@ -64,6 +64,7 @@ mod tests {
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
                 "core/fetch.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
             ],
@@ -101,6 +102,7 @@ mod tests {
                 "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/jammy_runtime.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/pins/dx_d.bzl",
                 "core/private/pins/dx_seven_zip.bzl",
                 "core/private/platform_constraints.bzl",
@@ -131,6 +133,7 @@ mod tests {
                 "core/fetch.bzl",
                 "core/ghcr.bzl",
                 "core/jammy_runtime.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/pins/dx_erlang.bzl",
                 "core/private/platform_constraints.bzl",
                 "erlang/private/toolchain/pins.bzl",
@@ -140,6 +143,7 @@ mod tests {
             "fortran/private/toolchain/repos.bzl",
             &[
                 "core/fetch.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/pins/dx_fortran.bzl",
                 "core/private/platform_constraints.bzl",
                 "fortran/private/toolchain/pins.bzl",
@@ -149,6 +153,7 @@ mod tests {
             "haskell/private/toolchain/hackage_package.bzl",
             &[
                 "core/fetch.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
                 "haskell/private/toolchain/packages.bzl",
@@ -163,6 +168,7 @@ mod tests {
                 "core/fetch.bzl",
                 "core/ghcr.bzl",
                 "core/host.bzl",
+                "core/modules/platforms.bzl",
                 "core/private/pins/dx_haskell.bzl",
                 "core/private/platform_constraints.bzl",
                 "haskell/private/toolchain/pins.bzl",

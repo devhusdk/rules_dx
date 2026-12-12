@@ -1450,5 +1450,5 @@ pub(crate) fn oci_main(
 }
 
 #[cfg(test)]
-#[path = "oci_tests.rs"]
+#[path = "oci_tests/mod.rs"]
 mod tests;

@@ -1,5 +1,6 @@
 use super::update_unused::{self, Missing, Unused};
 use alloc::collections::BTreeMap;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
@@ -31,6 +32,8 @@ use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
+use std::thread;
 
 pub(crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
@@ -57,6 +60,8 @@ const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
 
 const COMMAND_MODE: &str = "default";
+
+const LOOKUP_WORKERS: usize = 8;
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Builtins {
@@ -99,7 +104,7 @@ struct Acc {
 
 #[derive(Clone, Copy)]
 struct Ctx<'src> {
-    fetch: &'src dyn Fetch,
+    fetch: &'src (dyn Fetch + Sync),
     name: &'src str,
     only: &'src [String],
     prereleases: bool,
@@ -256,7 +261,7 @@ fn github_auth(url: &str, token: Option<&str>) -> Option<(&'static str, String)>
 
 #[inline]
 #[must_use]
-pub fn registry_fetch() -> Box<dyn Fetch> {
+pub fn registry_fetch() -> Box<dyn Fetch + Sync> {
     match env::var_os(REGISTRY_DIR_ENV) {
         Some(dir) => Box::new(DirFetch(PathBuf::from(dir))),
         None => Box::new(HttpFetch::new()),
@@ -268,7 +273,7 @@ pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> 
     run(invocation, env, fetch.as_ref())
 }
 
-fn run(invocation: &Invocation, env: Env<'_>, fetch: &dyn Fetch) -> i32 {
+fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32 {
     let Env {
         workspace,
         query_runner,
@@ -423,26 +428,48 @@ pub(super) fn collect(
     resolved: &[dependency_sets::ResolvedTarget],
     builtins: &Builtins,
     prereleases: bool,
-    fetch: &dyn Fetch,
+    fetch: &(dyn Fetch + Sync),
 ) -> Collected {
     let mut acc = Acc::default();
-    run_builtins(builtins, workspace, fetch, &mut acc.found);
-    for target in resolved {
-        let only: &[String] = match target.request {
-            Selection::Full => &[],
-            Selection::Packages(ref names) => names,
-        };
-        let name = target.set.name.as_str();
-        let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
-        let cx = Ctx {
-            fetch,
-            name,
-            only,
-            prereleases,
-            target,
-            workspace,
-        };
-        collect_set(&mut acc, &cx);
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(Vec::new());
+    thread::scope(|scope| {
+        let _builtins = scope.spawn(|| {
+            let mut found = Findings::default();
+            run_builtins(builtins, workspace, fetch, &mut found);
+            if let Ok(mut all) = done.lock() {
+                all.push((
+                    0,
+                    Acc {
+                        found,
+                        ..Acc::default()
+                    },
+                ));
+            }
+        });
+        for _ in 0..resolved.len().min(LOOKUP_WORKERS) {
+            let _worker = scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(target) = resolved.get(index) else {
+                        return;
+                    };
+                    let part = collect_target(workspace, target, prereleases, fetch);
+                    if let Ok(mut all) = done.lock() {
+                        all.push((index + 1, part));
+                    }
+                }
+            });
+        }
+    });
+    let mut parts = done.into_inner().unwrap_or_default();
+    parts.sort_by_key(|&(index, _)| index);
+    for (_, part) in parts {
+        acc.ecosystems.extend(part.ecosystems);
+        acc.registries.extend(part.registries);
+        acc.read_errors.extend(part.read_errors);
+        acc.unsupported.extend(part.unsupported);
+        merge(&mut acc.found, part.found);
     }
     let Acc {
         mut found,
@@ -462,6 +489,31 @@ pub(super) fn collect(
         registries,
         unsupported,
     }
+}
+
+fn collect_target(
+    workspace: &Path,
+    target: &dependency_sets::ResolvedTarget,
+    prereleases: bool,
+    fetch: &(dyn Fetch + Sync),
+) -> Acc {
+    let mut acc = Acc::default();
+    let only: &[String] = match target.request {
+        Selection::Full => &[],
+        Selection::Packages(ref names) => names,
+    };
+    let name = target.set.name.as_str();
+    let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
+    let cx = Ctx {
+        fetch,
+        name,
+        only,
+        prereleases,
+        target,
+        workspace,
+    };
+    collect_set(&mut acc, &cx);
+    acc
 }
 
 fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
@@ -605,24 +657,39 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
             .map(|package| (package.name, package.version))
             .collect();
     for manifest in &target.set.manifests {
+        let catalog = Path::new(manifest)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
         let parsed = fs::read_to_string(workspace.join(manifest))
             .map_err(|error| error.to_string())
             .and_then(|text| {
-                dx_module_bazel::ModuleFile::parse(&text).map_err(|error| error.to_string())
+                if catalog {
+                    return Ok(maven::outdated_catalog(
+                        name,
+                        &text,
+                        &resolved,
+                        only,
+                        prereleases,
+                        maven::DEFAULT_BASE,
+                        fetch,
+                    ));
+                }
+                dx_module_bazel::ModuleFile::parse(&text)
+                    .map_err(|error| error.to_string())
+                    .map(|module| {
+                        maven::outdated(
+                            name,
+                            &module,
+                            &resolved,
+                            only,
+                            prereleases,
+                            maven::DEFAULT_BASE,
+                            fetch,
+                        )
+                    })
             });
         match parsed {
-            Ok(module) => merge(
-                &mut acc.found,
-                maven::outdated(
-                    name,
-                    &module,
-                    &resolved,
-                    only,
-                    prereleases,
-                    maven::DEFAULT_BASE,
-                    fetch,
-                ),
-            ),
+            Ok(findings) => merge(&mut acc.found, findings),
             Err(reason) => acc.found.errors.push(LookupError {
                 set: name.to_owned(),
                 package: manifest.clone(),
@@ -1291,7 +1358,7 @@ mod tests {
     use super::*;
     use std::io::Read as _;
     use std::net::TcpListener;
-    use std::thread;
+    use std::sync::{Condvar, PoisonError};
 
     const NOT_FOUND: &str =
         "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -1361,6 +1428,71 @@ mod tests {
             "HTTP/1.1 200 OK\r\nDocker-Content-Digest: sha256:abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
         assert_eq!(plain_fetch().digest(&url), Ok("sha256:abc".to_owned()));
+    }
+
+    #[derive(Default)]
+    struct Overlap {
+        changed: Condvar,
+        flight: Mutex<(usize, usize)>,
+    }
+
+    impl Fetch for Overlap {
+        fn get(&self, _url: &str) -> Result<String, DxError> {
+            {
+                let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
+                flight.0 += 1;
+                flight.1 = flight.1.max(flight.0);
+            }
+            self.changed.notify_all();
+            let (mut settled, _) = self
+                .changed
+                .wait_timeout_while(
+                    self.flight.lock().unwrap_or_else(PoisonError::into_inner),
+                    Duration::from_secs(10),
+                    |state| state.1 < 2,
+                )
+                .unwrap_or_else(PoisonError::into_inner);
+            settled.0 -= 1;
+            Err(DxError::failure("HTTP 404"))
+        }
+    }
+
+    #[test]
+    fn sets_are_looked_up_in_parallel_and_reported_in_order() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let manifest = Ecosystem::Npm.manifest_name();
+        let resolved: Vec<_> = ["web", "api"]
+            .into_iter()
+            .map(|set| {
+                let path = format!("{set}/{manifest}");
+                dx_test_scratch::write_file(
+                    dir.path(),
+                    &path,
+                    "{\"dependencies\": {\"left-pad\": \"1.0.0\"}}",
+                );
+                dependency_sets::ResolvedTarget {
+                    set: dependency_sets::ResolvedSet {
+                        name: set.into(),
+                        ecosystem: Ecosystem::Npm,
+                        dir: set.into(),
+                        manifests: vec![path],
+                        locks: Vec::new(),
+                        repository: None,
+                    },
+                    request: Selection::Full,
+                }
+            })
+            .collect();
+        let fetch = Overlap::default();
+        let collected = collect(dir.path(), &resolved, &Builtins::default(), false, &fetch);
+        assert_eq!(fetch.flight.lock().unwrap().1, 2);
+        let sets: Vec<&str> = collected
+            .found
+            .errors
+            .iter()
+            .map(|error| error.set.as_str())
+            .collect();
+        assert_eq!(sets, ["web", "api"]);
     }
 
     #[test]

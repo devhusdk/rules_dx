@@ -1581,13 +1581,31 @@ fn github_token_prefers_gh_token_and_skips_empty_values() {
                 .map(|entry| (*entry.1).to_owned())
         }
     };
+    let no_gh = || None;
     assert_eq!(
-        github_token_from(env(&[("GITHUB_TOKEN", "b"), ("GH_TOKEN", "a")])),
+        github_token_from(env(&[("GITHUB_TOKEN", "b"), ("GH_TOKEN", "a")]), no_gh),
         Some("a".to_owned())
     );
     assert_eq!(
-        github_token_from(env(&[("GH_TOKEN", ""), ("GITHUB_TOKEN", "b")])),
+        github_token_from(env(&[("GH_TOKEN", ""), ("GITHUB_TOKEN", "b")]), no_gh),
         Some("b".to_owned())
     );
-    assert_eq!(github_token_from(env(&[("GH_TOKEN", "")])), None);
+    assert_eq!(github_token_from(env(&[("GH_TOKEN", "")]), no_gh), None);
+}
+
+#[test]
+fn github_token_falls_back_to_the_gh_login_only_without_an_env_token() {
+    let none = |_: &str| None;
+    assert_eq!(
+        github_token_from(none, || Some("gho_x\n".to_owned())),
+        Some("gho_x".to_owned())
+    );
+    assert_eq!(github_token_from(none, || Some("\n".to_owned())), None);
+    assert_eq!(
+        github_token_from(
+            |name: &str| (name == "GITHUB_TOKEN").then(|| "env".to_owned()),
+            || panic!("gh must not run when the environment has a token")
+        ),
+        Some("env".to_owned())
+    );
 }

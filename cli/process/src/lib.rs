@@ -1229,13 +1229,24 @@ pub fn pinned_env(var: &str) -> PinnedVar {
 #[must_use]
 #[inline]
 pub fn github_token() -> Option<String> {
-    github_token_from(|name| env::var(name).ok())
+    github_token_from(
+        |name| env::var(name).ok(),
+        || probe("gh", ["auth", "token"]),
+    )
 }
 
-fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+fn github_token_from(
+    lookup: impl Fn(&str) -> Option<String>,
+    gh_auth_token: impl FnOnce() -> Option<String>,
+) -> Option<String> {
     ["GH_TOKEN", "GITHUB_TOKEN"]
         .into_iter()
         .find_map(|name| lookup(name).filter(|value| !value.is_empty()))
+        .or_else(|| {
+            gh_auth_token()
+                .map(|token| token.trim().to_owned())
+                .filter(|token| !token.is_empty())
+        })
 }
 
 #[must_use]

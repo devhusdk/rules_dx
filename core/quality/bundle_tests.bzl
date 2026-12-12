@@ -54,7 +54,7 @@ def bundle_unit_tests(name):
             expect_equal("the core member runs no tool shard", ["real_format", "real_lint", "real_typecheck"], sorted(_CORE_MEMBER.shards)),
             expect_equal("a core tool member runs its own shards", ["real_biome_format", "real_biome_lint"], sorted(_BIOME_MEMBER.shards)),
             expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),
-            expect_equal("a toolchain any member requires stays mandatory", [("//t:a", True), ("//t:b", False)], [(str(t.toolchain_type), t.mandatory) for t in real_merged_toolchains([[config_common.toolchain_type("//t:a", mandatory = False)], [config_common.toolchain_type("//t:b", mandatory = False), config_common.toolchain_type("//t:a")]])]),
+            expect_equal("a toolchain any member requires stays mandatory", [(str(Label("//t:a")), True), (str(Label("//t:b")), False)], [(str(t.toolchain_type), t.mandatory) for t in real_merged_toolchains([[config_common.toolchain_type("//t:a", mandatory = False)], [config_common.toolchain_type("//t:b", mandatory = False), config_common.toolchain_type("//t:a")]])]),
             expect_equal("the yaml shard formats only the non-ansible files", ["plain.yaml"], _yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
             expect_equal("the ansible shard formats only the ansible files", ["play.yml"], _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),

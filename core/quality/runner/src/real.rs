@@ -245,6 +245,7 @@ impl RealBackend {
             invocation.argv.first().map(Path::new),
             scratch,
             &mut env,
+            cfg!(windows),
         )?;
         let argv = spawn_argv(tool_id, invocation);
         if let Some(max) = argv.first().and_then(|program| (self.argv_limit)(program)) {

@@ -211,6 +211,7 @@ fn changes(
     tool_id: &str,
     tool: &RealTool,
     program: Option<&Path>,
+    windows: bool,
 ) -> Result<Vec<Change>, RunnerError> {
     let rows = ROWS.iter().filter(|row| {
         row.tool == tool_id
@@ -226,7 +227,7 @@ fn changes(
             Op::MakeDir(rel) => Change::MakeDir(rel),
             Op::Unset(key) => Change::Unset(key),
             Op::UnsetPrefix(prefix) => Change::UnsetPrefix(prefix),
-            Op::WindowsSet(..) if !cfg!(windows) => continue,
+            Op::WindowsSet(..) if !windows => continue,
             Op::Set(key, value) | Op::WindowsSet(key, value) => {
                 let planned = template(tool_id, tool, value)?;
                 if matches!(value, Value::System32) && planned.is_none() {
@@ -341,8 +342,9 @@ pub(super) fn apply(
     program: Option<&Path>,
     scratch: &Scratch,
     env: &mut Vec<(OsString, OsString)>,
+    windows: bool,
 ) -> Result<(), RunnerError> {
-    let changes = changes(tool_id, tool, program)?;
+    let changes = changes(tool_id, tool, program, windows)?;
     if changes.is_empty() {
         return Ok(());
     }
@@ -407,9 +409,10 @@ pub(super) fn plan(
     tool: &RealTool,
     program: Option<&Path>,
     env: &mut Vec<(OsString, OsString)>,
+    windows: bool,
 ) -> Result<Made, RunnerError> {
     let mut made = Made::default();
-    for change in changes(tool_id, tool, program)? {
+    for change in changes(tool_id, tool, program, windows)? {
         let (key, value, planned) = match change {
             Change::MakeDir(rel) => {
                 made.dirs

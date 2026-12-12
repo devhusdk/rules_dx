@@ -296,6 +296,7 @@ fn planned_command(
         tool,
         invocation.argv.first().map(Path::new),
         &mut planned,
+        cfg!(windows),
     )?;
     let mut env = Vec::new();
     for (key, value) in planned {

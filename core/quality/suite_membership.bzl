@@ -1,7 +1,7 @@
 """Test that every test of the calling package is in exactly one named suite."""
 
-load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:native_test.bzl", "native_test")
 load("//rust/private/quality:host.bzl", "CLIPPY_LINT_TAG")
 
 visibility(["//core/..."])

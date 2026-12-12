@@ -1,7 +1,7 @@
 """Runs the real aspect on a target and checks the result file for strings."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@bazel_skylib//rules:native_binary.bzl", "native_test")
+load("//core:native_test.bzl", "native_test")
 load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:real_aspect_subject.bzl", "REAL_SUBJECT_BY_CLASS")
 load("//core/quality/testdata:real_typecheck_subject.bzl", "real_typecheck_subject")

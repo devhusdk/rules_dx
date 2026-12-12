@@ -332,7 +332,7 @@ func writeVetx(fset *token.FileSet, imported map[string]*types.Package, export, 
 	var buf bytes.Buffer
 	buf.WriteString(vetxMagic)
 	buf.Write(make([]byte, 8))
-	buf.Write(exported.Bytes()[1:])
+	buf.Write(exported.Bytes())
 	data := buf.Bytes()
 	binary.LittleEndian.PutUint32(data[4:8], uint32(len(data)-12))
 	return os.WriteFile(out, data, 0o644)

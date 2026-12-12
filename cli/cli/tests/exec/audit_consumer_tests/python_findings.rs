@@ -1,6 +1,6 @@
 use super::{NO_ADVISORIES, clean_runner, consumer_harness, run_with, uv_module};
 use crate::audit_live_tests::{write_advisory, write_cached};
-use crate::test_support::{UV_LOCK, event_kinds, json_events};
+use crate::test_support::{event_kinds, json_events};
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
@@ -378,7 +378,7 @@ fn consumer_missing_lock_is_incomplete_in_both_families() {
 fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
     let harness = consumer_harness("escaping-lock", &uv_module(), false);
     let outside = harness.temp.join(Ecosystem::Uv.lockfile());
-    fs::write(&outside, UV_LOCK).unwrap();
+    fs::write(&outside, crate::test_support::UV_LOCK).unwrap();
     for rel in [
         &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
         &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
@@ -409,7 +409,10 @@ fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
 #[test]
 fn consumer_symlinked_lock_inside_the_workspace_is_read() {
     let harness = consumer_harness("inside-lock", &uv_module(), false);
-    harness.write_source(&format!("locks/{}", Ecosystem::Uv.lockfile()), UV_LOCK);
+    harness.write_source(
+        &format!("locks/{}", Ecosystem::Uv.lockfile()),
+        crate::test_support::UV_LOCK,
+    );
     for rel in [
         &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
         &format!("services/worker/{}", Ecosystem::Uv.lockfile()),

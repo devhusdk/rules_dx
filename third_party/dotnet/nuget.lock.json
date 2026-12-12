@@ -1910,10 +1910,10 @@
       {
         "archives": [
           {
-            "sha256": "953954307e886c873534caf858a4c93e1f2f78ef6b32cbc53531569230cadfe0",
+            "sha256": "8ddf7d69dfd904fbc31d139f1cea53453ead4a4336627facce2deaf3ae9bbc95",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/microsoft.build/18.13.1/microsoft.build.18.13.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/microsoft.build/18.9.6/microsoft.build.18.9.6.nupkg"
             ]
           }
         ],
@@ -1928,40 +1928,38 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-jKaugk3XO70HVSSwfFeOGN/HInB200loQlDXpi35gQIXFwu/wD3QQKf7+rmF5uTncqpKhLjxZdxWNdvGZlKfbw=="
+          "nuget_sha512": "sha512-RFkvcSYHbgZuHt7fKQiDJIBhrC95Km/dADULJclCtGxPgGz8jRXjrCfuKzLKg3VG4vGUp6Km/UuHZs0UPMu0eg=="
         },
         "name": "Microsoft.Build",
         "provides": [
           "Microsoft.Build"
         ],
-        "version": "18.13.1"
+        "version": "18.9.6"
       },
       {
         "archives": [
           {
-            "sha256": "0494bf75999162b5ea40c65e91e7b36967b2a74d2c1f3cc5a5b4a2fabb8cfa76",
+            "sha256": "49f23ba1b973485f868136eda394061bb89d427c1af912a0fffa0c96072e609d",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/microsoft.build.framework/18.13.1/microsoft.build.framework.18.13.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/microsoft.build.framework/18.9.6/microsoft.build.framework.18.9.6.nupkg"
             ]
           }
         ],
         "deps": [
-          "Microsoft.NET.StringTools",
-          "System.Memory",
-          "System.Runtime.CompilerServices.Unsafe"
+          "Microsoft.NET.StringTools"
         ],
         "extra": {
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-mKw4q2pfjYLxSlHBtYq1vnJzv3v/BaPNhjzV4EGbmOjn5NrCyQwaCe9oYyrhhuPntUON9bFTHft9Qk3eKmoWpw=="
+          "nuget_sha512": "sha512-F+eN+lwW7zTn3iUBe67HuIH4Kt3zESTayBxLZ25FyAB9I2JFooucF9pO+JXovOPy8geJMqJrc8/NeHpZFSxRVQ=="
         },
         "name": "Microsoft.Build.Framework",
         "provides": [
           "Microsoft.Build.Framework"
         ],
-        "version": "18.13.1"
+        "version": "18.9.6"
       },
       {
         "archives": [
@@ -1989,83 +1987,87 @@
       {
         "archives": [
           {
-            "sha256": "0d414cd408e44190ee4ed6eea3afe19ab710296110b0f8b4460e35773a229899",
+            "sha256": "ca924284f89cdc9bc11ccc741919b034a975ae2b9303299a62b9f1311815e875",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/microsoft.build.tasks.core/18.13.1/microsoft.build.tasks.core.18.13.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/microsoft.build.tasks.core/18.9.6/microsoft.build.tasks.core.18.9.6.nupkg"
             ]
           }
         ],
         "deps": [
           "Microsoft.Build.Framework",
           "Microsoft.Build.Utilities.Core",
-          "System.Memory",
-          "System.Runtime.CompilerServices.Unsafe"
+          "System.CodeDom",
+          "System.Configuration.ConfigurationManager",
+          "System.Diagnostics.EventLog",
+          "System.Formats.Nrbf",
+          "System.Resources.Extensions",
+          "System.Security.Cryptography.Pkcs",
+          "System.Security.Cryptography.ProtectedData",
+          "System.Security.Cryptography.Xml"
         ],
         "extra": {
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-lDprX9c5zPW642/CDeu/g3SOIfihi8RJlPUj/WyzEpxlH0SjRe33IKLto92uoBq8lp6hLl2+235xCegB8JFbvw=="
+          "nuget_sha512": "sha512-N4sod+ixKb/XWwD+DwUdOfHm6yd4nwmoG/OdgxjJyQlx8jIx+uUNpoWgs7XMyXKh+as8t84V0ePf+fDNWQuESA=="
         },
         "name": "Microsoft.Build.Tasks.Core",
         "provides": [
           "Microsoft.Build.Tasks.Core"
         ],
-        "version": "18.13.1"
+        "version": "18.9.6"
       },
       {
         "archives": [
           {
-            "sha256": "924f61ccb680b4cf20369187e0fa77f8c4162d5f12adf54e157e4b3a014b0cc4",
+            "sha256": "7e690897f7b0eb24395717307d4f04fba1e74e808afb2f17d25c46e67c631e49",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/microsoft.build.utilities.core/18.13.1/microsoft.build.utilities.core.18.13.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/microsoft.build.utilities.core/18.9.6/microsoft.build.utilities.core.18.9.6.nupkg"
             ]
           }
         ],
         "deps": [
           "Microsoft.Build.Framework",
-          "System.Memory",
-          "System.Runtime.CompilerServices.Unsafe"
+          "System.Configuration.ConfigurationManager",
+          "System.Diagnostics.EventLog",
+          "System.Security.Cryptography.ProtectedData"
         ],
         "extra": {
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-boPkLp5vVxVbz3LTHJdKBmg7Mf7czR1j6BhMS0jcpMhpMzZVZVv39Hd93bnU1/ZiSEac6RakLw9d/zvQlUSb0Q=="
+          "nuget_sha512": "sha512-a+us4ag9VQvGA2iVoGnBBDjWb1ANEYkRVgJsuK2+zNEKXeTW3RErufkVe9oCVckmmGm6DGcRViO5BtlkKXcEUg=="
         },
         "name": "Microsoft.Build.Utilities.Core",
         "provides": [
           "Microsoft.Build.Utilities.Core"
         ],
-        "version": "18.13.1"
+        "version": "18.9.6"
       },
       {
         "archives": [
           {
-            "sha256": "438b15c84631cadddfe091d70e76a1d0130609a6c8ba635b80bd5099b34c0ea2",
+            "sha256": "47f748612d2333230b24336786f6cacf72a798568d9ac0e2130fcc21495379fe",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/microsoft.net.stringtools/18.13.1/microsoft.net.stringtools.18.13.1.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/microsoft.net.stringtools/18.9.6/microsoft.net.stringtools.18.9.6.nupkg"
             ]
           }
         ],
-        "deps": [
-          "System.Memory",
-          "System.Runtime.CompilerServices.Unsafe"
-        ],
+        "deps": [],
         "extra": {
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-aQTi2vWVULMUK7cIwFSJ1zo4YdfW6pfCYeccF9ztzZ2GpuFndgv/M7dFZHh24V6NkPEex+L5ybH/uz785G1Msg=="
+          "nuget_sha512": "sha512-FFgZCUYJjhweXyVI+FC65Ql+xdQFLVQwKzpDg1tgkN8gIXMeogVXTmxcAFOg0gNAknn/wjmzCmzoQJpZACwFUQ=="
         },
         "name": "Microsoft.NET.StringTools",
         "provides": [
           "Microsoft.NET.StringTools"
         ],
-        "version": "18.13.1"
+        "version": "18.9.6"
       },
       {
         "archives": [
@@ -2162,6 +2164,29 @@
       {
         "archives": [
           {
+            "sha256": "652dc77b801920e6d25d17c6091b0bd5ca3f54c9aac0d2906c5f244fa36cf34d",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.codedom/11.0.1/system.codedom.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-z+6JDXXwwxYtFXi1+X05UB9GW6wSpnKKEtIzqdVLCEh+DlI2/wmIk3yuxlESj9bNva2OyqdLvMBMUxfTUuOHWQ=="
+        },
+        "name": "System.CodeDom",
+        "provides": [
+          "System.CodeDom"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
             "sha256": "f18898058e0e40fd0d634eb5908f2419878785db22a505a5e9216f8d9045a479",
             "type": "zip",
             "urls": [
@@ -2251,6 +2276,54 @@
         "name": "System.Diagnostics.EventLog",
         "provides": [
           "System.Diagnostics.EventLog"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "b914a28992165c9bdf6c9fb82128bebbe1ee9ad7ec589782734a1e5fec38c2a6",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.formats.asn1/11.0.1/system.formats.asn1.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-fz5HZ1AAV5NzqPXyoDovLJ10lBPbJ2zpH0G39T9E6cy57RUL35l/rr7MOhiHcuDZLyo+dYVM9dS5zH09SoL7fw=="
+        },
+        "name": "System.Formats.Asn1",
+        "provides": [
+          "System.Formats.Asn1"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "73978c0759054cb135b9c8b91b2158aa725e6587e6843217fa471681a1bad5a8",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.formats.nrbf/11.0.1/system.formats.nrbf.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "System.Reflection.Metadata"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-uSZ+BWnpNSuwRvHSBAD00B+Y8xUhlwMfqI33qZ5ojv13dL+MiHM6lPeuuQZmHaZ5Sfu0WKguq88g0vm9k45Hrw=="
+        },
+        "name": "System.Formats.Nrbf",
+        "provides": [
+          "System.Formats.Nrbf"
         ],
         "version": "11.0.1"
       },
@@ -2377,6 +2450,31 @@
       {
         "archives": [
           {
+            "sha256": "f8b71fcfc5cc710935aa838424b0e54671fba6c9c803de1fffcf2b8e7c105b17",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.resources.extensions/11.0.1/system.resources.extensions.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "System.Formats.Nrbf"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-TFAh254g6v8qOIOTKXONkRbBjd5BB9WrFYFr+eUATvK8w8UTNy0x4OoS4OaAuOvwRBYugOjcRnxB38fi1Q91pg=="
+        },
+        "name": "System.Resources.Extensions",
+        "provides": [
+          "System.Resources.Extensions"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
             "sha256": "5f6a7f53af3465f92beb6da873ebe0e496206c313313b98badee4355a6b25937",
             "type": "zip",
             "urls": [
@@ -2400,6 +2498,31 @@
       {
         "archives": [
           {
+            "sha256": "75372cb4eaebd155a154d333c68a4e49ba823c36f25da8177716f86d1bc20e0e",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.pkcs/11.0.1/system.security.cryptography.pkcs.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "System.Formats.Asn1"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-+i5TzapbgOuSIxxl4YLsZLXvnvjt0IgmRdY+ft4WR3TKBONXE7h7q61OhjFBnFVFUBy3BoSCAgtA4FfVgWrlHQ=="
+        },
+        "name": "System.Security.Cryptography.Pkcs",
+        "provides": [
+          "System.Security.Cryptography.Pkcs"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
             "sha256": "0048f4590d6b83d5ba844bbfb70f0debb58816b9e9d1d674e68c0cd9e088059f",
             "type": "zip",
             "urls": [
@@ -2417,6 +2540,31 @@
         "name": "System.Security.Cryptography.ProtectedData",
         "provides": [
           "System.Security.Cryptography.ProtectedData"
+        ],
+        "version": "11.0.1"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "cd205120566dd6a3834a586736e51c708e2d2d3510873576e125fd1127e27675",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.xml/11.0.1/system.security.cryptography.xml.11.0.1.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "System.Security.Cryptography.Pkcs"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-9hicqRBq25kYuiY13Odj3Ag3XFUZG7LIdkJJK0szicSNnfOy87FV60vzd365X4EJs73A9raDe4cEUfgyyQ6mgg=="
+        },
+        "name": "System.Security.Cryptography.Xml",
+        "provides": [
+          "System.Security.Cryptography.Xml"
         ],
         "version": "11.0.1"
       }
@@ -4468,8 +4616,8 @@
     ]
   },
   "inputs": {
-    "paket.dependencies": "ebbf3f1d2718a60d0f0dc1a689ff5f83e9f4f55e7b5ad448bbf067f23aa854f2",
-    "paket.lock": "5d2be93b969418ee0a56272988b683a257ba398d55e76c099da4e553fb9fdf6a"
+    "paket.dependencies": "f2f9bdb956a748ca6eeea65f362fc774caf2224b746d374c62506cd5983a3809",
+    "paket.lock": "505deadd603388a65af1510aa6bee7596b33e70578a53f2c5a30dce09d930dd2"
   },
   "packages": [],
   "schema": 1

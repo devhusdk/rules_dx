@@ -319,7 +319,9 @@ fn consumer_selective_update_runs_one_directory() {
 fn refresh_call(argv: &[&str]) -> Vec<String> {
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
     let invocation = dx_plan::args::parse(&words).expect("parse");
-    root_lock::argv(&invocation.bazel_head())
+    root_lock::argv(
+        &dx_process::BazelHead::default().with_startup(invocation.bazel_startup_options),
+    )
 }
 
 fn locked_harness() -> Harness {

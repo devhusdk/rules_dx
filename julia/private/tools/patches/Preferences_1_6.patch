@@ -1,0 +1,16 @@
+Upstream: none (rules_dx only: skips precompile directives in the hermetic format build)
+diff --git a/src/impl.jl b/src/impl.jl
+--- a/src/impl.jl
++++ b/src/impl.jl
+@@ -402,9 +402,11 @@
+ end
+ 
+ # Precompilation to reduce latency (https://github.com/JuliaLang/julia/pull/43990#issuecomment-1025692379)
++if haskey(ENV, "JULIA_PKG_PREFERENCES_FORCE_PRECOMPILE") # dx_julia_format
+ get_uuid(Preferences)
+ currently_compiling()
+ precompile(Tuple{typeof(drop_clears), Any})
+ if hasmethod(Base.BinaryPlatforms.Platform, (String, String, Dict{String}))
+     precompile(load_preference, (Base.UUID, String, Nothing))
+ end
++end

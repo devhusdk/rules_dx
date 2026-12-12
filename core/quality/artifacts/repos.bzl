@@ -255,5 +255,3 @@ DX_TOOL_REPOS = [
     "dx_zizmor_windows_arm64",
     "dx_zizmor_windows_x86_64",
 ]
-
-DX_TOOL_HUB = "dx_tools"

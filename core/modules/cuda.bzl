@@ -64,8 +64,6 @@ CUDA_CELLS = {
 def cuda_qualified_cells():
     return [cell for cell, pin in CUDA_CELLS.items() if not pin.blocker]
 
-CUDA_COMPONENTS = CUDA_CELLS["linux_x86_64"].components
-
 CUDA_ARCHS = [
     "compute_75",
     "compute_80",

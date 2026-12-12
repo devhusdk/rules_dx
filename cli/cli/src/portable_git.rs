@@ -7,10 +7,10 @@ use std::io::Cursor;
 use dx_http::Client;
 use dx_http::Settings;
 use dx_path::host::Os;
+use dx_path::lookup;
 use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;
-use std::env;
 use std::env::consts::ARCH;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -74,11 +74,12 @@ impl PortableGit {
         &self,
         path: Option<OsString>,
     ) -> Result<Vec<(&'static str, EnvChange)>, String> {
-        let mut dirs = vec![self.root.join("cmd")];
-        dirs.extend(env::split_paths(&path.unwrap_or_default()));
-        dirs.push(self.root.join("usr").join("bin"));
-        let joined = env::join_paths(dirs)
-            .map_err(|error| format!("cannot build PATH for PortableGit: {error}"))?;
+        let joined = lookup::join_around(
+            [self.root.join("cmd")],
+            &path.unwrap_or_default(),
+            [self.root.join("usr").join("bin")],
+        )
+        .map_err(|error| format!("cannot build PATH for PortableGit: {error}"))?;
         Ok(vec![
             ("BAZEL_SH", EnvChange::Set(self.bash().into_os_string())),
             ("PATH", EnvChange::Set(joined)),

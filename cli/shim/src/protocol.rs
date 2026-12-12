@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_path::host::{Arch, Os, home_for, home_var, host_arch};
+use dx_path::lookup;
 use dx_process_core::capture;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
@@ -242,12 +243,9 @@ pub fn effective_arch(
 #[must_use]
 pub fn read_sysctl(key: &str) -> Option<String> {
     let path = env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<_> = env::split_paths(&path).collect();
-    dirs.extend(["/usr/sbin".into(), "/sbin".into()]);
+    let joined = lookup::join_around([], &path, ["/usr/sbin".into(), "/sbin".into()]).ok()?;
     let mut command = Command::new("sysctl");
-    let _configured = command
-        .args(["-n", key])
-        .env("PATH", env::join_paths(dirs).ok()?);
+    let _configured = command.args(["-n", key]).env("PATH", joined);
     let output = capture::run_captured(&mut command, SYSCTL_TIMEOUT).ok()?;
     String::from_utf8(output.stdout).ok()
 }

@@ -1,7 +1,7 @@
 use crate::host::{EXECUTABLE_SUFFIXES, Os};
 use core::iter;
-use std::env;
-use std::ffi::OsStr;
+use std::env::{self, JoinPathsError};
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 #[must_use]
@@ -33,6 +33,20 @@ pub fn find_command_in(path: &OsStr, command: &str, os: Os) -> Option<PathBuf> {
     find_in(path, &command_names(command, suffixes))
 }
 
+#[inline]
+pub fn join_around<F, B>(front: F, existing: &OsStr, back: B) -> Result<OsString, JoinPathsError>
+where
+    F: IntoIterator<Item = PathBuf>,
+    B: IntoIterator<Item = PathBuf>,
+{
+    env::join_paths(
+        front
+            .into_iter()
+            .chain(env::split_paths(existing))
+            .chain(back),
+    )
+}
+
 fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
     iter::once(command.to_owned())
         .chain(suffixes.iter().map(|suffix| format!("{command}{suffix}")))
@@ -47,7 +61,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use super::{command_names, find_command_in, find_in, search_dirs};
+    use super::{command_names, find_command_in, find_in, join_around, search_dirs};
     use crate::host::Os;
 
     #[test]
@@ -117,5 +131,26 @@ mod tests {
         }
         let path = env::join_paths(["", "bin", ""]).unwrap();
         assert_eq!(search_dirs(&path).collect::<Vec<_>>(), [Path::new("bin")]);
+    }
+
+    #[test]
+    fn join_around_keeps_existing_between_front_and_back() {
+        let existing = env::join_paths(["/b", "/c"]).unwrap();
+        let joined = join_around(
+            [Path::new("/a").to_path_buf()],
+            &existing,
+            [Path::new("/d").to_path_buf()],
+        )
+        .unwrap();
+        let dirs: Vec<_> = env::split_paths(&joined).collect();
+        assert_eq!(
+            dirs,
+            [
+                Path::new("/a"),
+                Path::new("/b"),
+                Path::new("/c"),
+                Path::new("/d")
+            ]
+        );
     }
 }

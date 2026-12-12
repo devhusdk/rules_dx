@@ -17,9 +17,10 @@ use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
 use dx_path::host::Os;
+use dx_path::lookup;
 use dx_process_core::capture::RunError;
-use std::env;
 use std::env::JoinPathsError;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -554,9 +555,12 @@ fn pub_api_compare(
     let cache = work.join("pub-cache");
     let report = work.join("report.json");
     path_io::create_dir_all(&cache).map_err(PubError::Io)?;
-    let mut dirs: Vec<PathBuf> = dart.parent().map(Path::to_path_buf).into_iter().collect();
-    dirs.extend(env::split_paths(&env.or_empty("PATH")));
-    let path = env::join_paths(dirs).map_err(PubError::JoinPaths)?;
+    let path = lookup::join_around(
+        dart.parent().map(Path::to_path_buf),
+        OsStr::new(&env.or_empty("PATH")),
+        [],
+    )
+    .map_err(PubError::JoinPaths)?;
     let mut vars = vec![
         ("PATH", path.to_str().unwrap_or("")),
         ("PUB_CACHE", cache.to_str().unwrap_or("")),

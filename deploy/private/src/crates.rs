@@ -13,9 +13,9 @@ use alloc::fmt;
 use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
+use dx_path::lookup;
 use dx_process_core::capture::RunError;
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::io;
@@ -326,10 +326,7 @@ fn cargo_toolchain_env(
             dirs.push(dir.to_path_buf());
         }
     }
-    dirs.extend(env::split_paths(
-        run.env().var_os("PATH").unwrap_or_default(),
-    ));
-    let path = env::join_paths(dirs).ok()?;
+    let path = lookup::join_around(dirs, run.env().var_os("PATH").unwrap_or_default(), []).ok()?;
     let text = |item: &Path| item.to_string_lossy().into_owned();
     let tool_env = vec![
         ("CARGO".to_owned(), text(&cargo)),
@@ -993,6 +990,7 @@ mod tests {
     use crate::archive::basename;
     use crate::stage::resolve_runfile;
     use crate::test_support::*;
+    use std::env;
     use alloc::collections::BTreeMap;
     use core::slice;
     use dx_testing::CommandExt as _;

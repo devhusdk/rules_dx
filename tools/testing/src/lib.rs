@@ -14,6 +14,7 @@ use core::fmt::Write as _;
 use core::time::Duration;
 use dx_os_sys_core::fs::symlink_file;
 use dx_path::host::EXECUTABLE_SUFFIXES;
+use dx_path::lookup;
 pub use dx_path::{posix, posix_str, without_verbatim};
 use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
@@ -71,7 +72,7 @@ where
 {
     let ambient = env::var_os("PATH").unwrap_or_default();
     let front = dirs.into_iter().map(|dir| dir.as_ref().to_path_buf());
-    path_value(front.chain(env::split_paths(&ambient)))
+    lookup::join_around(front, &ambient, []).expect("join PATH")
 }
 
 static FORK_CHANGED: Condvar = Condvar::new();

@@ -1664,8 +1664,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "dx_atomic_fs_core"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
  "tracing",
 ]
 
@@ -2101,8 +2107,11 @@ dependencies = [
 [[package]]
 name = "dx_path"
 version = "0.0.0"
+
+[[package]]
+name = "dx_path_core"
+version = "0.0.0"
 dependencies = [
- "tempfile",
  "thiserror 2.0.20",
  "url",
 ]

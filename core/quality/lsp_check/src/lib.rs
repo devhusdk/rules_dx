@@ -217,7 +217,7 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
 #[inline]
 #[must_use]
 pub fn file_uri(path: &Path) -> String {
-    let text = dx_path::without_verbatim(path)
+    let text = dx_path_core::without_verbatim(path)
         .to_string_lossy()
         .replace('\\', "/");
     let mut uri = String::from("file:");

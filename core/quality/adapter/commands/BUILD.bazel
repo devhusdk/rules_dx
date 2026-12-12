@@ -27,8 +27,8 @@ rust_library(
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/path:dx_path",
+        "//cli/atomic_fs_core:dx_atomic_fs_core",
+        "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",
     ],
 )
@@ -75,8 +75,8 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/path:dx_path",
+        "//cli/atomic_fs_core:dx_atomic_fs_core",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_schema",
         "//tools/testing:dx_testing",

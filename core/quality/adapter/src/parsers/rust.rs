@@ -72,11 +72,11 @@ fn eof_aware(line: u64, column: u64, source_line: Option<&str>) -> TextPosition 
 }
 
 fn placed<'input>(files: &[&'input str], name: &str) -> Option<&'input str> {
-    let wanted = dx_path::posix_str(name);
+    let wanted = dx_path_core::posix_str(name);
     files
         .iter()
         .copied()
-        .find(|file| dx_path::posix_str(file) == wanted)
+        .find(|file| dx_path_core::posix_str(file) == wanted)
 }
 
 fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseError> {
@@ -282,7 +282,7 @@ fn collect_suggestions(
                 span.suggested_replacement.as_ref(),
                 span.suggestion_applicability.as_ref(),
             ) && let Some(applicability) = fix_applicability(applicability)
-                && dx_path::posix_str(&span.file_name) == dx_path::posix_str(file)
+                && dx_path_core::posix_str(&span.file_name) == dx_path_core::posix_str(file)
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {

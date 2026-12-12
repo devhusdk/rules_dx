@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "dx_atomic_fs_core"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_atomic_fs_core"
+path = "src/lib.rs"
+
+[dependencies]
+tempfile = "3"
+tracing = "0.1"

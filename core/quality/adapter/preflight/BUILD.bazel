@@ -25,7 +25,7 @@ rust_library(
         "//cli/cli:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//core/quality/manifest:quality_manifest_lib",
     ],
 )
@@ -38,7 +38,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/manifest:quality_manifest_lib",
     ],

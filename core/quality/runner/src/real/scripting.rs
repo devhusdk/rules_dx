@@ -416,13 +416,13 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let root = dx_path::without_verbatim(
+    let root = dx_path_core::without_verbatim(
         &fs::canonicalize(scratch.root())
             .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?,
     );
     let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
     for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let real = dx_path::without_verbatim(
+        let real = dx_path_core::without_verbatim(
             &fs::canonicalize(absolute)
                 .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?,
         );

@@ -1,4 +1,4 @@
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 

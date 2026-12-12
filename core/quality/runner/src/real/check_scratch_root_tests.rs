@@ -1,5 +1,5 @@
 use super::without_scratch_root;
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use std::path::Path;
 
 #[test]

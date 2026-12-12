@@ -24,7 +24,11 @@ struct Header<'input> {
 }
 
 fn header(line: &str) -> Option<Header<'_>> {
-    let skip = if dx_path::drive_rooted(line) { 2 } else { 0 };
+    let skip = if dx_path_core::drive_rooted(line) {
+        2
+    } else {
+        0
+    };
     let mut from = skip;
     while let Some(at) = line.get(from..).and_then(|tail| tail.find(':')) {
         let colon = from + at;

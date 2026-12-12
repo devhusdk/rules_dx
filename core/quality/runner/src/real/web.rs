@@ -282,7 +282,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let absolute = &pair.1;
                 let real = fs::canonicalize(absolute)
                     .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
-                owned.push((dx_path::without_verbatim(&real), absolute));
+                owned.push((dx_path_core::without_verbatim(&real), absolute));
             }
             let path_refs: Vec<&Path> = owned.iter().map(|pair| pair.0.as_path()).collect();
             let invocation = commands::gplint_check(&launch, &path_refs, cfg)

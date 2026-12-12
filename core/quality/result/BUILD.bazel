@@ -20,7 +20,7 @@ rust_library(
     ],
     deps = [
         "//cli/digest:dx_digest",
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//core/quality/result/proto:result_proto_rs",
         "//rust:prost",
         "@dx_crates//thiserror",

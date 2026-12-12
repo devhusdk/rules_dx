@@ -1,7 +1,7 @@
 use super::*;
-#[cfg(unix)]
-use crate::test_util::chmod;
 use dx_os_sys_core::fs::{link_dir, link_file};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 
 fn root_at(dir: &Path) -> ManagedRoot {
     ManagedRoot::new(dir.to_path_buf())
@@ -169,9 +169,9 @@ fn stale_stage_in_a_read_only_directory_reports_without_clearing() {
     fs::create_dir_all(&guarded).expect("guarded dir");
     let stage = guarded.join("current.next");
     fs::write(&stage, "stale").expect("staged file");
-    chmod(&guarded, 0o555);
+    fs::set_permissions(&guarded, fs::Permissions::from_mode(0o555)).expect("chmod");
     let result = clear_stale_stage(&stage);
-    chmod(&guarded, 0o755);
+    fs::set_permissions(&guarded, fs::Permissions::from_mode(0o755)).expect("chmod");
     if dx_test_scratch::running_as_root() {
         result.expect("root clears the stage");
         assert!(!stage.exists(), "stage cleared");

@@ -1,4 +1,4 @@
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};

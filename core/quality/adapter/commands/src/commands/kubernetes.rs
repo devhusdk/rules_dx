@@ -18,7 +18,7 @@ fn schema_dir(base: &Path, key: &str, rel: &str) -> Result<PathBuf, String> {
             "kubeconform {key} must be a local directory, got {rel:?}"
         ));
     }
-    if !dx_path::plain_relative(rel) {
+    if !dx_path_core::plain_relative(rel) {
         return Err(format!(
             "kubeconform {key} must be a relative forward-slash path below the config, got {rel:?}"
         ));

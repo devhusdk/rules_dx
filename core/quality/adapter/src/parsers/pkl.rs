@@ -2,7 +2,7 @@ use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, known_native_for,
     unformatted_at,
 };
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};

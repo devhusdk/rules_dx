@@ -116,7 +116,7 @@ rust_test(
         ":quality_exec_schema",
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",

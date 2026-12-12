@@ -1,5 +1,5 @@
 use dx_os_sys_core::fs::{is_link, link_dir, link_file};
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -198,7 +198,8 @@ pub fn replace_pointer(target: &Path, pointer: &Path, kind: PointerKind) -> io::
     publish_pointer(&stage, pointer, kind, cfg!(windows))
 }
 
-pub(crate) fn publish_pointer(
+#[inline]
+pub fn publish_pointer(
     stage: &Path,
     pointer: &Path,
     kind: PointerKind,

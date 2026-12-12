@@ -34,7 +34,7 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
 use quality_exec_schema::schema::Run;
@@ -648,7 +648,7 @@ mod tests {
     };
     use crate::RunnerError;
     use alloc::collections::{BTreeMap, BTreeSet};
-    use dx_path::host::Os;
+    use dx_path_core::host::Os;
     use quality_exec_schema::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
@@ -803,7 +803,10 @@ mod tests {
             env,
             vec![(
                 OsString::from("RUNFILES_MANIFEST_FILE"),
-                OsString::from(format!("{}.runfiles_manifest", dx_path::native(&binary)))
+                OsString::from(format!(
+                    "{}.runfiles_manifest",
+                    dx_path_core::native(&binary)
+                ))
             )]
         );
     }
@@ -818,7 +821,10 @@ mod tests {
                 env,
                 vec![(
                     OsString::from("RUNFILES_MANIFEST_FILE"),
-                    OsString::from(format!("{}.runfiles_manifest", dx_path::native(&binary)))
+                    OsString::from(format!(
+                        "{}.runfiles_manifest",
+                        dx_path_core::native(&binary)
+                    ))
                 )]
             );
         }

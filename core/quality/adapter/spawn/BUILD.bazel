@@ -31,7 +31,7 @@ rust_test(
         "DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)",
     },
     deps = [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/exec:quality_exec_schema",

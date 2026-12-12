@@ -619,7 +619,7 @@ fn cue_package_clause(text: &str) -> String {
 
 pub(super) fn real_launcher(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
-        Ok(real) => dx_path::without_verbatim(&real),
+        Ok(real) => dx_path_core::without_verbatim(&real),
         Err(_) => path.to_path_buf(),
     }
 }

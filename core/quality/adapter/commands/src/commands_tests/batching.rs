@@ -6,7 +6,7 @@ use crate::commands::{
     native_argv_limit, plan_batches, plan_batches_with_budget, plan_invocation_batches,
     plan_invocation_batches_with_budget, spotbugs_check, transport_for, windows_argv_limit,
 };
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 

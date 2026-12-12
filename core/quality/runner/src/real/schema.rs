@@ -24,10 +24,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root =
-                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
-                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
-                )?);
+            let root = dx_path_core::without_verbatim(
+                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
+                })?,
+            );
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
@@ -70,16 +71,17 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root =
-                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
-                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
-                )?);
+            let root = dx_path_core::without_verbatim(
+                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
+                })?,
+            );
             let out_dir = root.join(".dx-flatc-out");
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
                 let file =
-                    dx_path::without_verbatim(&fs::canonicalize(absolute).map_err(|err| {
+                    dx_path_core::without_verbatim(&fs::canonicalize(absolute).map_err(|err| {
                         execution(call.tool_id, format!("resolve {workspace}: {err}"))
                     })?);
                 let invocation = commands::flatc_check(&call.tool.binary, &file, &root, &out_dir);
@@ -121,20 +123,22 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let capability = call.capability;
 
-            let root =
-                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
-                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
-                )?);
+            let root = dx_path_core::without_verbatim(
+                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
+                })?,
+            );
             let out_dir = root.join(".dx-thrift-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
-                let file =
-                    dx_path::without_verbatim(&fs::canonicalize(root.join(workspace)).map_err(
-                        |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
-                    )?);
+                let file = dx_path_core::without_verbatim(
+                    &fs::canonicalize(root.join(workspace)).map_err(|err| {
+                        execution(call.tool_id, format!("resolve {workspace}: {err}"))
+                    })?,
+                );
                 let invocation = commands::thrift_check(&call.tool.binary, &file, &root, &out_dir);
                 let out =
                     backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
@@ -176,10 +180,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let resolve_pairs = &call.staged.resolve_pairs;
             let sibling_pairs = &call.staged.sibling_pairs;
 
-            let root =
-                dx_path::without_verbatim(&fs::canonicalize(call.staged.scratch.root()).map_err(
-                    |err| execution(call.tool_id, format!("canonicalize scratch root: {err}")),
-                )?);
+            let root = dx_path_core::without_verbatim(
+                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
+                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
+                })?,
+            );
             let out_dir = root.join(".dx-avro-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
@@ -189,10 +194,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let mut findings = Vec::new();
             for pair in pairs {
                 let (workspace, absolute) = (&pair.0, &pair.1);
-                let file =
-                    dx_path::without_verbatim(&fs::canonicalize(root.join(workspace)).map_err(
-                        |err| execution(call.tool_id, format!("resolve {workspace}: {err}")),
-                    )?);
+                let file = dx_path_core::without_verbatim(
+                    &fs::canonicalize(root.join(workspace)).map_err(|err| {
+                        execution(call.tool_id, format!("resolve {workspace}: {err}"))
+                    })?,
+                );
                 let deps: Vec<&Path> = staged
                     .iter()
                     .filter(|dep| dep.extension().is_some_and(|ext| ext == "avsc"))
@@ -405,11 +411,11 @@ fn declared_input_escape(
     root: &Path,
     dependencies: &[String],
 ) -> Result<(), RunnerError> {
-    let clean_root = dx_path::without_verbatim(root);
+    let clean_root = dx_path_core::without_verbatim(root);
     for dependency in dependencies {
         let normal = lexical_normal(Path::new(dependency));
         let inside = fs::canonicalize(&normal)
-            .map(|real| dx_path::without_verbatim(&real))
+            .map(|real| dx_path_core::without_verbatim(&real))
             .is_ok_and(|real| real.starts_with(&clean_root));
         if !inside {
             return Err(execution(

@@ -1,4 +1,4 @@
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -139,11 +139,11 @@ pub fn known_spelled<'input>(
     files: &[&'input str],
     path: &str,
 ) -> Result<&'input str, ParseError> {
-    let wanted = dx_path::posix(Path::new(path));
+    let wanted = dx_path_core::posix(Path::new(path));
     files
         .iter()
         .copied()
-        .find(|file| dx_path::posix(Path::new(file)) == wanted)
+        .find(|file| dx_path_core::posix(Path::new(file)) == wanted)
         .ok_or_else(|| ParseError::UnknownFile {
             path: path.to_owned(),
             tool,
@@ -182,7 +182,7 @@ pub fn known_lexical<'input>(
     use std::path::{Component, PathBuf};
     let mut clean = PathBuf::new();
     let mut valid = true;
-    let plain = dx_path::without_verbatim_str(path);
+    let plain = dx_path_core::without_verbatim_str(path);
     for part in Path::new(plain.as_ref()).components() {
         match part {
             Component::CurDir => {}
@@ -236,7 +236,11 @@ pub fn located_for<'input>(
     if !line.contains(':') {
         return Err(missing(tool, "location", line));
     }
-    let skip = if dx_path::drive_rooted(line) { 2 } else { 0 };
+    let skip = if dx_path_core::drive_rooted(line) {
+        2
+    } else {
+        0
+    };
     let end = line
         .get(skip..)
         .and_then(|tail| tail.find(':'))
@@ -267,7 +271,8 @@ fn prefixed_for<'input>(
         .filter_map(|file| {
             let head = line.get(..file.len())?;
             let same = head == file
-                || (os == Os::Windows && dx_path::posix_str(head) == dx_path::posix_str(file));
+                || (os == Os::Windows
+                    && dx_path_core::posix_str(head) == dx_path_core::posix_str(file));
             if !same {
                 return None;
             }
@@ -871,7 +876,7 @@ pub fn strip_ansi(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dx_path::host::Os;
+    use dx_path_core::host::Os;
     use std::path::Path;
 
     use super::{

@@ -383,7 +383,7 @@ fn check_tool(
 }
 
 fn check_workspace(role: &str, path: &str) -> Result<(), RequestError> {
-    if let Some(reason) = dx_path::reject_reason(path) {
+    if let Some(reason) = dx_path_core::reject_reason(path) {
         return Err(RequestError::BadPath {
             role: role.to_owned(),
             path: path.to_owned(),

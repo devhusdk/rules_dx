@@ -58,7 +58,7 @@ fn sarif_severity(level: Option<ResultLevel>) -> ToolSeverity {
 }
 
 fn drive_rooted(path: &str) -> bool {
-    dx_path::drive_rooted(path.trim_start_matches('/'))
+    dx_path_core::drive_rooted(path.trim_start_matches('/'))
 }
 
 fn rooted(path: &str) -> bool {
@@ -96,7 +96,7 @@ fn suffix_for(path: &str) -> String {
 }
 
 fn host_spelling(file: &str) -> String {
-    dx_path::native(Path::new(file)).replace('/', MAIN_SEPARATOR_STR)
+    dx_path_core::native(Path::new(file)).replace('/', MAIN_SEPARATOR_STR)
 }
 
 fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, ParseError> {
@@ -143,16 +143,16 @@ pub(super) fn percent_decoded(path: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
+pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path_core::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
             let path = percent_decoded(url.path());
             match path.strip_prefix('/') {
-                Some(rest) if dx_path::drive_rooted(rest) => Ok(rest.to_owned()),
+                Some(rest) if dx_path_core::drive_rooted(rest) => Ok(rest.to_owned()),
                 _ => Ok(path),
             }
         }
-        _ => dx_path::uri_to_path(url.as_str())
+        _ => dx_path_core::uri_to_path(url.as_str())
             .map(|path| path.to_string_lossy().replace(MAIN_SEPARATOR, "/")),
     }
 }

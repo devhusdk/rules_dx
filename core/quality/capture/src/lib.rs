@@ -1,4 +1,4 @@
-use dx_path::host::Os;
+use dx_path_core::host::Os;
 use dx_process_core::lifecycle::{StreamOutput, run_command_routed};
 use std::env;
 use std::ffi::OsString;

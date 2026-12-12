@@ -4,10 +4,6 @@ name = "dx_path"
 version = "0.0.0"
 edition = "2024"
 
-[dependencies]
-thiserror = "2"
-url = "2"
-
 [lib]
 name = "dx_path"
 path = "src/lib.rs"

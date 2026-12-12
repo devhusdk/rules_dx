@@ -247,7 +247,7 @@ fn rewrite_fixed(path: &str) {
     let Ok(bytes) = fs::read(path) else {
         return;
     };
-    if let Err(error) = dx_atomic_fs::write_scratch(Path::new(path), &fixed_bytes(&bytes)) {
+    if let Err(error) = dx_atomic_fs_core::write_scratch(Path::new(path), &fixed_bytes(&bytes)) {
         eprintln!("fake_format: cannot replace {path}: {error}");
     }
 }

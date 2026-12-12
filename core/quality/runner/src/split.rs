@@ -250,12 +250,12 @@ pub fn plan_request(
         sources: unique(request.sources.clone())?,
         stages,
     };
-    dx_atomic_fs::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(|error| {
-        RunnerError::UnwritableOutput {
+    dx_atomic_fs_core::write_scratch(Path::new(output), planned.to_json().as_bytes()).map_err(
+        |error| RunnerError::UnwritableOutput {
             detail: error.to_string(),
             output: output.to_owned(),
-        }
-    })
+        },
+    )
 }
 
 fn convergence(value: schema::Convergence) -> Result<Convergence, RunnerError> {

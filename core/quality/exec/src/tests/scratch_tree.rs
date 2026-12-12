@@ -116,7 +116,7 @@ fn scratch_root_resolves_a_symlinked_parent() {
 #[test]
 fn scratch_root_is_a_drive_path_with_backslashes() {
     let base = temp("drive");
-    let forward = PathBuf::from(dx_path::posix(&base));
+    let forward = PathBuf::from(dx_path_core::posix(&base));
     let scratch = Scratch::create(&forward).expect("scratch");
     let text = scratch.root().to_string_lossy().into_owned();
     assert!(!text.contains('/') && !text.starts_with(r"\\"), "{text}");

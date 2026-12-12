@@ -50,7 +50,7 @@ fn file_findings(
     let named = entry.path.strip_prefix("./").unwrap_or(&entry.path);
     let relative = Path::new(named)
         .strip_prefix(root)
-        .map_or_else(|_| named.to_owned(), dx_path::posix);
+        .map_or_else(|_| named.to_owned(), dx_path_core::posix);
     let normalized = relative.as_str();
     match entry.status.as_str() {
         "unchanged" | "formatted" => {

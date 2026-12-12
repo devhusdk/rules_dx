@@ -68,7 +68,7 @@ fn spawn_within(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_path::host::Os;
+    use dx_path_core::host::Os;
     use quality_commands::commands::{ARGV_BATCH_BUDGET, argv_sizes, plan_batches};
     use quality_commands::exec::hermetic_env;
     use quality_exec_schema::scratch::Scratch;

@@ -758,14 +758,14 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         );
     }
     let root = fs::canonicalize(call.staged.scratch.root())
-        .map(|real| dx_path::without_verbatim(&real))
+        .map(|real| dx_path_core::without_verbatim(&real))
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut files: Vec<(String, PathBuf)> = Vec::with_capacity(call.staged.pairs.len());
     for pair in &call.staged.pairs {
         let workspace = &pair.0;
         let absolute = &pair.1;
         let file = fs::canonicalize(absolute)
-            .map(|real| dx_path::without_verbatim(&real))
+            .map(|real| dx_path_core::without_verbatim(&real))
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         files.push((workspace.clone(), file));
     }

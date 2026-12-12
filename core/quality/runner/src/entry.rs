@@ -105,7 +105,7 @@ pub(crate) fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, Stri
                 .iter()
                 .find_map(|root| listed.strip_prefix(root.as_str()))
                 .unwrap_or(listed);
-            if let Some(reason) = dx_path::reject_reason(workspace) {
+            if let Some(reason) = dx_path_core::reject_reason(workspace) {
                 return Err(unreadable(format!("path {workspace:?}: {reason}")));
             }
             let kept = resolve_list.extensions.is_empty()
@@ -361,7 +361,7 @@ pub(crate) fn write_result(result: &QualityResult, output: &str) -> Result<(), R
     let encoded = encode_validated(result).map_err(|error| RunnerError::InvalidResult {
         detail: error.to_string(),
     })?;
-    dx_atomic_fs::write_scratch(Path::new(output), &encoded).map_err(|error| {
+    dx_atomic_fs_core::write_scratch(Path::new(output), &encoded).map_err(|error| {
         RunnerError::UnwritableOutput {
             detail: error.to_string(),
             output: output.to_owned(),

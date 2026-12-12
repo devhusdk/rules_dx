@@ -104,10 +104,10 @@ fn resource_findings(
         return Err(ParseError::shape(TOOL, "a resource is not an object"));
     }
     let reported = text(resource, "filename")?;
-    let wanted = dx_path::posix(std::path::Path::new(reported));
+    let wanted = dx_path_core::posix(std::path::Path::new(reported));
     let target = targets
         .iter()
-        .find(|target| dx_path::posix(std::path::Path::new(target.reported)) == wanted)
+        .find(|target| dx_path_core::posix(std::path::Path::new(target.reported)) == wanted)
         .ok_or_else(|| ParseError::UnknownFile {
             path: reported.to_owned(),
             tool: TOOL,

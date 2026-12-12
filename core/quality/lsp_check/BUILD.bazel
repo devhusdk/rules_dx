@@ -14,7 +14,7 @@ rust_library(
     crate_name = "lsp_check",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -40,7 +40,7 @@ rust_test(
     crate_name = "lsp_check",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],

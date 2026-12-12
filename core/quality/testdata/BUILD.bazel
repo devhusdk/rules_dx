@@ -1468,7 +1468,7 @@ rust_library(
     name = "fake_format",
     srcs = ["fake_format.rs"],
     crate_name = "fake_format",
-    deps = ["//cli/atomic_fs:dx_atomic_fs"],
+    deps = ["//cli/atomic_fs_core:dx_atomic_fs_core"],
 )
 
 [

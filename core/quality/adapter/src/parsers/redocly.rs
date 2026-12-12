@@ -27,12 +27,12 @@ fn lexical(path: &Path) -> Option<String> {
             }
         }
     }
-    Some(dx_path::posix(&clean))
+    Some(dx_path_core::posix(&clean))
 }
 
 fn staged_file<'input>(cwd: &Path, staged: &[&'input str], reference: &str) -> Option<&'input str> {
     let named = Path::new(reference);
-    let absolute = if named.is_absolute() || dx_path::drive_rooted(reference) {
+    let absolute = if named.is_absolute() || dx_path_core::drive_rooted(reference) {
         named.to_path_buf()
     } else {
         cwd.join(reference.replace('\\', "/"))
@@ -45,9 +45,10 @@ fn staged_file<'input>(cwd: &Path, staged: &[&'input str], reference: &str) -> O
 }
 
 fn display(cwd: &Path, file: &str) -> String {
-    Path::new(file)
-        .strip_prefix(cwd)
-        .map_or_else(|_| dx_path::posix(Path::new(file)), dx_path::posix)
+    Path::new(file).strip_prefix(cwd).map_or_else(
+        |_| dx_path_core::posix(Path::new(file)),
+        dx_path_core::posix,
+    )
 }
 
 fn problem_finding(

@@ -820,7 +820,7 @@ pub(super) fn roundtrip_gplint(
     check_gplint(cwd, &value("-f"), &value("-c"));
     let config = fs::read_to_string(value("-c"))?;
     let file = last_file(argv);
-    let real = dx_path::without_verbatim(&fs::canonicalize(&file)?);
+    let real = dx_path_core::without_verbatim(&fs::canonicalize(&file)?);
     let text = fs::read_to_string(&file)?;
     if text.contains("BROKEN") {
         return Ok(ChildOutput {

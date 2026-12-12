@@ -5,7 +5,7 @@ extern crate alloc;
 pub mod build_deps;
 use alloc::collections::BTreeSet;
 use core::fmt::Debug;
-use dx_path::proto_validate;
+use dx_path_core::proto_validate;
 use prost as _;
 
 use proto::{
@@ -90,7 +90,7 @@ pub enum Error {
 }
 
 fn check_path(at: &str, path: &str) -> Result<(), Error> {
-    match dx_path::reject_reason(path) {
+    match dx_path_core::reject_reason(path) {
         None => Ok(()),
         Some(reason) => Err(Error::BadPath {
             at: at.to_owned(),

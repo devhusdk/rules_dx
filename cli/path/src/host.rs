@@ -33,18 +33,14 @@ pub const RESERVED_STEMS: &[&str] = &[
 
 #[must_use]
 #[inline]
-pub fn host_filename_for(name: &str, windows: bool) -> String {
-    if windows {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    }
+pub fn host_filename_for(name: &str, os: Os) -> String {
+    format!("{name}{}", os.exe_suffix())
 }
 
 #[must_use]
 #[inline]
 pub fn host_filename(name: &str) -> String {
-    host_filename_for(name, cfg!(windows))
+    host_filename_for(name, Os::host())
 }
 
 #[must_use]
@@ -64,6 +60,18 @@ pub enum Os {
 }
 
 impl Os {
+    #[must_use]
+    #[inline]
+    pub const fn host() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::Macos
+        } else {
+            Self::Linux
+        }
+    }
+
     #[must_use]
     #[inline]
     pub fn parse(raw: &str) -> Option<Self> {
@@ -277,10 +285,7 @@ mod tests {
 
     #[test]
     fn host_filename_follows_the_host() {
-        assert_eq!(
-            host_filename("tool"),
-            host_filename_for("tool", cfg!(windows))
-        );
+        assert_eq!(host_filename("tool"), host_filename_for("tool", Os::host()));
     }
 
     #[test]
@@ -330,8 +335,9 @@ mod tests {
 
     #[test]
     fn the_filename_follows_the_named_platform() {
-        assert_eq!(host_filename_for("python", true), "python.exe");
-        assert_eq!(host_filename_for("python", false), "python");
+        assert_eq!(host_filename_for("python", Os::Windows), "python.exe");
+        assert_eq!(host_filename_for("python", Os::Linux), "python");
+        assert_eq!(host_filename_for("python", Os::Macos), "python");
     }
 
     #[test]

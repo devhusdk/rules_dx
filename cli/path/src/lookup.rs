@@ -1,4 +1,4 @@
-use crate::host::EXECUTABLE_SUFFIXES;
+use crate::host::{EXECUTABLE_SUFFIXES, Os};
 use core::iter;
 use std::env;
 use std::ffi::OsStr;
@@ -24,8 +24,8 @@ fn search_dirs(path: &OsStr) -> impl Iterator<Item = PathBuf> {
 
 #[must_use]
 #[inline]
-pub fn find_command_in(path: &OsStr, command: &str) -> Option<PathBuf> {
-    let suffixes: &[&str] = if cfg!(windows) {
+pub fn find_command_in(path: &OsStr, command: &str, os: Os) -> Option<PathBuf> {
+    let suffixes: &[&str] = if os == Os::Windows {
         EXECUTABLE_SUFFIXES
     } else {
         &[]
@@ -48,6 +48,7 @@ mod tests {
     use std::path::Path;
 
     use super::{command_names, find_command_in, find_in, search_dirs};
+    use crate::host::Os;
 
     #[test]
     fn a_command_is_its_bare_name_then_each_suffix() {
@@ -59,16 +60,24 @@ mod tests {
     }
 
     #[test]
-    fn find_command_in_takes_the_host_executable_suffixes() {
+    fn find_command_in_takes_the_executable_suffixes_of_the_os() {
         let dir = dx_test_scratch::scratch("dx-path-lookup-").unwrap();
         let path = dir.path().as_os_str();
-        assert_eq!(find_command_in(path, "dx"), None);
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert_eq!(find_command_in(path, "dx", os), None);
+        }
         fs::write(dir.path().join("dx.exe"), b"x").unwrap();
-        let want = cfg!(windows).then(|| dir.path().join("dx.exe"));
-        assert_eq!(find_command_in(path, "dx"), want);
+        assert_eq!(find_command_in(path, "dx", Os::Linux), None);
+        assert_eq!(find_command_in(path, "dx", Os::Macos), None);
+        assert_eq!(
+            find_command_in(path, "dx", Os::Windows),
+            Some(dir.path().join("dx.exe"))
+        );
         fs::write(dir.path().join("dx"), b"x").unwrap();
-        assert_eq!(find_command_in(path, "dx"), Some(dir.path().join("dx")));
-        assert_eq!(find_command_in(OsStr::new(""), "dx"), None);
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert_eq!(find_command_in(path, "dx", os), Some(dir.path().join("dx")));
+        }
+        assert_eq!(find_command_in(OsStr::new(""), "dx", Os::Windows), None);
     }
 
     #[test]

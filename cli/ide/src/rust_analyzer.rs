@@ -30,7 +30,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
 }
 
 fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
-    let exe = dx_path::host::host_filename_for(name, true);
+    let exe = dx_path::host::host_filename_for(name, dx_path::host::Os::Windows);
     let source: &PathBuf = ctx
         .outputs
         .iter()

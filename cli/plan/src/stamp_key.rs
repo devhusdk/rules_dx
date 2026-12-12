@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use dx_path::host::Os;
 use dx_path::lookup::find_command_in;
 use dx_process::rc::sections::load_rc;
 
@@ -85,7 +86,7 @@ pub fn environment(workspace: &Path, startup: &[String], host: &Host) -> Option<
     }
     let bazel = host
         .var("PATH")
-        .and_then(|path| find_command_in(OsStr::new(&path), "bazel"));
+        .and_then(|path| find_command_in(OsStr::new(&path), "bazel", Os::host()));
     for (name, binary) in [("bazel", bazel), ("dx", host.exe.clone())] {
         writeln!(
             text,

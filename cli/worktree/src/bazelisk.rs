@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -40,23 +41,23 @@ struct Entry {
     version: String,
 }
 
-pub(crate) fn from_env(env_get: &dyn Fn(&str) -> Option<String>) -> Option<Bazelisk> {
+pub(crate) fn from_env(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<Bazelisk> {
     let set = |name: &str| env_get(name).filter(|value| !value.is_empty());
     let home = if let Some(dir) = set("BAZELISK_HOME") {
         PathBuf::from(dir)
-    } else if cfg!(windows) {
-        PathBuf::from(set("LOCALAPPDATA")?).join("bazelisk")
-    } else if cfg!(target_os = "macos") {
-        PathBuf::from(set("HOME")?)
-            .join("Library")
-            .join("Caches")
-            .join("bazelisk")
     } else {
-        set("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|cache| cache.is_absolute())
-            .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?
-            .join("bazelisk")
+        match os {
+            Os::Windows => PathBuf::from(set("LOCALAPPDATA")?).join("bazelisk"),
+            Os::Macos => PathBuf::from(set("HOME")?)
+                .join("Library")
+                .join("Caches")
+                .join("bazelisk"),
+            _ => set("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .filter(|cache| cache.is_absolute())
+                .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".cache")))?
+                .join("bazelisk"),
+        }
     };
     Some(Bazelisk::new(home, set("USE_BAZEL_VERSION")))
 }
@@ -259,23 +260,44 @@ mod tests {
 
     #[test]
     fn home_follows_bazelisk_lookup_order() {
-        let explicit = from_env(&env(&[("BAZELISK_HOME", "/b"), ("HOME", "/h")])).unwrap();
-        assert_eq!(explicit.home, PathBuf::from("/b"));
-        let pinned = from_env(&env(&[("HOME", "/h"), ("USE_BAZEL_VERSION", "8.1.0")])).unwrap();
-        assert_eq!(pinned.pinned.as_deref(), Some("8.1.0"));
-        if cfg!(windows) {
-            let local = from_env(&env(&[("LOCALAPPDATA", "C:/l")])).unwrap();
-            assert_eq!(local.home, PathBuf::from("C:/l").join("bazelisk"));
-        } else if cfg!(target_os = "macos") {
-            let mac = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")])).unwrap();
-            assert_eq!(mac.home, PathBuf::from("/h/Library/Caches/bazelisk"));
-        } else {
-            let xdg = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")])).unwrap();
-            assert_eq!(xdg.home, PathBuf::from("/x/bazelisk"));
-            let relative = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "x")])).unwrap();
-            assert_eq!(relative.home, PathBuf::from("/h/.cache/bazelisk"));
-            assert!(from_env(&env(&[])).is_none());
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let explicit = from_env(&env(&[("BAZELISK_HOME", "/b"), ("HOME", "/h")]), os).unwrap();
+            assert_eq!(explicit.home, PathBuf::from("/b"));
+            let pinned = from_env(
+                &env(&[
+                    ("HOME", "/h"),
+                    ("LOCALAPPDATA", "C:/l"),
+                    ("USE_BAZEL_VERSION", "8.1.0"),
+                ]),
+                os,
+            )
+            .unwrap();
+            assert_eq!(pinned.pinned.as_deref(), Some("8.1.0"));
         }
+    }
+
+    #[test]
+    fn windows_home_is_under_localappdata() {
+        let local = from_env(&env(&[("LOCALAPPDATA", "C:/l")]), Os::Windows).unwrap();
+        assert_eq!(local.home, PathBuf::from("C:/l").join("bazelisk"));
+        assert!(from_env(&env(&[("HOME", "/h")]), Os::Windows).is_none());
+    }
+
+    #[test]
+    fn macos_home_is_under_library_caches() {
+        let mac = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")]), Os::Macos).unwrap();
+        assert_eq!(mac.home, PathBuf::from("/h/Library/Caches/bazelisk"));
+        assert!(from_env(&env(&[("XDG_CACHE_HOME", "/x")]), Os::Macos).is_none());
+    }
+
+    #[test]
+    fn linux_home_follows_xdg_then_dot_cache() {
+        let xdg = from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "/x")]), Os::Linux).unwrap();
+        assert_eq!(xdg.home, PathBuf::from("/x/bazelisk"));
+        let relative =
+            from_env(&env(&[("HOME", "/h"), ("XDG_CACHE_HOME", "x")]), Os::Linux).unwrap();
+        assert_eq!(relative.home, PathBuf::from("/h/.cache/bazelisk"));
+        assert!(from_env(&env(&[]), Os::Linux).is_none());
     }
 
     #[test]

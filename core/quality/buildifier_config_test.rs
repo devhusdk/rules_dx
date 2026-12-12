@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
-    use dx_testing::{
-        Run, env_file, env_files, path_text, read, run, run_command, scratch_dir, write,
-    };
+    use dx_testing::{Run, env_file, env_files, path_text, read, run, run_command, write};
     use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
     use std::path::Path;
     use std::process::Command;
@@ -25,7 +23,8 @@ mod tests {
     fn format_fixes_what_check_flags() {
         let buildifier = env_file("BUILDIFIER");
         let config = env_files("CONFIGS").into_iter().next().expect("config");
-        let dir = scratch_dir("buildifier_parity");
+        let scratch = dx_test_scratch::scratch("dx-buildifier-parity-").expect("scratch");
+        let dir = scratch.path().to_path_buf();
         write(&dir.join(".buildifier.json"), &read(&config));
         let build = dir.join("BUILD.bazel");
         write(&build, UNSORTED);
@@ -61,7 +60,8 @@ mod tests {
     #[test]
     fn configs_have_no_unexpected_warning() {
         let buildifier = env_file("BUILDIFIER");
-        let build_path = scratch_dir("buildifier_config").join("BUILD.bazel");
+        let scratch = dx_test_scratch::scratch("dx-buildifier-config-").expect("scratch");
+        let build_path = scratch.path().join("BUILD.bazel");
         write(&build_path, "load(\"//a:b.bzl\", \"c\")\n");
         let build = path_text(&build_path);
         let configs = env_files("CONFIGS");

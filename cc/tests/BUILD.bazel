@@ -74,7 +74,10 @@ rust_test(
     ],
     env = {"DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)"},
     target_compatible_with = platform_constraints("linux_x86_64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(

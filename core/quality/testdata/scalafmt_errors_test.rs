@@ -1,4 +1,4 @@
-use dx_testing::{env_file, path_text, run, scratch_dir, write};
+use dx_testing::{env_file, path_text, run, write};
 
 #[cfg(test)]
 mod tests {
@@ -9,7 +9,8 @@ mod tests {
         let scalafmt = env_file("SCALAFMT");
         let good = path_text(&env_file("GOOD_CONFIG"));
         let bad = path_text(&env_file("BAD_CONFIG"));
-        let work = scratch_dir("scalafmt_errors");
+        let scratch = dx_test_scratch::scratch("dx-scalafmt-errors-").expect("scratch");
+        let work = scratch.path();
         let broken = work.join("Broken.scala");
         let fine = work.join("Fine.scala");
         write(

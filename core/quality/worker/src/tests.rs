@@ -3,22 +3,18 @@ use serde_json::Value;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Write};
-use std::path::PathBuf;
 
 const ECHO: Handler = |args| match args.first().map(String::as_str) {
     Some("ok") => Ok(()),
     _ => Err(format!("bad {args:?}")),
 };
 
-fn temp(name: &str) -> PathBuf {
-    dx_testing::scratch_dir(name)
-}
-
 #[test]
 fn serve_answers_each_request_by_id() {
     let input =
         "{\"arguments\":[\"ok\"],\"requestId\":3}\n\n{\"arguments\":[\"no\"],\"requestId\":4}\n";
-    let sink = temp("serve").join("responses.jsonl");
+    let scratch = dx_test_scratch::scratch("dx-worker-serve-").expect("scratch");
+    let sink = scratch.path().join("responses.jsonl");
     serve(ECHO, Cursor::new(input), File::create(&sink).expect("sink")).expect("serve");
     let text = fs::read_to_string(&sink).expect("responses");
     let mut responses: Vec<(i64, i64, String)> = text
@@ -44,7 +40,8 @@ fn serve_answers_each_request_by_id() {
 
 #[test]
 fn serve_rejects_a_request_that_is_not_json() {
-    let sink = temp("not_json").join("responses.jsonl");
+    let scratch = dx_test_scratch::scratch("dx-worker-not-json-").expect("scratch");
+    let sink = scratch.path().join("responses.jsonl");
     let err = serve(
         ECHO,
         Cursor::new("nope\n"),
@@ -56,7 +53,8 @@ fn serve_rejects_a_request_that_is_not_json() {
 
 #[test]
 fn params_files_expand_one_argument_per_line() {
-    let params = temp("params").join("args.params");
+    let scratch = dx_test_scratch::scratch("dx-worker-params-").expect("scratch");
+    let params = scratch.path().join("args.params");
     fs::write(&params, "ok\n\n").expect("params");
     let arg = format!("@{}", params.display());
     assert_eq!(main_with("t", ECHO, &[arg]), 0i32);

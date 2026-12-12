@@ -1595,7 +1595,8 @@ fn without_a_nested_shared_test_env_no_writable_path_is_added() {
 
 #[test]
 fn only_unix_hosts_get_a_nested_writable_path() {
-    let shared = env::temp_dir().join("dx-nested");
+    let scratch = dx_test_scratch::scratch("dx-rc-shared-").unwrap();
+    let shared = scratch.path().join("dx-nested");
     let machine = Machine::local().file(
         "/ws/.bazelrc",
         &format!("test --test_env=DX_NESTED_SHARED={}\n", shared.display()),

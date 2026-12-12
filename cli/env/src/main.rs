@@ -155,10 +155,15 @@ fn run() -> Result<(), DxError> {
 }
 
 fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
-    let runfiles = runfiles::Runfiles::create().ok()?;
+    let resolver = dx_path::Resolver::for_environment()
+        .or_else(|_unset| {
+            let exe = env::current_exe()?;
+            dx_path::Resolver::for_executable(&exe)
+        })
+        .ok()?;
     for candidate in METADATA_CANDIDATES {
         let (path, source_repo) = *candidate;
-        if let Some(metadata) = runfiles.rlocation_from(Path::new(path), source_repo)
+        if let Ok(metadata) = resolver.lookup_from(path, source_repo)
             && metadata.is_file()
             && let Some(parent) = metadata.parent()
         {

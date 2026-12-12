@@ -70,7 +70,6 @@ rust_library(
         "//tools/bazelrc:dx_preset",
         "@dx_crates//object",
         "@dx_crates//serde_json",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

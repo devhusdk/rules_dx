@@ -38,7 +38,6 @@ rust_binary(
         "//cli/process:dx_process",
         "@dx_crates//clap",
         "@dx_crates//tracing",
-        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -86,7 +85,6 @@ rust_test(
         "//cli/error:dx_error",
         "@dx_crates//clap",
         "@dx_crates//tracing",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

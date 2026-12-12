@@ -1,0 +1,150 @@
+use super::{advisories, advisory, packages};
+use crate::vuln::{
+    LockedPackage, REASON_GIT, REASON_PRIVATE, Unassessed, VersionScope, VulnFinding,
+    canonical_severity, exact_scope, fixes_advisory, match_packages, normalize_level,
+    version_affected, version_assess,
+};
+
+#[test]
+fn matching_reports_findings_with_and_without_fix() {
+    let (findings, unassessed) = match_packages(&packages(), &advisories());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
+    assert_eq!(findings.len(), 2);
+    let serde_finding = findings
+        .iter()
+        .find(|finding| finding.package == "serde")
+        .expect("serde");
+    assert_eq!(serde_finding.advisory, "GHSA-aaaa-bbbb-cccc");
+    assert_eq!(serde_finding.level, "error");
+    assert_eq!(serde_finding.severity, "high");
+    assert_eq!(serde_finding.fixed, vec!["1.0.150".to_owned()]);
+    let react_finding = findings
+        .iter()
+        .find(|finding| finding.package == "react")
+        .expect("react");
+    assert_eq!(react_finding.severity, "unknown");
+    assert_eq!(react_finding.level, "error");
+    assert_eq!(react_finding.fixed, Vec::<String>::new());
+}
+
+#[test]
+fn severity_normalizes_to_closed_levels_with_unknown_failing() {
+    assert_eq!(normalize_level("critical"), "error");
+    assert_eq!(normalize_level("HIGH"), "error");
+    assert_eq!(normalize_level("medium"), "warning");
+    assert_eq!(normalize_level("low"), "warning");
+    assert_eq!(normalize_level(""), "error");
+    assert_eq!(normalize_level("unknown"), "error");
+    assert_eq!(normalize_level("bogus"), "error");
+    assert_eq!(canonical_severity(""), "unknown");
+    assert_eq!(canonical_severity("  "), "unknown");
+    assert_eq!(canonical_severity(" high "), "high");
+}
+
+#[test]
+fn version_matching_uses_semver_for_cargo_npm_go_and_ranges_for_maven_nuget() {
+    assert!(version_affected("cargo", ">=1.0.0, <2.0.0", "1.5.0"));
+    assert!(!version_affected("cargo", ">=1.0.0, <2.0.0", "2.0.0"));
+    assert!(version_affected("npm", "^18.0.0", "18.2.0"));
+    assert!(version_affected("go", ">=1.0.0, <2.0.0", "1.5.0"));
+    assert!(version_affected("maven", "1.2.0", "1.2.0"));
+    assert!(version_affected("maven", "1.0", "1.0.0"));
+    assert!(version_affected("maven", "[1.0,2.0)", "1.5.0"));
+    assert!(!version_affected("maven", "[1.0,2.0)", "2.0.0"));
+    assert!(version_affected("maven", "(,1.0]", "1.0.0"));
+    assert!(!version_affected("maven", "(,1.0]", "1.0.1"));
+    assert!(version_affected("maven", "[1.0]", "1.0.0"));
+    assert!(!version_affected("maven", ">=1.0.0", "1.2.0"));
+    assert!(version_affected("nuget", "1.2.3", "1.2.3"));
+    assert!(version_affected("nuget", "1.0", "1.0.0"));
+    assert!(!version_affected("nuget", "1.0", "1.5.0"));
+    assert!(version_affected("nuget", "[1.0,2.0)", "1.5.0"));
+    assert!(!version_affected("nuget", "[1.0,2.0)", "2.0.0"));
+    assert!(version_affected("nuget", "(,1.0]", "1.0.0"));
+    assert!(!version_affected("nuget", "(,1.0]", "1.0.1"));
+    assert!(version_affected("nuget", "[1.0]", "1.0.0"));
+    assert!(!version_affected("nuget", ">=1.0.0", "1.2.0"));
+    assert!(!version_affected("nuget", "", "1.0.0"));
+}
+
+#[test]
+fn git_and_private_packages_are_incomplete_never_clean() {
+    let pkgs = vec![
+        LockedPackage {
+            is_git: true,
+            ..LockedPackage::new("cargo", "git-dep", "abc123")
+        },
+        LockedPackage {
+            is_private: true,
+            ..LockedPackage::new("npm", "internal", "0.1.0")
+        },
+        LockedPackage {
+            is_git: true,
+            ..LockedPackage::new("nuget", "git-nuget-dep", "1.0.0")
+        },
+        LockedPackage {
+            is_private: true,
+            ..LockedPackage::new("maven", "private-maven", "2.0.0")
+        },
+    ];
+    let (findings, unassessed) = match_packages(&pkgs, &advisories());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
+    assert_eq!(unassessed.len(), 4);
+    assert!(unassessed.iter().any(|item| item.reason == REASON_GIT));
+    assert!(unassessed.iter().any(|item| item.reason == REASON_PRIVATE));
+    assert_eq!(
+        unassessed
+            .iter()
+            .filter(|item| item.reason == REASON_GIT)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn clean_package_with_no_matching_advisory_is_clean() {
+    let pkgs = vec![LockedPackage::new("cargo", "clean", "9.9.9")];
+    let (findings, unassessed) = match_packages(&pkgs, &advisories());
+    assert_eq!(findings, Vec::<VulnFinding>::new());
+    assert_eq!(unassessed, Vec::<Unassessed>::new());
+}
+
+#[test]
+fn exact_scope_round_trips_for_every_set() {
+    for (set, version) in [
+        ("cargo", "1.2.3"),
+        ("cargo", "1.2.3+build.5"),
+        ("go", "v3.2.0"),
+        ("go", "v3.2.0+incompatible"),
+        ("npm", "4.17.1"),
+        ("nuget", "13.0.1"),
+        ("maven", "1.0"),
+        ("ruby", "7.0.1"),
+        ("uv", "2.1.0"),
+        ("hex", "1.2.3"),
+        ("packagist", "1.2.3"),
+        ("hackage", "1.2.3"),
+        ("cpan", "1.23"),
+        ("other", "abc-1"),
+    ] {
+        let scope = exact_scope(set, version);
+        assert_eq!(
+            version_assess(set, &scope, version),
+            VersionScope::Affected,
+            "{set} {version} scope {scope}"
+        );
+    }
+}
+
+#[test]
+fn an_update_fixes_an_advisory_that_affects_only_the_current_version() {
+    let advisories = [
+        advisory("cargo", "RUSTSEC-1", "serde", "<1.0.200"),
+        advisory("cargo", "", "slab", "<9.0.0"),
+    ];
+    assert!(fixes_advisory(&advisories, "serde", "1.0.100", "1.0.200"));
+    assert!(!fixes_advisory(&advisories, "serde", "1.0.100", "1.0.150"));
+    assert!(!fixes_advisory(&advisories, "serde", "1.0.200", "1.0.201"));
+    assert!(!fixes_advisory(&advisories, "slab", "1.0.0", "9.0.0"));
+    assert!(!fixes_advisory(&advisories, "tokio", "1.0.0", "2.0.0"));
+}

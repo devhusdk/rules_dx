@@ -102,8 +102,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let mut found = compiled_binaries(&run.stdout);
     let rule_set_repos = list.repos_for(&langs);
     let matched_repos = drop_rule_set_repos(&mut found, &rule_set_repos);
-    drop_jar_launchers(&mut found, |label| {
-        let sources = cquery(&case, "--output=label", &jvm_sources_query(label));
+    drop_jar_launchers(&mut found, |labels| {
+        let sources = cquery(&case, "--output=label", &jvm_sources_query(labels));
         if sources.status.success() {
             Ok(sources.stdout)
         } else {

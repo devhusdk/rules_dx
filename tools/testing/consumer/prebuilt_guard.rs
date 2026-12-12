@@ -177,14 +177,6 @@ pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     found
 }
 
-#[inline]
-#[must_use]
-pub fn compiles_rules_dx_sources(cquery: &str) -> bool {
-    cquery
-        .lines()
-        .any(|line| line.trim().trim_start_matches('@').starts_with("rules_dx+"))
-}
-
 fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
     cquery
         .lines()
@@ -201,16 +193,24 @@ fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
 #[inline]
 pub fn drop_jar_launchers(
     found: &mut BTreeMap<String, BTreeSet<String>>,
-    mut sources: impl FnMut(&str) -> Result<String, String>,
+    sources: impl FnOnce(&[String]) -> Result<String, String>,
 ) -> Result<(), String> {
-    let mut launchers = Vec::new();
-    for (label, lines) in found.iter() {
-        if java_binary_only(lines) && !compiles_rules_dx_sources(&sources(label)?) {
-            launchers.push(label.clone());
-        }
+    let candidates: Vec<String> = found
+        .iter()
+        .filter(|(_, lines)| java_binary_only(lines))
+        .map(|(label, _)| label.clone())
+        .collect();
+    if candidates.is_empty() {
+        return Ok(());
     }
-    for label in launchers {
-        let _unused = found.remove(&label);
+    let compiled = sources(&candidates)?;
+    for label in candidates {
+        if !compiled
+            .lines()
+            .any(|line| line.split_whitespace().next() == Some(label.as_str()))
+        {
+            let _unused = found.remove(&label);
+        }
     }
     Ok(())
 }
@@ -315,8 +315,11 @@ pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
 
 #[inline]
 #[must_use]
-pub fn jvm_sources_query(label: &str) -> String {
-    format!("attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({label})))")
+pub fn jvm_sources_query(labels: &[String]) -> String {
+    let set = format!("set({})", labels.join(" "));
+    format!(
+        "rdeps({set}, filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({set})))))"
+    )
 }
 
 fn label_repo(label: &str) -> &str {
@@ -617,8 +620,11 @@ mod tests {
     #[test]
     fn a_java_binary_without_rules_dx_sources_launches_jars() {
         assert_eq!(
-            jvm_sources_query("@@rules_dx+//t:detekt"),
-            "attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps(@@rules_dx+//t:detekt)))"
+            jvm_sources_query(&[
+                "@@rules_dx+//t:detekt".to_owned(),
+                "@@rules_dx+//t:javac_check".to_owned()
+            ]),
+            "rdeps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check), filter(\"^@@rules_dx\\+\", attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps(set(@@rules_dx+//t:detekt @@rules_dx+//t:javac_check))))))"
         );
         assert!(java_binary_only(&BTreeSet::from([
             "java_binary rule @@rules_dx+//t:detekt (abc)".to_owned(),
@@ -627,12 +633,6 @@ mod tests {
         assert!(!java_binary_only(&BTreeSet::from([
             "rust_binary rule @@rules_dx+//cli/cli:dx (abc)".to_owned(),
         ])));
-        assert!(!compiles_rules_dx_sources(
-            "@@rules_java+//toolchains:singlejar (exec)\n"
-        ));
-        assert!(compiles_rules_dx_sources(
-            "@@rules_dx+//java/private/quality/tools/javac_check:javac_check_lib (abc)\n"
-        ));
     }
 
     #[test]
@@ -793,13 +793,12 @@ mod tests {
     fn drop_jar_launchers_keeps_binaries_with_rules_dx_sources() {
         let mut found = launchers();
         let mut asked = Vec::new();
-        drop_jar_launchers(&mut found, |label| {
-            asked.push(label.to_owned());
-            Ok(if label.ends_with(":javac_check") {
-                "@@rules_dx+//t:javac_check_lib (abc)\n".to_owned()
-            } else {
-                "@@rules_java+//toolchains:singlejar (exec)\n".to_owned()
-            })
+        drop_jar_launchers(&mut found, |labels| {
+            asked.extend_from_slice(labels);
+            Ok(
+                "@@rules_dx+//t:javac_check (abc)\n@@rules_dx+//t:javac_check_lib (abc)\n"
+                    .to_owned(),
+            )
         })
         .expect("no cquery error");
         assert_eq!(
@@ -810,6 +809,16 @@ mod tests {
             asked,
             ["@@rules_dx+//t:detekt", "@@rules_dx+//t:javac_check"]
         );
+    }
+
+    #[test]
+    fn drop_jar_launchers_skips_the_cquery_without_jar_launchers() {
+        let mut found = BTreeMap::from([(
+            "@@rules_dx+//cli/cli:dx".to_owned(),
+            BTreeSet::from(["rust_binary rule @@rules_dx+//cli/cli:dx (abc)".to_owned()]),
+        )]);
+        drop_jar_launchers(&mut found, |_| Err("unexpected cquery".to_owned())).expect("no cquery");
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

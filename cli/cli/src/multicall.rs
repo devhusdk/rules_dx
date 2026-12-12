@@ -1,16 +1,15 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use dx_path::host::Os;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     AndroidOps,
     AnsibleLock,
     ApiSpecPreflight,
-    #[cfg(not(windows))]
     AppimageFile,
-    #[cfg(not(windows))]
     AppimagePacker,
-    #[cfg(not(windows))]
     AppleOps,
     ApplePostAction,
     Archiver,
@@ -95,114 +94,139 @@ pub enum Tool {
     ZigLock,
 }
 
-#[must_use]
-#[inline]
-pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
-    match Path::new(argv0).file_stem()?.to_str()? {
-        "quality_runner" => Some(Tool::Runner),
-        "quality_exec" => Some(Tool::QualityExec),
-        "quality_parse" => Some(Tool::QualityParse),
-        "quality_plan" => Some(Tool::QualityPlan),
-        "quality_markdown" => Some(Tool::Markdown),
-        "quality_notebook" => Some(Tool::Notebook),
-        "quality_xml" => Some(Tool::Xml),
-        "lsp_check" => Some(Tool::LspCheck),
-        "collect_native" => Some(Tool::CollectNative),
-        "env_shard_writer" => Some(Tool::EnvShardWriter),
-        "codegen_shard_writer" => Some(Tool::CodegenShardWriter),
-        "deploy_tool" => Some(Tool::DeployTool),
-        "conda-ocaml-ar" | "conda-ocaml-as" | "conda-ocaml-cc" | "conda-ocaml-ld"
-        | "conda-ocaml-mkdll" | "conda-ocaml-mkexe" | "conda-ocaml-ranlib" | "dx-ocaml-compile" => {
-            Some(Tool::OcamlCcDriver)
-        }
-        #[cfg(not(windows))]
-        "file" => Some(Tool::AppimageFile),
-        "msvc_lib" => Some(Tool::MsvcLib),
-        "ghc" | "ghc-iserv" | "ghc-iserv-dyn" | "ghc-iserv-prof" | "ghc-pkg" | "haddock"
-        | "hp2ps" | "hpc" | "hsc2hs" | "runghc" | "runhaskell" | "unlit" => Some(Tool::GhcMusl),
-        _ => None,
-    }
+const ALL: &[Os] = &[Os::Linux, Os::Macos, Os::Windows];
+const UNIX: &[Os] = &[Os::Linux, Os::Macos];
+
+type Table = &'static [(&'static str, Tool, &'static [Os])];
+
+const TOOLS: Table = &[
+    ("quality_runner", Tool::Runner, ALL),
+    ("quality_exec", Tool::QualityExec, ALL),
+    ("quality_parse", Tool::QualityParse, ALL),
+    ("quality_plan", Tool::QualityPlan, ALL),
+    ("quality_markdown", Tool::Markdown, ALL),
+    ("quality_notebook", Tool::Notebook, ALL),
+    ("quality_xml", Tool::Xml, ALL),
+    ("lsp_check", Tool::LspCheck, ALL),
+    ("collect_native", Tool::CollectNative, ALL),
+    ("env_shard_writer", Tool::EnvShardWriter, ALL),
+    ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
+    ("deploy_tool", Tool::DeployTool, ALL),
+    ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-cc", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-ld", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-mkdll", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-mkexe", Tool::OcamlCcDriver, ALL),
+    ("conda-ocaml-ranlib", Tool::OcamlCcDriver, ALL),
+    ("dx-ocaml-compile", Tool::OcamlCcDriver, ALL),
+    ("file", Tool::AppimageFile, UNIX),
+    ("msvc_lib", Tool::MsvcLib, ALL),
+    ("ghc", Tool::GhcMusl, ALL),
+    ("ghc-iserv", Tool::GhcMusl, ALL),
+    ("ghc-iserv-dyn", Tool::GhcMusl, ALL),
+    ("ghc-iserv-prof", Tool::GhcMusl, ALL),
+    ("ghc-pkg", Tool::GhcMusl, ALL),
+    ("haddock", Tool::GhcMusl, ALL),
+    ("hp2ps", Tool::GhcMusl, ALL),
+    ("hpc", Tool::GhcMusl, ALL),
+    ("hsc2hs", Tool::GhcMusl, ALL),
+    ("runghc", Tool::GhcMusl, ALL),
+    ("runhaskell", Tool::GhcMusl, ALL),
+    ("unlit", Tool::GhcMusl, ALL),
+];
+
+const SUBCOMMANDS: Table = &[
+    ("capture", Tool::Capture, ALL),
+    ("compile_check", Tool::CompileCheck, ALL),
+    ("release_tree", Tool::ReleaseTree, ALL),
+    ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
+    ("oapi_codegen", Tool::OapiCodegen, ALL),
+    ("archiver", Tool::Archiver, ALL),
+    ("hasher", Tool::Hasher, ALL),
+    ("size_checker", Tool::SizeChecker, ALL),
+    ("cloudflare_verify", Tool::CloudflareVerify, ALL),
+    ("npm_packer", Tool::NpmPacker, ALL),
+    ("release_tool", Tool::ReleaseTool, ALL),
+    ("capnpc_rust_dx", Tool::CapnpcRustDx, ALL),
+    ("avro_extract", Tool::AvroExtract, ALL),
+    ("d_extract", Tool::DExtract, ALL),
+    ("fortran_extract", Tool::FortranExtract, ALL),
+    ("lua_extract", Tool::LuaExtract, ALL),
+    ("perl_extract", Tool::PerlExtract, ALL),
+    ("zig_extract", Tool::ZigExtract, ALL),
+    ("android_ops", Tool::AndroidOps, ALL),
+    ("apple_ops", Tool::AppleOps, UNIX),
+    ("appimage_packer", Tool::AppimagePacker, UNIX),
+    ("qt_rust_bridge", Tool::QtRustBridge, ALL),
+    ("beam_extract", Tool::BeamExtract, ALL),
+    ("cc_extract", Tool::CcExtract, ALL),
+    ("component_extract", Tool::ComponentExtract, ALL),
+    ("dart_doc", Tool::DartDoc, ALL),
+    ("dart_extract", Tool::DartExtract, ALL),
+    ("dotnet_extract", Tool::DotnetExtract, ALL),
+    ("go_extract", Tool::GoExtract, ALL),
+    ("haskell_extract", Tool::HaskellExtract, ALL),
+    ("julia_extract", Tool::JuliaExtract, ALL),
+    ("ocaml_extract", Tool::OcamlExtract, ALL),
+    ("php_extract", Tool::PhpExtract, ALL),
+    ("powershell_extract", Tool::PowershellExtract, ALL),
+    ("protobuf_extract", Tool::ProtobufExtract, ALL),
+    ("python_extract", Tool::PythonExtract, ALL),
+    ("ruby_extract", Tool::RubyExtract, ALL),
+    ("rust_extract", Tool::RustExtract, ALL),
+    ("swift_extract", Tool::SwiftExtract, ALL),
+    ("typescript_extract", Tool::TypescriptExtract, ALL),
+    ("jvm_convert", Tool::JvmConvert, ALL),
+    ("site_aggregate", Tool::SiteAggregate, ALL),
+    ("site_build", Tool::SiteBuild, ALL),
+    ("site_check", Tool::SiteCheck, ALL),
+    ("buf_diff", Tool::BufDiff, ALL),
+    ("lock_merge", Tool::LockMerge, ALL),
+    ("lua_lock", Tool::LuaLock, ALL),
+    ("d_lock", Tool::DLock, ALL),
+    ("zig_lock", Tool::ZigLock, ALL),
+    ("bicep_lock", Tool::BicepLock, ALL),
+    ("terraform_lock", Tool::TerraformLock, ALL),
+    ("terraform_preflight", Tool::TerraformPreflight, ALL),
+    ("tool_resolve", Tool::ToolResolve, ALL),
+    ("ansible_lock", Tool::AnsibleLock, ALL),
+    ("elixir_lock", Tool::ElixirLock, ALL),
+    ("fortran_lock", Tool::FortranLock, ALL),
+    ("ocaml_lock", Tool::OcamlLock, ALL),
+    ("perl_lock", Tool::PerlLock, ALL),
+    ("php_lock", Tool::PhpLock, ALL),
+    ("powershell_lock", Tool::PowershellLock, ALL),
+    ("ruby_lock", Tool::RubyLock, ALL),
+    ("java_lock", Tool::JavaLock, ALL),
+    ("csharp_lock", Tool::CsharpLock, ALL),
+    ("dart_lock", Tool::DartLock, ALL),
+    ("haskell_lock", Tool::HaskellLock, ALL),
+    ("swift_lock", Tool::SwiftLock, ALL),
+    ("symbols_split", Tool::SymbolsSplit, ALL),
+    ("symbols_dsym", Tool::SymbolsDsym, ALL),
+    ("symbols_pdb", Tool::SymbolsPdb, ALL),
+    ("ocaml_dune", Tool::OcamlDune, ALL),
+    ("apple_post_action", Tool::ApplePostAction, ALL),
+];
+
+fn lookup(table: Table, os: Os, name: &str) -> Option<Tool> {
+    table
+        .iter()
+        .find(|(known, _, oses)| *known == name && oses.contains(&os))
+        .map(|&(_, tool, _)| tool)
 }
 
 #[must_use]
 #[inline]
-pub fn subcommand_for(arg1: &OsStr) -> Option<Tool> {
-    match arg1.to_str()? {
-        "capture" => Some(Tool::Capture),
-        "compile_check" => Some(Tool::CompileCheck),
-        "release_tree" => Some(Tool::ReleaseTree),
-        "api_spec_preflight" => Some(Tool::ApiSpecPreflight),
-        "oapi_codegen" => Some(Tool::OapiCodegen),
-        "archiver" => Some(Tool::Archiver),
-        "hasher" => Some(Tool::Hasher),
-        "size_checker" => Some(Tool::SizeChecker),
-        "cloudflare_verify" => Some(Tool::CloudflareVerify),
-        "npm_packer" => Some(Tool::NpmPacker),
-        "release_tool" => Some(Tool::ReleaseTool),
-        "capnpc_rust_dx" => Some(Tool::CapnpcRustDx),
-        "avro_extract" => Some(Tool::AvroExtract),
-        "d_extract" => Some(Tool::DExtract),
-        "fortran_extract" => Some(Tool::FortranExtract),
-        "lua_extract" => Some(Tool::LuaExtract),
-        "perl_extract" => Some(Tool::PerlExtract),
-        "zig_extract" => Some(Tool::ZigExtract),
-        "android_ops" => Some(Tool::AndroidOps),
-        #[cfg(not(windows))]
-        "apple_ops" => Some(Tool::AppleOps),
-        #[cfg(not(windows))]
-        "appimage_packer" => Some(Tool::AppimagePacker),
-        "qt_rust_bridge" => Some(Tool::QtRustBridge),
-        "beam_extract" => Some(Tool::BeamExtract),
-        "cc_extract" => Some(Tool::CcExtract),
-        "component_extract" => Some(Tool::ComponentExtract),
-        "dart_doc" => Some(Tool::DartDoc),
-        "dart_extract" => Some(Tool::DartExtract),
-        "dotnet_extract" => Some(Tool::DotnetExtract),
-        "go_extract" => Some(Tool::GoExtract),
-        "haskell_extract" => Some(Tool::HaskellExtract),
-        "julia_extract" => Some(Tool::JuliaExtract),
-        "ocaml_extract" => Some(Tool::OcamlExtract),
-        "php_extract" => Some(Tool::PhpExtract),
-        "powershell_extract" => Some(Tool::PowershellExtract),
-        "protobuf_extract" => Some(Tool::ProtobufExtract),
-        "python_extract" => Some(Tool::PythonExtract),
-        "ruby_extract" => Some(Tool::RubyExtract),
-        "rust_extract" => Some(Tool::RustExtract),
-        "swift_extract" => Some(Tool::SwiftExtract),
-        "typescript_extract" => Some(Tool::TypescriptExtract),
-        "jvm_convert" => Some(Tool::JvmConvert),
-        "site_aggregate" => Some(Tool::SiteAggregate),
-        "site_build" => Some(Tool::SiteBuild),
-        "site_check" => Some(Tool::SiteCheck),
-        "buf_diff" => Some(Tool::BufDiff),
-        "lock_merge" => Some(Tool::LockMerge),
-        "lua_lock" => Some(Tool::LuaLock),
-        "d_lock" => Some(Tool::DLock),
-        "zig_lock" => Some(Tool::ZigLock),
-        "bicep_lock" => Some(Tool::BicepLock),
-        "terraform_lock" => Some(Tool::TerraformLock),
-        "terraform_preflight" => Some(Tool::TerraformPreflight),
-        "tool_resolve" => Some(Tool::ToolResolve),
-        "ansible_lock" => Some(Tool::AnsibleLock),
-        "elixir_lock" => Some(Tool::ElixirLock),
-        "fortran_lock" => Some(Tool::FortranLock),
-        "ocaml_lock" => Some(Tool::OcamlLock),
-        "perl_lock" => Some(Tool::PerlLock),
-        "php_lock" => Some(Tool::PhpLock),
-        "powershell_lock" => Some(Tool::PowershellLock),
-        "ruby_lock" => Some(Tool::RubyLock),
-        "java_lock" => Some(Tool::JavaLock),
-        "csharp_lock" => Some(Tool::CsharpLock),
-        "dart_lock" => Some(Tool::DartLock),
-        "haskell_lock" => Some(Tool::HaskellLock),
-        "swift_lock" => Some(Tool::SwiftLock),
-        "symbols_split" => Some(Tool::SymbolsSplit),
-        "symbols_dsym" => Some(Tool::SymbolsDsym),
-        "symbols_pdb" => Some(Tool::SymbolsPdb),
-        "ocaml_dune" => Some(Tool::OcamlDune),
-        "apple_post_action" => Some(Tool::ApplePostAction),
-        _ => None,
-    }
+pub fn tool_for(os: Os, argv0: &OsStr) -> Option<Tool> {
+    lookup(TOOLS, os, Path::new(argv0).file_stem()?.to_str()?)
+}
+
+#[must_use]
+#[inline]
+pub fn subcommand_for(os: Os, arg1: &OsStr) -> Option<Tool> {
+    lookup(SUBCOMMANDS, os, arg1.to_str()?)
 }
 
 #[cfg(test)]
@@ -211,253 +235,132 @@ mod tests {
 
     #[test]
     fn plain_names_pick_their_tool() {
-        assert_eq!(tool_for(OsStr::new("quality_runner")), Some(Tool::Runner));
-        assert_eq!(
-            tool_for(OsStr::new("quality_exec")),
-            Some(Tool::QualityExec)
-        );
-        assert_eq!(
-            tool_for(OsStr::new("quality_parse.exe")),
-            Some(Tool::QualityParse)
-        );
-        assert_eq!(
-            tool_for(OsStr::new("quality_plan")),
-            Some(Tool::QualityPlan)
-        );
-        assert_eq!(
-            tool_for(OsStr::new("quality_markdown")),
-            Some(Tool::Markdown)
-        );
-        assert_eq!(
-            tool_for(OsStr::new("quality_notebook")),
-            Some(Tool::Notebook)
-        );
-        assert_eq!(tool_for(OsStr::new("quality_xml.exe")), Some(Tool::Xml));
+        for os in ALL {
+            assert_eq!(
+                tool_for(*os, OsStr::new("quality_runner")),
+                Some(Tool::Runner)
+            );
+            assert_eq!(
+                tool_for(*os, OsStr::new("quality_parse.exe")),
+                Some(Tool::QualityParse)
+            );
+            assert_eq!(
+                tool_for(*os, OsStr::new("quality_xml.exe")),
+                Some(Tool::Xml)
+            );
+            assert_eq!(
+                tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
+                Some(Tool::MsvcLib)
+            );
+            assert_eq!(
+                tool_for(*os, OsStr::new("x/sys_cc/dx-ocaml-compile")),
+                Some(Tool::OcamlCcDriver)
+            );
+            assert_eq!(
+                tool_for(*os, OsStr::new("x/musl_tools/ghc-iserv-prof")),
+                Some(Tool::GhcMusl)
+            );
+        }
     }
 
     #[test]
-    fn rule_helpers_pick_their_tool() {
-        for (name, tool) in [
-            ("lsp_check", Tool::LspCheck),
-            ("collect_native", Tool::CollectNative),
-            ("env_shard_writer.exe", Tool::EnvShardWriter),
-            ("codegen_shard_writer", Tool::CodegenShardWriter),
-            ("deploy_tool.exe", Tool::DeployTool),
-            ("conda-ocaml-cc", Tool::OcamlCcDriver),
-            ("x/bin/conda-ocaml-ranlib.exe", Tool::OcamlCcDriver),
-            ("x/sys_cc/dx-ocaml-compile", Tool::OcamlCcDriver),
-            ("x/musl_tools/ghc", Tool::GhcMusl),
-            ("x/musl_tools/ghc-iserv-prof", Tool::GhcMusl),
-            ("hsc2hs", Tool::GhcMusl),
-            ("x/bin/msvc_lib.exe", Tool::MsvcLib),
-            #[cfg(not(windows))]
-            ("work/path/file", Tool::AppimageFile),
-        ] {
-            assert_eq!(tool_for(OsStr::new(name)), Some(tool), "{name}");
+    fn every_tool_row_resolves_on_exactly_its_oses() {
+        for (name, tool, oses) in TOOLS {
+            for os in ALL {
+                let expected = oses.contains(os).then_some(*tool);
+                assert_eq!(tool_for(*os, OsStr::new(name)), expected, "{name} {os:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_subcommand_row_resolves_on_exactly_its_oses() {
+        for (name, tool, oses) in SUBCOMMANDS {
+            for os in ALL {
+                let expected = oses.contains(os).then_some(*tool);
+                assert_eq!(
+                    subcommand_for(*os, OsStr::new(name)),
+                    expected,
+                    "{name} {os:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn appimage_and_apple_tools_are_unix_only() {
+        for (name, tool, oses) in TOOLS.iter().chain(SUBCOMMANDS) {
+            let unix_only = matches!(
+                tool,
+                Tool::AppimageFile | Tool::AppimagePacker | Tool::AppleOps
+            );
+            assert_eq!(*oses == UNIX, unix_only, "{name}");
+            assert!(*oses == UNIX || *oses == ALL, "{name}");
+        }
+        for os in ALL {
+            let expected = UNIX.contains(os);
+            assert_eq!(
+                tool_for(*os, OsStr::new("work/path/file")).is_some(),
+                expected
+            );
+            assert_eq!(
+                subcommand_for(*os, OsStr::new("apple_ops")).is_some(),
+                expected
+            );
         }
     }
 
     #[test]
     fn exe_suffix_and_directories_are_ignored() {
-        assert_eq!(
-            tool_for(OsStr::new("quality_runner.exe")),
-            Some(Tool::Runner)
-        );
-        assert_eq!(
-            tool_for(OsStr::new(
-                "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/quality_notebook"
-            )),
-            Some(Tool::Notebook)
-        );
+        for os in ALL {
+            assert_eq!(
+                tool_for(*os, OsStr::new("quality_runner.exe")),
+                Some(Tool::Runner)
+            );
+            assert_eq!(
+                tool_for(
+                    *os,
+                    OsStr::new(
+                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/quality_notebook"
+                    )
+                ),
+                Some(Tool::Notebook)
+            );
+        }
     }
 
     #[test]
     fn other_names_run_dx() {
-        for name in [
-            "dx",
-            "dx.exe",
-            "/usr/local/bin/dx",
-            "",
-            "quality_runner_lib",
-            "quality",
-            "conda-ocaml",
-            "conda-ocaml-strip",
-            "ghc-9.10.3",
-            "ghc-toolchain-bin",
-        ] {
-            assert_eq!(tool_for(OsStr::new(name)), None, "{name}");
+        for os in ALL {
+            for name in [
+                "dx",
+                "dx.exe",
+                "/usr/local/bin/dx",
+                "",
+                "quality_runner_lib",
+                "quality",
+                "conda-ocaml",
+                "conda-ocaml-strip",
+                "ghc-9.10.3",
+                "ghc-toolchain-bin",
+            ] {
+                assert_eq!(tool_for(*os, OsStr::new(name)), None, "{name}");
+            }
         }
     }
 
     #[test]
-    fn subcommands_pick_their_tool() {
-        for (name, tool) in [
-            ("capture", Tool::Capture),
-            ("compile_check", Tool::CompileCheck),
-            ("release_tree", Tool::ReleaseTree),
-            ("api_spec_preflight", Tool::ApiSpecPreflight),
-            ("oapi_codegen", Tool::OapiCodegen),
-            ("archiver", Tool::Archiver),
-            ("hasher", Tool::Hasher),
-            ("size_checker", Tool::SizeChecker),
-            ("cloudflare_verify", Tool::CloudflareVerify),
-            ("npm_packer", Tool::NpmPacker),
-            ("release_tool", Tool::ReleaseTool),
-            ("capnpc_rust_dx", Tool::CapnpcRustDx),
-            ("avro_extract", Tool::AvroExtract),
-            ("d_extract", Tool::DExtract),
-            ("fortran_extract", Tool::FortranExtract),
-            ("lua_extract", Tool::LuaExtract),
-            ("perl_extract", Tool::PerlExtract),
-            ("zig_extract", Tool::ZigExtract),
-            ("android_ops", Tool::AndroidOps),
-            #[cfg(not(windows))]
-            ("apple_ops", Tool::AppleOps),
-            #[cfg(not(windows))]
-            ("appimage_packer", Tool::AppimagePacker),
-            ("qt_rust_bridge", Tool::QtRustBridge),
-            ("beam_extract", Tool::BeamExtract),
-            ("cc_extract", Tool::CcExtract),
-            ("component_extract", Tool::ComponentExtract),
-            ("dart_doc", Tool::DartDoc),
-            ("dart_extract", Tool::DartExtract),
-            ("dotnet_extract", Tool::DotnetExtract),
-            ("go_extract", Tool::GoExtract),
-            ("haskell_extract", Tool::HaskellExtract),
-            ("julia_extract", Tool::JuliaExtract),
-            ("ocaml_extract", Tool::OcamlExtract),
-            ("php_extract", Tool::PhpExtract),
-            ("powershell_extract", Tool::PowershellExtract),
-            ("protobuf_extract", Tool::ProtobufExtract),
-            ("python_extract", Tool::PythonExtract),
-            ("ruby_extract", Tool::RubyExtract),
-            ("rust_extract", Tool::RustExtract),
-            ("swift_extract", Tool::SwiftExtract),
-            ("typescript_extract", Tool::TypescriptExtract),
-            ("jvm_convert", Tool::JvmConvert),
-            ("site_aggregate", Tool::SiteAggregate),
-            ("site_build", Tool::SiteBuild),
-            ("site_check", Tool::SiteCheck),
-            ("buf_diff", Tool::BufDiff),
-            ("lock_merge", Tool::LockMerge),
-            ("lua_lock", Tool::LuaLock),
-            ("d_lock", Tool::DLock),
-            ("zig_lock", Tool::ZigLock),
-            ("bicep_lock", Tool::BicepLock),
-            ("terraform_lock", Tool::TerraformLock),
-            ("terraform_preflight", Tool::TerraformPreflight),
-            ("tool_resolve", Tool::ToolResolve),
-            ("ansible_lock", Tool::AnsibleLock),
-            ("elixir_lock", Tool::ElixirLock),
-            ("fortran_lock", Tool::FortranLock),
-            ("ocaml_lock", Tool::OcamlLock),
-            ("perl_lock", Tool::PerlLock),
-            ("php_lock", Tool::PhpLock),
-            ("powershell_lock", Tool::PowershellLock),
-            ("ruby_lock", Tool::RubyLock),
-            ("java_lock", Tool::JavaLock),
-            ("csharp_lock", Tool::CsharpLock),
-            ("dart_lock", Tool::DartLock),
-            ("haskell_lock", Tool::HaskellLock),
-            ("swift_lock", Tool::SwiftLock),
-            ("symbols_split", Tool::SymbolsSplit),
-            ("symbols_dsym", Tool::SymbolsDsym),
-            ("symbols_pdb", Tool::SymbolsPdb),
-            ("ocaml_dune", Tool::OcamlDune),
-            ("apple_post_action", Tool::ApplePostAction),
-        ] {
-            assert_eq!(subcommand_for(OsStr::new(name)), Some(tool), "{name}");
-        }
-    }
-
-    #[test]
-    fn subcommands_have_no_alias_and_aliases_are_not_subcommands() {
-        for name in [
-            "capture",
-            "compile_check",
-            "release_tree",
-            "capture.exe",
-            "api_spec_preflight",
-            "oapi_codegen",
-            "archiver",
-            "hasher",
-            "release_tool",
-            "capnpc_rust_dx",
-            "avro_extract",
-            "d_extract",
-            "fortran_extract",
-            "lua_extract",
-            "perl_extract",
-            "zig_extract",
-            "android_ops",
-            "apple_ops",
-            "appimage_packer",
-            "qt_rust_bridge",
-            "beam_extract",
-            "cc_extract",
-            "component_extract",
-            "dart_doc",
-            "dart_extract",
-            "dotnet_extract",
-            "go_extract",
-            "haskell_extract",
-            "julia_extract",
-            "ocaml_extract",
-            "php_extract",
-            "powershell_extract",
-            "protobuf_extract",
-            "python_extract",
-            "ruby_extract",
-            "rust_extract",
-            "swift_extract",
-            "typescript_extract",
-            "jvm_convert",
-            "site_aggregate",
-            "site_build",
-            "site_check",
-            "buf_diff",
-            "lock_merge",
-            "lua_lock",
-            "d_lock",
-            "zig_lock",
-            "bicep_lock",
-            "terraform_lock",
-            "terraform_preflight",
-            "tool_resolve",
-            "ansible_lock",
-            "elixir_lock",
-            "fortran_lock",
-            "ocaml_lock",
-            "perl_lock",
-            "php_lock",
-            "powershell_lock",
-            "ruby_lock",
-            "java_lock",
-            "csharp_lock",
-            "dart_lock",
-            "haskell_lock",
-            "swift_lock",
-            "diff",
-            "symbols_split",
-            "symbols_dsym",
-            "symbols_pdb",
-            "ocaml_dune",
-            "apple_post_action",
-        ] {
-            assert_eq!(tool_for(OsStr::new(name)), None, "{name}");
-        }
-        for name in [
-            "quality_runner",
-            "deploy_tool",
-            "conda-ocaml-cc",
-            "file",
-            "capture.exe",
-            "test",
-            "check",
-            "",
-            "--help",
-        ] {
-            assert_eq!(subcommand_for(OsStr::new(name)), None, "{name}");
+    fn subcommands_and_tool_names_do_not_overlap() {
+        for os in ALL {
+            for (name, _, _) in SUBCOMMANDS {
+                assert_eq!(tool_for(*os, OsStr::new(name)), None, "{name}");
+            }
+            for (name, _, _) in TOOLS {
+                assert_eq!(subcommand_for(*os, OsStr::new(name)), None, "{name}");
+            }
+            for name in ["diff", "capture.exe", "test", "check", "", "--help"] {
+                assert_eq!(subcommand_for(*os, OsStr::new(name)), None, "{name}");
+            }
         }
     }
 
@@ -476,7 +379,7 @@ mod tests {
         let unknown: Vec<&str> = names
             .iter()
             .copied()
-            .filter(|name| subcommand_for(OsStr::new(name)).is_none())
+            .filter(|name| subcommand_for(Os::host(), OsStr::new(name)).is_none())
             .collect();
         assert_eq!(unknown, Vec::<&str>::new(), "dx runs no such subcommand");
     }

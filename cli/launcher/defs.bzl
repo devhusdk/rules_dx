@@ -1,7 +1,7 @@
 """Shared pieces for rules that run the native launcher."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "exe_suffix", "strip_exe", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 
 NATIVE_LAUNCHER_ATTRS = {
@@ -15,7 +15,7 @@ def native_launch_descriptor_path(exe_path):
 
 def write_native_launcher(ctx, descriptor_text, launcher_name = None):
     """Writes the native launcher and its descriptor."""
-    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + exe_suffix(target_is_windows(ctx)))
+    launcher = ctx.actions.declare_file(exe_name(launcher_name or ctx.label.name, target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
     ctx.actions.write(descriptor, descriptor_text)
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)

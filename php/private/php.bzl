@@ -1,7 +1,8 @@
 """Core PHP rules: php_library, php_binary and php_test on the pinned PHP, Composer and PHPUnit."""
 
+load("//cli/launcher:defs.bzl", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "exe_suffix", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "windows_os_attr")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE")
 load(":providers.bzl", "PhpInfo", "PhpTestInfo")
 
@@ -23,15 +24,6 @@ NATIVE_LAUNCHER_ATTRS = {
     "_exec_launcher": attr.label(default = Label("@php_launcher//:launcher"), executable = True, cfg = no_coverage_transition, doc = "The native launcher."),
     "_windows_os": windows_os_attr(),
 }
-
-def write_native_launcher(ctx, descriptor_text, launcher_name = None):
-    """Writes `<name>` on Unix or `<name>.exe` on Windows (the native launcher) and `<name>.launch` (its descriptor)."""
-    launcher = ctx.actions.declare_file((launcher_name or ctx.label.name) + exe_suffix(target_is_windows(ctx)))
-    descriptor = ctx.actions.declare_file(ctx.label.name + ".launch")
-    ctx.actions.write(descriptor, descriptor_text)
-    ctx.actions.symlink(output = launcher, target_file = ctx.executable._exec_launcher, is_executable = True)
-    runfiles = ctx.runfiles(files = [launcher, descriptor]).merge(ctx.attr._exec_launcher[0][DefaultInfo].default_runfiles)
-    return launcher, descriptor, runfiles
 
 _TOOL = Label("//php/private:tool.php")
 

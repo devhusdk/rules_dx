@@ -57,6 +57,22 @@ pub fn closed_port_url() -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+/// A fake absolute tool path under a root that never exists, with the host exe suffix when `exe_suffix` is set.
+#[must_use]
+pub fn hermetic_tool(name: &str, exe_suffix: bool) -> String {
+    let root = if Os::host() == Os::Windows {
+        r"C:\hermetic\"
+    } else {
+        "/hermetic/"
+    };
+    let suffix = if exe_suffix {
+        env::consts::EXE_SUFFIX
+    } else {
+        ""
+    };
+    format!("{root}{name}{suffix}")
+}
+
 /// Runs `check` on every item in its own scoped thread and panics if any case panicked.
 pub fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
     let check = &check;

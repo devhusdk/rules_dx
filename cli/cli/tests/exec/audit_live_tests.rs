@@ -15,7 +15,6 @@ use dx_plan::resolve::QueryRunner;
 use dx_process::{ChildStatus, Runner};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
-use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -189,21 +188,12 @@ impl QueryRunner for RealGit {
     }
 }
 
-fn hermetic_tool(name: &str) -> String {
-    let root = if cfg!(windows) {
-        r"C:\hermetic\"
-    } else {
-        "/hermetic/"
-    };
-    format!("{root}{name}{EXE_SUFFIX}")
-}
-
 pub(super) fn hermetic_gitleaks() -> String {
-    hermetic_tool("gitleaks")
+    dx_testing::hermetic_tool("gitleaks", true)
 }
 
 pub(super) fn hermetic_trivy() -> String {
-    hermetic_tool("trivy")
+    dx_testing::hermetic_tool("trivy", true)
 }
 
 pub(super) fn run_with(

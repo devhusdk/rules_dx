@@ -30,7 +30,7 @@ Pass arguments to the deploy launcher after `--`:
 dx deploy //app:deploy -- <launcher-args>
 ```
 
-Deploy every release deployment your change reaches:
+In a CI pull request job, deploy every release deployment your change reaches:
 
 ```sh
 dx deploy --affected

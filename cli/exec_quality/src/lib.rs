@@ -412,7 +412,7 @@ fn notify_bound_configs(
         return Ok(());
     }
     let message = format!(
-        "checked only the owners of {}; run `dx check --affected` to re-check everything that reads it",
+        "checked only the owners of {}; run `dx check` to re-check everything that reads it",
         bound.join(" ")
     );
     if request.common.output == (OutputMode::Text { quiet: true }) {

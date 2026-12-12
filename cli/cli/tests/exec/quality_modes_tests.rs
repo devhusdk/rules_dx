@@ -317,7 +317,9 @@ fn workspace_clippy_config_without_an_owner_succeeds_with_the_notice() {
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!out.contains("pkg/src/lib.rs"), "{out}{err}");
     assert!(
-        err.contains("next: checked only the owners of tools/workspace/clippy.toml; run `dx check --affected`"),
+        err.contains(
+            "next: checked only the owners of tools/workspace/clippy.toml; run `dx check`"
+        ),
         "{code} {out}{err}"
     );
 }

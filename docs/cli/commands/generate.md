@@ -21,7 +21,7 @@ dx generate --apply //pkg/...
 Update only the directories of files you changed:
 
 ```sh
-dx generate --apply --affected
+dx generate --apply svc/
 ```
 
 Add a `BUILD` file for a new source file:

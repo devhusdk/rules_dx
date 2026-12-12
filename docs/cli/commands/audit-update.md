@@ -4,7 +4,6 @@ Use `dx security`, `dx license` and `dx update` to check your dependencies for v
 
 ```sh
 dx security
-dx security --affected
 dx license
 dx update --outdated
 dx update --apply
@@ -19,7 +18,6 @@ All three commands work on dependency sets. A dependency set is one lock file pl
 
 ```sh
 dx security
-dx security --affected
 dx security --offline --fail-on warning
 dx security --report sarif=security.sarif //apps/web/...
 dx license --fail-on error //...

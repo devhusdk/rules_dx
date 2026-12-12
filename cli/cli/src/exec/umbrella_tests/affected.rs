@@ -64,7 +64,7 @@ fn check_with_failing_lint(name: &str, words: &[&str]) -> (Harness, i32, String,
 }
 
 #[test]
-fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
+fn check_affected_hints_name_dx_check_apply_with_paths() {
     let harness = Harness::umbrella_findings("umbrella-affected-hint");
     harness.write_source("test/BUILD.bazel", "");
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
@@ -80,7 +80,7 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
-        err.contains("file(s) need changes. Apply them with: dx check --apply --affected\n"),
+        err.contains("file(s) need changes. Apply them with: dx check --apply <paths>\n"),
         "{err}"
     );
     for stale in ["dx format --apply", "dx lint --apply", "//test:"] {

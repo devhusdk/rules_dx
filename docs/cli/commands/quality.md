@@ -6,7 +6,7 @@ Use `dx lint`, `dx typecheck` and `dx format` to find and fix code problems befo
 
 ```sh
 dx lint //...
-dx lint --affected
+dx lint //cli/...
 dx lint --platforms=windows_x86_64,macos_arm64 //cli/...
 dx lint --apply //cli/...
 dx typecheck --fail-on error //cli/...
@@ -50,7 +50,7 @@ dx format [--apply] [--diff] [--unsafe] [--here] [--affected [--since <ref>|--ba
 
 ## Scopes
 
-No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes or with `--affected`. `--affected` with scopes keeps only the affected targets inside them. When every scope is a file or directory, findings and fixes are limited to those paths; the rest of the owning target is checked but neither reported nor rewritten. A `clippy.toml` scope stands for its package. A file that a `.bazelrc` flag names, or one that reaches such a target, is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check --affected` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. `--apply` writes only to the given paths. A label or pattern among the scopes reports its whole target. With `--affected`, `--apply` writes only the changed files and the `BUILD` file of each one's package. A fix to any other file is refused as `outside_scope`. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
+No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes or with `--affected`. `--affected` with scopes keeps only the affected targets inside them. When every scope is a file or directory, findings and fixes are limited to those paths; the rest of the owning target is checked but neither reported nor rewritten. A `clippy.toml` scope stands for its package. A file that a `.bazelrc` flag names, or one that reaches such a target, is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. `--apply` writes only to the given paths. A label or pattern among the scopes reports its whole target. With `--affected`, `--apply` writes only the changed files and the `BUILD` file of each one's package. A fix to any other file is refused as `outside_scope`. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
 
 ## Bazel options
 

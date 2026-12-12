@@ -50,7 +50,7 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     }
     let targets = match request.origin.as_ref().map(|origin| &origin.scope) {
         Some(HintScope::Affected) => {
-            words.push("--affected".to_owned());
+            words.push("<paths>".to_owned());
             &[][..]
         }
         Some(HintScope::Targets(targets)) => &**targets,
@@ -193,15 +193,15 @@ mod tests {
         let affected = umbrella(Command::Check, HintScope::Affected);
         assert_eq!(
             command_line(&affected, true),
-            "dx check --apply --affected -- --config=ci"
+            "dx check --apply <paths> -- --config=ci"
         );
         assert_eq!(
             apply_hint(&affected, 3),
-            "3 file(s) need changes. Apply them with: dx check --apply --affected -- --config=ci"
+            "3 file(s) need changes. Apply them with: dx check --apply <paths> -- --config=ci"
         );
         assert_eq!(
             rerun_hint(&affected, "fix the Bazel error above"),
-            "next: fix the Bazel error above, then run: dx check --affected -- --config=ci"
+            "next: fix the Bazel error above, then run: dx check <paths> -- --config=ci"
         );
         let patterns = umbrella(
             Command::Check,
@@ -219,7 +219,7 @@ mod tests {
         secret.bazel_options = vec!["--remote_header=x-token=abc".to_owned()];
         assert_eq!(
             apply_hint(&secret, 1),
-            "1 file(s) need changes. Apply them with: dx check --apply --affected (add your credential options again)"
+            "1 file(s) need changes. Apply them with: dx check --apply <paths> (add your credential options again)"
         );
     }
 

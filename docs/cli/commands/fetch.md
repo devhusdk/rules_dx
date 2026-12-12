@@ -4,7 +4,6 @@ Use `dx fetch` to download everything your targets need while you are online, so
 
 ```sh
 dx fetch //...
-dx fetch --affected
 dx fetch --vendor //...
 ```
 

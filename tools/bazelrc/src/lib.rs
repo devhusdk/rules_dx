@@ -359,7 +359,7 @@ const OUTPUT_PATH_FLAGS: [Flag; 2] = [
     ),
 ];
 
-const REMOTE_CACHE_FLAGS: [Flag; 5] = [
+const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
         "common --remote_cache_compression",
         "Compress remote cache transfers with zstd.",
@@ -377,12 +377,20 @@ const REMOTE_CACHE_FLAGS: [Flag; 5] = [
         "Ping idle remote cache connections every 30 seconds so dropped ones are found early.",
     ),
     (
-        "common --jobs=64",
-        "Check up to 64 actions against the remote cache at once. Local actions still wait for a free CPU.",
+        "common --jobs=256",
+        "Check up to 256 actions against the remote cache at once. Local actions still wait for a free CPU.",
+    ),
+    (
+        "common --experimental_async_execution",
+        "Let actions wait on the remote cache without holding a scheduler thread.",
+    ),
+    (
+        "common --remote_max_connections=256",
+        "Open up to 256 remote connections so cache lookups are not queued behind each other.",
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 10] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 9] = [
     (
         "common:ci --remote_local_fallback",
         "Under --config=ci, build locally when the remote cache fails.",
@@ -394,10 +402,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 10] = [
     (
         "common:ci --loading_phase_threads=32",
         "Under --config=ci, look up 32 repositories at once.",
-    ),
-    (
-        "common:ci --remote_max_connections=200",
-        "Under --config=ci, open up to 200 remote connections.",
     ),
     (
         "common:ci --remote_download_toplevel",

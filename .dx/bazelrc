@@ -176,8 +176,14 @@ common --remote_retries=2
 # Ping idle remote cache connections every 30 seconds so dropped ones are found early.
 common --grpc_keepalive_time=30s
 
-# Check up to 64 actions against the remote cache at once. Local actions still wait for a free CPU.
-common --jobs=64
+# Check up to 256 actions against the remote cache at once. Local actions still wait for a free CPU.
+common --jobs=256
+
+# Let actions wait on the remote cache without holding a scheduler thread.
+common --experimental_async_execution
+
+# Open up to 256 remote connections so cache lookups are not queued behind each other.
+common --remote_max_connections=256
 
 # Under --config=ci, build locally when the remote cache fails.
 common:ci --remote_local_fallback
@@ -187,9 +193,6 @@ common:ci --incompatible_remote_local_fallback_for_remote_cache
 
 # Under --config=ci, look up 32 repositories at once.
 common:ci --loading_phase_threads=32
-
-# Under --config=ci, open up to 200 remote connections.
-common:ci --remote_max_connections=200
 
 # Under --config=ci, download only the outputs the command names, not every cached intermediate.
 common:ci --remote_download_toplevel

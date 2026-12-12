@@ -244,52 +244,58 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_actions(ctx, shard, request_file, plan_inputs, plan_depsets, exec_inputs, parse_inputs, out):
-    """Runs one shard as a plan worker, a quality_exec spawn and a parse worker."""
-    plan = ctx.actions.declare_file(shard.prefix + "-plan.json")
-    capture = ctx.actions.declare_file(shard.prefix + "-capture.json")
+def _split_actions(ctx, splits):
+    """Runs a target's split shards as one plan worker request, a quality_exec spawn each and one parse worker request."""
+    capability = splits[0].shard.capability
+    names = ", ".join([split.shard.name for split in splits])
+    requests = [split.request_file for split in splits]
+    plans = [ctx.actions.declare_file(split.shard.prefix + "-plan.json") for split in splits]
+    captures = [ctx.actions.declare_file(split.shard.prefix + "-capture.json") for split in splits]
     plan_args = _worker_args(ctx)
-    plan_args.add("--request", request_file)
-    plan_args.add("--output", plan)
+    for (index, split) in enumerate(splits):
+        plan_args.add("--request", split.request_file)
+        plan_args.add("--output", plans[index])
     ctx.actions.run(
         executable = ctx.executable._quality_plan,
-        inputs = depset([request_file] + plan_inputs, transitive = plan_depsets),
-        outputs = [plan],
+        inputs = depset(requests + [f for split in splits for f in split.plan_inputs], transitive = [d for split in splits for d in split.plan_depsets]),
+        outputs = plans,
         arguments = [plan_args],
         mnemonic = "DxQualityPlan",
         execution_requirements = quality_execution_requirements("plan"),
         resource_set = dx_quality_worker_resources,
-        progress_message = "Dx quality plan " + shard.capability + " (" + shard.name + ") %{label}",
-    )
-    exec_args = ctx.actions.args()
-    exec_args.add("--plan", plan)
-    exec_args.add("--capture", capture)
-    ctx.actions.run(
-        executable = ctx.executable._quality_exec,
-        inputs = depset([plan], transitive = [exec_inputs]),
-        tools = shard.tools,
-        outputs = [capture],
-        arguments = [exec_args],
-        mnemonic = shard.mnemonic,
-        execution_requirements = quality_execution_requirements("exec"),
-        resource_set = shard.resource_set,
-        progress_message = "Dx real quality " + shard.capability + " (" + shard.name + ") %{label}",
-        toolchain = shard.toolchain,
+        progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
     )
     parse_args = _worker_args(ctx)
-    parse_args.add("--request", request_file)
-    parse_args.add("--capture", capture)
-    parse_args.add("--output", out)
-    parse_args.add("--shard", shard.name)
+    for (index, split) in enumerate(splits):
+        shard = split.shard
+        exec_args = ctx.actions.args()
+        exec_args.add("--plan", plans[index])
+        exec_args.add("--capture", captures[index])
+        ctx.actions.run(
+            executable = ctx.executable._quality_exec,
+            inputs = depset([plans[index]], transitive = [split.exec_inputs]),
+            tools = shard.tools,
+            outputs = [captures[index]],
+            arguments = [exec_args],
+            mnemonic = shard.mnemonic,
+            execution_requirements = quality_execution_requirements("exec"),
+            resource_set = shard.resource_set,
+            progress_message = "Dx real quality " + capability + " (" + shard.name + ") %{label}",
+            toolchain = shard.toolchain,
+        )
+        parse_args.add("--request", split.request_file)
+        parse_args.add("--capture", captures[index])
+        parse_args.add("--output", split.out)
+        parse_args.add("--shard", shard.name)
     ctx.actions.run(
         executable = ctx.executable._quality_parse,
-        inputs = depset([request_file, capture], transitive = [parse_inputs]),
-        outputs = [out],
+        inputs = depset(requests + captures, transitive = [split.parse_inputs for split in splits]),
+        outputs = [split.out for split in splits],
         arguments = [parse_args],
         mnemonic = "DxQualityParse",
         execution_requirements = quality_execution_requirements("parse"),
         resource_set = dx_quality_worker_resources,
-        progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
+        progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
     )
 
 def _parse_inputs(files, resolve_depsets):
@@ -590,7 +596,7 @@ def _staged(known, ws_path):
             return files[ws_path]
     return None
 
-def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name):
+def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits):
     what = "real_aspect (" + str(target.label) + ")"
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
     if len(resolved) == 0:
@@ -840,7 +846,15 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         for tool in stage_tools:
             if (cfg.tools[tool].get("reads_search_paths", False) or cfg.tools[tool].get("reads_staged_names", False)) and contexts.get(tool) != None:
                 search_inputs.extend(contexts[tool].early_inputs)
-        _split_actions(ctx, shard, request_file, list_files + config_inputs + plan_tool_inputs + plan_sources + plan_resolves + search_inputs, plan_depsets, depset(inputs, transitive = staged_inputs), _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets), out)
+        splits.append(struct(
+            shard = shard,
+            request_file = request_file,
+            plan_inputs = list_files + config_inputs + plan_tool_inputs + plan_sources + plan_resolves + search_inputs,
+            plan_depsets = plan_depsets,
+            exec_inputs = depset(inputs, transitive = staged_inputs),
+            parse_inputs = _parse_inputs(source_inputs + upstream_inputs + upstream_tool_inputs + plan_tool_inputs + config_inputs + list_files + sibling_pairs.values() + resolve_pairs.values() + search_inputs, resolve_depsets),
+            out = out,
+        ))
         inputs.append(request_file)
     else:
         inputs.append(request_file)
@@ -911,10 +925,10 @@ def _follow_crate(found, ctx):
         return found
     return [OutputGroupInfo(**merged)]
 
-def _shard_impl(cfg, shard_name, target, ctx):
-    """Runs one shard's pipeline on the target."""
+def _shard_impl(cfg, shard_name, target, ctx, splits):
+    """Runs one shard's pipeline on the target, adding a split shard to splits."""
     shard = cfg.shards[shard_name]
-    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name)
+    return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name, splits)
 
 _BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
 
@@ -986,8 +1000,11 @@ def real_make_bundle_aspect(capability, members):
 
     def _impl(target, ctx):
         found = []
+        splits = []
         for (cfg, shard_name) in pairs:
-            found += _shard_impl(cfg, shard_name, target, ctx)
+            found += _shard_impl(cfg, shard_name, target, ctx, splits)
+        if len(splits) > 0:
+            _split_actions(ctx, splits)
         if len(pairs) > 1:
             merged = real_merged_output_groups(found)
             found = [OutputGroupInfo(**merged)] if len(merged) > 0 else []

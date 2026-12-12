@@ -253,6 +253,50 @@ fn split_flags_name_what_is_missing() {
 }
 
 #[test]
+fn grouped_flags_plan_and_parse_each_shard_as_alone() {
+    let shards = [fixture("format", "a=1\n"), fixture("lint", "a = 1\n")];
+    let path = |file: &Path| file.to_str().unwrap().to_owned();
+    let mut plan_flags = Vec::new();
+    let mut parse_flags = Vec::new();
+    for shard in &shards {
+        let capture_path = shard.root.join("capture.json");
+        fs::write(
+            &capture_path,
+            capture(vec![run(staged_args(shard), 0i32, Vec::new())]).to_json(),
+        )
+        .unwrap();
+        let request = path(&shard.request);
+        let grouped_plan = path(&shard.root.join("grouped-plan.json"));
+        let grouped = path(&shard.root.join("grouped.pb"));
+        plan_flags.extend(["--request".to_owned(), request.clone()]);
+        plan_flags.extend(["--output".to_owned(), grouped_plan]);
+        parse_flags.extend(["--request".to_owned(), request]);
+        parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
+        parse_flags.extend(["--output".to_owned(), grouped]);
+        parse_flags.extend(["--shard".to_owned(), "core".to_owned()]);
+        crate::split::parse(
+            &path(&shard.request),
+            &path(&capture_path),
+            &path(&shard.root.join("alone.pb")),
+            Some("core"),
+        )
+        .unwrap();
+    }
+    crate::split::plan_args(&plan_flags).unwrap();
+    crate::split::parse_args(&parse_flags).unwrap();
+    for shard in &shards {
+        assert_eq!(
+            fs::read(shard.root.join("grouped-plan.json")).unwrap(),
+            fs::read(&shard.plan).unwrap()
+        );
+        assert_eq!(
+            fs::read(shard.root.join("grouped.pb")).unwrap(),
+            fs::read(shard.root.join("alone.pb")).unwrap()
+        );
+    }
+}
+
+#[test]
 fn batched_tools_plan_a_check_budget() {
     let budget = u64::try_from(quality_commands::commands::ARGV_BATCH_BUDGET).unwrap();
     for (id, class, file, capability) in [

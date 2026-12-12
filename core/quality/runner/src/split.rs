@@ -5,6 +5,7 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
+use core::mem;
 use quality_exec_schema::schema::{self, Capture, EXECROOT, Plan};
 use quality_result::proto::QualityResult;
 use std::env;
@@ -367,8 +368,9 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
     out
 }
 
-fn flags(args: &[String], names: &[&str]) -> Result<BTreeMap<String, String>, String> {
-    let mut out = BTreeMap::new();
+fn flag_groups(args: &[String], names: &[&str]) -> Result<Vec<BTreeMap<String, String>>, String> {
+    let mut groups = Vec::new();
+    let mut current = BTreeMap::new();
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
         if !names.contains(&arg.as_str()) {
@@ -377,9 +379,13 @@ fn flags(args: &[String], names: &[&str]) -> Result<BTreeMap<String, String>, St
         let value = remaining
             .next()
             .ok_or_else(|| format!("{arg} needs a value"))?;
-        let _unused = out.insert(arg.clone(), value.clone());
+        if current.contains_key(arg) {
+            groups.push(mem::take(&mut current));
+        }
+        let _unused = current.insert(arg.clone(), value.clone());
     }
-    Ok(out)
+    groups.push(current);
+    Ok(groups)
 }
 
 fn required<'flags>(
@@ -394,24 +400,28 @@ fn required<'flags>(
 
 #[inline]
 pub fn plan_args(args: &[String]) -> Result<(), String> {
-    let named = flags(args, &["--request", "--output"])?;
-    plan(
-        required(&named, "--request")?,
-        required(&named, "--output")?,
-    )
-    .map_err(|error| error.to_string())
+    for named in flag_groups(args, &["--request", "--output"])? {
+        plan(
+            required(&named, "--request")?,
+            required(&named, "--output")?,
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
-    let named = flags(args, &["--request", "--capture", "--output", "--shard"])?;
-    parse(
-        required(&named, "--request")?,
-        required(&named, "--capture")?,
-        required(&named, "--output")?,
-        named.get("--shard").map(String::as_str),
-    )
-    .map_err(|error| error.to_string())
+    for named in flag_groups(args, &["--request", "--capture", "--output", "--shard"])? {
+        parse(
+            required(&named, "--request")?,
+            required(&named, "--capture")?,
+            required(&named, "--output")?,
+            named.get("--shard").map(String::as_str),
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -72,7 +72,11 @@ def _summary(env):
     parsed = {}
     for action in actions:
         if action.mnemonic == "DxQualityParse":
-            parsed[_flag(action.argv, "--capture")] = (_flag(action.argv, "--shard"), _flag(action.argv, "--output").rsplit("/", 1)[-1])
+            argv = action.argv
+            for (index, arg) in enumerate(argv):
+                if arg == "--capture":
+                    group = argv[index - 2:index + 6]
+                    parsed[_flag(group, "--capture")] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
     rows = []
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
@@ -102,23 +106,28 @@ LINT_ROWS = [
 def _results_of(rows):
     return sorted([row.rsplit(" -> ", 1)[1] for row in rows])
 
-def _rows_impl(rows):
+def _rows_impl(rows, bundle):
     def _impl(ctx):
         env = analysistest.begin(ctx)
         asserts.equals(env, rows, _summary(env))
         asserts.equals(env, _results_of(rows), _results(env))
+        if bundle:
+            actions = analysistest.target_under_test(env).actions
+            for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
+                asserts.equals(env, 1, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs its split shards in one " + mnemonic)
         return analysistest.end(env)
 
     return _impl
 
-def bundle_rows_test(rows, aspects):
-    """Makes an analysis test that the aspects produce exactly the quality action rows."""
-    return analysistest.make(_rows_impl(rows), extra_target_under_test_aspects = aspects)
+def bundle_rows_test(rows, aspects, bundle = ""):
+    """Makes an analysis test that the aspects produce exactly the quality action rows; a named bundle batches in its own output directory."""
+    config = {"//command_line_option:platform_suffix": bundle} if bundle else {}
+    return analysistest.make(_rows_impl(rows, bundle), extra_target_under_test_aspects = aspects, config_settings = config)
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
-_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE])
+_bundle_format_test = bundle_rows_test(FORMAT_ROWS, [_FORMAT_BUNDLE], bundle = "dx-test-format-bundle")
 _separate_lint_test = bundle_rows_test(LINT_ROWS, [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_rust_lint_aspect, real_text_lint_aspect])
-_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE])
+_bundle_lint_test = bundle_rows_test(LINT_ROWS, [_LINT_BUNDLE], bundle = "dx-test-lint-bundle")
 
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""

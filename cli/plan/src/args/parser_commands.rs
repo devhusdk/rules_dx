@@ -7,6 +7,19 @@ use core::iter;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
 
+fn assert_unsupported(words: &[&str], option: &str) {
+    match parse(&strings(words)).expect_err("must be rejected") {
+        ArgsError::UnsupportedOption {
+            command,
+            option: got,
+        } => {
+            assert_eq!(command, words[0], "{words:?}");
+            assert_eq!(got, option, "{words:?}");
+        }
+        other => panic!("words: {words:?}: want UnsupportedOption, got {other:?}"),
+    }
+}
+
 const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
@@ -86,32 +99,57 @@ fn command_option_ownership_rejects_every_unsupported_surface() {
             }
             let mut words = base.clone();
             words.push(option);
-            assert!(parse(&strings(&words)).is_err(), "{words:?}");
+            let want = option
+                .strip_prefix("--fail-on=")
+                .map_or(option, |_| "--fail-on");
+            assert_unsupported(&words, want);
         }
         if !matches!(command, "generate" | "docs" | "security") {
             let mut words = base.clone();
             words.extend(["--", "--keep_going"]);
-            assert!(parse(&strings(&words)).is_err(), "{words:?}");
+            assert_unsupported(&words, "--");
         }
     }
-    for words in [
-        vec!["upgrade", "--to="],
-        vec!["lint", "--pin=1.0.0"],
-        vec!["build", "--pin=1.0.0"],
-        vec!["clean", "--pin=1.0.0"],
-        vec!["coverage", "--pin=1.0.0"],
-        vec!["status", "extra"],
-        vec!["init", "one", "two"],
-        vec!["watch"],
-        vec!["docs", ":relative"],
-        vec!["docs", ""],
-        vec!["generate", ":relative"],
-        vec!["security", ""],
-        vec!["update", ""],
-        vec!["--bazel", "bazel", "status"],
-    ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+    assert_usage(
+        ["upgrade", "--to="],
+        parse(&strings(&["upgrade", "--to="])).expect_err("empty --to"),
+        &["invalid value '' for '--to <TO>'"],
+    );
+    for command in ["lint", "build", "clean", "coverage"] {
+        let words = [command, "--pin=1.0.0"];
+        assert_usage(
+            words,
+            parse(&strings(&words)).expect_err("--pin"),
+            &["unexpected argument '--pin' found"],
+        );
     }
+    assert_unsupported(&["status", "extra"], "extra");
+    assert_unsupported(&["init", "one", "two"], "two");
+    assert_eq!(
+        parse(&strings(&["watch"])).expect_err("bare watch"),
+        ArgsError::MissingValue {
+            option: "<build|test|run|lint|typecheck|format|check>".to_owned()
+        }
+    );
+    for command in ["docs", "generate"] {
+        assert_eq!(
+            parse(&strings(&[command, ":relative"])).expect_err("relative label"),
+            ArgsError::RelativeLabel {
+                scope: ":relative".to_owned()
+            }
+        );
+    }
+    for command in ["docs", "security", "update"] {
+        assert_eq!(
+            parse(&strings(&[command, ""])).expect_err("empty scope"),
+            ArgsError::EmptyScope
+        );
+    }
+    assert_usage(
+        ["--bazel", "bazel", "status"],
+        parse(&strings(&["--bazel", "bazel", "status"])).expect_err("leading --bazel"),
+        &["unexpected argument '--bazel' found"],
+    );
 }
 
 fn required_words(name: &str) -> &'static [&'static str] {
@@ -1222,17 +1260,26 @@ fn worktree_hook_rejects_unknown_hook_names() {
 
 #[test]
 fn worktree_rejects_bad_subcommands_and_arity() {
-    for words in [
-        vec!["worktree", "bogus"],
-        vec!["worktree", "add"],
-        vec!["worktree", "add", "a", "b"],
-        vec!["worktree", "list", "extra"],
-        vec!["worktree", "hook", "other"],
-        vec!["worktree", "list", "--", "--jobs=1"],
-        vec!["worktree", "list", "--disk=yes"],
-    ] {
-        assert!(parse(&strings(&words)).is_err(), "words: {words:?}");
-    }
+    assert_unsupported(&["worktree", "bogus"], "bogus");
+    assert_unsupported(&["worktree", "add", "a", "b"], "b");
+    assert_unsupported(&["worktree", "list", "extra"], "extra");
+    assert_unsupported(&["worktree", "list", "--", "--jobs=1"], "--");
+    assert_eq!(
+        parse(&strings(&["worktree", "add"])).expect_err("add without a name"),
+        ArgsError::MissingValue {
+            option: "worktree".to_owned()
+        }
+    );
+    assert_usage(
+        ["worktree", "hook", "other"],
+        parse(&strings(&["worktree", "hook", "other"])).expect_err("bad hook"),
+        &["unknown dx worktree hook \"other\""],
+    );
+    assert_usage(
+        ["worktree", "list", "--disk=yes"],
+        parse(&strings(&["worktree", "list", "--disk=yes"])).expect_err("disk value"),
+        &["unexpected value 'yes' for '--disk'"],
+    );
 }
 
 #[test]
@@ -1319,26 +1366,58 @@ fn update_pr_takes_a_scope() {
     let got_third = parse(&strings(&["update", "--pr", "--min-age=36500"])).expect("max age");
     assert_eq!(got_third.min_age, Some(36_500));
     assert!(!parse(&strings(&["update"])).expect("bare").pr);
-    for words in [
-        vec!["update", "--pr", "--outdated"],
-        vec!["update", "--pr", "--apply"],
-        vec!["update", "--pr", "--offline"],
-        vec!["update", "--pr", "cargo:anyhow", "1.0.0"],
-        vec!["update", "--automerge=all"],
-        vec!["update", "--min-age=1"],
-        vec!["update", "--allow-major"],
-        vec!["update", "--max-prs=2"],
-        vec!["update", "--pr", "--automerge=some"],
-        vec!["update", "--pr", "--group=set"],
-        vec!["update", "--pr", "--labels=deps"],
-        vec!["update", "--pr", "--ignore=cargo:serde"],
-        vec!["update", "--pr", "--prereleases"],
-        vec!["update", "--pr", "--max-prs=0"],
-        vec!["update", "--pr", "--min-age", "100000000"],
-        vec!["update", "--pr", "--min-age=36501"],
-        vec!["build", "--pr"],
+    for (words, option) in [
+        (&["update", "--pr", "--outdated"][..], "--outdated"),
+        (&["update", "--pr", "--apply"], "--apply"),
+        (&["update", "--pr", "--offline"], "--offline"),
+        (&["update", "--pr", "cargo:anyhow", "1.0.0"], "<version>"),
+        (&["update", "--automerge=all"], "--automerge"),
+        (&["update", "--min-age=1"], "--min-age"),
+        (&["update", "--allow-major"], "--allow-major"),
+        (&["update", "--max-prs=2"], "--max-prs"),
+        (&["build", "--pr"], "--pr"),
     ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+        assert_unsupported(words, option);
+    }
+    for (words, needle) in [
+        (
+            &["update", "--pr", "--automerge=some"][..],
+            "invalid value 'some' for '--automerge <LEVEL>'",
+        ),
+        (
+            &["update", "--pr", "--group=set"],
+            "unexpected argument '--group' found",
+        ),
+        (
+            &["update", "--pr", "--labels=deps"],
+            "unexpected argument '--labels' found",
+        ),
+        (
+            &["update", "--pr", "--ignore=cargo:serde"],
+            "unexpected argument '--ignore' found",
+        ),
+        (
+            &["update", "--pr", "--prereleases"],
+            "unexpected argument '--prereleases' found",
+        ),
+        (
+            &["update", "--pr", "--max-prs=0"],
+            "invalid value '0' for '--max-prs <N>'",
+        ),
+        (
+            &["update", "--pr", "--min-age", "100000000"],
+            "invalid value '100000000' for '--min-age <DAYS>'",
+        ),
+        (
+            &["update", "--pr", "--min-age=36501"],
+            "invalid value '36501' for '--min-age <DAYS>'",
+        ),
+    ] {
+        assert_usage(
+            words,
+            parse(&strings(words)).expect_err("must be rejected"),
+            &[needle],
+        );
     }
 }
 
@@ -1389,13 +1468,16 @@ fn update_prune_needs_apply() {
             .expect("apply")
             .prune
     );
-    for words in [
-        vec!["update", "--prune"],
-        vec!["update", "--apply", "--prune", "--frozen"],
-        vec!["update", "--pr", "--apply", "--prune"],
-        vec!["build", "--prune"],
+    for (words, option) in [
+        (&["update", "--prune"][..], "--prune without --apply"),
+        (
+            &["update", "--apply", "--prune", "--frozen"],
+            "--prune with --frozen",
+        ),
+        (&["update", "--pr", "--apply", "--prune"], "--prune"),
+        (&["build", "--prune"], "--prune"),
     ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+        assert_unsupported(words, option);
     }
 }
 
@@ -1415,14 +1497,26 @@ fn update_add_missing_needs_apply_and_network() {
             .expect("apply")
             .add_missing
     );
-    for words in [
-        vec!["update", "--add-missing"],
-        vec!["update", "--apply", "--add-missing", "--frozen"],
-        vec!["update", "--apply", "--add-missing", "--offline"],
-        vec!["update", "--pr", "--apply", "--add-missing"],
-        vec!["build", "--add-missing"],
+    for (words, option) in [
+        (
+            &["update", "--add-missing"][..],
+            "--add-missing without --apply",
+        ),
+        (
+            &["update", "--apply", "--add-missing", "--frozen"],
+            "--add-missing with --frozen",
+        ),
+        (
+            &["update", "--apply", "--add-missing", "--offline"],
+            "--add-missing with --offline",
+        ),
+        (
+            &["update", "--pr", "--apply", "--add-missing"],
+            "--add-missing",
+        ),
+        (&["build", "--add-missing"], "--add-missing"),
     ] {
-        assert!(parse(&strings(&words)).is_err(), "{words:?}");
+        assert_unsupported(words, option);
     }
 }
 

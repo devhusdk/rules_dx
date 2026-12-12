@@ -1,0 +1,217 @@
+use crate::WorktreeError;
+use crate::git;
+use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
+
+use crate::pool::{Pool, Record};
+use std::path::{Path, PathBuf};
+
+use super::hold::{holds_of, surplus_slots};
+
+use super::release::server_in;
+use super::{Capacity, Hold, Listing, Row, STALE_AFTER_SECS, State, SurplusLimit};
+
+#[inline]
+pub(super) fn prunable_slots(
+    pool: &Pool,
+    host: &dyn Host,
+    records: &[Record],
+    disk: bool,
+) -> Vec<u32> {
+    let now = host.now();
+    let mut prunable: Vec<u32> = records
+        .iter()
+        .filter(|record| !record.held && now.saturating_sub(record.last_used) >= STALE_AFTER_SECS)
+        .map(|record| record.slot)
+        .collect();
+    if disk {
+        let surplus = surplus_slots(
+            pool,
+            host,
+            records,
+            &SurplusLimit {
+                keep: 0,
+                low_disk: false,
+                total: records
+                    .iter()
+                    .filter(|record| !record.health.broken && !prunable.contains(&record.slot))
+                    .count(),
+            },
+            &Snapshot::new(host),
+        );
+        for number in surplus {
+            if !prunable.contains(&number) {
+                prunable.push(number);
+            }
+        }
+    }
+    prunable
+}
+
+pub(super) fn slot_rows(
+    pool: &Pool,
+    host: &dyn Host,
+    records: Vec<Record>,
+    prunable: &[u32],
+    servers: &[Server],
+    bases: &[OutputBase],
+    disk: bool,
+) -> Result<(Vec<Row>, u64), WorktreeError> {
+    let mut rows = Vec::new();
+    let mut slot_disk = 0u64;
+    let procs = Snapshot::new(host);
+    let busy_flags: Vec<bool> = records
+        .iter()
+        .map(|record| pool.busy(record.slot))
+        .collect();
+    let holds = holds_of(pool, host, &records, &busy_flags, &procs);
+    for ((record, busy), held) in records.into_iter().zip(busy_flags).zip(holds) {
+        let path = pool.slot_path(record.slot);
+        stop_check(host)?;
+        let state = match held {
+            Hold::Free => State::Free,
+            Hold::Reclaimable => State::Reclaimable,
+            Hold::Alive | Hold::Waiting(_) => State::Held,
+        };
+        let disk_bytes = if disk {
+            let mut bytes = measure(host, &path)?;
+            for base in bases
+                .iter()
+                .filter(|base| same_path(&base.workspace, &path))
+            {
+                bytes = bytes.saturating_add(measure(host, &base.dir)?);
+            }
+            Some(bytes)
+        } else {
+            None
+        };
+        slot_disk = slot_disk.saturating_add(disk_bytes.unwrap_or(0));
+        let branch = git::current_branch(&path).or_else(|| record.branch.clone());
+        let server = server_in(servers, &path);
+        let is_prunable = prunable.contains(&record.slot);
+        rows.push(Row {
+            branch,
+            busy,
+            disk_bytes,
+            holder: record.holder(matches!(held, Hold::Alive)),
+            path,
+            prunable: is_prunable,
+            reason: match held {
+                Hold::Waiting(reason) => Some(reason),
+                Hold::Free | Hold::Alive | Hold::Reclaimable => None,
+            },
+            server,
+            slot: Some(record.slot),
+            state,
+        });
+    }
+    Ok((rows, slot_disk))
+}
+
+pub(super) fn external_rows(
+    pool: &Pool,
+    host: &dyn Host,
+    servers: &[Server],
+    disk: bool,
+) -> Result<Vec<Row>, WorktreeError> {
+    let mut rows = Vec::new();
+    for checkout in pool.checkouts()? {
+        if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
+            continue;
+        }
+        let disk_bytes = if disk {
+            Some(measure(host, &checkout.path)?)
+        } else {
+            None
+        };
+        let server = server_in(servers, &checkout.path);
+        rows.push(Row {
+            branch: checkout.branch.clone(),
+            busy: false,
+            disk_bytes,
+            holder: None,
+            path: checkout.path,
+            prunable: false,
+            reason: None,
+            server,
+            slot: None,
+            state: State::External,
+        });
+    }
+    Ok(rows)
+}
+
+#[inline]
+pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
+    let _unused14 = pool.forget_missing();
+    let servers = host.servers();
+    let bases = if disk {
+        scan_output_bases(&host.output_roots(&servers))
+    } else {
+        Vec::new()
+    };
+    let records = pool.records();
+    let prunable = prunable_slots(pool, host, &records, disk);
+    let (mut rows, slot_disk) = slot_rows(pool, host, records, &prunable, &servers, &bases, disk)?;
+    rows.extend(external_rows(pool, host, &servers, disk)?);
+    let disk_cache_bytes = if disk {
+        Some(disk_cache_bytes(host)?)
+    } else {
+        None
+    };
+    Ok(Listing {
+        capacity: capacity(pool, host, servers),
+        disk_bytes: disk.then_some(slot_disk),
+        disk_cache_bytes,
+        rows,
+    })
+}
+
+#[inline]
+pub fn capacity(pool: &Pool, host: &dyn Host, servers: Vec<Server>) -> Capacity {
+    Capacity {
+        cache_free_bytes: host.disk_space(&pool.base).map(|space| space.free),
+        memory_available_bytes: host.memory_available(),
+        memory_total_bytes: host.memory_total(),
+        servers,
+    }
+}
+
+#[inline]
+pub fn disk_cache_bytes(host: &dyn Host) -> Result<u64, WorktreeError> {
+    host.disk_cache()
+        .filter(|dir| dir.is_dir())
+        .map_or(Ok(0), |dir| measure(host, &dir))
+}
+
+pub(super) fn stop_check(host: &dyn Host) -> Result<(), WorktreeError> {
+    host.interrupted()
+        .map_or(Ok(()), |signo| Err(WorktreeError::stopped(signo)))
+}
+
+pub(super) fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError> {
+    stop_check(host)?;
+    let bytes = host.disk_bytes(path);
+    stop_check(host)?;
+    Ok(bytes)
+}
+
+#[inline]
+pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
+    let _unused15 = pool.forget_missing();
+    if let Some(record) = pool
+        .records()
+        .iter()
+        .find(|record| record.held && record.branch.as_deref() == Some(branch))
+    {
+        return Ok(pool.slot_path(record.slot));
+    }
+    for checkout in pool.checkouts()? {
+        if checkout.branch.as_deref() == Some(branch) {
+            return Ok(checkout.path);
+        }
+    }
+    Err(WorktreeError::refused(
+        "branch_not_held",
+        &format!("no checkout holds branch {branch}; run dx worktree add {branch}"),
+    ))
+}

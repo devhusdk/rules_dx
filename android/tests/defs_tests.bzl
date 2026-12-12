@@ -5,6 +5,7 @@ load("//android/private/library:kwargs.bzl", "android_split_native_kwargs")
 load("//android/private/toolchain:cc_toolchain_config.bzl", "NdkToolchainLevelInfo")
 load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
 load("//core/private/testing:defs.bzl", "actions_test", "expect_equal", "starlark_test", "target_test")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 def _split_checks():
     shared, rest = android_split_native_kwargs({
@@ -47,10 +48,9 @@ def _ops_launcher_impl(env, actions):
 
 _ops_launcher_test = actions_test(_ops_launcher_impl)
 
-def _apk_set_action_impl(env, all_actions):
-    actions = [action for action in all_actions if action.mnemonic == "DxApkSet"]
-    asserts.equals(env, 1, len(actions))
-    argv = actions[0].argv if actions else []
+def _apk_set_action_impl(env, _actions):
+    action = single_action(env, "DxApkSet")
+    argv = action.argv if action else []
     asserts.true(env, len(argv) >= 3, str(argv))
     asserts.equals(env, "android_ops", strip_exe(argv[0].replace("\\", "/").split("/")[-1]) if argv else "", str(argv))
     asserts.equals(env, ["android_ops", "apk-set"], argv[1:3], str(argv))

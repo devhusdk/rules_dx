@@ -2,13 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
+load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
 def _descriptor_impl(ctx):
     env = analysistest.begin(ctx)
-    lines = []
-    for action in analysistest.target_actions(env):
-        if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
-            lines = action.content.splitlines()
+    lines = launch_descriptor_lines(env)
     asserts.true(env, len(lines) >= 3, str(lines))
     if len(lines) >= 3:
         asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
@@ -24,10 +22,7 @@ apple_launcher_test = analysistest.make(
 
 def _hook_impl(ctx):
     env = analysistest.begin(ctx)
-    lines = []
-    for action in analysistest.target_actions(env):
-        if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
-            lines = action.content.splitlines()
+    lines = launch_descriptor_lines(env)
     asserts.equals(env, 1 + len(ctx.attr.prefixes), len(lines), str(lines))
     if len(lines) == 1 + len(ctx.attr.prefixes):
         asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("/" + ctx.attr.program), str(lines))

@@ -519,7 +519,7 @@ mod tests {
         unix_symlink(&outside, root.join("bazel-out")).expect("link");
         {
             use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(root.join("pkg/locked"), Permissions::from_mode(0o500))
+            fs::set_permissions(root.join("pkg/locked"), fs::Permissions::from_mode(0o500))
                 .expect("chmod");
         }
         reset(&root).expect("reset");
@@ -1300,8 +1300,6 @@ use dx_testing::Run;
 use std::env;
 use std::fs;
 use std::fs::File;
-#[cfg(unix)]
-use std::fs::Permissions;
 #[cfg(test)]
 use std::io::BufReader;
 use std::io::Error;
@@ -2032,10 +2030,8 @@ pub fn pinned_bazel(pinned: PathBuf) -> Result<PathBuf, String> {
     Err(format!("{PINNED_ENV} {} is not a file", pinned.display()))
 }
 
-#[cfg(unix)]
 fn make_executable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, Permissions::from_mode(0o755))
+    dx_os_sys::fs::set_executable(path)
         .map_err(|error| format!("cannot chmod {}: {error}", path.display()))
 }
 
@@ -2232,7 +2228,6 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
     }
     fs::write(dst, &wanted).map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
     dx_os_sys::fs::make_writable(dst);
-    #[cfg(unix)]
     make_executable(dst)?;
     Ok(())
 }

@@ -1,7 +1,5 @@
 use core::fmt::Display;
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::io;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -189,14 +187,8 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
             &got,
         )));
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        part.staged
-            .file_mut()
-            .set_permissions(Permissions::from_mode(0o755))
-            .map_err(|error| not_writable(&error))?;
-    }
+    dx_os_sys::fs::set_file_executable(part.staged.file_mut(), true)
+        .map_err(|error| not_writable(&error))?;
     remove_stamp(dest).map_err(|error| not_writable(&error))?;
     part.persist(dest, &want)
         .map_err(|error| not_writable(&error))?;

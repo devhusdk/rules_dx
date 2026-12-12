@@ -1,7 +1,7 @@
-#[cfg(unix)]
-use crate::link::make_executable;
 use crate::{Ctx, Plugin};
 use dx_error::DxError;
+#[cfg(unix)]
+use dx_os_sys::fs::set_executable;
 use dx_process_core::shell::quote;
 use std::fs;
 use std::path::Path;
@@ -35,8 +35,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let path = ctx.dir.join(WRAPPER);
     dx_atomic_fs::write_atomic(&path, contents.as_bytes())
         .map_err(|error| DxError::infra(format!("writing {WRAPPER}: {error}")))?;
-    #[cfg(unix)]
-    make_executable(&path)
+    set_executable(&path)
         .map_err(|error| DxError::infra(format!("making {WRAPPER} executable: {error}")))?;
     Ok(())
 }

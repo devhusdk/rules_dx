@@ -106,6 +106,32 @@ pub fn make_writable(path: &Path) {
     }
 }
 
+/// Sets mode 0755 on the file at `path`; a no-op on Windows.
+#[inline]
+pub fn set_executable(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    #[cfg(windows)]
+    return {
+        let _: &Path = path;
+        Ok(())
+    };
+}
+
+/// Sets mode 0755 when `executable`, else 0644, on an open file; a no-op on Windows.
+#[inline]
+pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    return file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(
+        if executable { 0o755 } else { 0o644 },
+    ));
+    #[cfg(windows)]
+    return {
+        let _: (&std::fs::File, bool) = (file, executable);
+        Ok(())
+    };
+}
+
 /// Creates a symbolic link to a file; on Windows a file symlink, which may need privileges.
 #[inline]
 pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {

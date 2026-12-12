@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 use std::env;
 use std::env::consts::ARCH;
 use std::env::consts::EXE_SUFFIX;
-use std::env::consts::OS;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
@@ -28,6 +27,7 @@ use dx_nested::compose::{compose_module, write_user_patches};
 use std::time::Instant;
 
 use dx_digest::sha256_hex;
+use dx_path::host::Os;
 use serde_json::{Value, json};
 
 use dx_process_core::shell::quote as shell_quote;
@@ -135,17 +135,25 @@ pub const HOME_CONFIG: &[&str] = &[
     ".rustup",
 ];
 
-pub const SHIM: &str = if cfg!(windows) {
-    "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n"
-} else {
-    "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n"
-};
+#[must_use]
+#[inline]
+pub const fn shim(os: Os) -> &'static str {
+    match os {
+        Os::Windows => {
+            "@echo off\r\necho dx-hermetic: undeclared ambient tool %0 1>&2\r\nexit /b 97\r\n"
+        }
+        _ => "#!/bin/sh\necho \"dx-hermetic: undeclared ambient tool $0\" >&2\nexit 97\n",
+    }
+}
 
-pub const SHIM_NAME: &str = if cfg!(windows) {
-    "ambient-tool.cmd"
-} else {
-    "ambient-tool"
-};
+#[must_use]
+#[inline]
+pub const fn shim_name(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "ambient-tool.cmd",
+        _ => "ambient-tool",
+    }
+}
 
 pub const AMBIENT_MARKER: &str = "dx-hermetic: undeclared ambient tool";
 
@@ -306,12 +314,11 @@ pub struct Isolation {
 impl Isolation {
     #[must_use]
     #[inline]
-    pub fn command(&self, net: Net, inner: &[String]) -> Command {
-        if cfg!(target_os = "macos") {
-            return self.macos_command(net, inner);
-        }
-        if cfg!(windows) {
-            return self.windows_command(net, inner);
+    pub fn command(&self, os: Os, net: Net, inner: &[String]) -> Command {
+        match os {
+            Os::Macos => return self.macos_command(net, inner),
+            Os::Windows => return self.windows_command(net, inner),
+            _ => {}
         }
         let mut command = Command::new("/usr/bin/unshare");
         let _unused3 = command.env_clear();
@@ -683,6 +690,7 @@ pub struct Session {
 impl Session {
     fn action_path(&self) -> String {
         action_path(
+            Os::host(),
             env::var("SystemRoot").ok().as_deref(),
             Some(&self.root.join("bin").join("shims")),
             &self.applets,
@@ -792,7 +800,7 @@ impl Session {
         let started = Instant::now();
         let outcome = match windows {
             Some(run) => {
-                let mut command = self.isolation.command(net, argv);
+                let mut command = self.isolation.command(Os::host(), net, argv);
                 let _unused24 = command
                     .env_clear()
                     .envs(run.env)
@@ -808,7 +816,7 @@ impl Session {
                 );
                 outcome
             }
-            None => capture(self.isolation.command(net, argv))?,
+            None => capture(self.isolation.command(Os::host(), net, argv))?,
         };
         let seconds = started.elapsed().as_secs();
         let log = format!("{}{}", outcome.stdout, outcome.stderr);
@@ -928,7 +936,7 @@ impl Session {
         if name == "dx_generate_check" {
             args.push("--diff".to_owned());
         }
-        args.extend(dx_startup_options(output_root, cfg!(windows)));
+        args.extend(dx_startup_options(output_root, Os::host() == Os::Windows));
         args.extend([
             "--".to_owned(),
             format!("--repository_cache={}", repos.display()),
@@ -1011,10 +1019,7 @@ impl Session {
     }
 
     fn shell_flag(&self) -> Option<String> {
-        self.bash
-            .as_ref()
-            .filter(|_| cfg!(windows))
-            .map(|bash| format!("--shell_executable={}", bash.display()))
+        shell_flag(self.bash.as_deref(), Os::host())
     }
 
     #[must_use]
@@ -1085,8 +1090,13 @@ pub fn sdk_candidates() -> Vec<PathBuf> {
 
 #[must_use]
 #[inline]
-pub fn action_path(system_root: Option<&str>, shim_dir: Option<&Path>, applets: &Path) -> String {
-    if !cfg!(windows) {
+pub fn action_path(
+    os: Os,
+    system_root: Option<&str>,
+    shim_dir: Option<&Path>,
+    applets: &Path,
+) -> String {
+    if os != Os::Windows {
         return applets.display().to_string();
     }
     let root = system_root.unwrap_or(r"C:\Windows");
@@ -1195,13 +1205,28 @@ fn windows_host_dirs() -> Vec<PathBuf> {
 
 #[must_use]
 #[inline]
-pub fn markers(os: &str) -> (&'static str, &'static str, &'static str) {
-    if os == "macos" {
-        (MACOS_DENIED_MARKER, MACOS_DENIED_MARKER, HOME_MARKER)
-    } else if os == "windows" {
-        (AMBIENT_MARKER, WINDOWS_DENIED_MARKER, HOME_MARKER)
-    } else {
-        (AMBIENT_MARKER, NETWORK_MARKER, HOME_MARKER)
+pub const fn network_evidence(os: Os) -> &'static str {
+    match os {
+        Os::Macos => "sandbox-exec profile, loopback only",
+        Os::Windows => "AppContainer without network capabilities",
+        _ => "fresh network namespace with loopback only",
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn shell_flag(bash: Option<&Path>, os: Os) -> Option<String> {
+    bash.filter(|_| os == Os::Windows)
+        .map(|bash| format!("--shell_executable={}", bash.display()))
+}
+
+#[must_use]
+#[inline]
+pub fn markers(os: Os) -> (&'static str, &'static str, &'static str) {
+    match os {
+        Os::Macos => (MACOS_DENIED_MARKER, MACOS_DENIED_MARKER, HOME_MARKER),
+        Os::Windows => (AMBIENT_MARKER, WINDOWS_DENIED_MARKER, HOME_MARKER),
+        _ => (AMBIENT_MARKER, NETWORK_MARKER, HOME_MARKER),
     }
 }
 
@@ -1217,11 +1242,10 @@ pub fn windows_passthrough(vs_denied: bool) -> Vec<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn miss_marker(os: &str) -> &'static str {
-    if os == "macos" {
-        MACOS_DENIED_MARKER
-    } else {
-        MISS_MARKER
+pub fn miss_marker(os: Os) -> &'static str {
+    match os {
+        Os::Macos => MACOS_DENIED_MARKER,
+        _ => MISS_MARKER,
     }
 }
 
@@ -1464,8 +1488,8 @@ pub fn leaks_build_windows(tool: &str) -> String {
 
 #[must_use]
 #[inline]
-pub fn leaks_build_host(tool: &str) -> String {
-    if cfg!(windows) {
+pub fn leaks_build_host(os: Os, tool: &str) -> String {
+    if os == Os::Windows {
         leaks_build_windows(tool)
     } else {
         leaks_build(tool)
@@ -1676,8 +1700,8 @@ pub fn artifacts(workspace: &Path, listed: &str) -> Result<Vec<Value>, String> {
 
 #[must_use]
 #[inline]
-pub fn leak_flags(name: &str) -> Vec<String> {
-    if cfg!(windows) && name == "ambient_tool" {
+pub fn leak_flags(os: Os, name: &str) -> Vec<String> {
+    if os == Os::Windows && name == "ambient_tool" {
         vec![
             "--action_env=PATH".to_owned(),
             "--action_env=PATHEXT".to_owned(),
@@ -1687,7 +1711,7 @@ pub fn leak_flags(name: &str) -> Vec<String> {
     }
 }
 
-fn probe_expectation(name: &str, os: &str) -> (&'static str, &'static str) {
+fn probe_expectation(name: &str, os: Os) -> (&'static str, &'static str) {
     let (ambient, network, home) = markers(os);
     match name {
         "ambient_tool" => ("fail", ambient),
@@ -1848,7 +1872,7 @@ fn check_lint(recorded: &Value, want: &[(String, u64)]) -> Result<(), String> {
     Ok(())
 }
 
-fn required_probes<'a>(manifest: &'a Manifest, os: &str) -> Vec<(String, &'a str, &'a str, Net)> {
+fn required_probes(manifest: &Manifest, os: Os) -> Vec<(String, &str, &str, Net)> {
     let mut required: Vec<(String, &str, &str, Net)> = Vec::new();
     if manifest.fetch_fails {
         for entry in &manifest.failures {
@@ -1997,7 +2021,10 @@ fn verify_probes(evidence: &Value, manifest: &Manifest) -> Result<(), String> {
         .unwrap_or_default();
     for (name, expect, marker, net) in required_probes(
         manifest,
-        at(evidence, "/exec/os").as_str().unwrap_or("linux"),
+        at(evidence, "/exec/os")
+            .as_str()
+            .and_then(Os::parse)
+            .unwrap_or(Os::Linux),
     ) {
         let Some(probe) = probes
             .iter()
@@ -2143,11 +2170,12 @@ pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "bazelisk --print_env printed neither BAZEL_REAL nor PATH".to_owned())
 }
 
-fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
+fn find_bazelisk(os: Os, chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
     if let Some(chosen) = chosen.filter(|chosen| !chosen.is_empty()) {
         let mut chosen = PathBuf::from(chosen);
-        let exe = PathBuf::from(format!("{}{}", chosen.display(), EXE_SUFFIX));
-        if !EXE_SUFFIX.is_empty() && chosen.extension().is_none() && exe.is_file() {
+        let suffix = os.exe_suffix();
+        let exe = PathBuf::from(format!("{}{suffix}", chosen.display()));
+        if !suffix.is_empty() && chosen.extension().is_none() && exe.is_file() {
             chosen = exe;
         }
         if !native(&chosen) {
@@ -2356,7 +2384,7 @@ pub fn materialize(
     rename_preset(workspace, repo)?;
     write(
         &workspace.join(LEAKS_PACKAGE).join("BUILD.bazel"),
-        &leaks_build_host(ambient),
+        &leaks_build_host(Os::host(), ambient),
     )
 }
 
@@ -2384,7 +2412,7 @@ fn host() -> Value {
         .or_else(windows_build)
         .unwrap_or_default();
     json!({
-        "os": OS,
+        "os": Os::host().as_str(),
         "arch": ARCH,
         "kernel": kernel.trim(),
     })
@@ -2408,7 +2436,7 @@ pub fn qualification_root_for(tmp: &Path, windows: bool) -> PathBuf {
 #[must_use]
 #[inline]
 pub fn qualification_root(tmp: &Path) -> PathBuf {
-    qualification_root_for(tmp, cfg!(windows))
+    qualification_root_for(tmp, Os::host() == Os::Windows)
 }
 
 fn startup_flags_for(output_root: &Path, windows: bool) -> Vec<String> {
@@ -2688,7 +2716,7 @@ pub fn dx_windows_path(bin: &Path, bash: Option<&Path>, action_path: &str) -> St
 }
 
 fn startup_flags(output_root: &Path) -> Vec<String> {
-    startup_flags_for(output_root, cfg!(windows))
+    startup_flags_for(output_root, Os::host() == Os::Windows)
 }
 
 fn cache_home(output_root: &Path) -> PathBuf {
@@ -2773,18 +2801,24 @@ fn preflight_error(outcome: &Outcome) -> String {
     )
 }
 
+#[must_use]
+#[inline]
+pub const fn preflight_argv(os: Os) -> &'static [&'static str] {
+    match os {
+        Os::Windows => &["cmd.exe", "/c", "exit 0"],
+        Os::Macos => &["/usr/bin/true"],
+        _ => &["/bin/true"],
+    }
+}
+
 // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
 #[inline]
 pub fn preflight(isolation: &Isolation) -> Result<(), String> {
-    let argv: &[&str] = if cfg!(windows) {
-        &["cmd.exe", "/c", "exit 0"]
-    } else if cfg!(target_os = "macos") {
-        &["/usr/bin/true"]
-    } else {
-        &["/bin/true"]
-    };
-    let probe: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
-    let outcome = capture(isolation.command(Net::Denied, &probe))?;
+    let probe: Vec<String> = preflight_argv(Os::host())
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .collect();
+    let outcome = capture(isolation.command(Os::host(), Net::Denied, &probe))?;
     if outcome.exit != 0i32 {
         return Err(preflight_error(&outcome));
     }
@@ -2808,7 +2842,7 @@ pub fn isolation_check(
         "/c".to_owned(),
         script.to_string_lossy().into_owned(),
     ];
-    let outcome = capture(isolation.command(Net::Denied, &probe))?;
+    let outcome = capture(isolation.command(Os::host(), Net::Denied, &probe))?;
     isolation_check_result(&outcome, bash)
 }
 
@@ -2901,6 +2935,7 @@ fn run_all(
         json!({"commit": commit, "dirty": !changes.is_empty(), "changes": changes, "source": source}),
     );
     let found = find_bazelisk(
+        Os::host(),
         env::var("DX_HERMETIC_BAZELISK").ok().as_deref(),
         &env::var("PATH").unwrap_or_default(),
     )?;
@@ -2913,10 +2948,10 @@ fn run_all(
     #[cfg(unix)]
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");
-    let shim = root.join("bin").join(SHIM_NAME);
-    write(&shim, SHIM)?;
+    let shim_path = root.join("bin").join(shim_name(Os::host()));
+    write(&shim_path, shim(Os::host()))?;
     #[cfg(unix)]
-    executable(&shim)?;
+    executable(&shim_path)?;
     let real_home = if cfg!(windows) {
         env::var_os("USERPROFILE").map(PathBuf::from)
     } else {
@@ -2928,7 +2963,7 @@ fn run_all(
     };
     let keep = vec![root.to_path_buf(), out.to_path_buf(), source.clone()];
     let host = HostPaths::detect();
-    let mut isolation = Isolation::plan_with(&host, &shim, &keep, real_home.as_deref())?;
+    let mut isolation = Isolation::plan_with(&host, &shim_path, &keep, real_home.as_deref())?;
     if cfg!(windows) && manifest.is_msvc() {
         isolation.denies.extend(windows_host_msvc_denies());
     }
@@ -2956,7 +2991,7 @@ fn run_all(
         .map(|(name, _)| name)
         .ok_or("no ambient compiler or interpreter on this host for the ambient-tool probe")?;
     if cfg!(windows) {
-        write(&shim_dir.join(format!("{ambient}.cmd")), SHIM)?;
+        write(&shim_dir.join(format!("{ambient}.cmd")), shim(Os::host()))?;
     }
     let applets = if cfg!(windows) {
         PathBuf::new()
@@ -2969,6 +3004,7 @@ fn run_all(
         path::absolute(dir).map_err(|error| format!("applet directory: {error}"))?
     };
     let path = action_path(
+        Os::host(),
         env::var("SystemRoot").ok().as_deref(),
         Some(&shim_dir),
         &applets,
@@ -2994,13 +3030,7 @@ fn run_all(
         evidence,
         "isolation",
         json!({
-            "network": if cfg!(target_os = "macos") {
-                "sandbox-exec profile, loopback only"
-            } else if cfg!(windows) {
-                "AppContainer without network capabilities"
-            } else {
-                "fresh network namespace with loopback only"
-            },
+            "network": network_evidence(Os::host()),
             "path": path,
             "masked_tools": isolation.tools,
             "masked_sdk_dirs": isolation.sdk_dirs,
@@ -3240,9 +3270,13 @@ fn run_all(
         "target",
         json!({"machines": unique_machines(&built)}),
     );
-    set(evidence, "exec", json!({"os": OS, "arch": ARCH}));
+    set(
+        evidence,
+        "exec",
+        json!({"os": Os::host().as_str(), "arch": ARCH}),
+    );
     set(evidence, "artifacts", json!(built));
-    let (ambient_marker, network_marker, home_marker) = markers(OS);
+    let (ambient_marker, network_marker, home_marker) = markers(Os::host());
     for (name, marker) in [
         ("ambient_tool", ambient_marker),
         ("network", network_marker),
@@ -3251,7 +3285,7 @@ fn run_all(
         let _unused35 = session.run(&Probe {
             command: "build",
             expect: Expect::Fail(marker.to_owned()),
-            extra: leak_flags(name),
+            extra: leak_flags(Os::host(), name),
             home: &clean_home,
             name: name.to_owned(),
             net: Net::Denied,
@@ -3426,7 +3460,7 @@ fn run_all(
     }
     let _unused41 = session.run(&Probe {
         command: "build",
-        expect: Expect::Fail(miss_marker(OS).to_owned()),
+        expect: Expect::Fail(miss_marker(Os::host()).to_owned()),
         extra: Vec::new(),
         home: &clean_home,
         name: "cache_miss".to_owned(),

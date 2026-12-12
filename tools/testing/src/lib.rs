@@ -436,12 +436,9 @@ fn make_writable(path: &Path) {
 #[cfg(not(unix))]
 #[track_caller]
 fn make_writable(path: &Path) {
-    let mut perms = fs::metadata(path)
-        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
-        .permissions();
-    perms.set_readonly(false);
-    fs::set_permissions(path, perms)
-        .unwrap_or_else(|error| panic!("chmod {}: {error}", path.display()));
+    let bytes = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    fs::remove_file(path).unwrap_or_else(|error| panic!("remove {}: {error}", path.display()));
+    fs::write(path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 #[inline]

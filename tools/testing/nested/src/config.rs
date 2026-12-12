@@ -15,7 +15,7 @@ pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
 
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 
-const REMOTE_ENV: &str = "BB_ARGS";
+const REMOTE_ENV: &str = "DX_NESTED_BAZEL_FLAGS";
 
 pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 

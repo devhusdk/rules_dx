@@ -8,7 +8,11 @@ pub const MAX_IDLE_SECS: u32 = 5;
 
 pub const CPUS: u32 = 2;
 
-const REMOTE_FLAGS: &[&str] = &["--remote_cache=", "--credential_helper="];
+const REMOTE_FLAGS: &[&str] = &[
+    "--remote_cache=",
+    "--credential_helper=",
+    "--experimental_remote_downloader",
+];
 
 const DISK_CACHE: &str = "disk-cache";
 
@@ -61,6 +65,9 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     }
     for flag in &config.remote {
         text.extend([format!("common {flag}\n")]);
+    }
+    if !config.remote.is_empty() {
+        text.push_str("common --noremote_upload_local_results\n");
     }
     text.extend([format!(
         "common --repository_cache={}\n",

@@ -6,7 +6,7 @@ read -ra build <<< "--lockfile_mode=error --allow_analysis_cache_discard=false -
 read -ra select <<< "${TESTS-} --keep_going"
 dx_settings=(--@rules_dx//config:clippy_output_diagnostics=true --@rules_dx//config:rustc_output_diagnostics=true)
 export DX_LAUNCHER_BAZEL_FLAGS="${build[*]} ${dx_settings[*]}"
-export DX_E2E_BAZEL_FLAGS="${BB_ARGS-}"
+export DX_NESTED_BAZEL_FLAGS="${BB_ARGS-}"
 reports=()
 if [[ -n ${DX_RESULTS_DIR-} ]]; then
   mkdir -p "${DX_RESULTS_DIR}"

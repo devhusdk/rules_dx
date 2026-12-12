@@ -46,7 +46,11 @@ fn resolve(_name: &str, key: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(key))
 }
 
-const TARGET_SET_ENV: &[&str] = &["DX_NESTED_BAZEL_PINNED", "DX_NESTED_BAZEL_SHIM"];
+const TARGET_SET_ENV: &[&str] = &[
+    "DX_NESTED_BAZEL_FLAGS",
+    "DX_NESTED_BAZEL_PINNED",
+    "DX_NESTED_BAZEL_SHIM",
+];
 
 #[test]
 fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {

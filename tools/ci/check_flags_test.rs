@@ -110,7 +110,7 @@ mod tests {
         let record = dir.path().join("record");
         dx_testing::executable_script(
             &recorder,
-            "#!/bin/sh\nprintf '%s\\n' \"$DX_E2E_BAZEL_FLAGS\" > \"$DX_RECORD\"\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$DX_NESTED_BAZEL_FLAGS\" > \"$DX_RECORD\"\n",
         );
         let flags = "--remote_cache=grpcs://remote.buildbuddy.io --credential_helper=remote.buildbuddy.io=/tmp/helper.sh";
         let done = Command::new("bash")

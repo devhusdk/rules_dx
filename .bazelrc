@@ -29,8 +29,6 @@ common --registry=https://bcr.bazel.build
 
 common --downloader_config=tools/workspace/downloader.cfg
 
-common:macos --local_resources=nested_bazel=1
-
 startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 

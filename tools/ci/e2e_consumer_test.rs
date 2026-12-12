@@ -20,6 +20,8 @@ mod tests {
         "--spawn_strategy=processwrapper-sandbox"
     };
 
+    const UPLOAD: &str = "--remote_upload_local_results";
+
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
     const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
@@ -68,13 +70,15 @@ genrule(
                 case.write(&rel, &text);
                 drop(kept.insert(rel, text));
             }
+            let remote: Vec<String> = env::var("DX_NESTED_BAZEL_FLAGS")
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect();
+            let uploads = (!remote.is_empty()).then(|| UPLOAD.to_owned());
             let flags = iter::once(SPAWN_STRATEGY.to_owned())
-                .chain(
-                    env::var("DX_E2E_BAZEL_FLAGS")
-                        .unwrap_or_default()
-                        .split_whitespace()
-                        .map(str::to_owned),
-                )
+                .chain(remote)
+                .chain(uploads)
                 .collect();
             Self { case, flags, kept }
         }

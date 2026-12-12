@@ -220,7 +220,11 @@ mod tests {
     #[test]
     fn ghc_backslash_separates_only_on_windows() {
         let text = line("hs\\\\A.hs", "Error", "1", "e");
-        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Windows).is_ok());
-        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Linux).is_err());
+        let windows =
+            parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Windows).expect("parsed");
+        assert_eq!(windows.len(), 1, "{windows:?}");
+        let linux = parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], Os::Linux)
+            .expect_err("a backslash path is unknown on linux");
+        assert!(matches!(linux, ParseError::UnknownFile { .. }), "{linux:?}");
     }
 }

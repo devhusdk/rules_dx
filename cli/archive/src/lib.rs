@@ -3,7 +3,7 @@ mod tests;
 mod write;
 
 use core::fmt::Display;
-use dx_os_sys_core::fs::{set_file_executable, symlink_dir, symlink_file};
+use dx_os_sys_core::fs::{link_dir, set_file_executable, symlink_dir, symlink_file};
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -19,8 +19,6 @@ const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
 
 const MAX_LINK_HOPS: usize = 40;
-
-const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
 
 const MAX_LINK_TARGET: u64 = 4096;
 
@@ -113,6 +111,7 @@ struct Extraction<'ext> {
     pending: Vec<Link>,
     seen: HashSet<String>,
     total: u64,
+    windows: bool,
 }
 
 impl<'ext> Extraction<'ext> {
@@ -173,10 +172,18 @@ impl<'ext> Extraction<'ext> {
             let what = format!("create {:?}", link.name);
             let path = self.dest.join(&link.name);
             create_parent(&path).map_err(context(&what))?;
-            let dir = self
+            let source = self
                 .resolve(&link.name, &link.target)
-                .is_some_and(|member| self.dest.join(member).is_dir());
-            symlink(&link.target, &path, dir).map_err(context(&what))?;
+                .map(|member| self.dest.join(member))
+                .filter(|source| source.exists());
+            let dir = source.as_deref().is_some_and(Path::is_dir);
+            make_link(
+                link_kind(self.windows, dir),
+                &link.target,
+                source.as_deref(),
+                &path,
+            )
+            .map_err(context(&what))?;
         }
         Ok(())
     }
@@ -220,6 +227,7 @@ impl<'ext> Extraction<'ext> {
             pending: Vec::new(),
             seen: HashSet::new(),
             total: 0,
+            windows: cfg!(windows),
         }
     }
 
@@ -473,19 +481,34 @@ fn create_parent(path: &Path) -> io::Result<()> {
     path.parent().map_or(Ok(()), fs::create_dir_all)
 }
 
-fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
-    let native = target.replace('/', MAIN_SEPARATOR_STR);
-    let make = if dir { symlink_dir } else { symlink_file };
-    make(Path::new(&native), path).map_err(|error| {
-        if cfg!(windows) && error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
-            io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "Windows may not create symlinks for this user; turn on Developer Mode (Settings > System > For developers)",
-            )
-        } else {
-            error
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkKind {
+    Symlink { dir: bool },
+    Junction,
+    Copy,
+}
+
+fn link_kind(windows: bool, dir: bool) -> LinkKind {
+    match (windows, dir) {
+        (false, dir) => LinkKind::Symlink { dir },
+        (true, true) => LinkKind::Junction,
+        (true, false) => LinkKind::Copy,
+    }
+}
+
+fn make_link(kind: LinkKind, target: &str, source: Option<&Path>, path: &Path) -> io::Result<()> {
+    match (kind, source) {
+        (LinkKind::Symlink { dir }, _) => {
+            let native = target.replace('/', MAIN_SEPARATOR_STR);
+            let make = if dir { symlink_dir } else { symlink_file };
+            make(Path::new(&native), path)
         }
-    })
+        (LinkKind::Junction, Some(source)) => link_dir(&std::path::absolute(source)?, path),
+        (LinkKind::Copy, Some(source)) => {
+            fs::hard_link(source, path).or_else(|_| fs::copy(source, path).map(drop))
+        }
+        (LinkKind::Junction | LinkKind::Copy, None) => Ok(()),
+    }
 }
 
 fn prepare_dest(dest: &Path) -> io::Result<()> {

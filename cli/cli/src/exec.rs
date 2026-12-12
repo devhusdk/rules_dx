@@ -240,7 +240,23 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
 }
 
+fn lists_once(invocation: &Invocation) -> bool {
+    !invocation.applies()
+        && matches!(
+            invocation.command,
+            Command::Build
+                | Command::Check
+                | Command::Coverage
+                | Command::Fetch
+                | Command::Format
+                | Command::Lint
+                | Command::Test
+                | Command::Typecheck
+        )
+}
+
 fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
+    let _files = lists_once(invocation).then(dx_adopt::FileSnapshot::begin);
     let code = dispatch_inner(
         invocation,
         Env {

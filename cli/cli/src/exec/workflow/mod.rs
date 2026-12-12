@@ -278,6 +278,7 @@ fn launch_plan(
         whole_repo,
         argv,
     } = *launch;
+    dx_adopt::FileSnapshot::forget();
     let mut streamed = Streamed::default();
     let ran = if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage) {
         let now = Instant::now();

@@ -4,15 +4,16 @@ use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
 use alloc::collections::BTreeSet;
-use alloc::rc::Rc;
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_path::state;
 use dx_process_core::capture;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 thread_local! {
-    static SNAPSHOT: RefCell<Option<Snapshot>> = const { RefCell::new(None) };
+    static SNAPSHOT: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
 
 enum PackageScope<'src> {
@@ -46,33 +47,89 @@ pub(crate) struct Listed {
     pub rel: String,
 }
 
+type Shared = Arc<Mutex<Snapshot>>;
+
 #[derive(Debug)]
 struct Snapshot {
     files: Vec<String>,
     root: PathBuf,
-    walks: Vec<(PathBuf, Vec<String>, Rc<[Listed]>)>,
+    walks: Vec<(PathBuf, Vec<String>, Arc<[Listed]>)>,
 }
 
 #[derive(Debug)]
 pub struct FileSnapshot {
-    previous: Option<Snapshot>,
+    owner: bool,
+}
+
+#[derive(Debug)]
+pub struct SnapshotHandle(Option<Shared>);
+
+#[derive(Debug)]
+pub struct Entered {
+    previous: Option<Shared>,
 }
 
 impl FileSnapshot {
     #[must_use]
     #[inline]
     pub fn begin() -> Self {
-        Self {
-            previous: SNAPSHOT.with(|slot| slot.borrow_mut().replace(Snapshot::empty())),
+        let owner = SNAPSHOT.with(|slot| {
+            let mut held = slot.borrow_mut();
+            let fresh = held.is_none();
+            if fresh {
+                *held = Some(Arc::new(Mutex::new(Snapshot::empty())));
+            }
+            fresh
+        });
+        Self { owner }
+    }
+
+    #[inline]
+    pub fn forget() {
+        if let Some(shared) = active() {
+            *locked(&shared) = Snapshot::empty();
         }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn handle() -> SnapshotHandle {
+        SnapshotHandle(active())
+    }
+}
+
+impl SnapshotHandle {
+    #[must_use]
+    #[inline]
+    pub fn enter(&self) -> Entered {
+        Entered {
+            previous: SNAPSHOT.with(|slot| slot.replace(self.0.clone())),
+        }
+    }
+}
+
+impl Drop for Entered {
+    #[inline]
+    fn drop(&mut self) {
+        SNAPSHOT.with(|slot| *slot.borrow_mut() = self.previous.take());
     }
 }
 
 impl Drop for FileSnapshot {
     #[inline]
     fn drop(&mut self) {
-        SNAPSHOT.with(|slot| *slot.borrow_mut() = self.previous.take());
+        if self.owner {
+            SNAPSHOT.with(|slot| *slot.borrow_mut() = None);
+        }
     }
+}
+
+fn active() -> Option<Shared> {
+    SNAPSHOT.with(|slot| slot.borrow().clone())
+}
+
+fn locked(shared: &Shared) -> MutexGuard<'_, Snapshot> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Snapshot {
@@ -89,30 +146,24 @@ pub(crate) fn snapshot_walk<E>(
     root: &Path,
     skip: &[&str],
     list: impl FnOnce() -> Result<Vec<Listed>, E>,
-) -> Result<Rc<[Listed]>, E> {
-    let same = |walk: &&(PathBuf, Vec<String>, Rc<[Listed]>)| walk.0 == root && walk.1 == skip;
-    let held = SNAPSHOT.with(|slot| {
-        slot.borrow().as_ref().and_then(|snapshot| {
-            snapshot
-                .walks
-                .iter()
-                .find(same)
-                .map(|walk| Rc::clone(&walk.2))
-        })
-    });
-    if let Some(listed) = held {
-        return Ok(listed);
+) -> Result<Arc<[Listed]>, E> {
+    let Some(shared) = active() else {
+        return Ok(list()?.into());
+    };
+    let mut snapshot = locked(&shared);
+    if let Some(walk) = snapshot
+        .walks
+        .iter()
+        .find(|walk| walk.0 == root && walk.1 == skip)
+    {
+        return Ok(Arc::clone(&walk.2));
     }
-    let listed: Rc<[Listed]> = list()?.into();
-    SNAPSHOT.with(|slot| {
-        if let Some(snapshot) = slot.borrow_mut().as_mut() {
-            snapshot.walks.push((
-                root.to_path_buf(),
-                skip.iter().map(|dir| (*dir).to_owned()).collect(),
-                Rc::clone(&listed),
-            ));
-        }
-    });
+    let listed: Arc<[Listed]> = list()?.into();
+    snapshot.walks.push((
+        root.to_path_buf(),
+        skip.iter().map(|dir| (*dir).to_owned()).collect(),
+        Arc::clone(&listed),
+    ));
     Ok(listed)
 }
 
@@ -416,22 +467,16 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
 }
 
 fn source_files(root: &Path) -> Vec<String> {
-    let cached = SNAPSHOT.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .filter(|snapshot| snapshot.root == root)
-            .map(|snapshot| snapshot.files.clone())
-    });
-    if let Some(files) = cached {
-        return files;
+    let Some(shared) = active() else {
+        return list_source_files(root);
+    };
+    let mut snapshot = locked(&shared);
+    if snapshot.root == root {
+        return snapshot.files.clone();
     }
     let files = list_source_files(root);
-    SNAPSHOT.with(|slot| {
-        if let Some(snapshot) = slot.borrow_mut().as_mut() {
-            snapshot.files.clone_from(&files);
-            snapshot.root = root.to_path_buf();
-        }
-    });
+    snapshot.files.clone_from(&files);
+    snapshot.root = root.to_path_buf();
     files
 }
 
@@ -562,6 +607,57 @@ mod tests {
         assert_eq!(source_files(root.path()), ["a.py"]);
         drop(guard);
         assert_eq!(source_files(root.path()).len(), 2);
+    }
+
+    #[test]
+    fn a_nested_snapshot_reuses_the_outer_listing_and_leaves_it_on_drop() {
+        let root = tempdir("dx-families-nested-");
+        write(root.path(), "a.py", "x = 1\n").unwrap();
+        let outer = FileSnapshot::begin();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        write(root.path(), "b.py", "x = 1\n").unwrap();
+        let inner = FileSnapshot::begin();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        drop(inner);
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        drop(outer);
+        assert_eq!(source_files(root.path()).len(), 2);
+    }
+
+    #[test]
+    fn a_thread_that_enters_the_handle_shares_the_listing() {
+        let root = tempdir("dx-families-handle-");
+        write(root.path(), "a.py", "x = 1\n").unwrap();
+        let guard = FileSnapshot::begin();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        write(root.path(), "b.py", "x = 1\n").unwrap();
+        let handle = FileSnapshot::handle();
+        let (shared, apart) = std::thread::scope(|scope| {
+            let shared = scope.spawn(|| {
+                let _entered = handle.enter();
+                source_files(root.path())
+            });
+            let apart = scope.spawn(|| source_files(root.path()));
+            (shared.join().unwrap(), apart.join().unwrap())
+        });
+        assert_eq!(shared, ["a.py"]);
+        assert_eq!(apart.len(), 2);
+        drop(guard);
+    }
+
+    #[test]
+    fn forget_clears_the_listing_but_keeps_the_snapshot_active() {
+        let root = tempdir("dx-families-forget-");
+        write(root.path(), "a.py", "x = 1\n").unwrap();
+        let guard = FileSnapshot::begin();
+        assert_eq!(source_files(root.path()), ["a.py"]);
+        write(root.path(), "b.py", "x = 1\n").unwrap();
+        FileSnapshot::forget();
+        assert_eq!(source_files(root.path()).len(), 2);
+        write(root.path(), "c.py", "x = 1\n").unwrap();
+        assert_eq!(source_files(root.path()).len(), 2);
+        drop(guard);
+        assert_eq!(source_files(root.path()).len(), 3);
     }
 
     #[test]

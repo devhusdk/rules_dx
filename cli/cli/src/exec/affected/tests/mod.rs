@@ -83,6 +83,24 @@ impl QueryRunner for GitRunner {
     }
 }
 
+struct Growing<'runner> {
+    inner: &'runner GitRunner,
+    added: core::cell::Cell<bool>,
+}
+
+impl QueryRunner for Growing<'_> {
+    fn bazel_runs(&self) -> usize {
+        self.inner.bazel_runs()
+    }
+
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv[0] != "git" && !self.added.replace(true) {
+            write(cwd, "a/late.txt", "late\n").map_err(Error::other)?;
+        }
+        self.inner.run_query(argv, cwd)
+    }
+}
+
 struct Case<'input> {
     changed: &'input str,
     format: &'input [&'input str],

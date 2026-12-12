@@ -609,6 +609,33 @@ mod tests {
     }
 
     #[test]
+    fn inside_a_snapshot_a_new_file_keeps_the_key_until_it_is_forgotten() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let fake = answers();
+        let argv = graph_argv();
+        let guard = dx_adopt::FileSnapshot::begin();
+        drop(
+            PersistentGraphQuery::new(&fake)
+                .run_query(&argv, root)
+                .unwrap(),
+        );
+        write(root, "pkg/new.py", "y = 1\n").unwrap();
+        let held = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 1);
+        assert_eq!(held.stdout, b"one\n");
+        dx_adopt::FileSnapshot::forget();
+        let fresh = PersistentGraphQuery::new(&fake)
+            .run_query(&argv, root)
+            .unwrap();
+        assert_eq!(fake.calls().len(), 2);
+        assert_eq!(fresh.stdout, b"two\n");
+        drop(guard);
+    }
+
+    #[test]
     fn alternating_scopes_keep_each_answer() {
         let scratch = workspace();
         let root = scratch.path();

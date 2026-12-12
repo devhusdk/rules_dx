@@ -244,8 +244,12 @@ pub fn resolve_affected(
         || !extensions.is_empty()
         || !fixtures.is_empty()
     {
+        let snapshot = dx_adopt::FileSnapshot::handle();
         let loaded = thread::scope(|scope| {
-            let _warm = scope.spawn(|| Users::implicit_of(&implicit, workspace, aspect_labels));
+            let _warm = scope.spawn(|| {
+                let _entered = snapshot.enter();
+                Users::implicit_of(&implicit, workspace, aspect_labels)
+            });
             RuleGraph::load(workspace, runner, startup_options)
         })?;
         loaded.require_loaded(candidates.iter().map(|entry| {

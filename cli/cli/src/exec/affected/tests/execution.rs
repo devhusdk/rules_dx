@@ -141,6 +141,29 @@ fn json_reports_whole_repo_only_when_every_target_is_selected() {
 }
 
 #[test]
+fn a_file_added_during_the_graph_query_stays_out_of_the_check_phase_key() {
+    let dir = repo();
+    write(dir.path(), "a/a.txt", "changed\n").unwrap();
+    let invocation = args::parse(&cli::strings(&["check", "--affected"])).expect("parses");
+    let git = GitRunner::new(&[&graph()]);
+    let growing = Growing {
+        inner: &git,
+        added: core::cell::Cell::new(false),
+    };
+    let _files = dx_adopt::FileSnapshot::begin();
+    let resolve = |runner: &dyn QueryRunner| {
+        let cached = PersistentGraphQuery::new(runner);
+        resolve_plan(&invocation, dir.path(), &cached, &mut Vec::new(), false)
+            .expect("plan")
+            .json(Command::Check)
+    };
+    assert_eq!(resolve(&growing)["resolved_by"], json!("bazel"));
+    assert!(dir.path().join("a/late.txt").is_file());
+    assert_eq!(resolve(&git)["resolved_by"], json!("files"));
+    assert_eq!(git.expressions.borrow().len(), 1);
+}
+
+#[test]
 fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
     let discards = |plan: &AffectedPlan, root: &Path| {
         let mut next = args::parse(&cli::strings(&["check"])).expect("parses");

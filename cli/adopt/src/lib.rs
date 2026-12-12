@@ -30,7 +30,7 @@ pub mod watch;
 pub use avro_cpp::plan_avro_cpp;
 pub use error::AdoptError;
 pub use families::{
-    FileSnapshot, consumer_file_extensions, consumer_quality_marks, content_marks,
+    FileSnapshot, SnapshotHandle, consumer_file_extensions, consumer_quality_marks, content_marks,
     detected_families, file_extensions, project_quality_marks, quality_marks,
 };
 pub use git_changes::{

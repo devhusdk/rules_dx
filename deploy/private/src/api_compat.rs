@@ -578,7 +578,7 @@ mod tests {
             "name: x\n",
         )
         .expect("write");
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["init", "-q"]));
+        dx_test_scratch::init_main(&repo, &repo);
         drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
         drop(dx_test_scratch::git_ok(
             &repo,
@@ -649,7 +649,7 @@ mod tests {
         let repo = root.join("repo");
         fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
         fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["init", "-q"]));
+        dx_test_scratch::init_main(&repo, &repo);
         drop(dx_test_scratch::git_ok(&repo, &repo, &["add", "."]));
         drop(dx_test_scratch::git_ok(
             &repo,

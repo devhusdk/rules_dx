@@ -61,7 +61,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     fn build_base(root: &Path) {
         let repo = root.join("repo");
         fs::create_dir_all(&repo).expect("repo");
-        drop(dx_test_scratch::git_ok(&repo, &repo, &["init", "-q"]));
+        dx_test_scratch::init_main(&repo, &repo);
         dx_testing::write(&repo.join("MODULE.bazel"), MODULE);
         dx_testing::write(
             &repo.join("patches/BUILD.bazel"),
@@ -745,7 +745,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let fixture = Fixture::new();
         let other = fixture.path("other");
         fs::create_dir_all(&other).expect("other");
-        drop(dx_test_scratch::git_ok(&other, &other, &["init", "-q"]));
+        dx_test_scratch::init_main(&other, &other);
         dx_testing::write(&other.join("x.txt"), "x\n");
         drop(dx_test_scratch::git_ok(&other, &other, &["add", "-A"]));
         drop(dx_test_scratch::git_ok(

@@ -196,11 +196,7 @@ mod tests {
 
     fn dev_repo() -> dx_test_scratch::TempDir {
         let base = dx_testing::cached_tree("dx-plan-dev", |root| {
-            drop(dx_test_scratch::git_ok(
-                root,
-                root,
-                &["init", "--quiet", "--initial-branch=dev"],
-            ));
+            dx_test_scratch::init_branch(root, root, "dev");
             write(root, "x", "x").unwrap();
             dx_test_scratch::commit_all(root, root, "x");
         });

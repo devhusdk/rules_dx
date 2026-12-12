@@ -132,7 +132,7 @@ mod tests {
                 &mut dx_adopt::detected_families,
             )
             .expect("sync");
-            drop(dx_test_scratch::git_ok(repo, repo, &["init", "--quiet"]));
+            dx_test_scratch::init_main(repo, repo);
             dx_test_scratch::commit_all(repo, repo, "base");
         });
         let scratch = dx_test_scratch::tempdir("dx-drift-");

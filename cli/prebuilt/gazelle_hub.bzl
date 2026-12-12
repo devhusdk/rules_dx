@@ -12,6 +12,7 @@ _VISIBILITY = """    visibility = [
         "@rules_dx//cli/prebuilt:__pkg__",
         "@rules_dx//dx:__pkg__",
         "@rules_dx//gazelle:__subpackages__",
+        "@rules_dx//tools/ci:__pkg__",
         "@rules_dx//tools/testing/consumer:__pkg__",
     ],
 """

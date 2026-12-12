@@ -4,6 +4,7 @@ mod tests {
     use dx_testing::Run;
     use std::collections::BTreeMap;
     use std::env;
+    use std::env::consts::{ARCH, OS};
     use std::iter;
     use std::path::Path;
     use std::process::Stdio;
@@ -20,6 +21,8 @@ mod tests {
 
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
+    const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
+
     const GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -29,7 +32,7 @@ mod tests {
     }
 
     impl Consumer {
-        fn new() -> Self {
+        fn new(prebuilt: &[&str]) -> Self {
             let rules = dx_testing::rules_dx_source().expect("rules_dx source");
             let key = dx_testing::env_text("DX_E2E_JSON");
             let snapshot = dx_testing::rlocation(key.trim()).expect("DX_E2E_JSON");
@@ -38,7 +41,13 @@ mod tests {
             let case = case("e2e");
             let mut kept = BTreeMap::new();
             for (rel, text) in files {
-                let text = with_local_rules_dx(&rel, &text, &rules);
+                let mut text = with_local_rules_dx(&rel, &text, &rules);
+                if prebuilt
+                    .iter()
+                    .any(|workspace| rel == format!("{workspace}/MODULE.bazel"))
+                {
+                    text.push_str(&prebuilt_assets());
+                }
                 case.write(&rel, &text);
                 drop(kept.insert(rel, text));
             }
@@ -123,6 +132,33 @@ mod tests {
         env::var("PATH").expect("the test env sets PATH")
     }
 
+    fn file_url(path: &Path) -> String {
+        let text = path.to_string_lossy().replace('\\', "/");
+        if text.starts_with('/') {
+            format!("file://{text}")
+        } else {
+            format!("file:///{text}")
+        }
+    }
+
+    fn asset_tag(extension: &str, name: &str, path: &Path) -> String {
+        let sha256 = dx_testing::sha256_file(path).expect("hash the prebuilt tool");
+        let url = file_url(path);
+        format!(
+            "{extension}.asset(name = \"{name}\", os = \"{OS}\", cpu = \"{ARCH}\", url = \"{url}\", sha256 = \"{sha256}\")\n"
+        )
+    }
+
+    fn prebuilt_assets() -> String {
+        let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
+        let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
+        format!(
+            "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}{}",
+            asset_tag("dx_prebuilt", "dx", &dx_testing::dx_binary()),
+            asset_tag("dx_gazelle", "gazelle", &gazelle),
+        )
+    }
+
     fn with_local_rules_dx(rel: &str, text: &str, rules: &Path) -> String {
         let up = vec![".."; rel.matches('/').count() + 1].join("/");
         let relative = format!(
@@ -137,20 +173,14 @@ mod tests {
     }
 
     #[test]
-    fn generate_keeps_the_committed_files() {
-        let consumer = Consumer::new();
+    fn dx_check_passes_on_the_generated_consumer() {
+        let consumer = Consumer::new(&[]);
         consumer.generate("");
         assert_eq!(
             consumer.changed_kept_files(),
             Vec::<String>::new(),
             "dx generate changed files git keeps"
         );
-    }
-
-    #[test]
-    fn dx_check_passes_on_the_generated_consumer() {
-        let consumer = Consumer::new();
-        consumer.generate("");
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);
@@ -163,7 +193,7 @@ mod tests {
 
     #[test]
     fn loading_an_internal_bzl_fails_as_not_visible() {
-        let consumer = Consumer::new();
+        let consumer = Consumer::new(&PREBUILT);
         consumer.generate("internal_bzl");
         let built = consumer.bazel("internal_bzl", "build", &["//:all"]);
         let output = built.combined();
@@ -176,7 +206,7 @@ mod tests {
 
     #[test]
     fn a_dependency_that_sets_a_root_only_tag_warns_once() {
-        let consumer = Consumer::new();
+        let consumer = Consumer::new(&PREBUILT);
         consumer.generate("root_only_tag");
         let stopped = bazel_in(&consumer.case.join("root_only_tag"), &["shutdown"]);
         assert!(stopped.status.success(), "{}", stopped.combined());

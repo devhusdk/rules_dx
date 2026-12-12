@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")
 load("@rules_dx//zig/tests:mode_tests.bzl", "zig_mode_test")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
@@ -37,23 +37,10 @@ zig_mode_test(
     target = ":parse_bench_bin",
 )
 
-zig_bench(
+dx_sized_bench_test(
     name = "sized_bench",
-    main = "main.zig",
-    size = "large",
-    timeout = "long",
     args = ["--extra"],
+    bench = zig_bench,
+    main = "main.zig",
     tags = ["dx-bench", "extra"],
-)
-
-dx_runner_attr_test(
-    name = "sized_bench_attrs",
-    expected = {
-        "args": ["$(rootpath :sized_bench_bin)", "--extra"],
-        "size": "large",
-        "tags": ["dx-bench", "extra", "resources:memory:2048"],
-        "test_cpu": 2,
-        "timeout": "long",
-    },
-    runner = "sized_bench",
 )

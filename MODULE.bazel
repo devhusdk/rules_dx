@@ -2243,6 +2243,13 @@ julia_pkg.pkg_annotation(
     dep = "Preferences",
     patch_args = ["-p1"],
     patches = ["//julia/private/tools/patches:Preferences.patch"],
+    version = "=1.5.0",
+)
+julia_pkg.pkg_annotation(
+    dep = "Preferences",
+    patch_args = ["-p1"],
+    patches = ["//julia/private/tools/patches:Preferences_1_6.patch"],
+    version = "=1.6.1",
 )
 julia_pkg.pkg_annotation(
     dep = "Documenter",

@@ -16,6 +16,14 @@ HOST_CLOSURE_DIR = "dx_host_closure"
 
 TARGET_DIR = "_target"
 
+ARCHIVE_DIR = "_archive"
+
+BSDTAR = {
+    "linux_arm64": Label("@bsd_tar_toolchains_linux_arm64//:tar"),
+    "linux_x86_64": Label("@bsd_tar_toolchains_linux_amd64//:tar"),
+    "macos_arm64": Label("@bsd_tar_toolchains_darwin_arm64//:tar"),
+}
+
 LIBDIR = "lib"
 
 VERSION_FILE = "DX_GHC_VERSION"
@@ -551,13 +559,20 @@ def _musl_config(rctx, cell_name):
     rctx.file(MUSL_CONFIG, json.encode(config), executable = False)
     return config
 
+def _extract_filtered(rctx, pin, output, filters):
+    archive = ARCHIVE_DIR + "/ghc"
+    fetch_pin(rctx, pin, download_as = archive)
+    rctx.file(output + "/.dx_extract", "", executable = False)
+    arguments = [rctx.path(BSDTAR[rctx.attr.cell]), "-xf", archive, "-C", output, "--strip-components", str(len(pin.strip_prefix.split("/")))]
+    for flag, path in filters:
+        arguments += [flag, pin.strip_prefix + "/" + path]
+    _execute(rctx, arguments)
+    rctx.delete(output + "/.dx_extract")
+    rctx.delete(ARCHIVE_DIR)
+
 def _cross_libdir(rctx, target):
-    fetch_pin(
-        rctx,
-        target.ghc,
-        strip_prefix = target.ghc.strip_prefix,
-        output = TARGET_DIR,
-    )
+    keep = ghc_library_dir_name(rctx.attr.cell)
+    _extract_filtered(rctx, target.ghc, TARGET_DIR, [("--include", LIBDIR), ("--exclude", LIBDIR + "/" + keep)])
     dropped, taken = cross_libdir_moves(
         [entry.basename for entry in rctx.path(LIBDIR).readdir()],
         [entry.basename for entry in rctx.path(TARGET_DIR + "/" + LIBDIR).readdir()],
@@ -585,11 +600,14 @@ def _ghc_repo_impl(rctx):
         rctx.file("REPO.bazel", "")
         rctx.file("BUILD.bazel", stub_build(rctx.attr.cell, target_name, rctx.attr.llvm_backend))
         return rctx.repo_metadata(reproducible = True)
-    fetch_pin(
-        rctx,
-        host.ghc,
-        strip_prefix = host.ghc.strip_prefix,
-    )
+    if rctx.attr.target:
+        _extract_filtered(rctx, host.ghc, ".", [("--exclude", path) for path in GHC_DROPPED_PATHS])
+    else:
+        fetch_pin(
+            rctx,
+            host.ghc,
+            strip_prefix = host.ghc.strip_prefix,
+        )
     fetch_pin(
         rctx,
         host.cabal,

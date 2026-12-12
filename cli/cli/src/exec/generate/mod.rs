@@ -1,0 +1,554 @@
+mod locks;
+#[cfg(test)]
+mod tests;
+mod wiring;
+
+use core::ops::Range;
+use dx_exec_core::common::{
+    CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
+    PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
+    kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
+};
+use dx_output::{
+    FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
+};
+use dx_path::state::GENERATE_CLEAN;
+use dx_plan::args::Command;
+use dx_plan::args::{GenerateRequest, Invocation};
+use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
+use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
+use dx_plan::plan::{
+    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, intended_path, patch_path, plan_generate,
+};
+use dx_plan::reports::plan_reports;
+use dx_plan::resolve::source_stamp::SourceStamp;
+use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+pub(super) use locks::exit_text;
+use locks::{crate_inputs_visited, lock_sets, root_lock};
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use wiring::{Wiring, wire, wire_module};
+
+const CLEAN: &[u8] = b"clean\n";
+
+struct Generated {
+    bazel_code: i32,
+    gazelle: GazelleStatus,
+    projected: ProjectedManifest,
+}
+
+fn bazel_failed_message(code: i32) -> String {
+    format!("Bazel generate failed with exit {code}; results are incomplete")
+}
+
+fn finish_incomplete_generate(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    code: i32,
+) -> i32 {
+    if output == OutputMode::Json {
+        if code != 0i32
+            && let Err(exit) = emit_bazel_exit(
+                out,
+                bazel_failure_code(code),
+                &bazel_failed_message(code),
+                code,
+            )
+        {
+            return kept_child(err, code, exit);
+        }
+        let finished = command_finished(
+            code,
+            &FinishedCounts {
+                results_complete: Some(false),
+                ..FinishedCounts::default()
+            },
+        );
+        if let Err(exit) = emit_event(out, &finished) {
+            return kept_child(err, code, exit);
+        }
+    }
+    code
+}
+
+pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let request = match invocation.generate_request() {
+        Ok(request) => request,
+        Err(message) => {
+            let Env {
+                out,
+                err,
+                workspace: _workspace,
+                runner: _runner,
+                query_runner: _query_runner,
+                temp_dir: _temp_dir,
+                pid: _pid,
+                nonce: _nonce,
+                ci: _ci,
+                audit_today: _audit_today,
+                actions: _actions,
+                proc_root: _proc_root,
+                edit_commit_json: _edit_commit_json,
+            } = env;
+            return pre_exec(invocation.output, out, err, message.message());
+        }
+    };
+    execute_generate_request(&request, env)
+}
+
+pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
+    run_generate_request(
+        request,
+        env,
+        &mut PhaseKind::Selection,
+        &mut PhaseEffects::default(),
+    )
+}
+
+pub(crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
+    let mut kind = PhaseKind::Selection;
+    let mut effects = PhaseEffects::default();
+    let code = run_generate_request(request, env, &mut kind, &mut effects);
+    PhaseRun {
+        code,
+        kind,
+        effects,
+    }
+}
+
+fn run_generate_request(
+    request: &GenerateRequest,
+    mut env: Env<'_>,
+    kind: &mut PhaseKind,
+    effects: &mut PhaseEffects,
+) -> i32 {
+    match plan_reports(
+        env.workspace,
+        Command::Generate,
+        &request.common.reports,
+        &request.common.output,
+    ) {
+        Ok(_) => {}
+        Err(error) => return pre_exec(request.common.output, env.out, env.err, &error.to_string()),
+    }
+    let resolved = match resolve_for_generate(&request.targets, env.workspace) {
+        Ok(resolved) => resolved,
+        Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
+    };
+    let apply = request.applies();
+    let clean_stamp =
+        (!gazelle_writes(request)).then(|| clean_stamp(request, env.workspace, &resolved));
+    let recorded = clean_stamp
+        .as_ref()
+        .and_then(SourceStamp::read)
+        .and_then(|body| recorded_notes(&body));
+    let unchanged = recorded.is_some();
+    let (mut wiring, unlocked, after) = if let Some((before, after)) = recorded {
+        (replay_notes(env.err, before), Some(Vec::new()), after)
+    } else {
+        let (wiring, unlocked) = wire_module(request, &mut env);
+        (wiring, unlocked, Vec::new())
+    };
+    let locks_from = wiring.notices.len();
+    if let Some(manifests) = unlocked.as_deref() {
+        lock_sets(request, &mut env, &mut wiring, manifests, &resolved);
+    }
+    let locks = locks_from..wiring.notices.len();
+    let Generated {
+        bazel_code,
+        projected,
+        gazelle,
+    } = match launch_generate(request, &mut env, kind, &resolved, unchanged) {
+        Ok(generated) => generated,
+        Err(exit) => return exit,
+    };
+    if unchanged {
+        for note in after {
+            wiring.info(env.err, note);
+        }
+    } else {
+        wire(
+            env.workspace,
+            apply,
+            env.err,
+            &mut wiring,
+            "loaded rule sets",
+            "a bazel_dep for each rule set the BUILD files load",
+            dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
+        );
+    }
+    let at_root = generate_scope_visits(&resolved, ".");
+    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
+    if apply || ((at_root || crate_inputs) && !unchanged) {
+        root_lock(request, &mut env, &mut wiring, at_root);
+    }
+    let mut code = projected.exit_code(match gazelle {
+        GazelleStatus::Failed(failed) => failed,
+        GazelleStatus::Completed => 0,
+    });
+    if code == 0i32 && wiring.dirty(apply) {
+        code = 1i32;
+    }
+    if let Some(stamp) = clean_stamp.as_ref().filter(|_| !unchanged)
+        && code == 0i32
+        && matches!(gazelle, GazelleStatus::Completed)
+        && projected.is_clean()
+        && (!apply || wiring.notices.is_empty())
+    {
+        stamp.write(&clean_body(&wiring, locks));
+    }
+    let next_kind = generate_kind(code, gazelle, projected.results_complete);
+    *effects = PhaseEffects {
+        changes: u64::try_from(projected.files.len()).unwrap_or(u64::MAX),
+        applied: projected.applied(),
+        not_applied: projected.not_applied(),
+    };
+    if request.common.output == OutputMode::Json {
+        if let Err(exit) =
+            emit_generate_events(request, &mut env, &wiring, &projected, gazelle, bazel_code)
+        {
+            return exit;
+        }
+        *kind = next_kind;
+        let finished = command_finished(code, &projected.finished_counts());
+        if let Err(exit) = emit_event(env.out, &finished) {
+            return kept_child(env.err, bazel_code, exit);
+        }
+        return code;
+    }
+    if let Err(exit) = emit_generate_report(request, &mut env, &projected, bazel_code) {
+        return exit;
+    }
+    *kind = next_kind;
+    code
+}
+
+fn clean_body(wiring: &Wiring, locks: Range<usize>) -> Vec<u8> {
+    let messages = |notices: &[dx_output::NoticeEvent]| -> Vec<String> {
+        notices
+            .iter()
+            .map(|notice| notice.message.clone())
+            .collect()
+    };
+    let before = wiring.notices.get(..locks.start).unwrap_or_default();
+    let after = wiring.notices.get(locks.end..).unwrap_or_default();
+    let mut body = CLEAN.to_vec();
+    body.extend(serde_json::to_vec(&(messages(before), messages(after))).unwrap_or_default());
+    body
+}
+
+fn recorded_notes(body: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
+    serde_json::from_slice(body.strip_prefix(CLEAN)?).ok()
+}
+
+fn replay_notes(err: &mut dyn Write, notes: Vec<String>) -> Wiring {
+    let mut wiring = Wiring::default();
+    for note in notes {
+        wiring.info(err, note);
+    }
+    wiring
+}
+
+fn clean_stamp(
+    request: &GenerateRequest,
+    workspace: &Path,
+    resolved: &ResolvedScope,
+) -> SourceStamp {
+    let key = [
+        GENERATE_CLEAN.to_owned(),
+        generate_scope_json(resolved),
+        request.bazel_options.join("\0"),
+        request.bazel_startup_options.join("\0"),
+    ];
+    SourceStamp::new(
+        workspace,
+        GENERATE_CLEAN,
+        &key,
+        &request.bazel_startup_options,
+    )
+}
+
+fn gazelle_writes(request: &GenerateRequest) -> bool {
+    request.applies() && request.writable.is_none()
+}
+
+fn launch_generate(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    resolved: &ResolvedScope,
+    unchanged: bool,
+) -> Result<Generated, i32> {
+    let apply = gazelle_writes(request);
+    let patch = patch_path(env.temp_dir, env.pid, env.nonce);
+    let patch_arg = (!apply).then(|| patch.display().to_string());
+    dx_atomic_fs::discard_file(&patch);
+    let plan = match plan_generate(
+        resolved,
+        &request.bazel_options,
+        !apply,
+        &request.bazel_startup_options,
+        patch_arg.as_deref(),
+    ) {
+        Ok(plan) => plan,
+        Err(error) => {
+            return Err(pre_exec(
+                request.common.output,
+                env.out,
+                env.err,
+                &format!("{error}"),
+            ));
+        }
+    };
+    *kind = PhaseKind::Tool;
+    let mode = if apply { "default" } else { "check" };
+    if request.common.output == OutputMode::Json {
+        let requested = if request.applies() {
+            "default"
+        } else {
+            "check"
+        };
+        emit_built(env.out, command_started("generate", requested))?;
+    } else if request.chatty() {
+        check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
+    }
+    if unchanged {
+        return Ok(Generated {
+            bazel_code: 0i32,
+            gazelle: GazelleStatus::Completed,
+            projected: ProjectedManifest::clean(),
+        });
+    }
+    let intended = intended_path(env.temp_dir, env.pid, env.nonce);
+    let intended_str = intended.display().to_string();
+    let scope_json = generate_scope_json(resolved);
+    let dispatch = [
+        (GENERATE_ENV_INTENDED, intended_str.as_str()),
+        (GENERATE_ENV_SCOPE, scope_json.as_str()),
+        (GENERATE_ENV_MODE, mode),
+    ];
+    let bazel_code = match run_bazel_output(
+        request.common.output,
+        env.out,
+        env.err,
+        env.workspace,
+        env.runner,
+        &plan.argv,
+        &dispatch,
+    ) {
+        Ok(code) => code,
+        Err(exit) => {
+            dx_atomic_fs::discard_file(&intended);
+            dx_atomic_fs::discard_file(&patch);
+            *kind = PhaseKind::Host;
+            return Err(exit);
+        }
+    };
+    let patch_written = fs::metadata(&patch).is_ok_and(|meta| meta.len() > 0);
+    dx_atomic_fs::discard_file(&patch);
+    read_generated(request, env, kind, &intended, bazel_code, patch_written)
+}
+
+fn read_generated(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    intended: &Path,
+    bazel_code: i32,
+    patch_written: bool,
+) -> Result<Generated, i32> {
+    let apply = gazelle_writes(request);
+    let Some(witness) = fs::read(intended).ok() else {
+        if bazel_code != 0i32 {
+            *kind = PhaseKind::from_bazel_exit(bazel_code, false);
+            return Err(finish_incomplete_generate(
+                request.common.output,
+                env.out,
+                env.err,
+                bazel_code,
+            ));
+        }
+        *kind = PhaseKind::Incomplete;
+        return Err(operational_output(
+            request.common.output,
+            env.out,
+            env.err,
+            CODE_INVALID_RESULT,
+            "generate completed without a result manifest",
+        ));
+    };
+    let finalized = finalize(&FinalizeInput {
+        bazel_code,
+        check: !apply,
+        intended_json: &witness,
+        patch_written,
+        workspace: env.workspace,
+    })
+    .map(|mut finalized| {
+        if let (true, Some(writable)) = (request.applies(), request.writable.as_ref()) {
+            apply_within(&mut finalized.manifest, env.workspace, writable);
+        }
+        finalized
+    })
+    .and_then(|finalized| {
+        project(&finalized.manifest)
+            .map(|projected| (projected, finalized.gazelle))
+            .map_err(FinalizeError::Invalid)
+    });
+    let (projected, gazelle) = match finalized {
+        Ok(result) => result,
+        Err(FinalizeError::IncompleteCheck) => {
+            *kind = if bazel_code == 0i32 {
+                PhaseKind::Incomplete
+            } else {
+                failed_generate(PhaseKind::from_bazel_exit(bazel_code, false))
+            };
+            return Err(finish_incomplete_generate(
+                request.common.output,
+                env.out,
+                env.err,
+                bazel_code,
+            ));
+        }
+        Err(error) => {
+            *kind = PhaseKind::Incomplete;
+            return Err(operational_output(
+                request.common.output,
+                env.out,
+                env.err,
+                CODE_INVALID_RESULT,
+                &format!("invalid generation manifest: {error}"),
+            ));
+        }
+    };
+    Ok(Generated {
+        bazel_code,
+        gazelle,
+        projected,
+    })
+}
+
+fn emit_generate_events(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &Wiring,
+    projected: &ProjectedManifest,
+    gazelle: GazelleStatus,
+    bazel_code: i32,
+) -> Result<(), i32> {
+    for file in projected.sorted_files() {
+        let (effect, reason) = ProjectedManifest::effect_of(file);
+        let change = change_value(&file.change, effect, reason, request.common.include_edits);
+        if let Err(exit) = emit_event(env.out, &change) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    for notice in wiring.notices.iter().chain(&projected.notices) {
+        if let Err(exit) = emit_event(env.out, &notice_value(notice)) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    for generation_error in &projected.errors {
+        let package = generation_error
+            .package
+            .as_deref()
+            .filter(|path| !path.is_empty());
+        if let Err(exit) = emit_built(
+            env.out,
+            dx_output::generation_error_event(
+                CODE_GENERATION_FAILED,
+                &generation_error.message,
+                package,
+                Some("execute"),
+                &dx_output::GenerationDetail {
+                    language: &generation_error.language,
+                    kind: generation_error.kind.as_deref(),
+                    import: generation_error.import.as_deref(),
+                    fix: generation_error
+                        .fix
+                        .as_ref()
+                        .map(|fix| (fix.0.as_str(), fix.1.as_str())),
+                },
+            ),
+        ) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    if let (GazelleStatus::Failed(failed), true) = (gazelle, projected.errors.is_empty())
+        && let Err(exit) = emit_bazel_exit(
+            env.out,
+            bazel_failure_code(failed),
+            &bazel_failed_message(failed),
+            failed,
+        )
+    {
+        return Err(kept_child(env.err, bazel_code, exit));
+    }
+    Ok(())
+}
+
+fn emit_generate_report(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    projected: &ProjectedManifest,
+    bazel_code: i32,
+) -> Result<(), i32> {
+    if request.common.output == OutputMode::Diff {
+        match render_diff(projected) {
+            Ok(patch) => {
+                if let Err(exit) = check_stdout_write(env.out.write_all(patch.as_bytes())) {
+                    return Err(kept_child(env.err, bazel_code, exit));
+                }
+            }
+            Err(error) => {
+                return Err(operational_output(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    CODE_DIFF_FAILED,
+                    &format!("failed to render generate patch: {error}"),
+                ));
+            }
+        }
+    } else {
+        for line in text_lines(projected) {
+            if let Err(exit) = check_stdout_write(writeln!(env.out, "{line}")) {
+                return Err(kept_child(env.err, bazel_code, exit));
+            }
+        }
+        for line in refused_lines(projected) {
+            dx_output::write_stderr(env.err, format_args!("{line}\n"));
+        }
+    }
+    Ok(())
+}
+
+const fn failed_generate(kind: PhaseKind) -> PhaseKind {
+    match kind {
+        PhaseKind::Incomplete | PhaseKind::Tool => PhaseKind::GenerateFailed,
+        other @ (PhaseKind::Clean
+        | PhaseKind::Findings
+        | PhaseKind::NonConvergence
+        | PhaseKind::Selection
+        | PhaseKind::Report
+        | PhaseKind::Compile
+        | PhaseKind::Host
+        | PhaseKind::Cancelled
+        | PhaseKind::GenerateFailed) => other,
+    }
+}
+
+fn generate_kind(code: i32, gazelle: GazelleStatus, results_complete: bool) -> PhaseKind {
+    if let GazelleStatus::Failed(failed) = gazelle {
+        failed_generate(PhaseKind::from_bazel_exit(failed, false))
+    } else if !results_complete {
+        PhaseKind::GenerateFailed
+    } else if code != 0 {
+        PhaseKind::Findings
+    } else {
+        PhaseKind::Clean
+    }
+}

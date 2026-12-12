@@ -67,10 +67,6 @@ mod tests {
         }
     }
 
-    fn scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("dx-bootstrap").unwrap()
-    }
-
     fn launcher_names() -> Vec<String> {
         LAUNCHERS.iter().map(|name| (*name).to_owned()).collect()
     }
@@ -89,7 +85,7 @@ mod tests {
     }
 
     fn bundle(name: &str) -> Bundle {
-        let parent = scratch();
+        let parent = dx_test_scratch::tempdir("dx-bootstrap");
         let staged = parent.path().join(name);
         for launcher in LAUNCHERS {
             write(
@@ -156,7 +152,7 @@ mod tests {
     #[test]
     fn installs_the_host_launcher_from_the_bundle() {
         let bundle = bundle("bundle");
-        let home_dir = scratch();
+        let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
         let home = home_dir.path();
         let result = run(&bundle, home);
         result.expect_ok();
@@ -183,7 +179,7 @@ mod tests {
     #[test]
     fn a_relative_advisory_day_is_copied_into_the_workspace() {
         let bundle = bundle("bundle");
-        let home_dir = scratch();
+        let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
         let home = home_dir.path();
         let result = bootstrap(
             "bundle",
@@ -207,7 +203,7 @@ mod tests {
     #[test]
     fn advisory_data_outside_a_day_dir_is_refused() {
         let bundle = bundle("bundle");
-        let home_dir = scratch();
+        let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
         let home = home_dir.path();
         bootstrap(
             &bundle.path().to_string_lossy(),
@@ -225,14 +221,16 @@ mod tests {
         for launcher in LAUNCHERS {
             write(&bundle.launcher(launcher), "tampered\n");
         }
-        run(&bundle, scratch().path()).expect_refusal("checksum mismatch for bazelisk-");
+        run(&bundle, dx_test_scratch::tempdir("dx-bootstrap").path())
+            .expect_refusal("checksum mismatch for bazelisk-");
     }
 
     #[test]
     fn a_manifest_that_pins_nothing_is_refused() {
         let bundle = bundle("bundle");
         write(&bundle.manifest(), "# nothing pinned\n");
-        run(&bundle, scratch().path()).expect_refusal("manifest names no files");
+        run(&bundle, dx_test_scratch::tempdir("dx-bootstrap").path())
+            .expect_refusal("manifest names no files");
     }
 
     #[test]
@@ -246,7 +244,8 @@ mod tests {
             "the fixture must drop the trailing newline"
         );
         write(&bundle.launcher(&last), "tampered\n");
-        run(&bundle, scratch().path()).expect_refusal(&format!("checksum mismatch for {last}"));
+        run(&bundle, dx_test_scratch::tempdir("dx-bootstrap").path())
+            .expect_refusal(&format!("checksum mismatch for {last}"));
     }
 
     #[test]
@@ -298,10 +297,10 @@ mod tests {
             .parent()
             .and_then(Path::parent)
             .expect("the demo manifest sits two levels under the bundle");
-        let staged_root = scratch();
+        let staged_root = dx_test_scratch::tempdir("dx-bootstrap");
         let staged = staged_root.path().join("offline_demo");
         dx_testing::copy_tree(built, &staged);
-        let home_dir = scratch();
+        let home_dir = dx_test_scratch::tempdir("dx-bootstrap");
         let home = home_dir.path();
         let bundle = fs::canonicalize(&staged).expect("canonical demo bundle");
         bootstrap(&bundle.to_string_lossy(), &[], home, home).expect_ok();

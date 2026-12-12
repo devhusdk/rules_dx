@@ -198,10 +198,6 @@ mod tests {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
-    fn scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("dx-shard-writer-").expect("scratch")
-    }
-
     fn out_path(dir: &dx_test_scratch::TempDir) -> PathBuf {
         dir.path().join("shard.pb")
     }
@@ -234,14 +230,14 @@ mod tests {
 
     #[test]
     fn a_minimal_shard_is_encoded_and_written() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         run::<FakeKind>(&minimal(&dir, &["--entry=L|w"])).expect("minimal shard writes");
         assert_eq!(written(&dir), "//x:alpha rust K=v,L=w");
     }
 
     #[test]
     fn hyphen_leading_values_are_accepted() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let argv = args(&[
             "--producer",
             "//x:alpha",
@@ -258,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_bad_entry_names_the_wanted_shape_and_writes_nothing() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let error = run::<FakeKind>(&minimal(&dir, &["--entry=only-one-part"]))
             .expect_err("a one-part entry is rejected");
         assert_eq!(
@@ -270,7 +266,7 @@ mod tests {
 
     #[test]
     fn an_unknown_argument_is_echoed_above_the_usage() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let error =
             run::<FakeKind>(&minimal(&dir, &["--nope"])).expect_err("unknown flags are rejected");
         assert_eq!(
@@ -294,7 +290,7 @@ mod tests {
 
     #[test]
     fn a_repeated_flag_keeps_the_last_value() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let first = dir.path().join("first.pb");
         let argv = args(&[
             "--producer=//x:alpha",
@@ -312,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_missing_producer_group_or_output_prints_usage() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let base = format!("--output={}", out(&dir));
         for (argv, missing) in [
             (args(&["--group=rust", "--entry=K|v", &base]), "--producer"),
@@ -350,7 +346,7 @@ mod tests {
 
     #[test]
     fn a_codec_error_writes_no_file() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let error = run::<FakeKind>(&minimal(&dir, &["--producer=not-a-label"]))
             .expect_err("a bad producer is rejected");
         assert!(matches!(error, WriterError::Codec(_)), "{error:?}");
@@ -359,7 +355,7 @@ mod tests {
 
     #[test]
     fn an_unwritable_output_surfaces_the_io_error() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("dx-shard-writer-");
         let blocked = dir.path().join("blocked");
         fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[

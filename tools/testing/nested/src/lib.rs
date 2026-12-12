@@ -43,7 +43,7 @@ mod tests {
             Config::from_parts(&lookup(all), &resolve).expect("config")
         }
         fn new() -> Self {
-            let dir = scratch("nested-config-");
+            let dir = dx_test_scratch::tempdir("nested-config-");
             fs::write(dir.path().join("bazel"), "").expect("write bazel");
             Self { dir }
         }
@@ -66,7 +66,7 @@ mod tests {
         let dirs: Vec<PathBuf> = env::split_paths(&path).collect();
         assert!(dirs.contains(&PathBuf::from("/bin")), "{dirs:?}");
         assert!(dirs.contains(&PathBuf::from("/usr/bin")), "{dirs:?}");
-        let scratch = scratch("nested-patch-cmd-");
+        let scratch = dx_test_scratch::tempdir("nested-patch-cmd-");
         let work = scratch.path().join("Contents/Home");
         fs::create_dir_all(&work).expect("mkdir");
         fs::write(work.join("release"), "").expect("write");
@@ -83,10 +83,6 @@ mod tests {
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(scratch.path().join("release").exists());
-    }
-
-    fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch(prefix).expect("scratch tempdir")
     }
 
     #[test]
@@ -171,7 +167,7 @@ mod tests {
 
     #[test]
     fn only_windows_falls_back_to_remove_dir_for_an_entry() {
-        let dir = scratch("nested-remove-entry-");
+        let dir = dx_test_scratch::tempdir("nested-remove-entry-");
         let sub = dir.path().join("sub");
         fs::create_dir_all(&sub).expect("mkdir");
         assert!(remove_entry(Os::Linux, &sub).is_err());
@@ -211,7 +207,7 @@ mod tests {
 
     #[test]
     fn cases_reuse_one_workspace() {
-        let dir = scratch("nested-reuse-");
+        let dir = dx_test_scratch::tempdir("nested-reuse-");
         let (bazel, _) = recorder(dir.path());
         configure(config(&dir.path().join("base"), &bazel));
         let first_root = {
@@ -231,7 +227,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_a_missing_log() {
-        let dir = scratch("nested-refetch-");
+        let dir = dx_test_scratch::tempdir("nested-refetch-");
         let (bazel, log) = recorder(dir.path());
         configure(config(&dir.path().join("base"), &bazel));
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
@@ -308,8 +304,8 @@ mod tests {
 
     #[test]
     fn seed_rules_dx_lock_writes_the_consumer_lock() {
-        let rules = scratch("dx-seed-rules-");
-        let root = scratch("dx-seed-root-");
+        let rules = dx_test_scratch::tempdir("dx-seed-rules-");
+        let root = dx_test_scratch::tempdir("dx-seed-root-");
         fs::write(rules.path().join("MODULE.bazel.lock"), LOCK).expect("write lock");
         seed_rules_dx_lock(root.path(), rules.path());
         let text = fs::read_to_string(root.path().join("MODULE.bazel.lock")).expect("read");
@@ -318,7 +314,7 @@ mod tests {
 
     #[test]
     fn rules_dx_config_names_every_flag() {
-        let dir = scratch("dx-nested-config-");
+        let dir = dx_test_scratch::tempdir("dx-nested-config-");
         write_rules_dx_config(dir.path());
         let build = fs::read_to_string(dir.path().join("config/BUILD.bazel")).unwrap_or_default();
         for &(name, _) in RULES_DX_FLAGS {
@@ -363,7 +359,7 @@ mod tests {
 
     #[test]
     fn the_install_base_is_keyed_by_the_bazel_binary() {
-        let dir = scratch("nested-install-");
+        let dir = dx_test_scratch::tempdir("nested-install-");
         let (one, two) = (dir.path().join("one"), dir.path().join("two"));
         fs::write(&one, "bazel 1").expect("write one");
         fs::write(&two, "bazel 2.0").expect("write two");
@@ -531,7 +527,7 @@ mod tests {
 
     #[test]
     fn pinned_bazel_rejects_a_missing_binary() {
-        let dir = scratch("nested-pinned-missing-");
+        let dir = dx_test_scratch::tempdir("nested-pinned-missing-");
         let missing = dir.path().join("missing/bazel");
         assert_eq!(
             pinned_bazel(missing.clone()).expect_err("missing pinned"),
@@ -541,7 +537,7 @@ mod tests {
 
     #[test]
     fn the_config_fails_without_a_pinned_binary_whatever_is_on_path() {
-        let dir = scratch("nested-unpinned-");
+        let dir = dx_test_scratch::tempdir("nested-unpinned-");
         for name in ["bazel", "bazelisk"] {
             fs::write(dir.path().join(name), "").expect("write");
         }
@@ -604,7 +600,7 @@ mod tests {
     #[test]
     fn reset_empties_the_workspace_and_removes_links_without_following_them() {
         use std::os::unix::fs::symlink as unix_symlink;
-        let dir = scratch("nested-reset-");
+        let dir = dx_test_scratch::tempdir("nested-reset-");
         let outside = dir.path().join("outside");
         fs::create_dir_all(&outside).expect("mkdir");
         fs::write(outside.join("keep"), "").expect("write");
@@ -625,7 +621,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_server_lives_in_its_root_and_commands_go_through_the_wrapper() {
-        let dir = scratch("nested-root-");
+        let dir = dx_test_scratch::tempdir("nested-root-");
         let (bazel, log) = recorder(dir.path());
         let base = dir.path().join("base");
         let mut first = Server::acquire(config(&base, &bazel)).expect("server");
@@ -661,7 +657,7 @@ mod tests {
     #[test]
     fn the_shim_runs_the_pinned_bazel_with_the_startup_options() {
         let shim = bazel_wrapper_runfile();
-        let dir = scratch("nested-shim-");
+        let dir = dx_test_scratch::tempdir("nested-shim-");
         let (bazel, log) = recorder(dir.path());
         let shimmed = Config {
             shim: Some(shim.clone()),
@@ -689,7 +685,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_unusable_shared_root_falls_back_to_private_caches() {
-        let dir = scratch("nested-unusable-");
+        let dir = dx_test_scratch::tempdir("nested-unusable-");
         let (bazel, _) = recorder(dir.path());
         let file = dir.path().join("file");
         fs::write(&file, "").expect("write");
@@ -710,7 +706,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_shared_root_holds_the_output_user_root_until_the_server_drops() {
-        let dir = scratch("nested-output-");
+        let dir = dx_test_scratch::tempdir("nested-output-");
         let (bazel, _) = recorder(dir.path());
         let shared = dir.path().join("shared");
         let server = Server::acquire(Config {
@@ -740,7 +736,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn commands_strip_the_test_environment_and_put_the_wrapper_first() {
-        let dir = scratch("nested-env-");
+        let dir = dx_test_scratch::tempdir("nested-env-");
         let (bazel, _) = recorder(dir.path());
         let server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("slot");
         let env_probe = probe();
@@ -764,7 +760,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn commands_get_no_host_path_and_a_home_in_the_root() {
-        let dir = scratch("nested-nopath-");
+        let dir = dx_test_scratch::tempdir("nested-nopath-");
         let (bazel, _) = recorder(dir.path());
         let server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("server");
         let command = server.command(&probe(), &[]).expect("command");
@@ -779,7 +775,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn front_directories_go_ahead_of_the_wrapper_on_path() {
-        let dir = scratch("nested-front-");
+        let dir = dx_test_scratch::tempdir("nested-front-");
         let (bazel, _) = recorder(dir.path());
         let server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("slot");
         let front = dir.path().join("front");
@@ -828,7 +824,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn servers_with_a_foreign_output_root_are_found_and_stopped_by_workspace() {
-        let dir = scratch("nested-stray-");
+        let dir = dx_test_scratch::tempdir("nested-stray-");
         let workspaces = dir.path().join("w");
         let outside_root = dir.path().join("1/w");
         let mut stray = stand_in(&workspaces.join("consumer"));
@@ -846,7 +842,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn shutdown_stops_a_server_outside_the_pinned_output_root() {
-        let dir = scratch("nested-shutdown-");
+        let dir = dx_test_scratch::tempdir("nested-shutdown-");
         let mut server = Server::acquire(config(dir.path(), &probe())).expect("acquire");
         let mut stray = stand_in(&server.home().join("w/consumer"));
         let pid = stray.id();
@@ -859,7 +855,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn drop_stops_a_server_outside_the_pinned_output_root() {
-        let dir = scratch("nested-drop-");
+        let dir = dx_test_scratch::tempdir("nested-drop-");
         let server = Server::acquire(config(dir.path(), &probe())).expect("acquire");
         let mut stray = stand_in(&server.home().join("w/consumer"));
         let pid = stray.id();
@@ -872,7 +868,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn claiming_a_slot_stops_a_server_left_outside_the_pinned_output_root() {
-        let dir = scratch("nested-claim-");
+        let dir = dx_test_scratch::tempdir("nested-claim-");
         let workspace = dir.path().join("w/consumer");
         fs::create_dir_all(&workspace).expect("mkdir");
         let mut stray = stand_in(&workspace);
@@ -887,7 +883,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_reaper_stops_servers_after_the_owner_is_killed() {
-        let dir = scratch("nested-reaper-");
+        let dir = dx_test_scratch::tempdir("nested-reaper-");
         let home = dir.path().to_path_buf();
         let workspaces = home.join("w");
         fs::create_dir_all(&workspaces).expect("mkdir");
@@ -908,7 +904,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn snapshot_finds_servers_by_workspace() {
-        let dir = scratch("nested-table-");
+        let dir = dx_test_scratch::tempdir("nested-table-");
         let workspaces = dir.path().join("w");
         let child = stand_in(&workspaces.join("consumer"));
         let pid = child.id();
@@ -968,7 +964,7 @@ mod portable_tests {
 
     #[test]
     fn files_skip_bazel_links_and_lockfile() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let root = dir.path();
         dx_testing::write(&root.join("BUILD.bazel"), "");
         dx_testing::write(&root.join("MODULE.bazel.lock"), "lock");
@@ -990,7 +986,7 @@ mod portable_tests {
 
     #[test]
     fn files_are_sorted() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let root = dir.path();
         dx_testing::write(&root.join("c"), "3");
         dx_testing::write(&root.join("a/b"), "2");
@@ -1054,7 +1050,7 @@ mod portable_tests {
 
     #[test]
     fn install_shim_replaces_a_read_only_copy_and_skips_an_identical_one() {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let src = dir.path().join("shim");
         fs::write(&src, "new").expect("write");
         let mut readonly = fs::metadata(&src).expect("meta").permissions();
@@ -1179,7 +1175,7 @@ mod portable_tests {
     }
 
     fn env_names_from_parts() -> Vec<String> {
-        let dir = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let bazel = dir.path().join("bazel");
         fs::write(&bazel, "").expect("write bazel");
         let asked = RefCell::new(Vec::new());
@@ -1236,7 +1232,7 @@ mod portable_tests {
     #[cfg(windows)]
     #[test]
     fn the_reaper_stops_servers_after_the_owner_is_killed() {
-        let scratch = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let scratch = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let home = scratch.path().to_path_buf();
         let workspaces = home.join(WORKSPACES);
         fs::create_dir_all(&workspaces).expect("mkdir");
@@ -1275,7 +1271,7 @@ mod portable_tests {
     #[cfg(windows)]
     #[test]
     fn a_windows_server_under_the_workspaces_is_found_from_the_native_process_table() {
-        let scratch = dx_test_scratch::scratch("dx-tools-testing-nested-").expect("tempdir");
+        let scratch = dx_test_scratch::tempdir("dx-tools-testing-nested-");
         let workspace = scratch.path().join("ws");
         let flag = format!("--workspace_directory={}", workspace.display());
         let mut child = held(&[&flag]);

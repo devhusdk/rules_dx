@@ -22,10 +22,6 @@ fn fixture_pin() -> Pin {
     }
 }
 
-fn scratch() -> dx_test_scratch::TempDir {
-    dx_test_scratch::scratch("dx-portable-git-").expect("scratch")
-}
-
 fn writes_sfx<'input>(
     sha: &'input str,
     calls: &'input Cell<u32>,
@@ -60,7 +56,7 @@ fn pin_url_names_the_release_asset() {
 
 #[test]
 fn extract_finds_the_archive_after_the_executable_stub() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-portable-git-");
     let sfx = dir.path().join("sfx.exe");
     fs::write(&sfx, bytes(SFX)).unwrap();
     let dest = dir.path().join("out");
@@ -71,7 +67,7 @@ fn extract_finds_the_archive_after_the_executable_stub() {
 
 #[test]
 fn extract_rejects_a_file_without_an_archive() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-portable-git-");
     let sfx = dir.path().join("sfx.exe");
     fs::write(&sfx, b"MZ plain executable").unwrap();
     let error = extract_sfx(&sfx, &dir.path().join("out")).unwrap_err();
@@ -80,7 +76,7 @@ fn extract_rejects_a_file_without_an_archive() {
 
 #[test]
 fn extract_never_writes_outside_the_destination() {
-    let dir = scratch();
+    let dir = dx_test_scratch::tempdir("dx-portable-git-");
     let sfx = dir.path().join("sfx.exe");
     fs::write(&sfx, bytes(ESCAPING)).unwrap();
     let dest = dir.path().join("nested").join("out");
@@ -92,7 +88,7 @@ fn extract_never_writes_outside_the_destination() {
 
 #[test]
 fn ensure_fetches_once_and_reuses_the_cache() {
-    let cache = scratch();
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
     let calls = Cell::new(0);
     let download = writes_sfx(SFX_SHA256, &calls);
     let first = ensure(cache.path(), &fixture_pin(), &download).expect("first");
@@ -114,7 +110,7 @@ fn ensure_fetches_once_and_reuses_the_cache() {
 
 #[test]
 fn ensure_refuses_a_download_with_the_wrong_checksum() {
-    let cache = scratch();
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
     let calls = Cell::new(0);
     let wrong = "0".repeat(64);
     let error = ensure(cache.path(), &fixture_pin(), &writes_sfx(&wrong, &calls)).unwrap_err();
@@ -125,14 +121,14 @@ fn ensure_refuses_a_download_with_the_wrong_checksum() {
 
 #[test]
 fn ensure_reports_a_failed_download() {
-    let cache = scratch();
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
     let error = ensure(cache.path(), &fixture_pin(), &|_| Err("offline".to_owned())).unwrap_err();
     assert_eq!(error, "offline");
 }
 
 #[test]
 fn ensure_replaces_an_unfinished_install() {
-    let cache = scratch();
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
     let root = cache.path().join("portable-git").join("1.0.0.1-x86_64");
     fs::create_dir_all(root.join("usr")).unwrap();
     fs::write(root.join("usr").join("stale"), b"x").unwrap();

@@ -113,10 +113,6 @@ mod tests {
         parts.iter().map(ToString::to_string).collect()
     }
 
-    fn scratch() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("docs-archive").expect("scratch")
-    }
-
     fn doc(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join("tools/api").join(name);
         std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
@@ -151,7 +147,7 @@ mod tests {
 
     #[test]
     fn archive_holds_each_doc_under_its_file_name_and_is_reproducible() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("docs-archive");
         let docs = [
             doc(dir.path(), "doc_b.binaryproto", b"b"),
             doc(dir.path(), "doc_a.binaryproto", b"a"),
@@ -188,7 +184,7 @@ mod tests {
 
     #[test]
     fn archive_rejects_no_docs_a_missing_doc_and_a_bad_tag() {
-        let dir = scratch();
+        let dir = dx_test_scratch::tempdir("docs-archive");
         let commit = "a".repeat(40);
         let out = dir.path().join("out");
         let out_arg = out.to_str().expect("utf8");

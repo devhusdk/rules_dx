@@ -1,0 +1,72 @@
+mod cargo_locks;
+mod image_findings;
+mod npm_locks;
+mod pinned_locks;
+mod python_findings;
+mod snapshot_ecosystems;
+
+use crate::audit_live_tests::{AuditRunner, seed_yanked};
+use crate::test_support::{Harness, PYPROJECT, UV_LOCK};
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_plan::args;
+
+const NO_ADVISORIES: &str = "[]";
+
+fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+    ecosystem.manifest_name()
+}
+
+fn named(ecosystem: Ecosystem, part: &str) -> &'static str {
+    ecosystem
+        .registry_names()
+        .into_iter()
+        .find(|name| name.contains(part))
+        .expect("registry name")
+}
+
+fn uv_module() -> String {
+    let v0 = manifest_of(Ecosystem::Uv);
+    let v1 = Ecosystem::Uv.lockfile();
+    format!(
+        "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//apps/frontend:{v0}\", lock = \"//apps/frontend:{v1}\")\nuv.project(hub_name = \"pypi\", pyproject = \"//services/worker:{v0}\", lock = \"//services/worker:{v1}\")\n"
+    )
+}
+
+fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
+    harness.write_source("MODULE.bazel", module);
+    harness.write_source("dx.toml", "schema_version = 1\n");
+    seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
+    harness.write_source(
+        &format!("apps/frontend/{}", manifest_of(Ecosystem::Uv)),
+        PYPROJECT,
+    );
+    harness.write_source(
+        &format!("services/worker/{}", manifest_of(Ecosystem::Uv)),
+        PYPROJECT,
+    );
+    if with_locks {
+        harness.write_source(
+            &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
+            UV_LOCK,
+        );
+        harness.write_source(
+            &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
+            UV_LOCK,
+        );
+    }
+    harness
+}
+
+fn run_with(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, String, String) {
+    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    let invocation = args::parse(&words).expect("parse");
+    harness.execute_with(&invocation, runner)
+}
+
+fn clean_runner() -> AuditRunner {
+    AuditRunner::clean()
+}

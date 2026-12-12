@@ -60,7 +60,7 @@ rust_test(
 nested_bazel_test(
     name = "contributor_remote_cache_test",
     size = "large",
-    timeout = "moderate",
+    timeout = "short",
     srcs = ["contributor_remote_cache_test.rs"],
     crate_name = "contributor_remote_cache_test",
     crate_root = "contributor_remote_cache_test.rs",

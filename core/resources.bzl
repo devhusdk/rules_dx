@@ -1,6 +1,6 @@
 """Resource cost declarations for heavy actions and tests."""
 
-visibility(["//android/...", "//api_spec/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//api_spec/...", "//apple/...", "//capnproto/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//qt/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
 
 def dx_bundler_resources(_os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""

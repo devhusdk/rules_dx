@@ -5,6 +5,7 @@ load("@rules_rust//rust:rustdoc_toolchain.bzl", "find_rustdoc")
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
 load("@rules_rust//rust/private:rustdoc.bzl", "rustdoc_compile_action")
 load("@rules_rust//rust/private:utils.bzl", "find_toolchain")
+load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//tools/docs/ir:shard.bzl", _srcs_manifest_line = "srcs_manifest_line")
 
@@ -136,6 +137,7 @@ def rust_shard_action(ctx, target, package, stem = None):
         inputs = [rustdoc_dir, manifest],
         outputs = [shard],
         mnemonic = "DxDocsRustExtract",
+        resource_set = dx_tiny_resources,
         toolchain = None,
         progress_message = "Extracting Rust API docs for %{label}",
     )

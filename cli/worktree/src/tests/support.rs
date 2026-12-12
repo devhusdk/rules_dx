@@ -616,40 +616,42 @@ impl Fixture {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) struct ShellIn {
-    pub caller: u32,
-    pub shell: process::Child,
-}
+pub(crate) mod shell_in {
+    use super::*;
 
-#[cfg(target_os = "linux")]
-impl ShellIn {
-    pub(crate) fn start(dir: &Path) -> Self {
-        use std::io::BufRead as _;
-        let mut shell = process::Command::new("sh")
-            .args(["-c", "sleep 600 & echo $!; wait"])
-            .current_dir(dir)
-            .stdin(process::Stdio::null())
-            .stdout(process::Stdio::piped())
-            .spawn()
-            .expect("shell");
-        let mut line = String::new();
-        let _read = BufReader::new(shell.stdout.take().expect("stdout"))
-            .read_line(&mut line)
-            .expect("caller pid");
-        Self {
-            shell,
-            caller: line.trim().parse().expect("caller pid"),
+    pub(crate) struct ShellIn {
+        pub caller: u32,
+        pub shell: process::Child,
+    }
+
+    impl ShellIn {
+        pub(crate) fn start(dir: &Path) -> Self {
+            use std::io::BufRead as _;
+            let mut shell = process::Command::new("sh")
+                .args(["-c", "sleep 600 & echo $!; wait"])
+                .current_dir(dir)
+                .stdin(process::Stdio::null())
+                .stdout(process::Stdio::piped())
+                .spawn()
+                .expect("shell");
+            let mut line = String::new();
+            let _read = BufReader::new(shell.stdout.take().expect("stdout"))
+                .read_line(&mut line)
+                .expect("caller pid");
+            Self {
+                shell,
+                caller: line.trim().parse().expect("caller pid"),
+            }
         }
     }
-}
 
-#[cfg(target_os = "linux")]
-impl Drop for ShellIn {
-    fn drop(&mut self) {
-        let caller = i32::try_from(self.caller).expect("pid");
-        drop(signal(caller, SIGKILL));
-        drop(self.shell.kill());
-        drop(self.shell.wait());
+    impl Drop for ShellIn {
+        fn drop(&mut self) {
+            let caller = i32::try_from(self.caller).expect("pid");
+            drop(signal(caller, SIGKILL));
+            drop(self.shell.kill());
+            drop(self.shell.wait());
+        }
     }
 }
 

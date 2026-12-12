@@ -5,12 +5,6 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_path::state;
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
-#[cfg(unix)]
-use std::io::ErrorKind;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -376,121 +370,6 @@ fn a_failed_add_on_a_fresh_slot_rolls_the_slot_back() {
     fs::remove_file(heads.join("x.lock")).expect("unlock");
     let added = ops::add(&pool, &host, &me, &create("feature/x")).expect("retry");
     assert_eq!(added.slot, 1);
-}
-
-#[cfg(unix)]
-#[test]
-fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
-    let fixture = Fixture::new();
-    ignore_dx_local(&fixture);
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let target = fixture.cache.join("out");
-    fs::create_dir_all(&target).expect("target");
-    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    symlink(&target, first.path.join("bazel-bin")).expect("link");
-    let listing = ops::list(&pool, &host, false).expect("list");
-    assert!(
-        listing.rows.iter().all(|row| row.reason != Some("dirty")),
-        "{listing:?}"
-    );
-    let _unused65 =
-        ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
-    if let Err(error) = symlink(&target, first.path.join("bazel-bin")) {
-        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
-    }
-    fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
-    fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
-    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
-    assert_eq!(second.slot, first.slot);
-    assert!(second.path.join("bazel-bin").exists(), "link kept");
-    assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
-}
-
-#[cfg(unix)]
-#[test]
-fn reuse_keeps_a_free_slot_with_an_untracked_tree() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    let _unused66 = ops::release(&pool, &host, &me, &first.path, false).expect("release");
-    let locked = first.path.join("scratch_d").join("o3");
-    fs::create_dir_all(&locked).expect("scratch");
-    fs::write(locked.join("out.txt"), "x").expect("output");
-    fs::set_permissions(&locked, Permissions::from_mode(0o555)).expect("read-only");
-    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
-    assert_ne!(second.slot, first.slot);
-    assert!(locked.join("out.txt").exists(), "untracked tree kept");
-    fs::set_permissions(&locked, Permissions::from_mode(0o755)).expect("writable");
-}
-
-#[cfg(unix)]
-#[test]
-fn reuse_cleans_read_only_ignored_trees_and_keeps_bazel_links() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
-    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
-    assert_eq!(second.path, path);
-    assert!(
-        !rebuilt_state(&path).exists(),
-        "read-only ignored tree cleaned"
-    );
-    assert!(path.join("bazel-bin").exists(), "link kept");
-    assert!(
-        second
-            .warnings
-            .iter()
-            .all(|warning| warning.code != "slot_skipped")
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn reuse_skips_a_free_slot_it_cannot_clean() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
-    host.stick(&state::dx_dir(&path));
-    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
-    if dx_test_scratch::running_as_root() {
-        assert_eq!(second.path, path);
-        assert!(!rebuilt_state(&path).exists(), "read-only tree cleaned");
-        return;
-    }
-    assert_ne!(second.path, path);
-    let skipped: Vec<&ops::Warning> = second
-        .warnings
-        .iter()
-        .filter(|warning| warning.code == "slot_skipped")
-        .collect();
-    assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
-    assert!(
-        skipped[0].message.contains("cannot be deleted"),
-        "{}",
-        skipped[0].message
-    );
-    let records = pool.records();
-    let left = records
-        .iter()
-        .find(|record| pool.slot_path(record.slot) == path)
-        .expect("skipped slot recorded");
-    assert!(!left.held, "skipped slot stays free");
-    host.unstick();
-    let tree = rebuilt_state(&path).join("ob");
-    if tree.exists() {
-        fs::set_permissions(&tree, Permissions::from_mode(0o755))
-            .expect("make tree writable for cleanup");
-    }
 }
 
 #[test]
@@ -1096,63 +975,6 @@ fn reuse_keeps_user_data_under_dx_local_and_edited_include_copies() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
-    let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
-    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
-    let copy = first.path.join("user.bazelrc");
-    fs::remove_file(&copy).expect("drop the copy");
-    symlink("/dev/zero", &copy).expect("link");
-    assert!(keep(&host, &pool.main, &first.path).is_some());
-    let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    assert_ne!(again.path, first.path);
-}
-
-#[cfg(unix)]
-#[test]
-fn a_slot_whose_include_sources_in_main_are_links_is_reused() {
-    let fixture = Fixture::new();
-    include_files(&fixture, "user.bazelrc\ntool.cfg\n");
-    let dotfiles = dx_test_scratch::scratch("dx-wt-dotfiles-").unwrap();
-    for (name, text) in [("user.bazelrc", MAIN_BAZELRC), ("tool.cfg", "level = 3\n")] {
-        let source = dotfiles.path().join(name);
-        fs::write(&source, text).expect("dotfile");
-        symlink(&source, fixture.main.join(name)).expect("link");
-    }
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
-    assert_eq!(keep(&host, &pool.main, &first.path), None);
-    let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-    assert_eq!(again.path, first.path);
-}
-
-#[cfg(unix)]
-#[test]
-fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
-    let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    let me = who("s1", 10);
-    let source = fixture.main.join("user.bazelrc");
-    symlink("/dev/zero", &source).expect("link");
-    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    assert!(!added.path.join("user.bazelrc").exists());
-    fs::remove_file(&source).expect("unlink");
-    fs::write(&source, "#".repeat(2 << 20)).expect("large");
-    let _refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
-}
-
 #[test]
 fn reuse_keeps_a_slot_with_a_real_directory_named_like_a_bazel_link() {
     let fixture = Fixture::new();
@@ -1213,4 +1035,177 @@ fn an_add_during_a_slot_deletion_waits_for_the_pool() {
     assert!(!base.exists());
     assert_eq!(receiver.recv().expect("raced"), Err("pool_busy"));
     assert!(!slot_held(&pool, &added.path));
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::fs::Permissions;
+    use std::io::ErrorKind;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
+        let fixture = Fixture::new();
+        ignore_dx_local(&fixture);
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let target = fixture.cache.join("out");
+        fs::create_dir_all(&target).expect("target");
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        symlink(&target, first.path.join("bazel-bin")).expect("link");
+        let listing = ops::list(&pool, &host, false).expect("list");
+        assert!(
+            listing.rows.iter().all(|row| row.reason != Some("dirty")),
+            "{listing:?}"
+        );
+        let _unused65 =
+            ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
+        if let Err(error) = symlink(&target, first.path.join("bazel-bin")) {
+            assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
+        }
+        fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
+        fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
+        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+        assert_eq!(second.slot, first.slot);
+        assert!(second.path.join("bazel-bin").exists(), "link kept");
+        assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
+    }
+
+    #[test]
+    fn reuse_keeps_a_free_slot_with_an_untracked_tree() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let _unused66 = ops::release(&pool, &host, &me, &first.path, false).expect("release");
+        let locked = first.path.join("scratch_d").join("o3");
+        fs::create_dir_all(&locked).expect("scratch");
+        fs::write(locked.join("out.txt"), "x").expect("output");
+        fs::set_permissions(&locked, Permissions::from_mode(0o555)).expect("read-only");
+        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
+        assert_ne!(second.slot, first.slot);
+        assert!(locked.join("out.txt").exists(), "untracked tree kept");
+        fs::set_permissions(&locked, Permissions::from_mode(0o755)).expect("writable");
+    }
+
+    #[test]
+    fn reuse_cleans_read_only_ignored_trees_and_keeps_bazel_links() {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
+        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+        assert_eq!(second.path, path);
+        assert!(
+            !rebuilt_state(&path).exists(),
+            "read-only ignored tree cleaned"
+        );
+        assert!(path.join("bazel-bin").exists(), "link kept");
+        assert!(
+            second
+                .warnings
+                .iter()
+                .all(|warning| warning.code != "slot_skipped")
+        );
+    }
+
+    #[test]
+    fn reuse_skips_a_free_slot_it_cannot_clean() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
+        host.stick(&state::dx_dir(&path));
+        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
+        if dx_test_scratch::running_as_root() {
+            assert_eq!(second.path, path);
+            assert!(!rebuilt_state(&path).exists(), "read-only tree cleaned");
+            return;
+        }
+        assert_ne!(second.path, path);
+        let skipped: Vec<&ops::Warning> = second
+            .warnings
+            .iter()
+            .filter(|warning| warning.code == "slot_skipped")
+            .collect();
+        assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
+        assert!(
+            skipped[0].message.contains("cannot be deleted"),
+            "{}",
+            skipped[0].message
+        );
+        let records = pool.records();
+        let left = records
+            .iter()
+            .find(|record| pool.slot_path(record.slot) == path)
+            .expect("skipped slot recorded");
+        assert!(!left.held, "skipped slot stays free");
+        host.unstick();
+        let tree = rebuilt_state(&path).join("ob");
+        if tree.exists() {
+            fs::set_permissions(&tree, Permissions::from_mode(0o755))
+                .expect("make tree writable for cleanup");
+        }
+    }
+
+    #[test]
+    fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
+        let fixture = Fixture::new();
+        include_user_bazelrc(&fixture);
+        fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+        let copy = first.path.join("user.bazelrc");
+        fs::remove_file(&copy).expect("drop the copy");
+        symlink("/dev/zero", &copy).expect("link");
+        assert!(keep(&host, &pool.main, &first.path).is_some());
+        let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+        assert_ne!(again.path, first.path);
+    }
+
+    #[test]
+    fn a_slot_whose_include_sources_in_main_are_links_is_reused() {
+        let fixture = Fixture::new();
+        include_files(&fixture, "user.bazelrc\ntool.cfg\n");
+        let dotfiles = dx_test_scratch::scratch("dx-wt-dotfiles-").unwrap();
+        for (name, text) in [("user.bazelrc", MAIN_BAZELRC), ("tool.cfg", "level = 3\n")] {
+            let source = dotfiles.path().join(name);
+            fs::write(&source, text).expect("dotfile");
+            symlink(&source, fixture.main.join(name)).expect("link");
+        }
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let _unused = ops::release(&pool, &host, &me, &first.path, true).expect("release");
+        assert_eq!(keep(&host, &pool.main, &first.path), None);
+        let again = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
+        assert_eq!(again.path, first.path);
+    }
+
+    #[test]
+    fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
+        let fixture = Fixture::new();
+        include_user_bazelrc(&fixture);
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let source = fixture.main.join("user.bazelrc");
+        symlink("/dev/zero", &source).expect("link");
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        assert!(!added.path.join("user.bazelrc").exists());
+        fs::remove_file(&source).expect("unlink");
+        fs::write(&source, "#".repeat(2 << 20)).expect("large");
+        let _refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("too large");
+    }
 }

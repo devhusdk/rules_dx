@@ -53,7 +53,7 @@ mod locks_ruby;
 mod locks_swift;
 
 #[cfg(test)]
-#[path = "locks_tests.rs"]
+#[path = "locks_tests/mod.rs"]
 mod locks_tests;
 
 #[path = "locks_uv.rs"]

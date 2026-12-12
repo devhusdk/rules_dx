@@ -20,11 +20,11 @@ def dx_runner_attr_test(name, runner, expected, size = "small"):
     )
 
 def dx_sized_bench_test(name, bench, args = [], tags = [], **kwargs):
-    """Declares a large long-timeout bench and checks the attributes dx runs it with."""
+    """Declares a medium moderate-timeout bench and checks the attributes dx runs it with."""
     bench(
         name = name,
-        size = "large",
-        timeout = "long",
+        size = "medium",
+        timeout = "moderate",
         args = args,
         tags = tags,
         **kwargs
@@ -33,10 +33,10 @@ def dx_sized_bench_test(name, bench, args = [], tags = [], **kwargs):
         name = name + "_attrs",
         expected = {
             "args": ["$(rootpath :%s_bin)" % name] + args,
-            "size": "large",
-            "tags": tags + ["resources:memory:2048"],
-            "test_cpu": 2,
-            "timeout": "long",
+            "size": "medium",
+            "tags": tags,
+            "test_cpu": 0,
+            "timeout": "moderate",
         },
         runner = name,
     )

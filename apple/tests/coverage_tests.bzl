@@ -1,11 +1,11 @@
 """Analysis checks that Apple bundle links pull in the clang profile runtime only under coverage."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "apple_extra_toolchains")
 load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//core/private/testing:defs.bzl", "actions_test")
 
 _PROFILE_FLAG = "-fprofile-instr-generate"
 
@@ -21,28 +21,24 @@ _APPLE_CELL = {
     "//command_line_option:xcode_version_config": _XCODES,
 }
 
-def _profiled_links(env):
-    links = actions_with_mnemonic(env, "ObjcLink")
+def _profiled_links(env, actions):
+    links = [a for a in actions if a.mnemonic == "ObjcLink"]
     asserts.true(env, len(links) > 0, "want at least one ObjcLink action")
     return [link for link in links if _PROFILE_FLAG in link.argv]
 
-def _on_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.true(env, len(_profiled_links(env)) > 0, "want {} on the ObjcLink under coverage".format(_PROFILE_FLAG))
-    return analysistest.end(env)
+def _on_check(env, actions):
+    asserts.true(env, len(_profiled_links(env, actions)) > 0, "want {} on the ObjcLink under coverage".format(_PROFILE_FLAG))
 
-def _off_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.equals(env, 0, len(_profiled_links(env)), "ObjcLink actions with {} outside coverage".format(_PROFILE_FLAG))
-    return analysistest.end(env)
+def _off_check(env, actions):
+    asserts.equals(env, 0, len(_profiled_links(env, actions)), "ObjcLink actions with {} outside coverage".format(_PROFILE_FLAG))
 
-_on_test = analysistest.make(
-    _on_impl,
+_on_test = actions_test(
+    _on_check,
     config_settings = _APPLE_CELL | {"//command_line_option:collect_code_coverage": True},
 )
 
-_off_test = analysistest.make(
-    _off_impl,
+_off_test = actions_test(
+    _off_check,
     config_settings = _APPLE_CELL | {"//command_line_option:collect_code_coverage": False},
 )
 

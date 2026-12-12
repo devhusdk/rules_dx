@@ -1,6 +1,7 @@
 """Analysis tests on the classpath and strict-deps arguments of JVM compile actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _flag_values(argv, flag):
     """Returns the arguments after flag up to the next argument that starts with --."""
@@ -13,14 +14,11 @@ def _flag_values(argv, flag):
         values.append(arg)
     return values
 
-def _compile_actions(env, mnemonic):
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic]
-    asserts.true(env, actions, "no %s action" % mnemonic)
-    return actions
-
 def _classpath_impl(ctx):
     env = analysistest.begin(ctx)
-    for action in _compile_actions(env, ctx.attr.mnemonic):
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
+    asserts.true(env, actions, "no %s action" % ctx.attr.mnemonic)
+    for action in actions:
         found = [path for path in _flag_values(action.argv, "--classpath") if ctx.attr.jar in path]
         asserts.equals(
             env,
@@ -52,7 +50,9 @@ def jvm_classpath_test(name, library, mnemonic, jar, present, size):
 
 def _strict_deps_impl(ctx):
     env = analysistest.begin(ctx)
-    for action in _compile_actions(env, "Javac"):
+    actions = actions_with_mnemonic(env, "Javac")
+    asserts.true(env, actions, "no Javac action")
+    for action in actions:
         argv = action.argv
         asserts.equals(env, ["ERROR"], [value.upper() for value in _flag_values(argv, "--strict_java_deps")])
         indirect = ctx.attr.indirect

@@ -18,6 +18,7 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "action_input.bzl",
+        "analysis_actions.bzl",
         "action_replay_test.rs",
         "bench_output_test.rs",
         "cc_windows_facts_test.rs",
@@ -445,6 +446,7 @@ real_source_target(
         "repos.bzl",
         "extensions.bzl",
         "action_input.bzl",
+        "analysis_actions.bzl",
         "no_build_paths.bzl",
         "rebuilt_identical.bzl",
         "platform_config.bzl",

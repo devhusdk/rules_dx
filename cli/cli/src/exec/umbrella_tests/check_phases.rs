@@ -1,0 +1,443 @@
+use super::support::fix_apply_with_staged_verify;
+use crate::exec::test_support::Harness;
+use crate::exec::test_support::build_metrics_line;
+use crate::exec::test_support::events_of_kind;
+use crate::exec::test_support::finished_actions;
+use crate::exec::test_support::intended_modify;
+use crate::exec::test_support::intended_witness;
+use crate::exec::test_support::intended_witness_failed;
+use crate::exec::test_support::json_events;
+use serde_json::Value;
+use std::fs;
+
+const BES_EVENTS: &str = concat!(
+    r#"{"id":{"started":{}},"started":{"uuid":"inv-42"}}"#,
+    "\n",
+    r#"{"id":{"optionsParsed":{}},"optionsParsed":{"cmdLine":["--bes_backend=grpcs://bes.example.com","--bes_header=x-api-key=hunter2","--bes_results_url=https://app.example.com/invocation/"]}}"#,
+);
+
+#[test]
+fn check_rejects_build_output_and_names_the_file() {
+    let harness = Harness::umbrella_clean("umbrella-check-build-output");
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    harness.write_source("cli/target/debug/dx", "binary");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("cli/target/debug/dx"), "{out}{err}");
+    assert!(!out.contains("Running format"), "{out}");
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+fn dirty_build_output(name: &str) -> Harness {
+    let harness = Harness::umbrella_clean(name);
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    harness.write_source("cli/target/debug/dx", "binary");
+    harness
+}
+
+#[test]
+fn lint_check_rejects_build_output_without_launching_bazel() {
+    let harness = dirty_build_output("umbrella-lint-build-output");
+    let (code, out, err) = harness.run(&["lint", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(err.contains("cli/target/debug/dx"), "{out}{err}");
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn lint_json_names_build_output_in_change() {
+    let harness = dirty_build_output("umbrella-lint-json-build-output");
+    let (code, out, err) = harness.run(&["lint", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        json_events(&out)
+            .iter()
+            .any(|event| event["code"] == "build_output_in_change"),
+        "{out}"
+    );
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn lint_apply_is_not_refused_for_build_output() {
+    let harness = dirty_build_output("umbrella-lint-apply-build-output");
+    let (_, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
+    assert!(!err.contains("build output in change"), "{out}{err}");
+    assert!(!out.contains("build output in change"), "{out}{err}");
+}
+
+#[test]
+fn check_json_reports_build_output_before_finishing() {
+    let harness = dirty_build_output("umbrella-check-json-build-output");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let events = json_events(&out);
+    let error = events
+        .iter()
+        .position(|event| event["code"] == "build_output_in_change")
+        .unwrap_or_else(|| panic!("{out}"));
+    let last = events.len() - 1;
+    assert!(error < last, "{out}");
+    assert_eq!(events[last]["event"], "command_finished");
+    assert_eq!(events[last]["exit_code"], 1i32);
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn check_ignores_source_named_target_committed_on_main() {
+    let harness = Harness::umbrella_clean("umbrella-check-source-target");
+    let root = harness.workspace.clone();
+    let git = |args: &[&str]| {
+        drop(dx_test_scratch::git_ok(&root, &root, args));
+    };
+    dx_test_scratch::init_main(&root, &root);
+    harness.write_source("src/x/target/Foo.java", "class Foo {}");
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "init"]);
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(out.contains("Running format analysis"), "{out}");
+}
+
+#[test]
+fn check_reports_a_git_failure_from_the_build_output_check() {
+    let harness = Harness::umbrella_clean("umbrella-check-git-failed");
+    dx_test_scratch::init_main(&harness.workspace, &harness.workspace);
+    fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 2i32, "{out}{err}");
+    assert!(err.contains("build-output check failed"), "{out}{err}");
+    assert_eq!(harness.seen_env.borrow().len(), 0);
+}
+
+#[test]
+fn check_clean_runs_every_phase_in_order() {
+    let harness = Harness::umbrella_clean("umbrella-check-clean");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let phases = ["generate", "format", "lint", "typecheck"];
+    let positions: Vec<usize> = phases
+        .iter()
+        .map(|phase| {
+            out.find(&format!("Running {phase} "))
+                .unwrap_or_else(|| panic!("{phase} did not report: {out}"))
+        })
+        .collect();
+    assert!(positions.is_sorted(), "{out}");
+    assert_eq!(
+        err.matches("no findings").count(),
+        phases.len() - 1,
+        "each analysis phase reports its result: {err}"
+    );
+    assert_eq!(
+        harness.seen_env.borrow().len(),
+        2,
+        "generate and one quality build shared by the other phases"
+    );
+}
+
+#[test]
+fn check_json_counts_the_shared_quality_build_once() {
+    let mut harness = Harness::umbrella_clean("umbrella-check-actions");
+    harness.build_metrics = Some(build_metrics_line(10, 9, 2, 3, 5));
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    let phases: Vec<&Value> = events
+        .iter()
+        .filter(|event| event["event"] == "phase_finished" && event.get("actions").is_some())
+        .collect();
+    assert_eq!(phases.len(), 1, "{out}");
+    assert_eq!(phases[0]["phase"], "format", "{out}");
+    let counts = serde_json::json!({"created": 10i32, "executed": 4i32, "cache_hits": {"disk": 2i32, "remote": 3i32, "local": 5i32}, "processes": {"total": 9i32, "by_kind": {"disk cache hit": 2i32, "linux-sandbox": 4i32, "remote cache hit": 3i32}}});
+    assert_eq!(phases[0]["actions"], counts, "{out}");
+    assert_eq!(finished_actions(&out), Some(counts));
+}
+
+fn bes_harness(name: &str) -> Harness {
+    let mut harness = Harness::umbrella_clean(name);
+    harness.build_metrics = Some(format!(
+        "{BES_EVENTS}\n{}",
+        build_metrics_line(10, 9, 2, 3, 5)
+    ));
+    harness
+}
+
+#[test]
+fn check_text_prints_the_bes_url_once_and_a_line_per_phase() {
+    let harness = bes_harness("umbrella-check-phase-lines");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        err.matches("dx: BES results: https://app.example.com/invocation/inv-42\n")
+            .count(),
+        1,
+        "{err}"
+    );
+    assert!(!err.contains("hunter2"), "{err}");
+    let lines: Vec<&str> = err
+        .lines()
+        .filter(|line| line.starts_with("dx: phase "))
+        .collect();
+    let labels: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("dx: phase ")?.split(':').next())
+        .collect();
+    assert_eq!(labels, ["generate", "format", "lint", "typecheck"], "{err}");
+    let format = lines
+        .iter()
+        .find(|line| line.contains("phase format"))
+        .expect("format");
+    assert_eq!(
+        format.split_once(", ").map(|(_, processes)| processes),
+        Some("9 processes: 2 disk cache hit, 3 remote cache hit, 4 linux-sandbox"),
+        "{err}"
+    );
+    let url = err.find("dx: BES results:").expect("url");
+    assert!(url < err.find("dx: phase format").expect("format"), "{err}");
+}
+
+#[test]
+fn check_quiet_hides_the_phase_lines_and_the_bes_url() {
+    let harness = bes_harness("umbrella-check-phase-quiet");
+    let (code, out, err) = harness.run(&["check", "--output=text", "--quiet"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("dx: phase "), "{err}");
+    assert!(!err.contains("BES results"), "{err}");
+}
+
+#[test]
+fn check_without_bes_prints_no_url() {
+    let harness = Harness::umbrella_clean("umbrella-check-no-bes");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("BES results"), "{err}");
+    assert!(err.contains("dx: phase generate: "), "{err}");
+}
+
+#[test]
+fn check_json_carries_the_bes_url_and_phase_times() {
+    let harness = bes_harness("umbrella-check-phase-json");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("dx: phase "), "{err}");
+    let events = json_events(&out);
+    let finished = events.last().expect("last");
+    assert_eq!(
+        finished["bes_url"], "https://app.example.com/invocation/inv-42",
+        "{out}"
+    );
+    let phases = finished["phases"].as_array().expect("phases");
+    let names: Vec<&str> = phases
+        .iter()
+        .filter_map(|entry| entry["phase"].as_str())
+        .collect();
+    assert_eq!(names, ["generate", "format", "lint", "typecheck"], "{out}");
+    assert!(
+        phases.iter().all(|phase| phase["wall_ms"].is_u64()),
+        "{out}"
+    );
+    assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
+}
+
+#[test]
+fn check_json_brackets_phase_lifecycles() {
+    let harness = Harness::umbrella_clean("umbrella-check-json");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    assert_eq!(events.first().expect("first")["event"], "command_started");
+    assert_eq!(events.first().expect("first")["command"], "check");
+    assert_eq!(events.last().expect("last")["event"], "command_finished");
+    assert_eq!(events.last().expect("last")["exit_code"], 0i32);
+    assert_eq!(
+        events.last().expect("last")["results_complete"],
+        serde_json::json!(true),
+        "{out}"
+    );
+    assert!(
+        events_of_kind(&events, "notice")
+            .iter()
+            .all(|notice| notice["code"] != "umbrella_phase_skipped"),
+        "{out}"
+    );
+    assert_eq!(events_of_kind(&events, "command_started").len(), 1);
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1);
+    let boundaries: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event["event"] == "phase_started" || event["event"] == "phase_finished")
+        .map(|event| {
+            (
+                event["event"].as_str().expect("event"),
+                event["phase"].as_str().expect("phase"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        boundaries,
+        vec![
+            ("phase_started", "generate"),
+            ("phase_finished", "generate"),
+            ("phase_started", "format"),
+            ("phase_finished", "format"),
+            ("phase_started", "lint"),
+            ("phase_finished", "lint"),
+            ("phase_started", "typecheck"),
+            ("phase_finished", "typecheck"),
+        ]
+    );
+    for event in &events[1..events.len() - 1] {
+        assert_eq!(event["command"], "check", "{event}");
+        let phase = event["phase"].as_str().expect("phase");
+        assert_eq!(
+            event["correlation"],
+            serde_json::json!(format!("check/{phase}")),
+            "{event}"
+        );
+        assert_eq!(event["schema"]["major"], 4i32, "{event}");
+    }
+}
+
+fn generate_failed_harness(name: &str) -> Harness {
+    let mut harness = Harness::umbrella_findings(name);
+    harness.bazel_code = 1i32;
+    harness.intended = Some(intended_witness_failed(
+        "check",
+        r#"{"language":"cc","message":"boom"}"#,
+    ));
+    harness
+}
+
+#[test]
+fn check_stops_after_generate_failure() {
+    let harness = generate_failed_harness("umbrella-generate-failed");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains(
+            "dx: phases: generate failed, format skipped, lint skipped, typecheck skipped"
+        ),
+        "{err}"
+    );
+    assert_eq!(harness.seen_env.borrow().len(), 1, "only generate launches");
+}
+
+#[test]
+fn check_json_marks_phases_skipped_after_generate_failure() {
+    let harness = generate_failed_harness("umbrella-generate-failed-json");
+    let (code, out, _) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}");
+    let events = json_events(&out);
+    let skipped = events_of_kind(&events, "notice")
+        .iter()
+        .filter(|notice| notice["code"] == "umbrella_phase_skipped")
+        .count();
+    assert_eq!(skipped, 3, "{out}");
+}
+
+#[test]
+fn check_runs_every_phase_after_ordinary_findings() {
+    let harness = Harness::umbrella_findings("umbrella-continue");
+    let (code, out, err) = harness.run(&["check", "--output=text"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(out.contains("Running format analysis for //..."), "{out}");
+    assert!(out.contains("Running lint analysis for //..."), "{out}");
+    assert!(
+        out.contains("Running typecheck analysis for //..."),
+        "{out}"
+    );
+    assert!(out.contains("Running generate for //..."), "{out}");
+    assert!(
+        err.contains(
+            "dx: phases: generate failed, format findings, lint findings, typecheck findings"
+        ),
+        "{err}"
+    );
+    assert_eq!(
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        b"x = 1\n",
+        "check mode never mutates"
+    );
+    assert_eq!(
+        harness.seen_env.borrow().len(),
+        2,
+        "generate and the shared build"
+    );
+}
+
+#[test]
+fn check_json_reports_every_phase_after_findings() {
+    let harness = Harness::umbrella_findings("umbrella-continue-json");
+    let (code, out, _) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 1i32, "{out}");
+    let events = json_events(&out);
+    assert_eq!(events.first().expect("first")["command"], "check");
+    assert_eq!(events.last().expect("last")["event"], "command_finished");
+    assert_eq!(events.last().expect("last")["exit_code"], 1i32);
+    assert_eq!(events_of_kind(&events, "command_started").len(), 1);
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1);
+    let started: Vec<&str> = events_of_kind(&events, "phase_started")
+        .iter()
+        .map(|event| event["phase"].as_str().expect("phase"))
+        .collect();
+    assert_eq!(started, vec!["generate", "format", "lint", "typecheck"]);
+    let format_finished = events_of_kind(&events, "phase_finished")
+        .into_iter()
+        .find(|event| event["phase"] == "format")
+        .expect("format finished");
+    assert_eq!(format_finished["exit_code"], 1i32);
+    assert_eq!(format_finished["correlation"], "check/format");
+    let findings: Vec<&str> = events_of_kind(&events, "notice")
+        .iter()
+        .filter(|notice| notice["code"] == "umbrella_phase_findings")
+        .map(|notice| notice["correlation"].as_str().expect("correlation"))
+        .collect();
+    assert_eq!(
+        findings,
+        vec!["check/format", "check/lint", "check/typecheck"]
+    );
+}
+
+#[test]
+fn fix_applies_generate_mutation_after_clean_quality() {
+    let mut harness = Harness::new("umbrella-fix");
+    harness.write_source("src/a.py", "x = 1\n");
+    harness.write_source("rust/tests/fixtures/hello/BUILD.bazel", "xyz\n");
+    drop(harness.results.insert(
+        "//test:corpus".to_owned(),
+        harness.valid_result(vec![], vec![]),
+    ));
+    harness.intended = Some(intended_witness(
+        "default",
+        true,
+        &intended_modify("rust/tests/fixtures/hello/BUILD.bazel", b"abc\n", b"xyz\n"),
+        "",
+    ));
+    let staged = harness.staged_artifacts();
+    let (code, out, err) = fix_apply_with_staged_verify(
+        &harness,
+        staged,
+        Some(intended_witness("check", true, "", "")),
+        4,
+        &["check", "--apply", "--output=text"],
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(
+        out.contains("Modified rust/tests/fixtures/hello/BUILD.bazel"),
+        "{out}"
+    );
+    assert_eq!(
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        b"x = 1\n"
+    );
+    assert_eq!(
+        out.matches("Running generate").count(),
+        1,
+        "only quality writes rerun generate: {out}"
+    );
+    assert_eq!(
+        harness.seen_env.borrow().len(),
+        5,
+        "four apply launches plus one verification launch of generate"
+    );
+}

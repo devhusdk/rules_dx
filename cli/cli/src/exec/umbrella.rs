@@ -1,7 +1,7 @@
 #[path = "umbrella_relay.rs"]
 mod relay;
 #[cfg(test)]
-#[path = "umbrella_tests.rs"]
+#[path = "umbrella_tests/mod.rs"]
 mod tests;
 
 use super::affected::{no_affected_targets, writable_paths};

@@ -1,0 +1,647 @@
+use crate::process::CommandExt as _;
+#[cfg(unix)]
+use crate::shell_script;
+use crate::{
+    Finished, alive_lock_held, assert_alive_lock_released, assert_exit_code, assert_success,
+    assert_valid_json, copy_test_logs, expect_absent, expect_contains, fake_generate_bazel_path,
+    for_each_parallel, forking, holding, process_probe, read, read_json, resolve_runfiles,
+    rlocation, rlocation_key, rules_dx_source, rules_dx_version, run, run_within, snapshot_diff,
+    starlark_const, workflow_paths, write, write_at, write_json,
+};
+#[cfg(unix)]
+use core::fmt::Write as _;
+use core::time::Duration;
+use dx_path::host::host_filename;
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::io::ErrorKind;
+use std::panic;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::sync::mpsc;
+use std::thread;
+
+#[test]
+fn for_each_parallel_visits_every_item() {
+    let seen = Mutex::new(Vec::new());
+    for_each_parallel(&[1, 2, 3], |item| {
+        seen.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(*item);
+    });
+    let mut seen = seen.into_inner().unwrap_or_else(PoisonError::into_inner);
+    seen.sort_unstable();
+    assert_eq!(seen, [1, 2, 3]);
+}
+
+#[test]
+fn for_each_parallel_propagates_a_panic_from_any_case() {
+    let outcome = panic::catch_unwind(|| {
+        for_each_parallel(&[1, 2, 3], |item| assert_ne!(*item, 3, "case failed"));
+    });
+    assert!(outcome.is_err());
+}
+
+#[test]
+fn a_child_tool_reads_its_own_runfiles_not_the_parent_runfiles() {
+    let probe = process_probe();
+    let own = dx_path::Resolver::for_binary(&probe)
+        .expect("the probe carries its own runfiles")
+        .source()
+        .to_path_buf();
+    let child = run(
+        &probe,
+        &[
+            "--print-env=RUNFILES_MANIFEST_FILE",
+            "--print-env=RUNFILES_DIR",
+        ],
+        &[],
+    )
+    .expect("probe runs");
+    assert_success(&child);
+    let own_text = own.to_string_lossy().into_owned();
+    let lines: Vec<&str> = child.stdout.lines().collect();
+    if Path::new(&own_text).is_dir() {
+        assert_eq!(lines, ["<unset>", own_text.as_str()]);
+    } else {
+        assert_eq!(lines, [own_text.as_str(), "<unset>"]);
+    }
+    for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
+        if let Ok(parent) = env::var(name) {
+            assert!(
+                !lines.contains(&parent.as_str()),
+                "{name} leaked: {lines:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_launcher_suffix_is_tried_after_the_exact_key() {
+    if child_dir().is_some() {
+        assert_eq!(read(&resolve_runfiles("pkg/tool")), "launcher\n");
+        assert_eq!(read(&resolve_runfiles("pkg/both")), "exact\n");
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-suffix-");
+    let launcher = write_at(dir.path(), "tool.bat", "launcher\n");
+    let exact = write_at(dir.path(), "both", "exact\n");
+    let manifest = write_at(
+        dir.path(),
+        "MANIFEST",
+        format!(
+            "_main/pkg/tool.bat {}\n_main/pkg/both.exe {}\n_main/pkg/both {}\n",
+            launcher.display(),
+            launcher.display(),
+            exact.display()
+        ),
+    );
+    in_child(
+        "tests::a_launcher_suffix_is_tried_after_the_exact_key",
+        dir.path(),
+        &[("RUNFILES_MANIFEST_FILE", &manifest)],
+    );
+}
+
+#[test]
+fn a_manifest_resolves_escaped_keys() {
+    if let Some(dir) = child_dir() {
+        assert_eq!(read(&resolve_runfiles("pkg/a b.txt")), "spaced\n");
+        assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
+        assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
+        let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
+        assert!(
+            raw.to_string()
+                .contains(&dir.join("MANIFEST").display().to_string()),
+            "{raw}"
+        );
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-escaped-");
+    let spaced = write_at(dir.path(), "real dir/a b.txt", "spaced\n");
+    let escaped = write_at(dir.path(), "escaped.txt", "escaped\n");
+    let plain = write_at(dir.path(), "plain.txt", "plain\n");
+    let manifest = write_at(
+        dir.path(),
+        "MANIFEST",
+        format!(
+            " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\nd {}\n_main/pkg/plain.txt {}\n",
+            spaced.to_string_lossy().replace('\\', "\\b"),
+            escaped.to_string_lossy().replace('\\', "\\b"),
+            plain.display()
+        ),
+    );
+    in_child(
+        "tests::a_manifest_resolves_escaped_keys",
+        dir.path(),
+        &[("RUNFILES_MANIFEST_FILE", &manifest)],
+    );
+}
+
+#[test]
+fn a_missing_key_names_the_input_the_key_and_the_manifest() {
+    if let Some(dir) = child_dir() {
+        let manifest = dir.join("MANIFEST").display().to_string();
+        let error = rlocation("_main/pkg/absent.txt").expect_err("absent");
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+        assert!(
+            error.to_string().contains("_main/pkg/absent.txt"),
+            "{error}"
+        );
+        assert!(error.to_string().contains(&manifest), "{error}");
+        let stale = rlocation("_main/pkg/stale.txt").expect_err("stale target");
+        assert!(stale.to_string().contains("_main/pkg/stale.txt"), "{stale}");
+        let text = panic_text("pkg/absent.txt");
+        assert!(text.contains("runfile pkg/absent.txt"), "{text}");
+        assert!(text.contains("_main/pkg/absent.txt"), "{text}");
+        assert!(text.contains(&manifest), "{text}");
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-missing-");
+    let manifest = write_at(
+        dir.path(),
+        "MANIFEST",
+        format!(
+            "_main/pkg/stale.txt {}\n",
+            dir.path().join("gone.txt").display()
+        ),
+    );
+    in_child(
+        "tests::a_missing_key_names_the_input_the_key_and_the_manifest",
+        dir.path(),
+        &[("RUNFILES_MANIFEST_FILE", &manifest)],
+    );
+}
+
+#[test]
+fn a_tree_resolves_files_directories_and_external_repositories() {
+    if let Some(dir) = child_dir() {
+        let tree = dir.join("tree");
+        assert_eq!(
+            resolve_runfiles("pkg/tool.txt"),
+            tree.join("_main/pkg/tool.txt")
+        );
+        assert_eq!(resolve_runfiles("pkg"), tree.join("_main/pkg"));
+        assert_eq!(read(&resolve_runfiles("../dep+/data.txt")), "external\n");
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-tree-");
+    let _unused1 = write_at(dir.path(), "tree/_main/pkg/tool.txt", "tool\n");
+    let _unused2 = write_at(dir.path(), "tree/dep+/data.txt", "external\n");
+    in_child(
+        "tests::a_tree_resolves_files_directories_and_external_repositories",
+        dir.path(),
+        &[("RUNFILES_DIR", &dir.path().join("tree"))],
+    );
+}
+
+#[test]
+fn an_alive_lock_reads_held_until_its_holder_drops() {
+    let dir = dx_test_scratch::tempdir("dx-testing-alive-lock");
+    let lock = dir.path().join("probe.alive");
+    let holder = File::create(&lock).expect("lock file");
+    holder.try_lock().expect("lock taken");
+    assert!(alive_lock_held(&lock));
+    drop(holder);
+    assert_alive_lock_released(&lock);
+    assert!(!alive_lock_held(&lock));
+}
+
+#[test]
+fn an_apparent_repository_name_resolves_through_the_repo_mapping() {
+    if child_dir().is_some() {
+        assert_eq!(
+            read(&rlocation("dep/pkg/data.txt").expect("mapped")),
+            "dep\n"
+        );
+        assert_eq!(
+            read(&resolve_runfiles("../dep+1.0.0+/pkg/data.txt")),
+            "dep\n"
+        );
+        let _unused = rlocation("other/pkg/data.txt").unwrap_err();
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-mapping-");
+    let data = write_at(dir.path(), "data.txt", "dep\n");
+    let mapping = write_at(dir.path(), "repo_mapping", ",dep,dep+1.0.0+\n");
+    let manifest = write_at(
+        dir.path(),
+        "MANIFEST",
+        format!(
+            "_repo_mapping {}\ndep+1.0.0+/pkg/data.txt {}\n",
+            mapping.display(),
+            data.display()
+        ),
+    );
+    in_child(
+        "tests::an_apparent_repository_name_resolves_through_the_repo_mapping",
+        dir.path(),
+        &[("RUNFILES_MANIFEST_FILE", &manifest)],
+    );
+}
+
+#[test]
+fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
+    if let Some(dir) = child_dir() {
+        let golden = dir.join("runfiles/_main/pkg/golden.txt");
+        let actual = dir.join("actual.txt");
+        let err = snapshot_diff(&golden, &actual, Some("pkg/golden.txt"))
+            .expect_err("a staged-only refresh must fail");
+        let staged = dir.join("out").join("golden.txt.expected.update");
+        assert!(err.contains(&staged.display().to_string()), "{err}");
+        assert!(err.contains("pkg/golden.txt"), "{err}");
+        assert_eq!(read(&staged), "new\n");
+        assert_eq!(read(&golden), "old\n");
+        return;
+    }
+    let dir = dx_test_scratch::tempdir("dx-testing-update-");
+    let golden = write_at(dir.path(), "runfiles/_main/pkg/golden.txt", "old\n");
+    let _unused = write_at(dir.path(), "actual.txt", "new\n");
+    let mut perms = fs::metadata(&golden).expect("meta").permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&golden, perms).expect("read-only golden");
+    let out = dir.path().join("out");
+    let nogit = dir.path().join("nogit");
+    in_child(
+        "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
+        dir.path(),
+        &[
+            ("UPDATE_EXPECT", Path::new("1")),
+            ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
+            ("GIT_DIR", &nogit),
+        ],
+    );
+}
+
+#[test]
+fn assert_valid_json_checks_the_file_parses() {
+    let dir = dx_test_scratch::tempdir("dx-testing-");
+    let expected = write_at(dir.path(), "e.json", "{\"b\": 1, \"a\": 2}\n");
+    assert_valid_json(&expected).unwrap();
+    let invalid = write_at(dir.path(), "bad.json", "not json\n");
+    assert!(assert_valid_json(&invalid).is_err());
+}
+
+fn child_dir() -> Option<PathBuf> {
+    env::var_os("DX_TESTING_CHILD").map(PathBuf::from)
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_test_logs_keeps_layout_and_returns_heads() {
+    let dir = dx_test_scratch::tempdir("testlogs");
+    let logs = dir.path().join("bazel-testlogs");
+    let case = logs.join("javascript/cli/exit_codes_test");
+    fs::create_dir_all(&case).unwrap();
+    let body: String = (1i32..=50i32).fold(String::new(), |mut body, n| {
+        writeln!(body, "line {n}").unwrap();
+        body
+    });
+    fs::write(case.join("test.log"), body).unwrap();
+    fs::write(case.join("test.xml"), "<testsuites/>").unwrap();
+    let dest = dir.path().join("out/testlogs");
+    let text = copy_test_logs(&logs, &dest);
+    assert!(
+        dest.join("javascript/cli/exit_codes_test/test.log")
+            .is_file()
+    );
+    assert!(
+        !dest
+            .join("javascript/cli/exit_codes_test/test.xml")
+            .exists()
+    );
+    assert!(text.contains("javascript/cli/exit_codes_test/test.log"));
+    assert!(text.contains("line 40") && !text.contains("line 41"));
+    assert_eq!(copy_test_logs(&dir.path().join("missing"), &dest), "");
+}
+
+#[test]
+fn expect_helpers_report_missing_and_present() {
+    let dir = dx_test_scratch::tempdir("dx-testing-");
+    let path = write_at(dir.path(), "f.txt", "alpha\nbeta\n");
+    expect_contains(&path, &["alpha", "beta"]).unwrap();
+    assert!(expect_contains(&path, &["alpha", "nope"]).is_err());
+    expect_absent(&path, &["forbidden"]).unwrap();
+    assert!(expect_absent(&path, &["alpha"]).is_err());
+}
+
+#[test]
+fn fake_generate_bazel_path_places_the_three_tools() {
+    let dir = dx_test_scratch::tempdir("dx-fake-generate");
+    let tool = write_at(dir.path(), "fake_tool", "x");
+    let bin = dir.path().join("bin");
+    let path = fake_generate_bazel_path(&bin, &tool);
+    assert_eq!(path, bin.display().to_string());
+    for name in ["bazel", "uv", "python"] {
+        let file = bin.join(host_filename(name));
+        assert!(file.exists(), "{}", file.display());
+    }
+}
+
+#[test]
+fn holding_waits_for_a_forking_test_to_finish() {
+    let forking = forking();
+    let (sender, receiver) = mpsc::channel();
+    let holder = thread::spawn(move || {
+        let _holding = holding();
+        sender.send(()).expect("report the hold");
+    });
+    assert!(
+        receiver.recv_timeout(Duration::from_millis(200)).is_err(),
+        "a holding test ran during a spawn"
+    );
+    drop(forking);
+    receiver
+        .recv_timeout(Duration::from_secs(10))
+        .expect("holding runs once the spawn ends");
+    holder.join().expect("holder thread");
+}
+
+fn in_child(name: &str, dir: &Path, envs: &[(&str, &Path)]) {
+    let mut command = Command::new(env::current_exe().expect("test binary"));
+    let _unused1 = command
+        .args([name, "--exact", "--test-threads=1"])
+        .env("DX_TESTING_CHILD", dir);
+    for key in [
+        "RUNFILES_MANIFEST_FILE",
+        "RUNFILES_DIR",
+        "TEST_SRCDIR",
+        "BUILD_WORKSPACE_DIRECTORY",
+    ] {
+        let _unused2 = command.env_remove(key);
+    }
+    for (key, value) in envs {
+        let _unused3 = command.env(key, value);
+    }
+    let output = command.run_output().expect("spawn child");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{name} failed in its child: {stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(stdout.contains("1 passed"), "{name} did not run: {stdout}");
+}
+
+fn panic_text(rel: &str) -> String {
+    let payload = panic::catch_unwind(|| resolve_runfiles(rel)).expect_err("panics");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("panic message")
+}
+
+#[test]
+fn read_panics_naming_the_missing_path() {
+    let dir = dx_test_scratch::tempdir("dx-testing-read-");
+    let path = dir.path().join("missing.txt");
+    let payload = panic::catch_unwind(|| read(&path)).expect_err("panics");
+    let text = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("panic message");
+    assert!(text.contains("missing.txt"), "{text}");
+}
+
+#[test]
+fn rootpaths_and_rlocationpaths_name_one_key() {
+    assert_eq!(rlocation_key("pkg/tool"), "_main/pkg/tool");
+    assert_eq!(rlocation_key("_main/pkg/tool"), "_main/pkg/tool");
+    assert_eq!(rlocation_key("../dep+/pkg/tool"), "dep+/pkg/tool");
+    assert_eq!(rlocation_key("_mainline/tool"), "_main/_mainline/tool");
+    assert_eq!(
+        rlocation_key("./.buildifier.json"),
+        "_main/.buildifier.json"
+    );
+}
+
+#[test]
+fn rules_dx_source_holds_the_module_and_its_bazel_version() {
+    let source = rules_dx_source().unwrap();
+    assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
+    assert!(source.join(".bazelversion").is_file(), "{source:?}");
+    assert_ne!(rules_dx_version(&source).unwrap(), "");
+}
+
+#[test]
+fn run_within_kills_a_child_past_its_deadline_and_reports_its_output() {
+    let dir = dx_test_scratch::tempdir("dx-testing-run-within");
+    let lock = dir.path().join("sleeper.alive");
+    let error = run_within(
+        &process_probe(),
+        &[
+            "--stdout-text=partial",
+            "--sleep-ms=60000",
+            &format!("--alive-lock={}", lock.display()),
+        ],
+        &[],
+        Duration::from_millis(500),
+    )
+    .expect_err("a sleeping child must time out");
+    assert_eq!(error.kind(), ErrorKind::TimedOut);
+    assert!(error.to_string().contains("partial"), "{error}");
+    assert_alive_lock_released(&lock);
+}
+
+#[test]
+fn run_within_leaves_a_fast_child_alone() {
+    let run = run_within(
+        &process_probe(),
+        &["--stdout-text=hi", "--exit-code=3"],
+        &[],
+        Duration::from_secs(60),
+    )
+    .expect("fast child");
+    assert_exit_code(&run, 3);
+    assert_eq!(run.stdout, "hi");
+}
+
+#[test]
+fn finished_exposes_run_and_output_parts_alike() {
+    let probe = process_probe();
+    let args = ["--stdout-text=out", "--stderr-text=err", "--exit-code=3"];
+    let captured = run(&probe, &args, &[]).expect("run");
+    let raw = Command::new(&probe)
+        .args(args)
+        .run_output()
+        .expect("output");
+    assert_eq!(Finished::status(&captured).code(), Some(3i32));
+    assert_eq!(Finished::status(&raw).code(), Some(3i32));
+    assert_eq!(Finished::stdout(&captured), Finished::stdout(&raw));
+    assert_eq!(Finished::stderr(&captured), Finished::stderr(&raw));
+    assert_eq!(Finished::stdout(&captured), b"out");
+    assert_eq!(Finished::stderr(&captured), b"err");
+}
+
+#[test]
+fn assertions_accept_a_run_and_an_output() {
+    let probe = process_probe();
+    let ok = run(&probe, &["--exit-code=0"], &[]).expect("run");
+    let ok_raw = Command::new(&probe)
+        .arg("--exit-code=0")
+        .run_output()
+        .expect("output");
+    assert_success(&ok);
+    assert_success(&ok_raw);
+    assert_exit_code(&ok, 0);
+    assert_exit_code(&ok_raw, 0);
+}
+
+#[test]
+fn assertion_failures_report_status_stdout_and_stderr() {
+    let probe = process_probe();
+    let args = [
+        "--stdout-text=seen-out",
+        "--stderr-text=seen-err",
+        "--exit-code=3",
+    ];
+    let captured = run(&probe, &args, &[]).expect("run");
+    let text = panic::catch_unwind(|| assert_success(&captured))
+        .expect_err("a failing child panics")
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("panic message");
+    assert!(
+        text.contains("seen-out") && text.contains("seen-err"),
+        "{text}"
+    );
+    let wrong = panic::catch_unwind(|| assert_exit_code(&captured, 4))
+        .expect_err("a different code panics")
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("panic message");
+    assert!(
+        wrong.contains("seen-out") && wrong.contains("seen-err"),
+        "{wrong}"
+    );
+}
+
+#[test]
+fn runfiles_resolution_prefers_an_existing_file() {
+    let dir = dx_test_scratch::tempdir("dx-testing-runfiles-");
+    let direct = write_at(dir.path(), "pkg/tool", "#!/bin/sh\n");
+    assert_eq!(resolve_runfiles(&direct.to_string_lossy()), direct);
+}
+
+#[test]
+fn scratch_json_and_run_helpers() {
+    let first_scratch = dx_test_scratch::tempdir("dx-helper-");
+    let second_scratch = dx_test_scratch::tempdir("dx-helper-");
+    let first = first_scratch.path();
+    assert_ne!(first, second_scratch.path());
+    let path = first.join("doc.json");
+    let value: serde_json::Value =
+        serde_json::from_str("{\"tools\": [{\"bin_name\": \"dx\"}]}").expect("parse");
+    write_json(&path, &value).expect("write");
+    let back = read_json(&path).expect("read");
+    assert_eq!(back["tools"][0]["bin_name"], "dx");
+    let _unused = read_json(&first.join("missing.json")).unwrap_err();
+    let echo = run(
+        &process_probe(),
+        &["--stdout-text=hello"],
+        &[("DX_HELPER_CHECK", "1")],
+    )
+    .expect("run");
+    assert_success(&echo);
+    assert!(echo.combined().contains("hello"));
+}
+
+#[cfg(unix)]
+#[test]
+fn shell_script_writes_a_runnable_file() {
+    let dir = dx_test_scratch::tempdir("dx-exec-script");
+    let path = dir.path().join("tool");
+    shell_script(&path, "echo hi\n");
+    let out = Command::new(&path).run_output().expect("run");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "hi\n");
+}
+
+#[test]
+fn snapshot_pass_and_fail() {
+    let dir = dx_test_scratch::tempdir("dx-testing-");
+    let expected = write_at(dir.path(), "expected.txt", "same\n");
+    let actual = write_at(dir.path(), "actual.txt", "same\n");
+    snapshot_diff(&expected, &actual, None).unwrap();
+    let drifted = write_at(dir.path(), "drifted.txt", "other\n");
+    assert!(snapshot_diff(&expected, &drifted, None).is_err());
+}
+
+#[test]
+#[should_panic(expected = "versions.bzl has no MISSING")]
+fn starlark_const_names_the_file_it_read() {
+    let _unused = starlark_const("VERSION = \"1\"\n", "MISSING", "versions.bzl");
+}
+
+#[test]
+fn starlark_const_reads_one_quoted_assignment() {
+    let text = "exports_files([\"a.yml\"])\n\nVERSION = \"1.26.6\"\n";
+    assert_eq!(starlark_const(text, "VERSION", "versions.bzl"), "1.26.6");
+    let empty = "BAZELISK_VERSION = \"\"\n";
+    assert_eq!(
+        starlark_const(empty, "BAZELISK_VERSION", "versions.bzl"),
+        ""
+    );
+}
+
+#[test]
+fn workflow_paths_accepts_yaml() {
+    assert_eq!(
+        workflow_paths(".github/workflows/x.yaml", "DX_WORKFLOWS"),
+        [".github/workflows/x.yaml"]
+    );
+}
+
+#[test]
+#[should_panic(expected = "is not a .github/workflows")]
+fn workflow_paths_rejects_a_path_outside_the_workflows_dir() {
+    let _unused = workflow_paths(".github/actionlint.yaml", "DX_WORKFLOWS");
+}
+
+#[test]
+#[should_panic(expected = "DX_WORKFLOWS names no workflow")]
+fn workflow_paths_rejects_an_empty_list() {
+    let _unused = workflow_paths("  ", "DX_WORKFLOWS");
+}
+
+#[test]
+fn workflow_paths_sorts_and_dedups_the_list() {
+    assert_eq!(
+        workflow_paths(
+            ".github/workflows/ci.yml\n.github/workflows/bump.yml .github/workflows/ci.yml",
+            "DX_WORKFLOWS"
+        ),
+        [".github/workflows/bump.yml", ".github/workflows/ci.yml"]
+    );
+}
+
+#[test]
+fn write_creates_parents_and_read_returns_text() {
+    let dir = dx_test_scratch::tempdir("dx-testing-write-");
+    let path = dir.path().join("a/b/c.txt");
+    write(&path, "hello\n");
+    assert_eq!(read(&path), "hello\n");
+}
+
+#[test]
+fn write_panics_when_the_parent_is_a_file() {
+    let dir = dx_test_scratch::tempdir("dx-testing-write-file-");
+    let blocker = write_at(dir.path(), "blocker", "file\n");
+    let path = blocker.join("child.txt");
+    let payload = panic::catch_unwind(|| write(&path, "text")).expect_err("panics");
+    let text = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("panic message");
+    assert!(text.starts_with("mkdir "), "{text}");
+}
+
+#[test]
+fn write_creates_parents_and_read_reads_it_back() {
+    let dir = dx_test_scratch::tempdir("dx-testing-text-");
+    let path = dir.path().join("a/b/c.txt");
+    write(&path, "hello\n");
+    assert_eq!(read(&path), "hello\n");
+}

@@ -1,11 +1,12 @@
 use super::{dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, UvClosure, check_configured,
-    null_device, plan_configured, runs_bazel, strings,
+    BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, UvClosure, cargo_tool_labels,
+    check_configured, null_device, plan_configured, runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_path::host::Os;
-use dx_process::BazelHead;
+use dx_process::{BazelHead, rc};
+use std::env;
 #[cfg(unix)]
 use std::ffi::OsStr;
 use std::path::Path;
@@ -277,12 +278,32 @@ pub(super) fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet 
     }
 }
 
-fn cargo_run(head: &BazelHead, dir: &str, command: &[&str]) -> Vec<String> {
+fn cargo_tools() -> UvClosure {
+    UvClosure {
+        cargo: Some("/tc/cargo".to_owned()),
+        rustc: Some("/tc/rustc".to_owned()),
+        ..Default::default()
+    }
+}
+
+fn cargo_env() -> Vec<(String, String)> {
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
+    let home = cache.join("dx").join("update").join("cargo").join("home");
+    vec![
+        ("CARGO_HOME".to_owned(), home.to_string_lossy().into_owned()),
+        ("RUSTC".to_owned(), "/tc/rustc".to_owned()),
+        (
+            "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
+            "fallback".to_owned(),
+        ),
+    ]
+}
+
+fn cargo_run(dir: &str, command: &[&str]) -> Vec<String> {
     let dir = if dir == "." { ws_arg() } else { dir_arg(dir) };
     let manifest = format!("{dir}/Cargo.toml");
     [
-        head.argv("run"),
-        strings(&["@rules_dx//rust:cargo", "--"]),
+        strings(&["/tc/cargo"]),
         strings(command),
         strings(&["--manifest-path", &manifest]),
     ]
@@ -294,12 +315,7 @@ pub(super) fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
-    let head = BazelHead::new(
-        vec!["--config=dx_build_dev".to_owned()],
-        vec![],
-        vec!["--output_base=/ob".to_owned()],
-    );
+fn configured_cargo_update_runs_the_toolchain_cargo_without_loading_the_hub() {
     for (set, dir) in [
         (cargo_set("crates", "apps/rs", "crates"), "apps/rs"),
         (cargo_set("root", ".", "crates"), "."),
@@ -310,33 +326,48 @@ fn configured_cargo_update_runs_the_hermetic_cargo_on_the_set_manifest() {
             &Selection::Full,
             false,
             false,
-            &head,
-            &UvClosure::default(),
+            &no_head(),
+            &cargo_tools(),
         )
         .expect("cargo update");
         assert_eq!(
             planned,
             BackendPlan::Run {
-                argv: cargo_run(&head, dir, &["update"]),
-                env: Vec::new(),
+                argv: cargo_run(dir, &["update"]),
+                env: cargo_env(),
             },
             "{}",
             set.name
         );
         let BackendPlan::Run { argv, .. } = planned else {
-            panic!("cargo update runs bazel");
+            panic!("cargo update runs the cargo binary");
         };
-        assert!(runs_bazel(&argv));
-        let verb = argv.iter().position(|arg| arg == "run").expect("verb");
-        assert!(
-            argv.iter().position(|arg| arg == "--output_base=/ob") < Some(verb),
-            "{argv:?}"
-        );
+        assert!(!runs_bazel(&argv), "{argv:?}");
     }
 }
 
 #[test]
-fn configured_cargo_update_names_the_consumer_rules_dx_repo() {
+fn configured_cargo_update_without_resolved_tools_names_the_missing_cargo() {
+    let error = plan_configured(
+        ws(),
+        &cargo_set("crates", ".", "crates"),
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &UvClosure {
+            cargo_detail: Some("exit 1: no toolchain".to_owned()),
+            ..Default::default()
+        },
+    )
+    .expect_err("no cargo");
+    let text = error.to_string();
+    assert!(text.contains("DX_CARGO_BIN"), "{text}");
+    assert!(text.contains("exit 1: no toolchain"), "{text}");
+}
+
+#[test]
+fn cargo_tool_labels_name_the_consumer_rules_dx_repo() {
     let scratch = dx_test_scratch::tempdir("cargo_backend");
     let workspace = scratch.path();
     std::fs::write(
@@ -344,23 +375,12 @@ fn configured_cargo_update_names_the_consumer_rules_dx_repo() {
         "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"dx\")\n",
     )
     .expect("module");
-    let planned = plan_configured(
-        workspace,
-        &cargo_set("crates", ".", "crates"),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
-    .expect("cargo update");
-    let BackendPlan::Run { argv, .. } = planned else {
-        panic!("cargo update runs bazel");
-    };
-    assert!(argv.contains(&"@dx//rust:cargo".to_owned()), "{argv:?}");
-    assert!(
-        !argv.iter().any(|arg| arg.starts_with("@rules_dx//")),
-        "{argv:?}"
+    assert_eq!(
+        cargo_tool_labels(workspace),
+        (
+            "@dx//rust:cargo_binary".to_owned(),
+            "@dx//rust:rustc_binary".to_owned()
+        )
     );
 }
 
@@ -497,16 +517,12 @@ fn configured_cargo_package_update_names_each_crate() {
             false,
             false,
             &no_head(),
-            &UvClosure::default()
+            &cargo_tools()
         )
         .expect("cargo package plan"),
         BackendPlan::Run {
-            argv: cargo_run(
-                &no_head(),
-                "apps/rs",
-                &["update", "-p", "serde", "-p", "full"]
-            ),
-            env: Vec::new(),
+            argv: cargo_run("apps/rs", &["update", "-p", "serde", "-p", "full"]),
+            env: cargo_env(),
         }
     );
 }

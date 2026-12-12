@@ -32,6 +32,18 @@ alias(
 )
 
 alias(
+    name = "cargo_binary",
+    actual = "@rules_rust//cargo:current_cargo_toolchain",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "rustc_binary",
+    actual = "@rules_rust//rust/toolchain:current_rustc_files",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "prost",
     actual = "@rules_rs//rs/private/prost:prost",
     visibility = ["//visibility:public"],

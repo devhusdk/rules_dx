@@ -4,7 +4,6 @@ use crate::test_support::Harness;
 use crate::test_support::event_kinds;
 use crate::test_support::events_of_kind;
 use crate::test_support::json_events;
-use dx_update::backend;
 
 const CARGO_A: &str =
     "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
@@ -42,8 +41,10 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     assert_eq!(read(&harness, "rs/b/Cargo.toml"), CARGO_B);
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
-    assert!(
-        runs[0].contains(&backend::cargo_label("rules_dx")),
+    let cargo = std::env::temp_dir().join("DX_CARGO_BIN");
+    assert_eq!(
+        runs[0].first(),
+        Some(&cargo.to_string_lossy().into_owned()),
         "{:?}",
         runs[0]
     );
@@ -60,7 +61,12 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
         "{:?}",
         runs[0]
     );
-    assert_eq!(*harness.seen_env.borrow(), vec![Vec::new()]);
+
+    assert!(
+        harness.seen_env.borrow()[0]
+            .iter()
+            .any(|(key, _)| key == "CARGO_HOME"),
+    );
     assert_eq!(*harness.seen_cwd.borrow(), vec![harness.workspace.clone()]);
 }
 

@@ -406,7 +406,15 @@ impl<C: Cli> Harness<C> {
             io_error: false,
             launch_codes: Vec::new(),
             patch: None,
-            pinned_tools: BTreeMap::new(),
+            pinned_tools: ["DX_CARGO_BIN", "DX_RUSTC_BIN"]
+                .into_iter()
+                .map(|var| {
+                    (
+                        var.to_owned(),
+                        dx_process::PinnedVar::Path(std::env::temp_dir().join(var)),
+                    )
+                })
+                .collect(),
             proc_root: PathBuf::from("/proc"),
             query: ScriptQuery {
                 calls: RefCell::new(Vec::new()),

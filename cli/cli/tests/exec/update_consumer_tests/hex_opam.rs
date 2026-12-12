@@ -12,28 +12,29 @@ const OPAM_FILE: &str = "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {>= \"
 fn hex_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, HEX_MODULE, false);
     harness.write_source("third_party/elixir/mix.exs", "defmodule App do\nend\n");
-    harness.write_source("third_party/elixir/hex.lock.json", "%{}\n");
+    harness.write_source("third_party/elixir/mix.lock", "%{}\n");
+    harness.write_source("third_party/elixir/hex.lock.json", "{}\n");
     harness
 }
 
 #[test]
-fn consumer_hex_check_reports_drift_and_apply_writes_only_mix_lock() {
+fn consumer_hex_check_reports_drift_and_apply_writes_mix_lock_then_the_hub_lock() {
     let harness = hex_harness("hex-apply");
     let runner = ScriptRunner::new(&[]);
-    stage(&runner, &[("hex.lock.json", "%{\"jason\" => 1}\n")]);
+    stage(&runner, &[("mix.lock", "%{\"jason\" => 1}\n")]);
     let (code, out, err) = run_with(&["update", "deps"], &runner, &harness);
     assert_ne!(code, 0i32, "{out}{err}");
     assert_eq!(
-        read_bytes(&harness, "third_party/elixir/hex.lock.json"),
+        read_bytes(&harness, "third_party/elixir/mix.lock"),
         b"%{}\n"
     );
 
     let runner_2 = ScriptRunner::new(&[]);
-    stage(&runner_2, &[("hex.lock.json", "%{\"jason\" => 1}\n")]);
+    stage(&runner_2, &[("mix.lock", "%{\"jason\" => 1}\n")]);
     let (code_7, out_2, err_7) = run_with(&["update", "--apply", "deps"], &runner_2, &harness);
     assert_eq!(code_7, 0i32, "{out_2}{err_7}");
     assert_eq!(
-        read_bytes(&harness, "third_party/elixir/hex.lock.json"),
+        read_bytes(&harness, "third_party/elixir/mix.lock"),
         b"%{\"jason\" => 1}\n"
     );
     assert_eq!(
@@ -41,7 +42,19 @@ fn consumer_hex_check_reports_drift_and_apply_writes_only_mix_lock() {
         b"defmodule App do\nend\n"
     );
     let launches = runner_2.launches.borrow();
-    assert!(launches[0].argv.iter().any(|arg| arg == "deps.update"));
+    let mix = launches
+        .iter()
+        .position(|run| run.argv.iter().any(|arg| arg == "deps.update"))
+        .expect("mix deps.update");
+    let hub = launches
+        .iter()
+        .position(|run| {
+            run.argv
+                .iter()
+                .any(|arg| arg == "@rules_dx//elixir/private/tools/lock")
+        })
+        .expect("hub lock refresh");
+    assert!(mix < hub, "{launches:?}");
 }
 
 fn opam_harness(name: &str) -> Harness {

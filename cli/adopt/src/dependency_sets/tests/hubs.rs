@@ -240,9 +240,14 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
     )
     .expect("freeze");
+    fs::write(
+        root.join("hs/cabal.project"),
+        "packages: https://hackage.haskell.org/package/safe-tool-1.0/safe-tool-1.0.tar.gz\n  .\nindex-state: 2026-10-01T00:00:00Z\n",
+    )
+    .expect("project");
     let sidecar = |safe: &str| {
         format!(
-            "{{\"packages\":[{{\"name\":\"base\",\"version\":\"4.20.2.0\"}},{{\"name\":\"safe\",\"version\":\"{safe}\"}}]}}"
+            "{{\"packages\":[{{\"name\":\"base\",\"version\":\"4.20.2.0\"}},{{\"name\":\"safe\",\"version\":\"{safe}\"}},{{\"name\":\"safe-tool\",\"version\":\"1.0\",\"archives\":[{{\"urls\":[\"https://hackage.haskell.org/package/safe-tool-1.0/safe-tool-1.0.tar.gz\"]}}]}}]}}"
         )
     };
     let set = ResolvedSet {

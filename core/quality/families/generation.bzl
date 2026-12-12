@@ -3,6 +3,7 @@
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
 load("//thrift/private:defs.bzl", "ThriftInfo")
 
@@ -88,10 +89,8 @@ SHARD_SPECS = {
 }
 
 def _flatc_line(f):
-    ws_path = f.short_path
-    if ws_path.startswith("../"):
-        ws_path = "_external/" + ws_path[3:]
-    if ".." in ws_path.split("/"):
+    ws_path = native_config_scratch_rel(f.short_path)
+    if ws_path == None:
         return None
     return ws_path + "\t" + f.path
 

@@ -1,7 +1,7 @@
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_files")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
 
 package(default_testonly = True)
 
@@ -35,26 +35,12 @@ cc_toolchain_binary(
 )
 
 [
-    rust_test(
+    dx_cross_case(
         name = lang + "_test",
         size = "small",
-        srcs = [
-            "//tools/testing/conformance:cross_test.rs",
-            "//tools/testing/conformance:runfiles_manifest.rs",
-        ],
-        crate_root = "//tools/testing/conformance:cross_test.rs",
-        data = [":" + lang],
-        env = {
-            "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths :%s)" % lang,
-            "DX_CONFORMANCE_TEXT": "windows_x86_64",
-        },
+        platform = "windows_x86_64",
+        subject = ":" + lang,
         target_compatible_with = _LINUX_X86_64,
-        deps = [
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-            "//tools/testing/image:dx_testing_image",
-            "//tools/testing/msix:dx_testing_msix",
-        ],
     )
     for lang in _LANGS + ["rust_opt"]
 ]

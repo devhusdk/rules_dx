@@ -235,7 +235,7 @@ CI, `--quiet` and `--here` skip this check. It cannot see a new codegen target, 
 ## Test details
 
 - Args after `--` reach the test binary through Bazel. `--test_arg` works on `test` and `coverage` only.
-- `--test_filter` stays a Bazel option. For `rust_test` targets that use libtest, dx also passes it to the test binary.
+- `--test_filter` stays a Bazel option. For `rust_test` targets that use libtest, and `native_test` targets wrapping one, dx also passes it to the test binary.
 - Tests run once. Only tests marked flaky retry, up to three attempts. A pass after a retry reports `passed_after_retry`.
 - To retry one test: `dx test <label> -- --flaky_test_attempts=3`.
 - A test Bazel skipped has outcome `skipped`.

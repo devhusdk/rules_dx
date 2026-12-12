@@ -269,10 +269,17 @@ fn cc_pair_checks_sha256_through_the_shared_body() {
     assert!(err.contains("stale sha256"), "{err}");
 }
 
+fn lock_root(root: &Path, eco: Language) -> PathBuf {
+    match eco {
+        Language::Java | Language::Kotlin | Language::Scala => root.join("maven"),
+        _ => root.join(eco_dir(eco)),
+    }
+}
+
 fn consistency(eco: Language, case: &str) -> i32 {
     let root = testdata_root();
     let man = root.join(eco_dir(eco)).join(case).join(manifest_name(eco));
-    let lock = root.join(eco_dir(eco)).join(case).join(lock_name(eco));
+    let lock = lock_root(&root, eco).join(case).join(lock_name(eco));
     let mut out = String::new();
     let mut err = String::new();
     exit_code(cmd_consistency(eco, &man, &lock, &mut out, &mut err))

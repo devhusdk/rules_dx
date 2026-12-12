@@ -27,7 +27,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_buildifier"),
         "engine": "split",
         "kind": "file",
-        "resources": "light",
+        "resources": "tiny",
         "shard": "core",
     },
     "docstrfmt": {
@@ -64,7 +64,7 @@ TOOLS = {
         "engine": "split",
         "kind": "file",
         "reads_sources": True,
-        "resources": "light",
+        "resources": "tiny",
         "shard": "core",
         "split_typecheck": True,
     },

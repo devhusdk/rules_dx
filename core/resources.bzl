@@ -6,6 +6,10 @@ def dx_bundler_resources(_os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""
     return {"cpu": 1, "memory": 512}
 
+def dx_tiny_resources(_os_name, _inputs_size):
+    """Resource set for actions that run one native single-binary tool measured below 25 MB and 30 ms."""
+    return {"cpu": 0.25, "memory": 64}
+
 def dx_light_resources(_os_name, _inputs_size):
     """Resource set for actions that run only native single-binary tools."""
     return {"cpu": 1, "memory": 512}
@@ -26,17 +30,18 @@ def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request in a persistent worker."""
     return {"cpu": 0.25, "memory": 64}
 
-DX_QUALITY_TIERS = ["light", "medium", "heavy"]
+DX_QUALITY_TIERS = ["tiny", "light", "medium", "heavy"]
 
 _DX_QUALITY_TIER_RESOURCES = {
     "heavy": dx_heavy_resources,
     "light": dx_light_resources,
     "medium": dx_medium_resources,
+    "tiny": dx_tiny_resources,
 }
 
 def dx_quality_resource_set(tiers):
     """Returns the top-level resource_set callback for the highest-ranked tier in tiers."""
-    rank = 0
+    rank = DX_QUALITY_TIERS.index("light") if not tiers else 0
     for tier in tiers:
         if tier not in DX_QUALITY_TIERS:
             fail("dx_quality_resource_set: unknown tier '%s'" % tier)

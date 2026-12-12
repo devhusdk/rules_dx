@@ -1,9 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
+    "grpcio_tools_spawn_call.patch",
     "pyproject.toml",
     "uv.lock",
 ])
@@ -24,4 +26,21 @@ real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
+)
+
+python_test(
+    name = "spawn_patch_test",
+    size = "small",
+    srcs = ["spawn_patch_test.py"],
+    data = [
+        ":grpcio_tools_spawn_call.patch",
+        "@sdist__grpcio_tools__2f02a2256a659558//file",
+    ],
+    env = {
+        "PATCH": "$(rootpath :grpcio_tools_spawn_call.patch)",
+        "SDIST": "$(rootpath @sdist__grpcio_tools__2f02a2256a659558//file)",
+    },
+    main = "spawn_patch_test.py",
+    runner = "plain",
+    target_compatible_with = ["@platforms//os:linux"],
 )

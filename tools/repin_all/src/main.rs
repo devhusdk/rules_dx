@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
-use runfiles::Runfiles;
 
 const RUNFILES_VARS: [&str; 3] = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "JAVA_RUNFILES"];
 
@@ -56,10 +55,22 @@ fn main() -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1u8))
 }
 
+fn open_runfiles() -> io::Result<dx_path::Resolver> {
+    let resolved = dx_path::Resolver::for_environment();
+    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
+        return resolved;
+    }
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
+}
+
 fn resolve_dx() -> Option<PathBuf> {
     let rel = env::var("DX_REPIN_DX").ok().filter(|rel| !rel.is_empty())?;
-    let runfiles = Runfiles::create().ok()?;
-    runfiles.rlocation(rel).filter(|path| path.exists())
+    let resolver = open_runfiles().ok()?;
+    resolver.lookup(&rel).ok().filter(|path| path.exists())
 }
 
 fn names_output_base(args: &[OsString]) -> bool {

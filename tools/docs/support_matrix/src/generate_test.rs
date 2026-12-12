@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use runfiles as _;
     use serde as _;
     use support_matrix::runfiles_source::RunfilesSource;
     use support_matrix::{

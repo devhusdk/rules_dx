@@ -41,7 +41,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "@rules_rust//rust/runfiles",
+        "//cli/path:dx_path",
     ],
 )
 
@@ -67,7 +67,6 @@ rust_test(
         normal_dev = True,
     ) + [
         ":support_matrix",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

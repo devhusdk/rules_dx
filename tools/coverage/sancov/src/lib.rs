@@ -2,6 +2,7 @@ use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -12,9 +13,23 @@ use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, 
 
 const TOOL_TIMEOUT: Duration = Duration::from_mins(10);
 
-fn resolve(runfiles: &runfiles::Runfiles, var: &str) -> Result<PathBuf, String> {
+fn open_runfiles() -> io::Result<dx_path::Resolver> {
+    let resolved = dx_path::Resolver::for_environment();
+    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
+        return resolved;
+    }
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
+}
+
+fn resolve(resolver: &dx_path::Resolver, var: &str) -> Result<PathBuf, String> {
     let key = env::var(var).map_err(|error| format!("{var}: {error}"))?;
-    runfiles::rlocation!(runfiles, &key).ok_or_else(|| format!("cannot resolve {var}={key}"))
+    resolver
+        .lookup(&key)
+        .map_err(|error| format!("cannot resolve {var}={key}: {error}"))
 }
 
 fn checked(command: &mut Command, input: Option<&[u8]>, what: &str) -> Result<Vec<u8>, String> {
@@ -65,7 +80,7 @@ fn symbolize(
 }
 
 fn run(args: &[OsString]) -> Result<u8, String> {
-    let runfiles = runfiles::Runfiles::create().map_err(|error| format!("runfiles: {error}"))?;
+    let runfiles = open_runfiles().map_err(|error| format!("runfiles: {error}"))?;
     let test = resolve(&runfiles, "DX_SANCOV_UPSTREAM")?;
     let coverage_dir = env::var_os("COVERAGE_DIR").filter(|dir| !dir.is_empty());
     let scratch = env::var_os("TEST_TMPDIR")

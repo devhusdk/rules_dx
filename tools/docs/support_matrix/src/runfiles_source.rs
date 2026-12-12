@@ -1,10 +1,23 @@
 use core::fmt;
+use std::{env, io};
 
 use crate::{Source, SupportMatrixError};
 use dx_atomic_fs::path_io;
 
 pub struct RunfilesSource {
-    runfiles: runfiles::Runfiles,
+    resolver: dx_path::Resolver,
+}
+
+fn open_runfiles() -> io::Result<dx_path::Resolver> {
+    let resolved = dx_path::Resolver::for_environment();
+    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
+        return resolved;
+    }
+    resolved.or_else(|error| {
+        env::current_exe()
+            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
+            .map_err(|_unlocated| error)
+    })
 }
 
 impl fmt::Debug for RunfilesSource {
@@ -17,8 +30,8 @@ impl fmt::Debug for RunfilesSource {
 impl RunfilesSource {
     #[inline]
     pub fn create() -> Result<Self, SupportMatrixError> {
-        runfiles::Runfiles::create()
-            .map(|runfiles| Self { runfiles })
+        open_runfiles()
+            .map(|resolver| Self { resolver })
             .map_err(SupportMatrixError::Runfiles)
     }
 }
@@ -30,7 +43,7 @@ impl Source for RunfilesSource {
             Some(external) => external.replacen('/', "+/", 1),
             None => format!("_main/{path}"),
         };
-        let Some(found) = self.runfiles.rlocation(&key) else {
+        let Ok(found) = self.resolver.lookup(&key) else {
             return Err(SupportMatrixError::NotInRunfiles {
                 path: path.to_owned(),
             });

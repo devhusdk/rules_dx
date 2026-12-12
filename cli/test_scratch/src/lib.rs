@@ -239,6 +239,16 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
     }
 }
 
+/// Runs `git` like [`git`] and returns its trimmed stdout, panicking with the error on failure.
+#[inline]
+#[must_use]
+pub fn git_ok(root: &Path, sandbox: &Path, args: &[&str]) -> String {
+    match git(root, sandbox, args) {
+        Ok(stdout) => stdout,
+        Err(error) => panic!("{error}"),
+    }
+}
+
 /// Runs `git init --quiet --initial-branch=main` in `root`, panicking on failure.
 #[inline]
 pub fn init_main(root: &Path, sandbox: &Path) {

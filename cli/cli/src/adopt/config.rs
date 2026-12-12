@@ -418,9 +418,7 @@ mod tests {
     #[test]
     fn override_copies_the_base_behind_a_header() {
         let scratch = workspace(FILES);
-        let git = |args: &[&str]| {
-            dx_test_scratch::git(scratch.path(), scratch.path(), args).expect("git")
-        };
+        let git = |args: &[&str]| dx_test_scratch::git_ok(scratch.path(), scratch.path(), args);
         let _unused = git(&["init", "-q"]);
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");

@@ -612,10 +612,6 @@ mod tests {
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
     }
 
-    fn git(root: &Path, args: &[&str]) {
-        let _output = dx_test_scratch::git(root, sandbox_of(root), args).unwrap();
-    }
-
     fn big() -> Vec<u8> {
         vec![0u8; usize::try_from(MAX_FILE_BYTES + 1).expect("size")]
     }
@@ -649,14 +645,38 @@ mod tests {
             )),
             b"{}",
         );
-        git(&root, &["add", "-f", "-A"]);
-        git(&root, &["commit", "-q", "-m", "legacy"]);
-        git(&root, &["switch", "-q", "-c", "feature"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["add", "-f", "-A"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["commit", "-q", "-m", "legacy"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["switch", "-q", "-c", "feature"],
+        ));
         dx_testing::write(&root.join("src/lib.rs"), b"x");
-        git(&root, &["add", "-A"]);
-        git(&root, &["commit", "-q", "-m", "work"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["add", "-A"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["commit", "-q", "-m", "work"],
+        ));
         assert_eq!(found(&root), Vec::<String>::new());
-        git(&root, &["switch", "-q", "main"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["switch", "-q", "main"],
+        ));
         assert!(
             scan_isolated(&root)
                 .expect("scan")
@@ -668,12 +688,24 @@ mod tests {
     #[test]
     fn output_is_flagged_committed_staged_and_untracked() {
         let root = repo_on_main();
-        git(&root, &["switch", "-q", "-c", "feature"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["switch", "-q", "-c", "feature"],
+        ));
         dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
-        git(&root, &["add", "-f", "-A"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["add", "-f", "-A"],
+        ));
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
-        git(&root, &["commit", "-q", "-m", "oops"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["commit", "-q", "-m", "oops"],
+        ));
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
     }
 
@@ -689,9 +721,21 @@ mod tests {
     fn modified_files_are_only_size_checked() {
         let root = repo_on_main();
         dx_testing::write(&root.join("target/x"), b"x");
-        git(&root, &["add", "-f", "-A"]);
-        git(&root, &["commit", "-q", "-m", "legacy"]);
-        git(&root, &["switch", "-q", "-c", "feature"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["add", "-f", "-A"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["commit", "-q", "-m", "legacy"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["switch", "-q", "-c", "feature"],
+        ));
         dx_testing::write(&root.join("target/x"), b"y");
         assert_eq!(found(&root), Vec::<String>::new());
         dx_testing::write(&root.join("target/x"), big());
@@ -701,7 +745,11 @@ mod tests {
     #[test]
     fn allow_file_exempts_both_rules() {
         let root = repo_on_main();
-        git(&root, &["switch", "-q", "-c", "feature"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["switch", "-q", "-c", "feature"],
+        ));
         dx_testing::write(&root.join("target/a"), b"x");
         dx_testing::write(&root.join("big.bin"), big());
         dx_testing::write(&root.join("vendor/big2.bin"), big());
@@ -719,8 +767,16 @@ mod tests {
     fn symlinks_to_large_files_pass() {
         let root = repo_on_main();
         dx_testing::write(&root.join("outside.bin"), big());
-        git(&root, &["add", "-A"]);
-        git(&root, &["commit", "-q", "-m", "big"]);
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["add", "-A"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            &root,
+            sandbox_of(&root),
+            &["commit", "-q", "-m", "big"],
+        ));
         std::os::unix::fs::symlink("outside.bin", root.join("link.bin")).expect("link");
         assert_eq!(found(&root), Vec::<String>::new());
     }

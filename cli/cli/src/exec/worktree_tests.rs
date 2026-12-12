@@ -106,7 +106,7 @@ fn release_keeps_a_preset_this_dx_would_write_differently() {
     for dir in [&main, &base.join("tmp"), &main.join(".dx")] {
         fs::create_dir_all(dir).expect("dir");
     }
-    let git = |dir: &Path, args: &[&str]| dx_test_scratch::git(dir, base, args).unwrap();
+    let git = |dir: &Path, args: &[&str]| dx_test_scratch::git_ok(dir, base, args);
     drop(git(
         base,
         &[

@@ -752,6 +752,13 @@ fn main() -> ExitCode {
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
+fn require_windows_for_console_flags(plan: &Plan, windows: bool) -> Result<(), Failure> {
+    if !windows && (plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl) {
+        return Err(fail(EXIT_USAGE, "the console Ctrl-C flags need windows"));
+    }
+    Ok(())
+}
+
 fn run() -> Result<i32, Failure> {
     if let Some(dir) = env::var_os(BAZEL_DIR).filter(|dir| !dir.is_empty()) {
         return run_fake_bazel(Path::new(&dir));
@@ -792,10 +799,7 @@ fn run() -> Result<i32, Failure> {
             })?;
         }
     }
-    #[cfg(not(windows))]
-    if plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl {
-        return Err(fail(EXIT_USAGE, "the console Ctrl-C flags need windows"));
-    }
+    require_windows_for_console_flags(&plan, cfg!(windows))?;
     check_environment(&plan)?;
     let _alive = match plan.alive_lock.as_deref().map(hold_alive_lock) {
         Some(Err(error)) => {
@@ -849,4 +853,83 @@ fn run() -> Result<i32, Failure> {
         ));
     }
     Ok(exit_code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EXIT_USAGE, parse, require_windows_for_console_flags};
+
+    fn rejected(arg: &str) -> String {
+        parse(&[arg.to_owned()]).expect_err(arg)
+    }
+
+    #[test]
+    fn a_missing_value_is_rejected() {
+        for arg in [
+            "--exit-code",
+            "--stdout-bytes",
+            "--require-env",
+            "--forbid-env",
+            "--print-env",
+            "--marker",
+            "--descendant-marker",
+            "--alive-lock",
+            "--descendant-alive-lock",
+            "--ctrl-c-console",
+        ] {
+            assert!(rejected(arg).contains("needs a value"), "{arg}");
+        }
+        for arg in ["--alive-lock=", "--descendant-alive-lock="] {
+            assert!(rejected(arg).contains("needs a path"), "{arg}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_value_is_rejected() {
+        for arg in ["--exit-code=abc", "--exit-code=256", "--sleep-ms=-1"] {
+            assert!(!rejected(arg).is_empty(), "{arg}");
+        }
+        assert!(rejected("--nope=1").contains("unknown flag --nope"));
+        assert!(rejected("--ctrl-c-console=abc").contains("needs a number"));
+    }
+
+    #[test]
+    fn a_switch_with_a_value_is_rejected() {
+        for arg in [
+            "--print-cwd=1",
+            "--print-argv=",
+            "--spawn-descendant=yes",
+            "--detached-descendant=1",
+            "--ignore-console-ctrl=1",
+        ] {
+            assert!(rejected(arg).contains("takes no value"), "{arg}");
+        }
+    }
+
+    #[test]
+    fn the_console_ctrl_flags_parse() {
+        let plan = parse(&[
+            "--ctrl-c-console=7".to_owned(),
+            "--ignore-console-ctrl".to_owned(),
+        ])
+        .expect("valid flags");
+        assert_eq!(plan.ctrl_c_console, Some(7));
+        assert!(plan.ignore_console_ctrl);
+    }
+
+    #[test]
+    fn the_console_ctrl_flags_need_windows() {
+        for arg in ["--ctrl-c-console=1", "--ignore-console-ctrl"] {
+            let plan = parse(&[arg.to_owned()]).expect(arg);
+            let failure = require_windows_for_console_flags(&plan, false).expect_err(arg);
+            assert_eq!(failure.code, EXIT_USAGE, "{arg}");
+            assert!(failure.message.contains("need windows"), "{arg}");
+            assert!(
+                require_windows_for_console_flags(&plan, true).is_ok(),
+                "{arg}"
+            );
+        }
+        let plain = parse(&[]).expect("no flags");
+        assert!(require_windows_for_console_flags(&plain, false).is_ok());
+    }
 }

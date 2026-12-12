@@ -64,7 +64,7 @@ fn module(version: &str) -> String {
 }
 
 fn workspace(module_text: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("dx-shim-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-shim-");
     fs::write(dir.path().join("MODULE.bazel"), module_text).expect("module");
     dir
 }
@@ -144,7 +144,7 @@ fn source_overrides_of_rules_dx_build_from_source() {
 
 #[test]
 fn no_module_needs_dx_version() {
-    let dir = dx_test_scratch::scratch("dx-shim-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-shim-");
     if find_module_file(dir.path()).is_some() {
         return;
     }
@@ -430,7 +430,7 @@ fn sysctl_with<'set>(
 #[test]
 fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
     let dir = workspace(&module("1.2.3"));
-    let cache = dx_test_scratch::scratch("dx-shim-").expect("cache");
+    let cache = dx_test_scratch::tempdir("dx-shim-");
     let cache_dir = cache.path().to_str().expect("utf8");
     for set in [
         &[("hw.optional.arm64", "1\n")][..],

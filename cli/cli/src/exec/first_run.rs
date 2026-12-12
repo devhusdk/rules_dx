@@ -188,7 +188,7 @@ mod tests {
         }
 
         fn new() -> Self {
-            let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-first-run-");
             let home = scratch.path().join("home");
             let workspace = scratch.path().join("ws");
             fs::create_dir_all(&home).expect("home");

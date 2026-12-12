@@ -1,5 +1,5 @@
 use super::*;
-use dx_test_scratch::{scratch, write};
+use dx_test_scratch::{tempdir, write};
 
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -46,7 +46,7 @@ const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives 
 const DEV_ONLY: [&str; 2] = ["avro-cpp", "gcc_toolchain"];
 
 fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, UserPatches) {
-    let dir = scratch("user_patches").unwrap();
+    let dir = tempdir("user_patches");
     write(dir.path(), MODULE_FILE, module).unwrap();
     let plan = plan_with(dir.path(), modules).expect("plan");
     (dir, plan)
@@ -137,7 +137,7 @@ fn rewrites_only_the_lines_a_patch_adds() {
 #[test]
 fn keeps_the_include_out_of_the_users_own_calls() {
     let module = format!("{INCLUDING}bazel_dep(name = \"foo\", version = \"2.0.0\")\n");
-    let dir = scratch("user_patches_include").unwrap();
+    let dir = tempdir("user_patches_include");
     write(dir.path(), MODULE_FILE, &module).unwrap();
     write(dir.path(), INCLUDE, FOO_INCLUDE).unwrap();
     let plan = plan_with(dir.path(), &[FOO]).expect("plan");
@@ -154,7 +154,7 @@ fn keeps_the_include_out_of_the_users_own_calls() {
 
 #[test]
 fn removes_files_it_did_not_write() {
-    let dir = scratch("user_patches_stale").unwrap();
+    let dir = tempdir("user_patches_stale");
     write(dir.path(), MODULE_FILE, CONSUMER).unwrap();
     write(dir.path(), "third_party/rules_dx/old.patch", "x\n").unwrap();
     let plan = plan_with(dir.path(), &[FOO]).expect("plan");

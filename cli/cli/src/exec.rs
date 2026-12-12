@@ -628,7 +628,7 @@ mod tests {
         unclaimed: bool,
         gone: bool,
     ) -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-exec-lease-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-exec-lease-");
         let slot = scratch.path().join("pool").join("1");
         fs::create_dir_all(&slot).expect("slot");
         fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");

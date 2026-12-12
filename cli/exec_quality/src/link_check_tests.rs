@@ -104,7 +104,7 @@ fn prepare_rejects_bad_json() {
 
 #[test]
 fn run_reports_a_failed_request_as_a_problem() {
-    let dir = dx_test_scratch::scratch("dx-link-check-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-link-check-");
     let requests = vec![("pkg/a-request.json".to_owned(), request())];
     let outcome = run(&requests, &roots(), dir.path(), "t", &|_, _| {
         Err("boom".to_owned())
@@ -117,7 +117,7 @@ fn run_reports_a_failed_request_as_a_problem() {
 
 #[test]
 fn run_returns_the_runner_output_and_removes_its_files() {
-    let dir = dx_test_scratch::scratch("dx-link-check-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-link-check-");
     let requests = vec![("a".to_owned(), request())];
     let outcome = run(&requests, &roots(), dir.path(), "t", &|request, output| {
         let _unused = fs::read(request).unwrap();
@@ -129,7 +129,7 @@ fn run_returns_the_runner_output_and_removes_its_files() {
 
 #[test]
 fn run_names_a_malformed_request() {
-    let dir = dx_test_scratch::scratch("dx-link-check-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-link-check-");
     let requests = vec![("a".to_owned(), b"{".to_vec())];
     let outcome = run(&requests, &roots(), dir.path(), "t", &|_, _| Ok(()));
     assert_eq!(outcome.problems.len(), 1);
@@ -150,7 +150,7 @@ fn online_replay_reports_a_broken_link_on_a_local_server() {
     let lychee =
         path::absolute(dx_testing::env_file("DX_TEST_LYCHEE")).expect("absolute lychee path");
     let base = dx_exec_quality_testing::serve_links();
-    let exec = dx_test_scratch::scratch("dx-link-check-").unwrap();
+    let exec = dx_test_scratch::tempdir("dx-link-check-");
     fs::create_dir_all(exec.path().join("docs")).unwrap();
     fs::write(
         exec.path().join("docs/README.md"),
@@ -161,7 +161,7 @@ fn online_replay_reports_a_broken_link_on_a_local_server() {
         output_base: exec.path().join("output_base"),
         execution_root: exec.path().to_path_buf(),
     };
-    let scratch = dx_test_scratch::scratch("dx-link-check-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-link-check-");
     let requests = vec![(
         "docs/readme-request.json".to_owned(),
         dx_exec_quality_testing::online_link_request(&lychee),

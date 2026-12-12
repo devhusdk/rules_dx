@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn managed_generation_dir_guards_foreign_state() {
-        let workspace = dx_test_scratch::scratch("dx-exec-test-managed-gendir-ws-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-test-managed-gendir-ws-");
         let workspace_3 = workspace.path();
         let hex = "ab".repeat(32);
         let (first, _lease) =
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn managed_generation_dir_create_failure_surfaces() {
-        let workspace = dx_test_scratch::scratch("dx-exec-test-managed-gendir-create-ws-").unwrap();
+        let workspace = dx_test_scratch::tempdir("dx-exec-test-managed-gendir-create-ws-");
         let workspace_2 = workspace.path();
         fs::create_dir_all(state::local_dir(workspace_2)).expect("dx dir");
         fs::write(

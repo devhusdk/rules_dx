@@ -27,7 +27,7 @@ fn cli(temp: &Path, invocation_id: &str) -> Cli {
 
 #[test]
 fn the_comment_is_written_and_appended_to_the_step_summary() {
-    let scratch = dx_test_scratch::scratch("coverage-summary").unwrap();
+    let scratch = dx_test_scratch::tempdir("coverage-summary");
     let temp = scratch.path();
     fs::create_dir_all(temp.join("dx-reports/coverage")).expect("reports dir");
     fs::create_dir_all(temp.join("dx-reports/test")).expect("profile dir");
@@ -66,7 +66,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
 
 #[test]
 fn an_empty_runner_temp_renders_unknown_and_not_run() {
-    let scratch = dx_test_scratch::scratch("coverage-summary-empty").unwrap();
+    let scratch = dx_test_scratch::tempdir("coverage-summary-empty");
     let cli = cli(scratch.path(), "");
     let body = render(&inputs(&cli));
     assert!(body.contains("Gate exit: unknown "), "{body}");
@@ -85,7 +85,7 @@ fn every_required_flag_is_required() {
 
 #[test]
 fn a_non_utf8_input_is_read_lossily_not_dropped() {
-    let scratch = dx_test_scratch::scratch("coverage-summary-lossy").unwrap();
+    let scratch = dx_test_scratch::tempdir("coverage-summary-lossy");
     let temp = scratch.path();
     fs::write(temp.join("dx_coverage.rc"), b"0\n\xff").expect("rc");
     let body = render(&inputs(&cli(temp, "")));
@@ -94,7 +94,7 @@ fn a_non_utf8_input_is_read_lossily_not_dropped() {
 
 #[test]
 fn a_write_failure_names_the_path() {
-    let scratch = dx_test_scratch::scratch("coverage-summary-fail").unwrap();
+    let scratch = dx_test_scratch::tempdir("coverage-summary-fail");
     let temp = scratch.path();
     let mut args = cli(temp, "");
     args.runner_temp = temp.join("missing");

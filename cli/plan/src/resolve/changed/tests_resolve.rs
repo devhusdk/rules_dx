@@ -16,7 +16,7 @@ fn affected_matches_plain_resolve_for_attributed_files() {
     let mut affected_targets = Vec::new();
     let mut resolved_targets = Vec::new();
     for _ in 0i32..2i32 {
-        let scratch = dx_test_scratch::scratch("dx-changed-parity-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-changed-parity-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -57,7 +57,7 @@ fn affected_matches_plain_resolve_for_attributed_files() {
 
 #[test]
 fn resolve_rejects_deleted_paths_that_affected_widens() {
-    let scratch = dx_test_scratch::scratch("dx-changed-deleted-parity-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-deleted-parity-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     let err = resolve(&strings(&["pkg/gone.py"]), &workspace, &NeverQuery, &[])
@@ -83,7 +83,7 @@ fn resolve_rejects_deleted_paths_that_affected_widens() {
 
 #[test]
 fn control_names_fail_before_any_query() {
-    let scratch = dx_test_scratch::scratch("dx-changed-control-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-control-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "pkg/BUILD.bazel", "").unwrap();
     write(&workspace, "pkg/ok.py", "x = 1\n").unwrap();
@@ -106,7 +106,7 @@ fn control_names_fail_before_any_query() {
 
 #[test]
 fn escaping_paths_fail_before_any_query() {
-    let scratch = dx_test_scratch::scratch("dx-changed-escape-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-escape-");
     let workspace = scratch.path().to_path_buf();
     for scope in ["../escape.py", "pkg/../../escape.py", "/abs/path.py"] {
         let err = resolve_affected(
@@ -130,7 +130,7 @@ fn escaping_paths_fail_before_any_query() {
 
 #[test]
 fn files_without_enclosing_package_select_nothing() {
-    let scratch = dx_test_scratch::scratch("dx-changed-no-package-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-no-package-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "docs/guide.md", "# guide\n").unwrap();
     let selection = resolve_affected(
@@ -148,7 +148,7 @@ fn files_without_enclosing_package_select_nothing() {
 
 #[test]
 fn nested_packages_widen_to_the_nearest_pattern() {
-    let scratch = dx_test_scratch::scratch("dx-changed-nested-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-nested-");
     let workspace = scratch.path().to_path_buf();
     write(&workspace, "outer/BUILD.bazel", "").unwrap();
     write(&workspace, "outer/inner/BUILD.bazel", "").unwrap();

@@ -110,7 +110,7 @@ impl Consumer {
     }
 
     fn new() -> Self {
-        let scratch = dx_test_scratch::scratch("dx-error-boundary-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-error-boundary-");
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         for dir in [

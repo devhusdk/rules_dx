@@ -22,7 +22,7 @@ const WATCH_MAIN: &str = "host::host_tests::watched_parent_main";
 
 #[test]
 fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-idle-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-idle-");
     let lock = dir.path().join("lock");
     assert_eq!(server_idle(&lock), None);
     assert_eq!(server_idle(dir.path()), None);
@@ -34,7 +34,7 @@ fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
 #[cfg(windows)]
 #[test]
 fn a_lock_held_through_another_handle_is_busy() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-busy-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-busy-");
     let lock = dir.path().join("lock");
     fs::write(&lock, "").expect("lock");
     let held = File::open(&lock).expect("open");
@@ -87,7 +87,7 @@ fn park_forever() -> ! {
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn a_watched_child_stops_when_its_parent_dies() {
-    let dir = dx_test_scratch::scratch("dx-os-sys-watch-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("dx-os-sys-watch-");
     let mut parent = Command::new(env::current_exe().expect("exe"))
         .args(["--exact", WATCH_MAIN])
         .env(WATCH_DIR, dir.path())

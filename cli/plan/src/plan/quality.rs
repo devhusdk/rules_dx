@@ -1235,7 +1235,7 @@ mod tests {
 
     #[test]
     fn shuffled_query_orders_yield_identical_build_argv() {
-        let scratch = dx_test_scratch::scratch("dx-quality-query-order-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-quality-query-order-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("pkg")).expect("pkg dir");
         fs::write(root.join("pkg/BUILD.bazel"), "").expect("BUILD file");

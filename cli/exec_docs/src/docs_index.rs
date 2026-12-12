@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn an_undecodable_shard_fails_the_index_in_process() {
-        let dir = dx_test_scratch::scratch("docs-index-shard").unwrap();
+        let dir = dx_test_scratch::tempdir("docs-index-shard");
         let shard = dir.path().join("bad.shard");
         fs::write(&shard, b"not a shard").unwrap();
         let work = dir.path().join("work");

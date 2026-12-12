@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn listed_reads_json_pins_of_each_lang_json() {
-        let scratch = dx_test_scratch::scratch("pins_listed").unwrap();
+        let scratch = dx_test_scratch::tempdir("pins_listed");
         let root = scratch.path();
         fs::create_dir_all(root.join("b")).unwrap();
         fs::create_dir_all(root.join("a")).unwrap();
@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn listed_skips_pins_that_leave_their_directory() {
-        let scratch = dx_test_scratch::scratch("pins_escape").unwrap();
+        let scratch = dx_test_scratch::tempdir("pins_escape");
         let root = scratch.path();
         fs::create_dir_all(root.join("a")).unwrap();
         fs::write(
@@ -569,7 +569,7 @@ mod tests {
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = dx_test_scratch::scratch("pins_bytes").unwrap();
+        let scratch = dx_test_scratch::tempdir("pins_bytes");
         let root = scratch.path();
         let odd = root.join(OsStr::from_bytes(b"bad\xff"));
         fs::create_dir_all(&odd).unwrap();

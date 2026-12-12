@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn finds_tagged_children_only() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let dx = temp.path().join(".dx");
         tag(&dx.join("launcher"));
         fs::create_dir_all(dx.join("plain")).unwrap();
@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn ignores_wrong_signature_and_short_tags() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let dx = temp.path().join(".dx");
         fs::create_dir_all(dx.join("a")).unwrap();
         fs::write(dx.join("a").join(TAG_NAME), "Signature: nope").unwrap();
@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn ignores_managed_directories() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         tag(&state::local_dir(temp.path()));
         for name in state::LOCAL_ENTRIES {
             tag(&state::local_dir(temp.path()).join(name));
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn finds_tagged_caches_under_local() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let local = state::local_dir(temp.path());
         tag(&local.join("launcher"));
         tag(&temp.path().join(".dx").join("ruff"));
@@ -111,14 +111,14 @@ mod tests {
 
     #[test]
     fn does_not_descend_below_children() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         tag(&temp.path().join(".dx").join("a").join("b"));
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
     #[test]
     fn never_follows_symlinks() {
-        let temp = dx_test_scratch::scratch("dx-worktree-cache-").unwrap();
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let real = temp.path().join("elsewhere");
         tag(&real);
         let dx = temp.path().join("slot").join(".dx");

@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn flagged_file_is_bound_and_scope_is_kept() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-direct-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-direct-");
         let root = scratch.path();
         workspace(root);
         assert_eq!(
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn file_reaching_a_flagged_target_is_bound() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-chain-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-chain-");
         let root = scratch.path();
         workspace(root);
         let query = FakeQuery::new(vec![FakeQuery::graph(&[
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn ordinary_file_is_not_bound() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-plain-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-plain-");
         let root = scratch.path();
         workspace(root);
         let query = FakeQuery::new(vec![FakeQuery::graph(&[graph_rule(
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn workspace_without_bazelrc_binds_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-none-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-none-");
         let root = scratch.path();
         write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
         write(root, "pkg/BUILD.bazel", "").unwrap();
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn mixed_scopes_report_only_the_bound_files_in_order() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-mixed-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-mixed-");
         let root = scratch.path();
         workspace(root);
         let query = FakeQuery::new(vec![FakeQuery::graph(&[graph_rule(
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn everything_scope_binds_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-config-scope-all-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-all-");
         let root = scratch.path();
         workspace(root);
         assert_eq!(

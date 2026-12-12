@@ -27,7 +27,7 @@ fn an_unusable_pin_falls_back_to_today() {
 
 #[test]
 fn security_policy_read_failures_and_absent_file_are_explicit() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let workspace = dir.path();
     let absent = load_security_policy(workspace).expect("absent file");
     assert!(absent.exceptions.is_empty(), "{:?}", absent.exceptions);

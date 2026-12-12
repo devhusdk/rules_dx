@@ -187,7 +187,7 @@ fn target_lists_share_a_build_and_patterns_only_an_identical_one() {
 }
 
 fn memo_workspace() -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch("dx-scope-memo-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-scope-memo-");
     dx_test_scratch::write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
     dx_test_scratch::write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
     dx_test_scratch::write(scratch.path(), "pkg/a.rs", "").unwrap();

@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn second_acquire_reports_busy_with_the_lock_path() {
-        let scratch = dx_test_scratch::scratch("dx-commit-lock-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-lock-");
         let _holding = dx_testing::holding();
         let root = root_at(&state::local_dir(scratch.path()));
         root.ensure_dir().expect("root");
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn busy_without_a_holder_file_names_another_dx_command() {
-        let scratch = dx_test_scratch::scratch("dx-commit-no-holder-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-no-holder-");
         let root = root_at(&state::local_dir(scratch.path()));
         root.ensure_dir().expect("root");
         let _held = acquire_commit_lock(&root, Duration::from_secs(10)).expect("hold");
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn lock_open_failure_reports_the_path_and_keeps_foreign_state() {
-        let scratch = dx_test_scratch::scratch("dx-commit-lock-open-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-lock-open-");
         let root = root_at(&state::local_dir(scratch.path()));
         root.ensure_dir().expect("root");
         fs::create_dir_all(root.lock_path()).expect("lock is a directory");
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn root_ensure_refuses_a_blocking_file() {
-        let scratch = dx_test_scratch::scratch("dx-commit-root-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-root-");
         let blocking = state::local_dir(scratch.path());
         fs::create_dir_all(state::dx_dir(scratch.path())).expect("dx dir");
         fs::write(&blocking, "foreign").expect("blocking file");
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn handed_off_handles_keep_the_lock() {
-        let scratch = dx_test_scratch::scratch("dx-commit-handoff-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-handoff-");
         let _holding = dx_testing::holding();
         let root = root_at(&state::local_dir(scratch.path()));
         root.ensure_dir().expect("root");
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn stale_stage_clear_matches_the_entry_kind() {
-        let scratch = dx_test_scratch::scratch("dx-commit-stage-kinds-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-stage-kinds-");
         let stage = scratch.path().join("current.next");
         assert!(
             clear_stale_stage(&stage).is_ok(),
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn stale_stage_inside_a_file_reports_without_clearing() {
-        let scratch = dx_test_scratch::scratch("dx-commit-stage-parent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-stage-parent-");
         let file = scratch.path().join("foreign");
         fs::write(&file, "foreign").expect("foreign file");
         let error = clear_stale_stage(&file.join("child")).expect_err("uninspectable stage fails");
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn stale_stage_in_a_read_only_directory_reports_without_clearing() {
-        let scratch = dx_test_scratch::scratch("dx-commit-stage-readonly-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-stage-readonly-");
         let guarded = scratch.path().join("guarded");
         fs::create_dir_all(&guarded).expect("guarded dir");
         let stage = guarded.join("current.next");
@@ -436,7 +436,7 @@ mod tests {
     #[cfg(windows)]
     fn stale_stage_held_open_reports_without_clearing() {
         use std::os::windows::fs::OpenOptionsExt as _;
-        let scratch = dx_test_scratch::scratch("dx-commit-stage-held-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-stage-held-");
         let stage = scratch.path().join("current.next");
         fs::write(&stage, "stale").expect("staged file");
         let held = OpenOptions::new()
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn publish_fresh_swap_installs_the_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-fresh-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-fresh-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         let swap = swap_in(&dir, "record-a");
@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn republish_same_swap_is_idempotent() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-idempotent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-idempotent-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         let swap = swap_in(&dir, "record-a");
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn publish_replaces_the_prior_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-replace-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-replace-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         publish_pointer_swap(&swap_in(&dir, "record-a")).expect("first publish");
@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn publish_clears_a_stale_file_stage_first() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-stale-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-stale-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         fs::write(dir.join("current.next"), "stale").expect("stale stage file");
@@ -523,7 +523,7 @@ mod tests {
 
     #[test]
     fn publish_failure_keeps_the_prior_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-failure-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-failure-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         publish_pointer_swap(&swap_in(&dir, "record-a")).expect("first publish");
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn publish_stage_failure_keeps_the_prior_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-stage-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-stage-");
         let dir = scratch.path().join("setups");
         fs::create_dir_all(&dir).expect("setups dir");
         publish_pointer_swap(&swap_in(&dir, "record-a")).expect("first publish");
@@ -599,7 +599,7 @@ mod tests {
 
     #[test]
     fn tree_swap_replaces_the_current_tree_and_drops_the_retired_one() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-");
         let swap = tree_swap_in(scratch.path());
         fs::create_dir_all(&swap.current).expect("current");
         fs::write(swap.current.join("old"), "old").expect("old");
@@ -615,7 +615,7 @@ mod tests {
 
     #[test]
     fn tree_swap_installs_a_fresh_tree() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-fresh-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-fresh-");
         let swap = tree_swap_in(scratch.path());
         fs::create_dir_all(&swap.stage).expect("stage");
         publish_tree_swap(&swap).expect("publish");
@@ -626,7 +626,7 @@ mod tests {
 
     #[test]
     fn crash_restore_failure_reports_install() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-crash-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-crash-fail-");
         let root = scratch.path();
         let blocker = root.join("blocker");
         fs::write(&blocker, "file blocks dir").expect("blocker file");
@@ -643,7 +643,7 @@ mod tests {
 
     #[test]
     fn recover_keeps_a_present_current_tree() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-recover-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-recover-");
         let swap = tree_swap_in(scratch.path());
         recover_tree_swap(&swap).expect("nothing retired");
         fs::create_dir_all(&swap.current).expect("current");
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn tree_swap_failures_report_install() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-fail-");
         let root = scratch.path();
         let swap = tree_swap_in(root);
         fs::create_dir_all(&swap.current).expect("bin dir");
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn tree_swap_publish_failure_restores_previous_tree() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-restore-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-restore-");
         let swap = tree_swap_in(scratch.path());
         fs::create_dir_all(&swap.current).expect("bin dir");
         fs::write(swap.current.join("old"), "old").expect("old");
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn tree_swap_restore_failure_reports_both() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-both-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-both-");
         let swap = tree_swap_in(scratch.path());
         fs::create_dir_all(&swap.current).expect("bin dir");
         fs::write(swap.current.join("old"), "old").expect("old");
@@ -723,7 +723,7 @@ mod tests {
 
     #[test]
     fn busy_keeps_a_holder_label_cut_inside_a_character() {
-        let scratch = dx_test_scratch::scratch("dx-commit-holder-cut-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-holder-cut-");
         let root = root_at(&state::local_dir(scratch.path()));
         root.ensure_dir().expect("root");
         let _held = acquire_commit_lock(&root, Duration::from_secs(10)).expect("hold");
@@ -741,7 +741,7 @@ mod tests {
 
     #[test]
     fn failed_publish_removes_its_staged_pointer() {
-        let scratch = dx_test_scratch::scratch("dx-commit-publish-stage-left-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-commit-publish-stage-left-");
         let dir = scratch.path().join("setups");
         let swap = swap_in(&dir, "record-b");
         fs::create_dir_all(swap.current.join("kept")).expect("blocking directory");
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn tree_swap_replaces_a_dangling_link_at_current() {
-        let scratch = dx_test_scratch::scratch("dx-tree-swap-dangling-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-tree-swap-dangling-");
         let swap = tree_swap_in(scratch.path());
         link_dir(scratch.path().join("gone").as_path(), &swap.current).expect("link");
         fs::create_dir_all(&swap.stage).expect("stage");

@@ -883,7 +883,7 @@ fn a_bom_prefixed_rc_parses_its_first_build_line() {
 
 #[test]
 fn read_file_decodes_bytes_and_drops_a_bom() {
-    let dir = dx_test_scratch::scratch("dx-rc-decode-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-rc-decode-");
     let path = dir.path().join(".bazelrc");
     fs::write(&path, b"\xEF\xBB\xBF# M\xFCller\nbuild --disk_cache=/x\n").expect("write");
     assert_eq!(
@@ -894,7 +894,7 @@ fn read_file_decodes_bytes_and_drops_a_bom() {
 
 #[test]
 fn read_file_is_none_for_a_missing_or_unreadable_path() {
-    let dir = dx_test_scratch::scratch("dx-rc-missing-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-rc-missing-");
     assert_eq!(read_file(&dir.path().join("absent.bazelrc")), None);
     assert_eq!(read_file(dir.path()), None);
 }
@@ -902,7 +902,7 @@ fn read_file_is_none_for_a_missing_or_unreadable_path() {
 #[cfg(unix)]
 #[test]
 fn read_file_skips_an_rc_that_links_to_a_device() {
-    let dir = dx_test_scratch::scratch("dx-rc-device-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-rc-device-");
     let path = dir.path().join(".bazelrc");
     std::os::unix::fs::symlink("/dev/zero", &path).expect("symlink");
     assert_eq!(read_file(&path), None);
@@ -924,7 +924,7 @@ fn import_path_joins_workspace_imports_per_component() {
 #[cfg(windows)]
 #[test]
 fn import_path_reads_under_a_verbatim_workspace() {
-    let dir = dx_test_scratch::scratch("dx-rc-verbatim-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-rc-verbatim-");
     let ws = fs::canonicalize(dir.path()).expect("canonicalize");
     assert!(matches!(
         ws.components().next(),
@@ -1102,7 +1102,7 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
 
 #[test]
 fn ensure_profile_dir_creates_the_directory_or_reports_why_not() {
-    let scratch = dx_test_scratch::scratch("dx-rc-profile-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-rc-profile-");
     let nested = scratch.path().join("a").join("b");
     let policy = BazelRcPolicy {
         profile_dir: Some(nested.clone()),
@@ -1595,7 +1595,7 @@ fn without_a_nested_shared_test_env_no_writable_path_is_added() {
 
 #[test]
 fn only_unix_hosts_get_a_nested_writable_path() {
-    let scratch = dx_test_scratch::scratch("dx-rc-shared-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-rc-shared-");
     let shared = scratch.path().join("dx-nested");
     let machine = Machine::local().file(
         "/ws/.bazelrc",
@@ -1619,7 +1619,7 @@ fn only_unix_hosts_get_a_nested_writable_path() {
 
 #[test]
 fn ensure_nested_shared_dir_creates_it_or_drops_the_flag_with_a_warning() {
-    let scratch = dx_test_scratch::scratch("dx-rc-nested-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-rc-nested-");
     let made = scratch.path().join("a").join("nested");
     let mut policy = BazelRcPolicy {
         nested_shared: Some(made.clone()),

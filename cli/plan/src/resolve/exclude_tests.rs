@@ -145,7 +145,7 @@ fn support_query_spares_tests_suites_and_named_labels() {
 
 #[test]
 fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
-    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-");
     let root = scratch.path();
     assert_eq!(load(root).expect("missing file"), Vec::<String>::new());
     write(
@@ -171,7 +171,7 @@ fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
 
 #[test]
 fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
-    let scratch = dx_test_scratch::scratch("dx-resolve-exclude-entry-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-entry-");
     let root = scratch.path();
     write(
         root,

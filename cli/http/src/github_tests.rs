@@ -70,7 +70,7 @@ fn a_missing_token_is_reported_before_any_request() {
 
 #[test]
 fn a_failing_git_remote_lookup_reports_what_git_said() {
-    let dir = dx_test_scratch::scratch("dx-http-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-http-");
     let git = dir
         .path()
         .join(dx_path::host::host_filename("no-such-remote"));

@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn control_chars_in_names_are_rejected() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-names-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-control-names-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         for scope in ["app\x01", "app\x01/main.py"] {
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn query_io_errors_become_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-query-io-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-io-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn scope_through_a_regular_file_is_not_found() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-not-a-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-not-a-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg", "file, not dir\n").unwrap();
         let query = NeverQuery;
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn scope_missing_files_fail() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-missing-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         assert_eq!(
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn scope_rejects_external_and_relative() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-reject-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-reject-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         assert_eq!(

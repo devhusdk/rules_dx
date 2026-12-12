@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn uv_and_python_share_one_info_process() {
-        let dir = dx_test_scratch::scratch("dx-uv-tools-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-uv-tools-");
         for rel in ["external/uv/uv", "external/py/bin/python"] {
             let file = dir.path().join(rel);
             fs::create_dir_all(file.parent().expect("parent")).expect("dir");

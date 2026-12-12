@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn unselected_environment_is_unknown() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-none-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-status-tools-none-");
         let check = managed_tools_check(scratch.path());
         assert_eq!(check.status, "warn");
         assert!(check.detail.starts_with("unknown:"), "{}", check.detail);
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn selected_tools_are_available() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-ok-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-status-tools-ok-");
         let root = scratch.path();
         let env = select(root);
         let _unused = install(&env, root, "tool");
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn missing_and_corrupt_tools_fail() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-bad-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-status-tools-bad-");
         let root = scratch.path();
         let env = select(root);
         let artifact = install(&env, root, "gone");
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn foreign_selection_fails_without_absolute_paths() {
-        let scratch = dx_test_scratch::scratch("dx-status-tools-foreign-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-status-tools-foreign-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".dx/local/setups/current")).expect("foreign dir");
         let check = managed_tools_check(root);

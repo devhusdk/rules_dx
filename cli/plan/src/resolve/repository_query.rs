@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn the_analysis_stack_caches_per_repository_options() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-analysis-stack-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-analysis-stack-");
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         let argv = super::super::rule_graph::query_argv(root, &[]);

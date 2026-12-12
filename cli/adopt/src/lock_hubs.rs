@@ -842,7 +842,7 @@ fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
 mod tests {
     use super::*;
     use crate::version::repo_text;
-    use dx_test_scratch::{scratch, write};
+    use dx_test_scratch::{tempdir, write};
 
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
@@ -862,7 +862,7 @@ mod tests {
             "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"//:{}\",\n)\nuse_repo(npm, \"web\")\n",
             lock_of("npm").expect("hub")
         );
-        let dir = scratch("lock_hubs_manual").unwrap();
+        let dir = tempdir("lock_hubs_manual");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), expand("<npm:lock>"), "").unwrap();
         write(
@@ -972,7 +972,7 @@ mod tests {
         let module = format!(
             "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n"
         );
-        let dir = scratch("lock_hubs_aspect_npm").unwrap();
+        let dir = tempdir("lock_hubs_aspect_npm");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), expand("web/<npm:lock>"), "").unwrap();
         write(
@@ -1016,7 +1016,7 @@ mod tests {
 
     #[test]
     fn a_pub_extension_from_this_repository_is_left_alone() {
-        let dir = scratch("lock_hubs").unwrap();
+        let dir = tempdir("lock_hubs");
         write(
             dir.path(),
             MODULE_FILE,
@@ -1084,7 +1084,7 @@ mod tests {
 
     #[test]
     fn a_second_run_plans_nothing() {
-        let dir = scratch("lock_hubs_twice").unwrap();
+        let dir = tempdir("lock_hubs_twice");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         write(dir.path(), expand("<cargo:lock>"), "").unwrap();
         write(dir.path(), expand("<cargo:manifest>"), "").unwrap();
@@ -1112,7 +1112,7 @@ mod tests {
             lock_of("uv").expect("hub"),
             manifest_of("uv").expect("hub")
         );
-        let dir = scratch("lock_hubs_gone").unwrap();
+        let dir = tempdir("lock_hubs_gone");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         let hubs = plan_lock_hubs(dir.path()).expect("plan");
         assert_eq!(hubs.edit, None);
@@ -1126,7 +1126,7 @@ mod tests {
 
     #[test]
     fn a_wired_go_mod_is_left_alone() {
-        let dir = scratch("lock_hubs").unwrap();
+        let dir = tempdir("lock_hubs");
         write(
             dir.path(),
             MODULE_FILE,
@@ -1146,7 +1146,7 @@ mod tests {
 
     #[test]
     fn a_wired_lock_tag_ecosystem_is_left_alone() {
-        let dir = scratch("lock_hubs").unwrap();
+        let dir = tempdir("lock_hubs");
         let module = format!(
             "{MODULE}hex = use_extension(\"@rules_dx//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//:{}\")\nuse_repo(hex, \"deps\")\n",
             lock_of("hex").expect("hub")
@@ -1193,7 +1193,7 @@ mod tests {
         let module = format!(
             "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuse_repo(uv, pypi = \"dx_pypi\")\n"
         );
-        let dir = scratch("lock_hubs_alias").unwrap();
+        let dir = tempdir("lock_hubs_alias");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         write(dir.path(), expand("<uv:lock>"), "").unwrap();
         write(dir.path(), expand("<uv:manifest>"), "").unwrap();
@@ -1300,7 +1300,7 @@ mod tests {
 
     #[test]
     fn cargo_build_script_toolchain_uses_the_rules_dx_repo_name() {
-        let dir = scratch("lock_hubs_repo_name").unwrap();
+        let dir = tempdir("lock_hubs_repo_name");
         write(
             dir.path(),
             MODULE_FILE,
@@ -1601,7 +1601,7 @@ mod tests {
     }
 
     fn plan(files: &[(&str, &str)]) -> LockHubs {
-        let dir = scratch("lock_hubs").unwrap();
+        let dir = tempdir("lock_hubs");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
         for entry in files {
             let (rel, text) = (&entry.0, &entry.1);
@@ -1637,7 +1637,7 @@ mod tests {
             lock_of("npm").expect("hub"),
             lock_of("npm").expect("hub"),
         );
-        let dir = scratch("pnpm_settings").unwrap();
+        let dir = tempdir("pnpm_settings");
         write(dir.path(), MODULE_FILE, &module).unwrap();
         for entry in files {
             let (rel, text) = (&entry.0, &entry.1);
@@ -1667,7 +1667,7 @@ mod tests {
 
     #[test]
     fn resolver_sets_need_a_resolver_and_the_manifest() {
-        let dir = scratch("resolver_sets").unwrap();
+        let dir = tempdir("resolver_sets");
         let module = [
             lock_stanza("composer", "web", "php"),
             lock_stanza("composer", "gone", "old"),
@@ -1736,7 +1736,7 @@ mod tests {
                 set("web", "php", "composer"),
             ]
         );
-        let none = scratch("resolver_sets_none").unwrap();
+        let none = tempdir("resolver_sets_none");
         assert_eq!(resolver_sets(none.path()).expect("sets"), []);
     }
 
@@ -1753,7 +1753,7 @@ mod tests {
 
     #[test]
     fn the_pnpm_tool_gets_an_extension_once() {
-        let dir = scratch("pnpm_tool").unwrap();
+        let dir = tempdir("pnpm_tool");
         write(dir.path(), "MODULE.bazel", MODULE).unwrap();
         let plan = plan_pnpm_tool(dir.path()).expect("plan");
         let edit = plan.edit.expect("edit");
@@ -1775,7 +1775,7 @@ mod tests {
     }
 
     fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
-        let dir = scratch("unlocked").unwrap();
+        let dir = tempdir("unlocked");
         for entry in files {
             let (rel, text) = (&entry.0, &entry.1);
             write(dir.path(), rel, text).unwrap();

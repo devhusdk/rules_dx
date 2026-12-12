@@ -1055,7 +1055,7 @@ mod tests {
 
         #[test]
         fn init_refuses_external_symlinked_ancestor_and_writes_nothing() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-out-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-symlink-out-");
             let root = scratch.path().join("root");
             let outside = scratch.path().join("outside");
             fs::create_dir_all(&root).expect("root");
@@ -1073,7 +1073,7 @@ mod tests {
 
         #[test]
         fn dangling_symlink_is_refused() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-dangling-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-symlink-dangling-");
             let root = scratch.path().join("root");
             fs::create_dir_all(&root).expect("root");
             let missing = scratch.path().join("missing");
@@ -1086,7 +1086,7 @@ mod tests {
 
         #[test]
         fn internal_symlink_is_allowed() {
-            let scratch = dx_test_scratch::scratch("dx-adopt-symlink-in-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-symlink-in-");
             let root = scratch.path().join("root");
             fs::create_dir_all(root.join("real")).expect("real");
             link_dir(&root.join("real"), &root.join(".github")).expect("symlink");
@@ -1157,7 +1157,7 @@ mod tests {
     }
 
     fn paths_for(ci: CiProvider) -> Vec<String> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-ci-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-ci-");
         let files = plan_init_files_at(scratch.path(), "demo", Some(ci)).expect("plans");
         scratch.close().expect("cleanup");
         files.into_iter().map(|file| file.path).collect()
@@ -1176,7 +1176,7 @@ mod tests {
 
     #[test]
     fn release_caller_needs_a_deployment_in_the_tree() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-release-gate-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-release-gate-");
         let root = scratch.path();
         let has_release = |dir: &Path| {
             plan_init_files_at(dir, "demo", Some(CiProvider::Github))
@@ -1199,7 +1199,7 @@ mod tests {
 
     #[test]
     fn release_caller_counts_deploy_macros_but_not_other_deploy_rules() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-release-macro-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-release-macro-");
         let root = scratch.path();
         let has_release = |dir: &Path| {
             plan_init_files_at(dir, "demo", Some(CiProvider::Github))
@@ -1234,7 +1234,7 @@ mod tests {
 
     #[test]
     fn detection_prefers_the_ci_file_the_repo_has() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-detect-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-detect-");
         let root = scratch.path();
         assert_eq!(CiProvider::detect(root), CiProvider::Github);
         fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
@@ -1263,7 +1263,7 @@ mod tests {
 
     #[test]
     fn owned_file_drift_reports_an_unreadable_file() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-drift-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-drift-");
         let root = scratch.path();
         let file = ScaffoldFile {
             content: "{}\n".to_owned(),
@@ -1355,7 +1355,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn envrc_adds_the_managed_bin_without_running_the_pinned_dx() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-envrc-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-envrc-");
         let root = scratch.path();
         fs::create_dir_all(root.join("tools")).expect("tools");
         fs::write(root.join(".envrc"), ENVRC_CONTENT).expect("envrc");
@@ -1453,7 +1453,7 @@ mod tests {
     }
 
     fn recommendations(files: &[(&str, &str)]) -> Vec<String> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-editor-recs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-editor-recs-");
         let root = scratch.path().join("root");
         for &(path, text) in files {
             let dest = root.join(path);
@@ -1476,7 +1476,7 @@ mod tests {
     }
 
     fn root_builds(files: &[(&str, &str)]) -> Vec<(String, FileKind)> {
-        let scratch = dx_test_scratch::scratch("dx-adopt-root-build-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-root-build-");
         for &(path, text) in files {
             fs::write(scratch.path().join(path), text).expect("file");
         }
@@ -1504,7 +1504,7 @@ mod tests {
         let template_path = env::var("DX_CONSUMER_TEMPLATE").expect("template path");
         let lib_path = env::var("DX_CONSUMER_LIB").expect("lib path");
         let template = fs::read_to_string(template_path).expect("template");
-        let scratch = dx_test_scratch::scratch("dx-adopt-consumer-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-consumer-");
         let root = scratch.path();
         fs::create_dir_all(root.join("src")).expect("src dir");
         fs::write(root.join("BUILD.bazel"), &template).expect("root build");
@@ -1650,7 +1650,7 @@ mod tests {
 
     #[test]
     fn apply_init_writes_absent_only_and_refuses_existing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(&root).expect("tmp");
         let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
@@ -1667,7 +1667,7 @@ mod tests {
 
     #[test]
     fn gitattributes_is_written_once() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-editor-files-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-editor-files-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(&root).expect("tmp");
         let first = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
@@ -1684,7 +1684,7 @@ mod tests {
 
     #[test]
     fn init_writes_no_launcher_pin_or_editorconfig_files() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-no-launchers-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-no-launchers-");
         let root = scratch.path().to_path_buf();
         let wrote = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         for path in [
@@ -1798,7 +1798,7 @@ mod tests {
 
     #[test]
     fn detects_default_branch_from_git_config_and_falls_back() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-branch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-branch-");
         let dir = scratch.path();
         let git = |args: &[&str]| {
             capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
@@ -1816,7 +1816,7 @@ mod tests {
 
     #[test]
     fn ignores_origin_head_pointing_at_missing_branch() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-stale-head-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-stale-head-");
         let dir = scratch.path();
         let git = |args: &[&str]| {
             capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
@@ -1916,7 +1916,7 @@ mod tests {
 
     #[test]
     fn broken_dx_toml_is_an_error() {
-        let root = dx_test_scratch::scratch("broken-dx-toml").unwrap();
+        let root = dx_test_scratch::tempdir("broken-dx-toml");
         fs::write(root.path().join("dx.toml"), "schema_version = [").expect("write");
         let error = EditorTools::detect(root.path()).expect_err("broken");
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
@@ -1929,7 +1929,7 @@ mod tests {
 
     #[test]
     fn ruff_configuration_follows_the_root_file() {
-        let root = dx_test_scratch::scratch("ruff-config").unwrap();
+        let root = dx_test_scratch::tempdir("ruff-config");
         fs::write(root.path().join("app.py"), "").expect("write");
         let none = EditorTools::detect(root.path()).expect("detect");
         assert_eq!(none.ruff_config, "");
@@ -2321,7 +2321,7 @@ mod tests {
     #[test]
     fn apply_init_writes_nothing_for_invalid_modules() {
         for hostile in ["Bad Name", "../evil", "with\nnewline"] {
-            let scratch = dx_test_scratch::scratch("dx-adopt-init-reject-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-reject-");
             let root = scratch.path().to_path_buf();
             fs::write(root.join("sentinel"), "stay").expect("sentinel");
             assert!(
@@ -2345,7 +2345,7 @@ mod tests {
 
     #[test]
     fn apply_scaffold_refuses_a_file_parent_before_writing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-file-parent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-file-parent-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join(".vscode"), "file\n").expect("blocker");
         let mut applied = Applied::default();
@@ -2373,7 +2373,7 @@ mod tests {
 
     #[test]
     fn init_leaves_existing_files_untouched() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-shared-collision-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-shared-collision-");
         let root = scratch.path().join("root");
         fs::create_dir_all(&root).expect("root");
         fs::write(root.join(".envrc"), "mine\n").expect("handwritten");
@@ -2404,7 +2404,7 @@ mod tests {
 
     #[test]
     fn devcontainer_refresh_changes_only_the_pins() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-devcontainer-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".devcontainer")).expect("dir");
         let path = root.join(".devcontainer/devcontainer.json");
@@ -2430,7 +2430,7 @@ mod tests {
 
     #[test]
     fn devcontainer_refresh_leaves_other_images_alone() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-devcontainer-other-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-devcontainer-other-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".devcontainer")).expect("dir");
         let path = root.join(".devcontainer/devcontainer.json");
@@ -2443,7 +2443,7 @@ mod tests {
 
     #[test]
     fn recommendations_gain_detected_ids_and_respect_unwanted() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-recs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-recs-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".vscode")).expect("dir");
         fs::write(root.join("main.go"), "package main\n").expect("go");
@@ -2471,7 +2471,7 @@ mod tests {
 
     #[test]
     fn owned_settings_keep_comments_and_user_keys() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-json-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-json-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".vscode")).expect("dir");
         let mine = "{\n  // mine\n  \"editor.tabSize\": 2,\n  \"go.toolsManagement.checkForUpdates\": \"on\",\n  \"search.exclude\": {\"**/mine\": true,},\n}\n";
@@ -2493,7 +2493,7 @@ mod tests {
 
     #[test]
     fn an_old_bazel_run_rust_command_is_replaced_by_the_launcher() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-rust-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-rust-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".vscode")).expect("dir");
         let old = "{\"rust-analyzer.check.overrideCommand\": [\"bazel\", \"run\", \"@rules_rust//tools/rust_analyzer:flycheck\", \"--\", \"--saved-file\", \"$saved_file\"]}\n";
@@ -2510,7 +2510,7 @@ mod tests {
 
     #[test]
     fn second_apply_changes_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-twice-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-twice-");
         let root = scratch.path();
         let first = entries(|sink| apply_init(root, "demo", sink)).expect("first");
         assert!(
@@ -2545,7 +2545,7 @@ mod tests {
 
     #[test]
     fn pin_update_changes_exactly_one_line() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-pin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-pin-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let old = old_ci();
@@ -2566,7 +2566,7 @@ mod tests {
 
     #[test]
     fn pin_update_repins_release_and_keeps_added_jobs() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-release-pin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-release-pin-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let release = root.join(".github/workflows/release.yml");
@@ -2584,7 +2584,7 @@ mod tests {
 
     #[test]
     fn ci_without_the_workflow_call_is_left_untouched() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-owned-refused-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-owned-refused-");
         let root = scratch.path();
         fs::create_dir_all(root.join(".github/workflows")).expect("dir");
         let mine = "name: ci\njobs: {}\n";

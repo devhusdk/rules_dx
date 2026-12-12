@@ -27,7 +27,7 @@ impl Finished {
 }
 
 fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
-    let scratch = dx_test_scratch::scratch(name).unwrap();
+    let scratch = dx_test_scratch::tempdir(name);
     let base = scratch.path().to_path_buf();
     let workspace = base.join("ws");
     let bin = base.join("bin");

@@ -111,7 +111,7 @@ mod tests {
                 "src/c.rs",
             ),
         ] {
-            let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
+            let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
             run::<CodegenKind>(&minimal(&dir, &[&format!("--entry={raw}")]))
                 .unwrap_or_else(|error| panic!("entry {raw:?} must write: {error}"));
             let shard = written(&dir);
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn a_bad_entry_arity_names_the_wanted_shape() {
-        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
         let error = run::<CodegenKind>(&minimal(&dir, &["--entry=only-one-part"]))
             .expect_err("a one-part entry is rejected");
         assert_eq!(
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn an_invalid_producer_surfaces_the_codec_error() {
-        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
         let error = run::<CodegenKind>(&minimal(&dir, &["--producer=not-a-label"]))
             .expect_err("a producer without // or @ is rejected");
         assert_eq!(
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn duplicate_logical_paths_are_rejected_by_the_codec() {
-        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
         let error = run::<CodegenKind>(&minimal(&dir, &["--entry=src/a.rs|src|other"]))
             .expect_err("a duplicate logical path is rejected");
         let expected = crate::Error::DuplicateLogicalPath {
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn an_unwritable_output_names_the_path() {
-        let dir = dx_test_scratch::scratch("dx-codegen-shard-").expect("scratch");
+        let dir = dx_test_scratch::tempdir("dx-codegen-shard-");
         let blocked = dir.path().join("blocked");
         fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[

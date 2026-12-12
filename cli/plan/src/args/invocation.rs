@@ -1367,7 +1367,7 @@ mod tests {
             .unwrap_err(),
         );
 
-        let scratch = dx_test_scratch::scratch("dx-here-bazel-run-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-here-bazel-run-");
         let ws = scratch.path().join("ws");
         fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
         let runfiles = scratch.path().join("runfiles");

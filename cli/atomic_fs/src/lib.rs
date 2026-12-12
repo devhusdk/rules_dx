@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn copy_of_a_directory_names_the_source() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let src = scratch.path().join("tree");
         fs::create_dir_all(&src).expect("dir");
         let dest = scratch.path().join("out").join("copy");
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn write_atomic_all_writes_every_file_and_leaves_no_staging() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let root = scratch.path();
         fs::write(root.join("old.txt"), "before").expect("seed");
         let names: Vec<PathBuf> = (0..40)
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn write_atomic_all_names_the_file_it_cannot_write() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let blocker = scratch.path().join("file");
         fs::write(&blocker, "x").expect("seed");
         let bad = blocker.join("under");
@@ -526,7 +526,7 @@ mod tests {
 
     #[test]
     fn discard_removes_present_and_accepts_missing_paths() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let file = scratch.path().join("a.bin");
         let dir = scratch.path().join("tree");
         fs::write(&file, b"x").expect("seed file");
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn write_hint_writes_and_tolerates_a_missing_parent() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let file = scratch.path().join("holder");
         write_hint(&file, "label");
         assert_eq!(fs::read_to_string(&file).expect("read hint"), "label");
@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn staged_file_commit_replaces_dest() {
         use std::io::Write as _;
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let dest = scratch.path().join("out").join("a.bin");
         write_atomic(&dest, b"old").expect("seed");
         let mut staged = StagedFile::create(&dest).expect("stage");
@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn staged_file_commit_as_names_dest_after_writing() {
         use std::io::Write as _;
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let first = StagedFile::create(&scratch.path().join(".layer")).expect("stage");
         let mut second = StagedFile::create(&scratch.path().join(".layer")).expect("stage");
         assert_ne!(first.path(), second.path());
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn seal_closes_the_write_handle_before_the_rename() {
         use std::io::Write as _;
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         for durability in [Durability::Synced, Durability::Unsynced] {
             let mut staging = staging_for(&scratch.path().join("tool")).expect("stage");
             staging.write_all(b"tool bytes\n").expect("write");
@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn staged_file_drop_leaves_no_sibling() {
         use std::io::Write as _;
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let dest = scratch.path().join("a.bin");
         let mut staged = StagedFile::create(&dest).expect("stage");
         staged.file_mut().write_all(b"partial").expect("write");
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn writes_and_overwrites_without_stray_staging_files() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
         let dir = scratch.path().to_path_buf();
         let nested = dir.join("sub").join("a.txt");
         assert_eq!(
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn creates_parent_directories() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-parents-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-parents-");
         let nested = scratch.path().join("a").join("b").join("c.txt");
         write_atomic(&nested, b"deep\n").expect("deep write");
         assert_eq!(fs::read(&nested).expect("deep read"), b"deep\n");
@@ -679,7 +679,7 @@ mod tests {
             fs::write("dx-atomic-fs-bare-child-ok", b"ok").expect("sentinel");
             return;
         }
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-bare-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-bare-");
         let original = env::current_dir().expect("cwd");
         let spawn = || {
             process::Command::new(env::current_exe().expect("test binary"))
@@ -704,7 +704,7 @@ mod tests {
     fn preserves_existing_mode_on_overwrite() {
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let scratch = dx_test_scratch::scratch("dx-atomic-fs-mode-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-atomic-fs-mode-");
             let executable = scratch.path().join("run.sh");
             write_atomic(&executable, b"echo hi\n").expect("create executable");
             chmod(&executable, 0o755);
@@ -741,7 +741,7 @@ mod tests {
 
     #[test]
     fn copies_replace_the_destination() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-bytes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-bytes-");
         let src = scratch.path().join("src.bin");
         fs::write(&src, b"payload\n").expect("write src");
         let dest = scratch.path().join("dest.bin");
@@ -753,7 +753,7 @@ mod tests {
 
     #[test]
     fn round_trips_bytes() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-bytes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-bytes-");
         let target = scratch.path().join("roundtrip.txt");
         write_atomic(&target, b"hello\n").expect("write");
         assert_eq!(fs::read(&target).expect("read back"), b"hello\n");
@@ -773,7 +773,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn writes_into_a_directory_it_cannot_read() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-write-only-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-write-only-dir-");
         let dir = scratch.path().join("drop");
         fs::create_dir_all(&dir).expect("mkdir");
         chmod(&dir, 0o300);
@@ -812,7 +812,7 @@ mod tests {
 
     #[test]
     fn write_scratch_replaces_and_keeps_the_mode() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-scratch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-scratch-");
         let target = scratch.path().join("mirror").join("a.txt");
         write_scratch(&target, b"first\n").expect("create");
         write_scratch(&target, b"second\n").expect("replace");
@@ -825,7 +825,7 @@ mod tests {
 
     #[test]
     fn staging_file_is_a_staging_sibling() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-staging-sibling-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-staging-sibling-");
         let dir = scratch.path().to_path_buf();
         let target = long_path(&dir.join("out.sarif")).expect("long path");
         let staging = staging_for(&target).expect("staging");
@@ -864,14 +864,14 @@ mod tests {
     #[test]
     fn remove_stale_staging_ignores_bare_and_missing_parents() {
         remove_stale_staging(Path::new("bare-name-without-parent"));
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-stale-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-stale-missing-");
         remove_stale_staging(&scratch.path().join("missing").join("file"));
         scratch.close().expect("cleanup");
     }
 
     #[test]
     fn a_very_long_file_name_still_writes() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-long-name-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-long-name-");
         let dir = scratch.path().to_path_buf();
         let target = dir.join("n".repeat(250));
         write_atomic(&target, b"x").expect("write");
@@ -895,7 +895,7 @@ mod tests {
 
     #[test]
     fn copy_atomic_restages_a_read_only_source() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-ro-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-ro-");
         let src = scratch.path().join("src.txt");
         fs::write(&src, b"payload\n").expect("write src");
         let mut permissions = fs::metadata(&src).expect("metadata").permissions();
@@ -915,7 +915,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copy_atomic_keeps_exec_bit_as_0755() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-exec-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-exec-");
         let src = scratch.path().join("tool");
         fs::write(&src, b"tool bytes\n").expect("write src");
         chmod(&src, 0o555);
@@ -930,7 +930,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copy_atomic_replaces_a_read_only_dest() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-dest-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-dest-");
         let src = scratch.path().join("src.txt");
         fs::write(&src, b"new\n").expect("write src");
         let dest = scratch.path().join("dest.txt");
@@ -945,7 +945,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn copy_scratch_replaces_a_read_only_dest_and_keeps_the_exec_bit() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-scratch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-scratch-");
         let src = scratch.path().join("tool");
         fs::write(&src, b"tool\n").expect("write src");
         chmod(&src, 0o555);
@@ -963,7 +963,7 @@ mod tests {
 
     #[test]
     fn copy_atomic_missing_source_leaves_no_staging_file() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-missing-");
         let out = scratch.path().join("out");
         fs::create_dir_all(&out).expect("mkdir out");
         let err = copy_atomic(&scratch.path().join("absent"), &out.join("dest"))
@@ -975,7 +975,7 @@ mod tests {
 
     #[test]
     fn remove_stale_staging_keeps_fresh_and_unrelated_files() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-stale-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-stale-");
         let dir = scratch.path();
         let target = dir.join("bazel");
         let old = dir.join(".bazel.abc.tmp");
@@ -1016,7 +1016,7 @@ mod tests {
     #[test]
     fn lock_exclusive_acquires_uncontended() {
         let _holding = dx_testing::holding();
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-lock-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-lock-");
         let path = scratch.path().join(".commit.lock");
         let file = open_lock_file(&path);
         lock_exclusive(&file, Duration::from_secs(10)).expect("acquire");
@@ -1030,7 +1030,7 @@ mod tests {
     #[test]
     fn lock_exclusive_times_out_while_held() {
         let _holding = dx_testing::holding();
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-lock-busy-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-lock-busy-");
         let path = scratch.path().join(".commit.lock");
         let held = open_lock_file(&path);
         lock_exclusive(&held, Duration::from_secs(10)).expect("hold lock");
@@ -1047,7 +1047,7 @@ mod tests {
     #[test]
     fn lock_exclusive_waits_then_acquires() {
         let _holding = dx_testing::holding();
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-lock-wait-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-lock-wait-");
         let path = scratch.path().join(".commit.lock");
         let held = open_lock_file(&path);
         lock_exclusive(&held, Duration::from_secs(10)).expect("hold lock");
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn copy_errors_name_the_missing_source() {
-        let scratch = dx_test_scratch::scratch("dx-atomic-fs-copy-missing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-atomic-fs-copy-missing-");
         let missing = scratch.path().join("no-such-source.bin");
         let dest = scratch.path().join("dest.bin");
         for error in [

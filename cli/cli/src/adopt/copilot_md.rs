@@ -53,11 +53,11 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
 
     #[test]
     fn an_absent_file_is_created_and_an_existing_one_gets_the_block_appended() {
-        let dir = scratch("dx-copilot-md-").unwrap();
+        let dir = tempdir("dx-copilot-md-");
         assert!(!refresh(dir.path()).expect("absent"));
         assert!(write(dir.path()).expect("create"));
         assert!(!write(dir.path()).expect("again"));

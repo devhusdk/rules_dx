@@ -2527,7 +2527,7 @@ fn umbrella_stdout_write_failure_is_operational() {
 
 #[test]
 fn collector_classifies_every_capture_state() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-exec-test-umbrella-collector-");
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");
@@ -2580,7 +2580,7 @@ fn collector_classifies_every_capture_state() {
 
 #[test]
 fn collector_merges_a_complete_run_deterministically() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-complete-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-exec-test-umbrella-collector-complete-");
     let captures: Vec<PathBuf> = ["lint", "typecheck"]
         .iter()
         .map(|name| {
@@ -3107,7 +3107,7 @@ fn check_failed_phase_with_a_failed_report_write_keeps_its_exit() {
 
 #[test]
 fn collector_keeps_what_a_failed_phase_wrote() {
-    let dir = dx_test_scratch::scratch("dx-exec-test-umbrella-collector-failed-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-exec-test-umbrella-collector-failed-");
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");

@@ -3,7 +3,7 @@ mod link_confinement {
     use super::*;
 
     fn setup() -> (dx_test_scratch::TempDir, PathBuf, ResolvedSet) {
-        let outer = dx_test_scratch::scratch("dx-linkconf-").unwrap();
+        let outer = dx_test_scratch::tempdir("dx-linkconf-");
         let workspace = outer.path().join("ws");
         fs::create_dir_all(&workspace).expect("ws");
         let registry = two_uv();
@@ -195,7 +195,7 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
 
 #[test]
 fn cargo_member_globs_expand_and_skip_excluded_matches() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-globs-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-globs-");
     let root = scratch.path();
     let package = |name: &str| format!("[package]\nname = \"{name}\"\n");
     for (rel, text) in [
@@ -249,7 +249,7 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
 
 #[test]
 fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-unbuilt-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-");
     let root = scratch.path();
     for (rel, text) in [
         (
@@ -389,7 +389,7 @@ fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
 
 #[test]
 fn cabal_layout_compares_freeze_and_sidecar_versions() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cabal-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cabal-");
     let root = scratch.path();
     fs::create_dir_all(root.join("hs")).expect("dir");
     fs::write(
@@ -456,7 +456,7 @@ fn cpan_installs_become_cpan_sets() {
 }
 
 fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cpan-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cpan-");
     let root = scratch.path();
     fs::create_dir_all(root.join("perl")).expect("dir");
     let (manifest, [state_path, lock_path]) = cpan_paths("perl");
@@ -680,7 +680,7 @@ fn julia_from_manifest_tags_become_julia_sets() {
 
 #[test]
 fn julia_layout_needs_both_locks_to_name_the_same_versions() {
-    let scratch = dx_test_scratch::scratch("dx-julia-layout-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-julia-layout-");
     let dir = scratch.path().to_path_buf();
     let manifest = "manifest_format = \"2.0\"\n[[deps.Glob]]\nversion = \"1.3.1\"\n[[deps.Dates]]\nuuid = \"x\"\n";
     fs::write(dir.join("Manifest.toml"), manifest).expect("write");
@@ -819,7 +819,7 @@ fn hub_problems_fail_closed() {
 
 #[test]
 fn load_reads_the_workspace_module() {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-absent-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-absent-");
     assert_eq!(load(&scratch.path().join("absent")).expect("absent"), None);
     fs::write(
         scratch.path().join(MODULE_BAZEL),
@@ -1057,8 +1057,7 @@ fn settings_workspace(
     pyproject: &str,
     config: Option<&str>,
 ) -> dx_test_scratch::TempDir {
-    let scratch =
-        dx_test_scratch::scratch(&format!("dx-dependency-sets-settings-{name}-")).unwrap();
+    let scratch = dx_test_scratch::tempdir(&format!("dx-dependency-sets-settings-{name}-"));
     let workspace = scratch.path().to_path_buf();
     fs::create_dir_all(workspace.join("apps/frontend")).expect("mkdir");
     fs::write(workspace.join("apps/frontend/pyproject.toml"), pyproject).expect("pyproject");
@@ -1167,7 +1166,7 @@ fn parent_uv_workspaces_are_unsupported() {
 #[test]
 fn missing_files_fail_closed_with_paths() {
     let registry = two_uv();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-missing-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-missing-");
     let workspace = scratch.path().join("absent");
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     assert!(matches!(
@@ -1321,7 +1320,7 @@ fn npm_packages_allow_one_scope_and_lowercase_names() {
 }
 
 fn npm_workspace(name: &str) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(&format!("dx-dependency-sets-npm-{name}-")).unwrap();
+    let scratch = dx_test_scratch::tempdir(&format!("dx-dependency-sets-npm-{name}-"));
     let workspace = scratch.path().to_path_buf();
     fs::create_dir_all(workspace.join("apps/web")).expect("set dir");
     fs::write(workspace.join("apps/web/package.json"), "{}\n").expect("manifest");
@@ -1468,7 +1467,7 @@ fn ruby_and_powershell_sets_load_as_ecosystems() {
 #[test]
 fn pinned_sets_must_declare_the_lock_beside_their_manifest() {
     let registry = pinned();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-pinned-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-pinned-");
     let workspace = scratch.path().to_path_buf();
     for name in ["gems", "modules"] {
         let set = ResolvedSet::of(registry.find(name).expect("set"));
@@ -1561,7 +1560,7 @@ fn cargo_sets() -> Registry {
 }
 
 fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-hub-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cargo-hub-");
     fs::write(scratch.path().join(MODULE_BAZEL), module).expect("module");
     match check_backend_settings(scratch.path(), set) {
         Err(DependencySetsError::UnsupportedCargoHub {
@@ -1576,7 +1575,7 @@ fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
 fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
     let registry = cargo_sets();
     let crates = ResolvedSet::of(registry.find("crates").expect("crates"));
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-visible-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cargo-visible-");
     let hub = |import: &str| {
         format!(
             "{CARGO_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//apps/rs:Cargo.lock\", cargo_toml = \"//apps/rs:Cargo.toml\")\n{import}"
@@ -1664,7 +1663,7 @@ fn cargo_sets_load_with_their_repository() {
 #[test]
 fn cargo_sets_must_declare_cargo_lock_beside_the_manifest() {
     let registry = cargo_sets();
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-cargo-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cargo-");
     let workspace = scratch.path().to_path_buf();
     fs::write(workspace.join(MODULE_BAZEL), CARGO_HUBS).expect("module");
     for name in ["crates", "tool_crates"] {
@@ -1738,7 +1737,7 @@ fn maven_sets() -> Registry {
 }
 
 fn maven_workspace(module: &str, lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-maven-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-maven-");
     let root = scratch.path();
     fs::write(root.join("MODULE.bazel"), module).expect("module");
     fs::create_dir_all(root.join("third_party")).expect("dir");
@@ -1980,7 +1979,7 @@ fn go_workspace(
     module: &str,
     go_mod: &str,
 ) -> (dx_test_scratch::TempDir, ResolvedSet) {
-    let scratch = dx_test_scratch::scratch("dx-dependency-sets-go-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-go-");
     let root = scratch.path();
     fs::write(root.join("MODULE.bazel"), module).expect("module");
     fs::create_dir_all(root.join("third_party/go")).expect("dir");

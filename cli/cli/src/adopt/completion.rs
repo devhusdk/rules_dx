@@ -46,7 +46,7 @@ mod tests {
     fn completion_renders_from_single_source() {
         for &shell in COMPLETION_SHELLS {
             let inv = invocation(&["completion", shell]);
-            let scratch = dx_test_scratch::scratch("dx-adopt-completion-renders-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-completion-renders-");
             let root = scratch.path().to_path_buf();
             let (code, out, _err) = run(&inv, &root);
             assert_eq!(code, 0i32, "shell {shell}");
@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn completion_rejects_unknown_shell() {
         let inv = invocation(&["completion", "tcsh"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-completion-unknown-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-completion-unknown-");
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 2i32);

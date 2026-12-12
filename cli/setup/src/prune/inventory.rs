@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn inventory_validates_records_and_flags_unmanaged() {
         let scratch = {
-            let made = dx_test_scratch::scratch("dx-prune-test-inventory-").unwrap();
+            let made = dx_test_scratch::tempdir("dx-prune-test-inventory-");
             fs::create_dir_all(made.path().join("ws")).expect("create workspace");
             made
         };
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn generation_root_that_is_a_file_is_an_error() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-file-root-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-file-root-");
         let workspace = workspace_of(scratch.path());
         let dx_dir = state::local_dir(&workspace);
         fs::create_dir_all(&dx_dir).expect("dx dir");
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn current_pointer_outside_setups_is_refused() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-pointer-outside-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-pointer-outside-");
         let workspace = workspace_of(scratch.path());
         fs::create_dir_all(&workspace).expect("workspace");
         crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
@@ -288,7 +288,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn spoofed_current_pointer_escapes_its_target() {
-        let scratch = dx_test_scratch::scratch("dx-prune-test-pointer-escape-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-pointer-escape-");
         let workspace = workspace_of(scratch.path());
         fs::create_dir_all(&workspace).expect("workspace");
         crate::prune::fixtures::commit(&workspace, &setup_pair('1', '2'), "commit");
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn distinct_non_utf8_names_stay_distinct() {
         use std::os::unix::ffi::OsStrExt as _;
-        let scratch = dx_test_scratch::scratch("dx-prune-test-non-utf8-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-non-utf8-");
         let workspace = workspace_of(scratch.path());
         let environments = state::local_dir(&workspace).join("environments");
         fs::create_dir_all(&environments).expect("environments");

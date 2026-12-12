@@ -7,7 +7,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use dx_test_scratch::{TempDir, scratch};
+    use dx_test_scratch::{TempDir, tempdir};
     use dx_testing::http::{Reply, RequestLog, requests, serve};
     use dx_testing::{Run, run};
 
@@ -113,7 +113,7 @@ with zipfile.ZipFile(path, "w") as z:
         }
 
         fn new(name: &str) -> Self {
-            let guard = scratch(name).unwrap();
+            let guard = tempdir(name);
             let base = guard.path().to_path_buf();
             let root = base.join("ws");
             let ambient = base.join("ambient");

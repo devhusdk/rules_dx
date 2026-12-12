@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn reads_only_skipped_targets() {
-        let scratch = dx_test_scratch::scratch("dx-skipped-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-skipped-");
         let dir = scratch.path();
         let bep = dir.join("bep.bin");
         let done = serde_json::json!({
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn a_warm_run_reuses_the_grouping_until_the_graph_or_the_skips_change() {
-        let scratch = dx_test_scratch::scratch("dx-skipped-cache-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-skipped-cache-");
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         dx_test_scratch::write(root, "a/BUILD.bazel", "").unwrap();
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_failed_language_query_is_not_cached() {
-        let scratch = dx_test_scratch::scratch("dx-skipped-cache-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-skipped-cache-");
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         let calls = Cell::new(0i32);

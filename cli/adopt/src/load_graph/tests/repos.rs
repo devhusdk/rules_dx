@@ -5,7 +5,7 @@ use dx_test_scratch::write;
 
 #[test]
 fn repo_impact_selects_direct_and_transitive_loaders() {
-    let scratch = dx_test_scratch::scratch("dx-repo-loaders-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-repo-loaders-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "a/BUILD.bazel", "load(\"@leaf//:defs.bzl\", \"x\")\n").unwrap();
@@ -40,7 +40,7 @@ fn repo_impact_selects_direct_and_transitive_loaders() {
 
 #[test]
 fn repo_impact_widens_for_extension_toolchain_and_bazelrc_and_aspects_for_aspects() {
-    let scratch = dx_test_scratch::scratch("dx-repo-global-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-repo-global-");
     let root = scratch.path();
     write(
         root,
@@ -94,7 +94,7 @@ fn repo_impact_widens_for_extension_toolchain_and_bazelrc_and_aspects_for_aspect
 
 #[test]
 fn repos_passed_to_other_calls_reach_everything() {
-    let scratch = dx_test_scratch::scratch("dx-ext-passed-repo-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-passed-repo-");
     let root = scratch.path();
     let module = "module(name = \"demo\")\n\
 http_file = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_file\")\n\

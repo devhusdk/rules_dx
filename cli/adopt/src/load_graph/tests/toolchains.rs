@@ -5,7 +5,7 @@ use dx_test_scratch::write;
 
 #[test]
 fn computed_toolchain_pattern_fails() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchain-computed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchain-computed-");
     let root = scratch.path();
     let changed = ["defs.bzl".to_owned()];
     for call in [
@@ -60,7 +60,7 @@ fn pattern_builds_reads_every_pattern_form() {
 
 #[test]
 fn toolchain_extension_files_count_for_the_repos_they_feed() {
-    let scratch = dx_test_scratch::scratch("dx-ext-repos-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-repos-");
     let root = scratch.path();
     write(
         root,
@@ -130,7 +130,7 @@ fn toolchain_extension_files_count_for_the_repos_they_feed() {
 
 #[test]
 fn toolchain_implementation_bzl_widens() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchain-impl-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchain-impl-");
     let root = scratch.path();
     write(
         root,
@@ -177,7 +177,7 @@ fn toolchain_implementation_bzl_widens() {
 
 #[test]
 fn bazel_dep_toolchain_repo_named_by_data_is_not_a_toolchain_input() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchain-dep-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchain-dep-");
     let root = scratch.path();
     write(
         root,
@@ -260,7 +260,7 @@ fn bazel_dep_toolchain_repo_named_by_data_is_not_a_toolchain_input() {
 
 #[test]
 fn toolchain_packages_from_module_widen() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchains-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchains-");
     let root = scratch.path();
     write(
         root,
@@ -301,7 +301,7 @@ fn toolchain_packages_from_module_widen() {
 
 #[test]
 fn toolchain_patterns_from_includes_and_recursive_patterns() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchain-include-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchain-include-");
     let root = scratch.path();
     write(
         root,
@@ -346,7 +346,7 @@ fn toolchain_patterns_from_includes_and_recursive_patterns() {
 
 #[test]
 fn toolchains_from_bazelrc_widen() {
-    let scratch = dx_test_scratch::scratch("dx-load-toolchain-rc-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-load-toolchain-rc-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(

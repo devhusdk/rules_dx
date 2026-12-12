@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn write_replaces_an_existing_file_whole() {
-        let dir = dx_test_scratch::scratch("dx-atomic-fs-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
         let path = dir.path().join("doc.json");
         let long = serde_json::json!({"items": ["alpha", "beta", "gamma", "delta"]});
         write_json(&path, &long).expect("writes long");
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn files_round_trip_and_report_their_path() {
-        let dir = dx_test_scratch::scratch("dx-atomic-fs-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
         let path = dir.path().join("doc.json");
         let value = serde_json::json!({"a": [1, 2], "b": "x"});
         write_json(&path, &value).expect("writes");

@@ -30,7 +30,7 @@ fn osv_zip() -> Vec<u8> {
 
 #[test]
 fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
-    let temp = dx_test_scratch::scratch("dx-advisory-live-").expect("temp");
+    let temp = dx_test_scratch::tempdir("dx-advisory-live-");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let source = advisory::advisory_source("cargo").expect("cargo source");
     mirror(&upstream, source, &osv_zip());
@@ -76,7 +76,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
 
 #[test]
 fn yanked_versions_are_fetched_per_missing_package() {
-    let temp = dx_test_scratch::scratch("dx-advisory-live-").expect("temp");
+    let temp = dx_test_scratch::tempdir("dx-advisory-live-");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let crate_url = |name: &str| {
         format!(

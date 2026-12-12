@@ -21,7 +21,7 @@ fn help_process_exits_zero_with_brand() {
 #[test]
 fn usage_errors_print_the_command_usage() {
     let binary = dx_testing::dx_binary();
-    let scratch = dx_test_scratch::scratch("usage-banner-").unwrap();
+    let scratch = dx_test_scratch::tempdir("usage-banner-");
     fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {
         let output = assert_cmd::Command::new(&binary)

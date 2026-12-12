@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn generate_scope_maps_new_files_and_dirs_without_a_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-generate-scope-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-generate-scope-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "svc/new.py", "x = 1\n").unwrap();
         write(&workspace, "top.py", "x = 1\n").unwrap();
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn scope_maps_files_to_tests_and_keeps_patterns() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn scope_with_orphan_file_reports_no_owner() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-orphan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-orphan-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn file_scopes_never_query_rdeps_over_the_workspace() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-no-rdeps-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-no-rdeps-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn an_unloadable_external_repo_does_not_fail_a_file_scope() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-external-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-external-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn file_scopes_resolve_owners_without_loading_external_repos() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-file-scope-external-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-file-scope-external-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -403,7 +403,7 @@ mod tests {
 
     #[test]
     fn scope_without_files_matches_plain_resolve() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-labels-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-labels-");
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         write(&workspace, "b/BUILD.bazel", "").unwrap();
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn scope_dir_only_resolves_without_query() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-dir-");
         let workspace = scratch.path().to_path_buf();
         fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = NeverQuery;

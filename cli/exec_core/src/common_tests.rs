@@ -1007,7 +1007,7 @@ fn a_flush_failure_alone_fails_a_clean_run() {
 
 #[test]
 fn write_report_document_honours_the_destination() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let mut out = Vec::new();
     write_report_document(
         &mut out,
@@ -1038,7 +1038,7 @@ fn write_report_document_honours_the_destination() {
 
 #[test]
 fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let err = write_report_file(dir.path(), "nested/out.sarif", "{}\n").expect_err("no parent");
     assert!(err.destination.contains("nested"), "{err}");
     assert!(err.destination.contains("out.sarif"), "{err}");
@@ -1060,7 +1060,7 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
 
 #[test]
 fn write_report_file_keeps_stale_content_on_failure() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     fs::write(dir.path().join("out.sarif"), "stale\n").expect("stale");
     fs::create_dir_all(dir.path().join("blocked")).expect("mkdir");
     let err = write_report_file(dir.path(), "blocked", "{}\n").expect_err("directory");
@@ -1073,7 +1073,7 @@ fn write_report_file_keeps_stale_content_on_failure() {
 
 #[test]
 fn write_report_file_reports_unwritable_destinations() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let name = format!("{}.sarif", "x".repeat(300));
     let err = write_report_file(dir.path(), &name, "{}\n").expect_err("unwritable");
     assert!(err.destination.ends_with(&name), "{err}");
@@ -1087,7 +1087,7 @@ fn write_report_file_reports_unwritable_destinations() {
 
 #[test]
 fn write_report_file_resolves_absolute_destinations_as_given() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let absolute = dir.path().join("abs.sarif").display().to_string();
     write_report_file(dir.path(), &absolute, "{}\n").expect("absolute write");
     assert_eq!(
@@ -1098,7 +1098,7 @@ fn write_report_file_resolves_absolute_destinations_as_given() {
 
 #[test]
 fn collect_targets_names_the_failure_by_stage() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let bep = dir.path().join("missing.bin");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("absent");
     let message = error.message();
@@ -1127,7 +1127,7 @@ fn collect_targets_names_the_failure_by_stage() {
 
 #[test]
 fn collect_targets_rejects_a_cut_off_last_event() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let bep = dir.path().join("cut.bin");
     let mut bytes = dx_bep_testing::encode_stream(
         "{\"id\":{\"namedSet\":{\"id\":\"1\"}}}\n{\"id\":{\"targetCompleted\":{\"label\":\"//a:b\"}}}",
@@ -1295,7 +1295,7 @@ fn a_git_failure_with_a_line_keeps_its_exit_status() {
 
 #[test]
 fn remove_scratch_removes_a_file() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let file = dir.path().join("events.bep");
     fs::write(&file, b"x").expect("write scratch");
     remove_scratch(&file);
@@ -1304,14 +1304,14 @@ fn remove_scratch_removes_a_file() {
 
 #[test]
 fn remove_scratch_returns_for_a_missing_path() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     remove_scratch(&dir.path().join("absent.bep"));
     assert!(dir.path().is_dir());
 }
 
 #[test]
 fn remove_scratch_returns_and_keeps_a_directory() {
-    let dir = dx_test_scratch::scratch("dx-exec-core-").expect("tempdir");
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
     let nested = dir.path().join("nested");
     fs::create_dir_all(&nested).expect("create dir");
     remove_scratch(&nested);

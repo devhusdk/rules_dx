@@ -5,7 +5,7 @@ use std::path::Path;
 
 #[test]
 fn working_tree_collects_staged_unstaged_and_untracked() {
-    let scratch = dx_test_scratch::scratch("dx-changed-worktree-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-worktree-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![
         FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -45,7 +45,7 @@ fn working_tree_collects_staged_unstaged_and_untracked() {
 
 #[test]
 fn working_tree_dedupes_across_inputs() {
-    let scratch = dx_test_scratch::scratch("dx-changed-worktree-dedupe-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-worktree-dedupe-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![
         FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -60,7 +60,7 @@ fn working_tree_dedupes_across_inputs() {
 
 #[test]
 fn untracked_dx_config_is_a_change() {
-    let scratch = dx_test_scratch::scratch("dx-changed-untracked-config-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-untracked-config-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![
         FakeQuery::raw(Vec::new()),
@@ -75,7 +75,7 @@ fn untracked_dx_config_is_a_change() {
 
 #[test]
 fn untracked_dx_state_is_not_a_change() {
-    let scratch = dx_test_scratch::scratch("dx-changed-untracked-state-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-untracked-state-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![
         FakeQuery::raw(Vec::new()),
@@ -90,7 +90,7 @@ fn untracked_dx_state_is_not_a_change() {
 
 #[test]
 fn untracked_names_must_be_utf8() {
-    let scratch = dx_test_scratch::scratch("dx-changed-untracked-utf8-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-untracked-utf8-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![
         FakeQuery::raw(b"M\0pkg/a.py\0".to_vec()),
@@ -104,7 +104,7 @@ fn untracked_names_must_be_utf8() {
 
 #[test]
 fn range_diffs_base_against_head() {
-    let scratch = dx_test_scratch::scratch("dx-changed-range-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-range-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![FakeQuery::raw(b"M\0pkg/a.py\0".to_vec())]);
     let changes = collect_range(
@@ -127,7 +127,7 @@ fn range_diffs_base_against_head() {
 
 #[test]
 fn merge_base_returns_the_trimmed_sha() {
-    let scratch = dx_test_scratch::scratch("dx-changed-merge-base-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-merge-base-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![FakeQuery::raw(b"  abc123\n".to_vec())]);
     let base = merge_base(
@@ -147,7 +147,7 @@ fn merge_base_returns_the_trimmed_sha() {
 #[test]
 fn merge_base_rejects_empty_and_ambiguous_output() {
     for (name, stdout) in [("empty", b"".to_vec()), ("two", b"a\nb\n".to_vec())] {
-        let scratch = dx_test_scratch::scratch("dx-changed-merge-base-bad-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-changed-merge-base-bad-");
         let workspace = scratch.path().to_path_buf();
         let query = FakeQuery::new(vec![FakeQuery::raw(stdout)]);
         let err = merge_base(
@@ -165,7 +165,7 @@ fn merge_base_rejects_empty_and_ambiguous_output() {
 #[test]
 fn shallow_clone_turns_diff_failure_into_actionable_error() {
     use std::fs;
-    let scratch = dx_test_scratch::scratch("dx-changed-shallow-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-shallow-");
     let workspace = scratch.path().to_path_buf();
     fs::create_dir_all(workspace.join(".git")).expect("git dir");
     fs::write(workspace.join(".git/shallow"), "abc\n").expect("shallow");
@@ -185,7 +185,7 @@ fn shallow_clone_turns_diff_failure_into_actionable_error() {
 #[test]
 fn worktree_shallow_marker_is_found_through_the_gitdir_pointer() {
     use std::fs;
-    let scratch = dx_test_scratch::scratch("dx-changed-shallow-wt-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-shallow-wt-");
     let workspace = scratch.path().to_path_buf();
     let common = scratch.path().join("common.git");
     let gitdir = common.join("worktrees/wt");
@@ -210,7 +210,7 @@ fn worktree_shallow_marker_is_found_through_the_gitdir_pointer() {
 
 #[test]
 fn non_shallow_diff_failure_stays_plain() {
-    let scratch = dx_test_scratch::scratch("dx-changed-diff-fail-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-diff-fail-");
     let workspace = scratch.path().to_path_buf();
     let query = FakeQuery::new(vec![FakeQuery::failed("fatal: bad revision")]);
     let err = diff_name_status(
@@ -225,7 +225,7 @@ fn non_shallow_diff_failure_stays_plain() {
 }
 
 pub(super) fn git_failure_message(code: Option<i32>, stderr: &str) -> String {
-    let scratch = dx_test_scratch::scratch("dx-changed-git-exit-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-git-exit-");
     let query = FakeQuery::new(vec![QueryResult {
         code,
         stdout: Vec::new(),

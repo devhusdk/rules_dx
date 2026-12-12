@@ -86,7 +86,7 @@ fn head() -> BazelHead {
 
 #[test]
 fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-");
     for (name, module, lock, exit, outcome, writes) in [
         (
             "edited",
@@ -127,7 +127,7 @@ fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
 
 #[test]
 fn the_refresh_runs_mod_deps_in_update_mode() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-argv-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-argv-");
     fs::write(scratch.path().join("MODULE.bazel"), "m").unwrap();
     fs::write(scratch.path().join(ROOT_LOCK), "lock of m").unwrap();
     let bazel = FakeBazel::exiting(0);
@@ -137,7 +137,7 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
 
 #[test]
 fn the_check_fails_a_stale_lock_without_writing_it() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-check-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-check-");
     for (name, module, outcome) in [
         ("stale", "new", Freshness::Stale { code: 37i32 }),
         ("current", "old", Freshness::Current),
@@ -253,7 +253,7 @@ fn tidy_cases() -> [TidyCase; 8] {
 
 #[test]
 fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
-    let scratch = dx_test_scratch::scratch("dx-root-lock-tidy-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-tidy-");
     for (name, module, included, apply, exit, outcome, left_module, left_included) in tidy_cases() {
         let dir = scratch.path().join(name);
         fs::create_dir_all(dir.join("deps")).unwrap();

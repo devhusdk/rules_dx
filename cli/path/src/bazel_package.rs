@@ -33,28 +33,28 @@ mod tests {
 
     #[test]
     fn a_build_file_makes_a_package() {
-        let dir = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::write(dir.path().join("BUILD.bazel"), "").expect("write");
         assert!(is_package_dir(dir.path()));
-        let dir_2 = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir_2 = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::write(dir_2.path().join("BUILD"), "").expect("write");
         assert!(is_package_dir(dir_2.path()));
     }
 
     #[test]
     fn a_build_directory_is_not_a_package() {
-        let dir = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::create_dir_all(dir.path().join("BUILD")).expect("mkdir");
         fs::write(dir.path().join("BUILD/out.js"), "").expect("write");
         assert!(!is_package_dir(dir.path()));
-        let dir_2 = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir_2 = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::create_dir_all(dir_2.path().join("BUILD.bazel")).expect("mkdir");
         assert!(!is_package_dir(dir_2.path()));
     }
 
     #[test]
     fn a_case_variant_file_is_not_a_package() {
-        let dir = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::write(dir.path().join("build"), "").expect("write");
         fs::write(dir.path().join("Build.bazel"), "").expect("write");
         assert!(!is_package_dir(dir.path()));
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn a_missing_dir_is_not_a_package() {
-        let dir = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-path-bazel-package-");
         assert!(!is_package_dir(&dir.path().join("gone")));
         assert!(!is_package_dir(dir.path()));
     }
@@ -70,14 +70,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_count_only_when_they_reach_a_file() {
-        let dir = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::write(dir.path().join("real.bzl"), "").expect("write");
         symlink("real.bzl", dir.path().join("BUILD")).expect("symlink");
         assert!(is_package_dir(dir.path()));
-        let dir_2 = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir_2 = dx_test_scratch::tempdir("dx-path-bazel-package-");
         symlink("missing", dir_2.path().join("BUILD")).expect("symlink");
         assert!(!is_package_dir(dir_2.path()));
-        let dir_3 = dx_test_scratch::scratch("dx-path-bazel-package-").expect("tempdir");
+        let dir_3 = dx_test_scratch::tempdir("dx-path-bazel-package-");
         fs::create_dir_all(dir_3.path().join("out")).expect("mkdir");
         symlink("out", dir_3.path().join("BUILD.bazel")).expect("symlink");
         assert!(!is_package_dir(dir_3.path()));

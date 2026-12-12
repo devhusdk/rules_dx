@@ -76,7 +76,7 @@ mod tests {
     }
 
     fn run(security_toml: Option<&str>, findings: Vec<DiagnosticEvent>) -> Vec<DiagnosticEvent> {
-        let workspace = dx_test_scratch::scratch("dx-exec-quality-").expect("tempdir");
+        let workspace = dx_test_scratch::tempdir("dx-exec-quality-");
         if let Some(text) = security_toml {
             fs::write(workspace.path().join("security.toml"), text).expect("write");
         }

@@ -345,7 +345,7 @@ fn sync(workspace: &Path, write: bool, create: &[&str]) -> io::Result<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_test_scratch::scratch;
+    use dx_test_scratch::tempdir;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn refresh_creates_nothing_and_merges_into_an_existing_file() {
-        let dir = scratch("dx-worktree-setup-refresh-").unwrap();
+        let dir = tempdir("dx-worktree-setup-refresh-");
         let path = HOOK_FILES[0].path;
         fs::create_dir_all(dir.path().join(path).parent().expect("parent")).expect("dir");
         fs::write(dir.path().join(path), "{}").expect("write");
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_fresh_repository_gets_every_hooks_file() {
-        let dir = scratch("dx-worktree-setup-fresh-").unwrap();
+        let dir = tempdir("dx-worktree-setup-fresh-");
         let outcome = apply(dir.path(), &ALL).expect("apply");
         assert_eq!(
             outcome.wrote,
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn apply_creates_only_the_paths_it_is_given_and_reports_only_existing_files() {
-        let dir = scratch("dx-worktree-setup-create-").unwrap();
+        let dir = tempdir("dx-worktree-setup-create-");
         let outcome = apply(dir.path(), &[CODEX.path]).expect("apply");
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!dir.path().join(CLAUDE.path).exists());
@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn inspect_writes_nothing_and_fails_on_a_directory() {
-        let dir = scratch("dx-worktree-setup-inspect-").unwrap();
+        let dir = tempdir("dx-worktree-setup-inspect-");
         let outcome = inspect(dir.path(), &ALL).expect("inspect");
         assert_eq!(outcome.wrote.len(), HOOK_FILES.len());
         assert!(!dir.path().join(".claude").exists());
@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn missing_entries_are_added_in_place_and_user_bytes_stay() {
-        let dir = scratch("dx-worktree-setup-merge-").unwrap();
+        let dir = tempdir("dx-worktree-setup-merge-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
         let outcome = apply(dir.path(), &ALL).expect("apply");
@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn inspect_leaves_an_existing_file_and_reports_what_is_missing() {
-        let dir = scratch("dx-worktree-setup-report-").unwrap();
+        let dir = tempdir("dx-worktree-setup-report-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
         let outcome = inspect(dir.path(), &ALL).expect("inspect");
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn a_second_apply_writes_zero_bytes_to_a_merged_file() {
-        let dir = scratch("dx-worktree-setup-merge-twice-").unwrap();
+        let dir = tempdir("dx-worktree-setup-merge-twice-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         fs::write(dir.path().join(CLAUDE.path), USER_SETTINGS).expect("settings");
         let _unused5 = apply(dir.path(), &ALL).expect("first");
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn an_existing_gemini_settings_file_gains_only_its_guard() {
-        let dir = scratch("dx-worktree-setup-gemini-").unwrap();
+        let dir = tempdir("dx-worktree-setup-gemini-");
         fs::create_dir_all(dir.path().join(".gemini")).expect("dir");
         let own = "{\"general\": {\"vimMode\": true}}\n";
         fs::write(dir.path().join(GEMINI.path), own).expect("settings");
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn the_copilot_file_is_flat_and_merges_into_a_users_hooks() {
-        let dir = scratch("dx-worktree-setup-copilot-").unwrap();
+        let dir = tempdir("dx-worktree-setup-copilot-");
         let fresh = settings_text(&COPILOT);
         let parsed = parse(&fresh);
         assert_eq!(parsed["version"], 1i32);
@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn an_unparsable_file_is_left_alone_and_reported() {
-        let dir = scratch("dx-worktree-setup-broken-").unwrap();
+        let dir = tempdir("dx-worktree-setup-broken-");
         fs::create_dir_all(dir.path().join(".gemini")).expect("dir");
         fs::write(dir.path().join(GEMINI.path), "{ nope").expect("settings");
         let outcome = apply(dir.path(), &ALL).expect("apply");
@@ -526,7 +526,7 @@ mod tests {
         let fresh = settings_text(&CLAUDE);
         let half = fresh.get(..40).expect("prefix");
         for broken in ["", half] {
-            let dir = scratch("dx-worktree-setup-truncated-").unwrap();
+            let dir = tempdir("dx-worktree-setup-truncated-");
             fs::create_dir_all(dir.path().join(".claude")).expect("dir");
             fs::write(dir.path().join(CLAUDE.path), broken).expect("settings");
             for outcome in [
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_merge_cannot_edit_is_reported() {
-        let dir = scratch("dx-worktree-setup-wrong-type-").unwrap();
+        let dir = tempdir("dx-worktree-setup-wrong-type-");
         fs::create_dir_all(dir.path().join(".codex")).expect("dir");
         let own = "{\"hooks\": []}\n";
         fs::write(dir.path().join(CODEX.path), own).expect("hooks");
@@ -560,7 +560,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn create_uses_atomic_write() {
-        let dir = scratch("dx-worktree-setup-atomic-").unwrap();
+        let dir = tempdir("dx-worktree-setup-atomic-");
         fs::create_dir_all(dir.path().join(".codex")).expect("dir");
         let target = dir.path().join("elsewhere.json");
         symlink(&target, dir.path().join(CODEX.path)).expect("link");
@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn no_file_is_reported_when_absent() {
-        let dir = scratch("dx-worktree-setup-absent-").unwrap();
+        let dir = tempdir("dx-worktree-setup-absent-");
         assert_eq!(
             workspace_missing(dir.path()),
             Vec::<(&str, Vec<String>)>::new()
@@ -588,7 +588,7 @@ mod tests {
 
     #[test]
     fn a_second_apply_changes_nothing() {
-        let dir = scratch("dx-worktree-setup-twice-").unwrap();
+        let dir = tempdir("dx-worktree-setup-twice-");
         let _unused7 = apply(dir.path(), &ALL).expect("first");
         let outcome = apply(dir.path(), &ALL).expect("second");
         assert!(
@@ -600,7 +600,7 @@ mod tests {
 
     #[test]
     fn a_fresh_repository_gets_every_allow_rule() {
-        let dir = scratch("dx-worktree-setup-allow-").unwrap();
+        let dir = tempdir("dx-worktree-setup-allow-");
         let _unused8 = apply(dir.path(), &ALL).expect("apply");
         let settings = fs::read_to_string(dir.path().join(SETTINGS)).expect("settings");
         assert_eq!(missing_allow(&settings), Vec::<String>::new());
@@ -677,7 +677,7 @@ mod tests {
 
     #[test]
     fn a_guard_with_an_old_matcher_is_replaced_and_a_users_entry_stays() {
-        let dir = scratch("dx-worktree-setup-matcher-").unwrap();
+        let dir = tempdir("dx-worktree-setup-matcher-");
         fs::create_dir_all(dir.path().join(".claude")).expect("dir");
         let command = hook_command(Kind::Guard);
         let old = entry_value(&CLAUDE, Some("Bash"), &command);

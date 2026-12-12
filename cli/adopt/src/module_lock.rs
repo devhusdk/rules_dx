@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn check_reports_the_extension_and_a_missing_lock() {
-        let dir = dx_test_scratch::scratch("dx-adopt-module-lock-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-adopt-module-lock-");
         let path = dir.path().join("MODULE.bazel.lock");
         assert!(matches!(
             check_general_only(&path),

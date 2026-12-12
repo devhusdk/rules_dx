@@ -325,7 +325,7 @@ mod tests {
     }
 
     fn workspace() -> dx_test_scratch::TempDir {
-        dx_test_scratch::scratch("dx-plan-").expect("tempdir")
+        dx_test_scratch::tempdir("dx-plan-")
     }
 
     #[test]

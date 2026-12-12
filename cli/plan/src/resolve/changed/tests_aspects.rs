@@ -131,7 +131,7 @@ fn changes_that_reach_a_native_flag_value_widen() {
 }
 
 pub(super) fn policy_workspace(prefix: &str, module: &str) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(prefix).unwrap();
+    let scratch = dx_test_scratch::tempdir(prefix);
     let workspace = scratch.path();
     write(
         workspace,

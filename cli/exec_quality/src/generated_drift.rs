@@ -135,7 +135,7 @@ mod tests {
             let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
             dx_test_scratch::commit_all(repo, repo, "base");
         });
-        let scratch = dx_test_scratch::scratch("dx-drift-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-drift-");
         dx_testing::copy_tree(base, scratch.path());
         scratch
     }

@@ -578,7 +578,7 @@ mod tests {
         }
 
         fn new(name: &str) -> Self {
-            let scratch = dx_test_scratch::scratch(name).unwrap();
+            let scratch = dx_test_scratch::tempdir(name);
             let root = scratch.path().to_path_buf();
             let temp_dir = root.join(".tmp");
             fs::create_dir_all(&temp_dir).expect("temp dir");
@@ -1033,9 +1033,9 @@ mod tests {
 
     #[test]
     fn watch_iteration_writing_its_report_does_not_queue_another() {
-        let scratch = dx_test_scratch::scratch("dx-watch-report-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-report-");
         let workspace = scratch.path().to_path_buf();
-        let temp_scratch = dx_test_scratch::scratch("dx-watch-report-tmp-").unwrap();
+        let temp_scratch = dx_test_scratch::tempdir("dx-watch-report-tmp-");
         let temp_dir = temp_scratch.path().to_path_buf();
         fs::create_dir_all(workspace.join("src")).expect("src dir");
         let query = NullQuery;
@@ -1103,9 +1103,9 @@ mod tests {
             }
         }
 
-        let scratch = dx_test_scratch::scratch("dx-watch-during-run-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-during-run-");
         let workspace = scratch.path().to_path_buf();
-        let temp_scratch = dx_test_scratch::scratch("dx-watch-during-run-tmp-").unwrap();
+        let temp_scratch = dx_test_scratch::tempdir("dx-watch-during-run-tmp-");
         let temp_dir = temp_scratch.path().to_path_buf();
         let query = NullQuery;
         let runner = WritingRunner {
@@ -1564,7 +1564,7 @@ mod tests {
         runner: &AppRunner,
         wait: impl FnMut(&WatchSession, Duration) -> Result<Vec<PathBuf>, AdoptError>,
     ) -> (i32, String, String) {
-        let scratch = dx_test_scratch::scratch("dx-watch-run-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-watch-run-");
         let workspace = scratch.path().to_path_buf();
         let temp_dir = workspace.join(".tmp");
         fs::create_dir_all(&temp_dir).expect("temp dir");

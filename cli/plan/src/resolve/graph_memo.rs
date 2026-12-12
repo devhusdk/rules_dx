@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn keep_going_query_files_are_keyed_by_expression_not_path() {
-        let scratch = dx_test_scratch::scratch("dx-plan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-plan-");
         let fake = FakeQuery::new(vec![FakeQuery::ok("a"), FakeQuery::ok("b")]);
         let memo = MemoizedGraphQuery::new(&fake);
         let cwd = Path::new("/w");

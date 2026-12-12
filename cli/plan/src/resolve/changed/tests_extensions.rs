@@ -211,7 +211,7 @@ fn go_deps_tags_select_every_go_deps_user() {
 
 #[test]
 fn go_sum_update_selects_every_go_deps_user() {
-    let scratch = dx_test_scratch::scratch("dx-changed-go-sum-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-go-sum-");
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", GO_MODULE).unwrap();
     write_registry(workspace, &[GAZELLE]);
@@ -254,7 +254,7 @@ fn go_sum_update_selects_every_go_deps_user() {
 
 #[test]
 fn go_sum_update_widens_when_another_module_uses_go_deps() {
-    let scratch = dx_test_scratch::scratch("dx-changed-go-sum-shared-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-go-sum-shared-");
     let workspace = scratch.path();
     write(
         workspace,
@@ -324,7 +324,7 @@ fn register_toolchains_edit_still_widens() {
 
 #[test]
 fn files_named_by_known_extension_tags_select_its_users() {
-    let scratch = dx_test_scratch::scratch("dx-changed-tag-file-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-tag-file-");
     let workspace = scratch.path();
     let module = GO_MODULE.replace(
         "tools.pin(name = \"lint\", version = \"1\")",
@@ -347,7 +347,7 @@ fn files_named_by_known_extension_tags_select_its_users() {
 
 #[test]
 fn included_segment_edit_diffs_like_the_root_module() {
-    let scratch = dx_test_scratch::scratch("dx-changed-include-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-include-");
     let workspace = scratch.path();
     let segment = "tools = use_extension(\"//tools:extensions.bzl\", \"tools\")\ntools.pin(name = \"lint\", version = \"1\")\nuse_repo(tools, \"lint\")\n";
     write(

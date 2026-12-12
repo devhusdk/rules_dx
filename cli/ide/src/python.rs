@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn locked_labels_skip_the_workspace_projects() {
-        let scratch = dx_test_scratch::scratch("dx-ide-lock-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-ide-lock-");
         let lock = scratch.path().join(lock_name());
         fs::write(
             &lock,

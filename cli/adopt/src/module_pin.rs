@@ -178,14 +178,14 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
 
-    use dx_test_scratch::{TempDir, scratch, write};
+    use dx_test_scratch::{TempDir, tempdir, write};
 
     use super::*;
 
     const DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
     fn fixture(files: &[(&str, &str)]) -> TempDir {
-        let dir = scratch("module_pin").unwrap();
+        let dir = tempdir("module_pin");
         for &(rel, text) in files {
             write(dir.path(), rel, text).unwrap();
         }
@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn refuses_an_empty_version() {
-        let dir = scratch("module_pin_empty").unwrap();
+        let dir = tempdir("module_pin_empty");
         write(dir.path(), "MODULE.bazel", DEP).unwrap();
         assert_eq!(
             plan_rules_dx_version(dir.path(), ""),
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn writes_the_plan_and_rejects_a_stale_one() {
-        let dir = scratch("module_pin_write").unwrap();
+        let dir = tempdir("module_pin_write");
         write(dir.path(), "MODULE.bazel", DEP).unwrap();
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         write_module_edit(dir.path(), &edit).expect("write");
@@ -290,7 +290,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_write_leaves_module_bazel_unchanged() {
-        let dir = scratch("module_pin_failed_write").unwrap();
+        let dir = tempdir("module_pin_failed_write");
         write(dir.path(), "MODULE.bazel", DEP).unwrap();
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         let root = dir.path();

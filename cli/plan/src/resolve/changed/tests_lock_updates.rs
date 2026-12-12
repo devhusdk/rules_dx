@@ -11,7 +11,7 @@ use super::tests_module_edits::write_registry;
 
 #[test]
 fn files_bazel_does_not_read_select_nothing() {
-    let scratch = dx_test_scratch::scratch("dx-changed-not-read-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-not-read-");
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", "module(name = \"root\")\n").unwrap();
     write(workspace, ".bazelrc", "build --x\n").unwrap();
@@ -46,7 +46,7 @@ fn files_bazel_does_not_read_select_nothing() {
 
 #[test]
 fn files_module_extensions_watch_widen_to_repository() {
-    let scratch = dx_test_scratch::scratch("dx-changed-watched-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-watched-");
     let workspace = scratch.path();
     write(workspace, "MODULE.bazel", "module(name = \"root\")\n").unwrap();
     write(
@@ -126,7 +126,7 @@ fn lock_update_behind_a_toolchain_widens_to_everything() {
 
 #[test]
 fn pnpm_lock_update_selects_only_users_of_changed_packages() {
-    let scratch = dx_test_scratch::scratch("dx-changed-pnpm-lock-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-changed-pnpm-lock-");
     let workspace = scratch.path();
     write(
         workspace,

@@ -64,7 +64,7 @@ mod tests {
     fn good_binary_installs() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
         assert_eq!(
@@ -89,7 +89,7 @@ mod tests {
             &format!("/v{VERSION}/{ASSET}.sha256"),
             Reply::Ok(dx_digest::sha256_hex(b"bin").to_uppercase().into_bytes()),
         );
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let _installed = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
             .expect("installs");
@@ -99,7 +99,7 @@ mod tests {
     fn wrong_sidecar_is_refused_and_leaves_nothing() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"evil", b"binary");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest, &ChecksumSource::Sidecar).expect_err("refused");
@@ -120,7 +120,7 @@ mod tests {
             &format!("/v{VERSION}/{ASSET}.sha256"),
             Reply::Ok(b"not-a-hash dx\n".to_vec()),
         );
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest, &ChecksumSource::Sidecar).expect_err("refused");
@@ -139,7 +139,7 @@ mod tests {
         let mut big = dx_digest::sha256_hex(b"bin").into_bytes();
         big.resize(64 * 1024, b' ');
         server.route(&format!("/v{VERSION}/{ASSET}.sha256"), Reply::Ok(big));
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let _refusal = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
             .expect_err("refused");
@@ -150,12 +150,12 @@ mod tests {
     fn pinned_hash_is_used_without_the_sidecar() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"other");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let url = server.url(VERSION, ASSET);
         let pinned = ChecksumSource::Pinned(dx_digest::sha256_hex(b"binary"));
         let _installed =
             install(&url, &dest(&cache), &pinned).expect("pinned wins over the sidecar");
-        let other = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let other = dx_test_scratch::tempdir("dx-shim-fetch-");
         let wrong = ChecksumSource::Pinned(dx_digest::sha256_hex(b"nope"));
         let _mismatch = install(&url, &dest(&other), &wrong).expect_err("pinned mismatch");
         let hits = server.hits();
@@ -176,7 +176,7 @@ mod tests {
             &format!("/v{VERSION}/{ASSET}.sha256"),
             Reply::Ok(dx_digest::sha256_hex(b"bin").into_bytes()),
         );
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest, &ChecksumSource::Sidecar).expect_err("truncated");
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn not_found_names_version_and_url() {
         let server = Server::start().expect("server");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let url = server.url(VERSION, ASSET);
         let err = install(&url, &dest(&cache), &ChecksumSource::Sidecar).expect_err("404");
         assert!(
@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn offline_names_the_version_url_and_no_fallback() {
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let url = format!(
             "{}/v{VERSION}/{ASSET}",
             release_server::dead_base().expect("dead base")
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn cached_binary_needs_no_network() {
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         fs::create_dir_all(dest.parent().expect("dir")).expect("mkdir");
         fs::write(&dest, b"cached").expect("seed");
@@ -240,7 +240,7 @@ mod tests {
     fn cached_binary_with_other_pinned_hash_is_refetched() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"new", b"new");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         seed(&dest, b"old", Some(b"old"));
         let url = server.url(VERSION, ASSET);
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn cached_binary_without_stamp_is_verified_once() {
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         seed(&dest, b"cached", None);
         let url = format!(
@@ -273,7 +273,7 @@ mod tests {
     fn cached_binary_without_stamp_that_differs_is_refetched() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"new", b"new");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         seed(&dest, b"corrupt", None);
         let _refetched =
@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn stale_cached_binary_fails_closed_when_the_download_fails() {
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         seed(&dest, b"old", Some(b"old"));
         let url = format!(
@@ -306,7 +306,7 @@ mod tests {
         let server = Server::start().expect("server");
         let body = vec![7u8; 4 * 1024 * 1024];
         server.release(VERSION, ASSET, &body, &body);
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let url = server.url(VERSION, ASSET);
         thread::scope(|scope| {
@@ -341,7 +341,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");
         fs::create_dir_all(dir).expect("mkdir");
@@ -365,7 +365,7 @@ mod tests {
     fn old_staging_files_are_swept_and_fresh_ones_kept() {
         let server = Server::start().expect("server");
         server.release(VERSION, ASSET, b"binary", b"binary");
-        let cache = dx_test_scratch::scratch("dx-shim-fetch-").expect("tempdir");
+        let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
         let dest = dest(&cache);
         let dir = dest.parent().expect("dir");
         fs::create_dir_all(dir).expect("mkdir");

@@ -9,7 +9,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
-    use dx_test_scratch::{TempDir, scratch};
+    use dx_test_scratch::{TempDir, tempdir};
 
     struct Out {
         code: i32,
@@ -135,7 +135,7 @@ mod tests {
     }
 
     fn scratch_env(name: &str) -> (TempDir, PathBuf, Env) {
-        let guard = scratch(name).unwrap();
+        let guard = tempdir(name);
         let base = guard.path().to_path_buf();
         let home = base.join("home");
         fs::create_dir_all(&home).expect("home");

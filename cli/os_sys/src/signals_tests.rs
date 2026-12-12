@@ -74,7 +74,7 @@ fn park_forever() -> ! {
 
 #[test]
 fn sigterm_removes_the_watched_path_and_exits_143() {
-    let dir = dx_test_scratch::scratch("unlink-on-stop-").expect("scratch");
+    let dir = dx_test_scratch::tempdir("unlink-on-stop-");
     let part = dir.path().join("unlink-on-stop.part");
     fs::write(&part, b"partial").expect("write");
     let child = Command::new(env::current_exe().expect("exe"))

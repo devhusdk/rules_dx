@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn real_filesystem_reads_writes_and_reports_errors() {
-        let scratch = dx_test_scratch::scratch("dx-apply-fs-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-apply-fs-");
         let dir = scratch.path().to_path_buf();
         let fs = RealFileSystem;
         let nested = dir.join("sub").join("a.txt");
@@ -528,7 +528,7 @@ mod tests {
 
     #[test]
     fn real_filesystem_refuses_symlink_escape() {
-        let scratch = dx_test_scratch::scratch("dx-apply-link-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-apply-link-");
         let workspace = scratch.path().join("ws");
         let outside = scratch.path().join("outside");
         create_dir_all(&workspace).expect("workspace");

@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn bazel_clean_in_a_slot_is_refused_before_it_removes_anything() {
-        let scratch = dx_test_scratch::scratch("clean-slot-").unwrap();
+        let scratch = dx_test_scratch::tempdir("clean-slot-");
         let main = scratch.path().join("main");
         let slot = scratch.path().join("pool").join("1");
         fs::create_dir_all(&main).expect("main");

@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn the_newest_day_holding_a_file_wins_and_other_days_are_pruned() {
-        let dir = dx_test_scratch::scratch("dx-audit-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-audit-");
         let workspace = dir.path();
         for (day, file) in [
             ("2026-01-01", "cargo.json"),

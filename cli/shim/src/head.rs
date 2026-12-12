@@ -100,9 +100,9 @@ mod tests {
 
     #[test]
     fn only_worktree_commands_in_the_main_checkout_run_from_head() {
-        let main = dx_test_scratch::scratch("dx-shim-").expect("main");
+        let main = dx_test_scratch::tempdir("dx-shim-");
         fs::create_dir_all(main.path().join(".git")).expect("git dir");
-        let slot = dx_test_scratch::scratch("dx-shim-").expect("slot");
+        let slot = dx_test_scratch::tempdir("dx-shim-");
         fs::write(slot.path().join(".git"), "gitdir: elsewhere\n").expect("git file");
         let worktree = [OsString::from("worktree"), OsString::from("add")];
         let check = [OsString::from("check")];

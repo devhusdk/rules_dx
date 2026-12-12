@@ -10,7 +10,7 @@ pub(crate) const RELEASED: &str =
 const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n}\n";
 
 pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::scratch("dx-exec-update-test-patch-drop-").unwrap();
+    let dir = dx_test_scratch::tempdir("dx-exec-update-test-patch-drop-");
     for (rel, text) in [
         ("MODULE.bazel", module),
         (patch_fix::UPSTREAM_SCRIPT, ""),

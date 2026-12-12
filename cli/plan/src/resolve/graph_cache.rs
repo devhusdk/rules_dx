@@ -413,7 +413,7 @@ mod tests {
     }
 
     fn workspace() -> dx_test_scratch::TempDir {
-        let scratch = dx_test_scratch::scratch("dx-resolve-graph-cache-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-graph-cache-");
         write(scratch.path(), "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(scratch.path(), "pkg/BUILD.bazel", "").unwrap();
         write(scratch.path(), "pkg/defs.bzl", "").unwrap();
@@ -450,7 +450,7 @@ mod tests {
 
     #[test]
     fn slots_of_one_pool_share_a_graph_and_others_do_not() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-graph-pool-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-graph-pool-");
         let root = scratch.path();
         let main = root.join("main");
         fill(&main);
@@ -568,7 +568,7 @@ mod tests {
                 .run_query(&argv, root)
                 .unwrap(),
         );
-        let output = dx_test_scratch::scratch("dx-graph-cache-output-").unwrap();
+        let output = dx_test_scratch::tempdir("dx-graph-cache-output-");
         link_dir(output.path(), &root.join("bazel-bin")).unwrap();
         let warm = PersistentGraphQuery::new(&fake)
             .run_query(&argv, root)

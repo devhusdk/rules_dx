@@ -193,7 +193,7 @@ build: ["dune" "build"]
 "#;
 
     fn snapshot() -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("opam_snapshot").unwrap();
+        let dir = dx_test_scratch::tempdir("opam_snapshot");
         for package in [
             "astring/astring.0.8.5",
             "astring/astring.0.8.10",

@@ -99,7 +99,7 @@ fn dx_in(dir: &Path, base: &Path, words: &[&str]) -> Output {
 
 #[test]
 fn release_keeps_a_preset_this_dx_would_write_differently() {
-    let scratch = dx_test_scratch::scratch("dx-wt-release-preset-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-wt-release-preset-");
     let base = scratch.path();
     let main = base.join("main");
     let origin = base.join("origin.git");

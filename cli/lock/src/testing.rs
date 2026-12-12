@@ -28,7 +28,7 @@ pub fn lock(
 #[must_use]
 #[inline]
 pub fn dir_with(files: &[(&str, &str)]) -> TempDir {
-    let dir = dx_test_scratch::scratch("dx-lock-").expect("set directory");
+    let dir = dx_test_scratch::tempdir("dx-lock-");
     for &(name, text) in files {
         fs::write(dir.path().join(name), text).expect(name);
     }

@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn query_failures_keep_the_bazel_status_and_a_bounded_excerpt() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-query-fail-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-fail-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
@@ -273,7 +273,7 @@ mod tests {
                 Err(Error::new(ErrorKind::NotFound, "bazel: not found"))
             }
         }
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-query-launch-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-launch-");
         let workspace = scratch.path().to_path_buf();
         let err = run_label_query("owners", &workspace, &Missing, &[]).expect_err("launch");
         assert_eq!(

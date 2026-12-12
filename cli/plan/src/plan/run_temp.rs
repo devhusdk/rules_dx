@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn clean_for_stop_removes_the_registered_run_dir_once() {
-        let base = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let base = dx_test_scratch::tempdir("dx-run-temp-");
         let (dir, nonce) = create_run_temp_dir(base.path(), 7).expect("run dir");
         let path = dir.path().to_path_buf();
         fs::write(bep_path(&path, 7, nonce), b"{}").expect("bep file");
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn remove_stale_run_dirs_keeps_live_and_removes_gone_owners() {
-        let base = dx_test_scratch::scratch("dx-run-sweep-").unwrap();
+        let base = dx_test_scratch::tempdir("dx-run-sweep-");
         let base_second = base.path();
         let gone = base_second.join("dx-run-999999-abc");
         fs::create_dir_all(&gone).expect("gone dir");
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn remove_stale_run_dirs_keeps_a_live_owner_before_it_locks() {
-        let base = dx_test_scratch::scratch("dx-run-sweep-live-").unwrap();
+        let base = dx_test_scratch::tempdir("dx-run-sweep-live-");
         let opening = base.path().join(format!("dx-run-{}-abc", process::id()));
         fs::create_dir_all(&opening).expect("opening dir");
         fs::write(opening.join(OWNER_LOCK), b"").expect("unlocked owner");
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn close_tolerates_a_dir_already_removed() {
-        let base = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let base = dx_test_scratch::tempdir("dx-run-temp-");
         let (dir, _) = create_run_temp_dir(base.path(), 7).expect("run dir");
         fs::remove_dir_all(dir.path()).expect("swept");
         dir.close().expect("close after sweep");
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn create_run_temp_dir_is_unique_and_real() {
-        let scratch = dx_test_scratch::scratch("dx-run-temp-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-run-temp-");
         let base = scratch.path().to_path_buf();
         let (first, first_nonce) = create_run_temp_dir(&base, 7).expect("first run dir");
         let (second, second_nonce) = create_run_temp_dir(&base, 7).expect("second run dir");

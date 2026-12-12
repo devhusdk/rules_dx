@@ -70,7 +70,7 @@ fn a_run_needs_the_test_the_converter_and_the_separator() {
 
 #[test]
 fn a_missing_test_program_is_an_error_that_names_it() {
-    let scratch = dx_test_scratch::scratch("hpc_coverage_missing_").unwrap();
+    let scratch = dx_test_scratch::tempdir("hpc_coverage_missing_");
     let dir = scratch.path().to_path_buf();
     let test = dir.join("no_such_test").into_os_string();
     let (code, error) = run(&[test, "lcov".into(), "--".into()], &|_| None).unwrap_err();
@@ -80,7 +80,7 @@ fn a_missing_test_program_is_an_error_that_names_it() {
 
 #[test]
 fn a_covered_run_without_a_tix_file_fails() {
-    let scratch = dx_test_scratch::scratch("hpc_coverage_no_tix_").unwrap();
+    let scratch = dx_test_scratch::tempdir("hpc_coverage_no_tix_");
     let dir = scratch.path().to_path_buf();
     let test = env::current_exe().unwrap().into_os_string();
     let outputs = dir.into_os_string();

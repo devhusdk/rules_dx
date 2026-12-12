@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[test]
 fn extension_files_fail_on_parse_errors() {
-    let scratch = dx_test_scratch::scratch("dx-ext-error-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-error-");
     let root = scratch.path();
     write(
         root,
@@ -30,7 +30,7 @@ fn extension_files_fail_on_parse_errors() {
 
 #[test]
 fn extension_files_follow_the_loads_their_symbol_reads() {
-    let scratch = dx_test_scratch::scratch("dx-ext-helper-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-helper-");
     let root = scratch.path();
     write(
         root,
@@ -87,7 +87,7 @@ fn extension_files_follow_the_loads_their_symbol_reads() {
 
 #[test]
 fn extension_files_name_direct_extensions_and_repo_rules() {
-    let scratch = dx_test_scratch::scratch("dx-ext-direct-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-direct-");
     let root = scratch.path();
     write(
         root,
@@ -115,7 +115,7 @@ fn extension_files_name_direct_extensions_and_repo_rules() {
 
 #[test]
 fn extension_files_read_included_module_files() {
-    let scratch = dx_test_scratch::scratch("dx-ext-include-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-include-");
     let root = scratch.path();
     write(
         root,
@@ -138,7 +138,7 @@ fn extension_files_read_included_module_files() {
 
 #[test]
 fn extension_files_skip_external_extensions_and_missing_module() {
-    let scratch = dx_test_scratch::scratch("dx-ext-external-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-external-");
     let root = scratch.path();
     write(root, "rust/extensions.bzl", "R = 1\n").unwrap();
     assert_eq!(
@@ -158,7 +158,7 @@ fn extension_files_skip_external_extensions_and_missing_module() {
 
 #[test]
 fn extension_files_widen_when_their_repos_reach_everything() {
-    let scratch = dx_test_scratch::scratch("dx-ext-global-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-ext-global-");
     let root = scratch.path();
     write(
         root,
@@ -217,7 +217,7 @@ fn input_paths(root: &Path) -> (Vec<String>, bool) {
 
 #[test]
 fn module_inputs_are_incomplete_for_computed_values_or_missing_module() {
-    let scratch = dx_test_scratch::scratch("dx-module-inputs-computed-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-module-inputs-computed-");
     let root = scratch.path();
     assert_eq!(input_paths(root), (Vec::new(), false));
     let split = format!(
@@ -248,7 +248,7 @@ fn module_inputs_are_incomplete_for_computed_values_or_missing_module() {
 
 #[test]
 fn module_inputs_collect_tag_repo_rule_override_and_include_labels() {
-    let scratch = dx_test_scratch::scratch("dx-module-inputs-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-module-inputs-");
     let root = scratch.path();
     let npm_lock = lock_of("npm").expect("hub");
     let npm_manifest = manifest_of("npm").expect("hub");
@@ -324,7 +324,7 @@ fn module_inputs_collect_tag_repo_rule_override_and_include_labels() {
 
 #[test]
 fn module_inputs_fail_on_parse_errors_and_missing_includes() {
-    let scratch = dx_test_scratch::scratch("dx-module-inputs-error-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-module-inputs-error-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \n").unwrap();
     let error = module_inputs(root).expect_err("parse error");

@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn tool_paths_splits_tool_flags_from_the_rest() {
-        let scratch = dx_test_scratch::scratch("dx-lock-tools-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-lock-tools-");
         let root = scratch.path();
         let java = root.join("java");
         let jar = root.join("r.jar");
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn tool_paths_rejects_a_repeated_flag() {
-        let scratch = dx_test_scratch::scratch("dx-lock-repeat-").expect("scratch");
+        let scratch = dx_test_scratch::tempdir("dx-lock-repeat-");
         let java = format!("--java={}", scratch.path().join("java").display());
         let error = tool_paths(&[java.clone(), java], &["--java"]).expect_err("repeated");
         assert_eq!(error.to_string(), "--java is given twice");
@@ -118,7 +118,7 @@ mod tests {
     }
 
     fn dir_with(names: &[&str]) -> dx_test_scratch::TempDir {
-        let dir = dx_test_scratch::scratch("dx-lock-").expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-");
         for name in names {
             fs::write(dir.path().join(name), "").expect("write");
         }

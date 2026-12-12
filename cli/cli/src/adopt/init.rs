@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn license_ids_cover_given_accepted_and_missing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-licenses-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-licenses-");
         let root = scratch.path();
         fs::write(root.join("main.cc"), "int main() {}\n").expect("cc");
         let vs = "visual-studio-build-tools".to_owned();
@@ -641,7 +641,7 @@ mod tests {
 
     #[test]
     fn accept_license_writes_the_tag_once() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-accept-license-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-accept-license-");
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--accept-license", "cuda-eula"]);
         let (code, out, err) = run(&apply, &root);
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn init_check_names_missing_hooks_and_agents_block() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-wiring-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-wiring-");
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--agents=claude"]);
         let check = invocation(&["init"]);
@@ -708,7 +708,7 @@ mod tests {
 
     #[test]
     fn default_apply_writes_no_tool_files_and_check_is_clean() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-no-tools-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-tools-");
         let root = scratch.path().to_path_buf();
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         assert!(root.join("AGENTS.md").exists());
@@ -720,7 +720,7 @@ mod tests {
 
     #[test]
     fn agents_on_an_existing_repo_adds_only_that_tools_files() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-add-agent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-add-agent-");
         let root = scratch.path().to_path_buf();
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let add = invocation(&["init", "--apply", "--agents=claude,claude"]);
@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn a_deleted_tool_file_is_not_drift_and_is_not_recreated() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-deleted-tool-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-deleted-tool-");
         let root = scratch.path().to_path_buf();
         let apply = invocation(&["init", "--apply", "--agents=claude"]);
         assert_eq!(run(&apply, &root).0, 0i32);
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn a_deleted_agents_md_is_named_as_absent_and_check_exits_zero() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-absent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-absent-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("README.md"), "# Demo\n").expect("readme");
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
@@ -788,7 +788,7 @@ mod tests {
 
     #[test]
     fn a_named_agent_with_a_missing_file_is_drift_and_the_hint_keeps_the_flag() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-named-agent-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-named-agent-");
         let root = scratch.path().to_path_buf();
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let (code, _out, err) = run(&invocation(&["init", "--agents=codex"]), &root);
@@ -799,7 +799,7 @@ mod tests {
 
     #[test]
     fn init_apply_with_a_vscode_file_writes_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-vscode-file-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-vscode-file-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join(".vscode"), "file\n").expect("blocker");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
@@ -814,7 +814,7 @@ mod tests {
 
     #[test]
     fn init_apply_finishes_every_write_when_stdout_closes() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-closed-stdout-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-closed-stdout-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply"]);
         let mut out = Truncated::after_lines(1);
@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn a_non_semver_pin_fails_init_before_any_write() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-semver-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-semver-");
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn init_apply_writes_no_launcher_files() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-no-launcher-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-launcher-");
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
@@ -862,7 +862,7 @@ mod tests {
 
     #[test]
     fn init_check_reports_an_invalid_module_version_as_drift() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-pin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
@@ -881,7 +881,7 @@ mod tests {
     #[test]
     fn init_full_applies_every_part() {
         let inv = invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-apply-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-apply-");
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
@@ -909,7 +909,7 @@ mod tests {
 
     #[test]
     fn init_apply_appends_the_import_to_an_existing_claude_md() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-claude-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-claude-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("seed");
         let inv = invocation(&["init", "--apply"]);
@@ -927,7 +927,7 @@ mod tests {
 
     #[test]
     fn init_apply_merges_hooks_and_allow_rules_into_existing_settings() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-allow-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-allow-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join(".claude")).expect("dir");
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn init_check_reports_a_bazelignore_without_dx_as_stale() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-bazelignore-stale-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-stale-");
         let root = scratch.path().to_path_buf();
         assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
         let check = invocation(&["init"]);
@@ -957,7 +957,7 @@ mod tests {
     #[test]
     fn init_notes_an_existing_bazelignore_without_dx() {
         let inv = invocation(&["init", "--apply"]);
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-bazelignore-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("seed");
         let (code, _out, err) = run(&inv, &root);
@@ -984,7 +984,7 @@ mod tests {
 
     #[test]
     fn init_notes_a_gitignore_that_hides_dx_config() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-gitignore-config-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
         let root = scratch.path().to_path_buf();
         let _unused = dx_test_scratch::git(&root, &root, &["init", "-q"]).expect("git init");
         fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
@@ -1000,7 +1000,7 @@ mod tests {
 
     #[test]
     fn init_apply_adds_the_block_to_a_hand_written_file_and_keeps_the_rest() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-agents-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-agents-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("AGENTS.md"), "# Mine\n\nKeep this.\n").expect("seed");
         let inv = invocation(&["init", "--apply"]);
@@ -1021,7 +1021,7 @@ mod tests {
 
     #[test]
     fn init_check_prints_the_plan() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-plan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
         let root = scratch.path().to_path_buf();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
@@ -1036,7 +1036,7 @@ mod tests {
     }
 
     fn adopted_root(name: &str, extra: &str) -> PathBuf {
-        let root = dx_test_scratch::scratch(name).unwrap().keep();
+        let root = dx_test_scratch::tempdir(name).keep();
         let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32);
         let module = format!(
@@ -1094,7 +1094,7 @@ mod tests {
 
     #[test]
     fn init_default_checks_without_writing_and_apply_writes() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-check-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init"]);
         let (code, out, err) = run(&inv, &root);
@@ -1120,7 +1120,7 @@ mod tests {
             .into_iter()
             .flat_map(|module| [(module, false), (module, true)])
         {
-            let scratch = dx_test_scratch::scratch("dx-adopt-init-reject-").unwrap();
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-reject-");
             let root = scratch.path().to_path_buf();
             fs::write(root.join("sentinel"), "stay").expect("sentinel");
             let mut words = vec!["init", module];
@@ -1151,7 +1151,7 @@ mod tests {
 
     #[test]
     fn init_dir_creates_a_fresh_workspace_and_rechecks_clean() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-dir-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-dir-");
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code, 1i32, "{err}");
@@ -1182,7 +1182,7 @@ mod tests {
 
     #[test]
     fn init_dir_reapply_keeps_edited_files() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-reapply-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-reapply-");
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(&invocation(&["init", "--apply", "demo"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1199,7 +1199,7 @@ mod tests {
 
     #[test]
     fn init_retry_after_an_interrupted_fresh_init_writes_bazelversion() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-retry-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-retry-");
         let root = scratch.path().to_path_buf();
         fs::write(
             root.join("MODULE.bazel"),
@@ -1216,7 +1216,7 @@ mod tests {
 
     #[test]
     fn init_in_a_non_empty_tree_without_a_module_creates_one() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-existing-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-existing-");
         let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("src")).expect("src");
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
@@ -1229,7 +1229,7 @@ mod tests {
 
     #[test]
     fn init_check_in_an_empty_dir_prints_a_plan_not_a_failure() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-plan-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init"]), &root);
         assert_eq!(code, 1i32, "{err}");
@@ -1244,7 +1244,7 @@ mod tests {
 
     #[test]
     fn init_apply_ends_with_the_next_steps() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-next-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-next-");
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1262,7 +1262,7 @@ mod tests {
 
     #[test]
     fn github_settings_notes_only_for_github_workflows() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-github-notes-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-github-notes-");
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
         assert_eq!(code, 0i32, "{err}");
@@ -1276,7 +1276,7 @@ mod tests {
         ] {
             assert!(text.contains(needle), "{needle}: {text}");
         }
-        let scratch_2 = dx_test_scratch::scratch("dx-adopt-init-no-github-notes-").unwrap();
+        let scratch_2 = dx_test_scratch::tempdir("dx-adopt-init-no-github-notes-");
         let root_2 = scratch_2.path().to_path_buf();
         let (code_21, out_11, err_12) =
             run(&invocation(&["init", "--apply", "--ci=gitlab"]), &root_2);
@@ -1294,7 +1294,7 @@ mod tests {
 
     #[test]
     fn init_writes_the_module_into_a_repo_with_only_readme_license_and_gitignore() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-repo-files-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-files-");
         let root = scratch.path().to_path_buf();
         fs::write(root.join("README.md"), "mine\n").expect("readme");
         fs::write(root.join("LICENSE"), "license\n").expect("license");
@@ -1309,7 +1309,7 @@ mod tests {
 
     #[test]
     fn init_apply_writes_every_file_and_check_follows_them() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-full-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-full-");
         let root = scratch.path().to_path_buf();
         let (code, _out, err) = run(
             &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
@@ -1379,7 +1379,7 @@ mod tests {
 
     #[test]
     fn a_second_apply_leaves_the_tree_byte_identical() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-twice-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-twice-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply"]);
         assert_eq!(run(&inv, &root).0, 0i32);
@@ -1392,7 +1392,7 @@ mod tests {
 
     #[test]
     fn fresh_init_dir_writes_bazelrc_imports_only_and_a_second_apply_changes_nothing() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-dir-twice-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-dir-twice-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply", "demo"]);
         assert_eq!(run(&inv, &root).0, 0i32);
@@ -1412,7 +1412,7 @@ mod tests {
 
     #[test]
     fn apply_rewrites_a_stale_ci_pin_and_editor_key_in_place() {
-        let scratch = dx_test_scratch::scratch("dx-adopt-init-stale-pin-").unwrap();
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-stale-pin-");
         let root = scratch.path().to_path_buf();
         let inv = invocation(&["init", "--apply"]);
         assert_eq!(run(&inv, &root).0, 0i32);

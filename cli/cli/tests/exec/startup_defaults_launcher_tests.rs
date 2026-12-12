@@ -66,7 +66,7 @@ fn assert_startup_outcome(out: &str, code: &str, exit: i32) {
 }
 
 fn sample_workspace(name: &str) -> dx_test_scratch::TempDir {
-    let scratch = dx_test_scratch::scratch(name).unwrap();
+    let scratch = dx_test_scratch::tempdir(name);
     fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
     fs::create_dir_all(scratch.path().join(".dx")).expect("dx");
     fs::write(scratch.path().join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
@@ -81,7 +81,7 @@ type StartupCase = (
 
 #[test]
 fn startup_argument_failures_report_structured_json() {
-    let scratch = dx_test_scratch::scratch("dx-startup-json-usage-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-startup-json-usage-");
     fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
     let root = scratch.path();
     let cases: [StartupCase; 2] = [
@@ -138,7 +138,7 @@ fn startup_workspace_failures_report_structured_json() {
 
 #[test]
 fn bazel_run_start_selects_the_workspace_root() {
-    let arg = dx_test_scratch::scratch("dx-startup-bwd-a-").unwrap();
+    let arg = dx_test_scratch::tempdir("dx-startup-bwd-a-");
     let second = sample_workspace("dx-startup-bwd-b-");
     let b_dir = second.path().to_string_lossy().into_owned();
     let (code, _, err) = run_dx(
@@ -156,8 +156,8 @@ fn bazel_run_start_selects_the_workspace_root() {
 #[test]
 fn bazel_run_here_uses_the_working_directory() {
     let ws = sample_workspace("dx-startup-bwd-here-ws-");
-    let runfiles = dx_test_scratch::scratch("dx-startup-bwd-here-runfiles-").unwrap();
-    let outside = dx_test_scratch::scratch("dx-startup-bwd-here-outside-").unwrap();
+    let runfiles = dx_test_scratch::tempdir("dx-startup-bwd-here-runfiles-");
+    let outside = dx_test_scratch::tempdir("dx-startup-bwd-here-outside-");
     let ws_dir = ws.path().to_string_lossy().into_owned();
     let outside_dir = outside.path().to_string_lossy().into_owned();
     let canonical_outside = outside.path().canonicalize().expect("canonical outside");
@@ -206,9 +206,9 @@ fn bazel_run_here_uses_the_working_directory() {
 
 #[test]
 fn bazel_run_relative_workspace_uses_the_working_directory() {
-    let arg = dx_test_scratch::scratch("dx-startup-bwd-rel-a-").unwrap();
+    let arg = dx_test_scratch::tempdir("dx-startup-bwd-rel-a-");
     let second = sample_workspace("dx-startup-bwd-rel-b-");
-    let runfiles = dx_test_scratch::scratch("dx-startup-bwd-rel-runfiles-").unwrap();
+    let runfiles = dx_test_scratch::tempdir("dx-startup-bwd-rel-runfiles-");
     let a_dir = arg.path().to_string_lossy().into_owned();
     let b_parent = second
         .path()
@@ -237,7 +237,7 @@ fn bazel_run_relative_workspace_uses_the_working_directory() {
 
 #[test]
 fn init_and_completion_run_without_a_workspace() {
-    let scratch = dx_test_scratch::scratch("dx-startup-outside-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-startup-outside-");
     let root = scratch.path();
     let start = root.to_string_lossy();
     let tools = root.join("fake-bin");
@@ -307,7 +307,7 @@ fn log_level_flag_exits_two_before_running() {
 }
 
 fn rust_log_does_not_change_dx_diagnostics(filter: &str) {
-    let scratch = dx_test_scratch::scratch("dx-rust-log-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-rust-log-");
     let root = scratch.path();
     let marker = "dx invocation parsed";
     let (code, _, err) = run_dx(root, &["completion", "bash"], &[("RUST_LOG", filter)]);
@@ -354,7 +354,7 @@ fn no_color_controls_auto_color_and_explicit_modes_win(
     color: &str,
     ansi: bool,
 ) {
-    let scratch = dx_test_scratch::scratch("dx-no-color-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-no-color-");
     let root = scratch.path();
     let verbose = ["completion", "bash", "--verbose"];
     let escape = '\u{1b}';
@@ -400,9 +400,9 @@ fn worktree_release_relative_path_uses_the_working_directory() {
         dx_test_scratch::git(ws.path(), ws.path(), &["init", "--quiet"])
             .expect("git init the workspace"),
     );
-    let runfiles = dx_test_scratch::scratch("dx-startup-wt-release-runfiles-").unwrap();
-    let outside = dx_test_scratch::scratch("dx-startup-wt-release-outside-").unwrap();
-    let cache = dx_test_scratch::scratch("dx-startup-wt-release-cache-").unwrap();
+    let runfiles = dx_test_scratch::tempdir("dx-startup-wt-release-runfiles-");
+    let outside = dx_test_scratch::tempdir("dx-startup-wt-release-outside-");
+    let cache = dx_test_scratch::tempdir("dx-startup-wt-release-cache-");
     fs::create_dir_all(outside.path().join("slots/4")).expect("outside slot");
     let ws_dir = ws.path().to_string_lossy().into_owned();
     let outside_dir = outside.path().to_string_lossy().into_owned();

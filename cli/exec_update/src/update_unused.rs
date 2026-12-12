@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn graph_reads_per_crate_subpackage_labels() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let manifest =
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\ncc = \"1\"\nregex = \"1\"\n";
@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_crate_used_only_through_its_tool_label_is_used() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let manifest =
             "[package]\nname = \"x\"\n\n[dependencies]\nripgrep = \"14\"\nregex = \"1\"\n";
@@ -786,7 +786,7 @@ mod tests {
 
     #[test]
     fn query_uses_the_use_repo_name() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let resolved = cargo_set_named(
             root,
@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn query_without_hub_labels_falls_back_to_import_scanning() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let resolved = cargo_set(
             root,
@@ -819,7 +819,7 @@ mod tests {
 
     #[test]
     fn graph_keeps_a_build_script_crate() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let manifest = "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\nregex = \"1\"\n";
         let resolved = cargo_set(root, manifest);
@@ -840,7 +840,7 @@ mod tests {
 
     #[test]
     fn uv_set_asks_its_pip_hub() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn npm_set_asks_its_manifest_directory() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn maven_set_reads_artifacts_and_asks_its_repository() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -919,7 +919,7 @@ mod tests {
 
     #[test]
     fn nuget_set_asks_its_group_hubs() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -952,7 +952,7 @@ mod tests {
 
     #[test]
     fn failed_query_falls_back_to_import_scanning() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let resolved = cargo_set(
             root,
@@ -966,7 +966,7 @@ mod tests {
 
     #[test]
     fn lists_an_unused_crate_and_an_unimported_package() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -1007,7 +1007,7 @@ mod tests {
 
     #[test]
     fn a_target_dep_keeps_the_go_modules_it_names() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,
@@ -1029,7 +1029,7 @@ mod tests {
 
     #[test]
     fn lists_a_hub_label_the_manifest_does_not_declare() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let resolved = cargo_set(
             root,
@@ -1055,7 +1055,7 @@ mod tests {
 
     #[test]
     fn a_crate_found_by_import_and_by_label_is_listed_once() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let resolved = cargo_set(
             root,
@@ -1079,7 +1079,7 @@ mod tests {
 
     #[test]
     fn lists_a_go_import_that_no_require_covers() {
-        let dir = dx_test_scratch::scratch("dx-exec-update-").unwrap();
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         write_file(
             root,

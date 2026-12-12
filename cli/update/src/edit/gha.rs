@@ -450,7 +450,7 @@ mod tests {
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        let scratch = dx_test_scratch::scratch("gha_list").unwrap();
+        let scratch = dx_test_scratch::tempdir("gha_list");
         let root = scratch.path();
         let dir = root.join(WORKFLOW_DIR);
         fs::create_dir_all(dir.join("folder.yml")).unwrap();

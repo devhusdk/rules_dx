@@ -112,7 +112,7 @@ fn missing_module_lists_searched_and_suggests_override() {
 
 #[test]
 fn real_fs_roundtrip_discovers_workspace() {
-    let scratch = dx_test_scratch::scratch("dx-discover-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-discover-");
     let root = scratch.path().to_path_buf();
     let nested = root.join("a").join("b");
     fs::create_dir_all(&nested).expect("dirs");
@@ -125,7 +125,7 @@ fn real_fs_roundtrip_discovers_workspace() {
 
 #[test]
 fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
-    let scratch = dx_test_scratch::scratch("dx-bazel-run-dir-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-bazel-run-dir-");
     let cwd = scratch.path().join("cwd");
     let given = scratch.path().join("given");
     fs::create_dir_all(&cwd).expect("cwd");
@@ -156,7 +156,7 @@ fn current_directory_is_the_process_cwd_outside_bazel_run() {
 
 #[test]
 fn bazel_run_dir_resolves_workspace_and_here_outside_the_runfiles_cwd() {
-    let scratch = dx_test_scratch::scratch("dx-bazel-run-here-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-bazel-run-here-");
     let ws = scratch.path().join("ws");
     let sub = ws.join("pkg").join("sub");
     let runfiles = scratch.path().join("runfiles");
@@ -908,7 +908,7 @@ fn pinned_var_classifies_values() {
         PinnedVar::classify(Some("relative/x".into())),
         PinnedVar::NotAbsolute
     );
-    let scratch = dx_test_scratch::scratch("dx-pinned-var-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-pinned-var-");
     let absolute = scratch.path().join("uv");
     assert_eq!(
         PinnedVar::classify(Some(absolute.clone().into())),
@@ -1066,7 +1066,7 @@ fn override_display_joins_relative_and_keeps_absolute() {
 
 #[test]
 fn real_fs_canonicalizes_dotdot_and_trailing_slash() {
-    let scratch = dx_test_scratch::scratch("dx-workspace-canonical-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-workspace-canonical-");
     let root = scratch.path().to_path_buf();
     let nested = root.join("a").join("b");
     fs::create_dir_all(&nested).expect("dirs");
@@ -1090,7 +1090,7 @@ fn real_fs_canonicalizes_dotdot_and_trailing_slash() {
 
 #[test]
 fn real_fs_symlinked_root_canonicalizes() {
-    let scratch = dx_test_scratch::scratch("dx-workspace-symlink-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-workspace-symlink-");
     let root = scratch.path().to_path_buf();
     let real = root.join("real");
     fs::create_dir_all(&real).expect("dirs");
@@ -1108,7 +1108,7 @@ fn real_fs_symlinked_root_canonicalizes() {
 #[cfg(unix)]
 #[test]
 fn real_fs_broken_marker_carries_io_hint() {
-    let scratch = dx_test_scratch::scratch("dx-workspace-broken-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-workspace-broken-");
     let root = scratch.path().to_path_buf();
     fs::create_dir_all(&root).expect("dirs");
     let missing = root.join("missing-target");
@@ -1140,7 +1140,7 @@ fn real_fs_broken_marker_carries_io_hint() {
 
 #[test]
 fn real_fs_override_keeps_display_path() {
-    let scratch = dx_test_scratch::scratch("dx-workspace-display-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-workspace-display-");
     let root = scratch.path().to_path_buf();
     fs::create_dir_all(&root).expect("dirs");
     let display = root.join("./missing/../missing");
@@ -1155,14 +1155,14 @@ fn real_fs_override_keeps_display_path() {
 
 #[test]
 fn disk_space_reads_the_disk_holding_a_real_directory() {
-    let scratch = dx_test_scratch::scratch("dx-disk-space-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-disk-space-");
     let space = disk_space(scratch.path()).expect("reads the temp dir");
     assert!(space.total > 0 && space.free <= space.total, "{space:?}");
 }
 
 #[test]
 fn disk_space_reads_the_nearest_existing_ancestor() {
-    let scratch = dx_test_scratch::scratch("dx-disk-space-missing-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-disk-space-missing-");
     let missing = scratch.path().join("dx-missing").join("child");
     assert!(!missing.exists());
     let space = disk_space(&missing).expect("reads the temp dir");
@@ -1273,7 +1273,7 @@ fn probe_is_none_when_the_program_is_missing() {
 #[test]
 fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
-    let scratch = dx_test_scratch::scratch("dx-probe-stdout-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-probe-stdout-");
     let stub = |name: &str| {
         let path = scratch.path().join(dx_path::host::host_filename(name));
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &path);
@@ -1288,7 +1288,7 @@ fn probe_returns_stdout_only_on_success() {
 #[test]
 fn remove_tree_deletes_read_only_trees() {
     use std::os::unix::fs::PermissionsExt as _;
-    let scratch = dx_test_scratch::scratch("dx-remove-tree-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-remove-tree-");
     let build = |name: &str| {
         let dir = scratch.path().join(name).join("ro");
         fs::create_dir_all(&dir).expect("dir");
@@ -1312,7 +1312,7 @@ fn remove_tree_deletes_read_only_trees() {
 #[test]
 fn remove_tree_reports_a_tree_held_open() {
     use std::os::windows::fs::OpenOptionsExt as _;
-    let scratch = dx_test_scratch::scratch("dx-remove-tree-held-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-remove-tree-held-");
     let tree = scratch.path().join("tree");
     fs::create_dir_all(&tree).expect("tree");
     let held = fs::OpenOptions::new()
@@ -1331,7 +1331,7 @@ fn remove_tree_reports_a_tree_held_open() {
 #[test]
 fn remove_tree_never_chmods_a_symlink_target() {
     use std::os::unix::fs::PermissionsExt as _;
-    let scratch = dx_test_scratch::scratch("dx-remove-tree-link-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-remove-tree-link-");
     let outside = scratch.path().join("outside");
     fs::create_dir_all(&outside).expect("outside");
     fs::set_permissions(&outside, Permissions::from_mode(0o555)).expect("outside");
@@ -1471,7 +1471,7 @@ fn the_default_marker_hint_is_none() {
 
 #[test]
 fn real_marker_hint_reports_only_a_broken_marker() {
-    let scratch = dx_test_scratch::scratch("dx-marker-hint-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-marker-hint-");
     let root = scratch.path();
     assert_eq!(RealFs.broken_marker_hint(root), None);
     let plain = scratch.path().join("plain");
@@ -1520,7 +1520,7 @@ pub(crate) fn link(target: &Path, link: &Path) -> io::Result<()> {
 #[cfg(windows)]
 #[test]
 fn disk_space_of_a_missing_directory_is_none() {
-    let scratch = dx_test_scratch::scratch("dx-no-such-dir-").unwrap();
+    let scratch = dx_test_scratch::tempdir("dx-no-such-dir-");
     let missing = scratch.path().join("dx-no-such-dir-8104");
     assert_eq!(dir_disk_space(&missing), None);
 }

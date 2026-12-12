@@ -1,0 +1,267 @@
+use dx_audit::backend;
+use dx_audit::backend::BackendPlan;
+use dx_audit::secrets;
+use dx_audit::secrets::CONFIG_FILE_NAME;
+use dx_audit::secrets::SecretFinding;
+use dx_config::conventions;
+use dx_error::DxError;
+use dx_output::DiagnosticEvent;
+use dx_output::Severity;
+use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::exclude;
+use dx_process_core::capture;
+use std::fs;
+use std::path;
+use std::path::Path;
+use std::path::PathBuf;
+
+pub(crate) type SecretsOutcome = (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>);
+
+fn gitleaks_path(
+    runner: &dyn dx_process::Runner,
+    bazel: &dyn dx_tool_resolve::Bazel,
+    offline: bool,
+) -> Result<PathBuf, DxError> {
+    use dx_audit::secrets::{TOOL_ENV_VAR, TOOL_LABEL, resolve_command};
+    use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, resolve_pinned};
+    let tool = PinnedTool {
+        var: TOOL_ENV_VAR,
+        label: TOOL_LABEL,
+    };
+    resolve_pinned(runner, bazel, &tool, offline).map_err(|error| match error {
+        PinnedToolError::Invalid => DxError::failure(format!(
+            "secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
+            resolve_command()
+        )),
+        PinnedToolError::Unresolved { detail } => DxError::failure(format!(
+            "secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
+            resolve_command()
+        )),
+    })
+}
+
+#[inline]
+#[must_use]
+pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
+    excludes
+        .iter()
+        .filter_map(|pattern| conventions::recursive_dir(pattern))
+        .map(|dir| format!("{dir}/"))
+        .collect()
+}
+
+fn scoped_secrets_config(
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    temp_dir: &Path,
+    pid: u32,
+    nonce: u64,
+) -> Result<String, DxError> {
+    use dx_audit::secrets::{
+        BASE_CONFIG_PATH, IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config,
+    };
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
+    argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
+    let mut ignored = match query_runner.run_query(&argv, workspace) {
+        Ok(result) if result.code == Some(0i32) => parse_ignored(&result.stdout),
+        _ => Vec::new(),
+    };
+    let excludes = exclude::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
+    ignored.extend(excluded_dirs(&excludes));
+    let patterns = ignored_path_patterns(&ignored);
+    let base = workspace.join(BASE_CONFIG_PATH);
+    if !base.is_file() {
+        return Err(DxError::failure(format!(
+            "{BASE_CONFIG_PATH} is missing; run `dx generate` to render it"
+        )));
+    }
+    let base_abs = path::absolute(&base).unwrap_or(base);
+    let user_path = workspace.join(CONFIG_FILE_NAME);
+    let user = if user_path.is_file() {
+        Some(fs::read_to_string(&user_path).map_err(|error| {
+            DxError::from_io(format!("cannot read {CONFIG_FILE_NAME}: {error}"), &error)
+        })?)
+    } else {
+        None
+    };
+    let text = scoped_config(user.as_deref(), &patterns, &base_abs.to_string_lossy())?;
+    let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
+    dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {
+        DxError::from_io(
+            format!("failed to write secrets scan config: {error}"),
+            &error,
+        )
+    })?;
+    let absolute = path::absolute(&path).unwrap_or(path);
+    Ok(absolute.to_string_lossy().into_owned())
+}
+
+pub struct SecretsScan<'input> {
+    pub bazel: &'input dyn dx_tool_resolve::Bazel,
+    pub nonce: u64,
+    pub offline: bool,
+    pub pid: u32,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub temp_dir: &'input Path,
+    pub workspace: &'input Path,
+}
+
+impl core::fmt::Debug for SecretsScan<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SecretsScan")
+            .field("nonce", &self.nonce)
+            .field("offline", &self.offline)
+            .field("pid", &self.pid)
+            .field("workspace", &self.workspace)
+            .finish_non_exhaustive()
+    }
+}
+
+#[inline]
+pub fn run_secrets(
+    scan: &SecretsScan<'_>,
+) -> (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>) {
+    let SecretsScan {
+        bazel,
+        nonce,
+        offline,
+        pid,
+        query_runner,
+        runner,
+        temp_dir,
+        workspace,
+    } = *scan;
+    let report_file: PathBuf = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.sarif"));
+    let report_arg = report_file.to_string_lossy().into_owned();
+    let committed = workspace
+        .join(CONFIG_FILE_NAME)
+        .is_file()
+        .then_some(CONFIG_FILE_NAME);
+    let trust_warning: Vec<DiagnosticEvent> = committed.as_ref().map_or_else(Vec::new, |path| {
+            let message = format!(
+                "using committed config '{path}' without a hash pin; review it before trusting this scan"
+            );
+            vec![DiagnosticEvent {
+                path: Some(path.to_string()),
+                ..DiagnosticEvent::new(Severity::Warning, "gitleaks", message)
+            }]
+        });
+    let tool_path = match gitleaks_path(runner, bazel, offline) {
+        Ok(path) => path.to_string_lossy().into_owned(),
+        Err(error) => return (Vec::new(), Some(error.message().to_owned()), Vec::new()),
+    };
+    let scoped = match scoped_secrets_config(workspace, query_runner, temp_dir, pid, nonce) {
+        Ok(scoped) => scoped,
+        Err(error) => return (Vec::new(), Some(error.message().to_owned()), Vec::new()),
+    };
+    let config = Some(scoped.as_str());
+    let temp_arg = temp_dir.to_string_lossy().into_owned();
+    let plan = match backend::plan_secrets(&tool_path, &report_arg, config, &temp_arg, offline) {
+        Ok(BackendPlan { argv, env }) => (argv, env),
+        Err(error) => {
+            return (
+                Vec::new(),
+                Some(format!("failed to plan secrets audit: {error}")),
+                Vec::new(),
+            );
+        }
+    };
+    let (argv, extra) = plan;
+    let env_refs: Vec<(&str, &str)> = extra
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    let status = match runner.run_hermetic(&argv, workspace, &env_refs) {
+        Err(error) => {
+            return (
+                Vec::new(),
+                Some(format!("failed to launch secrets auditor: {error}")),
+                Vec::new(),
+            );
+        }
+        Ok(status) => status,
+    };
+    let sarif_text = fs::read(&report_file)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    secrets_outcome(status.code, sarif_text, trust_warning)
+}
+
+fn finding_diagnostics(
+    findings: &[SecretFinding],
+    trust_warning: Vec<DiagnosticEvent>,
+) -> Vec<DiagnosticEvent> {
+    let mut diagnostics: Vec<DiagnosticEvent> = findings
+        .iter()
+        .map(|finding| DiagnosticEvent {
+            rule: Some(finding.rule.clone()),
+            path: finding.path.clone(),
+            ..DiagnosticEvent::new(
+                Severity::Error,
+                "gitleaks",
+                format!("{}: {}", finding.rule, finding.message),
+            )
+        })
+        .collect();
+    diagnostics.extend(trust_warning);
+    diagnostics
+}
+
+fn secrets_outcome(
+    code: Option<i32>,
+    sarif_text: Option<String>,
+    trust_warning: Vec<DiagnosticEvent>,
+) -> SecretsOutcome {
+    let clean = matches!(code, Some(0i32));
+    match code {
+        Some(0..=2) => {}
+        Some(other) => {
+            return (
+                Vec::new(),
+                Some(format!("secrets auditor exited {other}")),
+                Vec::new(),
+            );
+        }
+        None => {
+            return (
+                Vec::new(),
+                Some("secrets auditor terminated by signal".to_owned()),
+                Vec::new(),
+            );
+        }
+    }
+    let Some(text) = sarif_text else {
+        return if clean {
+            (Vec::new(), None, Vec::new())
+        } else {
+            (
+                Vec::new(),
+                Some("secrets auditor reported leaks-or-errors without a SARIF report".to_owned()),
+                Vec::new(),
+            )
+        };
+    };
+    let findings = match secrets::triage_sarif(&text) {
+        Ok(findings) => findings,
+        Err(detail) => {
+            return (
+                Vec::new(),
+                Some(format!("invalid gitleaks SARIF: {detail}")),
+                Vec::new(),
+            );
+        }
+    };
+    if findings.is_empty() {
+        let message = (!clean).then(|| {
+            format!(
+                "secrets auditor exited {} with no SARIF results",
+                code.unwrap_or(1i32)
+            )
+        });
+        return (Vec::new(), message, trust_warning);
+    }
+    let diagnostics = finding_diagnostics(&findings, trust_warning);
+    (findings, None, diagnostics)
+}

@@ -1,4 +1,3 @@
-use super::Path;
 use dx_audit::vuln;
 use dx_config::conventions;
 use dx_error::DxError;
@@ -6,6 +5,7 @@ use dx_update::accept;
 use dx_update::accept::Entry;
 use std::fs;
 use std::io::ErrorKind;
+use std::path::Path;
 
 const OWNER_NOTE: &str =
     "# dx: yours to edit; `dx security --accept` and `dx license --accept` append here";

@@ -5,6 +5,7 @@ load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", 
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_in_main_repo", "real_make_aspect", "real_member")
+load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -162,10 +163,8 @@ def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
         context_files.extend(target[QmlContextInfo].files.to_list())
     pairs = []
     for f in context_files:
-        ws_path = f.short_path
-        if ws_path.startswith("../"):
-            ws_path = "_external/" + ws_path[3:]
-        if ".." in ws_path.split("/"):
+        ws_path = native_config_scratch_rel(f.short_path)
+        if ws_path == None:
             continue
         if f.basename != "qmldir" and f.extension not in _QML_CONTEXT_EXTENSIONS:
             continue

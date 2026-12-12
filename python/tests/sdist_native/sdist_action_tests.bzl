@@ -2,15 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 _COMPILER = str(Label("//cc:compiler"))
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
 _FLAGS = ["CFLAGS", "LDSHAREDFLAGS"]
-
-def _action(env):
-    found = [a for a in analysistest.target_actions(env) if a.mnemonic == "PySdistNativeBuild"]
-    asserts.equals(env, 1, len(found), "expected one PySdistNativeBuild action")
-    return found[0] if found else None
 
 def _host_paths(value):
     paths = []
@@ -31,7 +27,7 @@ def _common(env, action):
 
 def _llvm_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _action(env)
+    action = single_action(env, "PySdistNativeBuild")
     if action:
         cc = action.env.get("CC", "")
         asserts.true(env, "/llvm" in cc or "llvm+" in cc, "CC outside the llvm repo: " + cc)
@@ -42,7 +38,7 @@ def _llvm_impl(ctx):
 
 def _xcode_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _action(env)
+    action = single_action(env, "PySdistNativeBuild")
     if action:
         cc = action.env.get("CC", "")
         asserts.true(env, "apple_support" in cc, "CC outside the Xcode toolchain: " + cc)
@@ -52,7 +48,7 @@ def _xcode_impl(ctx):
 
 def _gcc_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _action(env)
+    action = single_action(env, "PySdistNativeBuild")
     if action:
         for name in ["CC", "CXX", "AR"]:
             value = action.env.get(name, "")

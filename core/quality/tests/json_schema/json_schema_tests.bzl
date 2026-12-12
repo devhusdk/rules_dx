@@ -1,8 +1,9 @@
 """json_schema and json_schemas proofs."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 
 def _schemas_config_impl(env, target):
     info = target[DxNativeConfigInfo]
@@ -17,8 +18,7 @@ def _schemas_config_impl(env, target):
         ],
         sorted([f.short_path.removeprefix("core/quality/tests/json_schema/") for f in info.closure.to_list()]),
     )
-    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
-    config = json.decode(writes[0].content)
+    config = json.decode(sole_file_write(env))
     asserts.equals(
         env,
         [

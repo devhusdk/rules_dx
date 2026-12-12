@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":cloudflare.bzl", "cloudflare_pages_intent")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
@@ -119,14 +120,9 @@ _program_closure_test = target_test(
     extra_target_under_test_aspects = [_closure_aspect],
 )
 
-def _write_content(env):
-    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
-    asserts.equals(env, 1, len(writes), "want one FileWrite action")
-    return writes[0].content if writes else ""
-
 def _config_content_test_impl(ctx):
     env = analysistest.begin(ctx)
-    content = _write_content(env)
+    content = sole_file_write(env)
     asserts.true(
         env,
         "\"site_rloc\":\"_main/deploy/private/cloudflare_demo_site\"" in content,

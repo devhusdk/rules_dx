@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 def _failure_test(platform, extra_toolchains = []):
     settings = {"//command_line_option:platforms": str(Label(platform))}
@@ -13,9 +14,7 @@ def _failure_test(platform, extra_toolchains = []):
 def _spec(env):
     """Returns the DxMsix action and its decoded request."""
     actions = analysistest.target_actions(env)
-    pack = [a for a in actions if a.mnemonic == "DxMsix"]
-    asserts.equals(env, 1, len(pack))
-    action = pack[0]
+    action = single_action(env, "DxMsix")
     request = [a for a in actions if a.outputs.to_list()[0].path == action.argv[-1]][0]
     return action, json.decode(request.content)
 

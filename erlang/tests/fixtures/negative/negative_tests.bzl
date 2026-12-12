@@ -5,15 +5,11 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//core/private/testing:defs.bzl", "starlark_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
-
-def _inputs(env, mnemonic):
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic]
-    asserts.equals(env, 1, len(actions), "expected one " + mnemonic + " action")
-    return actions[0], [f.short_path for f in actions[0].inputs.to_list()]
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 def _warnings_as_errors_impl(ctx):
     env = analysistest.begin(ctx)
-    action, _ = _inputs(env, "ERLC")
+    action = single_action(env, "ERLC")
     asserts.equals(env, ctx.attr.expected, "-Werror" in " ".join(action.argv), "ERLC -Werror")
     return analysistest.end(env)
 

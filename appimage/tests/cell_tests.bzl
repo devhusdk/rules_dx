@@ -3,10 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 def _action_impl(ctx):
     env = analysistest.begin(ctx)
-    action = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxAppImage"][0]
+    action = single_action(env, "DxAppImage")
     asserts.equals(env, None, action.env.get("PATH"))
     asserts.equals(env, "C", action.env.get("LC_ALL"))
     asserts.true(env, "appimage_packer" in action.argv, str(action.argv))
@@ -24,7 +25,7 @@ def _make_action_test(platform):
 
 def _data_paths_impl(ctx):
     env = analysistest.begin(ctx)
-    action = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxAppImage"][0]
+    action = single_action(env, "DxAppImage")
     paths = sorted([arg.split(":")[1] for arg in action.argv if arg.startswith("data:")])
     asserts.equals(env, ctx.attr.expected, paths)
     return analysistest.end(env)

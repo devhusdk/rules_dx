@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":pub.bzl", "FLUTTER_TOOLCHAIN")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
@@ -64,9 +65,7 @@ _flutter_probe = rule(
 
 def _config_content_test_impl(ctx):
     env = analysistest.begin(ctx)
-    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
-    asserts.equals(env, 1, len(writes), "want one FileWrite action")
-    content = writes[0].content if writes else ""
+    content = sole_file_write(env)
     asserts.true(env, "\"api_compat\":\"fail\"" in content, "config must default api_compat to fail: " + content)
     asserts.true(env, "\"api_baseline\":\"registry\"" in content, "config must default api_baseline to registry: " + content)
     apitool = json.decode(content)["config"]["apitool_rloc"] if content else ""

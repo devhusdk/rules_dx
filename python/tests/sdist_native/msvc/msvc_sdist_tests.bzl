@@ -5,20 +5,16 @@ load("@rules_py//uv/private/pep517_whl:cc_layer.bzl", "cc_layer_test_util")
 load("@rules_py//uv/private/pep517_whl:pep517_native_whl.bzl", "pep517_native_whl")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 _MARKER = cc_layer_test_util.execroot_marker
-
-def _action(env):
-    found = [a for a in analysistest.target_actions(env) if a.mnemonic == "PySdistNativeBuild"]
-    asserts.equals(env, 1, len(found), "expected one PySdistNativeBuild action")
-    return found[0] if found else None
 
 def _entries(action, name):
     return action.env.get(name, "").split(";")
 
 def _runs_cl_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _action(env)
+    action = single_action(env, "PySdistNativeBuild")
     if action:
         asserts.true(env, "--msvc" in action.argv, "missing --msvc: %s" % action.argv)
         asserts.false(env, "--toolchain-flags" in action.argv, "GNU toolchain flags requested")

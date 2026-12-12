@@ -500,7 +500,7 @@ fn has_module(fs: &dyn Fs, dir: &Path) -> bool {
 #[must_use]
 #[inline]
 pub fn home_dir() -> Option<PathBuf> {
-    dx_path::host::home_with(|name| env::var_os(name)).map(PathBuf::from)
+    dx_path::host::home_path_with(|name| env::var_os(name))
 }
 
 #[must_use]

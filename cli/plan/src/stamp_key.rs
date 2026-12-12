@@ -46,7 +46,7 @@ impl Host {
     }
 
     fn home(&self) -> Option<PathBuf> {
-        dx_path::host::home_with(|name| self.var(name)).map(PathBuf::from)
+        dx_path::host::home_path_with(|name| self.var(name))
     }
 
     /// A host with these variables, running `exe`.

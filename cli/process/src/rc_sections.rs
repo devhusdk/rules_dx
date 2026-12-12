@@ -308,7 +308,7 @@ fn rc_files(
     }
     files.push(workspace.join(".bazelrc"));
     if read_user_rc {
-        if let Some(home) = super::home_dir(env_get) {
+        if let Some(home) = dx_path::host::home_path_with(env_get) {
             files.push(home.join(".bazelrc"));
         }
         files.extend(explicit_rc_files(env_get, startup));

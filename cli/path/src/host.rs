@@ -186,6 +186,15 @@ where
 
 #[must_use]
 #[inline]
+pub fn home_path_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<std::path::PathBuf>
+where
+    T: AsRef<std::ffi::OsStr>,
+{
+    home_with(env_get).map(|home| std::path::PathBuf::from(home.as_ref()))
+}
+
+#[must_use]
+#[inline]
 pub const fn home_var(os: Os) -> &'static str {
     match os {
         Os::Windows => "USERPROFILE",
@@ -257,6 +266,16 @@ mod tests {
             home_for(lookup(&relative), Os::Linux).as_deref(),
             Some("rel")
         );
+    }
+
+    #[test]
+    fn home_path_with_returns_the_first_non_empty_home_as_a_path() {
+        let fallback = [("HOME", ""), ("USERPROFILE", "/u")];
+        assert_eq!(
+            home_path_with(lookup(&fallback)),
+            Some(std::path::PathBuf::from("/u"))
+        );
+        assert_eq!(home_path_with(lookup(&[])), None);
     }
 
     #[test]

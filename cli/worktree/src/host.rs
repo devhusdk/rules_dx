@@ -403,7 +403,7 @@ impl Host for System {
         let mut roots = default_output_roots(&|name| env::var(name).ok(), Os::host());
         if let Ok(workspace) = env::current_dir() {
             let mut files = vec![workspace.join(".bazelrc")];
-            if let Some(home) = home(&|name| env::var(name).ok()) {
+            if let Some(home) = dx_path::host::home_path_with(|name| env::var(name).ok()) {
                 files.push(home.join(".bazelrc"));
             }
             for root in rc_output_roots(files, &workspace) {
@@ -1293,10 +1293,6 @@ fn list_servers_with(ps: &str) -> Option<String> {
     dx_process::probe(ps, ["-eo", "pid=,rss=,args="])
 }
 
-fn home(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    dx_path::host::home_with(env_get).map(PathBuf::from)
-}
-
 fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
     env_get("USER")
         .or_else(|| env_get("USERNAME"))
@@ -1351,7 +1347,7 @@ pub fn default_output_roots(env_get: &dyn Fn(&str) -> Option<String>, os: Os) ->
         roots.push(cache.join("bazel").join(format!("_bazel_{user}")));
     }
     if os == Os::Windows
-        && let Some(home) = home(env_get)
+        && let Some(home) = dx_path::host::home_path_with(env_get)
     {
         roots.push(home.join(format!("_bazel_{user}")));
     }

@@ -2173,11 +2173,6 @@ pub fn pinned_bazel(pinned: PathBuf) -> Result<PathBuf, String> {
     Err(format!("{PINNED_ENV} {} is not a file", pinned.display()))
 }
 
-fn make_executable(path: &Path) -> Result<(), String> {
-    dx_os_sys::fs::set_executable(path)
-        .map_err(|error| format!("cannot chmod {}: {error}", path.display()))
-}
-
 fn write(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -2371,8 +2366,8 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
     }
     fs::write(dst, &wanted).map_err(|error| format!("cannot write {}: {error}", dst.display()))?;
     dx_os_sys::fs::make_writable(dst);
-    make_executable(dst)?;
-    Ok(())
+    dx_os_sys::fs::set_executable(dst)
+        .map_err(|error| format!("cannot chmod {}: {error}", dst.display()))
 }
 
 fn old_shim(dst: &Path, pid: u32) -> PathBuf {

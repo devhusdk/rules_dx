@@ -417,8 +417,12 @@ mod tests {
             &stale_gen,
         )
         .expect("lease path");
-        dx_test_wait::lock_free(&lease, Duration::from_secs(30))
-            .expect("the reader's lease comes free");
+        assert!(
+            lease::try_lock_file(&lease, false)
+                .expect("probe")
+                .is_some(),
+            "the reaped reader's lease is free"
+        );
         let reapplied = apply_plan(&workspace, &plan).expect("re-apply");
         assert_eq!(
             reapplied.skipped_leased_generations,

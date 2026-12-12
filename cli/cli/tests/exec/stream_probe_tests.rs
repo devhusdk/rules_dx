@@ -614,7 +614,7 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     signal(dx, SIGCONT).expect("SIGCONT");
     let status = run.exit();
     assert_eq!(status.code(), Some(0i32), "{status:?}\n{}", run.context());
-    assert!(wait_until_gone(build, Duration::from_secs(5), &[]));
+    assert!(wait_until_gone(build, Duration::ZERO, &[]));
 }
 
 #[test]

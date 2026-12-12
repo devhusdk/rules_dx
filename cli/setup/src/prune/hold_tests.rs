@@ -360,7 +360,12 @@ fn a_streamed_child_keeps_its_selection_through_cleanup() {
         (GenerationUse::Generated, digest('2')),
     ] {
         let lease = lease::lease_path(&dx_dir, kind, &hex).expect("lease path");
-        dx_test_wait::lock_free(&lease, WAIT).expect("the lease outlived the child tree");
+        assert!(
+            lease::try_lock_file(&lease, false)
+                .expect("probe")
+                .is_some(),
+            "the lease outlived the child tree"
+        );
     }
     let after_child = prune(&workspace);
     assert!(

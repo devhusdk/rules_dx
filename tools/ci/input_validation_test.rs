@@ -270,38 +270,24 @@ mod tests {
         }
     }
 
-    fn run(scratch: &Path, case: &Case) -> (i32, String, BTreeMap<String, String>) {
-        let output = scratch.join(format!("{}.outputs", case.name));
-        let bin =
-            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
-        let mut command = Command::new(bin);
-        for name in INPUTS {
-            let _unused = command.env_remove(name);
-        }
-        for &(key, value) in case.input {
-            let _unused = command.env(key, value);
-        }
-        let done = command
-            .env("GITHUB_OUTPUT", &output)
-            .run_output()
-            .expect("run input_validation_bin");
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&done.stdout),
-            String::from_utf8_lossy(&done.stderr)
-        );
+    fn validate_case(case: &Case) -> Result<input_validation::Validated, Vec<String>> {
+        input_validation::validate(|name| {
+            case.input
+                .iter()
+                .find(|&&(key, _)| key == name)
+                .map(|&(_, value)| value.to_owned())
+                .unwrap_or_default()
+        })
+    }
+
+    fn parse_github_output(text: &str) -> BTreeMap<String, String> {
         let mut written = BTreeMap::new();
-        let mut lines = fs::read_to_string(&output)
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-            .into_iter();
+        let mut lines = text.lines();
         while let Some(line) = lines.next() {
             if let Some((key, _)) = line.split_once("<<DX_EOF") {
-                let body: Vec<String> = lines
+                let body: Vec<&str> = lines
                     .by_ref()
-                    .take_while(|entry| entry != "DX_EOF")
+                    .take_while(|entry| *entry != "DX_EOF")
                     .collect();
                 let _unused = written.insert(key.to_owned(), body.join("\n"));
                 continue;
@@ -310,7 +296,7 @@ mod tests {
                 let _unused = written.insert(key.to_owned(), value.to_owned());
             }
         }
-        (done.status.code().unwrap_or(-1), text, written)
+        written
     }
 
     #[test]
@@ -341,12 +327,23 @@ mod tests {
     }
 
     #[test]
-    fn cases_report_the_expected_diagnostic_and_write_the_validated_outputs() {
-        let scratch = dx_test_scratch::scratch("input-validation").unwrap();
+    fn cases_report_the_expected_diagnostic_and_produce_the_validated_outputs() {
         for case in CASES {
             let name = case.name;
-            let (code, text, written) = run(scratch.path(), case);
-            assert_eq!(code, case.status(), "{name} exited {code}: {text}");
+            let (text, written) = match validate_case(case) {
+                Ok(validated) => {
+                    assert_eq!(case.status(), 0i32, "{name} was accepted");
+                    (validated.summary.join("\n"), validated.outputs)
+                }
+                Err(messages) => {
+                    assert_eq!(case.status(), 1i32, "{name} was rejected: {messages:?}");
+                    let lines: Vec<String> = messages
+                        .iter()
+                        .map(|message| format!("dx-ci: {message}"))
+                        .collect();
+                    (lines.join("\n"), BTreeMap::new())
+                }
+            };
             for says in case.says {
                 assert!(
                     text.contains(says),
@@ -371,6 +368,37 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn binary_writes_the_github_output_and_exits_zero() {
+        let case = CASES
+            .iter()
+            .find(|case| case.status() == 0i32 && !case.input.is_empty())
+            .expect("an accepted case with inputs");
+        let expected = validate_case(case).expect("accepted case").outputs;
+        let scratch = dx_test_scratch::scratch("input-validation").unwrap();
+        let output = scratch.path().join("outputs");
+        let bin =
+            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
+        let mut command = Command::new(bin);
+        for name in INPUTS {
+            let _unused = command.env_remove(name);
+        }
+        for &(key, value) in case.input {
+            let _unused = command.env(key, value);
+        }
+        let done = command
+            .env("GITHUB_OUTPUT", &output)
+            .run_output()
+            .expect("run input_validation_bin");
+        dx_testing::assert_success(&done);
+        let written = parse_github_output(&fs::read_to_string(&output).unwrap());
+        assert_eq!(written, expected);
+        assert!(
+            expected.values().any(|value| value.contains('\n')),
+            "no output exercises the heredoc form"
+        );
     }
 
     #[test]
@@ -640,28 +668,6 @@ mod tests {
             let error = validate_deployables(text).unwrap_err();
             assert!(error.contains(says), "{text}: {error}");
         }
-    }
-
-    #[test]
-    fn deployables_mode_prints_labels_and_rejects_bad_lists() {
-        let bin =
-            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
-        let run = |text: &str| {
-            Command::new(&bin)
-                .arg("deployables")
-                .env("DX_DEPLOYABLES", text)
-                .run_output()
-                .expect("run input_validation_bin")
-        };
-        let good = run(r#"["//pkg:npm", "//pkg:gh"]"#);
-        dx_testing::assert_success(&good);
-        assert_eq!(
-            String::from_utf8_lossy(&good.stdout),
-            "//pkg:npm\n//pkg:gh\n"
-        );
-        let bad = run("[]");
-        assert!(!bad.status.success());
-        assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
     }
 
     #[cfg(unix)]

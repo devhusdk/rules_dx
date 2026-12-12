@@ -156,7 +156,7 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
             vec![version("SHIM_VERSION: &str = \"")],
         ),
         (
-            "cli/adopt/src/scaffold.rs",
+            "cli/adopt/src/scaffold/workflow.rs",
             vec![pin("CONSUMER_WORKFLOW_PIN: &str = \"")],
         ),
         (
@@ -476,7 +476,7 @@ mod tests {
                 "pub const SHIM_VERSION: &str = \"0.0.0\";\n",
             ),
             (
-                "cli/adopt/src/scaffold.rs",
+                "cli/adopt/src/scaffold/workflow.rs",
                 "pub const CONSUMER_WORKFLOW_PIN: &str = \"e97ab7b550d08e047c35edc5f50c7d242227842f\";\n",
             ),
             (
@@ -532,7 +532,8 @@ mod tests {
             "pub const SHIM_VERSION: &str = \"1.2.3\";\n"
         );
         assert!(
-            read_file(dir.path(), "cli/adopt/src/scaffold.rs").contains(&format!("\"{NEW}\";"))
+            read_file(dir.path(), "cli/adopt/src/scaffold/workflow.rs")
+                .contains(&format!("\"{NEW}\";"))
         );
         let docs = read_file(dir.path(), ".github/workflows/reusable-docs.yml");
         assert_eq!(

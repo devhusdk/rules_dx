@@ -1,0 +1,217 @@
+use super::editor::{EditorTools, render_editor_recommendations, render_editor_settings};
+use super::workflow::{
+    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, GITLAB_CI_PATH,
+    RELEASE_WORKFLOW_PATH, detect_default_branch, render_consumer_caller_for, render_gitlab_caller,
+    render_release_caller,
+};
+use super::{FileKind, ScaffoldFile, with_header};
+use crate::AdoptError;
+use crate::DX_VERSION;
+use crate::Ownership;
+use crate::families;
+use alloc::collections::BTreeSet;
+use dx_path::state;
+use std::path::Path;
+
+pub(crate) const DEVCONTAINER_JSON: &str = concat!(
+    "{\n",
+    "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
+    "  \"features\": {\n",
+    "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {}\n",
+    "  },\n",
+    "  \"mounts\": [\n",
+    "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
+    "  ],\n",
+    "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
+    "  \"postCreateCommand\": \"dx sync\"\n",
+    "}\n",
+);
+
+pub const GITHUB_SETTINGS_NOTES: [&str; 5] = [
+    "next: in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
+    "next: set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
+    "next: set the Actions secret BUILDBUDDY_API_KEY for the remote cache",
+    "next: allow Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions) so dx-update and release can open PRs and auto-merge",
+    "next: set the Actions secrets DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY so dx-update PRs trigger CI",
+];
+
+pub(crate) const ENVRC_CONTENT: &str = concat!(
+    "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
+    "PATH_add .dx/local/bin\n",
+    "watch_file .dx/local/current\n",
+);
+
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
+
+const GITATTRIBUTES_CONTENT: &str = concat!(
+    "* text=auto eol=lf\n",
+    "*.bat text eol=crlf\n",
+    "*.cmd text eol=crlf\n",
+    "*.ps1 text eol=crlf\n",
+);
+
+const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
+
+const ROOT_BUILD: &str = "BUILD.bazel";
+
+#[must_use]
+#[inline]
+pub(crate) fn bazelignore_content() -> String {
+    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
+}
+
+#[must_use]
+#[inline]
+pub fn render_consumer_module_setup() -> String {
+    format!("bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n")
+}
+
+#[inline]
+pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
+    let module = if module_name.is_empty() {
+        "my_project"
+    } else {
+        module_name
+    };
+    let mut chars = module.chars();
+    let first_ok = chars
+        .next()
+        .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit());
+    let rest_ok = chars.all(|ch| {
+        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '_'
+    });
+    if !first_ok || !rest_ok {
+        return Err(AdoptError::InitInvalidModule {
+            module: module_name.to_owned(),
+            reason: "module names start with [a-z0-9] and use [a-z0-9._-] only".to_owned(),
+        });
+    }
+    Ok(module.to_owned())
+}
+
+#[inline]
+pub fn bazelignore_covers_dx(text: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.strip_prefix("./").unwrap_or(line))
+        .map(|line| line.strip_suffix('/').unwrap_or(line))
+        .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
+}
+
+#[inline]
+pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptError> {
+    plan_init_files_full(
+        module_name,
+        DEFAULT_BRANCH_FALLBACK,
+        &BTreeSet::new(),
+        &EditorTools::default(),
+        CiProvider::Github,
+    )
+}
+
+#[inline]
+pub fn plan_init_files_at(
+    root: &Path,
+    module_name: &str,
+    ci: Option<CiProvider>,
+) -> Result<Vec<ScaffoldFile>, AdoptError> {
+    let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
+    let (branch, extensions, tools) = if root.is_dir() {
+        (
+            detect_default_branch(root),
+            families::file_extensions(root),
+            EditorTools::detect(root)?,
+        )
+    } else {
+        (
+            DEFAULT_BRANCH_FALLBACK.to_owned(),
+            BTreeSet::new(),
+            EditorTools::default(),
+        )
+    };
+    let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
+    if !families::has_deployment(root) {
+        files.retain(|file| file.path != ".github/workflows/release.yml");
+    }
+    if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
+        files.push(ScaffoldFile {
+            content: with_header(Ownership::Once, ROOT_BUILD, ""),
+            kind: FileKind::WriteOnce,
+            path: ROOT_BUILD.to_owned(),
+        });
+    }
+    Ok(files)
+}
+
+pub(super) fn plan_init_files_full(
+    module_name: &str,
+    branch: &str,
+    extensions: &BTreeSet<String>,
+    tools: &EditorTools,
+    provider: CiProvider,
+) -> Result<Vec<ScaffoldFile>, AdoptError> {
+    drop(validate_init_module(module_name)?);
+    let mut files = vec![
+        ScaffoldFile {
+            content: DEVCONTAINER_JSON.to_owned(),
+            kind: FileKind::DevcontainerPins,
+            path: ".devcontainer/devcontainer.json".to_owned(),
+        },
+        ScaffoldFile {
+            content: with_header(Ownership::Lines, ".bazelignore", &bazelignore_content()),
+            kind: FileKind::Bazelignore,
+            path: ".bazelignore".to_owned(),
+        },
+        ScaffoldFile {
+            content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
+            kind: FileKind::WriteOnce,
+            path: ".gitattributes".to_owned(),
+        },
+        ScaffoldFile {
+            content: with_header(Ownership::Once, ".envrc", ENVRC_CONTENT),
+            kind: FileKind::WriteOnce,
+            path: ".envrc".to_owned(),
+        },
+        ScaffoldFile {
+            content: render_editor_settings(extensions, tools),
+            kind: FileKind::VscodeKeys,
+            path: ".vscode/settings.json".to_owned(),
+        },
+        ScaffoldFile {
+            content: render_editor_recommendations(extensions, tools),
+            kind: FileKind::VscodeRecommendations,
+            path: ".vscode/extensions.json".to_owned(),
+        },
+    ];
+    match provider {
+        CiProvider::Github => files.extend(vec![
+            ScaffoldFile {
+                content: render_consumer_caller_for(branch),
+                kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
+                path: ".github/workflows/ci.yml".to_owned(),
+            },
+            ScaffoldFile {
+                content: with_header(
+                    Ownership::Once,
+                    ".github/workflows/dx-update.yml",
+                    DX_UPDATE_WORKFLOW,
+                ),
+                kind: FileKind::WriteOnce,
+                path: ".github/workflows/dx-update.yml".to_owned(),
+            },
+            ScaffoldFile {
+                content: render_release_caller(),
+                kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
+                path: ".github/workflows/release.yml".to_owned(),
+            },
+        ]),
+        CiProvider::Gitlab => files.push(ScaffoldFile {
+            content: render_gitlab_caller(),
+            kind: FileKind::GitlabPin,
+            path: GITLAB_CI_PATH.to_owned(),
+        }),
+        CiProvider::None => {}
+    }
+    Ok(files)
+}

@@ -1,0 +1,290 @@
+use crate::scaffold::plan::plan_init_files;
+use crate::scaffold::plan::plan_init_files_at;
+use crate::scaffold::workflow::CONSUMER_WORKFLOW_OWNER;
+use crate::scaffold::workflow::CONSUMER_WORKFLOW_PATH;
+use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
+use crate::scaffold::workflow::CONSUMER_WORKFLOW_REPO;
+use crate::scaffold::workflow::CiProvider;
+use crate::scaffold::workflow::detect_default_branch;
+use crate::scaffold::workflow::pick_default_branch;
+use crate::scaffold::workflow::remote_is_gitlab;
+use crate::scaffold::workflow::render_consumer_caller;
+use crate::scaffold::workflow::render_consumer_caller_for;
+use crate::scaffold::workflow::render_gitlab_caller;
+use dx_process_core::capture;
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn init_plans_every_file() {
+    let paths: Vec<String> = plan_init_files("demo")
+        .expect("init plans")
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    let mut want = [
+        ".devcontainer/devcontainer.json",
+        ".bazelignore",
+        ".gitattributes",
+        ".envrc",
+        ".vscode/settings.json",
+        ".vscode/extensions.json",
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+        ".github/workflows/release.yml",
+    ];
+    want.sort_unstable();
+    let mut got: Vec<&str> = paths.iter().map(String::as_str).collect();
+    got.sort_unstable();
+    assert_eq!(got, want);
+}
+
+fn paths_for(ci: CiProvider) -> Vec<String> {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-ci-");
+    let files = plan_init_files_at(scratch.path(), "demo", Some(ci)).expect("plans");
+    scratch.close().expect("cleanup");
+    files.into_iter().map(|file| file.path).collect()
+}
+
+#[test]
+fn gitlab_init_writes_one_ci_file_that_includes_the_pinned_template() {
+    let paths = paths_for(CiProvider::Gitlab);
+    assert!(paths.contains(&".gitlab-ci.yml".to_owned()));
+    assert!(!paths.iter().any(|item| item.starts_with(".github/")));
+    let caller = render_gitlab_caller();
+    assert!(caller.contains(&format!(
+        "- remote: https://raw.githubusercontent.com/devhusdk/rules_dx/{CONSUMER_WORKFLOW_PIN}/ci/gitlab/dx.gitlab-ci.yml\n"
+    )));
+}
+
+#[test]
+fn release_caller_needs_a_deployment_in_the_tree() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-release-gate-");
+    let root = scratch.path();
+    let has_release = |dir: &Path| {
+        plan_init_files_at(dir, "demo", Some(CiProvider::Github))
+            .expect("plans")
+            .iter()
+            .any(|file| file.path == ".github/workflows/release.yml")
+    };
+    assert!(!has_release(root));
+    fs::write(root.join("BUILD.bazel"), "cross_deployment(name = \"x\")\n").expect("build file");
+    assert!(!has_release(root));
+    fs::write(
+        root.join("BUILD.bazel"),
+        "load(\"@rules_dx//deploy:defs.bzl\", \"dx_deployment\")\n\ndx_deployment(name = \"npm\")\n",
+    )
+    .expect("build file");
+    assert!(has_release(root));
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn release_caller_counts_deploy_macros_but_not_other_deploy_rules() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-release-macro-");
+    let root = scratch.path();
+    let has_release = |dir: &Path| {
+        plan_init_files_at(dir, "demo", Some(CiProvider::Github))
+            .expect("plans")
+            .iter()
+            .any(|file| file.path == ".github/workflows/release.yml")
+    };
+    fs::write(
+        root.join("BUILD.bazel"),
+        "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"dx_sbom\")\n\nconsumer_archive(name = \"a\")\n\ndx_sbom(name = \"b\")\n",
+    )
+    .expect("build file");
+    assert!(!has_release(root));
+    fs::write(
+        root.join("BUILD.bazel"),
+        "load(\"@rules_dx//deploy:defs.bzl\", \"npm_deploy\")\n\nnpm_deploy(name = \"npm\")\n",
+    )
+    .expect("build file");
+    assert!(has_release(root));
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn no_ci_writes_no_ci_file() {
+    let paths = paths_for(CiProvider::None);
+    assert!(
+        !paths
+            .iter()
+            .any(|item| item.starts_with(".github/") || item == ".gitlab-ci.yml")
+    );
+}
+
+#[test]
+fn detection_prefers_the_ci_file_the_repo_has() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-detect-");
+    let root = scratch.path();
+    assert_eq!(CiProvider::detect(root), CiProvider::Github);
+    fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
+    assert_eq!(CiProvider::detect(root), CiProvider::Gitlab);
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn only_a_gitlab_host_means_gitlab() {
+    for url in [
+        "https://gitlab.com/acme/app.git",
+        "git@gitlab.example.com:acme/app.git",
+        "ssh://git@gitlab.internal:2222/acme/app.git",
+    ] {
+        assert!(remote_is_gitlab(url), "{url}");
+    }
+    for url in [
+        "git@github.com:acme/gitlab-sync.git",
+        "https://github.com/gitlab/app.git",
+        "/srv/gitlab/app.git",
+        "",
+    ] {
+        assert!(!remote_is_gitlab(url), "{url}");
+    }
+}
+
+#[test]
+fn release_workflow_calls_the_pinned_reusable_release() {
+    let files = plan_init_files("demo").expect("init plans");
+    let file = files
+        .iter()
+        .find(|file| file.path == ".github/workflows/release.yml")
+        .expect("release scaffold");
+    let uses = format!(
+        "uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/.github/workflows/reusable-release.yml@{CONSUMER_WORKFLOW_PIN}"
+    );
+    for want in [
+        "tags: ['v*']",
+        "workflow_dispatch:",
+        "deployables: ${{ inputs.deployables }}",
+        "publish:",
+        "default: false",
+        "github.event_name != 'workflow_dispatch' || inputs.publish",
+        uses.as_str(),
+        "secrets: inherit",
+        "id-token: write",
+        "attestations: write",
+    ] {
+        assert!(file.content.contains(want), "missing {want}");
+    }
+}
+
+#[test]
+fn dx_update_workflow_is_generic() {
+    let files = plan_init_files("demo").expect("init plans");
+    let file = files
+        .iter()
+        .find(|file| file.path == ".github/workflows/dx-update.yml")
+        .expect("dx-update scaffold");
+    for want in [
+        "cron: \"0 4 * * *\"",
+        "workflow_dispatch",
+        "contents: write",
+        "pull-requests: write",
+        "dx update --pr",
+        "DX_UPDATE_APP_ID",
+        "DX_UPDATE_APP_PRIVATE_KEY",
+        "::warning::",
+    ] {
+        assert!(file.content.contains(want), "missing {want}");
+    }
+    for banned in ["./.github/actions", "BUILDBUDDY"] {
+        assert!(!file.content.contains(banned), "found {banned}");
+    }
+}
+
+#[test]
+fn default_branch_prefers_origin_then_config_then_main() {
+    let pick = pick_default_branch;
+    assert_eq!(pick(Some("trunk".into()), Some("dev".into())), "trunk");
+    assert_eq!(pick(None, Some("dev".into())), "dev");
+    assert_eq!(pick(None, None), "main");
+    assert_eq!(pick(Some("a b".into()), Some(String::new())), "main");
+}
+
+#[test]
+fn detects_default_branch_from_git_config_and_falls_back() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-branch-");
+    let dir = scratch.path();
+    let git = |args: &[&str]| {
+        capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
+    };
+    if git(&["init", "-q"]) && git(&["config", "init.defaultBranch", "trunk"]) {
+        assert_eq!(detect_default_branch(dir), "trunk");
+        assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
+    }
+    scratch.close().expect("cleanup");
+    assert_eq!(
+        detect_default_branch(Path::new("/nonexistent-dx-dir")),
+        "main"
+    );
+}
+
+#[test]
+fn ignores_origin_head_pointing_at_missing_branch() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-stale-head-");
+    let dir = scratch.path();
+    let git = |args: &[&str]| {
+        capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
+    };
+    if git(&["init", "-q"])
+        && git(&["config", "init.defaultBranch", "trunk"])
+        && git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/master",
+        ])
+    {
+        assert_eq!(detect_default_branch(dir), "trunk");
+    }
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn caller_leaves_reusable_defaults_out() {
+    let caller = render_consumer_caller();
+    assert!(!caller.contains("platforms:"), "{caller}");
+}
+
+#[test]
+fn generated_caller_pin_is_newer_than_the_one_without_affected_on_pr() {
+    assert_ne!(
+        CONSUMER_WORKFLOW_PIN,
+        "e97ab7b550d08e047c35edc5f50c7d242227842f"
+    );
+}
+
+#[test]
+fn generated_caller_carries_the_required_inputs_permissions_and_secrets() {
+    let caller = render_consumer_caller();
+    let pin_ok = CONSUMER_WORKFLOW_PIN.len() == 40
+        && CONSUMER_WORKFLOW_PIN
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch));
+    assert!(pin_ok, "caller must pin a full lowercase commit SHA");
+    assert!(
+        caller.contains(&format!(
+            "uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}"
+        )),
+        "{caller}"
+    );
+    for required in [
+        "merge_group:\n    types: [checks_requested]",
+        "with:\n      remote_cache: ${{ vars.DX_REMOTE_CACHE }}\n      deploy_dry_run: true",
+        "secrets:\n      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}",
+        "permissions:",
+        "actions: read",
+        "contents: write",
+        "pull-requests: write",
+    ] {
+        assert!(
+            caller.contains(required),
+            "caller lacks {required}: {caller}"
+        );
+    }
+    assert!(
+        !caller.contains("  checks: "),
+        "caller grants checks: {caller}"
+    );
+    assert!(!caller.contains("<reviewed-commit>"), "{caller}");
+}

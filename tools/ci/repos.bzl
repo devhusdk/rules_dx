@@ -2,6 +2,8 @@
 
 _MAX_DIRS = 1000000
 
+SNAP_SUFFIX = ".snap"
+
 _SKIPPED_NAMES = [".cache", ".direnv", ".git", ".opencode", ".ruff_cache", ".tmp", "__pycache__", "node_modules", "target"]
 
 def ignored_paths(bazelignore):
@@ -97,37 +99,48 @@ def _readdir(root, watch = "yes"):
 
     return readdir
 
-def _test_tags_sources_impl(rctx):
-    """Writes all_paths.json, sources.json for BUILD and .bzl texts, and files.json for the other texts tests read."""
-    root = rctx.path(Label("//:MODULE.bazel")).dirname
-    ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
-    sources = {}
-    files = {}
-    paths = walk(ignored, _readdir(root)).files
+def snapshot_paths(paths):
+    """Returns the paths of the BUILD and .bzl files and of the other texts tests read, from the sorted root-relative file paths."""
+    sources = []
+    files = []
     for path in paths:
         name = path.rpartition("/")[2]
         if _starlark(name):
-            sources[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
+            sources.append(path)
         elif _data(path, name):
-            files[path] = rctx.read(root.get_child(*path.split("/")), watch = "yes")
-    langs = {
-        path.removesuffix("/lang.json"): True
-        for path in files
-        if path.count("/") == 1 and path.endswith("/lang.json")
-    }
-    for lang in langs:
-        readme = root.get_child(lang, "README.md")
-        if readme.exists:
-            files[lang + "/README.md"] = rctx.read(readme, watch = "yes")
-    rctx.file("sources.json", json.encode(sources))
-    rctx.file("files.json", json.encode(files))
-    rctx.file("all_paths.json", json.encode(paths))
-    rctx.file("BUILD.bazel", 'exports_files(["sources.json", "files.json", "all_paths.json"])\n')
+            files.append(path)
+    present = {path: True for path in paths}
+    langs = [path.removesuffix("/lang.json") for path in files if path.count("/") == 1 and path.endswith("/lang.json")]
+    files.extend([lang + "/README.md" for lang in langs if lang + "/README.md" in present])
+    return struct(sources = sources, files = sorted(files))
+
+def _test_tags_sources_impl(rctx):
+    """Symlinks the BUILD, .bzl and config files that tests read under snap/ and declares the snapshot rule over them."""
+    root = rctx.path(Label("//:MODULE.bazel")).dirname
+    ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
+    paths = walk(ignored, _readdir(root)).files
+    snapshot = snapshot_paths(paths)
+    for path in snapshot.sources + snapshot.files:
+        rctx.symlink(root.get_child(*path.split("/")), "snap/" + path + SNAP_SUFFIX)
+    rctx.file("BUILD.bazel", """load("@rules_dx//tools/ci:test_tags_sources.bzl", "test_tags_sources")
+
+test_tags_sources(
+    name = "snapshot",
+    files = %s,
+    paths = %s,
+    sources = %s,
+    visibility = ["//visibility:public"],
+)
+""" % (
+        json.encode_indent(["snap/" + path + SNAP_SUFFIX for path in snapshot.files]),
+        json.encode_indent(paths),
+        json.encode_indent(["snap/" + path + SNAP_SUFFIX for path in snapshot.sources]),
+    ))
     return rctx.repo_metadata(reproducible = True)
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,
-    doc = "Snapshots the BUILD, .bzl and config files of the root module that tests read.",
+    doc = "Links the BUILD, .bzl and config files of the root module that tests read.",
 )
 
 def _consumer_fixtures_impl(rctx):

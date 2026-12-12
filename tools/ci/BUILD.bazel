@@ -1,5 +1,6 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_test")
@@ -510,6 +511,7 @@ real_source_target(
         "foreign_repos.bzl",
         "repos.bzl",
         "repos_tests.bzl",
+        "test_tags_sources.bzl",
     ],
     tags = ["corpus"],
 )
@@ -521,6 +523,12 @@ real_source_target(
 )
 
 repos_tests(name = "repos_walk_test")
+
+python_binary(
+    name = "snapshot",
+    srcs = ["snapshot.py"],
+    main = "snapshot.py",
+)
 
 filegroup(
     name = "module_srcs",

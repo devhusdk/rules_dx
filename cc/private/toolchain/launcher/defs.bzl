@@ -1,7 +1,7 @@
 """Windows launcher toolchains that build Bazel's launcher against the MSVC STL."""
 
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints", "platform_cpu")
 
 visibility(["//cc/tests"])
 
@@ -9,7 +9,7 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _LAUNCHER = "@bazel_tools//tools/launcher:launcher"
 
-_CPUS = {platform_constraints(key)[1].removeprefix("@platforms//cpu:"): key for key in ["windows_arm64", "windows_x86_64"]}
+_CPUS = {platform_cpu(key): key for key in ["windows_arm64", "windows_x86_64"]}
 
 def _msvcstl_transition_impl(_settings, attr):
     return {_PLATFORMS: [str(attr.platform)]}

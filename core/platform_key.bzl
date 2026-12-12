@@ -18,6 +18,13 @@ def platform_constraints(key):
         fail("platform key " + repr(key) + " is not in platforms/platforms.json")
     return list(PLATFORMS[key]["constraints"])
 
+def platform_cpu(key):
+    """Returns the cpu name of a platform key, read from its @platforms//cpu constraint."""
+    for constraint in platform_constraints(key):
+        if constraint.startswith("@platforms//cpu:"):
+            return constraint.removeprefix("@platforms//cpu:")
+    fail("platform key " + repr(key) + " has no @platforms//cpu constraint")
+
 def platform_settings(name, names, visibility = None):
     """Declares one config_setting per platform key, named after the key; name only labels the call."""
     for key in names:

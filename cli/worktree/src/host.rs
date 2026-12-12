@@ -1244,7 +1244,7 @@ const fn may_enter(_uid: u32, _groups: &[u32], _dir: &Path) -> bool {
 }
 
 fn verdict<'seen>(seen: impl Iterator<Item = &'seen Seen>, dir: &Path) -> Option<bool> {
-    let home = env::var_os("HOME").map(|home| resolved(Path::new(&home)));
+    let home = dx_process::home_dir().map(|home| resolved(&home));
     verdict_at(seen, dir, home.as_deref())
 }
 

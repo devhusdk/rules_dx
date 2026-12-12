@@ -27,8 +27,8 @@ def dx_heavy_resources(os_name, _inputs_size):
     return {"cpu": 2, "memory": _memory(os_name, 2048)}
 
 def dx_syntax_resources(os_name, _inputs_size):
-    """Resource set for a one-file compiler syntax check or clang-tidy run, which uses one core."""
-    return {"cpu": 1, "memory": _memory(os_name, 2048)}
+    """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks near 300 MB on one core."""
+    return {"cpu": 1, "memory": _memory(os_name, 512)}
 
 def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request in a persistent worker."""

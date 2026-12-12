@@ -86,6 +86,8 @@ E2E_PREBUILT_ENV = dict(E2E_CONSUMER_ENV, DX_E2E_GAZELLE = "$(rlocationpath @dx_
 
 E2E_CONSUMER_DEPS = [
     "//cli/path:dx_path",
+    "//cli/test_git:dx_test_git",
+    "//cli/test_scratch:dx_test_scratch",
     "//tools/testing:dx_testing",
     "//tools/testing/nested:dx_nested",
     "@dx_crates//serde_json",
@@ -139,6 +141,61 @@ nested_bazel_test(
     crate_root = "e2e_consumer_test.rs",
     data = E2E_PREBUILT_DATA,
     env = E2E_PREBUILT_ENV,
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_prebuilt_check_test",
+    srcs = ["e2e_consumer_test.rs"],
+    args = [
+        "--exact",
+        "tests::dx_check_passes_with_the_prebuilt_dx",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_PREBUILT_DATA,
+    env = E2E_PREBUILT_ENV,
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_upgrade_test",
+    srcs = ["e2e_consumer_test.rs"],
+    args = [
+        "--exact",
+        "tests::upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
+    env_inherit = [
+        "BB_ARGS",
+        "DX_E2E_BAZEL_FLAGS",
+    ],
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
+    name = "e2e_affected_test",
+    size = "enormous",
+    srcs = ["e2e_consumer_test.rs"],
+    args = [
+        "--exact",
+        "tests::dx_test_affected_selects_only_the_edited_target",
+    ],
+    crate_name = "e2e_consumer_test",
+    crate_root = "e2e_consumer_test.rs",
+    data = E2E_CONSUMER_DATA,
+    env = E2E_CONSUMER_ENV,
     env_inherit = [
         "BB_ARGS",
         "DX_E2E_BAZEL_FLAGS",

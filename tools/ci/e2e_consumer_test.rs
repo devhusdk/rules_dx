@@ -2,11 +2,16 @@
 mod tests {
     use dx_nested::{Case, bazel_in, capture, case, compose};
     use dx_testing::Run;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
+    #[cfg(unix)]
+    use std::fs;
     use std::iter;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::path::Path;
+    use std::process;
     use std::process::Stdio;
 
     const NOT_VISIBLE: &str = "is not visible for loading";
@@ -22,6 +27,25 @@ mod tests {
     const MINIMAL: &str = "--remote_download_outputs=minimal";
 
     const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
+
+    const AFFECTED_EDIT: &str = "\n\ndef unrelated_edit() -> int:\n    return 0\n";
+
+    #[cfg(unix)]
+    const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
+
+    #[cfg(unix)]
+    const UPGRADED_FILE: &str = "core/platform_key.bzl";
+
+    #[cfg(unix)]
+    const STAMP_BUILD: &str = r#"load("@rules_dx//core:platform_key.bzl", "platform_key")
+
+genrule(
+    name = "stamp",
+    outs = ["stamp.txt"],
+    cmd = "echo stamp-{run} > $@",
+    tags = [platform_key("linux_x86_64")[0]],
+)
+"#;
 
     const GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
@@ -63,10 +87,20 @@ mod tests {
         }
 
         fn generate(&self, workspace: &str) {
+            let done = self.dx(workspace, &["generate", "--apply"], &[MINIMAL]);
+            assert!(
+                done.status.success(),
+                "dx generate in {workspace}:\n{}",
+                done.combined()
+            );
+        }
+
+        fn dx(&self, workspace: &str, verb: &[&str], rest: &[&str]) -> Run {
             let dir = self.case.join(workspace);
-            let mut args = vec!["generate".to_owned(), "--apply".to_owned(), "--".to_owned()];
+            let mut args: Vec<String> = verb.iter().map(|&arg| arg.to_owned()).collect();
+            args.push("--".to_owned());
             args.extend(self.flags.iter().cloned());
-            args.push(MINIMAL.to_owned());
+            args.extend(rest.iter().map(|&arg| arg.to_owned()));
             let launcher = self.flags.join(" ");
             let host = host_path();
             let mut command = self.case.command(
@@ -74,12 +108,7 @@ mod tests {
                 &[("DX_LAUNCHER_BAZEL_FLAGS", &launcher), ("PATH", &host)],
             );
             let _configured = command.current_dir(&dir).args(&args).stdin(Stdio::null());
-            let done = capture(command, "dx generate");
-            assert!(
-                done.status.success(),
-                "dx generate in {workspace}:\n{}",
-                done.combined()
-            );
+            capture(command, "dx")
         }
 
         fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
@@ -125,6 +154,27 @@ mod tests {
                 }
             }
             changed
+        }
+    }
+
+    #[cfg(unix)]
+    fn shadow(from: &Path, to: &Path, rel: &Path, text: &str) {
+        let mut components = rel.components();
+        let first = dx_testing::must(components.next().ok_or(rel), "a path component");
+        let rest = components.as_path();
+        let () = dx_testing::must(fs::create_dir_all(to), "create the shadow directory");
+        for entry in dx_testing::must(fs::read_dir(from), "list the checkout") {
+            let name = dx_testing::must(entry, "read an entry").file_name();
+            let skipped = name.to_string_lossy().starts_with("bazel-") || name == ".git";
+            if name != first.as_os_str() && !skipped {
+                let () =
+                    dx_testing::must(symlink(from.join(&name), to.join(&name)), "link an entry");
+            }
+        }
+        if rest.as_os_str().is_empty() {
+            dx_testing::write(&to.join(first), text);
+        } else {
+            shadow(&from.join(first), &to.join(first), rest, text);
         }
     }
 
@@ -225,6 +275,83 @@ mod tests {
             output.matches(ROOT_ONLY_WARNING).count(),
             1,
             "`{ROOT_ONLY_WARNING}` must appear once:\n{output}"
+        );
+    }
+
+    #[test]
+    fn dx_check_passes_with_the_prebuilt_dx() {
+        let consumer = Consumer::new(&["root_only_tag"]);
+        consumer.generate("root_only_tag");
+        let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
+        check.extend(consumer.flags.iter().map(String::as_str));
+        let checked = consumer.bazel("root_only_tag", "run", &check);
+        assert!(
+            checked.status.success(),
+            "dx check:\n{}",
+            checked.combined()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action() {
+        let before = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let file = before.join(UPGRADED_FILE);
+        let edited = format!("{}{UNRELATED_DX_EDIT}", dx_testing::read(&file));
+        let scratch = dx_test_scratch::tempdir("rules_dx_upgrade");
+        let after = scratch.path();
+        shadow(&before, after, Path::new(UPGRADED_FILE), &edited);
+        let case = Case::consumer_at("upgrade_consumer", &before, "");
+        case.write(
+            "BUILD.bazel",
+            &STAMP_BUILD.replace("{run}", &process::id().to_string()),
+        );
+        let build = ["build", "--color=no", "--curses=no", "//:stamp"];
+        let first = case.bazel(&build);
+        assert!(first.status.success(), "first build:\n{}", first.combined());
+        let module = dx_testing::read(&case.join("MODULE.bazel"));
+        let upgraded = module.replace(
+            &compose::local_rules_dx(&before),
+            &compose::local_rules_dx(after),
+        );
+        assert_ne!(upgraded, module, "MODULE.bazel names no local rules_dx");
+        case.write("MODULE.bazel", &upgraded);
+        let second = case.bazel(&build);
+        let output = second.combined();
+        assert!(second.status.success(), "second build:\n{output}");
+        assert!(
+            first.combined().contains(", 1 local"),
+            "the first build ran no action:\n{}",
+            first.combined()
+        );
+        assert!(
+            !output.contains(" local"),
+            "the upgrade reran an action:\n{output}"
+        );
+    }
+
+    #[test]
+    fn dx_test_affected_selects_only_the_edited_target() {
+        let consumer = Consumer::new(&[]);
+        consumer.generate("");
+        let root = consumer.case.root();
+        let sandbox = dx_test_scratch::tempdir("e2e_affected_git");
+        dx_test_git::init_main(root, sandbox.path());
+        dx_test_git::commit_all(root, sandbox.path(), "baseline");
+        let path = root.join("pytools/rectangles.py");
+        let text = dx_testing::read(&path);
+        dx_testing::write(&path, format!("{text}{AFFECTED_EDIT}"));
+        let tested = consumer.dx("", &["test", "--affected"], &[]);
+        let output = tested.combined();
+        assert!(tested.status.success(), "dx test --affected:\n{output}");
+        let labels: BTreeSet<&str> = output
+            .split_whitespace()
+            .filter(|word| word.starts_with("//") && word.contains(':'))
+            .collect();
+        assert_eq!(
+            labels,
+            BTreeSet::from(["//pytools:rectangles_test"]),
+            "{output}"
         );
     }
 }

@@ -866,7 +866,7 @@ fn plan_with_masks_fake_tools_sdks_and_home_config_but_keeps_needed_paths() {
         root.join("kept-sdk"),
         root.join("bin/git"),
     ];
-    let isolation = Isolation::plan_with(&fake.host, &shim, &keep, Some(&home)).unwrap();
+    let isolation = Isolation::plan_with(Os::Linux, &fake.host, &shim, &keep, Some(&home)).unwrap();
     assert_eq!(isolation.shim, shim);
     assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
     assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
@@ -884,7 +884,8 @@ fn planned_with_home(fake: &FakeHost) -> (Isolation, PathBuf) {
     let home = root.join("home");
     fs::create_dir_all(home.join(".cargo")).unwrap();
     fs::write(home.join(".netrc"), "machine x\n").unwrap();
-    let isolation = Isolation::plan_with(&fake.host, &root.join("shim"), &[], Some(&home)).unwrap();
+    let isolation =
+        Isolation::plan_with(Os::Linux, &fake.host, &root.join("shim"), &[], Some(&home)).unwrap();
     (isolation, home)
 }
 
@@ -931,8 +932,14 @@ fn windows_denies_are_empty_when_the_grants_cover_everything() {
 fn plan_with_fails_without_ip() {
     let mut fake = fake_host();
     fake.host.ip_candidates = vec![fake.dir.path().join("none/ip")];
-    let err =
-        Isolation::plan_with(&fake.host, &fake.dir.path().join("shim"), &[], None).unwrap_err();
+    let err = Isolation::plan_with(
+        Os::Linux,
+        &fake.host,
+        &fake.dir.path().join("shim"),
+        &[],
+        None,
+    )
+    .unwrap_err();
     assert_eq!(
         err,
         "namespace isolation needs ip from iproute2 to raise loopback"
@@ -943,8 +950,14 @@ fn plan_with_fails_without_ip() {
 fn plan_with_keep_covering_every_sdk_masks_none() {
     let fake = fake_host();
     let keep = fake.host.sdk_candidates.clone();
-    let isolation =
-        Isolation::plan_with(&fake.host, &fake.dir.path().join("shim"), &keep, None).unwrap();
+    let isolation = Isolation::plan_with(
+        Os::Linux,
+        &fake.host,
+        &fake.dir.path().join("shim"),
+        &keep,
+        None,
+    )
+    .unwrap();
     assert_eq!(isolation.sdk_dirs, Vec::<PathBuf>::new());
     assert!(isolation.home_dirs.is_empty() && isolation.home_files.is_empty());
 }
@@ -2601,4 +2614,208 @@ fn run_accounts_fit_the_account_limit_and_differ() {
     assert!(one.starts_with("dxh-"));
     assert_ne!(one, windows_run_account("dx-hermetic-1-1"));
     assert_eq!(one, windows_run_account("dx-hermetic-1-0"));
+}
+
+#[test]
+fn tool_dirs_follow_the_os() {
+    let unix: Vec<PathBuf> = TOOL_DIRS.iter().map(PathBuf::from).collect();
+    assert_eq!(tool_dirs(Os::Linux), unix);
+    assert_eq!(tool_dirs(Os::Macos), unix);
+    assert_eq!(tool_dirs(Os::Windows), windows_host_dirs());
+}
+
+#[test]
+fn sdk_candidates_follow_the_os() {
+    assert_eq!(sdk_candidates(Os::Windows), windows_host_dirs());
+    for os in [Os::Linux, Os::Macos] {
+        let dirs = sdk_candidates(os);
+        for fixed in SDK_DIRS {
+            assert!(dirs.contains(&PathBuf::from(fixed)), "{os:?} {fixed}");
+        }
+    }
+}
+
+#[test]
+fn host_paths_detect_uses_the_given_os() {
+    for os in [Os::Linux, Os::Macos, Os::Windows] {
+        let host = HostPaths::detect(os);
+        assert_eq!(host.tool_dirs, tool_dirs(os), "{os:?}");
+        assert_eq!(host.sdk_candidates, sdk_candidates(os), "{os:?}");
+    }
+}
+
+#[test]
+fn real_ids_are_zero_on_windows() {
+    assert_eq!(real_ids(Os::Windows), Ok((0, 0)));
+}
+
+#[test]
+fn plan_with_needs_ip_only_on_linux() {
+    let mut fake = fake_host();
+    fake.host.ip_candidates = vec![fake.dir.path().join("none/ip")];
+    let shim = fake.dir.path().join("shim");
+    assert_eq!(
+        Isolation::plan_with(Os::Linux, &fake.host, &shim, &[], None).unwrap_err(),
+        "namespace isolation needs ip from iproute2 to raise loopback"
+    );
+    for os in [Os::Macos, Os::Windows] {
+        let isolation = Isolation::plan_with(os, &fake.host, &shim, &[], None).unwrap();
+        assert_eq!(isolation.ip, PathBuf::new(), "{os:?}");
+    }
+}
+
+#[test]
+fn plan_with_computes_denies_only_on_windows() {
+    let fake = fake_host();
+    let shim = fake.dir.path().join("shim");
+    let linux = Isolation::plan_with(Os::Linux, &fake.host, &shim, &[], None).unwrap();
+    let macos = Isolation::plan_with(Os::Macos, &fake.host, &shim, &[], None).unwrap();
+    let windows = Isolation::plan_with(Os::Windows, &fake.host, &shim, &[], None).unwrap();
+    assert_eq!(linux.denies, Vec::<PathBuf>::new());
+    assert_eq!(macos.denies, Vec::<PathBuf>::new());
+    assert_eq!(windows.denies, windows.windows_denies());
+}
+
+#[test]
+fn bazel_bin_links_an_exe_on_windows_and_writes_a_script_elsewhere() {
+    let dir = dx_test_scratch::scratch("dx-hermetic-bazel-bin-").unwrap();
+    let mut session = fixture_session();
+    session.root = dir.path().to_path_buf();
+    session.bazel = dir.path().join("real-bazel");
+    fs::write(&session.bazel, "bazel").unwrap();
+    let output_root = dir.path().join("out");
+    let windows_bin = session.bazel_bin(Os::Windows, &output_root).unwrap();
+    assert_eq!(
+        fs::read_to_string(windows_bin.join("bazel.exe")).unwrap(),
+        "bazel"
+    );
+    assert!(!windows_bin.join("bazel").exists());
+    for os in [Os::Linux, Os::Macos] {
+        let bin = session.bazel_bin(os, &output_root).unwrap();
+        let script = fs::read_to_string(bin.join("bazel")).unwrap();
+        assert!(script.starts_with("#!/bin/sh\nexec "), "{os:?}: {script}");
+    }
+}
+
+#[test]
+fn windows_env_is_empty_off_windows() {
+    let dir = dx_test_scratch::scratch("dx-hermetic-windows-env-").unwrap();
+    let mut session = fixture_session();
+    session.root = dir.path().to_path_buf();
+    let home = dir.path().join("home");
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(session.windows_env(os, &home, "p"), Vec::new(), "{os:?}");
+    }
+    let env = session.windows_env(Os::Windows, &home, "p");
+    let keys: Vec<&str> = env.iter().take(6).map(|(key, _)| key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "HOME",
+            "USERPROFILE",
+            "PATH",
+            "BAZELISK_HOME",
+            "TEMP",
+            "TMP"
+        ]
+    );
+    assert!(dir.path().join("tmp").is_dir());
+}
+
+#[test]
+fn external_dirs_follow_the_os() {
+    let dir = dx_test_scratch::scratch("dx-hermetic-external-").unwrap();
+    let root = dir.path().join("out");
+    fs::create_dir_all(root.join("base/external")).unwrap();
+    fs::create_dir_all(root.join("empty")).unwrap();
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(
+            external_dirs(os, &root),
+            [root.join("base/external")],
+            "{os:?}"
+        );
+    }
+    assert_eq!(
+        external_dirs(Os::Windows, &root),
+        [PathBuf::from(windows_output_base(&root)).join("external")]
+    );
+}
+
+#[test]
+fn real_home_follows_the_os() {
+    let profile = Some(PathBuf::from("profile"));
+    let passwd = Some(PathBuf::from("passwd"));
+    let home = Some(PathBuf::from("home"));
+    assert_eq!(
+        real_home(Os::Windows, profile.clone(), passwd.clone(), home.clone()),
+        profile
+    );
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(
+            real_home(os, profile.clone(), passwd.clone(), home.clone()),
+            passwd
+        );
+        assert_eq!(real_home(os, profile.clone(), None, home.clone()), home);
+    }
+}
+
+#[test]
+fn ambient_is_masked_covers_sdk_dirs_only_on_windows() {
+    let tools = vec![PathBuf::from("/t/cc")];
+    let sdks = vec![PathBuf::from("/sdk")];
+    for os in [Os::Linux, Os::Macos, Os::Windows] {
+        assert!(ambient_is_masked(os, &tools, &sdks, Path::new("/t/cc")));
+        assert!(!ambient_is_masked(os, &tools, &sdks, Path::new("/o/cc")));
+    }
+    let inside = Path::new("/sdk/bin/node");
+    assert!(ambient_is_masked(Os::Windows, &tools, &sdks, inside));
+    assert!(!ambient_is_masked(Os::Linux, &tools, &sdks, inside));
+    assert!(!ambient_is_masked(Os::Macos, &tools, &sdks, inside));
+}
+
+#[test]
+fn ambient_shim_is_written_only_on_windows() {
+    let dir = Path::new("/s");
+    assert_eq!(
+        ambient_shim_path(Os::Windows, dir, "gcc"),
+        Some(dir.join("gcc.cmd"))
+    );
+    assert_eq!(ambient_shim_path(Os::Linux, dir, "gcc"), None);
+    assert_eq!(ambient_shim_path(Os::Macos, dir, "gcc"), None);
+}
+
+#[test]
+fn applets_dir_is_empty_on_windows_and_the_coreutils_parent_elsewhere() {
+    let files = || vec![PathBuf::from("/a/b/coreutils")];
+    assert_eq!(applets_dir(Os::Windows, Vec::new), Ok(PathBuf::new()));
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(applets_dir(os, files), Ok(PathBuf::from("/a/b")), "{os:?}");
+        assert_eq!(
+            applets_dir(os, Vec::new),
+            Err("DX_COREUTILS is empty".to_owned()),
+            "{os:?}"
+        );
+    }
+}
+
+#[test]
+fn host_bash_is_resolved_only_on_windows() {
+    let dir = dx_test_scratch::scratch("dx-hermetic-host-bash-").unwrap();
+    let bash = dir.path().join("bash.exe");
+    fs::write(&bash, "").unwrap();
+    for os in [Os::Linux, Os::Macos] {
+        assert_eq!(
+            host_bash(os, Some(&bash), "C:", None, r"C:\Windows"),
+            Ok(None),
+            "{os:?}"
+        );
+    }
+    assert_eq!(
+        host_bash(Os::Windows, Some(&bash), "C:", None, r"C:\Windows"),
+        Ok(Some(bash))
+    );
+    assert_eq!(
+        host_bash(Os::Windows, None, "C:", None, r"C:\Windows"),
+        Err("no MSYS bash: set BAZEL_SH".to_owned())
+    );
 }

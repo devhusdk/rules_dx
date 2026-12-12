@@ -2,6 +2,7 @@ use crate::rc;
 use core::fmt;
 #[cfg(unix)]
 use dx_os_sys::tty;
+use dx_path::host::Os;
 use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
@@ -71,11 +72,11 @@ pub(crate) fn wanted(program: &OsStr) -> bool {
 }
 
 pub(crate) fn copy_wanted(program: &OsStr) -> bool {
-    copy_on(program, io::stderr().is_terminal(), cfg!(unix))
+    copy_on(program, io::stderr().is_terminal(), Os::host())
 }
 
-pub(crate) fn copy_on(program: &OsStr, terminal: bool, unix: bool) -> bool {
-    wanted(program) && (unix || !terminal)
+pub(crate) fn copy_on(program: &OsStr, terminal: bool, os: Os) -> bool {
+    wanted(program) && (os != Os::Windows || !terminal)
 }
 
 pub(crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
@@ -241,10 +242,24 @@ mod tests {
     #[test]
     fn windows_consoles_are_not_copied() {
         let bazel = OsStr::new("bazel");
-        assert!(!copy_on(bazel, true, false));
-        assert!(copy_on(bazel, true, true));
-        assert!(copy_on(bazel, false, false));
-        assert!(!copy_on(OsStr::new("git"), false, true));
+        let git = OsStr::new("git");
+        for (os, program, terminal, copied) in [
+            (Os::Linux, bazel, true, true),
+            (Os::Linux, bazel, false, true),
+            (Os::Macos, bazel, true, true),
+            (Os::Macos, bazel, false, true),
+            (Os::Windows, bazel, true, false),
+            (Os::Windows, bazel, false, true),
+            (Os::Linux, git, false, false),
+            (Os::Macos, git, false, false),
+            (Os::Windows, git, false, false),
+        ] {
+            assert_eq!(
+                copy_on(program, terminal, os),
+                copied,
+                "{program:?} terminal={terminal} on {os:?}"
+            );
+        }
     }
 
     #[test]

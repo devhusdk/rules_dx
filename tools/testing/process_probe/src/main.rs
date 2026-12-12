@@ -8,6 +8,7 @@ use core::sync::atomic::AtomicI32;
 #[cfg(unix)]
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_path::host::Os;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -752,8 +753,8 @@ fn main() -> ExitCode {
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
-fn require_windows_for_console_flags(plan: &Plan, windows: bool) -> Result<(), Failure> {
-    if !windows && (plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl) {
+fn require_windows_for_console_flags(plan: &Plan, os: Os) -> Result<(), Failure> {
+    if os != Os::Windows && (plan.ctrl_c_console.is_some() || plan.ignore_console_ctrl) {
         return Err(fail(EXIT_USAGE, "the console Ctrl-C flags need windows"));
     }
     Ok(())
@@ -799,7 +800,7 @@ fn run() -> Result<i32, Failure> {
             })?;
         }
     }
-    require_windows_for_console_flags(&plan, cfg!(windows))?;
+    require_windows_for_console_flags(&plan, Os::host())?;
     check_environment(&plan)?;
     let _alive = match plan.alive_lock.as_deref().map(hold_alive_lock) {
         Some(Err(error)) => {
@@ -857,7 +858,7 @@ fn run() -> Result<i32, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXIT_USAGE, parse, require_windows_for_console_flags};
+    use super::{EXIT_USAGE, Os, parse, require_windows_for_console_flags};
 
     fn rejected(arg: &str) -> String {
         parse(&[arg.to_owned()]).expect_err(arg)
@@ -921,15 +922,21 @@ mod tests {
     fn the_console_ctrl_flags_need_windows() {
         for arg in ["--ctrl-c-console=1", "--ignore-console-ctrl"] {
             let plan = parse(&[arg.to_owned()]).expect(arg);
-            let failure = require_windows_for_console_flags(&plan, false).expect_err(arg);
-            assert_eq!(failure.code, EXIT_USAGE, "{arg}");
-            assert!(failure.message.contains("need windows"), "{arg}");
-            assert!(
-                require_windows_for_console_flags(&plan, true).is_ok(),
-                "{arg}"
-            );
+            for (os, allowed) in [(Os::Linux, false), (Os::Macos, false), (Os::Windows, true)] {
+                let result = require_windows_for_console_flags(&plan, os);
+                assert_eq!(result.is_ok(), allowed, "{arg} on {os:?}");
+                if let Err(failure) = result {
+                    assert_eq!(failure.code, EXIT_USAGE, "{arg} on {os:?}");
+                    assert!(failure.message.contains("need windows"), "{arg}");
+                }
+            }
         }
         let plain = parse(&[]).expect("no flags");
-        assert!(require_windows_for_console_flags(&plain, false).is_ok());
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(
+                require_windows_for_console_flags(&plain, os).is_ok(),
+                "{os:?}"
+            );
+        }
     }
 }

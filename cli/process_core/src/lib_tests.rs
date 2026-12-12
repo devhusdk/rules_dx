@@ -1,30 +1,35 @@
 use super::*;
 
-fn arena_defaults(vars: &[(&str, &str)], linux: bool) -> Vec<(&'static str, &'static str)> {
+fn arena_defaults(vars: &[(&str, &str)], os: Os) -> Vec<(&'static str, &'static str)> {
     let get = |name: &str| {
         vars.iter()
             .find(|pair| pair.0 == name)
             .map(|pair| OsString::from(pair.1))
     };
-    bazel_env_defaults(&get, linux)
+    bazel_env_defaults(&get, os)
 }
 
 #[test]
 fn bazel_env_defaults_mark_the_child_and_set_arena_max_only_when_free() {
     let child = ("DX_BAZEL_CHILD", "1");
-    let default = vec![child, ("MALLOC_ARENA_MAX", "2")];
-    assert_eq!(arena_defaults(&[], true), default);
-    assert_eq!(arena_defaults(&[("MALLOC_ARENA_MAX", "8")], true), [child]);
-    assert_eq!(arena_defaults(&[("MALLOC_ARENA_MAX", "")], true), [child]);
-    assert_eq!(
-        arena_defaults(&[("GLIBC_TUNABLES", "glibc.malloc.arena_max=4")], true),
-        [child]
-    );
-    assert_eq!(
-        arena_defaults(&[("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")], true),
-        default
-    );
-    assert_eq!(arena_defaults(&[], false), [child]);
+    let arena = ("MALLOC_ARENA_MAX", "2");
+    let cases: [(&[(&str, &str)], bool); 5] = [
+        (&[], true),
+        (&[("MALLOC_ARENA_MAX", "8")], false),
+        (&[("MALLOC_ARENA_MAX", "")], false),
+        (&[("GLIBC_TUNABLES", "glibc.malloc.arena_max=4")], false),
+        (&[("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")], true),
+    ];
+    for (vars, arena_on_linux) in cases {
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let expected = if arena_on_linux && os == Os::Linux {
+                vec![child, arena]
+            } else {
+                vec![child]
+            };
+            assert_eq!(arena_defaults(vars, os), expected, "{vars:?} on {os:?}");
+        }
+    }
 }
 
 #[test]

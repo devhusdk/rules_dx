@@ -35,7 +35,7 @@ Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
 moves the pins to newer versions.
 
 `csharp_proto_library` needs Google.Protobuf. Add
-`nuget Google.Protobuf 3.37.0-rc3` to `paket.dependencies` and put
+`nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
 
 ## Generate

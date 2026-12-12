@@ -6,10 +6,7 @@ use std::io::ErrorKind;
 const ERROR_LINE: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"app/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}"#;
 
 fn stderr_uri(harness: &Harness, name: &str, text: &str) -> String {
-    let dir = harness.temp.join("stderr");
-    fs::create_dir_all(&dir).expect("dir");
-    let path = dir.join(name);
-    fs::write(&path, text).expect("stderr");
+    let path = dx_testing::write_at(&harness.temp.join("stderr"), name, text);
     format!("file://{}", path.to_string_lossy())
 }
 

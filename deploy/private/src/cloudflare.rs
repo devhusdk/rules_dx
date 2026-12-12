@@ -979,11 +979,8 @@ mod tests {
 
     fn site(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-deploy-").expect("site");
-        for rel_row in files {
-            let (ref rel, ref body) = *rel_row;
-            let path = dir.path().join(rel);
-            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            fs::write(path, body).expect("write");
+        for &(rel, body) in files {
+            let _file = dx_testing::write_at(dir.path(), rel, body);
         }
         dir
     }

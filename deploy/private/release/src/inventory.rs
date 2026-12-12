@@ -657,7 +657,7 @@ mod tests {
             .iter()
             .find(|(known, _)| *known == name)
             .map(|(_, license)| {
-                text(
+                dx_testing::write_at(
                     dir,
                     &format!("crates/{name}/{}", Ecosystem::Cargo.manifest_name()),
                     &format!("[package]\nname = \"{name}\"\nlicense = \"{license}\"\n"),
@@ -670,13 +670,6 @@ mod tests {
             texts,
             manifest,
         }
-    }
-
-    fn text(dir: &Path, rel: &str, words: &str) -> PathBuf {
-        let path = dir.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(&path, words).expect("text");
-        path
     }
 
     #[test]
@@ -732,8 +725,8 @@ mod tests {
                 "alpha",
                 "1.0.0",
                 vec![
-                    text(dir.path(), "a/LICENSE-MIT", "MIT words\n\n"),
-                    text(dir.path(), "a/LICENSE-APACHE", "Apache words"),
+                    dx_testing::write_at(dir.path(), "a/LICENSE-MIT", "MIT words\n\n"),
+                    dx_testing::write_at(dir.path(), "a/LICENSE-APACHE", "Apache words"),
                 ],
             ),
             shipped(dir.path(), "gamma", "0.1.0", vec![]),
@@ -772,13 +765,13 @@ mod tests {
                 dir.path(),
                 "alpha",
                 "1.0.0",
-                vec![text(dir.path(), "a/LICENSE", "alpha words")],
+                vec![dx_testing::write_at(dir.path(), "a/LICENSE", "alpha words")],
             ),
             shipped(
                 dir.path(),
                 "beta",
                 "2.0.0",
-                vec![text(dir.path(), "b/LICENSE", "beta words")],
+                vec![dx_testing::write_at(dir.path(), "b/LICENSE", "beta words")],
             ),
         ];
         let shipped_json = dir.path().join("shipped.json");
@@ -793,7 +786,7 @@ mod tests {
             })).collect::<Vec<_>>(),
         });
         fs::write(&shipped_json, doc.to_string()).expect("shipped");
-        let licenses = text(dir.path(), "license.toml", "\n");
+        let licenses = dx_testing::write_at(dir.path(), "license.toml", "\n");
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &licenses, &manifest, &texts, None).expect("writes");
@@ -822,8 +815,8 @@ mod tests {
     #[test]
     fn runtimes_reach_the_records_and_the_verified_notice() {
         let dir = dx_test_scratch::scratch("dx-release-").expect("tempdir");
-        let lib = text(dir.path(), "vc/vcruntime.dll", "runtime bytes");
-        let notice_file = text(dir.path(), "vc/NOTICE", "Runtime words.\n");
+        let lib = dx_testing::write_at(dir.path(), "vc/vcruntime.dll", "runtime bytes");
+        let notice_file = dx_testing::write_at(dir.path(), "vc/NOTICE", "Runtime words.\n");
         let doc = serde_json::json!({
             "schema": SCHEMA,
             "crates": [{
@@ -831,7 +824,7 @@ mod tests {
                 "version": "1.0.0",
                 "label": "@a//:alpha",
                 "manifest": shipped(dir.path(), "alpha", "1.0.0", vec![]).manifest,
-                "texts": [text(dir.path(), "a/LICENSE", "alpha words")],
+                "texts": [dx_testing::write_at(dir.path(), "a/LICENSE", "alpha words")],
             }],
             "runtimes": [
                 {"name": "vc", "version": "14", "redistribution": "app_local",
@@ -840,8 +833,8 @@ mod tests {
                  "source": "host"},
             ],
         });
-        let shipped_json = text(dir.path(), "shipped.json", &doc.to_string());
-        let licenses = text(dir.path(), "license.toml", "\n");
+        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", &doc.to_string());
+        let licenses = dx_testing::write_at(dir.path(), "license.toml", "\n");
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         let records = dir.path().join("runtimes.json");
@@ -896,7 +889,7 @@ mod tests {
                     dir.path(),
                     "beta",
                     "2.0.0",
-                    vec![text(dir.path(), "e/LICENSE", " \n")],
+                    vec![dx_testing::write_at(dir.path(), "e/LICENSE", " \n")],
                 ),
                 "inventory: beta@2.0.0 text LICENSE is empty",
             ),
@@ -919,8 +912,8 @@ mod tests {
                     "beta",
                     "2.0.0",
                     vec![
-                        text(dir.path(), "x/LICENSE", "x"),
-                        text(dir.path(), "y/LICENSE", "y"),
+                        dx_testing::write_at(dir.path(), "x/LICENSE", "x"),
+                        dx_testing::write_at(dir.path(), "y/LICENSE", "y"),
                     ],
                 ),
                 "inventory: beta@2.0.0 lists text LICENSE twice",
@@ -953,9 +946,9 @@ mod tests {
             dir.path(),
             "bytes",
             "1.7.1",
-            vec![text(dir.path(), "b/LICENSE", "bytes words")],
+            vec![dx_testing::write_at(dir.path(), "b/LICENSE", "bytes words")],
         );
-        krate.manifest = Some(text(
+        krate.manifest = Some(dx_testing::write_at(
             dir.path(),
             &format!("b/{manifest}"),
             "[package]\nname = \"bytes\"\nlicense = \"MIT\"\n",
@@ -963,7 +956,11 @@ mod tests {
         let joined = join(&[krate.clone()], "", &BTreeMap::new()).expect("joins");
         assert_eq!(joined[0].license, "MIT");
 
-        krate.manifest = Some(text(dir.path(), &format!("c/{manifest}"), "[package]\n"));
+        krate.manifest = Some(dx_testing::write_at(
+            dir.path(),
+            &format!("c/{manifest}"),
+            "[package]\n",
+        ));
         let error = join(&[krate.clone()], "", &BTreeMap::new()).expect_err("no license");
         assert!(
             matches!(error, InventoryError::NoManifestLicense { .. }),
@@ -1063,7 +1060,7 @@ expires = "2099-01-01"
             .iter()
             .map(|item| {
                 let sha256 = dx_digest::sha256_hex(item.as_bytes());
-                let path = text(dir, &format!("fetched/{sha256}"), item);
+                let path = dx_testing::write_at(dir, &format!("fetched/{sha256}"), item);
                 (sha256, path)
             })
             .collect()
@@ -1107,7 +1104,11 @@ expires = "2099-01-01"
             .map(|sha256| {
                 (
                     sha256.clone(),
-                    text(dir.path(), &format!("tampered/{sha256}"), "other words\n"),
+                    dx_testing::write_at(
+                        dir.path(),
+                        &format!("tampered/{sha256}"),
+                        "other words\n",
+                    ),
                 )
             })
             .collect();
@@ -1151,7 +1152,7 @@ expires = "2099-01-01"
             dir.path(),
             "beta",
             "2.0.0",
-            vec![text(dir.path(), "own/COPYING", "own words")],
+            vec![dx_testing::write_at(dir.path(), "own/COPYING", "own words")],
         );
         let joined_second = join(&[own], &policy, &texts).expect("own texts");
         assert_eq!(joined_second[0].words, "--- COPYING ---\nown words\n");
@@ -1171,8 +1172,8 @@ expires = "2099-01-01"
             }],
             "inventory_texts": fetched(dir.path(), &words),
         });
-        let shipped_json = text(dir.path(), "shipped.json", &doc.to_string());
-        let licenses = text(dir.path(), "license.toml", &inventory_policy(&words));
+        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", &doc.to_string());
+        let licenses = dx_testing::write_at(dir.path(), "license.toml", &inventory_policy(&words));
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &licenses, &manifest, &texts, None).expect("writes");
@@ -1198,25 +1199,25 @@ expires = "2099-01-01"
             write_inventory(&missing, &missing, &out, dir.path(), None).expect_err("missing");
         assert!(matches!(error, InventoryError::Io(_)), "{error:?}");
         assert!(error.to_string().starts_with("cannot read "), "{error}");
-        let bad = text(dir.path(), "bad.json", "{}");
+        let bad = dx_testing::write_at(dir.path(), "bad.json", "{}");
         let error_second = write_inventory(&bad, &bad, &out, dir.path(), None).expect_err("bad");
         assert!(
             matches!(error_second, InventoryError::Json(_)),
             "{error_second:?}"
         );
-        let shipped_json = text(
+        let shipped_json = dx_testing::write_at(
             dir.path(),
             "s.json",
             r#"{"schema":"shipped-inventory/v1","crates":[{"crate":"zeta","version":"1","label":"@z//:zeta"}]}"#,
         );
-        let bad_policy = text(dir.path(), "bad.toml", "[policy\n");
+        let bad_policy = dx_testing::write_at(dir.path(), "bad.toml", "[policy\n");
         let error_third = write_inventory(&shipped_json, &bad_policy, &out, dir.path(), None)
             .expect_err("bad license.toml");
         assert!(
             matches!(error_third, InventoryError::Policy(_)),
             "{error_third:?}"
         );
-        let licenses = text(dir.path(), "license.toml", "");
+        let licenses = dx_testing::write_at(dir.path(), "license.toml", "");
         let error_fourth = write_inventory(&shipped_json, &licenses, &out, dir.path(), None)
             .expect_err("no Cargo.toml");
         assert!(

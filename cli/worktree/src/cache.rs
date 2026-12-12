@@ -60,12 +60,11 @@ mod tests {
     use super::*;
 
     fn tag(dir: &Path) {
-        fs::create_dir_all(dir).unwrap();
-        fs::write(
-            dir.join(TAG_NAME),
+        let _tag = dx_testing::write_at(
+            dir,
+            TAG_NAME,
             "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n",
-        )
-        .unwrap();
+        );
     }
 
     #[test]

@@ -495,9 +495,7 @@ mod tests {
     fn scratch(files: &[(&str, &str)]) -> TempDir {
         let dir = dx_test_scratch::scratch("dx-preflight-").unwrap();
         for &(path, content) in files {
-            let dest = dir.path().join(path);
-            fs::create_dir_all(dest.parent().expect("parent")).expect("mkdir");
-            fs::write(dest, content).expect("write");
+            let _file = dx_testing::write_at(dir.path(), path, content);
         }
         dir
     }

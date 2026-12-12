@@ -328,9 +328,7 @@ mod tests {
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("config-verb-").unwrap();
         for &(name, text) in files {
-            let path = scratch.path().join(name);
-            fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-            fs::write(path, text).expect("write");
+            let _file = dx_testing::write_at(scratch.path(), name, text);
         }
         scratch
     }

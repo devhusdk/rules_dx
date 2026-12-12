@@ -625,51 +625,12 @@ pub(super) fn real_launcher(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod cue_package_clause_tests {
-    use super::cue_package_clause;
-
-    #[test]
-    fn clause_ignores_comments_and_attributes() {
-        assert_eq!(cue_package_clause("package app\n"), "app");
-        assert_eq!(cue_package_clause("package app // main\n"), "app");
-        assert_eq!(
-            cue_package_clause("// hi\n@if(prod)\n@extern(embed)\n\npackage app\n"),
-            "app"
-        );
-        assert_eq!(cue_package_clause("x: 1\n"), "");
-    }
-}
+#[path = "check_cue_package_clause_tests.rs"]
+mod cue_package_clause_tests;
 
 #[cfg(test)]
-mod scratch_root_tests {
-    use super::without_scratch_root;
-    use dx_path::host::Os;
-    use std::path::Path;
-
-    #[test]
-    fn scratch_root_is_dropped_in_the_native_spelling() {
-        let root = if Os::host() == Os::Windows {
-            r"D:\s\dx-scratch-a"
-        } else {
-            "/s/dx-scratch-a"
-        };
-        let sep = std::path::MAIN_SEPARATOR;
-        let message = format!("originally at: {root}{sep}m{sep}a.fbs:2");
-        assert_eq!(
-            without_scratch_root(&message, Path::new(root)),
-            format!("originally at: m{sep}a.fbs:2")
-        );
-    }
-
-    #[test]
-    fn verbatim_scratch_root_is_dropped_in_forward_slashes() {
-        let root = Path::new(r"\\?\D:\s\dx-scratch-a");
-        assert_eq!(
-            without_scratch_root("at: //?/D:/s/dx-scratch-a/m/a.fbs:2", root),
-            "at: m/a.fbs:2"
-        );
-    }
-}
+#[path = "check_scratch_root_tests.rs"]
+mod scratch_root_tests;
 
 pub(super) fn terraform_mirrors(
     tool: &RealTool,

@@ -57,6 +57,7 @@ rust_test(
         "src/commands_tests/schema_and_infra_tools.rs",
         "src/config_discovery_tests.rs",
         "src/exec.rs",
+        "src/exec_tests.rs",
         "src/launch.rs",
         "src/launch_tests.rs",
         "src/lib.rs",

@@ -624,118 +624,13 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod semanticdb_tests {
-    use super::{RealBackend, RealTool, extract_semanticdb, staged_names};
-
-    fn jar(dir: &std::path::Path, members: &[&str]) -> std::path::PathBuf {
-        let path = dir.join("owned.jar");
-        let mut writer = dx_archive_testing::RawZip::new();
-        for name in members {
-            writer.add_file(name, name.as_bytes()).expect("add");
-        }
-        std::fs::write(&path, writer.finish().expect("finish")).expect("jar");
-        path
-    }
-
-    #[test]
-    fn only_semanticdb_members_are_extracted_from_a_fat_jar() {
-        let dir = dx_test_scratch::tempdir("dx-quality-");
-        let jar = jar(
-            dir.path(),
-            &[
-                "META-INF/LICENSE",
-                "META-INF/license/NOTICE",
-                "META-INF/semanticdb/src/A.scala.semanticdb",
-            ],
-        );
-        let into = dir.path().join("out");
-        extract_semanticdb(&jar, &into).expect("extract");
-        assert!(
-            into.join("META-INF/semanticdb/src/A.scala.semanticdb")
-                .is_file()
-        );
-        assert!(!into.join("META-INF/LICENSE").exists());
-    }
-
-    #[test]
-    fn scalafix_classpath_is_repeatable_on_one_scratch() {
-        let dir = dx_test_scratch::tempdir("dx-quality-");
-        let scratch = quality_exec_schema::scratch::Scratch::create(dir.path()).expect("scratch");
-        let rel = "dx-scalafix/owned/a.jar";
-        let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
-        let target = scratch.root().join(rel);
-        std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        let _unused = std::fs::copy(&source, &target).expect("copy");
-        let tool = RealTool {
-            binary: std::path::PathBuf::new(),
-            extra_env: Vec::new(),
-            config_rel: None,
-            edition: None,
-            dialect: None,
-            args: Vec::new(),
-            tool_files: vec![(rel.to_owned(), Vec::new())],
-            upstream_diagnostics: Vec::new(),
-            search_paths: Vec::new(),
-            path_tools: Vec::new(),
-        };
-        RealBackend::extract_scalafix_semanticdb("scalafix", &tool, &scratch).expect("first");
-        RealBackend::extract_scalafix_semanticdb("scalafix", &tool, &scratch).expect("second");
-        let classpath = super::scalafix_classpath(&staged_names(&tool), scratch.root()).classpath;
-        assert!(
-            classpath[0]
-                .join("META-INF/semanticdb/src/A.scala.semanticdb")
-                .is_file()
-        );
-    }
-
-    #[test]
-    fn a_dot_dot_member_is_refused() {
-        let dir = dx_test_scratch::tempdir("dx-quality-");
-        let jar = jar(dir.path(), &["META-INF/semanticdb/../../../escape"]);
-        let err = extract_semanticdb(&jar, &dir.path().join("out")).expect_err("refused");
-        assert!(err.contains("'..'"), "{err}");
-        assert!(!dir.path().join("escape").exists());
-    }
-}
+#[path = "staging_semanticdb_tests.rs"]
+mod semanticdb_tests;
 
 #[cfg(test)]
-mod ansible_roots_tests {
-    use super::ansible_collections_roots;
-
-    #[test]
-    fn roots_are_sorted_unique_and_include_the_scratch_root() {
-        let roots = ansible_collections_roots([
-            "z/ansible_collections/a/b/x",
-            "ansible_collections/c/d/y",
-            "z/ansible_collections/a/b/y",
-            "cfg/.ansible-lint",
-        ])
-        .expect("roots");
-        assert_eq!(roots, ["", "z"]);
-    }
-
-    #[test]
-    fn the_same_collection_under_two_roots_is_rejected() {
-        let err = ansible_collections_roots([
-            "a/ansible_collections/x/y/f",
-            "b/ansible_collections/x/y/f",
-        ])
-        .expect_err("duplicate");
-        assert!(err.contains("x.y"), "{err}");
-    }
-}
+#[path = "staging_ansible_roots_tests.rs"]
+mod ansible_roots_tests;
 
 #[cfg(test)]
-mod bicep_config_tests {
-    use super::pin_bicep_cache;
-    use std::path::Path;
-
-    #[test]
-    fn commented_config_is_still_pinned_to_scratch() {
-        let bound = b"{\n // host cache\n \"cacheRootDirectory\": \"/host/x//y\", /* c */\n \"analyzers\": {}\n}".to_vec();
-        let out = String::from_utf8(pin_bicep_cache(Some(bound), Path::new("/scratch"))).unwrap();
-        assert!(!out.contains("/host"), "{out}");
-        assert!(out.contains("/scratch"), "{out}");
-        assert!(out.contains("analyzers"), "{out}");
-    }
-}
+#[path = "staging_bicep_config_tests.rs"]
+mod bicep_config_tests;

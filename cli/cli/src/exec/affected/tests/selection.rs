@@ -1,0 +1,546 @@
+use super::*;
+
+#[test]
+fn root_package_labels_are_audited_only_when_a_root_scoped_set_exists() {
+    let lock = Ecosystem::Npm.lockfiles()[0].as_str();
+    let set = |package: &str| {
+        format!(
+            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//{package}:{lock}\")\n"
+        )
+    };
+    let root = dx_test_scratch::tempdir("dx-affected-root-scope-");
+    write(root.path(), "MODULE.bazel", &set("")).unwrap();
+    assert!(audit_owned(root.path(), "//:node_modules"));
+    assert!(!audit_owned(root.path(), "//foo:bar"));
+    let other = dx_test_scratch::tempdir("dx-affected-other-scope-");
+    write(other.path(), "MODULE.bazel", &set("apps/web")).unwrap();
+    assert!(!audit_owned(other.path(), "//:node_modules"));
+}
+
+#[test]
+fn widened_summary_caps_names_and_json_keeps_all() {
+    let scopes: Vec<String> = (0i32..480i32).map(|n| format!("//p{n}:all")).collect();
+    let entries: Vec<(&str, &str)> = scopes
+        .iter()
+        .map(|scope| (scope.as_str(), "loads core/quality/fixtures.bzl"))
+        .collect();
+    let plan = widened_plan(&entries);
+    let summary = plan.summary();
+    assert!(
+        summary.contains("//p0:all (loads core/quality/fixtures.bzl)"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("//p2:all (loads core/quality/fixtures.bzl)"),
+        "{summary}"
+    );
+    assert!(summary.contains("and 477 more"), "{summary}");
+    assert!(!summary.contains("//p3:all"), "{summary}");
+    let json = plan.json(Command::Build);
+    assert_eq!(json["widened"].as_array().map(Vec::len), Some(480));
+}
+
+#[test]
+fn skipped_packages_are_listed_in_json_and_warned_once() {
+    let mut plan = widened_plan(&[]);
+    assert_eq!(plan.skipped_warning(), None);
+    assert!(plan.json(Command::Test).get("skipped_packages").is_none());
+    plan.skipped_packages = vec!["//broken".to_owned(), "//other".to_owned()];
+    assert_eq!(
+        plan.json(Command::Test)["skipped_packages"],
+        json!(["//broken", "//other"])
+    );
+    assert_eq!(
+        plan.skipped_warning().as_deref(),
+        Some("dx: warning: skipped 2 packages that fail to load: //broken, //other")
+    );
+}
+
+#[test]
+fn widened_summary_lists_everything_scope_first() {
+    let plan = widened_plan(&[
+        ("//a:all", "r"),
+        ("//a:all", "r"),
+        ("//b:all", "r"),
+        ("//...", "workspace input MODULE.bazel"),
+    ]);
+    let summary = plan.summary();
+    assert!(
+        summary.ends_with(
+            "; widened to //... (workspace input MODULE.bazel), //a:all (r), //b:all (r)"
+        ),
+        "{summary}"
+    );
+}
+
+#[test]
+fn generate_scope_visits_only_the_root_for_the_bazel_lock() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-lock-");
+    write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
+    let files =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    assert_eq!(
+        generate_scope(dir.path(), &files(&["MODULE.bazel.lock", "svc/a.py"])),
+        ["//:all", "//svc:all"]
+    );
+    assert_eq!(
+        generate_scope(dir.path(), &files(&["MODULE.bazel.lock"])),
+        ["//:all"]
+    );
+    assert_eq!(
+        generate_scope(dir.path(), &files(&["MODULE.bazel", "svc/a.py"])),
+        ["//:all", "//svc:all"]
+    );
+}
+
+#[test]
+fn generate_scope_visits_the_root_for_what_can_stale_the_lock() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-root-lock-");
+    write(dir.path(), "svc/a.py", "x = 1\n").unwrap();
+    for file in [
+        "patches/rules_rust/fix.patch",
+        "third_party/fix.patch",
+        "tools/ext.bzl",
+        "rust/extensions.MODULE.bazel",
+        "MODULE.bazel.lock",
+    ] {
+        let scope = generate_scope(dir.path(), &[file.to_owned()]);
+        assert!(
+            scope.iter().any(|pattern| pattern == "//:all"),
+            "{file}: {scope:?}"
+        );
+    }
+    assert_eq!(
+        generate_scope(dir.path(), &["svc/a.py".to_owned()]),
+        ["//svc:all"]
+    );
+}
+
+#[test]
+fn generate_scope_leaves_out_what_gazelle_never_visits() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-excluded-");
+    let root = dir.path();
+    write(root, ".bazelignore", "# disposable\n./dist/\n").unwrap();
+    write(
+        root,
+        "BUILD.bazel",
+        "# gazelle:exclude fixtures/raw\n# gazelle:exclude **/gen\n",
+    )
+    .unwrap();
+    write(root, "lib/BUILD", "# gazelle:exclude vendored\n").unwrap();
+    for file in [
+        "dist/out.txt",
+        "fixtures/raw/a.py",
+        "fixtures/rawer/a.py",
+        "lib/vendored/x/a.py",
+        "lib/gen/a.py",
+        "distro/a.py",
+    ] {
+        write(root, file, "x = 1\n").unwrap();
+    }
+    let scope = |names: &[&str]| -> Vec<String> {
+        let names_2: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        generate_scope(root, &names_2)
+    };
+    assert!(
+        scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty(),
+        "generated and vendored paths are out of scope"
+    );
+    assert_eq!(
+        scope(&["fixtures/rawer/a.py", "lib/gen/a.py", "distro/a.py"]),
+        ["//distro:all", "//fixtures/rawer:all", "//lib/gen:all"]
+    );
+}
+
+#[test]
+fn generate_scope_keeps_a_lock_set_under_an_excluded_path() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-lock-set-");
+    let root = dir.path();
+    let hub = dx_families::hub("composer").expect("composer hub");
+    write(
+        root,
+        "MODULE.bazel",
+        &format!(
+            "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//fixtures/php:{lock}\")\n",
+            e = hub.ecosystem,
+            x = hub.extension,
+            tag = hub.tag.as_deref().expect("tag"),
+            lock = hub.lock.as_deref().expect("lock"),
+        ),
+    )
+    .unwrap();
+    write(root, "BUILD.bazel", "# gazelle:exclude fixtures\n").unwrap();
+    let manifest = format!("fixtures/php/{}", hub.manifest);
+    write(root, &manifest, "{}").unwrap();
+    write(root, "fixtures/raw/a.py", "x = 1\n").unwrap();
+    assert_eq!(
+        generate_scope(root, &[manifest, "fixtures/raw/a.py".to_owned()]),
+        ["//fixtures/php:all"]
+    );
+}
+
+#[test]
+fn generate_scope_keeps_crate_inputs_under_an_excluded_path() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-crate-");
+    let root = dir.path();
+    let hub = dx_families::hub("cargo").expect("cargo hub");
+    write(
+        root,
+        "MODULE.bazel",
+        &format!(
+            "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"fx\", cargo_lock = \"//fixtures/native:{lock}\", cargo_toml = \"//fixtures/native:{manifest}\")\n",
+            e = hub.ecosystem,
+            x = hub.extension,
+            tag = hub.tag.as_deref().expect("tag"),
+            lock = hub.lock.as_deref().expect("lock"),
+            manifest = hub.manifest,
+        ),
+    )
+    .unwrap();
+    write(root, "BUILD.bazel", "# gazelle:exclude fixtures\n").unwrap();
+    let manifest = format!("fixtures/native/{}", hub.manifest);
+    let lock = format!("fixtures/native/{}", hub.lock.as_deref().expect("lock"));
+    write(root, &manifest, "").unwrap();
+    write(root, &lock, "").unwrap();
+    write(root, "fixtures/native/src/a.rs", "").unwrap();
+    for (changed, expected) in [
+        (vec![manifest], vec!["//fixtures/native:all"]),
+        (vec![lock], vec!["//fixtures/native:all"]),
+        (vec!["fixtures/native/src/a.rs".to_owned()], vec![]),
+    ] {
+        assert_eq!(generate_scope(root, &changed), expected, "{changed:?}");
+    }
+}
+
+#[test]
+fn a_check_with_only_excluded_changes_skips_generate() {
+    let dir = repo();
+    let root = dir.path();
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["checkout", "--quiet", "main"],
+    ));
+    write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
+    dx_test_scratch::commit_all(root, root, "exclude");
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["checkout", "--quiet", "-B", "topic"],
+    ));
+    write(root, "a/a.txt", "changed\n").unwrap();
+    let (plan, _) = run(root, Command::Check, &[&graph()]);
+    assert!(!plan.targets.is_empty(), "expected non-empty");
+    assert!(plan.generate.is_empty(), "{:?}", plan.generate);
+}
+
+#[test]
+fn generate_scope_uses_the_nearest_existing_directory() {
+    let dir = dx_test_scratch::tempdir("dx-affected-generate-scope-");
+    write(dir.path(), "svc/new.py", "x = 1\n").unwrap();
+    write(dir.path(), "lib/a/b.py", "x = 1\n").unwrap();
+    let files =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    assert_eq!(
+        generate_scope(
+            dir.path(),
+            &files(&["svc/new.py", "svc/gone/x.py", "lib/a/b.py"])
+        ),
+        files(&["//lib/a:all", "//svc:all"])
+    );
+    assert_eq!(
+        generate_scope(dir.path(), &files(&["README.md", "svc/new.py"])),
+        files(&["//:all", "//svc:all"])
+    );
+}
+
+#[test]
+fn writable_paths_are_the_changed_files_and_their_package_build_files() {
+    let dir = dx_test_scratch::tempdir("dx-affected-writable-");
+    write(dir.path(), "BUILD.bazel", "").unwrap();
+    write(dir.path(), "svc/BUILD", "").unwrap();
+    write(dir.path(), "svc/src/a.rs", "").unwrap();
+    write(dir.path(), "svc/sub/BUILD.bazel", "").unwrap();
+    write(dir.path(), "lib/b.py", "").unwrap();
+    let files =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    assert_eq!(
+        writable_paths(
+            dir.path(),
+            &files(&["svc/src/a.rs", "lib/b.py", "svc/gone/c.rs", "README.md"])
+        ),
+        files(&[
+            "BUILD.bazel",
+            "README.md",
+            "lib/b.py",
+            "svc/BUILD",
+            "svc/gone/c.rs",
+            "svc/src/a.rs",
+        ])
+    );
+}
+
+#[test]
+fn empty_selection_reports_mode_for_every_affected_command() {
+    use clap::ValueEnum as _;
+    let dir = repo();
+    let (plan, _) = run(dir.path(), Command::Test, &[]);
+    let cases: [(&[&str], &str); 17] = [
+        (&["check", "--affected", "--output=json"], "check"),
+        (
+            &["check", "--apply", "--affected", "--output=json"],
+            "default",
+        ),
+        (&["lint", "--affected", "--output=json"], "check"),
+        (
+            &["lint", "--apply", "--affected", "--output=json"],
+            "default",
+        ),
+        (&["typecheck", "--affected", "--output=json"], "check"),
+        (
+            &["typecheck", "--apply", "--affected", "--output=json"],
+            "default",
+        ),
+        (&["format", "--affected", "--output=json"], "check"),
+        (
+            &["format", "--apply", "--affected", "--output=json"],
+            "default",
+        ),
+        (&["generate", "--affected", "--output=json"], "check"),
+        (
+            &["generate", "--apply", "--affected", "--output=json"],
+            "default",
+        ),
+        (&["build", "--affected", "--output=json"], "default"),
+        (&["test", "--affected", "--output=json"], "default"),
+        (&["coverage", "--affected", "--output=json"], "default"),
+        (&["fetch", "--affected", "--output=json"], "default"),
+        (&["security", "--affected", "--output=json"], "default"),
+        (&["license", "--affected", "--output=json"], "default"),
+        (&["check", "--affected", "--output=json"], "check"),
+    ];
+    let mut covered: Vec<String> = cases
+        .iter()
+        .map(|&(words, _)| words[0].to_owned())
+        .collect();
+    covered.sort();
+    covered.dedup();
+    let mut every: Vec<String> = Command::value_variants()
+        .iter()
+        .filter(|command| {
+            !matches!(**command, Command::Watch | Command::Deploy)
+                && grammar::accepts_long(**command, "affected")
+        })
+        .map(|command| command.name().to_owned())
+        .collect();
+    every.sort();
+    assert_eq!(
+        covered, every,
+        "cases must cover every command that takes --affected"
+    );
+    for (words, expected) in cases {
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
+        let mut out = Vec::new();
+        assert_eq!(
+            finished_empty(
+                &invocation,
+                &plan,
+                Path::new("/nonexistent"),
+                &mut out,
+                &mut Vec::new()
+            ),
+            0i32,
+            "{words:?}"
+        );
+        let text = String::from_utf8(out).expect("utf8");
+        let first: Value = serde_json::from_str(text.lines().next().expect("line")).expect("json");
+        assert_eq!(first["mode"], expected, "{words:?}");
+        assert!(first["affected"].is_object(), "{words:?}");
+        if words[0] == "check" {
+            assert_eq!(first["affected"]["tests"], json!([]), "{words:?}");
+        } else if words[0] == "test" {
+            assert!(first["affected"].get("tests").is_none(), "{words:?}");
+        }
+    }
+}
+
+#[test]
+fn empty_selection_in_diff_mode_leaves_stdout_empty() {
+    let dir = repo();
+    for words in [
+        ["format", "--affected", "--diff"],
+        ["lint", "--affected", "--diff"],
+        ["check", "--affected", "--diff"],
+    ] {
+        let (code, out, err) = empty_exit(dir.path(), &words);
+        assert_eq!(code, 0i32, "{words:?}");
+        assert_eq!(out, "", "{words:?}");
+        assert_eq!(err, "no affected targets\n", "{words:?}");
+    }
+    let (code, out, err) = empty_exit(dir.path(), &["format", "--affected"]);
+    assert_eq!(code, 0i32);
+    assert_eq!(out, "no affected targets\n");
+    assert_eq!(err, "");
+}
+
+#[test]
+fn finished_empty_check_lints_commit_subjects() {
+    let dir = commits_repo("update stuff");
+    let (code, out, err) = empty_exit(dir.path(), &["check", "--affected"]);
+    assert_eq!(code, 1i32);
+    assert!(out.contains("no affected targets"), "{out}");
+    assert!(
+        err.contains("update stuff: not a conventional commit"),
+        "{err}"
+    );
+}
+
+#[test]
+fn finished_empty_check_lints_commit_subjects_in_json() {
+    let dir = commits_repo("update stuff");
+    let (code, out, _) = empty_exit(dir.path(), &["check", "--affected", "--output=json"]);
+    assert_eq!(code, 1i32);
+    let notice = out.find("commit_not_conventional").expect("notice");
+    let finished = out.find("command_finished").expect("finished");
+    assert!(notice < finished, "{out}");
+    assert!(out.contains("\"exit_code\":1"), "{out}");
+}
+
+#[test]
+fn finished_empty_skips_the_lint_for_apply_and_other_commands() {
+    let dir = commits_repo("update stuff");
+    for words in [
+        &["check", "--apply", "--affected"][..],
+        &["lint", "--affected"][..],
+    ] {
+        let (code, _, err) = empty_exit(dir.path(), words);
+        assert_eq!(code, 0i32, "{words:?}");
+        assert!(err.is_empty(), "{words:?}: {err}");
+    }
+}
+
+#[test]
+fn finished_empty_check_passes_conventional_subjects() {
+    let dir = commits_repo("fix: update stuff");
+    let (code, _, err) = empty_exit(dir.path(), &["check", "--affected"]);
+    assert_eq!(code, 0i32);
+    assert!(err.is_empty(), "{err}");
+}
+
+#[test]
+fn clean_tree_selects_nothing() {
+    let dir = repo();
+    let (plan, runner) = run(dir.path(), Command::Test, &[]);
+    assert!(plan.empty());
+    assert!(plan.changed_files.is_empty(), "{:?}", plan.changed_files);
+    assert!(runner.expressions.borrow().is_empty());
+}
+
+#[test]
+fn merge_base_diff_working_tree_and_untracked_files_count() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "committed\n").unwrap();
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["commit", "--quiet", "-am", "topic"],
+    ));
+    write(root, "a/b.txt", "unstaged\n").unwrap();
+    write(root, "a/new.txt", "new\n").unwrap();
+    let graph = graph();
+    let (plan, runner) = run(root, Command::Build, &[&graph]);
+    assert_eq!(plan.changed_files, ["a/a.txt", "a/b.txt", "a/new.txt"]);
+    assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+    assert!(plan.widened.is_empty(), "{:?}", plan.widened);
+    assert_eq!(runner.expressions.borrow().len(), 1);
+}
+
+#[test]
+fn since_replaces_the_merge_base() {
+    let dir = repo();
+    let root = dir.path();
+    write(root, "a/a.txt", "first\n").unwrap();
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["commit", "--quiet", "-am", "first"],
+    ));
+    write(root, "a/b.txt", "second\n").unwrap();
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["commit", "--quiet", "-am", "second"],
+    ));
+    let runner = GitRunner::new(&[]);
+    let base = since_base(root, &runner, "HEAD~1").expect("base");
+    let graph = graph();
+    let runner_3 = GitRunner::new(&[&graph]);
+    let plan = plan(
+        Command::Build,
+        root,
+        &runner_3,
+        &[],
+        &[],
+        base.clone(),
+        LintScope::DirectUsers,
+    )
+    .expect("plan");
+    assert_eq!(plan.changed_files, ["a/b.txt"]);
+    assert_eq!(plan.base, base);
+    let (all, _) = run(root, Command::Build, &[&graph]);
+    assert_eq!(all.changed_files, ["a/a.txt", "a/b.txt"]);
+}
+
+#[test]
+fn the_universe_query_never_names_rdeps_or_external_repos() {
+    let dir = repo();
+    write(dir.path(), "a/a.txt", "changed\n").unwrap();
+    let graph = graph();
+    let (_, runner) = run(dir.path(), Command::Build, &[&graph]);
+    for expression in runner.expressions.borrow().iter() {
+        assert_eq!(expression, "kind('rule', //...)");
+    }
+}
+
+#[test]
+fn rules_that_reach_unloadable_or_other_platform_repos_do_not_matter() {
+    let dir = repo();
+    write(dir.path(), "a/a.txt", "changed\n").unwrap();
+    let graph = graph();
+    let (plan, _) = run(dir.path(), Command::Build, &[&graph]);
+    assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+    assert!(
+        !plan
+            .targets
+            .iter()
+            .any(|target| target == "//a:android" || target == "//a:ruby")
+    );
+}
+
+#[test]
+fn renames_count_both_paths_and_keep_owners() {
+    let dir = repo();
+    let root = dir.path();
+    drop(dx_test_scratch::git_ok(
+        root,
+        root,
+        &["mv", "a/a.txt", "a/c.txt"],
+    ));
+    let graph = graph();
+    let (plan, _) = run(root, Command::Lint, &[&graph]);
+    assert_eq!(plan.changed_files, ["a/a.txt", "a/c.txt"]);
+    assert!(plan.widened.is_empty(), "{:?}", plan.widened);
+    assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+}
+
+#[test]
+fn workspace_inputs_widen_to_everything_with_a_reason() {
+    let dir = repo();
+    write(dir.path(), "MODULE.bazel", "module(name = \"y\")\n").unwrap();
+    let (plan, _) = run(dir.path(), Command::Test, &[&graph()]);
+    assert_eq!(plan.targets, ["//a:t"]);
+    assert_eq!(plan.widened[0].scope, "//...");
+    assert_eq!(plan.widened[0].reason, "MODULE.bazel changes module");
+    assert!(plan.summary().contains("widened to //..."));
+}

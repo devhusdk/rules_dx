@@ -1,0 +1,549 @@
+use crate::advisory_live;
+use crate::advisory_live::load_advisories;
+use crate::audit_accept::VulnCandidate;
+use crate::audit_error::AuditError;
+use crate::audit_images;
+use crate::audit_locks::AuditTarget;
+use crate::audit_locks::LockPaths;
+use crate::audit_locks::bazel_coverage_diagnostic;
+use crate::audit_locks::bazel_inputs_for_configured;
+use crate::audit_locks::lock_texts_for_configured;
+use crate::audit_locks::package_ref;
+use crate::audit_locks::parse_locked_for_configured;
+use crate::audit_secrets::SecretsOutcome;
+use crate::audit_secrets::SecretsScan;
+use crate::audit_secrets::run_secrets;
+use crate::audit_thresholds::coverage_detail;
+use crate::audit_thresholds::meets_audit_threshold;
+use crate::audit_thresholds::severity_for_level;
+use crate::audit_uncovered;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::advisory;
+use dx_audit::exception;
+use dx_audit::exception::RiskException;
+use dx_audit::exception::SecurityPolicy;
+use dx_audit::outcome::FamilyStatus;
+use dx_audit::vuln;
+use dx_audit::vuln::Advisory;
+use dx_audit::vuln::AdvisoryKind;
+use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::Unassessed;
+use dx_audit::vuln::VULN_RULE_PREFIX;
+use dx_audit::vuln::VulnFinding;
+use dx_error::DxError;
+use dx_exec_core::audit_policy;
+use dx_exec_core::common::CODE_AUDIT_FAILED;
+use dx_exec_reports::pinned_tool::QueryBazel;
+use dx_output::DiagnosticEvent;
+use dx_output::Severity;
+use dx_output::Threshold;
+use dx_plan::resolve::QueryRunner;
+use std::path::Path;
+
+pub(crate) struct SecurityResult {
+    pub(crate) candidates: Vec<VulnCandidate>,
+    pub(crate) code: &'static str,
+    pub(crate) detail: String,
+    pub(crate) diagnostics: Vec<DiagnosticEvent>,
+    pub(crate) status: FamilyStatus,
+    pub(crate) uncovered_sets: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SecurityInputs<'input> {
+    pub(crate) bazel_options: &'input [String],
+    pub(crate) excludes: &'input [String],
+    pub(crate) fail_on: Threshold,
+    pub(crate) nonce: u64,
+    pub(crate) offline: bool,
+    pub(crate) pid: u32,
+    pub(crate) query_runner: &'input dyn QueryRunner,
+    pub(crate) runner: &'input dyn dx_process::Runner,
+    pub(crate) scopes: &'input [String],
+    pub(crate) sets: &'input [AuditTarget<'input>],
+    pub(crate) startup: &'input [String],
+    pub(crate) temp_dir: &'input Path,
+    pub(crate) today: &'input str,
+    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
+    pub(crate) workspace: &'input Path,
+}
+
+struct Assessable {
+    advisories: Vec<Advisory>,
+    exception_set: String,
+    label: String,
+    lock_paths: LockPaths,
+    packages: Vec<LockedPackage>,
+}
+
+struct PolicyChecks<'input> {
+    accepted_uncovered: Vec<&'input str>,
+    live_exceptions: Vec<&'input RiskException>,
+    problems: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+struct TargetCtx<'input> {
+    accepted_uncovered: &'input [&'input str],
+    live_exceptions: &'input [&'input RiskException],
+    offline: bool,
+    policy: &'input SecurityPolicy,
+    today: &'input str,
+    workspace: &'input Path,
+}
+
+struct SecurityAcc {
+    candidates: Vec<VulnCandidate>,
+    diagnostics: Vec<DiagnosticEvent>,
+    incomplete: Option<String>,
+    incomplete_code: &'static str,
+    unassessed: Vec<Unassessed>,
+    vuln_findings: Vec<VulnFinding>,
+}
+
+impl<'input> SecurityInputs<'input> {
+    pub(crate) fn bazel(&self) -> QueryBazel<'input> {
+        QueryBazel {
+            query_runner: self.query_runner,
+            workspace: self.workspace,
+            startup: self.startup,
+        }
+    }
+
+    fn images(
+        &self,
+        bazel: &QueryBazel<'_>,
+        policy: &SecurityPolicy,
+        exceptions: &[&RiskException],
+    ) -> audit_images::ImagesResult {
+        audit_images::run_images(&audit_images::ImagesInputs {
+            workspace: self.workspace,
+            runner: self.runner,
+            bazel,
+            temp_dir: self.temp_dir,
+            pid: self.pid,
+            nonce: self.nonce,
+            scopes: self.scopes,
+            excludes: self.excludes,
+            policy,
+            exceptions,
+            fail_on: self.fail_on,
+            today: self.today,
+            offline: self.offline,
+            bazel_options: self.bazel_options,
+        })
+    }
+
+    pub(crate) fn secrets(&self, bazel: &QueryBazel<'_>) -> SecretsOutcome {
+        run_secrets(&SecretsScan {
+            bazel,
+            nonce: self.nonce,
+            offline: self.offline,
+            pid: self.pid,
+            query_runner: self.query_runner,
+            runner: self.runner,
+            temp_dir: self.temp_dir,
+            workspace: self.workspace,
+        })
+    }
+}
+
+pub(crate) fn uncovered_message(label: &str, ecosystem: &str) -> String {
+    let backend = if ecosystem == "powershell" {
+        "PowerShell Gallery modules; NuGet.org advisories do not apply".to_owned()
+    } else if ecosystem == "luarocks" {
+        "LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/)"
+            .to_owned()
+    } else {
+        format!("set {label} ({ecosystem})")
+    };
+    format!(
+        "failed to assess {label}: no advisory backend for {backend}; accept it with an [[uncovered]] entry in security.toml"
+    )
+}
+
+fn collect_target(
+    workspace: &Path,
+    target: &AuditTarget<'_>,
+    accepted_uncovered: &[&str],
+    today: &str,
+    offline: bool,
+) -> Result<Option<Assessable>, (&'static str, DxError)> {
+    if !target.lock_covered() {
+        return Ok(None);
+    }
+    let label = target.name().to_owned();
+    let (locks, key) = match *target {
+        AuditTarget::Configured(set) => (
+            lock_texts_for_configured(workspace, set),
+            set.ecosystem
+                .advisory_family()
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+    };
+    let texts = locks.map_err(|error| {
+        (
+            CODE_AUDIT_FAILED,
+            DxError::from(&error).with_context(format!("failed to assess {label}")),
+        )
+    })?;
+    let parsed = match *target {
+        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
+    };
+    let (packages, lock_paths) =
+        parsed.map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
+    if !target.advisory_covered() {
+        if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
+            return Ok(None);
+        }
+        return Err((
+            CODE_AUDIT_FAILED,
+            DxError::failure(uncovered_message(&label, target.ecosystem_name())),
+        ));
+    }
+    let fail = |error: AuditError| {
+        (
+            error.code(),
+            DxError::from(&error).with_context(format!("failed to assess {label}")),
+        )
+    };
+    let source = advisory::source_base();
+    let base = source.as_deref();
+    let mut advisories =
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
+    advisories.append(
+        &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
+            .map_err(fail)?,
+    );
+    let exception_set = match *target {
+        AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
+    };
+    Ok(Some(Assessable {
+        advisories,
+        exception_set,
+        label,
+        lock_paths,
+        packages,
+    }))
+}
+
+fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticEvent {
+    let lock_path = lock_paths.of(&finding.package, &finding.version);
+    let fixed = if finding.fixed.is_empty() {
+        "no fixed version available".to_owned()
+    } else {
+        format!("fixed in {}", finding.fixed.join(", "))
+    };
+    DiagnosticEvent {
+        rule: Some(format!("{}/{}", VULN_RULE_PREFIX, finding.advisory)),
+        path: Some(lock_path.to_owned()),
+        package: package_ref(
+            &finding.package,
+            &finding.version,
+            Some(finding.fixed.clone()),
+            None,
+        ),
+        ..DiagnosticEvent::new(
+            severity_for_level(finding.level),
+            "vuln",
+            if finding.kind == AdvisoryKind::Yanked {
+                format!(
+                    "{}@{} is yanked from {}",
+                    finding.package,
+                    finding.version,
+                    if finding.set == "uv" {
+                        "PyPI"
+                    } else {
+                        "crates.io"
+                    }
+                )
+            } else if finding.kind == AdvisoryKind::Vulnerability {
+                format!(
+                    "{}@{} vulnerable to {} (severity {}; {fixed})",
+                    finding.package, finding.version, finding.advisory, finding.severity
+                )
+            } else {
+                format!(
+                    "{}@{} has {} advisory {} (severity {}; {fixed})",
+                    finding.package,
+                    finding.version,
+                    finding.kind.name(),
+                    finding.advisory,
+                    finding.severity
+                )
+            },
+        )
+    }
+}
+
+fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyChecks<'input> {
+    let mut accepted_uncovered: Vec<&str> = Vec::new();
+    let mut exception_problems: Vec<String> = Vec::new();
+    for acceptance in &policy.uncovered {
+        match exception::validate_uncovered(acceptance, today) {
+            Ok(()) => accepted_uncovered.push(acceptance.set.as_str()),
+            Err(problem) => exception_problems.push(format!(
+                "security.toml:{}: {}: {problem}",
+                acceptance.line,
+                acceptance.entry_label()
+            )),
+        }
+    }
+    let mut live_exceptions: Vec<&RiskException> = Vec::new();
+    for exception in &policy.exceptions {
+        match exception::validate_exception(exception, today) {
+            Ok(()) => live_exceptions.push(exception),
+            Err(problem) => exception_problems.push(format!(
+                "security.toml:{}: {}: {problem}",
+                exception.line,
+                exception.entry_label()
+            )),
+        }
+    }
+    PolicyChecks {
+        accepted_uncovered,
+        live_exceptions,
+        problems: exception_problems,
+    }
+}
+
+fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) {
+    match bazel_inputs_for_configured(workspace, set) {
+        Err(error) => {
+            if acc.incomplete.is_none() {
+                acc.incomplete = Some(format!("failed to assess {}: {error}", set.name));
+            }
+        }
+        Ok((inventory, lock_rel)) => {
+            acc.diagnostics
+                .push(bazel_coverage_diagnostic(set, &inventory, &lock_rel));
+        }
+    }
+}
+
+fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut SecurityAcc) {
+    let TargetCtx {
+        workspace,
+        policy,
+        accepted_uncovered,
+        live_exceptions,
+        today,
+        offline,
+    } = *ctx;
+    let AuditTarget::Configured(set) = *target;
+    if set.ecosystem == Ecosystem::Bazel {
+        assess_bazel_set(workspace, set, acc);
+        return;
+    }
+    let assessable = match collect_target(workspace, target, accepted_uncovered, today, offline) {
+        Err((code, error)) => {
+            if acc.incomplete.is_none() {
+                acc.incomplete = Some(error.to_string());
+                acc.incomplete_code = code;
+            }
+            return;
+        }
+        Ok(None) => return,
+        Ok(Some(assessable)) => assessable,
+    };
+    let Assessable {
+        label,
+        packages,
+        lock_paths,
+        advisories,
+        exception_set,
+    } = assessable;
+    let (findings, unassessed) = vuln::match_packages(&packages, &advisories);
+    acc.candidates
+        .extend(findings.iter().map(|finding| VulnCandidate {
+            advisory: finding.advisory.clone(),
+            package: finding.package.clone(),
+            set: label.clone(),
+            lock_set: exception_set.clone(),
+            version: finding.version.clone(),
+        }));
+    let set_exceptions: Vec<RiskException> = live_exceptions
+        .iter()
+        .filter(|exception| exception.set == label)
+        .map(|exception| {
+            let mut renamed = (*exception).clone();
+            renamed.set.clone_from(&exception_set);
+            renamed
+        })
+        .collect();
+    let (mut unexempted, problems) = vuln::apply_exceptions(&findings, &set_exceptions, today);
+    for finding in &mut unexempted {
+        if !policy.fails_on(finding.kind) {
+            finding.level = "info";
+        }
+    }
+    if !problems.is_empty() {
+        let first = problems.first().map_or_else(
+            || "exception validation failed".to_owned(),
+            ToString::to_string,
+        );
+        if acc.incomplete.is_none() {
+            acc.incomplete = Some(format!("failed to assess {label}: {first}"));
+        }
+    }
+    for finding in &unexempted {
+        acc.diagnostics.push(vuln_diagnostic(finding, &lock_paths));
+    }
+    for item in &unassessed {
+        if acc.incomplete.is_none() {
+            acc.incomplete = Some(format!(
+                "acc.incomplete assessment: {} in {label} ({})",
+                item.package, item.reason
+            ));
+        }
+    }
+    acc.vuln_findings.extend(unexempted);
+    acc.unassessed.extend(unassessed);
+}
+
+fn status_and_detail(
+    incomplete: Option<&str>,
+    has_incomplete: bool,
+    secrets: usize,
+    vulns: usize,
+    unowned: Option<usize>,
+) -> (FamilyStatus, String) {
+    let failing = secrets > 0 || vulns > 0 || unowned.is_some();
+    if has_incomplete {
+        return (
+            FamilyStatus::Incomplete,
+            incomplete.unwrap_or("incomplete assessment").to_owned(),
+        );
+    }
+    if failing {
+        return (
+            FamilyStatus::Findings,
+            format!(
+                "{secrets} secret findings, {vulns} vulnerability findings, {} lock files without a dependency set",
+                unowned.unwrap_or(0)
+            ),
+        );
+    }
+    (FamilyStatus::Clean, "clean".to_owned())
+}
+
+fn unowned_diagnostics(
+    unowned: &[audit_uncovered::UnownedLock],
+    accepted_uncovered: &[&str],
+) -> Vec<DiagnosticEvent> {
+    unowned
+        .iter()
+        .filter(|lock| !accepted_uncovered.contains(&lock.path.as_str()))
+        .map(|lock| DiagnosticEvent {
+            rule: Some(format!("{VULN_RULE_PREFIX}/unowned-lock")),
+            path: Some(lock.path.clone()),
+            ..DiagnosticEvent::new(Severity::Warning, "vuln", lock.message())
+        })
+        .collect()
+}
+
+fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> SecurityResult {
+    diagnostics.push(DiagnosticEvent {
+        path: Some("security.toml".to_owned()),
+        ..DiagnosticEvent::new(Severity::Error, "vuln", error.to_string())
+    });
+    SecurityResult {
+        status: FamilyStatus::Incomplete,
+        diagnostics,
+        detail: error.to_string(),
+        code: error.code(),
+        candidates: Vec::new(),
+        uncovered_sets: Vec::new(),
+    }
+}
+
+pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
+    let workspace = inputs.workspace;
+    let sets = inputs.sets;
+    let fail_on = inputs.fail_on;
+    let unowned = inputs.unowned;
+    let today = inputs.today;
+    let offline = inputs.offline;
+    let bazel = inputs.bazel();
+    let (secret_findings, secrets_incomplete, diagnostics) = inputs.secrets(&bazel);
+    let policy = match audit_policy::load_security_policy(workspace).map_err(AuditError::from) {
+        Ok(policy) => policy,
+        Err(error) => return policy_failure(&error, diagnostics),
+    };
+    let uncovered: Vec<&str> = sets
+        .iter()
+        .filter(|target| !target.advisory_covered())
+        .map(AuditTarget::name)
+        .collect();
+    let PolicyChecks {
+        accepted_uncovered,
+        live_exceptions,
+        problems: exception_problems,
+    } = check_policy(&policy, today);
+    let incomplete = if exception_problems.is_empty() {
+        secrets_incomplete
+    } else {
+        Some(exception_problems.join("\n"))
+    };
+    let ctx = TargetCtx {
+        workspace,
+        policy: &policy,
+        accepted_uncovered: &accepted_uncovered,
+        live_exceptions: &live_exceptions,
+        today,
+        offline,
+    };
+    let mut acc = SecurityAcc {
+        diagnostics,
+        vuln_findings: Vec::new(),
+        unassessed: Vec::new(),
+        candidates: Vec::new(),
+        incomplete,
+        incomplete_code: CODE_AUDIT_FAILED,
+    };
+    for target in sets {
+        assess_target(&ctx, target, &mut acc);
+    }
+    let images = inputs.images(&bazel, &policy, &live_exceptions);
+    acc.diagnostics.extend(images.diagnostics);
+    acc.candidates.extend(images.candidates);
+    if acc.incomplete.is_none() {
+        acc.incomplete = images.incomplete;
+    }
+    let unowned_events = unowned_diagnostics(unowned, &accepted_uncovered);
+    let unowned_count = unowned_events.len();
+    acc.diagnostics.extend(unowned_events);
+    let failing_unowned =
+        dx_output::meets_threshold(Severity::Warning, fail_on) && unowned_count > 0;
+    let failing_vuln_count = acc
+        .vuln_findings
+        .iter()
+        .filter(|finding| {
+            policy.fails_on(finding.kind) && meets_audit_threshold(finding.level, fail_on)
+        })
+        .count()
+        .saturating_add(images.failing);
+    let has_incomplete = acc.incomplete.is_some() || !acc.unassessed.is_empty();
+    let (status, base_detail) = status_and_detail(
+        acc.incomplete.as_deref(),
+        has_incomplete,
+        secret_findings.len(),
+        failing_vuln_count,
+        failing_unowned.then_some(unowned_count),
+    );
+    let mut detail = coverage_detail(base_detail, &uncovered);
+    for row in &images.rows {
+        detail.push_str("; ");
+        detail.push_str(row);
+    }
+    SecurityResult {
+        status,
+        diagnostics: acc.diagnostics,
+        detail,
+        code: acc.incomplete_code,
+        candidates: acc.candidates,
+        uncovered_sets: uncovered.iter().map(|name| (*name).to_owned()).collect(),
+    }
+}

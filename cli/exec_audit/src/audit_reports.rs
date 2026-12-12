@@ -1,0 +1,429 @@
+use crate::audit_cyclonedx;
+use crate::audit_families::FamilyRun;
+use crate::audit_spdx;
+use alloc::collections::BTreeMap;
+use dx_audit::outcome::AuditReport;
+use dx_audit::outcome::FamilyStatus;
+use dx_error::DxError;
+use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
+use dx_exec_core::common::CODE_AUDIT_FAILED;
+use dx_exec_core::common::CODE_INVALID_ARGUMENTS;
+use dx_exec_core::common::CODE_INVALID_RESULT;
+use dx_exec_core::common::audit_clean_code;
+use dx_exec_core::common::check_stdout_write;
+use dx_exec_core::common::emit_built;
+use dx_exec_core::common::emit_event;
+use dx_exec_core::common::frozen_summary;
+use dx_exec_core::common::offline_summary;
+use dx_exec_core::common::report_dx_error;
+use dx_exec_core::common::report_failed;
+use dx_exec_core::common::text_finding;
+use dx_exec_core::common::write_report_document;
+use dx_output::DiagnosticEvent;
+use dx_output::FindingRecord;
+use dx_output::FinishedCounts;
+use dx_output::NoticeEvent;
+use dx_output::OutputMode;
+use dx_output::Severity;
+use dx_output::command_finished;
+use dx_output::diagnostic_event;
+use dx_output::error_event;
+use dx_output::notice_event;
+use dx_output::report_event;
+use dx_plan::args::Invocation;
+use dx_plan::reports;
+use dx_plan::reports::Destination;
+use dx_plan::reports::PlannedReport;
+use std::env;
+use std::io::Write;
+use std::path::Path;
+
+pub(crate) struct ReportCtx<'input> {
+    pub(crate) effective: &'input [String],
+    pub(crate) invocation: &'input Invocation,
+    pub(crate) run: &'input FamilyRun,
+    pub(crate) sarif_complete: bool,
+    pub(crate) today: &'input str,
+    pub(crate) verbose: bool,
+    pub(crate) workspace: &'input Path,
+}
+
+pub(crate) struct AuditSummary<'input> {
+    pub(crate) complete: bool,
+    pub(crate) counts: [u64; 3],
+    pub(crate) effective: &'input [String],
+    pub(crate) exit: i32,
+    pub(crate) invocation: &'input Invocation,
+    pub(crate) report: &'input AuditReport,
+    pub(crate) run: &'input FamilyRun,
+    pub(crate) verbose: bool,
+}
+
+impl AuditSummary<'_> {
+    fn failure_code(&self, family_name: &str) -> &'static str {
+        self.run
+            .family_codes
+            .get(family_name)
+            .copied()
+            .unwrap_or(CODE_AUDIT_FAILED)
+    }
+    pub(crate) fn message(&self, family_name: &str, fallback: &str) -> String {
+        self.run
+            .family_messages
+            .get(family_name)
+            .cloned()
+            .unwrap_or_else(|| fallback.to_owned())
+    }
+}
+
+pub(crate) fn report_accepted(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    accepted: Result<Vec<String>, DxError>,
+) -> i32 {
+    let lines = match accepted {
+        Ok(lines) => lines,
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, CODE_INVALID_ARGUMENTS, &error);
+        }
+    };
+    if invocation.output == OutputMode::Json {
+        for line in lines {
+            let notice = notice_event(&NoticeEvent {
+                related_command: Some(invocation.command.name().to_owned()),
+                ..NoticeEvent::info(CODE_AUDIT_ACCEPTED, line)
+            });
+            if let Err(exit) = emit_built(out, notice) {
+                return exit;
+            }
+        }
+        let finished = command_finished(0, &FinishedCounts::default());
+        return match emit_event(out, &finished) {
+            Ok(()) => 0,
+            Err(exit) => exit,
+        };
+    }
+    for line in lines {
+        if let Err(exit) = check_stdout_write(writeln!(out, "{line}")) {
+            return exit;
+        }
+    }
+    0
+}
+
+pub(crate) fn emit_diagnostics(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    invocation: &Invocation,
+    diagnostics: &[DiagnosticEvent],
+    stdout_report: bool,
+) -> Result<bool, i32> {
+    let mut valid = true;
+    if invocation.output == OutputMode::Json {
+        for diagnostic in diagnostics {
+            match diagnostic_event(diagnostic) {
+                Ok(event) => emit_event(out, &event)?,
+                Err(error) => {
+                    valid = false;
+                    emit_built(
+                        out,
+                        error_event(
+                            CODE_INVALID_RESULT,
+                            &format!("invalid {} finding: {error}", diagnostic.tool),
+                            None,
+                            None,
+                            Some("execute"),
+                        ),
+                    )?;
+                }
+            }
+        }
+    } else {
+        let human: &mut dyn Write = if stdout_report { &mut *err } else { &mut *out };
+        for diagnostic in diagnostics {
+            let written = writeln!(
+                human,
+                "{}",
+                text_finding(&FindingRecord::single(diagnostic.clone()))
+            );
+            if !stdout_report {
+                check_stdout_write(written)?;
+            }
+        }
+    }
+    Ok(valid)
+}
+
+fn announce_report(
+    out: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    planned: &PlannedReport,
+    name: &str,
+    complete: bool,
+) -> Result<(), i32> {
+    if ctx.invocation.output == OutputMode::Json {
+        emit_built(
+            out,
+            report_event(name, planned.destination.display(), complete),
+        )
+    } else if ctx.verbose && planned.destination != Destination::Stdout {
+        check_stdout_write(writeln!(
+            out,
+            "Wrote {name} report to {}.",
+            planned.destination.display()
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn fail_report(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    message: &str,
+) -> Result<bool, i32> {
+    report_failed(out, err, ctx.invocation.output, message)?;
+    Ok(false)
+}
+
+fn write_inventory_report(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    planned: &PlannedReport,
+    name: &str,
+) -> Result<bool, i32> {
+    let created =
+        audit_spdx::created_time(env::var("SOURCE_DATE_EPOCH").ok().as_deref(), ctx.today);
+    let rendered = if name == "spdx" {
+        audit_spdx::license_spdx(ctx.effective, &ctx.run.licensed, &created)
+    } else {
+        audit_cyclonedx::license_cyclonedx(ctx.effective, &ctx.run.licensed, &created)
+    };
+    let document = match rendered {
+        Ok(document) => document,
+        Err(error) => {
+            return fail_report(
+                out,
+                err,
+                ctx,
+                &format!("failed to render {name} report: {error}"),
+            );
+        }
+    };
+    if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
+        return fail_report(
+            out,
+            err,
+            ctx,
+            &format!("failed to write {name} report to {error}"),
+        );
+    }
+    announce_report(out, ctx, planned, name, !ctx.run.any_incomplete)?;
+    Ok(true)
+}
+
+fn write_sarif_report(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    planned: &PlannedReport,
+) -> Result<bool, i32> {
+    let tools: Vec<String> = ctx.run.sarif_tools.iter().cloned().collect();
+    let snapshots = BTreeMap::new();
+    let document =
+        match reports::render_sarif(&tools, &ctx.run.diagnostics, &snapshots, ctx.sarif_complete) {
+            Ok(document) => document,
+            Err(error) => {
+                return fail_report(
+                    out,
+                    err,
+                    ctx,
+                    &format!("failed to render SARIF report: {error}"),
+                );
+            }
+        };
+    if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
+        return fail_report(
+            out,
+            err,
+            ctx,
+            &format!("failed to write sarif report to {error}"),
+        );
+    }
+    announce_report(out, ctx, planned, "sarif", ctx.sarif_complete)?;
+    Ok(true)
+}
+
+pub(crate) fn write_reports(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    ctx: &ReportCtx<'_>,
+    planned_reports: &[PlannedReport],
+) -> Result<bool, i32> {
+    let mut reports_ok = true;
+    for planned in planned_reports {
+        let name = planned.format.name();
+        let written = if name == "spdx" || name == "cyclonedx" {
+            write_inventory_report(out, err, ctx, planned, name)?
+        } else if name == "sarif" {
+            write_sarif_report(out, err, ctx, planned)?
+        } else {
+            true
+        };
+        reports_ok &= written;
+    }
+    Ok(reports_ok)
+}
+
+pub(crate) fn json_summary(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    summary: &AuditSummary<'_>,
+) -> Result<(), i32> {
+    for outcome in &summary.report.outcomes {
+        let family_name = outcome.family.as_str();
+        let message = summary.message(family_name, "audit complete");
+        match outcome.status {
+            FamilyStatus::Clean => emit_built(
+                out,
+                notice_event(&NoticeEvent {
+                    related_command: Some(summary.invocation.command.name().to_owned()),
+                    scope: Some(summary.effective.to_vec()),
+                    ..NoticeEvent::info(audit_clean_code(outcome.family), message)
+                }),
+            )?,
+            FamilyStatus::Findings | FamilyStatus::Incomplete => {
+                let code = summary.failure_code(family_name);
+                emit_built(
+                    out,
+                    error_event(
+                        code,
+                        &format!("audit {family_name}: {message}"),
+                        None,
+                        None,
+                        Some("execute"),
+                    ),
+                )?;
+                for line in message.lines() {
+                    dx_output::write_stderr(
+                        err,
+                        format_args!("dx: {code}: audit {family_name}: {line}\n"),
+                    );
+                }
+            }
+        }
+    }
+    let finished = command_finished(
+        summary.exit,
+        &FinishedCounts {
+            results_complete: Some(summary.complete),
+            diagnostics: Some(summary.counts),
+            ..FinishedCounts::default()
+        },
+    );
+    emit_event(out, &finished)
+}
+
+pub(crate) fn text_summary(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    summary: &AuditSummary<'_>,
+) -> Result<(), i32> {
+    for outcome in &summary.report.outcomes {
+        let family_name = outcome.family.as_str();
+        let message = summary.message(family_name, "clean");
+        match outcome.status {
+            FamilyStatus::Clean => {
+                if summary.verbose {
+                    check_stdout_write(writeln!(out, "audit {family_name}: {message}"))?;
+                }
+            }
+            FamilyStatus::Findings | FamilyStatus::Incomplete => {
+                let code = summary.failure_code(family_name);
+                for line in message.lines() {
+                    dx_output::write_stderr(
+                        err,
+                        format_args!("dx: {code}: audit {family_name}: {line}\n"),
+                    );
+                }
+            }
+        }
+    }
+    if summary.verbose {
+        let clean = summary
+            .report
+            .outcomes
+            .iter()
+            .filter(|outcome| outcome.status == FamilyStatus::Clean)
+            .count();
+        let failed = summary.report.outcomes.len().saturating_sub(clean);
+        check_stdout_write(writeln!(
+            out,
+            "dx security/license: {clean} clean, {failed} failed"
+        ))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn severity_counts(diagnostics: &[DiagnosticEvent]) -> [u64; 3] {
+    let mut counts = [0u64; 3];
+    for diagnostic in diagnostics {
+        match diagnostic.severity {
+            Severity::Info => counts[0] = counts[0].saturating_add(1),
+            Severity::Warning => counts[1] = counts[1].saturating_add(1),
+            Severity::Error => counts[2] = counts[2].saturating_add(1),
+        }
+    }
+    counts
+}
+
+pub(crate) fn run_summary_line(
+    request: &dx_audit::AuditRequest,
+    effective: &[String],
+    invocation: &Invocation,
+) -> String {
+    let families = request
+        .families
+        .iter()
+        .map(|family| family.as_str())
+        .collect::<Vec<_>>()
+        .join("+");
+    let scopes = if effective.is_empty() {
+        "no dependency sets".to_owned()
+    } else {
+        effective.join(", ")
+    };
+    frozen_summary(
+        offline_summary(
+            format!("Running audit {families} for {scopes}"),
+            invocation.offline,
+        ),
+        invocation.frozen,
+    )
+}
+
+pub(crate) fn report_write_failed(
+    out: &mut dyn Write,
+    invocation: &Invocation,
+    verbose: bool,
+    counts: [u64; 3],
+) -> Result<i32, i32> {
+    if invocation.output == OutputMode::Json {
+        let finished = command_finished(
+            1,
+            &FinishedCounts {
+                results_complete: Some(false),
+                diagnostics: Some(counts),
+                ..FinishedCounts::default()
+            },
+        );
+        emit_event(out, &finished)?;
+    }
+    if invocation.output != OutputMode::Json && verbose {
+        check_stdout_write(writeln!(out, "dx security/license: report write failed"))?;
+    }
+    Ok(1)
+}

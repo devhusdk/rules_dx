@@ -1,11 +1,15 @@
 use alloc::collections::BTreeSet;
 
-use super::{
-    AuditTarget, BTreeMap, CODE_AUDIT_FAILED, DiagnosticEvent, LicenseCandidate, LicenseResult,
-    LockPaths, Path, Severity, Threshold, bazel_inputs_for_configured, coverage_detail,
-    load_license_policy, lock_texts_for_configured, meets_audit_threshold, package_ref,
-    parse_locked_for_configured, tier_for_roots,
+use crate::audit_accept::LicenseCandidate;
+use crate::audit_families::LicenseResult;
+use crate::audit_locks::{
+    AuditTarget, LockPaths, bazel_inputs_for_configured, lock_texts_for_configured, package_ref,
+    parse_locked_for_configured,
 };
+use crate::audit_thresholds::{
+    coverage_detail, load_license_policy, meets_audit_threshold, tier_for_roots,
+};
+use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::mem;
 use dx_adopt::dependency_sets;
@@ -26,10 +30,13 @@ use dx_audit::locks::BazelInput;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln::LockedPackage;
+use dx_exec_core::common::CODE_AUDIT_FAILED;
+use dx_output::{DiagnosticEvent, Severity, Threshold};
 use dx_path::host::Os;
 use dx_plan::plan;
 use std::env;
 use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 
 type Policy = LicensePolicy;

@@ -282,7 +282,12 @@ fn report_image(
             format!("fixed in {}", fixed.join(", "))
         };
         result.diagnostics.push(DiagnosticEvent {
-            package: super::package_ref(&found.package, &found.installed, Some(fixed), None),
+            package: crate::audit_locks::package_ref(
+                &found.package,
+                &found.installed,
+                Some(fixed),
+                None,
+            ),
             rule: Some(format!("trivy/{}", found.id)),
             ..DiagnosticEvent::new(
                 severity,

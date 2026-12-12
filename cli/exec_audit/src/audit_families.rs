@@ -1,0 +1,230 @@
+use crate::audit_accept::Acceptance;
+use crate::audit_accept::LicenseCandidate;
+use crate::audit_accept::accept_license;
+use crate::audit_accept::accept_security;
+use crate::audit_license::CrateLicenseBuild;
+use crate::audit_license::run_license;
+use crate::audit_locks::AuditTarget;
+use crate::audit_security::SecurityInputs;
+use crate::audit_security::run_security;
+use crate::audit_uncovered;
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
+use dx_audit::locks::LicensedPackage;
+use dx_audit::outcome::FamilyOutcome;
+use dx_audit::outcome::FamilyStatus;
+use dx_error::DxError;
+use dx_output::DiagnosticEvent;
+use dx_plan::args::Command;
+use dx_plan::args::Invocation;
+use dx_plan::resolve::QueryRunner;
+use std::path::Path;
+
+pub(crate) struct LicenseResult {
+    pub(crate) candidates: Vec<LicenseCandidate>,
+    pub(crate) code: &'static str,
+    pub(crate) detail: String,
+    pub(crate) diagnostics: Vec<DiagnosticEvent>,
+    pub(crate) licensed: Vec<LicensedPackage>,
+    pub(crate) status: FamilyStatus,
+}
+
+pub(crate) struct AuditInputs<'input> {
+    pub(crate) effective: &'input [String],
+    pub(crate) excludes: &'input [String],
+    pub(crate) nonce: u64,
+    pub(crate) pid: u32,
+    pub(crate) query_runner: &'input dyn QueryRunner,
+    pub(crate) runner: &'input dyn dx_process::Runner,
+    pub(crate) sets: &'input [AuditTarget<'input>],
+    pub(crate) temp_dir: &'input Path,
+    pub(crate) today: &'input str,
+    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
+    pub(crate) workspace: &'input Path,
+}
+
+#[derive(Default)]
+pub(crate) struct FamilyRun {
+    pub(crate) accepted: Option<Result<Vec<String>, DxError>>,
+    pub(crate) any_incomplete: bool,
+    pub(crate) diagnostics: Vec<DiagnosticEvent>,
+    pub(crate) family_codes: BTreeMap<String, &'static str>,
+    pub(crate) family_messages: BTreeMap<String, String>,
+    pub(crate) licensed: Vec<LicensedPackage>,
+    pub(crate) outcomes: Vec<FamilyOutcome>,
+    pub(crate) sarif_tools: BTreeSet<String>,
+}
+
+impl FamilyRun {
+    fn record(
+        &mut self,
+        family: dx_audit::AuditFamily,
+        status: FamilyStatus,
+        detail: String,
+        code: &'static str,
+    ) {
+        if status == FamilyStatus::Incomplete {
+            self.any_incomplete = true;
+        }
+        self.family_messages
+            .extend([(family.as_str().to_owned(), detail)]);
+        self.family_codes
+            .extend([(family.as_str().to_owned(), code)]);
+        self.outcomes.push(FamilyOutcome { family, status });
+    }
+}
+
+fn accept_request(invocation: &Invocation) -> Option<(&[String], &str, &str)> {
+    if invocation.accept.is_empty() {
+        return None;
+    }
+    Some((
+        &invocation.accept,
+        invocation.reason.as_deref().unwrap_or_default(),
+        invocation.expires.as_deref().unwrap_or_default(),
+    ))
+}
+
+pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
+    match command {
+        Command::Security => Some(dx_audit::AuditFamily::Security),
+        Command::License => Some(dx_audit::AuditFamily::License),
+        Command::Lint
+        | Command::Typecheck
+        | Command::Format
+        | Command::Generate
+        | Command::Build
+        | Command::Test
+        | Command::Coverage
+        | Command::Bench
+        | Command::Run
+        | Command::Deploy
+        | Command::Check
+        | Command::Clean
+        | Command::Lock
+        | Command::Update
+        | Command::Sync
+        | Command::Init
+        | Command::Upgrade
+        | Command::Status
+        | Command::Watch
+        | Command::Completion
+        | Command::Docs
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Config
+        | Command::Fetch => None,
+    }
+}
+
+fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mut FamilyRun) {
+    let result = run_security(&SecurityInputs {
+        workspace: audit.workspace,
+        runner: audit.runner,
+        temp_dir: audit.temp_dir,
+        pid: audit.pid,
+        nonce: audit.nonce,
+        sets: audit.sets,
+        scopes: audit.effective,
+        excludes: audit.excludes,
+        fail_on: invocation.fail_on,
+        unowned: audit.unowned,
+        today: audit.today,
+        offline: invocation.offline,
+        query_runner: audit.query_runner,
+        startup: &invocation.bazel_startup_options,
+        bazel_options: invocation.raw_bazel_options(),
+    });
+    if let Some((specs, reason, expires)) = accept_request(invocation) {
+        run.accepted = Some(accept_security(
+            audit.workspace,
+            &Acceptance {
+                specs,
+                reason,
+                expires,
+                today: audit.today,
+            },
+            &result.candidates,
+            &result.uncovered_sets,
+        ));
+    }
+    for tool in ["gitleaks", "trivy", "vuln"] {
+        run.sarif_tools.extend([tool.to_owned()]);
+    }
+    run.diagnostics.extend(result.diagnostics);
+    run.record(
+        dx_audit::AuditFamily::Security,
+        result.status,
+        result.detail,
+        result.code,
+    );
+}
+
+fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mut FamilyRun) {
+    let result = run_license(
+        audit.workspace,
+        audit.sets,
+        audit.effective,
+        invocation.fail_on,
+        audit.today,
+        &CrateLicenseBuild {
+            bazel_options: invocation.raw_bazel_options(),
+            nonce: audit.nonce,
+            offline: invocation.offline,
+            pid: audit.pid,
+            runner: audit.runner,
+            startup: &invocation.bazel_startup_options,
+            temp_dir: audit.temp_dir,
+        },
+    );
+    if let Some((specs, reason, expires)) = accept_request(invocation) {
+        run.accepted = Some(accept_license(
+            audit.workspace,
+            &Acceptance {
+                specs,
+                reason,
+                expires,
+                today: audit.today,
+            },
+            &result.candidates,
+        ));
+    }
+    run.sarif_tools.extend(["license".to_owned()]);
+    run.licensed = result.licensed;
+    run.diagnostics.extend(result.diagnostics);
+    run.record(
+        dx_audit::AuditFamily::License,
+        result.status,
+        result.detail,
+        result.code,
+    );
+}
+
+pub(crate) fn audit_request(
+    invocation: &Invocation,
+    family: dx_audit::AuditFamily,
+) -> dx_audit::AuditRequest {
+    dx_audit::AuditRequest {
+        families: vec![family],
+        scope: if invocation.targets.is_empty() && !invocation.is_affected_plan() {
+            dx_audit::AuditScope::Default
+        } else {
+            dx_audit::AuditScope::Only(invocation.targets.clone())
+        },
+    }
+}
+
+pub(crate) fn run_families(
+    invocation: &Invocation,
+    request: &dx_audit::AuditRequest,
+    inputs: &AuditInputs<'_>,
+) -> FamilyRun {
+    let mut run = FamilyRun::default();
+    for family in &request.families {
+        match *family {
+            dx_audit::AuditFamily::Security => run_security_family(invocation, inputs, &mut run),
+            dx_audit::AuditFamily::License => run_license_family(invocation, inputs, &mut run),
+        }
+    }
+    run
+}

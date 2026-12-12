@@ -8,7 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_path::host::{Arch, Os, host_arch};
+use dx_path::host::{Arch, Os, home_for, home_var, host_arch};
 use dx_process_core::capture;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
@@ -289,8 +289,9 @@ pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>,
     {
         return Ok(Some(xdg.join("dx")));
     }
-    let name = if windows { "USERPROFILE" } else { "HOME" };
-    let Some(home) = non_empty(name).map(PathBuf::from) else {
+    let os = if windows { Os::Windows } else { Os::Linux };
+    let name = home_var(os);
+    let Some(home) = home_for(env_get, os).map(PathBuf::from) else {
         return Ok(None);
     };
     if !home.has_root() {

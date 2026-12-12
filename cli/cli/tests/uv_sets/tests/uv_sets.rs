@@ -153,10 +153,7 @@ with zipfile.ZipFile(path, "w") as z:
             let bin = ambient.join("bin");
             fs::create_dir_all(&bin).expect("bin dir");
             for tool in ["uv", "bazel"] {
-                dx_testing::copy_executable(
-                    &env_file("DX_STUB_TOOL"),
-                    &bin.join(dx_path::host::host_filename(tool)),
-                );
+                drop(dx_testing::stub_tool(&bin, tool));
             }
             Self {
                 _guard: guard,

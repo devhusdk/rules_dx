@@ -436,9 +436,6 @@ fn holding_forwards_every_runner_call() {
 fn tool_version_returns_the_first_line() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-runner-version");
-    let tool = scratch
-        .path()
-        .join(dx_path::host::host_filename("version-line"));
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &tool);
+    let tool = dx_testing::stub_tool(scratch.path(), "version-line");
     assert_eq!(runner().tool_version(&tool).as_deref(), Some("tool 1.2.3"));
 }

@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn stub_program(dir: &Path, mode: &str) -> String {
-    let name = dx_path::host::host_filename(mode);
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &dir.join(&name));
-    name
+    dx_testing::stub_tool(dir, mode)
+        .file_name()
+        .expect("stub file name")
+        .to_string_lossy()
+        .into_owned()
 }
 
 const GOOD: &str = "program=_main/bin/php\narg=-n\narg=-d\narg=memory_limit=64M\npath=_main/x.phar\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n";

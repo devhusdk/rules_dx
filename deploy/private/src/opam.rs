@@ -564,9 +564,7 @@ mod tests {
     }
 
     fn stub_opam(dir: &Path, mode: &str) -> std::path::PathBuf {
-        let stub = dir.join(dx_path::host::host_filename(mode));
-        dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
-        stub
+        dx_testing::stub_tool(dir, mode)
     }
 
     #[test]

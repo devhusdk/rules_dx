@@ -10,15 +10,10 @@ use std::fs;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
 
-pub(crate) fn stub_tool(dir: &Path, mode: &str) -> PathBuf {
-    let stub = dir.join(dx_path::host::host_filename(mode));
-    dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &stub);
-    stub
-}
+pub(crate) use dx_testing::stub_tool;
 
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
 

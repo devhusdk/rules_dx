@@ -660,7 +660,7 @@ mod tests {
                 dx_testing::write_at(
                     dir,
                     &format!("crates/{name}/{}", Ecosystem::Cargo.manifest_name()),
-                    &format!("[package]\nname = \"{name}\"\nlicense = \"{license}\"\n"),
+                    format!("[package]\nname = \"{name}\"\nlicense = \"{license}\"\n"),
                 )
             });
         ShippedCrate {
@@ -833,7 +833,7 @@ mod tests {
                  "source": "host"},
             ],
         });
-        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", &doc.to_string());
+        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", doc.to_string());
         let licenses = dx_testing::write_at(dir.path(), "license.toml", "\n");
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
@@ -1172,8 +1172,8 @@ expires = "2099-01-01"
             }],
             "inventory_texts": fetched(dir.path(), &words),
         });
-        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", &doc.to_string());
-        let licenses = dx_testing::write_at(dir.path(), "license.toml", &inventory_policy(&words));
+        let shipped_json = dx_testing::write_at(dir.path(), "shipped.json", doc.to_string());
+        let licenses = dx_testing::write_at(dir.path(), "license.toml", inventory_policy(&words));
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &licenses, &manifest, &texts, None).expect("writes");

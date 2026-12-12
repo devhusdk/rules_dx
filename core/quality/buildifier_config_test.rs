@@ -25,7 +25,7 @@ mod tests {
         let config = env_files("CONFIGS").into_iter().next().expect("config");
         let scratch = dx_test_scratch::scratch("dx-buildifier-parity-").expect("scratch");
         let dir = scratch.path().to_path_buf();
-        write(&dir.join(".buildifier.json"), &read(&config));
+        write(&dir.join(".buildifier.json"), read(&config));
         let build = dir.join("BUILD.bazel");
         write(&build, UNSORTED);
         let files = [build.as_path()];

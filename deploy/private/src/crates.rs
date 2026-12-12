@@ -1408,7 +1408,7 @@ mod tests {
         let _unused7 = dx_testing::write_at(
             &consumer,
             ".cargo/config.toml",
-            &format!(
+            format!(
                 "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\ndirectory = \"{}\"\n",
                 house
                     .join("vendor")

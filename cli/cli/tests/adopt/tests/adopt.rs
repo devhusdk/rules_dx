@@ -210,7 +210,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         .expect("MODULE.bazel pins rules_dx")
         .to_owned();
     let older = "0.0.0-older";
-    write(&module_file, &module.replace(&built, older));
+    write(&module_file, module.replace(&built, older));
     let check = dx_with_env(&root, &home, &["upgrade", "--to", &built], &env);
     assert_eq!(check.code, 1i32, "{}", check.stderr);
     assert!(check.stderr.contains("upgrade_pending"), "{}", check.stderr);

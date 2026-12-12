@@ -141,11 +141,11 @@ with zipfile.ZipFile(path, "w") as z:
             write(&root.join("MODULE.bazel"), MODULE);
             write(
                 &root.join(FRONTEND).join("pyproject.toml"),
-                &pyproject("frontend", ">=3.9", Some(&index.url)),
+                pyproject("frontend", ">=3.9", Some(&index.url)),
             );
             write(
                 &root.join(WORKER).join("pyproject.toml"),
-                &pyproject("worker", ">=3.9", None),
+                pyproject("worker", ">=3.9", None),
             );
             write(&ambient.join("home/.config/uv/uv.toml"), HOSTILE_CONFIG);
             write(&ambient.join("xdg/uv/uv.toml"), HOSTILE_CONFIG);
@@ -266,7 +266,7 @@ with zipfile.ZipFile(path, "w") as z:
     fn assert_stale_and_refused(consumer: &Consumer, frontend: &[u8]) {
         write(
             &consumer.root.join(FRONTEND).join("pyproject.toml"),
-            &pyproject("frontend", ">=3.10", Some(&consumer.index.url)),
+            pyproject("frontend", ">=3.10", Some(&consumer.index.url)),
         );
         let stale = consumer.dx(&["update"], None);
         assert_code(&stale, 1);
@@ -407,7 +407,7 @@ with zipfile.ZipFile(path, "w") as z:
         );
         write(
             &consumer.root.join(FRONTEND).join("pyproject.toml"),
-            &pyproject_with(
+            pyproject_with(
                 "frontend",
                 ">=3.9",
                 Some(&consumer.index.url),

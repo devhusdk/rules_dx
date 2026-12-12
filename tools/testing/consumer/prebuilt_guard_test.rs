@@ -191,17 +191,17 @@ fn write_guard_packages(
     let wrapper = case.root().join("dx_prebuilt_guard");
     dx_testing::write(
         &wrapper.join("defs.bzl"),
-        &wrapper_bzl("@rules_dx", check, docs),
+        wrapper_bzl("@rules_dx", check, docs),
     );
-    dx_testing::write(&wrapper.join("BUILD.bazel"), &wrapper_build(targets));
+    dx_testing::write(&wrapper.join("BUILD.bazel"), wrapper_build(targets));
     let target_guard = case.root().join("dx_target_guard");
     dx_testing::write(
         &target_guard.join("defs.bzl"),
-        &target_guard_bzl("@rules_dx"),
+        target_guard_bzl("@rules_dx"),
     );
     dx_testing::write(
         &target_guard.join("BUILD.bazel"),
-        &target_guard_build(target_roots),
+        target_guard_build(target_roots),
     );
 }
 
@@ -390,13 +390,13 @@ fn stub_pins(
                 .and_then(|()| fs::write(&stub, archive))
                 .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));
         } else {
-            dx_testing::write(&stub, &format!("stub {tool}\n"));
+            dx_testing::write(&stub, format!("stub {tool}\n"));
         }
         pin(tool, &stub, os, cpu);
     }
     for (tool, keys) in targeted {
         let stub = stubs.join(tool);
-        dx_testing::write(&stub, &format!("stub {tool}\n"));
+        dx_testing::write(&stub, format!("stub {tool}\n"));
         for target_key in keys {
             let (os, cpu) = release_platform(target_key)
                 .unwrap_or_else(|| panic!("{tool}: registry key {target_key}"));

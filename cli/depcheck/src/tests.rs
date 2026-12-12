@@ -2675,7 +2675,7 @@ fn ruby_consistency_accepts_pessimistic() {
         );
         dx_testing::write(
             &dir.path().join("Gemfile.lock"),
-            &format!("GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec ({locked})\n"),
+            format!("GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec ({locked})\n"),
         );
         let mut out = String::new();
         let mut err = String::new();

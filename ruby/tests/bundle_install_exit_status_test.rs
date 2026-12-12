@@ -42,7 +42,7 @@ mod tests {
     fn render(template: &str, work: &Path, ruby: &str, binstubs: &str) -> bool {
         let _unused = fs::remove_dir_all(work);
         fs::create_dir_all(work.join("bundle")).expect("create bundle dir");
-        write(&work.join("install.sh"), &expand(template, ruby, binstubs));
+        write(&work.join("install.sh"), expand(template, ruby, binstubs));
         install(work)
     }
 

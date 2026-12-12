@@ -213,7 +213,7 @@ exit "${PROBE_EXIT:-0}"
         let parent_manifest = write_at(
             &parent,
             "parent.runfiles_manifest",
-            &format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
+            format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
         );
         let (run, entry, _) = run_launcher(
             dir,
@@ -277,7 +277,7 @@ fn staged(dir: &Path, name: &str, entry_key: &str) -> Fixture {
     let _written = write_at(
         dir,
         &format!("{name}.launcher.txt"),
-        &format!(
+        format!(
             "entry={entry_key}\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\nnode_option=--preserve-symlinks-main\n"
         ),
     );
@@ -487,7 +487,7 @@ fn a_key_below_a_mapped_directory_resolves() {
     let _written = write_at(
         dir,
         "tool.exe.runfiles_manifest",
-        &format!(
+        format!(
             "{}{}{}_main/pkg {}\n",
             manifest_line("_main/node/node", &fix.node),
             manifest_line("_main/patches/bootstrap.cjs", &fix.patches),
@@ -512,7 +512,7 @@ fn a_dotted_key_below_a_mapped_directory_resolves() {
     let _written2 = write_at(
         dir,
         "tool.exe.runfiles_manifest",
-        &format!(
+        format!(
             "{}{}{}_main/pkg {}\n",
             manifest_line("_main/node/node", &fix.node),
             manifest_line("_main/patches/bootstrap.cjs", &fix.patches),
@@ -542,7 +542,7 @@ fn a_missing_file_below_a_mapped_directory_says_so() {
     let _written2 = write_at(
         dir,
         "tool.exe.runfiles_manifest",
-        &format!(
+        format!(
             "{}{}{}_main/pkg {}\n",
             manifest_line("_main/node/node", &fix.node),
             manifest_line("_main/patches/bootstrap.cjs", &fix.patches),

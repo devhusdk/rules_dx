@@ -1448,7 +1448,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_main/pkg/tool.bat {}\n_main/pkg/both.exe {}\n_main/pkg/both {}\n",
                 launcher.display(),
                 launcher.display(),
@@ -1483,7 +1483,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 " _main/pkg/a\\sb.txt {}\n _main/pkg/c\\nd {}\n_main/pkg/plain.txt {}\n",
                 spaced.to_string_lossy().replace('\\', "\\b"),
                 escaped.to_string_lossy().replace('\\', "\\b"),
@@ -1520,7 +1520,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_main/pkg/stale.txt {}\n",
                 dir.path().join("gone.txt").display()
             ),
@@ -1607,7 +1607,7 @@ mod tests {
         let manifest = write_at(
             dir.path(),
             "MANIFEST",
-            &format!(
+            format!(
                 "_repo_mapping {}\ndep+1.0.0+/pkg/data.txt {}\n",
                 mapping.display(),
                 data.display()

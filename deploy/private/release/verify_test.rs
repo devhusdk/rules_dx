@@ -105,7 +105,7 @@ mod tests {
         let untyped = write_at(
             dir.path(),
             "untyped.provenance.json",
-            &read(&provenance).replace(
+            read(&provenance).replace(
                 "https://slsa.dev/provenance/v1",
                 "https://slsa.dev/provenance",
             ),
@@ -163,7 +163,7 @@ mod tests {
         let redacted = write_at(
             dir.path(),
             "redacted.NOTICE",
-            &text.replace(&probe, "REDACTED"),
+            text.replace(&probe, "REDACTED"),
         );
         let error = notice_verify_files(&redacted, &manifest, &texts)
             .expect_err("a NOTICE missing license words must not pass");
@@ -204,7 +204,7 @@ mod tests {
         let drifted = write_at(
             dir.path(),
             "drifted.manifest",
-            &format!(
+            format!(
                 "{}demo-lib-c|maven|3.0.0|MIT|absent.txt|{}\n",
                 read(&manifest),
                 "0".repeat(64)
@@ -271,7 +271,7 @@ mod tests {
         let tampered = write_at(
             dir.path(),
             "tampered.source.json",
-            &text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9"),
+            text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9"),
         );
         let err = bcr_candidate_error(&read(&tampered), "rules_dx", CANDIDATE_VERSION, &digest)
             .expect_err("a tampered url must not pass");

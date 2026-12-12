@@ -1,6 +1,7 @@
 """Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
 
 load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+load("@rules_dx//core:platform_key.bzl", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 
@@ -46,7 +47,7 @@ def has(ctx, constraint):
 
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""
-    if not has(ctx, ctx.attr._ios):
+    if not target_is_os(ctx, "_ios"):
         return ""
     environment = "simulator" if has(ctx, ctx.attr._simulator) else "device"
     if has(ctx, ctx.attr._arm64):

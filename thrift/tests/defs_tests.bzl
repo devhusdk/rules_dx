@@ -1,11 +1,12 @@
 """Analysis tests for thrift_library."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:defs.bzl", "target_test")
 load("//thrift/private:codegen.bzl", "thrift_cc_library", "thrift_rust_library")
 load("//thrift/private:defs.bzl", "ThriftInfo", "thrift_library")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _closure_impl(env, target):
     info = target[ThriftInfo]
@@ -20,7 +21,7 @@ _closure_test = target_test(_closure_impl)
 
 def _chain_impl(env, target):
     info = target[ThriftInfo]
-    symlinks = [a for a in analysistest.target_actions(env) if a.mnemonic == "Symlink"]
+    symlinks = actions_with_mnemonic(env, "Symlink")
     asserts.equals(env, ["leaf.thrift"], [f.basename for a in symlinks for f in a.outputs.to_list()])
     asserts.equals(env, ["base.thrift", "leaf.thrift", "top.thrift"], sorted([f.basename for f in info.staged.to_list()]))
     asserts.equals(env, 1, len(info.stage_roots.to_list()))

@@ -1,10 +1,11 @@
 """Analysis test for the PATH of the Elixir and Erlang docs dump actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.equals(env, 1, len(actions), ctx.attr.mnemonic + " actions")
     for action in actions:
         path = action.env.get("PATH", "")

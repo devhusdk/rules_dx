@@ -1,10 +1,11 @@
 """Analysis tests for what the Elixir compile action is given."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _compile_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "ELIXIRC"]
+    actions = actions_with_mnemonic(env, "ELIXIRC")
     asserts.equals(env, 1, len(actions), "expected one ELIXIRC action")
     action = actions[0]
     inputs = [f.short_path for f in action.inputs.to_list()]

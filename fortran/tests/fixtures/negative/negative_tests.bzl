@@ -2,10 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _has_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "FortranCompile"]
+    actions = actions_with_mnemonic(env, "FortranCompile")
     actions = [a for a in actions if [f for f in a.inputs.to_list() if f.basename == ctx.attr.src]]
     asserts.equals(env, 1, len(actions), "expected one FortranCompile action for " + ctx.attr.src)
     inputs = [f.short_path for f in actions[0].inputs.to_list()]

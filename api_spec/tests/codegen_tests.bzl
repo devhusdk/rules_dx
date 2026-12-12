@@ -1,10 +1,11 @@
 """Analysis tests of the OpenAPI client actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _go_client_action_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "OpenapiGoClient"]
+    actions = actions_with_mnemonic(env, "OpenapiGoClient")
     asserts.true(env, len(actions) > 0, "no OpenapiGoClient action")
     action = actions[0]
     asserts.equals(env, {"GOFLAGS": "-mod=mod", "GOPROXY": "off"}, action.env)

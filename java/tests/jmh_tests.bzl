@@ -2,10 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _compile_flag_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.true(env, actions, "no %s action" % ctx.attr.mnemonic)
     for action in actions:
         asserts.true(env, ctx.attr.flag in action.argv, "%s is not an argument of %s" % (ctx.attr.flag, ctx.attr.mnemonic))

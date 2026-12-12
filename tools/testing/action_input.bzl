@@ -2,12 +2,13 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    actions = actions_with_mnemonic(env, ctx.attr.mnemonic)
     asserts.equals(env, 1, len(actions), "expected one " + ctx.attr.mnemonic + " action")
     inputs = [f.short_path for f in actions[0].inputs.to_list()]
     found = [p for p in inputs if p.endswith("/" + ctx.attr.file)]

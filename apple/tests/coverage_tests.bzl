@@ -5,6 +5,7 @@ load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("//apple/private/bundle:defs.bzl", "EXTRA_TOOLCHAINS_SETTING", "apple_extra_toolchains")
 load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _PROFILE_FLAG = "-fprofile-instr-generate"
 
@@ -21,7 +22,7 @@ _APPLE_CELL = {
 }
 
 def _profiled_links(env):
-    links = [action for action in analysistest.target_actions(env) if action.mnemonic == "ObjcLink"]
+    links = actions_with_mnemonic(env, "ObjcLink")
     asserts.true(env, len(links) > 0, "want at least one ObjcLink action")
     return [link for link in links if _PROFILE_FLAG in link.argv]
 

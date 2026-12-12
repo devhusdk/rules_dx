@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//core/modules:versions.bzl", "JAVA_MAJOR")
 load("//core/private/testing:defs.bzl", "target_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _multiplex_sandboxing_impl(env, target):
     toolchain = target[java_common.JavaToolchainInfo]
@@ -24,7 +25,7 @@ java_coverage_sandboxing_test = target_test(
 
 def _patched_jar_runtime_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "PatchJar"]
+    actions = actions_with_mnemonic(env, "PatchJar")
     asserts.equals(env, 1, len(actions), "expected one PatchJar action")
     java = actions[0].argv[0]
     asserts.true(env, "remotejdk%s_" % JAVA_MAJOR in java, "PatchJar runs %s, not remotejdk_%s" % (java, JAVA_MAJOR))

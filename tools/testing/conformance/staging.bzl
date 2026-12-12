@@ -1,6 +1,7 @@
 """Shared analysis tests that include staging hides undeclared schemas and roots every staged input."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def undeclared_input_test(mnemonic, extension, noun = "include"):
     """Returns an analysistest rule asserting the mnemonic action sees the declared lost schema and not the undeclared hidden one; noun names the dependency kind in failures."""
@@ -9,7 +10,7 @@ def undeclared_input_test(mnemonic, extension, noun = "include"):
 
     def _impl(ctx):
         env = analysistest.begin(ctx)
-        action = [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic][0]
+        action = actions_with_mnemonic(env, mnemonic)[0]
         names = [f.basename for f in action.inputs.to_list()]
         asserts.true(env, lost in names, "declared schema missing: " + str(names))
         asserts.false(env, hidden in names, "undeclared " + noun + " is readable: " + str(names))

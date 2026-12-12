@@ -10,6 +10,7 @@ load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -114,7 +115,7 @@ def erlang_escript_nif_refusal_test(name, target, message, **kwargs):
 
 def _release_layout_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "ErlangRelease"]
+    actions = actions_with_mnemonic(env, "ErlangRelease")
     asserts.equals(env, 1, len(actions), "expected one ErlangRelease action")
     argv = actions[0].argv
     for path in ctx.attr.paths:

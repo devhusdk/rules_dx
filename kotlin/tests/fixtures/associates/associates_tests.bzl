@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_java//java:defs.bzl", "JavaInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _FRIENDS = "--kotlin_friend_paths"
 
@@ -11,7 +12,7 @@ def _friend_path_impl(ctx):
     associate = ctx.attr.associate
     asserts.true(env, KtJvmInfo in associate, "%s has no KtJvmInfo" % associate.label)
     jars = [jar.short_path for jar in associate[JavaInfo].compile_jars.to_list()]
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "KotlinCompile"]
+    actions = actions_with_mnemonic(env, "KotlinCompile")
     asserts.true(env, actions, "no KotlinCompile action")
     for action in actions:
         argv = action.argv

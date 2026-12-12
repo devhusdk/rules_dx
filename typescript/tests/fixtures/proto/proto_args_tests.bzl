@@ -3,10 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "TsProto"]
+    actions = actions_with_mnemonic(env, "TsProto")
     asserts.equals(env, 1, len(actions))
     argv = actions[0].argv
     flags = [i for i, arg in enumerate(argv) if arg == "--descriptor_set_in"]

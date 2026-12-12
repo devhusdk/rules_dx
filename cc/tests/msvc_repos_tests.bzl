@@ -1,6 +1,6 @@
 """MSVC hub repository coverage."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
 load("//cc/private/toolchain/msvc:repos.bzl", "LICENSE_URL", "RUNTIME_DIRECTORIES", "SDK_DIRECTORIES", "UNACCEPTED", "VCRUNTIME_NOTICE_FILE", "cell_files", "hub_build", "vcruntime_notice")
@@ -8,6 +8,7 @@ load("//cc/private/toolchain/msvc:unaccepted.bzl", "msvc_unaccepted_directory")
 load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test", "target_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 _VC = "windows_support++msvc_runtime+msvc_runtime"
 _SDK = "windows_support++windows_sdk+windows_sdk"
@@ -101,14 +102,14 @@ def _unaccepted_directory_impl(env, target):
     asserts.equals(env, 1, len(files))
     asserts.equals(env, files[0].dirname, directory.path)
     asserts.equals(env, files, directory.transitive_files.to_list())
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "DxLicenseUnaccepted"]
+    actions = actions_with_mnemonic(env, "DxLicenseUnaccepted")
     asserts.equals(env, 1, len(actions))
     action = actions[0]
     asserts.equals(env, files, action.outputs.to_list())
     asserts.true(env, action.argv[0].endswith("/cat") or action.argv[0].endswith("/cat.exe"), action.argv[0])
     asserts.equals(env, files[0].path, action.argv[-1])
     asserts.true(env, action.argv[-2].endswith(".txt"), action.argv[-2])
-    writes = [a for a in analysistest.target_actions(env) if a.mnemonic == "FileWrite"]
+    writes = actions_with_mnemonic(env, "FileWrite")
     asserts.equals(env, [UNACCEPTED + "\n"], [a.content for a in writes])
 
 _unaccepted_directory_test = target_test(_unaccepted_directory_impl)

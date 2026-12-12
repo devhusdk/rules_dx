@@ -6,6 +6,7 @@ load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_do
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/private:pins_data.bzl", "PINS")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_WINDOWS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_windows_stub_build")
 
@@ -50,7 +51,7 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
 
 def _tool_inputs_impl(ctx):
     env = analysistest.begin(ctx)
-    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "SwiftCompile"]
+    actions = actions_with_mnemonic(env, "SwiftCompile")
     asserts.true(env, len(actions) > 0, "no SwiftCompile action")
     for action in actions:
         inputs = [file.path for file in action.inputs.to_list()]

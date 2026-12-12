@@ -1338,6 +1338,15 @@ pub fn write(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn write_at(root: &Path, rel: &str, text: &str) -> PathBuf {
+    let path = root.join(rel);
+    write(&path, text);
+    path
+}
+
 #[inline]
 pub fn write_json(path: &Path, value: &serde_json::Value) -> Result<(), String> {
     dx_atomic_fs::json::write_json(path, value).map_err(|err| err.to_string())

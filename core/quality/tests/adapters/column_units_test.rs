@@ -1,9 +1,10 @@
 use dx_testing::CommandExt as _;
 use dx_testing::env_file;
+use dx_testing::write_at;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_finding::common::FileFinding;
 use quality_parsers_markup::eslint::parse_eslint;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use dx_testing::serde_json::Value;
 use quality_adapter::place_finding;
@@ -39,12 +40,6 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
         code: output.status.code(),
         stdout,
     }
-}
-
-fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
-    let path = dir.join(name);
-    dx_testing::write(&path, text);
-    path
 }
 
 fn placed(findings: &[FileFinding], rule: &str, text: &str, context: &str) -> (u64, Option<u64>) {
@@ -155,8 +150,8 @@ fn eslint_columns_are_utf16_units() {
     let dir_guard = dx_test_scratch::scratch("eslint").unwrap();
     let dir = dir_guard.path();
     let text = "const s = \"\u{1F600}\u{e9}\"; missing();\n";
-    let file = write(dir, "a.js", text);
-    let config = write(
+    let file = write_at(dir, "a.js", text);
+    let config = write_at(
         dir,
         "eslint.config.mjs",
         "export default [{ rules: { \"no-undef\": \"error\" } }];\n",
@@ -181,8 +176,8 @@ fn pmd_sarif_columns_land_after_an_emoji() {
     let dir_guard = dx_test_scratch::scratch("pmd").unwrap();
     let dir = dir_guard.path();
     let text = "class B {\n  void f() { String s = \"\u{1F600}\u{e9}\"; int unused = (1) + s.length(); }\n}\n";
-    let file = write(dir, "B.java", text);
-    let ruleset = write(
+    let file = write_at(dir, "B.java", text);
+    let ruleset = write_at(
         dir,
         "ruleset.xml",
         "<?xml version=\"1.0\"?>\n<ruleset name=\"t\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\">\n  <description>t</description>\n  <rule ref=\"category/java/codestyle.xml/UselessParentheses\"/>\n</ruleset>\n",

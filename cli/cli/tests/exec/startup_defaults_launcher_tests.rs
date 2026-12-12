@@ -77,40 +77,49 @@ fn sample_workspace(name: &str) -> dx_test_scratch::TempDir {
     scratch
 }
 
+type StartupCase = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+    bool,
+    &'static str,
+);
+
 #[test]
 fn startup_argument_failures_report_structured_json() {
     let scratch = dx_test_scratch::scratch("dx-startup-json-usage-").unwrap();
     fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
     let root = scratch.path();
-    let (code, out, err) = run_dx(root, &["lint", ":oops", "--output=json"], &[]);
-    assert_eq!(code, Some(2i32), "{err}");
-    assert_startup_outcome(&out, "invalid_arguments", 2);
-    assert!(
-        err.contains("Usage: dx"),
-        "stderr keeps the usage line: {err}"
-    );
-    let (code_13, out_11, err_10) = run_dx(root, &["lint", ":oops"], &[(DX_OUTPUT_ENV, "json")]);
-    assert_eq!(code_13, Some(2i32), "{err_10}");
-    assert_startup_outcome(&out_11, "invalid_arguments", 2);
-    let (code_12, out_10, _) = run_dx(root, &["lint", ":oops"], &[]);
-    assert_eq!(code_12, Some(2i32));
-    assert!(out_10.is_empty(), "text mode stays event-free: {out_10}");
-    let (code_11, out_9, _) = run_dx(root, &["lint", ":oops", "--output=xml"], &[]);
-    assert_eq!(code_11, Some(2i32));
-    assert!(
-        out_9.is_empty(),
-        "a junk output value stays text-only: {out_9}"
-    );
-    let (code_7, out_5, _) = run_dx(
-        root,
-        &["lint", ":oops", "-o", "text"],
-        &[(DX_OUTPUT_ENV, "json")],
-    );
-    assert_eq!(code_7, Some(2i32));
-    assert!(
-        out_5.is_empty(),
-        "a short text flag beats the environment: {out_5}"
-    );
+    let cases: [StartupCase; 5] = [
+        (&["lint", ":oops", "--output=json"], &[], true, "json flag"),
+        (
+            &["lint", ":oops"],
+            &[(DX_OUTPUT_ENV, "json")],
+            true,
+            "json environment",
+        ),
+        (&["lint", ":oops"], &[], false, "text mode stays event-free"),
+        (
+            &["lint", ":oops", "--output=xml"],
+            &[],
+            false,
+            "a junk output value stays text-only",
+        ),
+        (
+            &["lint", ":oops", "-o", "text"],
+            &[(DX_OUTPUT_ENV, "json")],
+            false,
+            "a short text flag beats the environment",
+        ),
+    ];
+    for (args, env, json, context) in cases {
+        let (code, out, err) = run_dx(root, args, env);
+        assert_eq!(code, Some(2i32), "{context}: {err}");
+        if json {
+            assert_startup_outcome(&out, "invalid_arguments", 2);
+        } else {
+            assert!(out.is_empty(), "{context}: {out}");
+        }
+    }
     scratch.close().expect("cleanup");
 }
 

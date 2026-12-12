@@ -2,6 +2,7 @@
 mod tests {
     use dx_testing::env_file;
     use dx_testing::read;
+    use dx_testing::write_at;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -15,12 +16,6 @@ mod tests {
     fn scratch() -> dx_test_scratch::TempDir {
         dx_test_scratch::scratch("dx-release-verify-")
             .unwrap_or_else(|error| panic!("test scratch: {error}"))
-    }
-
-    fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
-        let path = dir.join(name);
-        fs::write(&path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-        path
     }
 
     fn write_bytes(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -94,7 +89,7 @@ mod tests {
                 forged_text, text,
                 "the provenance names an allowlisted builder"
             );
-            let forged = write(dir.path(), "forged.provenance.json", &forged_text);
+            let forged = write_at(dir.path(), "forged.provenance.json", &forged_text);
             let error = sbom_verify_files(&artifact, &spdx, &forged, PROVENANCE_BUILDER_RELEASE)
                 .expect_err("a forged builder must not pass");
             let shown = error.to_string();
@@ -107,7 +102,7 @@ mod tests {
     fn provenance_without_the_slsa_predicate_fails() {
         let dir = scratch();
         let (artifact, spdx, provenance) = sbom_inputs();
-        let untyped = write(
+        let untyped = write_at(
             dir.path(),
             "untyped.provenance.json",
             &read(&provenance).replace(
@@ -141,7 +136,7 @@ mod tests {
             without_entry, text,
             "the demo NOTICE carries two entry headers"
         );
-        let stripped = write(dir.path(), "stripped.NOTICE", &without_entry);
+        let stripped = write_at(dir.path(), "stripped.NOTICE", &without_entry);
         let error = notice_verify_files(&stripped, &manifest, &texts)
             .expect_err("a NOTICE missing an entry header must not pass");
         assert!(
@@ -165,7 +160,7 @@ mod tests {
             text.contains(&probe),
             "the demo NOTICE carries the first entry's words"
         );
-        let redacted = write(
+        let redacted = write_at(
             dir.path(),
             "redacted.NOTICE",
             &text.replace(&probe, "REDACTED"),
@@ -191,7 +186,7 @@ mod tests {
             drifted, text,
             "the demo NOTICE carries the demo-lib-b header"
         );
-        let drifted = write(dir.path(), "drifted.NOTICE", &drifted);
+        let drifted = write_at(dir.path(), "drifted.NOTICE", &drifted);
         let error = notice_verify_files(&drifted, &manifest, &texts)
             .expect_err("a NOTICE with drifted license words must not pass");
         assert!(
@@ -206,7 +201,7 @@ mod tests {
     fn an_inventory_entry_without_license_words_fails() {
         let dir = scratch();
         let (notice, manifest, texts) = notice_inputs();
-        let drifted = write(
+        let drifted = write_at(
             dir.path(),
             "drifted.manifest",
             &format!(
@@ -273,7 +268,7 @@ mod tests {
             error.to_string().contains("strip_prefix mismatch"),
             "got {error}"
         );
-        let tampered = write(
+        let tampered = write_at(
             dir.path(),
             "tampered.source.json",
             &text.replace("v1.2.3-rc1/rules_dx-1.2.3-rc1", "v9.9.9/rules_dx-9.9.9"),
@@ -288,7 +283,7 @@ mod tests {
         let dir = scratch();
         let (source, digest) = candidate_source(dir.path());
         let text = read(&source);
-        let cut = write(
+        let cut = write_at(
             dir.path(),
             "cut.source.json",
             text.get(..text.len() / 2)

@@ -6,7 +6,8 @@ mod probe {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use super::{staged, write};
+    use super::staged;
+    use dx_testing::write_at;
 
     const SCRIPT: &str = r#"#!/bin/sh
 out="${PROBE_OUT:?}"
@@ -41,7 +42,7 @@ exit "${PROBE_EXIT:-0}"
         cwd: Option<&Path>,
     ) -> (Run, PathBuf, PathBuf) {
         let fix = staged(dir, name, entry_key);
-        let _written = write(dir, "node/node", SCRIPT);
+        let _written = write_at(dir, "node/node", SCRIPT);
         set_executable(&fix.node);
         let launcher = declared("DX_JS_LAUNCHER");
         link(&launcher, &fix.exe);
@@ -208,8 +209,8 @@ exit "${PROBE_EXIT:-0}"
         let dir = scratch.path();
         let parent = dir.join("parent");
         fs::create_dir_all(&parent).expect("parent");
-        let parent_entry = write(&parent, "pkg/bin/parent.mjs", "parent\n");
-        let parent_manifest = write(
+        let parent_entry = write_at(&parent, "pkg/bin/parent.mjs", "parent\n");
+        let parent_manifest = write_at(
             &parent,
             "parent.runfiles_manifest",
             &format!("_main/pkg/bin/tool.mjs {}\n", parent_entry.display()),
@@ -243,6 +244,7 @@ use std::path::{Path, PathBuf};
 
 use core::fmt::Write as _;
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
+use dx_testing::write_at;
 use std::fs;
 
 struct Fixture {
@@ -267,12 +269,12 @@ fn manifest_line(key: &str, target: &Path) -> String {
 
 fn staged(dir: &Path, name: &str, entry_key: &str) -> Fixture {
     let relative = entry_key.strip_prefix("_main/").unwrap_or(entry_key);
-    let exe = write(dir, &format!("{name}.exe"), "launcher\n");
-    let entry = write(dir, relative, "export default 1;\n");
-    let node = write(dir, "node/node", "runtime\n");
-    let patches = write(dir, "patches/bootstrap.cjs", "patches\n");
-    let wrapper = write(dir, "wrap/node", "wrapper\n");
-    let _written = write(
+    let exe = write_at(dir, &format!("{name}.exe"), "launcher\n");
+    let entry = write_at(dir, relative, "export default 1;\n");
+    let node = write_at(dir, "node/node", "runtime\n");
+    let patches = write_at(dir, "patches/bootstrap.cjs", "patches\n");
+    let wrapper = write_at(dir, "wrap/node", "wrapper\n");
+    let _written = write_at(
         dir,
         &format!("{name}.launcher.txt"),
         &format!(
@@ -286,7 +288,7 @@ fn staged(dir: &Path, name: &str, entry_key: &str) -> Fixture {
         manifest_line("_main/patches/bootstrap.cjs", &patches),
         manifest_line("_main/wrap/node", &wrapper),
     );
-    let _written2 = write(dir, &format!("{name}.exe.runfiles_manifest"), &manifest);
+    let _written2 = write_at(dir, &format!("{name}.exe.runfiles_manifest"), &manifest);
     Fixture {
         entry,
         exe,
@@ -316,7 +318,7 @@ fn a_descriptor_is_named_after_the_launcher() {
 fn a_descriptor_names_every_launch_input() {
     let scratch = dx_test_scratch::scratch("descriptor").unwrap();
     let dir = scratch.path();
-    let path = write(
+    let path = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/a/entry.mjs\nnode=_main/a/node\nrequire=_main/a/patches\nwrapper=_main/a/wrap\nnode_option=--preserve-symlinks-main\n",
@@ -340,7 +342,7 @@ fn an_incomplete_descriptor_names_the_missing_key() {
                 writeln!(body, "{key}=_main/a/{key}").expect("write");
             }
         }
-        let path = write(dir, "tool.launcher.txt", &body);
+        let path = write_at(dir, "tool.launcher.txt", &body);
         let error = descriptor(&path).expect_err("no key");
         let message = error.to_string();
         assert!(
@@ -355,7 +357,7 @@ fn an_incomplete_descriptor_names_the_missing_key() {
 fn a_repeated_single_key_fails() {
     let scratch = dx_test_scratch::scratch("repeated").unwrap();
     let dir = scratch.path();
-    let path = write(
+    let path = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/a\nentry=_main/b\nnode=_main/n\nrequire=_main/r\nwrapper=_main/w\n",
@@ -482,7 +484,7 @@ fn a_key_below_a_mapped_directory_resolves() {
     let scratch = dx_test_scratch::scratch("mapped-dir").unwrap();
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    let _written = write(
+    let _written = write_at(
         dir,
         "tool.exe.runfiles_manifest",
         &format!(
@@ -502,12 +504,12 @@ fn a_dotted_key_below_a_mapped_directory_resolves() {
     let scratch = dx_test_scratch::scratch("mapped-dotted").unwrap();
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    let _written = write(
+    let _written = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/pkg/./bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
-    let _written2 = write(
+    let _written2 = write_at(
         dir,
         "tool.exe.runfiles_manifest",
         &format!(
@@ -532,12 +534,12 @@ fn a_missing_file_below_a_mapped_directory_says_so() {
     let scratch = dx_test_scratch::scratch("mapped-absent").unwrap();
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    let _written = write(
+    let _written = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
-    let _written2 = write(
+    let _written2 = write_at(
         dir,
         "tool.exe.runfiles_manifest",
         &format!(
@@ -564,7 +566,7 @@ fn a_missing_file_below_a_mapped_directory_says_so() {
 fn a_launcher_without_a_descriptor_names_the_file_it_read() {
     let scratch = dx_test_scratch::scratch("no-descriptor").unwrap();
     let dir = scratch.path();
-    let exe = write(dir, "tool.exe", "launcher\n");
+    let exe = write_at(dir, "tool.exe", "launcher\n");
     let error = plan(&exe, &[]).expect_err("no descriptor");
     assert!(
         error
@@ -578,13 +580,13 @@ fn a_launcher_without_a_descriptor_names_the_file_it_read() {
 fn a_key_the_manifest_does_not_name_says_so() {
     let scratch = dx_test_scratch::scratch("absent-key").unwrap();
     let dir = scratch.path();
-    let exe = write(dir, "tool.exe", "launcher\n");
-    let _written = write(
+    let exe = write_at(dir, "tool.exe", "launcher\n");
+    let _written = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/absent.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
     );
-    let _written2 = write(dir, "tool.exe.runfiles_manifest", "_main/node/node /n\n");
+    let _written2 = write_at(dir, "tool.exe.runfiles_manifest", "_main/node/node /n\n");
     let error = plan(&exe, &[]).expect_err("no such key");
     let message = error.to_string();
     assert!(
@@ -601,8 +603,8 @@ fn a_key_the_manifest_does_not_name_says_so() {
 fn a_launcher_without_its_own_runfiles_says_so() {
     let scratch = dx_test_scratch::scratch("no-runfiles").unwrap();
     let dir = scratch.path();
-    let exe = write(dir, "tool.exe", "launcher\n");
-    let _written = write(
+    let exe = write_at(dir, "tool.exe", "launcher\n");
+    let _written = write_at(
         dir,
         "tool.launcher.txt",
         "entry=_main/pkg/bin/tool.mjs\nnode=_main/node/node\nrequire=_main/patches/bootstrap.cjs\nwrapper=_main/wrap/node\n",
@@ -644,10 +646,4 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
 
 fn lossy(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    dx_testing::write(&path, body);
-    path
 }

@@ -537,12 +537,19 @@ pub const fn server_died(code: i32) -> bool {
 
 #[inline]
 #[must_use]
-pub fn windows_env() -> Vec<(&'static str, String)> {
-    if !cfg!(windows) {
-        return Vec::new();
+pub const fn windows_env_keys(os: Os) -> &'static [&'static str] {
+    match os {
+        Os::Windows => &["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"],
+        _ => &[],
     }
-    ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"]
-        .into_iter()
+}
+
+#[inline]
+#[must_use]
+pub fn windows_env() -> Vec<(&'static str, String)> {
+    windows_env_keys(Os::host())
+        .iter()
+        .copied()
         .filter_map(|key| env::var(key).ok().map(|value| (key, value)))
         .collect()
 }

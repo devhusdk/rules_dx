@@ -1220,6 +1220,12 @@ pub fn windows_tool_dirs(
 
 #[must_use]
 #[inline]
+pub fn msvc_denies_apply(os: Os, msvc: bool) -> bool {
+    os == Os::Windows && msvc
+}
+
+#[must_use]
+#[inline]
 pub fn windows_msvc_denies(
     program_files: Option<&Path>,
     program_files_x86: Option<&Path>,
@@ -2928,7 +2934,10 @@ pub fn windows_own_run_accounts() -> Vec<String> {
         .collect()
 }
 
-fn windows_host_msvc_denies() -> Vec<PathBuf> {
+fn host_msvc_denies(os: Os, msvc: bool) -> Vec<PathBuf> {
+    if !msvc_denies_apply(os, msvc) {
+        return Vec::new();
+    }
     let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
     let program_files = windows_dir("ProgramFiles", || {
         Some(PathBuf::from(format!(r"{drive}\Program Files")))
@@ -3024,9 +3033,9 @@ fn run_all(
     let host = HostPaths::detect(Os::host());
     let mut isolation =
         Isolation::plan_with(Os::host(), &host, &shim_path, &keep, real_home.as_deref())?;
-    if cfg!(windows) && manifest.is_msvc() {
-        isolation.denies.extend(windows_host_msvc_denies());
-    }
+    isolation
+        .denies
+        .extend(host_msvc_denies(Os::host(), manifest.is_msvc()));
     let acl_started = Instant::now();
     let _acl_group = if cfg!(windows) {
         Some(AclGroup::setup(

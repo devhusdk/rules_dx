@@ -444,5 +444,5 @@ pub fn parse_args(args: &[String]) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "split_tests.rs"]
+#[path = "split_tests/mod.rs"]
 mod tests;

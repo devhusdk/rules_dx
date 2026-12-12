@@ -5,7 +5,6 @@ mod tests {
     use dx_testing::serde_json::Value;
     use std::env;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -36,7 +35,7 @@ mod tests {
         fs::create_dir_all(&moved).expect("create directory");
         let target = moved.join("moved.AppImage");
         let _copied = fs::copy(source, &target).expect("copy image");
-        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod");
+        dx_os_sys_core::fs::set_executable(&target).expect("chmod");
         (scratch_guard, target)
     }
 

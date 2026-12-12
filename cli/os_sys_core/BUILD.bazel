@@ -5,7 +5,13 @@ load("//rust/tests:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
-package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+package(
+    default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+        "//appimage/tests:__pkg__",
+        "//examples/shared-rust:__pkg__",
+        "//javascript/tests:__pkg__",
+    ],
+)
 
 rust_library(
     name = "dx_os_sys_core",

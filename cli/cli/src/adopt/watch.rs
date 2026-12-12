@@ -1065,7 +1065,7 @@ mod tests {
             Some(2),
             &|| None,
             |session, _| {
-                *first.borrow_mut() = Some(session.wait(Duration::from_secs(2))?);
+                *first.borrow_mut() = Some(session.wait(Duration::from_millis(200))?);
                 fs::write(workspace.join("src/main.rs"), "fn main() {}").expect("write src");
                 session.wait(Duration::from_secs(10))
             },

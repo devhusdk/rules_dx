@@ -351,6 +351,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/**/*.rs"]) + _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
+    shard_count = 4,
     tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli_testing",

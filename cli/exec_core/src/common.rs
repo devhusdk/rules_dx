@@ -31,6 +31,7 @@ use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdo
 use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
@@ -542,6 +543,42 @@ pub const fn windows_env_keys(os: Os) -> &'static [&'static str] {
         Os::Windows => &["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"],
         _ => &[],
     }
+}
+
+const NETWORK_ENV_NAMES: [&str; 8] = [
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+];
+
+const NETWORK_ENV_PREFIXES: [&str; 2] = ["CARGO_HTTP_", "CARGO_NET_"];
+
+#[inline]
+#[must_use]
+pub fn is_network_env(key: &str) -> bool {
+    NETWORK_ENV_NAMES.contains(&key)
+        || NETWORK_ENV_PREFIXES
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
+}
+
+#[inline]
+#[must_use]
+pub fn network_env() -> Vec<(String, String)> {
+    network_env_of(env::vars_os())
+}
+
+#[inline]
+#[must_use]
+pub fn network_env_of(vars: impl Iterator<Item = (OsString, OsString)>) -> Vec<(String, String)> {
+    vars.filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .filter(|var| is_network_env(&var.0))
+        .collect()
 }
 
 #[inline]

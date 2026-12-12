@@ -5,7 +5,8 @@ use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
+    Env, check_stdout_write, emit_built, frozen_summary, network_env, offline_summary, pre_exec,
+    windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -469,6 +470,16 @@ fn launch(
     argv: &[String],
     extra: &[(String, String)],
 ) -> io::Result<dx_process::ChildStatus> {
+    launch_with(runner, workspace, argv, extra, &network_env())
+}
+
+fn launch_with(
+    runner: &dyn dx_process::Runner,
+    workspace: &Path,
+    argv: &[String],
+    extra: &[(String, String)],
+    network: &[(String, String)],
+) -> io::Result<dx_process::ChildStatus> {
     let mut env_refs: Vec<(&str, &str)> = extra
         .iter()
         .map(|key_row| {
@@ -485,6 +496,11 @@ fn launch(
     if bazel {
         runner.run(argv, workspace, &env_refs)
     } else {
+        env_refs.extend(
+            network
+                .iter()
+                .map(|pair| (pair.0.as_str(), pair.1.as_str())),
+        );
         runner.run_hermetic(argv, workspace, &env_refs)
     }
 }

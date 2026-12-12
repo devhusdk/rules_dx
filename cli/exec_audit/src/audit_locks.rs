@@ -127,6 +127,12 @@ pub(crate) fn no_dependency_sets() -> String {
     )
 }
 
+fn is_json(rel: &str) -> bool {
+    Path::new(rel)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+}
+
 fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
         Ecosystem::Maven => Some(("a maven .json lock", None)),
@@ -320,6 +326,9 @@ pub(crate) fn lock_texts_for_configured(
         &set.locks
     };
     for rel in files {
+        if set.ecosystem == Ecosystem::Hex && !is_json(rel) {
+            continue;
+        }
         match read_workspace_text(workspace, rel) {
             Ok(text) => out.push((rel.clone(), text)),
             Err(AuditError::Read {

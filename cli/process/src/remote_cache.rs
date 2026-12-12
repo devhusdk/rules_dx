@@ -180,7 +180,7 @@ impl RemoteState {
         let script = helper_script(header, &self.key_envs, &self.key_files, cfg!(windows));
         if fs::read_to_string(&path).ok().as_deref() != Some(script.as_str()) {
             dx_atomic_fs::write_atomic(&path, script.as_bytes())?;
-            make_executable(&path)?;
+            dx_os_sys::fs::set_executable(&path)?;
         }
         self.helper = Some(path);
         Ok(())
@@ -306,16 +306,4 @@ fn helper_script(header: &str, envs: &[&str], files: &[PathBuf], windows: bool) 
     format!(
         "#!/bin/sh\nkey=\n{reads}printf '{{\"headers\":{{\"{header}\":[\"%s\"]}}}}\\n' \"$key\"\n"
     )
-}
-
-#[cfg(unix)]
-fn make_executable(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
-}
-
-#[cfg(not(unix))]
-fn make_executable(path: &Path) -> io::Result<()> {
-    let _: &Path = path;
-    Ok(())
 }

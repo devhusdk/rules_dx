@@ -20,13 +20,6 @@ pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Res
     Ok(())
 }
 
-#[cfg(unix)]
-pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
-    use std::fs::Permissions;
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, Permissions::from_mode(0o755))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

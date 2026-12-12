@@ -3,14 +3,12 @@ mod tests;
 mod write;
 
 use core::fmt::Display;
-use dx_os_sys_core::fs::{symlink_dir, symlink_file};
+use dx_os_sys_core::fs::{set_file_executable, symlink_dir, symlink_file};
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::io::{self, Read, Seek, Write as _};
 use std::path::{MAIN_SEPARATOR_STR, Path};
 pub use write::{TarStream, TarWriter, ZipWriter, fits_ustar, gzip};
@@ -261,10 +259,7 @@ impl<'ext> Extraction<'ext> {
         out.flush().map_err(context(&what))?;
         self.total = self.total.saturating_add(written);
         let executable = mode.is_some_and(|bits| bits & 0o111 != 0);
-        #[cfg(unix)]
-        set_mode(&out, executable).map_err(context(&what))?;
-        #[cfg(not(unix))]
-        set_mode(&out, executable);
+        set_file_executable(&out, executable).map_err(context(&what))?;
         self.members.push(Member {
             executable,
             name,
@@ -492,16 +487,6 @@ fn symlink(target: &str, path: &Path, dir: bool) -> io::Result<()> {
         }
     })
 }
-
-#[cfg(unix)]
-fn set_mode(file: &File, executable: bool) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = if executable { 0o755 } else { 0o644 };
-    file.set_permissions(Permissions::from_mode(mode))
-}
-
-#[cfg(not(unix))]
-fn set_mode(_file: &File, _executable: bool) {}
 
 fn prepare_dest(dest: &Path) -> io::Result<()> {
     match fs::symlink_metadata(dest) {

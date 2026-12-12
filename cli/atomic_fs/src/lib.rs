@@ -371,10 +371,7 @@ pub(crate) fn persist_copy(
     {
         use std::os::unix::fs::PermissionsExt as _;
         let executable = source.metadata()?.permissions().mode() & 0o111 != 0;
-        let bits = if executable { 0o755 } else { 0o644 };
-        staging
-            .as_file()
-            .set_permissions(fs::Permissions::from_mode(bits))?;
+        dx_os_sys_core::fs::set_file_executable(staging.as_file(), executable)?;
     }
     persist(staging, dest, durability)
 }

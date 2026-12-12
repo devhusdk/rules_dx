@@ -1,9 +1,9 @@
 use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-use crate::link::make_executable;
 use crate::{Ctx, Plugin};
+#[cfg(unix)]
+use dx_os_sys::fs::set_executable;
 use std::fs;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
@@ -44,8 +44,7 @@ fn copy(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
     let target: &Path = &ctx.dir.join(&exe);
     dx_atomic_fs::write_atomic(target, &bytes)
         .map_err(|error| DxError::infra(format!("writing {exe}: {error}")))?;
-    #[cfg(unix)]
-    make_executable(target)
+    set_executable(target)
         .map_err(|error| DxError::infra(format!("making {exe} executable: {error}")))?;
     Ok(())
 }

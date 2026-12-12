@@ -584,12 +584,7 @@ impl Fixture {
         let root = fixture.cache.parent().expect("root").to_path_buf();
         let outer = root.join("super");
         fs::create_dir_all(&outer).expect("super dir");
-        let _unused21 = dx_test_scratch::git(
-            &outer,
-            &outer,
-            &["init", "--quiet", "--initial-branch=main"],
-        )
-        .unwrap();
+        dx_test_scratch::init_main(&outer, &outer);
         let _unused22 = dx_test_scratch::git(
             &outer,
             &outer,
@@ -698,8 +693,7 @@ pub(crate) fn build_template(root: &Path) {
     )
     .unwrap();
     fs::create_dir_all(&main).expect("main dir");
-    let _unused13 =
-        dx_test_scratch::git(&main, &main, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+    dx_test_scratch::init_main(&main, &main);
     for (repo, hooks) in [
         (&origin, origin.join("hooks")),
         (&main, main.join(".git").join("hooks")),
@@ -712,9 +706,7 @@ pub(crate) fn build_template(root: &Path) {
     }
     fs::write(main.join("a.txt"), "one\n").expect("write");
     fs::write(main.join("MODULE.bazel.lock"), "{}\n").expect("lock");
-    let _unused15 = dx_test_scratch::git(&main, &main, &["add", "."]).unwrap();
-    let _unused16 =
-        dx_test_scratch::git(&main, &main, &["commit", "--quiet", "-m", "first"]).unwrap();
+    dx_test_scratch::commit_all(&main, &main, "first");
     let _unused17 = dx_test_scratch::git(
         &main,
         &main,
@@ -974,13 +966,7 @@ pub(crate) fn include_user_bazelrc(fixture: &Fixture) {
 pub(crate) fn include_files(fixture: &Fixture, names: &str) {
     fs::write(fixture.main.join(".gitignore"), names).expect("ignore");
     fs::write(fixture.main.join(".worktreeinclude"), names).expect("include");
-    let _unused141 = dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]).unwrap();
-    let _unused142 = dx_test_scratch::git(
-        &fixture.main,
-        &fixture.main,
-        &["commit", "--quiet", "-m", "include"],
-    )
-    .unwrap();
+    dx_test_scratch::commit_all(&fixture.main, &fixture.main, "include");
     let _unused143 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,
@@ -1100,9 +1086,7 @@ pub(crate) fn tracking_checkout(fixture: &Fixture, name: &str, upstream: &str) -
 pub(crate) fn upstream_deleted_checkout(fixture: &Fixture) -> PathBuf {
     let hand = hand_checkout(fixture, "topic");
     fs::write(hand.join("t.txt"), "t").expect("t");
-    let _unused221 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
-    let _unused222 =
-        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]).unwrap();
+    dx_test_scratch::commit_all(&hand, &hand, "topic");
     let _unused223 =
         dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]).unwrap();
     let _unused224 =

@@ -585,13 +585,7 @@ fn new_branches_start_from_the_default_branch_of_origin() {
     let host = FakeHost::new();
     let origin_clone = fixture.clone_origin();
     fs::write(origin_clone.join("new.txt"), "n\n").expect("write");
-    let _unused135 = dx_test_scratch::git(&origin_clone, &origin_clone, &["add", "."]).unwrap();
-    let _unused136 = dx_test_scratch::git(
-        &origin_clone,
-        &origin_clone,
-        &["commit", "--quiet", "-m", "newer"],
-    )
-    .unwrap();
+    dx_test_scratch::commit_all(&origin_clone, &origin_clone, "newer");
     let _unused137 = dx_test_scratch::git(
         &origin_clone,
         &origin_clone,
@@ -621,13 +615,7 @@ fn worktreeinclude_files_are_copied_into_the_slot() {
     let fixture = Fixture::new();
     fs::write(fixture.main.join(".gitignore"), ".env\n").expect("ignore");
     fs::write(fixture.main.join(".worktreeinclude"), ".env\n").expect("include");
-    let _unused138 = dx_test_scratch::git(&fixture.main, &fixture.main, &["add", "."]).unwrap();
-    let _unused139 = dx_test_scratch::git(
-        &fixture.main,
-        &fixture.main,
-        &["commit", "--quiet", "-m", "include"],
-    )
-    .unwrap();
+    dx_test_scratch::commit_all(&fixture.main, &fixture.main, "include");
     let _unused140 = dx_test_scratch::git(
         &fixture.main,
         &fixture.main,

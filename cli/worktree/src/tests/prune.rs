@@ -900,9 +900,7 @@ fn prune_keeps_an_idle_slot_with_unpushed_commits() {
     let host = FakeHost::new();
     let (path, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
     fs::write(path.join("b.txt"), "new\n").expect("write");
-    let _unused1 = dx_test_scratch::git(&path, &path, &["add", "."]).unwrap();
-    let _unused2 =
-        dx_test_scratch::git(&path, &path, &["commit", "--quiet", "-m", "local"]).unwrap();
+    dx_test_scratch::commit_all(&path, &path, "local");
     host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");

@@ -162,9 +162,7 @@ fn release_refuses_a_dirty_or_unpushed_external_worktree_until_forced() {
     assert!(hand.exists());
     fs::remove_file(hand.join("wip.txt")).expect("clean");
     fs::write(hand.join("b.txt"), "y").expect("b");
-    let _unused190 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
-    let _unused191 =
-        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "local"]).unwrap();
+    dx_test_scratch::commit_all(&hand, &hand, "local");
     let ahead = ops::release(&pool, &host, &me, &hand, false).expect_err("unpushed");
     assert_eq!(ahead.code, "unpushed_commits");
     assert!(hand.exists());
@@ -225,9 +223,7 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let open = hand_checkout(&fixture, "open");
     let dirty = hand_checkout(&fixture, "dirty-merged");
     fs::write(open.join("c.txt"), "z").expect("c");
-    let _unused203 = dx_test_scratch::git(&open, &open, &["add", "."]).unwrap();
-    let _unused204 =
-        dx_test_scratch::git(&open, &open, &["commit", "--quiet", "-m", "open work"]).unwrap();
+    dx_test_scratch::commit_all(&open, &open, "open work");
     let _unused205 =
         dx_test_scratch::git(&open, &open, &["push", "--quiet", "-u", "origin", "open"]).unwrap();
     fs::write(dirty.join("wip.txt"), "x").expect("wip");
@@ -280,9 +276,7 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
     outlive_grace(&host);
     let hand = hand_checkout(&fixture, "topic");
     fs::write(hand.join("t.txt"), "t").expect("t");
-    let _unused207 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
-    let _unused208 =
-        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "topic"]).unwrap();
+    dx_test_scratch::commit_all(&hand, &hand, "topic");
     let _unused209 =
         dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]).unwrap();
     let _unused210 =
@@ -322,14 +316,10 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let fresh = detached_checkout(&fixture, "fresh", "origin/main");
     let ahead = detached_checkout(&fixture, "ahead", "origin/main");
     fs::write(ahead.join("a2.txt"), "a").expect("a2");
-    let _unused215 = dx_test_scratch::git(&ahead, &ahead, &["add", "."]).unwrap();
-    let _unused216 =
-        dx_test_scratch::git(&ahead, &ahead, &["commit", "--quiet", "-m", "local"]).unwrap();
+    dx_test_scratch::commit_all(&ahead, &ahead, "local");
     let side = detached_checkout(&fixture, "side", "origin/main");
     fs::write(side.join("s.txt"), "s").expect("s");
-    let _unused217 = dx_test_scratch::git(&side, &side, &["add", "."]).unwrap();
-    let _unused218 =
-        dx_test_scratch::git(&side, &side, &["commit", "--quiet", "-m", "side"]).unwrap();
+    dx_test_scratch::commit_all(&side, &side, "side");
     let _unused219 = dx_test_scratch::git(
         &side,
         &side,
@@ -411,9 +401,7 @@ fn prune_apply_keeps_external_worktree_that_gains_a_commit_after_plan() {
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
     fs::write(hand.join("late.txt"), "l").expect("late");
-    let _unused227 = dx_test_scratch::git(&hand, &hand, &["add", "."]).unwrap();
-    let _unused228 =
-        dx_test_scratch::git(&hand, &hand, &["commit", "--quiet", "-m", "late"]).unwrap();
+    dx_test_scratch::commit_all(&hand, &hand, "late");
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
         .kept;

@@ -8,7 +8,7 @@ use dx_atomic_fs::commit::{
     CommitError, LockError, ManagedRoot, TreeSwap, acquire_commit_lock, busy_message,
     publish_tree_swap, recover_tree_swap,
 };
-use dx_os_sys_core::fs::symlink_file;
+use dx_os_sys_core::fs::{link_dir, symlink_file};
 use dx_path::{host, state};
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
 use prost::Message as _;
@@ -61,8 +61,6 @@ pub enum EnvError {
     MarkerInvalid { reason: String },
     #[error("staged tree is unusable: {reason}")]
     Staged { reason: String },
-    #[error("symlinks are unusable on this host: {detail}")]
-    SymlinkUnsupported { detail: String },
     #[error("refusing to touch unmanaged {path}: {detail}", path = path.display())]
     Unmanaged { detail: String, path: PathBuf },
     #[error("workspace root {path} is not a directory", path = path.display())]
@@ -327,30 +325,7 @@ fn validate_logical_name(bin_name: &str, name: &str) -> Result<(), EnvError> {
 }
 
 #[inline]
-pub fn probe_symlink(dir: &Path) -> io::Result<()> {
-    let link = dir.join("symlink.probe");
-    match fs::remove_file(&link) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    symlink_file(&PathBuf::from("symlink.target"), &link)?;
-    dx_atomic_fs::discard_file(&link);
-    Ok(())
-}
-
-fn symlink_guidance(os: &str) -> &'static str {
-    if os == "windows" {
-        return "enable Developer Mode or grant SeCreateSymbolicLinkPrivilege (Create symbolic links) so symlink creation works, then retry; no changes were made";
-    }
-    "symlink creation failed: check the filesystem and permissions, then retry; no changes were made"
-}
-
-#[inline]
-pub fn refresh(
-    options: &RefreshOptions,
-    probe: &dyn Fn(&Path) -> io::Result<()>,
-) -> Result<RefreshOutcome, EnvError> {
+pub fn refresh(options: &RefreshOptions) -> Result<RefreshOutcome, EnvError> {
     let text = fs::read_to_string(&options.staged_metadata).map_err(|error| EnvError::Staged {
         reason: format!(
             "cannot read staged metadata {}: {error}",
@@ -358,7 +333,8 @@ pub fn refresh(
         ),
     })?;
     let tools = parse_staged(&text, options.os == "windows")?;
-    let staged = read_staged_links(&options.staged_bin, &tools)?;
+    let os = host::Os::host();
+    let staged = read_staged_links(&options.staged_bin, &tools, os)?;
     if !options.workspace_root.is_dir() {
         return Err(EnvError::WorkspaceRoot {
             path: options.workspace_root.clone(),
@@ -369,9 +345,6 @@ pub fn refresh(
         reason: format!("cannot create {}: {error}", dx_dir.display()),
     })?;
     let _lock = acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), options.lock_timeout)?;
-    probe(&dx_dir).map_err(|error| EnvError::SymlinkUnsupported {
-        detail: format!("{}: {error}", symlink_guidance(options.os)),
-    })?;
     let bin_dir = dx_dir.join(BIN_DIR_NAME);
     let prev_dir = dx_dir.join(PREV_DIR_NAME);
     let stage_dir = dx_dir.join(STAGE_DIR_NAME);
@@ -388,12 +361,12 @@ pub fn refresh(
     }
     let current = read_current_identity(&bin_dir)?;
     let candidate = identity_digest(&canonical_identity_bytes(&tools));
-    if current == Some(candidate) && verify_installed(&bin_dir, &staged)? {
+    if current == Some(candidate) && verify_installed(&bin_dir, &staged, os)? {
         dx_atomic_fs::discard_dir(&stage_dir);
         return Ok(RefreshOutcome::AlreadyCurrent);
     }
     let fresh = current.is_none();
-    stage_tree(&stage_dir, &staged, &candidate)?;
+    stage_tree(&stage_dir, &staged, &candidate, os)?;
     publish_tree_swap(&swap)?;
     if fresh {
         Ok(RefreshOutcome::InstalledFresh)
@@ -405,18 +378,24 @@ pub fn refresh(
 fn read_staged_links(
     staged_bin: &Path,
     tools: &[ToolPlan],
+    os: host::Os,
 ) -> Result<Vec<(String, PathBuf)>, EnvError> {
     let mut staged = Vec::new();
     for tool in tools {
         for name in &tool.host_names {
             let link = staged_bin.join(name);
-            let target = fs::read_link(&link).map_err(|error| EnvError::Staged {
-                reason: format!(
-                    "staged link {} is unreadable or not a symlink: {error}",
-                    link.display()
-                ),
-            })?;
-            let absolute = link.parent().unwrap_or(staged_bin).join(&target);
+            let absolute = match fs::read_link(&link) {
+                Ok(target) => link.parent().unwrap_or(staged_bin).join(&target),
+                Err(_) if os == host::Os::Windows && link.is_file() => link.clone(),
+                Err(error) => {
+                    return Err(EnvError::Staged {
+                        reason: format!(
+                            "staged link {} is unreadable or not a link: {error}",
+                            link.display()
+                        ),
+                    });
+                }
+            };
             let canonical = fs::canonicalize(&absolute).map_err(|error| EnvError::Staged {
                 reason: format!(
                     "staged link {} has an unresolvable target: {error}",
@@ -469,7 +448,11 @@ fn read_current_identity(bin_dir: &Path) -> Result<Option<[u8; 32]>, EnvError> {
     }
 }
 
-fn verify_installed(bin_dir: &Path, staged: &[(String, PathBuf)]) -> Result<bool, EnvError> {
+fn verify_installed(
+    bin_dir: &Path,
+    staged: &[(String, PathBuf)],
+    os: host::Os,
+) -> Result<bool, EnvError> {
     let entries = fs::read_dir(bin_dir).map_err(|error| EnvError::Unmanaged {
         path: bin_dir.to_path_buf(),
         detail: format!("cannot list installed tree: {error}"),
@@ -496,12 +479,37 @@ fn verify_installed(bin_dir: &Path, staged: &[(String, PathBuf)]) -> Result<bool
     for pair in staged {
         let target = &pair.1;
         let link = bin_dir.join(&pair.0);
-        match fs::read_link(&link).and_then(fs::canonicalize) {
-            Ok(installed) if installed == *target => {}
-            _ => return Ok(false),
+        if !installed_matches(&link, target, os) {
+            return Ok(false);
         }
     }
     Ok(true)
+}
+
+fn installed_matches(link: &Path, target: &Path, os: host::Os) -> bool {
+    match fs::read_link(link).and_then(fs::canonicalize) {
+        Ok(installed) => installed == target,
+        Err(_) => {
+            os == host::Os::Windows
+                && matches!((fs::read(link), fs::read(target)), (Ok(left), Ok(right)) if left == right)
+        }
+    }
+}
+
+fn link_entry(target: &Path, link: &Path, os: host::Os) -> io::Result<()> {
+    if target.is_dir() {
+        link_dir(target, link)
+    } else if os == host::Os::Windows {
+        fs::hard_link(target, link).or_else(|error| {
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                Err(error)
+            } else {
+                fs::copy(target, link).map(drop)
+            }
+        })
+    } else {
+        symlink_file(target, link)
+    }
 }
 
 fn present(path: &Path) -> bool {
@@ -521,6 +529,7 @@ fn stage_tree(
     stage_dir: &Path,
     staged: &[(String, PathBuf)],
     identity: &[u8; 32],
+    os: host::Os,
 ) -> Result<(), EnvError> {
     if present(stage_dir) {
         fs::remove_dir_all(stage_dir).map_err(|error| EnvError::Install {
@@ -543,7 +552,7 @@ fn stage_tree(
     // LCOV_EXCL_STOP - reason: end freshly created staging dir, issue: 1055
     for pair in staged {
         let name = &pair.0;
-        symlink_file(&pair.1, &stage_dir.join(name)).map_err(|error| EnvError::Install {
+        link_entry(&pair.1, &stage_dir.join(name), os).map_err(|error| EnvError::Install {
             reason: format!("cannot stage host name '{name}': {error}"),
         })?;
     }

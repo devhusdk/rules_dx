@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
-use dx_env::{RefreshOptions, identity_hex, parse_staged, probe_symlink, refresh};
+use dx_env::{RefreshOptions, identity_hex, parse_staged, refresh};
 use dx_error::DxError;
 use dx_path::host::Os;
 
@@ -143,7 +143,7 @@ fn run() -> Result<(), DxError> {
             )));
         }
     };
-    match refresh(&options, &probe_symlink) {
+    match refresh(&options) {
         Ok(outcome) => writeln!(
             io::stdout().lock(),
             "{}",

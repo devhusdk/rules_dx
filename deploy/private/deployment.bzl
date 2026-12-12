@@ -1,5 +1,6 @@
 """The deployment rule that dx deploy runs."""
 
+load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":config.bzl", "DxDeployConfigInfo", "DxRegistryArtifactsInfo")
@@ -87,6 +88,7 @@ def _dx_deployment_impl(ctx):
             inputs = artifact_files,
             outputs = [stamp],
             mnemonic = "DxSizeBudget",
+            resource_set = dx_check_resources,
             progress_message = "Checking size_budget of " + str(ctx.label),
         )
         validation.append(stamp)

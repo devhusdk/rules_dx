@@ -1,6 +1,6 @@
 """Resource cost declarations for heavy actions and tests."""
 
-visibility(["//android/...", "//api_spec/...", "//apple/...", "//cc/...", "//core/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
+visibility(["//android/...", "//api_spec/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/...", "//erlang/...", "//go/...", "//java/...", "//javascript/...", "//kotlin/...", "//rust/...", "//scala/...", "//tools/...", "//typescript/..."])
 
 def dx_bundler_resources(_os_name, _inputs_size):
     """Resource set for JavaScript bundler actions."""
@@ -17,6 +17,10 @@ def dx_medium_resources(_os_name, _inputs_size):
 def dx_heavy_resources(_os_name, _inputs_size):
     """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
     return {"cpu": 2, "memory": 768}
+
+def dx_check_resources(_os_name, _inputs_size):
+    """Resource set for a one-shot stamp check that peaks below 8 MB and runs for milliseconds."""
+    return {"cpu": 0, "memory": 16}
 
 def dx_syntax_resources(_os_name, _inputs_size):
     """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks near 300 MB on one core."""

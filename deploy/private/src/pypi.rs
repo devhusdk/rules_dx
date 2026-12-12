@@ -1223,16 +1223,9 @@ mod tests {
         let repo = scratch.path().join("repo");
         fs::create_dir_all(&repo).expect("repo dir");
         let _unused2 = dx_testing::write_at(&repo, "src/pkg/__init__.py", "def hello(): ...\n");
-        {
-            for args in [
-                &["init", "-q"][..],
-                &["add", "."],
-                &["commit", "-q", "-m", "x"],
-                &["tag", "v1.2.0"],
-            ] {
-                let _unused1 = dx_test_scratch::git(&repo, &repo, args).unwrap();
-            }
-        };
+        dx_test_scratch::init_main(&repo, &repo);
+        dx_test_scratch::commit_all(&repo, &repo, "x");
+        dx_test_scratch::tag(&repo, &repo, "v1.2.0");
         let args_log = scratch.path().join("args");
         let fake = stub_tool(scratch.path(), "griffe");
         let check = PypiApiCheck {

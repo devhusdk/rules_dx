@@ -219,10 +219,14 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
 /// Runs `git init --quiet --initial-branch=main` in `root`, panicking on failure.
 #[inline]
 pub fn init_main(root: &Path, sandbox: &Path) {
-    drop(
-        git(root, sandbox, &["init", "--quiet", "--initial-branch=main"])
-            .unwrap_or_else(|err| panic!("{err}")),
-    );
+    init_branch(root, sandbox, "main");
+}
+
+/// Runs `git init --quiet --initial-branch=<branch>` in `root`, panicking on failure.
+#[inline]
+pub fn init_branch(root: &Path, sandbox: &Path, branch: &str) {
+    let initial = format!("--initial-branch={branch}");
+    drop(git(root, sandbox, &["init", "--quiet", &initial]).unwrap_or_else(|err| panic!("{err}")));
 }
 
 /// Stages everything in `root` and commits it with `message`, panicking on failure.
@@ -233,6 +237,20 @@ pub fn commit_all(root: &Path, sandbox: &Path, message: &str) {
         git(root, sandbox, &["commit", "--quiet", "-m", message])
             .unwrap_or_else(|err| panic!("{err}")),
     );
+}
+
+/// Tags `HEAD` in `root` with `name`, panicking on failure.
+#[inline]
+pub fn tag(root: &Path, sandbox: &Path, name: &str) {
+    drop(git(root, sandbox, &["tag", name]).unwrap_or_else(|err| panic!("{err}")));
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn write_at(root: &Path, rel: &str, text: &str) -> PathBuf {
+    write_file(root, rel, text);
+    root.join(rel)
 }
 
 #[inline]

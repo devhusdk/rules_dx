@@ -535,14 +535,9 @@ mod tests {
             "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
         ));
         fs::create_dir_all(&runfiles).expect("runfiles");
-        for args in [
-            &["init", "-q"][..],
-            &["add", "."],
-            &["commit", "-q", "-m", "x"],
-            &["tag", "v1.2.0"],
-        ] {
-            drop(dx_test_scratch::git(&repo, &repo, args).unwrap());
-        }
+        dx_test_scratch::init_main(&repo, &repo);
+        dx_test_scratch::commit_all(&repo, &repo, "x");
+        dx_test_scratch::tag(&repo, &repo, "v1.2.0");
         let wheel =
             zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
         fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");

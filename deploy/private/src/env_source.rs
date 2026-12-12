@@ -1,9 +1,19 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 
-#[derive(Clone, Debug, Default)]
+use dx_path::host::Os;
+
+#[derive(Clone, Debug)]
 pub struct Env {
+    os: Os,
     vars: Vec<(OsString, OsString)>,
+}
+
+impl Default for Env {
+    #[inline]
+    fn default() -> Self {
+        Self::from_pairs(host_os(), Vec::<(OsString, OsString)>::new())
+    }
 }
 
 impl Env {
@@ -13,12 +23,30 @@ impl Env {
         env::vars_os().collect()
     }
 
+    pub(crate) fn from_pairs<K, V>(os: Os, pairs: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<OsString>,
+        V: Into<OsString>,
+    {
+        Self {
+            os,
+            vars: pairs
+                .into_iter()
+                .map(|(key, value)| (key.into(), value.into()))
+                .collect(),
+        }
+    }
+
+    pub(crate) const fn os(&self) -> Os {
+        self.os
+    }
+
     #[inline]
     #[must_use]
     pub fn var_os(&self, key: &str) -> Option<&OsStr> {
         self.vars
             .iter()
-            .find(|pair| same_key(&pair.0, key))
+            .find(|pair| same_key(self.os, &pair.0, key))
             .map(|pair| pair.1.as_os_str())
     }
 
@@ -46,12 +74,7 @@ where
 {
     #[inline]
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
-        Self {
-            vars: iter
-                .into_iter()
-                .map(|(key, value)| (key.into(), value.into()))
-                .collect(),
-        }
+        Self::from_pairs(host_os(), iter)
     }
 }
 
@@ -66,11 +89,27 @@ where
     }
 }
 
-fn same_key(name: &OsStr, key: &str) -> bool {
+fn host_os() -> Os {
     if cfg!(windows) {
-        name.eq_ignore_ascii_case(key)
+        Os::Windows
+    } else if cfg!(target_os = "macos") {
+        Os::Macos
     } else {
-        name == key
+        Os::Linux
+    }
+}
+
+pub(crate) fn names_match(os: Os, left: &str, right: &str) -> bool {
+    match os {
+        Os::Windows => left.eq_ignore_ascii_case(right),
+        _ => left == right,
+    }
+}
+
+fn same_key(os: Os, name: &OsStr, key: &str) -> bool {
+    match os {
+        Os::Windows => name.eq_ignore_ascii_case(key),
+        _ => name == key,
     }
 }
 
@@ -84,6 +123,21 @@ mod tests {
         assert_eq!(env.var("DX_ENV_A"), Some("a"));
         assert_eq!(env.var("DX_ENV_EMPTY"), Some(""));
         assert_eq!(env.var("DX_ENV_ABSENT"), None);
-        assert_eq!(env.var("dx_env_a").is_some(), cfg!(windows));
+    }
+
+    #[test]
+    fn windows_keys_ignore_case() {
+        let env = Env::from_pairs(Os::Windows, [("DX_ENV_A", "a")]);
+        assert_eq!(env.var("dx_env_a"), Some("a"));
+        assert_eq!(env.var("DX_ENV_B"), None);
+    }
+
+    #[test]
+    fn unix_keys_are_case_sensitive() {
+        for os in [Os::Linux, Os::Macos] {
+            let env = Env::from_pairs(os, [("DX_ENV_A", "a")]);
+            assert_eq!(env.var("DX_ENV_A"), Some("a"));
+            assert_eq!(env.var("dx_env_a"), None);
+        }
     }
 }

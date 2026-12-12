@@ -1,6 +1,8 @@
+use crate::env_source::names_match;
 use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use core::time::Duration;
+use dx_path::host::Os;
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::RunError;
@@ -227,18 +229,8 @@ pub(crate) fn resolve_version(
     ))
 }
 
-fn keeps(keep: &[&str], name: &str) -> bool {
-    keeps_in(keep, name, cfg!(windows))
-}
-
-fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
-    let same = |left: &str, right: &str| {
-        if ignore_case {
-            left.eq_ignore_ascii_case(right)
-        } else {
-            left == right
-        }
-    };
+fn keeps(os: Os, keep: &[&str], name: &str) -> bool {
+    let same = |left: &str, right: &str| names_match(os, left, right);
     keep.iter().any(|entry| {
         if entry.ends_with('_') {
             let upper = name.to_ascii_uppercase();
@@ -257,7 +249,7 @@ fn minimal_env(source: &Env, keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<
         let (Some(key_next), Some(value_next)) = (key.to_str(), value.to_str()) else {
             continue;
         };
-        if keeps(keep, key_next) {
+        if keeps(source.os(), keep, key_next) {
             let _unused4 = env.insert(key_next.to_owned(), value_next.to_owned());
         }
     }
@@ -534,29 +526,31 @@ mod tests {
 
     #[test]
     fn keeps_matches_exact_and_filtered_prefix() {
-        assert!(keeps(&["PATH"], "PATH"));
-        assert!(!keeps(&["PATH"], "PATHEXT"));
-        assert!(!keeps(&["PATH"], "PAT"));
-        assert!(keeps(&["CI_"], "CI_PROJECT_URL"));
-        assert!(!keeps(&["CI_"], "CI_JOB_TOKEN"));
-        assert!(!keeps(&["CI_"], "CI_JOB_JWT_V2"));
-        assert!(!keeps(&["GITLAB_"], "GITLAB_DEPLOY_KEY"));
-        assert!(!keeps(&["GITLAB_"], "GITLAB_PASSWORD"));
-        assert!(!keeps(&["GITLAB_"], "GITLAB_Secret"));
-        assert!(!keeps(&["CI_"], "XCI_FOO"));
+        assert!(keeps(Os::Linux, &["PATH"], "PATH"));
+        assert!(!keeps(Os::Linux, &["PATH"], "PATHEXT"));
+        assert!(!keeps(Os::Linux, &["PATH"], "PAT"));
+        assert!(keeps(Os::Linux, &["CI_"], "CI_PROJECT_URL"));
+        assert!(!keeps(Os::Linux, &["CI_"], "CI_JOB_TOKEN"));
+        assert!(!keeps(Os::Linux, &["CI_"], "CI_JOB_JWT_V2"));
+        assert!(!keeps(Os::Linux, &["GITLAB_"], "GITLAB_DEPLOY_KEY"));
+        assert!(!keeps(Os::Linux, &["GITLAB_"], "GITLAB_PASSWORD"));
+        assert!(!keeps(Os::Linux, &["GITLAB_"], "GITLAB_Secret"));
+        assert!(!keeps(Os::Linux, &["CI_"], "XCI_FOO"));
     }
 
     #[test]
     fn keeps_ignores_case_only_on_windows() {
-        assert!(keeps_in(&["PATH"], "Path", true));
-        assert!(keeps_in(&["ComSpec"], "COMSPEC", true));
-        assert!(keeps_in(&["SystemRoot"], "SYSTEMROOT", true));
-        assert!(keeps_in(&["CI_"], "ci_project_url", true));
-        assert!(!keeps_in(&["CI_"], "ci_job_token", true));
-        assert!(!keeps_in(&["PATH"], "Pathext", true));
-        assert!(!keeps_in(&["PATH"], "Path", false));
-        assert!(!keeps_in(&["CI_"], "ci_project_url", false));
-        assert_eq!(keeps(&["PATH"], "Path"), cfg!(windows));
+        assert!(keeps(Os::Windows, &["PATH"], "Path"));
+        assert!(keeps(Os::Windows, &["ComSpec"], "COMSPEC"));
+        assert!(keeps(Os::Windows, &["SystemRoot"], "SYSTEMROOT"));
+        assert!(keeps(Os::Windows, &["CI_"], "ci_project_url"));
+        assert!(!keeps(Os::Windows, &["CI_"], "ci_job_token"));
+        assert!(!keeps(Os::Windows, &["PATH"], "Pathext"));
+        assert!(!keeps(Os::Linux, &["PATH"], "Path"));
+        assert!(!keeps(Os::Linux, &["CI_"], "ci_project_url"));
+        assert!(keeps(Os::Windows, &["PATH"], "Path"));
+        assert!(!keeps(Os::Linux, &["PATH"], "Path"));
+        assert!(!keeps(Os::Macos, &["PATH"], "Path"));
     }
 
     #[test]

@@ -89,11 +89,11 @@ def _entry(parent, entry):
         is_link = is_dir and str(entry.realpath) != parent + "/" + entry.basename,
     )
 
-def _readdir(root):
+def _readdir(root, watch = "yes"):
     def readdir(path):
         directory = root.get_child(*path.split("/")) if path else root
         parent = str(directory.realpath)
-        return [_entry(parent, entry) for entry in directory.readdir(watch = "yes")]
+        return [_entry(parent, entry) for entry in directory.readdir(watch = watch)]
 
     return readdir
 
@@ -133,9 +133,9 @@ test_tags_sources = repository_rule(
 def _consumer_fixtures_impl(rctx):
     """Writes <lang>.json with the texts under <lang>/tests/consumer, consumer.json with all of them, and e2e.json with the e2e workspace."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
-    readdir = _readdir(root)
+    readdir = _readdir(root, "no")
     roots = []
-    for entry in readdir(""):
+    for entry in _readdir(root)(""):
         if skipped(entry.name, entry, {}) or not entry.is_dir:
             continue
         lang_json = root.get_child(entry.name, "lang.json")
@@ -143,6 +143,7 @@ def _consumer_fixtures_impl(rctx):
         rctx.watch(lang_json)
         rctx.watch(consumer)
         if lang_json.exists and consumer.is_dir:
+            rctx.watch_tree(consumer)
             roots.append(entry.name + "/tests/consumer")
     template = rctx.read(Label("//tools/testing/consumer:consumer_module.tmpl"), watch = "yes")
 
@@ -150,14 +151,15 @@ def _consumer_fixtures_impl(rctx):
     everything = {}
     exported = ["consumer.json"]
     for lang, paths in consumer_fixture_paths(walk({}, readdir, roots).files).items():
-        texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "yes") for path in paths}
+        texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "no") for path in paths}
         texts = with_default_modules(lang, texts, template, version)
         rctx.file(lang + ".json", json.encode(texts))
         everything.update(texts)
         exported.append(lang + ".json")
     rctx.file("consumer.json", json.encode(everything))
+    rctx.watch_tree(root.get_child("e2e"))
     e2e = walk({}, _without_e2e_generated(readdir), ["e2e"]).files
-    rctx.file("e2e.json", json.encode({path.removeprefix("e2e/"): rctx.read(root.get_child(*path.split("/")), watch = "yes") for path in e2e}))
+    rctx.file("e2e.json", json.encode({path.removeprefix("e2e/"): rctx.read(root.get_child(*path.split("/")), watch = "no") for path in e2e}))
     exported.append("e2e.json")
     rctx.file("BUILD.bazel", "exports_files(%r)\n" % sorted(exported))
     return rctx.repo_metadata(reproducible = True)

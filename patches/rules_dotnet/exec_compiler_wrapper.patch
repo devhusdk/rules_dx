@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: picks the compiler wrapper by the execution platform through @rules_dx//cli/exec_os, so a Linux-targeted compile on a Windows host runs the .bat)
+Upstream: bazel-contrib/rules_dotnet#668, bazel-contrib/rules_dotnet#669
 diff -ruN a/dotnet/private/common.bzl b/dotnet/private/common.bzl
 --- a/dotnet/private/common.bzl
 +++ b/dotnet/private/common.bzl

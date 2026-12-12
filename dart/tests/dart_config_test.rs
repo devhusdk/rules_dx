@@ -168,10 +168,8 @@ fn diff(left: &Set, right: &Set) -> Vec<String> {
 }
 
 fn scratch(name: &str) -> (TempDir, PathBuf) {
-    let dir = dx_test_scratch::tempdir(&format!("dart_config_{name}"));
-    fs::create_dir_all(dir.path().join("lib")).expect("mkdir");
-    let canonical = fs::canonicalize(dir.path()).expect("canonicalize");
-    let root = dx_testing::without_verbatim(&canonical);
+    let (dir, root) = dx_testing::canonical_tempdir(&format!("dart_config_{name}"));
+    fs::create_dir_all(root.join("lib")).expect("mkdir");
     (dir, root)
 }
 

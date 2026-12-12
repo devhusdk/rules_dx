@@ -57,6 +57,15 @@ pub fn closed_port_url() -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+/// A fresh scratch directory named after `prefix` with its canonical path, minus any Windows verbatim prefix.
+#[must_use]
+pub fn canonical_tempdir(prefix: &str) -> (dx_test_scratch::TempDir, PathBuf) {
+    let dir = dx_test_scratch::tempdir(prefix);
+    let canonical = fs::canonicalize(dir.path()).expect("canonicalize");
+    let root = without_verbatim(&canonical);
+    (dir, root)
+}
+
 /// A fake absolute tool path under a root that never exists, with the host exe suffix when `exe_suffix` is set.
 #[must_use]
 pub fn hermetic_tool(name: &str, exe_suffix: bool) -> String {

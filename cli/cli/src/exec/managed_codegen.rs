@@ -3,7 +3,6 @@ use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
-use dx_os_sys_core::fs::symlink_file;
 use dx_path::{PathProblem, WorkspaceRelativePath};
 use std::fs;
 use std::path::Path;
@@ -130,34 +129,26 @@ pub(crate) fn stage_codegen_generation(
                 dx_error::DxError::failure(format!("cannot create {}: {error}", parent.display()))
             })?;
         }
-        let needs_link = match fs::symlink_metadata(&leaf) {
-            Ok(meta) => {
-                if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
-                    return Err(invalid_plan(format!(
-                        "generated logical path {} collides within its generation",
-                        entry.logical_path
-                    )));
-                }
-                match fs::read_link(&leaf) {
-                    Ok(current) if current == *artifact => false,
-                    _ => {
-                        fs::remove_file(&leaf).map_err(|error| {
-                            dx_error::DxError::failure(format!(
-                                "cannot replace {}: {error}",
-                                leaf.display()
-                            ))
-                        })?;
-                        true
-                    }
+        if let Ok(meta) = fs::symlink_metadata(&leaf)
+            && meta.file_type().is_dir()
+            && !meta.file_type().is_symlink()
+        {
+            return Err(invalid_plan(format!(
+                "generated logical path {} collides within its generation",
+                entry.logical_path
+            )));
+        }
+        dx_atomic_fs::link_leaf(artifact, &leaf, dx_path::host::Os::host()).map_err(|error| {
+            match error {
+                dx_atomic_fs::LeafError::Replace(error) => dx_error::DxError::failure(format!(
+                    "cannot replace {}: {error}",
+                    leaf.display()
+                )),
+                dx_atomic_fs::LeafError::Link(error) => {
+                    dx_error::DxError::failure(format!("cannot link {}: {error}", leaf.display()))
                 }
             }
-            Err(_) => true,
-        };
-        if needs_link {
-            symlink_file(artifact, &leaf).map_err(|error| {
-                dx_error::DxError::failure(format!("cannot link {}: {error}", leaf.display()))
-            })?;
-        }
+        })?;
     }
     Ok(lease)
 }
@@ -180,6 +171,7 @@ mod tests {
         Harness, codegen_entry, codegen_replacement_entry, managed_shard_bep, managed_stage_fixture,
     };
     use super::*;
+    use dx_os_sys_core::fs::symlink_file;
     use dx_path::state;
     use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
 

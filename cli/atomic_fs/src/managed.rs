@@ -1,4 +1,5 @@
 use dx_os_sys_core::fs::{is_link, link_dir, symlink_file};
+use dx_path::host::Os;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -153,6 +154,31 @@ fn file_pointer(target: &Path, pointer: &Path, hard: bool) -> io::Result<()> {
         .parent()
         .map_or_else(|| target.to_path_buf(), |parent| parent.join(target));
     fs::hard_link(&resolved, pointer).or_else(|_| fs::copy(&resolved, pointer).map(drop))
+}
+
+#[derive(Debug)]
+pub enum LeafError {
+    Replace(io::Error),
+    Link(io::Error),
+}
+
+#[inline]
+pub fn link_leaf(artifact: &Path, leaf: &Path, os: Os) -> Result<(), LeafError> {
+    if fs::symlink_metadata(leaf).is_ok() {
+        if leaf_current(artifact, leaf, os) {
+            return Ok(());
+        }
+        fs::remove_file(leaf).map_err(LeafError::Replace)?;
+    }
+    file_pointer(artifact, leaf, os == Os::Windows).map_err(LeafError::Link)
+}
+
+fn leaf_current(artifact: &Path, leaf: &Path, os: Os) -> bool {
+    if os == Os::Windows {
+        matches!((fs::read(leaf), fs::read(artifact)), (Ok(left), Ok(right)) if left == right)
+    } else {
+        fs::read_link(leaf).is_ok_and(|current| current == artifact)
+    }
 }
 
 #[inline]
@@ -753,6 +779,96 @@ mod tests {
         }
         assert_eq!(classify(&link).expect("link"), EntryKind::Link);
         assert_eq!(fs::read_link(&link).expect("identity"), target);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn link_leaf_creates_and_keeps_a_current_symlink() {
+        let scratch = scratch("dx-fs-leaf-link-").unwrap();
+        let artifact = scratch.path().join("artifact.txt");
+        fs::write(&artifact, b"one").expect("artifact");
+        let leaf = scratch.path().join("leaf");
+        if skip_without_link_privileges(&link_leaf(&artifact, &leaf, Os::Linux).map_err(|error| {
+            match error {
+                LeafError::Replace(error) | LeafError::Link(error) => error,
+            }
+        })) {
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
+            scratch.close().expect("cleanup");
+            return;
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
+        }
+        assert_eq!(fs::read_link(&leaf).expect("link"), artifact);
+        link_leaf(&artifact, &leaf, Os::Linux).expect("idempotent");
+        assert_eq!(fs::read_link(&leaf).expect("link"), artifact);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn link_leaf_replaces_a_stale_symlink() {
+        let scratch = scratch("dx-fs-leaf-stale-").unwrap();
+        let first = scratch.path().join("first.txt");
+        let second = scratch.path().join("second.txt");
+        fs::write(&first, b"one").expect("first");
+        fs::write(&second, b"two").expect("second");
+        let leaf = scratch.path().join("leaf");
+        if skip_without_link_privileges(&symlink_file(&first, &leaf)) {
+            // LCOV_EXCL_START - reason: hosts that refuse links, issue: 8104
+            scratch.close().expect("cleanup");
+            return;
+            // LCOV_EXCL_STOP - reason: end hosts that refuse links, issue: 8104
+        }
+        link_leaf(&second, &leaf, Os::Linux).expect("replace");
+        assert_eq!(fs::read_link(&leaf).expect("link"), second);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn link_leaf_on_windows_hard_links_without_a_symlink() {
+        let scratch = scratch("dx-fs-leaf-hard-").unwrap();
+        let artifact = scratch.path().join("artifact.txt");
+        fs::write(&artifact, b"one").expect("artifact");
+        let leaf = scratch.path().join("leaf");
+        link_leaf(&artifact, &leaf, Os::Windows).expect("link");
+        assert_eq!(classify(&leaf).expect("kind"), EntryKind::File);
+        assert_eq!(fs::read(&leaf).expect("bytes"), b"one");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn link_leaf_on_windows_keeps_equal_bytes_and_replaces_different_bytes() {
+        let scratch = scratch("dx-fs-leaf-bytes-").unwrap();
+        let artifact = scratch.path().join("artifact.txt");
+        fs::write(&artifact, b"one").expect("artifact");
+        let leaf = scratch.path().join("leaf");
+        fs::write(&leaf, b"one").expect("same copy");
+        let before = fs::metadata(&leaf)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        link_leaf(&artifact, &leaf, Os::Windows).expect("keep");
+        assert_eq!(
+            fs::metadata(&leaf)
+                .expect("meta")
+                .modified()
+                .expect("mtime"),
+            before
+        );
+        fs::write(&leaf, b"old").expect("stale copy");
+        link_leaf(&artifact, &leaf, Os::Windows).expect("replace");
+        assert_eq!(fs::read(&leaf).expect("bytes"), b"one");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn link_leaf_reports_a_missing_artifact() {
+        let scratch = scratch("dx-fs-leaf-missing-").unwrap();
+        let leaf = scratch.path().join("leaf");
+        let gone = scratch.path().join("gone");
+        assert!(matches!(
+            link_leaf(&gone, &leaf, Os::Windows),
+            Err(LeafError::Link(_))
+        ));
         scratch.close().expect("cleanup");
     }
 

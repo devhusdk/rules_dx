@@ -2,7 +2,6 @@ use super::managed_staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
-use dx_os_sys_core::fs::symlink_file;
 use std::fs;
 use std::path::Path;
 
@@ -73,34 +72,25 @@ pub(crate) fn stage_env_generation(
             )));
         }
         let leaf = artifacts.join(&entry.key);
-        let needs_link = match fs::symlink_metadata(&leaf) {
-            Ok(meta) => {
-                if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
-                    return Err(dx_error::DxError::failure(format!(
-                        "invalid env plan: env identity key {} collides within its generation",
-                        entry.key
-                    )));
-                }
-                match fs::read_link(&leaf) {
-                    Ok(current) if current == *artifact => false,
-                    _ => {
-                        fs::remove_file(&leaf).map_err(|err| {
-                            dx_error::DxError::failure(format!(
-                                "cannot replace {}: {err}",
-                                leaf.display()
-                            ))
-                        })?;
-                        true
-                    }
-                }
-            }
-            Err(_) => true,
-        };
-        if needs_link {
-            symlink_file(artifact, &leaf).map_err(|err| {
-                dx_error::DxError::failure(format!("cannot link {}: {err}", leaf.display()))
-            })?;
+        if let Ok(meta) = fs::symlink_metadata(&leaf)
+            && meta.file_type().is_dir()
+            && !meta.file_type().is_symlink()
+        {
+            return Err(dx_error::DxError::failure(format!(
+                "invalid env plan: env identity key {} collides within its generation",
+                entry.key
+            )));
         }
+        dx_atomic_fs::link_leaf(artifact, &leaf, dx_path::host::Os::host()).map_err(
+            |err| match err {
+                dx_atomic_fs::LeafError::Replace(err) => {
+                    dx_error::DxError::failure(format!("cannot replace {}: {err}", leaf.display()))
+                }
+                dx_atomic_fs::LeafError::Link(err) => {
+                    dx_error::DxError::failure(format!("cannot link {}: {err}", leaf.display()))
+                }
+            },
+        )?;
     }
     let values: BTreeMap<&str, &str> = seen
         .iter()
@@ -130,6 +120,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
+    use dx_os_sys_core::fs::symlink_file;
     use dx_path::state;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
 

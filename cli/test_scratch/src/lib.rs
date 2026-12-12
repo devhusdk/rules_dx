@@ -244,7 +244,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
-        dx_os_sys::fs::symlink_dir(target, link)
+        dx_os_sys::fs::link_dir(target, link)
     }
 
     #[test]

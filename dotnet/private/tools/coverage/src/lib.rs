@@ -326,7 +326,7 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn link(src: &Path, dst: &Path) -> io::Result<()> {
     let linked = if src.is_dir() {
-        std::os::windows::fs::symlink_dir(src, dst)
+        dx_os_sys_core::fs::link_dir(src, dst)
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };

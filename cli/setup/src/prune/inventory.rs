@@ -196,8 +196,8 @@ mod tests {
         digest, pair_env_gen, setup_pair, two_record_workspace, workspace_of,
     };
 
-    fn symlink_dir(target: &Path, link: &Path) {
-        dx_os_sys_core::fs::symlink_dir(target, link).expect("stage test link");
+    fn link_dir(target: &Path, link: &Path) {
+        dx_os_sys_core::fs::link_dir(target, link).expect("stage test link");
     }
 
     #[test]
@@ -216,11 +216,11 @@ mod tests {
         let (spoofed_hex, _, _) = pair_env_gen('5', '6');
         let spoofed = dx_dir.join("setups").join(&spoofed_hex);
         fs::create_dir_all(&spoofed).expect("spoof record");
-        symlink_dir(
+        link_dir(
             Path::new(&format!("../../environments/{}/", digest('1'))),
             &spoofed.join("environment"),
         );
-        symlink_dir(
+        link_dir(
             Path::new(&format!("../../generated/{}/", digest('2'))),
             &spoofed.join("generated"),
         );
@@ -278,7 +278,7 @@ mod tests {
         fs::create_dir_all(&foreign).expect("foreign record");
         let current = state::local_dir(&workspace).join("setups").join("current");
         dx_test_scratch::remove_directory_link(&current).expect("remove pointer");
-        symlink_dir(&foreign, &current);
+        link_dir(&foreign, &current);
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
             Err(Failure::CurrentInvalid { reason: _reason })

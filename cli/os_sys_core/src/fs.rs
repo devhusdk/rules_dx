@@ -156,15 +156,6 @@ pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
     return std::os::windows::fs::symlink_file(target, link);
 }
 
-/// Creates a symbolic link to a directory; on Windows a directory symlink, which may need privileges.
-#[inline]
-pub fn symlink_dir(target: &Path, link: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
-    #[cfg(windows)]
-    return std::os::windows::fs::symlink_dir(target, link);
-}
-
 /// Creates a directory link: a junction on Windows (no privilege needed), a symlink on unix.
 #[inline]
 pub fn link_dir(target: &Path, link: &Path) -> io::Result<()> {

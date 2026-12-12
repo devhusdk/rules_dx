@@ -1,6 +1,4 @@
-use crate::fs::{
-    is_link, link_dir, make_writable, read_dir_link, space, symlink_dir, symlink_file,
-};
+use crate::fs::{is_link, link_dir, make_writable, read_dir_link, space, symlink_file};
 #[cfg(unix)]
 use crate::process;
 #[cfg(target_os = "linux")]
@@ -44,28 +42,6 @@ fn symlink_file_links_to_the_file() {
     assert_eq!(fs::read_link(&link).expect("read link"), target);
     assert_eq!(
         fs::read_to_string(&link).expect("read through link"),
-        "body"
-    );
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn symlink_dir_links_to_the_directory() {
-    let scratch = dx_test_scratch::scratch("dx-symlink-dir-").expect("scratch");
-    let target = scratch.path().join("target");
-    let link = scratch.path().join("link");
-    fs::create_dir_all(&target).expect("target");
-    fs::write(target.join("inner.txt"), "body").expect("inner");
-    symlink_dir(&target, &link).expect("link");
-    assert!(
-        fs::symlink_metadata(&link)
-            .expect("link")
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(fs::read_link(&link).expect("read link"), target);
-    assert_eq!(
-        fs::read_to_string(link.join("inner.txt")).expect("read through link"),
         "body"
     );
     scratch.close().expect("cleanup");

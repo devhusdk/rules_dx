@@ -248,7 +248,7 @@ fn publish_tree_swap_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_os_sys_core::fs::{symlink_dir, symlink_file};
+    use dx_os_sys_core::fs::{link_dir, link_file};
 
     fn root_at(dir: &Path) -> ManagedRoot {
         ManagedRoot::new(dir.to_path_buf())
@@ -366,15 +366,15 @@ mod tests {
         );
 
         let probe = scratch.path().join("probe");
-        if links_allowed(&symlink_dir(Path::new("missing-target"), &probe)) {
+        if links_allowed(&link_dir(Path::new("missing-target"), &probe)) {
             remove_managed(&probe).expect("remove probe");
-            symlink_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
+            link_dir(Path::new("missing-target"), &stage).expect("dangling directory link");
             clear_stale_stage(&stage).expect("clear dangling directory link");
             assert!(stage.symlink_metadata().is_err(), "directory link removed");
 
             let file = scratch.path().join("foreign.txt");
             fs::write(&file, "foreign").expect("foreign file");
-            symlink_file(&file, &stage).expect("file link");
+            link_file(&file, &stage).expect("file link");
             clear_stale_stage(&stage).expect("clear file link");
             assert!(stage.symlink_metadata().is_err(), "file link removed");
             assert!(file.is_file(), "the linked file survives");
@@ -756,7 +756,7 @@ mod tests {
     fn tree_swap_replaces_a_dangling_link_at_current() {
         let scratch = dx_test_scratch::scratch("dx-tree-swap-dangling-").unwrap();
         let swap = tree_swap_in(scratch.path());
-        symlink_dir(scratch.path().join("gone").as_path(), &swap.current).expect("link");
+        link_dir(scratch.path().join("gone").as_path(), &swap.current).expect("link");
         fs::create_dir_all(&swap.stage).expect("stage");
         fs::write(swap.stage.join("new"), "new").expect("new");
         publish_tree_swap(&swap).expect("publish over a dangling link");

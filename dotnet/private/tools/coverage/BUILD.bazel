@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -24,7 +25,10 @@ rust_library(
     deps = [
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
-    ],
+    ] + on_windows(
+        ["//cli/os_sys_core:dx_os_sys_core"],
+        [],
+    ),
 )
 
 rust_test(

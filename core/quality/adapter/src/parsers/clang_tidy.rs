@@ -85,6 +85,31 @@ fn outside_user_sources(path: &str) -> bool {
     }
 }
 
+const CONTEXT_LINES: usize = 20;
+const CONTEXT_BYTES: usize = 2048;
+
+fn bounded_context(context: &[&str]) -> String {
+    let joined = context
+        .iter()
+        .skip(context.len().saturating_sub(CONTEXT_LINES))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut used = 0;
+    let kept: String = joined
+        .chars()
+        .take_while(|ch| {
+            used += ch.len_utf8();
+            used <= CONTEXT_BYTES
+        })
+        .collect();
+    if kept.len() < joined.len() {
+        format!("{kept}...")
+    } else {
+        joined
+    }
+}
+
 #[inline]
 pub fn parse_clang_tidy(
     stderr: &[u8],
@@ -95,6 +120,7 @@ pub fn parse_clang_tidy(
     let mut findings = Vec::new();
     let mut seen = false;
     let mut failed = false;
+    let mut context: Vec<&str> = Vec::new();
     for line in lines(TOOL, stderr)? {
         if include_entry(line).is_some() {
             continue;
@@ -145,11 +171,15 @@ pub fn parse_clang_tidy(
         }
         if line.starts_with("Error while processing ") || line.starts_with("Found compiler error") {
             failed = true;
+            context.push(line);
+            continue;
+        }
+        if is_driver_warning(line) {
+            context.push(line);
             continue;
         }
         if is_count_trailer(line)
             || is_escalation_trailer(line)
-            || is_driver_warning(line)
             || line.starts_with("Suppressed ")
             || line.starts_with("Use -header-filter=")
             || line.starts_with("Use -system-headers")
@@ -163,7 +193,10 @@ pub fn parse_clang_tidy(
         return Err(missing(
             TOOL,
             "location",
-            "clang-tidy failed to process the file",
+            &format!(
+                "clang-tidy failed to process the file\n{}",
+                bounded_context(&context)
+            ),
         ));
     }
     require_findings(TOOL, &findings, code)?;
@@ -175,6 +208,28 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = "cc/tests/fixtures/clang_tidy/Sample.c:4:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
+
+    #[test]
+    fn a_failed_run_reports_the_unlocated_diagnostics() {
+        let log = "error: unknown argument: '-foo' [clang-diagnostic-unknown-argument]\nError while processing C:/x.cu.\n";
+        let message = parse_clang_tidy(log.as_bytes(), Some(1i32), &["C:/x.cu"])
+            .expect_err("a failed run")
+            .to_string();
+        assert!(message.contains("unknown argument: '-foo'"), "{message}");
+        assert!(
+            message.contains("Error while processing C:/x.cu."),
+            "{message}"
+        );
+        let flood = format!(
+            "{}Error while processing a.cc.\n",
+            "error: unknown argument: 'x' [clang-diagnostic-unknown-argument]\n".repeat(100)
+        );
+        let capped = parse_clang_tidy(flood.as_bytes(), Some(1i32), &["a.cc"])
+            .expect_err("a failed run")
+            .to_string();
+        assert!(capped.contains("Error while processing a.cc."), "{capped}");
+        assert!(capped.lines().count() <= CONTEXT_LINES + 1, "{capped}");
+    }
 
     #[test]
     fn a_driver_warning_escalated_to_an_error_is_not_a_finding() {

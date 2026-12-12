@@ -2009,7 +2009,11 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
         .collect();
     assert_eq!(
         printed[0],
-        real.join("bin").join(&tool_name).to_str().expect("utf8")
+        without_verbatim(
+            fs::canonicalize(real.join("bin").join(&tool_name)).expect("canonical tool")
+        )
+        .to_str()
+        .expect("utf8")
     );
     assert_eq!(printed[1], exec_root.join("data").to_str().expect("utf8"));
     let stdout: Vec<String> = capture

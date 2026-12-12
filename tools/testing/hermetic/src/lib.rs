@@ -229,15 +229,11 @@ pub struct HostPaths {
 
 impl HostPaths {
     #[inline]
-    pub fn detect() -> Self {
+    pub fn detect(os: Os) -> Self {
         Self {
             ip_candidates: IP_CANDIDATES.iter().map(PathBuf::from).collect(),
-            sdk_candidates: sdk_candidates(),
-            tool_dirs: if cfg!(windows) {
-                windows_host_dirs()
-            } else {
-                TOOL_DIRS.iter().map(PathBuf::from).collect()
-            },
+            sdk_candidates: sdk_candidates(os),
+            tool_dirs: tool_dirs(os),
         }
     }
 }
@@ -334,25 +330,26 @@ impl Isolation {
 
     #[inline]
     pub fn plan(shim: &Path, keep: &[PathBuf], home: Option<&Path>) -> Result<Self, String> {
-        Self::plan_with(&HostPaths::detect(), shim, keep, home)
+        Self::plan_with(Os::host(), &HostPaths::detect(Os::host()), shim, keep, home)
     }
 
     #[inline]
     pub fn plan_with(
+        os: Os,
         host: &HostPaths,
         shim: &Path,
         keep: &[PathBuf],
         home: Option<&Path>,
     ) -> Result<Self, String> {
-        let (uid, gid) = real_ids()?;
-        let ip = if cfg!(any(target_os = "macos", windows)) {
-            PathBuf::new()
-        } else {
+        let (uid, gid) = real_ids(os)?;
+        let ip = if os == Os::Linux {
             host.ip_candidates
                 .iter()
                 .find(|path| path.is_file())
                 .cloned()
                 .ok_or("namespace isolation needs ip from iproute2 to raise loopback")?
+        } else {
+            PathBuf::new()
         };
         let kept = |path: &Path| keep.iter().any(|needed| covers(path, needed));
         let sdk_dirs: Vec<PathBuf> = host
@@ -400,7 +397,7 @@ impl Isolation {
             tools,
             uid,
         };
-        if cfg!(windows) {
+        if os == Os::Windows {
             isolation.denies = isolation.windows_denies();
         }
         Ok(isolation)
@@ -717,11 +714,11 @@ impl Session {
     }
 
     // LCOV_EXCL_START - reason: runs only inside the isolated qualification, issue: 1758
-    fn bazel_bin(&self, output_root: &Path) -> Result<PathBuf, String> {
+    fn bazel_bin(&self, os: Os, output_root: &Path) -> Result<PathBuf, String> {
         let dir = self.root.join("bin").join("path");
         fs::create_dir_all(&dir)
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        if cfg!(windows) {
+        if os == Os::Windows {
             let dest = dir.join("bazel.exe");
             if !dest.exists() {
                 fs::hard_link(&self.bazel, &dest)
@@ -884,7 +881,7 @@ impl Session {
     pub fn run(&mut self, probe: &Probe<'_>) -> Result<Outcome, String> {
         if cfg!(windows) {
             let argv = self.bazel_tail(probe);
-            let mut env = self.windows_env(probe.home, &self.action_path());
+            let mut env = self.windows_env(Os::host(), probe.home, &self.action_path());
             env.push(xdg_cache_home(probe.output_root));
             let run = WindowsRun {
                 env,
@@ -924,7 +921,7 @@ impl Session {
             output_root,
             repos,
         } = *run;
-        let bin = self.bazel_bin(output_root)?;
+        let bin = self.bazel_bin(Os::host(), output_root)?;
         let mut args = vec![command.to_owned()];
         args.extend(targets.iter().cloned());
         if command == "lint" {
@@ -961,7 +958,7 @@ impl Session {
             } else {
                 Expect::Pass
             };
-            let mut env = self.windows_env(home, &path);
+            let mut env = self.windows_env(Os::host(), home, &path);
             env.push(xdg_cache_home(output_root));
             let windows_run = WindowsRun {
                 env,
@@ -1024,8 +1021,8 @@ impl Session {
 
     #[must_use]
     #[inline]
-    pub fn windows_env(&self, home: &Path, path: &str) -> Vec<(String, String)> {
-        if !cfg!(windows) {
+    pub fn windows_env(&self, os: Os, home: &Path, path: &str) -> Vec<(String, String)> {
+        if os != Os::Windows {
             return Vec::new();
         }
         let temp = self.root.join("tmp");
@@ -1067,8 +1064,16 @@ pub struct CoveredSource {
 }
 
 #[inline]
-pub fn sdk_candidates() -> Vec<PathBuf> {
-    if cfg!(windows) {
+pub fn tool_dirs(os: Os) -> Vec<PathBuf> {
+    match os {
+        Os::Windows => windows_host_dirs(),
+        _ => TOOL_DIRS.iter().map(PathBuf::from).collect(),
+    }
+}
+
+#[inline]
+pub fn sdk_candidates(os: Os) -> Vec<PathBuf> {
+    if os == Os::Windows {
         return windows_host_dirs();
     }
     let mut dirs: Vec<PathBuf> = SDK_DIRS.iter().map(PathBuf::from).collect();
@@ -1107,6 +1112,60 @@ pub fn action_path(
     ];
     dirs.extend(shim_dir.map(|dir| dir.to_string_lossy().into_owned()));
     dirs.join(";")
+}
+
+fn real_home(
+    os: Os,
+    userprofile: Option<PathBuf>,
+    passwd: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    match os {
+        Os::Windows => userprofile,
+        _ => passwd.or(home),
+    }
+}
+
+fn ambient_is_masked(os: Os, tools: &[PathBuf], sdk_dirs: &[PathBuf], path: &Path) -> bool {
+    tools.iter().any(|tool| tool == path)
+        || (os == Os::Windows && sdk_dirs.iter().any(|dir| covers(dir, path)))
+}
+
+fn ambient_shim_path(os: Os, shim_dir: &Path, ambient: &str) -> Option<PathBuf> {
+    (os == Os::Windows).then(|| shim_dir.join(format!("{ambient}.cmd")))
+}
+
+fn applets_dir(os: Os, coreutils: impl FnOnce() -> Vec<PathBuf>) -> Result<PathBuf, String> {
+    if os == Os::Windows {
+        return Ok(PathBuf::new());
+    }
+    let files = coreutils();
+    let dir = files
+        .first()
+        .and_then(|file| file.parent())
+        .ok_or("DX_COREUTILS is empty")?;
+    path::absolute(dir).map_err(|error| format!("applet directory: {error}"))
+}
+
+fn host_bash(
+    os: Os,
+    bazel_sh: Option<&Path>,
+    system_drive: &str,
+    program_files: Option<&str>,
+    system_root: &str,
+) -> Result<Option<PathBuf>, String> {
+    if os != Os::Windows {
+        return Ok(None);
+    }
+    let program_files =
+        program_files.map_or_else(|| format!(r"{system_drive}\Program Files"), str::to_owned);
+    let candidates = [
+        PathBuf::from(format!(r"{system_drive}\msys64\usr\bin\bash.exe")),
+        PathBuf::from(format!(r"{program_files}\Git\usr\bin\bash.exe")),
+    ];
+    windows_bash(bazel_sh, system_root, &candidates)
+        .map(Some)
+        .ok_or_else(|| "no MSYS bash: set BAZEL_SH".to_owned())
 }
 
 #[inline]
@@ -1629,8 +1688,8 @@ pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
     }
 }
 
-fn real_ids() -> Result<(u32, u32), String> {
-    if cfg!(windows) {
+fn real_ids(os: Os) -> Result<(u32, u32), String> {
+    if os == Os::Windows {
         return Ok((0, 0));
     }
     if let Ok(status) = fs::read_to_string("/proc/self/status") {
@@ -2518,8 +2577,8 @@ pub fn show_repo_rules(stdout: &str) -> BTreeMap<String, (String, String)> {
         .collect()
 }
 
-fn external_dirs(output_root: &Path) -> Vec<PathBuf> {
-    if cfg!(windows) {
+fn external_dirs(os: Os, output_root: &Path) -> Vec<PathBuf> {
+    if os == Os::Windows {
         return vec![PathBuf::from(windows_output_base(output_root)).join("external")];
     }
     fs::read_dir(output_root)
@@ -2952,18 +3011,19 @@ fn run_all(
     write(&shim_path, shim(Os::host()))?;
     #[cfg(unix)]
     executable(&shim_path)?;
-    let real_home = if cfg!(windows) {
-        env::var_os("USERPROFILE").map(PathBuf::from)
-    } else {
-        let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
-        real_ids()
+    let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let real_home = real_home(
+        Os::host(),
+        env::var_os("USERPROFILE").map(PathBuf::from),
+        real_ids(Os::host())
             .ok()
-            .and_then(|(uid, _)| passwd_home(&passwd, uid))
-            .or_else(|| env::var_os("HOME").map(PathBuf::from))
-    };
+            .and_then(|(uid, _)| passwd_home(&passwd, uid)),
+        env::var_os("HOME").map(PathBuf::from),
+    );
     let keep = vec![root.to_path_buf(), out.to_path_buf(), source.clone()];
-    let host = HostPaths::detect();
-    let mut isolation = Isolation::plan_with(&host, &shim_path, &keep, real_home.as_deref())?;
+    let host = HostPaths::detect(Os::host());
+    let mut isolation =
+        Isolation::plan_with(Os::host(), &host, &shim_path, &keep, real_home.as_deref())?;
     if cfg!(windows) && manifest.is_msvc() {
         isolation.denies.extend(windows_host_msvc_denies());
     }
@@ -2985,47 +3045,27 @@ fn run_all(
         .into_iter()
         .find(|entry| {
             let path = &entry.1;
-            isolation.tools.contains(path)
-                || (cfg!(windows) && isolation.sdk_dirs.iter().any(|dir| covers(dir, path)))
+            ambient_is_masked(Os::host(), &isolation.tools, &isolation.sdk_dirs, path)
         })
         .map(|(name, _)| name)
         .ok_or("no ambient compiler or interpreter on this host for the ambient-tool probe")?;
-    if cfg!(windows) {
-        write(&shim_dir.join(format!("{ambient}.cmd")), shim(Os::host()))?;
+    if let Some(ambient_shim) = ambient_shim_path(Os::host(), &shim_dir, &ambient) {
+        write(&ambient_shim, shim(Os::host()))?;
     }
-    let applets = if cfg!(windows) {
-        PathBuf::new()
-    } else {
-        let files = dx_testing::env_files("DX_COREUTILS");
-        let dir = files
-            .first()
-            .and_then(|file| file.parent())
-            .ok_or("DX_COREUTILS is empty")?;
-        path::absolute(dir).map_err(|error| format!("applet directory: {error}"))?
-    };
+    let applets = applets_dir(Os::host(), || dx_testing::env_files("DX_COREUTILS"))?;
     let path = action_path(
         Os::host(),
         env::var("SystemRoot").ok().as_deref(),
         Some(&shim_dir),
         &applets,
     );
-    let bash = if cfg!(windows) {
-        let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
-        let program_files =
-            env::var("ProgramFiles").unwrap_or_else(|_| format!(r"{drive}\Program Files"));
-        let candidates = [
-            PathBuf::from(format!(r"{drive}\msys64\usr\bin\bash.exe")),
-            PathBuf::from(format!(r"{program_files}\Git\usr\bin\bash.exe")),
-        ];
-        let bazel_sh = env::var_os("BAZEL_SH").map(PathBuf::from);
-        let system_root = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
-        Some(
-            windows_bash(bazel_sh.as_deref(), &system_root, &candidates)
-                .ok_or("no MSYS bash: set BAZEL_SH")?,
-        )
-    } else {
-        None
-    };
+    let bash = host_bash(
+        Os::host(),
+        env::var_os("BAZEL_SH").map(PathBuf::from).as_deref(),
+        &env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned()),
+        env::var("ProgramFiles").ok().as_deref(),
+        &env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned()),
+    )?;
     set(
         evidence,
         "isolation",
@@ -3107,7 +3147,7 @@ fn run_all(
             let mut command = Command::new(&session.bazelisk);
             let _unused28 = command
                 .env_clear()
-                .envs(session.windows_env(&clean_home, &path))
+                .envs(session.windows_env(Os::host(), &clean_home, &path))
                 .current_dir(&session.workspace)
                 .arg("--print_env");
             command
@@ -3220,7 +3260,7 @@ fn run_all(
             .env("HOME", &clean_home)
             .env("PATH", &path)
             .env("BAZELISK_HOME", &session.bazelisk_home)
-            .envs(session.windows_env(&clean_home, &path))
+            .envs(session.windows_env(Os::host(), &clean_home, &path))
             .current_dir(&session.workspace)
             .arg("--version");
         command
@@ -3358,7 +3398,11 @@ fn run_all(
             let shown = session.run(&refetch_probe(format!("refetch_rules_{index}"), targets))?;
             rules.extend(show_repo_rules(&shown.stdout));
         }
-        let externals = [external_dirs(&warm), external_dirs(&cold)].concat();
+        let externals = [
+            external_dirs(Os::host(), &warm),
+            external_dirs(Os::host(), &cold),
+        ]
+        .concat();
         refetched.retain(|context| !local_rule_repo(context, &rules, &externals));
     }
     if !refetched.is_empty() {

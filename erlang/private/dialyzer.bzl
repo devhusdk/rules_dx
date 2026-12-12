@@ -1,7 +1,7 @@
 """Dialyzer PLT and tool rules over the pinned OTP runtime."""
 
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "native_launch_descriptor_path")
-load("//core:platform_key.bzl", "exe_suffix", "target_is_windows")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load(":defs.bzl", "otp_tool_binary_impl")
 load(":providers.bzl", "DialyzerToolInfo", "OtpToolInfo", _DialyzerPltInfo = "DialyzerPltInfo")
@@ -90,7 +90,7 @@ def tool_launcher(ctx, binary_target):
     """Links an otp_tool_binary as this rule's executable."""
     binary = binary_target[DefaultInfo]
     exe = binary.files_to_run.executable
-    launcher = ctx.actions.declare_file(ctx.label.name + exe_suffix(target_is_windows(ctx)))
+    launcher = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = launcher, target_file = exe, is_executable = True)
     wanted = native_launch_descriptor_path(exe.path)
     descriptors = [f for f in binary.default_runfiles.files.to_list() if f.path == wanted]

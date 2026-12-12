@@ -48,7 +48,13 @@ pub(super) fn root_lock(
         });
         module_fresh(scanned, &head, variant)
     };
-    if !apply {
+    let mut tidied = (!apply && at_root).then(|| {
+        tidy_unless_cached(&cache("tidy"), || {
+            root_lock::tidy(env.runner, env.workspace, &head, apply)
+        })
+    });
+    let implied_fresh = matches!(tidied, Some(Ok(Tidiness::Tidy)));
+    if !apply && !implied_fresh {
         let checked = fresh_unless_cached(&cache("check"), || {
             root_lock::check(env.runner, env.workspace, &head)
         });
@@ -70,13 +76,9 @@ pub(super) fn root_lock(
         }
     }
     if at_root {
-        let tidied = if apply {
-            root_lock::tidy(env.runner, env.workspace, &head, apply)
-        } else {
-            tidy_unless_cached(&cache("tidy"), || {
-                root_lock::tidy(env.runner, env.workspace, &head, apply)
-            })
-        };
+        let tidied = tidied
+            .take()
+            .unwrap_or_else(|| root_lock::tidy(env.runner, env.workspace, &head, apply));
         match tidied {
             Ok(Tidiness::Tidied) => {
                 drop(scan.take());

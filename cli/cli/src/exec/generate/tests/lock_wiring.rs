@@ -220,7 +220,7 @@ fn module_launches(harness: &Harness) -> usize {
         .build_argv
         .borrow()
         .iter()
-        .filter(|argv| argv.iter().any(|arg| arg == "mod") && argv.iter().any(|arg| arg == "deps"))
+        .filter(|argv| argv.iter().any(|arg| arg == "mod"))
         .count()
 }
 
@@ -294,15 +294,15 @@ fn a_clean_tidy_check_is_not_rerun_until_a_module_input_changes() {
             module_launches_of(&harness, "tidy"),
         )
     };
-    assert_eq!(run("first"), (1, 1));
+    assert_eq!(run("first"), (0, 1), "a clean tidy also proves the lock current");
     write_settled(&harness, "notes.md", "# notes\n");
-    assert_eq!(run("root data edit"), (1, 1), "neither check reruns");
+    assert_eq!(run("root data edit"), (0, 1), "the check does not rerun");
     write_settled(
         &harness,
         "MODULE.bazel",
         "module(name = \"app\", version = \"1\")\n",
     );
-    assert_eq!(run("module edit"), (2, 2), "both checks rerun");
+    assert_eq!(run("module edit"), (0, 2), "the check reruns");
 }
 
 fn module_lock(harness: &Harness) -> String {
@@ -312,8 +312,8 @@ fn module_lock(harness: &Harness) -> String {
 #[test]
 fn generate_check_fails_a_stale_module_lock_without_writing_it() {
     for (name, recorded, want, steps) in [
-        ("stale", "fresh\n", 1i32, vec![vec!["deps"]]),
-        ("current", "kept\n", 0i32, vec![vec!["deps"], vec!["tidy"]]),
+        ("stale", "fresh\n", 1i32, vec![vec!["tidy"], vec!["deps"]]),
+        ("current", "kept\n", 0i32, vec![vec!["tidy"]]),
     ] {
         let harness =
             module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);

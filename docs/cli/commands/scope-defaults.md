@@ -39,7 +39,7 @@ Targets that do not fit the target platform are skipped by `build`, `test`, `cov
 
 `--affected` is for CI pull request jobs, for example `dx check --affected`. Locally, run without it and pass the paths you changed.
 
-Changes are the files whose content differs from the baseline: the tree of the last green run of the same command, flags and scopes on this host. dx reads no Git history. The baseline also records the external repos Bazel defines (`bazel mod show_repo --all_repos`), so a `MODULE.bazel` or lock change selects the users of the repos that changed. A run that exits `0` saves its tree as the next baseline; `--plan-only` saves nothing. Baselines are kept in `.dx/local/affected-baseline`. Files under `.bazelignore` directories count, except `node_modules`. In a subdirectory workspace, changes outside it are ignored, except a `local_path_override` path.
+Changes are the files whose content differs from the baseline: the tree of the last green run of the same command, flags and scopes on this host. dx reads no Git history. The baseline also records the external repos Bazel defines (`bazel mod show_repo --all_repos`), so a `MODULE.bazel` or lock change selects the users of the repos that changed. A run that exits `0` saves its tree as the next baseline; `--plan-only` saves nothing. Baselines are kept in `.dx/local/affected_baseline`. Files under `.bazelignore` directories count, except `node_modules`. In a subdirectory workspace, changes outside it are ignored, except a `local_path_override` path.
 
 The first run, a run with no baseline, and a run where dx cannot read the tree or the repos, run everything: `whole_repo` is true and the reason names why.
 

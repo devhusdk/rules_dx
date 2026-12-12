@@ -12,6 +12,7 @@ use alloc::collections::BTreeSet;
 use alloc::fmt;
 use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::host::Os;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use std::env;
@@ -331,9 +332,16 @@ fn rubygems_build_checked(
     Ok((gem, version_checked))
 }
 
+const fn gem_name(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "gem.cmd",
+        _ => "gem",
+    }
+}
+
 fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
     let ruby = run.resolve(ruby_rloc)?;
-    let name = if cfg!(windows) { "gem.cmd" } else { "gem" };
+    let name = gem_name(Os::host());
     let gem = ruby
         .parent()
         .map(|bin| bin.join(name))
@@ -435,6 +443,13 @@ mod tests {
     use std::fs;
 
     const GEMSPEC: &str = "Gem::Specification.new do |spec|\n  spec.name = \"demo\"\n  spec.version = '1.2.3'\n  spec.files = [\"lib/demo.rb\"]\nend\n";
+
+    #[test]
+    fn the_gem_program_is_a_cmd_shim_only_on_windows() {
+        assert_eq!(gem_name(Os::Windows), "gem.cmd");
+        assert_eq!(gem_name(Os::Linux), "gem");
+        assert_eq!(gem_name(Os::Macos), "gem");
+    }
 
     #[test]
     fn failure_lines_keep_stdout_and_stderr_apart() {

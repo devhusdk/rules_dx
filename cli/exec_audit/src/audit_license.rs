@@ -26,6 +26,7 @@ use dx_audit::locks::BazelInput;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln::LockedPackage;
+use dx_path::host::Os;
 use dx_plan::plan;
 use std::env;
 use std::fs;
@@ -548,6 +549,7 @@ fn repository_caches(workspace: &Path) -> Vec<PathBuf> {
         workspace,
         &|path| fs::read_to_string(path).ok(),
         &[],
+        Os::host(),
     )
 }
 

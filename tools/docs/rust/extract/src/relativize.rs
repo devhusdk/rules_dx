@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -10,10 +11,10 @@ fn json_escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-fn needles(cwd: &str, windows: bool) -> Vec<Vec<u8>> {
+fn needles(cwd: &str, os: Os) -> Vec<Vec<u8>> {
     let escaped = json_escape(cwd);
     let mut found = vec![format!("\"{escaped}/")];
-    if windows {
+    if os == Os::Windows {
         found.push(format!("\"{escaped}\\\\"));
     }
     found.into_iter().map(String::into_bytes).collect()
@@ -35,21 +36,21 @@ fn replace_all(haystack: &[u8], needle: &[u8]) -> Vec<u8> {
     out
 }
 
-fn strip(contents: &[u8], cwd: &str, windows: bool) -> Vec<u8> {
-    needles(cwd, windows)
+fn strip(contents: &[u8], cwd: &str, os: Os) -> Vec<u8> {
+    needles(cwd, os)
         .iter()
         .fold(contents.to_vec(), |text, needle| replace_all(&text, needle))
 }
 
-fn strip_tree(path: &Path, cwd: &str, windows: bool) -> io::Result<()> {
+fn strip_tree(path: &Path, cwd: &str, os: Os) -> io::Result<()> {
     if fs::metadata(path)?.is_dir() {
         for entry in fs::read_dir(path)? {
-            strip_tree(&entry?.path(), cwd, windows)?;
+            strip_tree(&entry?.path(), cwd, os)?;
         }
         return Ok(());
     }
     let contents = fs::read(path)?;
-    let stripped = strip(&contents, cwd, windows);
+    let stripped = strip(&contents, cwd, os);
     if stripped != contents {
         fs::write(path, stripped)?;
     }
@@ -72,7 +73,7 @@ fn run_command(args: &[String]) -> io::Result<i32> {
     let cwd = current
         .to_str()
         .ok_or_else(|| io::Error::other("the working directory is not UTF-8"))?;
-    strip_tree(Path::new(dir), cwd, cfg!(windows))?;
+    strip_tree(Path::new(dir), cwd, Os::host())?;
     Ok(0)
 }
 
@@ -102,27 +103,35 @@ mod tests {
         let out = strip(
             br#"{"f":"/exec/bazel-out/g.rs","h":"/execution/y"}"#,
             "/exec",
-            false,
+            Os::Linux,
         );
         assert_eq!(text(&out), r#"{"f":"bazel-out/g.rs","h":"/execution/y"}"#);
     }
 
     #[test]
     fn strips_the_escaped_windows_form() {
-        let out = strip(br#"{"f":"C:\\exec\\out\\g.rs"}"#, "C:\\exec", true);
+        let out = strip(br#"{"f":"C:\\exec\\out\\g.rs"}"#, "C:\\exec", Os::Windows);
         assert_eq!(text(&out), r#"{"f":"out\\g.rs"}"#);
+    }
+
+    #[test]
+    fn keeps_the_escaped_windows_form_off_windows() {
+        let json = br#"{"f":"C:\\exec\\out\\g.rs"}"#;
+        for os in [Os::Linux, Os::Macos] {
+            assert_eq!(text(&strip(json, "C:\\exec", os)), text(json));
+        }
     }
 
     #[test]
     fn keeps_json_escapes_after_the_prefix() {
         let json = br#"{"f":"/exec\n","g":"/exec\"x"}"#;
-        assert_eq!(text(&strip(json, "/exec", false)), text(json));
+        assert_eq!(text(&strip(json, "/exec", Os::Linux)), text(json));
     }
 
     #[test]
     fn keeps_a_path_inside_a_longer_one() {
         let json = br#"{"f":"/mnt/exec/out/g.rs"}"#;
-        assert_eq!(text(&strip(json, "/exec", false)), text(json));
+        assert_eq!(text(&strip(json, "/exec", Os::Linux)), text(json));
     }
 
     #[test]
@@ -131,7 +140,7 @@ mod tests {
         let dir = scratch.path();
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested/a.json"), r#"{"f":"/exec/x.rs"}"#).unwrap();
-        strip_tree(dir, "/exec", false).unwrap();
+        strip_tree(dir, "/exec", Os::Linux).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("nested/a.json")).unwrap(),
             r#"{"f":"x.rs"}"#

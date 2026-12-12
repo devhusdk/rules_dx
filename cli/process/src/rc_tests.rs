@@ -758,6 +758,7 @@ fn repo_caches(machine: &Machine, startup: &[&str]) -> Vec<PathBuf> {
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),
         &strings(startup),
+        Os::Linux,
     )
 }
 
@@ -949,12 +950,16 @@ fn verb_mask_ignores_unknown_verbs() {
 fn the_system_rc_is_under_program_data_on_windows_and_etc_elsewhere() {
     let env = |name: &str| (name == "ProgramData").then(|| "C:/ProgramData".to_owned());
     assert_eq!(
-        system_rc(&env, true),
+        system_rc(&env, Os::Windows),
         Some(PathBuf::from("C:/ProgramData").join("bazel.bazelrc"))
     );
-    assert_eq!(system_rc(&|_| None, true), None);
+    assert_eq!(system_rc(&|_| None, Os::Windows), None);
     assert_eq!(
-        system_rc(&env, false),
+        system_rc(&env, Os::Linux),
+        Some(PathBuf::from("/etc/bazel.bazelrc"))
+    );
+    assert_eq!(
+        system_rc(&env, Os::Macos),
         Some(PathBuf::from("/etc/bazel.bazelrc"))
     );
 }
@@ -1448,7 +1453,7 @@ fn the_user_worker_limit_is_the_largest_one_any_build_verb_gets() {
     assert_eq!(limit(config, &["--config=mem"]), Some(2048));
 }
 
-fn shm_choice(machine: &Machine, linux: bool, ci: bool, free: Option<u64>) -> Option<String> {
+fn shm_choice(machine: &Machine, os: Os, ci: bool, free: Option<u64>) -> Option<String> {
     let lines = sections::load_rc(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
@@ -1456,19 +1461,29 @@ fn shm_choice(machine: &Machine, linux: bool, ci: bool, free: Option<u64>) -> Op
         true,
         &[],
     );
-    choose_sandbox_base(&lines, linux, ci, free)
+    choose_sandbox_base(&lines, os, ci, free)
 }
 
 #[test]
 fn dev_shm_hosts_the_sandbox_only_on_roomy_linux_outside_ci() {
     let machine = Machine::local();
     let shm = Some("/dev/shm".to_owned());
-    assert_eq!(shm_choice(&machine, true, false, Some(8 * GIB)), shm);
-    assert_eq!(shm_choice(&machine, true, false, Some(8 * GIB - 1)), None);
-    assert_eq!(shm_choice(&machine, true, false, Some(64 << 20u32)), None);
-    assert_eq!(shm_choice(&machine, true, false, None), None);
-    assert_eq!(shm_choice(&machine, true, true, Some(64 * GIB)), None);
-    assert_eq!(shm_choice(&machine, false, false, Some(64 * GIB)), None);
+    assert_eq!(shm_choice(&machine, Os::Linux, false, Some(8 * GIB)), shm);
+    assert_eq!(
+        shm_choice(&machine, Os::Linux, false, Some(8 * GIB - 1)),
+        None
+    );
+    assert_eq!(
+        shm_choice(&machine, Os::Linux, false, Some(64 << 20u32)),
+        None
+    );
+    assert_eq!(shm_choice(&machine, Os::Linux, false, None), None);
+    assert_eq!(shm_choice(&machine, Os::Linux, true, Some(64 * GIB)), None);
+    assert_eq!(shm_choice(&machine, Os::Macos, false, Some(64 * GIB)), None);
+    assert_eq!(
+        shm_choice(&machine, Os::Windows, false, Some(64 * GIB)),
+        None
+    );
 }
 
 #[test]
@@ -1482,14 +1497,14 @@ fn an_rc_sandbox_base_keeps_dx_from_adding_its_own() {
         for path in ["/ws/.bazelrc", "/home/u/.bazelrc", SYSTEM_RC] {
             let machine = Machine::local().file(path, text);
             assert_eq!(
-                shm_choice(&machine, true, false, Some(64 * GIB)),
+                shm_choice(&machine, Os::Linux, false, Some(64 * GIB)),
                 None,
                 "{path}: {text}"
             );
         }
     }
     let unrelated = Machine::local().file("/ws/.bazelrc", "build --sandbox_debug\n");
-    assert!(shm_choice(&unrelated, true, false, Some(64 * GIB)).is_some());
+    assert!(shm_choice(&unrelated, Os::Linux, false, Some(64 * GIB)).is_some());
 }
 
 #[test]

@@ -2493,12 +2493,6 @@ pub fn qualification_root_for(tmp: &Path, windows: bool) -> PathBuf {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn qualification_root(tmp: &Path) -> PathBuf {
-    qualification_root_for(tmp, Os::host() == Os::Windows)
-}
-
 fn startup_flags_for(output_root: &Path, windows: bool) -> Vec<String> {
     let root = output_root.display().to_string();
     let mut flags = vec![

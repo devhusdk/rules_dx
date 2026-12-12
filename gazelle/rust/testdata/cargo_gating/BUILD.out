@@ -6,7 +6,6 @@ rust_binary(
         "@platforms//os:windows": ["windows.rs"],
         "//conditions:default": ["unix.rs"],
     }),
-    aliases = aliases(),
     crate_name = "gating_tool",
     crate_root = "main.rs",
     edition = "2021",

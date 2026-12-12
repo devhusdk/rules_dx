@@ -333,6 +333,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, files []string) lan
 		}
 	}
 	result = l.finish(args, result)
+	dropStaleAliasesCall(args.File, result.Gen)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
 }
@@ -404,6 +405,21 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 		}
 	}
 	return use
+}
+
+// dropStaleAliasesCall removes a hand-kept aliases = aliases() the manifest no longer needs, which gazelle's merge would keep as an opaque call.
+func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
+	for _, r := range gen {
+		prior := matchingRule(f.Rules, r)
+		if prior == nil || prior.ShouldKeep() || r.Attr("aliases") != nil || prior.Kind() != r.Kind() || keptAttr(prior, "aliases") {
+			continue
+		}
+		hub := make(map[string]bool)
+		markHubCalls(prior.Attr("aliases"), hub)
+		if hub["aliases"] {
+			prior.DelAttr("aliases")
+		}
+	}
 }
 
 // matchingRule mirrors gazelle's match: same name, else same kind and crate_root.

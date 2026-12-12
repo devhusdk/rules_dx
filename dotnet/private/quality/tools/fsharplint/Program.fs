@@ -86,8 +86,18 @@ let private isError (diagnostic: FSharpDiagnostic) =
     diagnostic.Severity = FSharpDiagnosticSeverity.Error
 
 let private lintAll (options: Options) =
+    let failed = ref false
+
+    let reportProgress progress =
+        match progress with
+        | Lint.ProjectProgress.Failed(file, error) ->
+            failed.Value <- true
+            eprintfn "fsharplint: %s: %s" file (string error)
+        | _ -> ()
+
     let parameters =
         { Lint.OptionalLintParameters.Default with
+            ReportLinterProgress = Some reportProgress
             Configuration =
                 match options.Config with
                 | Some path -> Lint.ConfigurationParam.FromFile path
@@ -113,7 +123,6 @@ let private lintAll (options: Options) =
 
     let project = checker.GetProjectOptionsFromCommandLineArgs("dx-fsharplint.fsproj", arguments)
     let projectResults = checker.ParseAndCheckProject project |> Async.RunSynchronously
-    let mutable failed = false
 
     let mutable syntax = Set.empty
 
@@ -141,15 +150,15 @@ let private lintAll (options: Options) =
                 for warning in warnings do
                     emit file warning
             | LintResult.Failure failure ->
-                failed <- true
+                failed.Value <- true
                 eprintfn "fsharplint: %s: %s" file failure.Description
 
     for error in projectResults.Diagnostics |> Array.filter isError do
         if not (syntax.Contains(Path.GetFullPath error.FileName)) then
-            failed <- true
+            failed.Value <- true
             eprintfn "fsharplint: %s: FS%04d: %s" error.FileName error.ErrorNumber error.Message
 
-    failed
+    failed.Value
 
 [<EntryPoint>]
 let main argv =

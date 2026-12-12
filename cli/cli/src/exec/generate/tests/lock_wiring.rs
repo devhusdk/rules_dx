@@ -1,4 +1,4 @@
-use super::b::composer_set;
+use super::lock_resolvers::composer_set;
 use super::*;
 
 #[test]

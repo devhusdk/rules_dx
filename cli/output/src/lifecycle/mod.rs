@@ -1,15 +1,15 @@
 #[cfg(test)]
 mod build_failure_tests;
+#[cfg(test)]
+mod event_tests;
 mod events;
 mod failures;
 mod finished;
 #[cfg(test)]
-mod tests_a;
-#[cfg(test)]
-mod tests_b;
-#[cfg(test)]
-mod tests_c;
+mod outcome_tests;
 mod types;
+#[cfg(test)]
+mod writer_tests;
 
 pub(crate) use events::{base, nonempty};
 pub use events::{

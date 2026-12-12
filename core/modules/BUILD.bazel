@@ -120,7 +120,16 @@ rust_test(
 
 rust_binary(
     name = "lang_projections",
-    srcs = ["lang_projections.rs"],
+    srcs = [
+        "lang_projections.rs",
+        "lang_projections/aspects.rs",
+        "lang_projections/manifests.rs",
+        "lang_projections/platforms.rs",
+        "lang_projections/quality.rs",
+        "lang_projections/registries.rs",
+        "lang_projections/tests.rs",
+        "lang_projections/toolchains.rs",
+    ],
     visibility = ["//visibility:private"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",

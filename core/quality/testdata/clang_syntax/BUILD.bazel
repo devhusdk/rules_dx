@@ -203,6 +203,14 @@ cc_objc_library(
 )
 
 cc_objc_library(
+    name = "header_objc",
+    srcs = ["clean.m"],
+    hdrs = ["dep.h"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+cc_objc_library(
     name = "dirty_objc",
     srcs = ["dirty.m"],
     target_compatible_with = ["@platforms//os:macos"],

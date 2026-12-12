@@ -40,6 +40,14 @@ def _macos_objc_env_impl(env, target):
 
 _macos_objc_env_test = target_test(_macos_objc_env_impl)
 
+_lint_platform_subject = platform_subject_rule([real_cc_lint_aspect], [OutputGroupInfo])
+
+def _objc_header_tidy_impl(env, target):
+    """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage."""
+    asserts.false(env, OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "dx_results"), "a header-only clang_tidy stage has no diagnostics to plan")
+
+_objc_header_tidy_test = target_test(_objc_header_tidy_impl)
+
 def _no_tidy_config_impl(env, target):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""
     info = target[ClangSyntaxInfo]
@@ -231,6 +239,18 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = name + "_macos_objc_subject",
     )
+    _lint_platform_subject(
+        name = name + "_objc_header_tidy_subject",
+        platform = str(Label("@llvm//platforms:macos_arm64")),
+        tags = ["manual"],
+        target = "//core/quality/testdata/clang_syntax:header_objc",
+        testonly = True,
+    )
+    _objc_header_tidy_test(
+        name = name + "_objc_header_tidy",
+        size = "small",
+        target_under_test = name + "_objc_header_tidy_subject",
+    )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",
         config = "cc_syntax",
@@ -322,4 +342,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda"])

@@ -127,6 +127,8 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
         fail(info.tidy_error)
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
+    if not logs:
+        return without(resolved, "clang_tidy")
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):

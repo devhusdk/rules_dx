@@ -57,6 +57,23 @@ pub fn closed_port_url() -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+/// Runs `check` on every item in its own scoped thread and panics if any case panicked.
+pub fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
+    let check = &check;
+    thread::scope(|scope| {
+        let tasks: Vec<_> = items
+            .iter()
+            .map(|item| scope.spawn(move || check(item)))
+            .collect();
+        let failed = tasks
+            .into_iter()
+            .map(|task| task.join().is_err())
+            .filter(|failed| *failed)
+            .count();
+        assert_eq!(failed, 0, "{failed} parallel case(s) panicked");
+    });
+}
+
 pub fn path_value<I, P>(dirs: I) -> OsString
 where
     I: IntoIterator<Item = P>,
@@ -1392,6 +1409,27 @@ mod tests {
     use std::fs::File;
     use std::panic;
     use std::sync::mpsc;
+
+    #[test]
+    fn for_each_parallel_visits_every_item() {
+        let seen = Mutex::new(Vec::new());
+        for_each_parallel(&[1, 2, 3], |item| {
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(*item);
+        });
+        let mut seen = seen.into_inner().unwrap_or_else(PoisonError::into_inner);
+        seen.sort_unstable();
+        assert_eq!(seen, [1, 2, 3]);
+    }
+
+    #[test]
+    fn for_each_parallel_propagates_a_panic_from_any_case() {
+        let outcome = panic::catch_unwind(|| {
+            for_each_parallel(&[1, 2, 3], |item| assert_ne!(*item, 3, "case failed"));
+        });
+        assert!(outcome.is_err());
+    }
 
     #[test]
     fn runfile_candidates_add_powershell_only_on_windows() {

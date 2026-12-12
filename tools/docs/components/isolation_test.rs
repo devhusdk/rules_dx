@@ -6,7 +6,6 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
-    use std::thread;
 
     fn runfile(rel: &str) -> PathBuf {
         dx_testing::resolve_runfiles(rel)
@@ -64,19 +63,6 @@ mod tests {
         scratch
     }
 
-    fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
-        let check = &check;
-        thread::scope(|scope| {
-            let tasks: Vec<_> = items
-                .iter()
-                .map(|item| scope.spawn(move || check(item)))
-                .collect();
-            for task in tasks {
-                task.join().expect("case thread");
-            }
-        });
-    }
-
     #[test]
     fn plugins_in_an_extended_config_are_rejected_and_never_loaded() {
         let scratch = dx_test_scratch::scratch("vue-hostile").unwrap();
@@ -125,7 +111,7 @@ mod tests {
                 "src/Gone.vue",
             ),
         ];
-        for_each_parallel(&cases, |&(name, expected, tsconfig, entry)| {
+        dx_testing::for_each_parallel(&cases, |&(name, expected, tsconfig, entry)| {
             let scratch = case_scratch("vue-bad", name, &[("DX_BAD_FILES", "fixture/bad/")]);
             let root = scratch.path();
             let output = launch(&launcher(), root, tsconfig, entry);
@@ -157,7 +143,7 @@ mod tests {
             ("parse error", "src/Broken.svelte"),
             ("type error", "src/WrongDefault.svelte"),
         ];
-        for_each_parallel(&cases, |&(name, entry)| {
+        dx_testing::for_each_parallel(&cases, |&(name, entry)| {
             let scratch = case_scratch(
                 "svelte-bad",
                 name,
@@ -196,7 +182,7 @@ mod tests {
             ("parse error", "src/AstroBroken.astro"),
             ("type error", "src/AstroTypeError.astro"),
         ];
-        for_each_parallel(&cases, |&(name, entry)| {
+        dx_testing::for_each_parallel(&cases, |&(name, entry)| {
             let scratch = case_scratch(
                 "astro-bad",
                 name,
@@ -236,7 +222,7 @@ mod tests {
             ("type error", "src/TypeError.mdx"),
             ("side effect import", "src/Intro.mdx"),
         ];
-        for_each_parallel(&cases, |&(name, entry)| {
+        dx_testing::for_each_parallel(&cases, |&(name, entry)| {
             let scratch = case_scratch(
                 "mdx-bad",
                 name,

@@ -452,17 +452,6 @@ pub fn language_commands(lang: &str) -> Vec<&'static str> {
 
 #[inline]
 #[must_use]
-pub fn language_names() -> Vec<String> {
-    let mut names: Vec<String> = shipped()
-        .into_iter()
-        .map(|manifest| manifest.name)
-        .collect();
-    names.sort();
-    names
-}
-
-#[inline]
-#[must_use]
 pub fn license_mark(id: &str) -> String {
     format!("license:{id}")
 }

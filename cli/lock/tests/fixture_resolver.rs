@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 
+use dx_path::host::{Os, home_var};
 use serde_json::{Value, json};
 
 static NULL: Value = Value::Null;
@@ -65,7 +66,7 @@ fn park_forever() -> ! {
 
 fn resolve(index_path: &str) -> Result<String, String> {
     let cwd = env::current_dir().map_err(|error| error.to_string())?;
-    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home = home_var(Os::host());
     for variable in [home, "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR"] {
         drop(scratch_dir(variable, &cwd)?);
     }

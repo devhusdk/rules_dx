@@ -101,12 +101,6 @@ fn sysctl_named<const N: usize>(name: &CStr) -> Option<[u8; N]> {
 
 #[must_use]
 #[inline]
-pub fn sysctl_i32(name: &CStr) -> Option<i32> {
-    sysctl_named(name).map(i32::from_ne_bytes)
-}
-
-#[must_use]
-#[inline]
 pub fn memsize() -> Option<u64> {
     sysctl_named(c"hw.memsize").map(u64::from_ne_bytes)
 }

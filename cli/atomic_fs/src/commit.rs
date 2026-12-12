@@ -248,6 +248,8 @@ fn publish_tree_swap_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::test_util::chmod;
     use dx_os_sys_core::fs::{link_dir, link_file};
 
     fn root_at(dir: &Path) -> ManagedRoot {
@@ -411,15 +413,14 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn stale_stage_in_a_read_only_directory_reports_without_clearing() {
-        use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::scratch("dx-commit-stage-readonly-").unwrap();
         let guarded = scratch.path().join("guarded");
         fs::create_dir_all(&guarded).expect("guarded dir");
         let stage = guarded.join("current.next");
         fs::write(&stage, "stale").expect("staged file");
-        fs::set_permissions(&guarded, fs::Permissions::from_mode(0o555)).expect("chmod 555");
+        chmod(&guarded, 0o555);
         let result = clear_stale_stage(&stage);
-        fs::set_permissions(&guarded, fs::Permissions::from_mode(0o755)).expect("chmod back");
+        chmod(&guarded, 0o755);
         if dx_test_scratch::running_as_root() {
             result.expect("root clears the stage");
             assert!(!stage.exists(), "stage cleared");

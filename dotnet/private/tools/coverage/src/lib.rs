@@ -98,6 +98,13 @@ mod tests {
     }
 
     #[test]
+    fn manifest_root_flips_separators_only_on_windows() {
+        assert_eq!(manifest_root(r"C:\a\b", Os::Windows), "C:/a/b");
+        assert_eq!(manifest_root(r"/a\b", Os::Linux), r"/a\b");
+        assert_eq!(manifest_root(r"/a\b", Os::Macos), r"/a\b");
+    }
+
+    #[test]
     fn mirror_writes_manifest_inside_and_beside_root() {
         let base = dx_testing::scratch_dir("mirror");
         let root = base.join("runfiles");
@@ -123,6 +130,7 @@ mod tests {
 
 extern crate alloc;
 use alloc::collections::BTreeSet;
+use dx_path::host::Os;
 use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
 use std::env;
 use std::ffi::OsString;
@@ -366,15 +374,18 @@ fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io
     for rlocation in &plan.empty {
         fs::write(place(rlocation)?, b"")?;
     }
-    let root_str = root.to_string_lossy();
-    let root_str = if cfg!(windows) {
-        root_str.replace('\\', "/")
-    } else {
-        root_str.into_owned()
-    };
+    let root_str = manifest_root(&root.to_string_lossy(), Os::host());
     let manifest = plan::render_manifest(entries, &root_str);
     fs::write(root.join("MANIFEST"), &manifest)?;
     fs::write(manifest_beside(root), &manifest)
+}
+
+fn manifest_root(root: &str, os: Os) -> String {
+    if os == Os::Windows {
+        root.replace('\\', "/")
+    } else {
+        root.to_owned()
+    }
 }
 
 /// Returns the `<dir>_manifest` path Bazel launchers derive from `RUNFILES_DIR`.

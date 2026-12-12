@@ -44,6 +44,7 @@ rust_library(
     visibility = VIS_CLI_PLATFORM + [
         "//android/private/packaging/ops:__pkg__",
         "//cli/launcher:__pkg__",
+        "//dotnet/private/tools/coverage:__pkg__",
         "//haskell/private/tools/lock:__pkg__",
         "//javascript/private/quality/launcher:__pkg__",
         "//php/private/coverage:__pkg__",

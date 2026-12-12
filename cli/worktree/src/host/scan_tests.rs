@@ -1,6 +1,6 @@
 use super::mounts::OwnMounts;
 use super::paths::resolved;
-use super::scan::{
+use super::scan::linux::{
     Fault, ProcOwner, linux_fault, linux_scan, linux_seen, parse_cap_prm, parse_groups,
     parse_real_uid, scan,
 };

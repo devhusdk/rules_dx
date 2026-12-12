@@ -6,6 +6,7 @@ use std::thread;
 mod disk_usage;
 mod downloads;
 mod footprint;
+#[cfg(target_os = "linux")]
 mod mounts;
 mod output_bases;
 mod paths;
@@ -49,7 +50,7 @@ pub(crate) use self::processes::Snapshot;
 pub use self::processes::{Foreign, Mounted, Processes, Seen};
 pub use self::roots::{default_output_roots, rc_output_roots};
 #[cfg(all(test, target_os = "linux"))]
-pub(crate) use self::scan::linux_scan;
+pub(crate) use self::scan::linux::linux_scan;
 pub use self::servers::{hold, nested};
 pub(crate) use dx_process::DiskSpace;
 

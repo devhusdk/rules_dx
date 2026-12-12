@@ -1,4 +1,3 @@
-load("@dx_crates//typescript_scoped_fixture:data.bzl", "aliases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -32,7 +31,6 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["scoped_boundary_test.rs"],
-    aliases = aliases(),
     crate_name = "scoped_boundary_test",
     crate_root = "scoped_boundary_test.rs",
     data = [

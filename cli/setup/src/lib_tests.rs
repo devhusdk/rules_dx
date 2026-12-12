@@ -777,12 +777,38 @@ fn current_links_outside_the_layout_fail_closed() {
 #[test]
 fn layout_targets_match_either_separator_only_on_windows() {
     let want = "../../environments/abc/";
-    assert!(is_layout_target(Path::new(want), want));
+    let base = Path::new("/ws/.dx/local/setups/current");
+    assert!(is_layout_target(Path::new(want), base, want));
     assert_eq!(
-        is_layout_target(Path::new(r"..\..\environments\abc\"), want),
+        is_layout_target(Path::new(r"..\..\environments\abc\"), base, want),
         cfg!(windows)
     );
-    assert!(!is_layout_target(Path::new("../../elsewhere/abc/"), want));
+    assert!(!is_layout_target(
+        Path::new("../../elsewhere/abc/"),
+        base,
+        want
+    ));
+}
+
+#[test]
+fn absolute_layout_targets_match_the_resolved_layout() {
+    let want = "../../environments/abc/";
+    let base = Path::new("/ws/.dx/local/setups/current");
+    assert!(is_layout_target(
+        Path::new("/ws/.dx/local/environments/abc"),
+        base,
+        want
+    ));
+    assert!(!is_layout_target(
+        Path::new("/ws/.dx/local/environments/other"),
+        base,
+        want
+    ));
+    assert!(!is_layout_target(
+        Path::new("/elsewhere/environments/abc"),
+        base,
+        want
+    ));
 }
 
 #[test]

@@ -3,7 +3,9 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::managed::{EntryKind, PointerKind, classify, create_pointer, remove_managed};
+use super::managed::{
+    EntryKind, PointerKind, classify, create_pointer, publish_pointer, remove_managed,
+};
 #[cfg(test)]
 use core::cell::Cell;
 use core::str;
@@ -193,8 +195,7 @@ pub fn publish_pointer_swap(swap: &PointerSwap) -> Result<(), CommitError> {
     create_pointer(&swap.target, &swap.stage, swap.kind).map_err(|error| CommitError::Install {
         reason: format!("cannot stage {}: {error}", swap.stage.display()),
     })?;
-    fs::rename(&swap.stage, &swap.current).map_err(|error| {
-        drop(remove_managed(&swap.stage));
+    publish_pointer(&swap.stage, &swap.current, swap.kind, cfg!(windows)).map_err(|error| {
         CommitError::Install {
             reason: format!(
                 "cannot publish {}: {error}; the prior pointer is preserved",

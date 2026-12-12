@@ -110,6 +110,13 @@ pub fn blake3(bytes: &[u8]) -> RawDigest {
     *blake3::hash(bytes).as_bytes()
 }
 
+#[inline]
+pub fn blake3_file(path: &Path) -> io::Result<RawDigest> {
+    let mut hasher = blake3::Hasher::new();
+    let _hasher = hasher.update_reader(File::open(path)?)?;
+    Ok(*blake3::Hasher::finalize(&hasher).as_bytes())
+}
+
 #[must_use]
 #[inline]
 pub fn sha256_hex(bytes: &[u8]) -> String {

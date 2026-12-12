@@ -482,7 +482,7 @@ fn source_files(root: &Path) -> Vec<String> {
 
 fn list_source_files(root: &Path) -> Vec<String> {
     let ignored = bazelignore(root);
-    let mut paths = git_files(root).unwrap_or_else(|| walk(root));
+    let mut paths = git_files(root).unwrap_or_else(|| walk(root, false, &[]));
     paths.retain(|path| {
         path != state::DX_DIR
             && !path.starts_with(".dx/")
@@ -535,7 +535,13 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
     )
 }
 
-fn walk(root: &Path) -> Vec<String> {
+#[must_use]
+#[inline]
+pub fn tree_paths(root: &Path) -> Vec<String> {
+    walk(root, true, &bazelignore(root))
+}
+
+fn walk(root: &Path, links: bool, ignored: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     let mut pending = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, prefix)) = pending.pop() {
@@ -550,9 +556,16 @@ fn walk(root: &Path) -> Vec<String> {
                 continue;
             };
             let rel = format!("{prefix}{name}");
-            match (kind.is_dir(), kind.is_file()) {
+            match (
+                kind.is_dir(),
+                kind.is_file() || (links && kind.is_symlink()),
+            ) {
                 (true, _) => {
-                    if name != ".git" && name != state::DX_DIR && !name.starts_with("bazel-") {
+                    if name != ".git"
+                        && name != state::DX_DIR
+                        && !name.starts_with("bazel-")
+                        && !ignored.contains(&rel)
+                    {
                         pending.push((entry.path(), format!("{rel}/")));
                     }
                 }

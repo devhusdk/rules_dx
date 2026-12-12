@@ -33,6 +33,7 @@ pub const SCOPED_SOURCES: &str = "scoped_sources";
 pub const GENERATE_CLEAN: &str = "generate_clean";
 pub const MODULE_FRESH: &str = "module_fresh";
 pub const REMOTE_CACHE_LAST_RUN: &str = "remote_cache_last_run.json";
+pub const DIGEST_STAT_CACHE: &str = "digest_stat_cache";
 
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
@@ -50,7 +51,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 20] = [
+pub const CLEAN_ENTRIES: [&str; 21] = [
     SETUPS,
     ENVIRONMENTS,
     GENERATED,
@@ -71,6 +72,7 @@ pub const CLEAN_ENTRIES: [&str; 20] = [
     GENERATE_CLEAN,
     MODULE_FRESH,
     REMOTE_CACHE_LAST_RUN,
+    DIGEST_STAT_CACHE,
 ];
 
 #[must_use]
@@ -107,6 +109,12 @@ pub fn sync_fingerprint_path(workspace: &Path) -> PathBuf {
 #[inline]
 pub fn sync_lock_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(SYNC_LOCK)
+}
+
+#[must_use]
+#[inline]
+pub fn digest_stat_cache_path(workspace: &Path) -> PathBuf {
+    local_dir(workspace).join(DIGEST_STAT_CACHE)
 }
 
 #[must_use]

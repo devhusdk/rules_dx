@@ -1,4 +1,5 @@
 mod affected;
+pub mod digest_table;
 mod git;
 mod module_change;
 mod scope;
@@ -8,6 +9,8 @@ mod tests_aspects;
 mod tests_bzl;
 #[cfg(test)]
 mod tests_changed_files;
+#[cfg(test)]
+mod tests_digest_table;
 #[cfg(test)]
 mod tests_edge_cases;
 #[cfg(test)]

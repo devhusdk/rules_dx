@@ -131,6 +131,19 @@ pub fn is_executable(metadata: &std::fs::Metadata) -> bool {
     };
 }
 
+/// The inode number from the metadata; always 0 on Windows.
+#[inline]
+#[must_use]
+pub fn inode(metadata: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    return std::os::unix::fs::MetadataExt::ino(metadata);
+    #[cfg(windows)]
+    return {
+        let _: &std::fs::Metadata = metadata;
+        0
+    };
+}
+
 /// Sets mode 0755 when `executable`, else 0644, on an open file; a no-op on Windows.
 #[inline]
 pub fn set_file_executable(file: &std::fs::File, executable: bool) -> io::Result<()> {

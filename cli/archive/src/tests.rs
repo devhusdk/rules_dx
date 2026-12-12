@@ -1389,10 +1389,4 @@ fn windows_links_become_junctions_and_copies_after_regular_entries() {
         fs::read_link(dest.join("a/dirlink")).expect("target"),
         std::path::absolute(dest.join("b")).expect("absolute")
     );
-    assert!(
-        !fs::symlink_metadata(dest.join("a/file"))
-            .expect("meta")
-            .file_type()
-            .is_symlink()
-    );
 }

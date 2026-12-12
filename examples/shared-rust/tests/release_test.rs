@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
     const ASSETS: &str = "examples/shared-rust/assets";
@@ -24,7 +23,7 @@ asset notes.txt bytes=41 adler32:3d6a0e9d
         let dir = scratch.path();
         let target = dir.join(name);
         let _copied = fs::copy(artifact, &target).expect("relocate the artifact");
-        fs::set_permissions(&target, fs::Permissions::from_mode(0o755u32)).expect("chmod");
+        dx_os_sys_core::fs::set_executable(&target).expect("chmod");
         for asset in ["board.txt", "notes.txt"] {
             let source = dx_testing::resolve_runfiles(&format!("{ASSETS}/{asset}"));
             let _asset_copied = fs::copy(source, dir.join(asset)).expect("relocate the asset");

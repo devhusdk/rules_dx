@@ -2,7 +2,6 @@
 mod probe {
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -43,7 +42,7 @@ exit "${PROBE_EXIT:-0}"
     ) -> (Run, PathBuf, PathBuf) {
         let fix = staged(dir, name, entry_key);
         let _written = write_at(dir, "node/node", SCRIPT);
-        set_executable(&fix.node);
+        dx_os_sys_core::fs::set_executable(&fix.node).expect("probe executable");
         let launcher = declared("DX_JS_LAUNCHER");
         link(&launcher, &fix.exe);
         let out = dir.join(format!("{name}.out"));
@@ -62,12 +61,6 @@ exit "${PROBE_EXIT:-0}"
         let status = command.run_status().expect("run the launcher");
         let text = fs::read_to_string(&out).expect("probe output");
         (parse(&text, status.code().unwrap_or(-1)), fix.entry, out)
-    }
-
-    fn set_executable(path: &Path) {
-        let mut permissions = fs::metadata(path).expect("probe metadata").permissions();
-        PermissionsExt::set_mode(&mut permissions, 0o755);
-        fs::set_permissions(path, permissions).expect("probe executable");
     }
 
     fn link(target: &Path, name: &Path) {

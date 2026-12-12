@@ -5,6 +5,7 @@ use crate::schema::{
     Run, SCRATCH, SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
+use crate::semanticdb;
 use crate::spawn::{self, Output};
 use crate::{
     Os, Root, expanded, file_url, launcher, quoted_parent_dirs, scrubbed, tokenized, wrapper,
@@ -1117,15 +1118,7 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => {}
         Err(err) => return Err(format!("clearing {}: {err}", into.display())),
     }
-    dx_archive::extract_matching(
-        jar,
-        dx_archive::Format::Zip,
-        into,
-        dx_archive::Limits::default(),
-        |name| name.starts_with("META-INF/semanticdb/"),
-    )
-    .map(drop)
-    .map_err(|err| err.to_string())
+    semanticdb::extract(jar, into, semanticdb::Limits::DEFAULT)
 }
 
 pub(crate) fn without_verbatim(path: PathBuf) -> PathBuf {

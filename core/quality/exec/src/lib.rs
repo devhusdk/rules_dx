@@ -8,6 +8,7 @@ pub mod launcher;
 pub mod oci;
 pub mod schema;
 pub mod scratch;
+mod semanticdb;
 mod spawn;
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,7 @@
 """Qualified upstream SDK selection for Rust Android application packaging."""
 
+load("//android/private/sdk:repos.bzl", "REQUIRED_LICENSES")
+
 KNOWN_ABIS = ["arm64-v8a", "x86_64"]
 
 TUPLE_ABIS = {
@@ -51,7 +53,7 @@ def sdk_request_errors(path, accept_licenses):
     errors = []
     if path == "":
         return errors
-    missing = [name for name in APP_SDK_LICENSES if name not in accept_licenses]
+    missing = [name for name in REQUIRED_LICENSES if name not in accept_licenses]
     if len(missing) > 0:
         errors.append("android_app_sdk: accept " + ", ".join(missing) + " before packaging")
     return errors

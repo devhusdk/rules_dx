@@ -1,6 +1,7 @@
 use crate::resolve::QueryFailure;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_process::SettinglessVerb;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -15,6 +16,7 @@ mod test_selection;
 mod tests;
 mod unloaded;
 
+pub(crate) use records::compact;
 pub(crate) use scope::{apparent_repo_matches, is_pattern};
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
@@ -79,6 +81,7 @@ struct Reached<'a> {
     seeds: &'a [String],
 }
 
+#[derive(Serialize, Deserialize)]
 struct Kind {
     class: String,
     size: Option<String>,
@@ -86,6 +89,7 @@ struct Kind {
     tags: Vec<String>,
 }
 
+#[derive(Serialize, Deserialize)]
 struct Record {
     generator: Option<String>,
     inputs: Vec<String>,

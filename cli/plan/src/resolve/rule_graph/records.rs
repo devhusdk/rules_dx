@@ -69,16 +69,44 @@ fn record_of(value: &Value) -> Option<Record> {
     })
 }
 
+const COMPACT_HEADER: &str = "dx-rule-records-v1\n";
+
+fn lines_of(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect()
+}
+
+pub(crate) fn compact(text: &str) -> Option<Vec<u8>> {
+    let lines = lines_of(text);
+    let encoded = par_map(&lines, |line| {
+        let value = serde_json::from_str::<Value>(line).ok()?;
+        let Some(record) = record_of(&value) else {
+            return Some(Vec::new());
+        };
+        let mut bytes = serde_json::to_vec(&record).ok()?;
+        bytes.push(b'\n');
+        Some(bytes)
+    });
+    let mut out = COMPACT_HEADER.as_bytes().to_vec();
+    for bytes in encoded {
+        out.extend_from_slice(&bytes?);
+    }
+    Some(out)
+}
+
 pub(super) fn parse_records(
     text: &str,
     expression: &'static str,
 ) -> Result<Vec<Option<Record>>, ResolveError> {
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .collect();
+    let compacted = text.strip_prefix(COMPACT_HEADER);
+    let lines = lines_of(compacted.unwrap_or(text));
     let parsed = par_map(&lines, |line| {
-        serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+        if compacted.is_some() {
+            serde_json::from_str::<Record>(line).map(Some)
+        } else {
+            serde_json::from_str::<Value>(line).map(|value| record_of(&value))
+        }
     });
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {

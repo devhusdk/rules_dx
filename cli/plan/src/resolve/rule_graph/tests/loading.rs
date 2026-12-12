@@ -87,3 +87,33 @@ fn a_missing_bazel_is_a_launch_failure() {
         })
     ));
 }
+
+#[test]
+fn a_compacted_answer_loads_the_same_graph() {
+    let lines = [
+        rule("//a:lib", &["//a:a.txt", "//a:BUILD.bazel"], &[]),
+        rule("//a:t", &["//a:lib"], &["premanual", "size"]),
+        rule("//b:t", &["//a:lib", "@@ruby+x//:ruby"], &[]),
+        rule("//c:m", &["//a:lib"], &["manual"]),
+        rule("@@ruby+x//:ruby", &["//a:lib"], &[]),
+    ];
+    let raw = dx_testing::cli::graph_stdout(&lines);
+    let compacted = crate::resolve::rule_graph::compact(&raw).expect("compact");
+    let load = |stdout: Vec<u8>| {
+        let answer = Answer {
+            code: Some(0i32),
+            stdout: String::from_utf8(stdout).expect("utf8"),
+            argv: RefCell::new(Vec::new()),
+        };
+        RuleGraph::load(Path::new("/w"), &answer, &[]).expect("graph")
+    };
+    let (direct, packed) = (load(raw.into_bytes()), load(compacted));
+    assert_eq!(direct.inputs, packed.inputs);
+    assert_eq!(direct.users, packed.users);
+    assert_eq!(direct.manual, packed.manual);
+    assert_eq!(direct.kinds, packed.kinds);
+    assert_eq!(direct.filter_tags, packed.filter_tags);
+    assert_eq!(direct.test_tags, packed.test_tags);
+    assert_eq!(direct.source_readers, packed.source_readers);
+    assert_eq!(crate::resolve::rule_graph::compact("not json\n"), None);
+}

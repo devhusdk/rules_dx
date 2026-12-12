@@ -12,7 +12,7 @@ mod replay;
 mod shell;
 #[path = "../real/tests/tombi.rs"]
 mod tombi;
-#[path = "../real/tests/tool_env.rs"]
+#[path = "../real/tests/tool_env/mod.rs"]
 mod tool_env;
 
 use super::real_core::*;

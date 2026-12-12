@@ -1,4 +1,5 @@
 use crate::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use dx_process::PinnedVar;
 use dx_update::backend::UvClosure;
 use std::fmt;
 use std::path::Path;
@@ -7,6 +8,7 @@ type Resolved = (Option<String>, Option<String>);
 
 pub struct UvTools<'input> {
     bazel: &'input dyn dx_tool_resolve::Bazel,
+    cargo: Option<UvClosure>,
     offline: bool,
     python: Option<Resolved>,
     runner: &'input dyn dx_process::Runner,
@@ -16,6 +18,7 @@ pub struct UvTools<'input> {
 impl fmt::Debug for UvTools<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UvTools")
+            .field("cargo", &self.cargo)
             .field("offline", &self.offline)
             .field("python", &self.python)
             .field("uv", &self.uv)
@@ -67,6 +70,16 @@ impl<'input> UvTools<'input> {
     }
 
     #[inline]
+    pub fn cargo_closure(&mut self, workspace: &Path, startup: &[String]) -> UvClosure {
+        if let Some(done) = &self.cargo {
+            return done.clone();
+        }
+        let done = self.resolve_cargo(workspace, startup);
+        self.cargo = Some(done.clone());
+        done
+    }
+
+    #[inline]
     pub fn new(
         runner: &'input dyn dx_process::Runner,
         bazel: &'input dyn dx_tool_resolve::Bazel,
@@ -75,9 +88,67 @@ impl<'input> UvTools<'input> {
         UvTools {
             runner,
             bazel,
+            cargo: None,
             offline,
             uv: None,
             python: None,
+        }
+    }
+
+    fn resolve_cargo(&self, workspace: &Path, startup: &[String]) -> UvClosure {
+        use dx_update::backend as be;
+        let (cargo_label, rustc_label) = be::cargo_tool_labels(workspace);
+        let failed = |detail: String| UvClosure {
+            cargo_detail: Some(detail),
+            ..Default::default()
+        };
+        if !matches!(
+            self.runner.pinned_tool(be::RUSTC_BIN_VAR),
+            PinnedVar::Path(_)
+        ) {
+            let mut argv = dx_process::BazelHead::default()
+                .with_startup(startup.to_vec())
+                .argv("build");
+            argv.push(rustc_label.clone());
+            match self.runner.run(&argv, workspace, &[]) {
+                Ok(status) if status.code == Some(0i32) => {}
+                Ok(status) => {
+                    return failed(format!(
+                        "`bazel build {rustc_label}` exited {:?}",
+                        status.code
+                    ));
+                }
+                Err(error) => {
+                    return failed(format!(
+                        "could not run `bazel build {rustc_label}`: {error}"
+                    ));
+                }
+            }
+        }
+        let tool = |label: &str, var: &str| {
+            resolve_pinned(
+                self.runner,
+                self.bazel,
+                &PinnedTool { label, var },
+                self.offline,
+            )
+            .map(|path| path.to_string_lossy().into_owned())
+        };
+        match (
+            tool(&cargo_label, be::CARGO_BIN_VAR),
+            tool(&rustc_label, be::RUSTC_BIN_VAR),
+        ) {
+            (Ok(cargo), Ok(rustc)) => UvClosure {
+                cargo: Some(cargo),
+                rustc: Some(rustc),
+                ..Default::default()
+            },
+            (Err(error), _) | (_, Err(error)) => failed(match error {
+                PinnedToolError::Invalid => {
+                    "the pinned tool variable is not an absolute path".to_owned()
+                }
+                PinnedToolError::Unresolved { detail } => detail,
+            }),
         }
     }
 
@@ -105,6 +176,21 @@ pub fn configured_uv_closure(
         workspace,
     };
     UvTools::new(runner, &bazel, offline).closure()
+}
+
+#[inline]
+pub fn configured_cargo_closure(
+    runner: &dyn dx_process::Runner,
+    query_runner: &dyn dx_plan::resolve::QueryRunner,
+    workspace: &Path,
+    startup: &[String],
+) -> UvClosure {
+    let bazel = QueryBazel {
+        query_runner,
+        startup,
+        workspace,
+    };
+    UvTools::new(runner, &bazel, false).cargo_closure(workspace, startup)
 }
 
 #[cfg(test)]

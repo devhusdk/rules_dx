@@ -1,7 +1,7 @@
 use super::{
     BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Ecosystem, Path, ResolvedSet,
-    Selection, UvClosure, cargo_repository, cargo_run_argv, configured_fetch_argv, dependency_sets,
-    set_dir,
+    Selection, UvClosure, cargo_repository, cargo_tools, configured_fetch_argv, dependency_sets,
+    set_dir, tool_cache,
 };
 
 pub(super) fn plan(
@@ -10,8 +10,8 @@ pub(super) fn plan(
     request: &Selection,
     offline: bool,
     frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
+    _head: &dx_process::BazelHead,
+    closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
     if offline {
         return Err(BackendError::OfflineRequired {
@@ -28,16 +28,25 @@ pub(super) fn plan(
         set_dir(workspace, set)?,
         Ecosystem::Cargo.manifest_name()
     );
-    let mut command = vec!["update"];
+    let (cargo, rustc) = cargo_tools(&set.name, closure)?;
+    let home = tool_cache(set, "cargo", "home")?;
+    let mut argv = vec![cargo, "update".to_owned()];
     if let Selection::Packages(ref packages) = *request {
         for package in packages {
-            command.extend(["-p", package.as_str()]);
+            argv.extend(["-p".to_owned(), package.clone()]);
         }
     }
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
+    argv.extend(["--manifest-path".to_owned(), manifest]);
     Ok(BackendPlan::Run {
-        argv: cargo_run_argv(head, &repo, &manifest, &command),
-        env: Vec::new(),
+        argv,
+        env: vec![
+            ("CARGO_HOME".to_owned(), home),
+            ("RUSTC".to_owned(), rustc),
+            (
+                "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
+                "fallback".to_owned(),
+            ),
+        ],
     })
 }
 

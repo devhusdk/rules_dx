@@ -62,6 +62,14 @@ pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
 
 pub const UV_LABEL: &str = "@dx_tools//:uv";
 
+pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
+
+pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
+
+const CARGO_BIN_WHAT: &str = "the hermetic cargo from the rules_dx toolchain";
+
+const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
+
 pub const UV_VERSION_LINE: &str = "uv 0.13.7";
 
 const UV_BIN_WHAT: &str = "the pinned uv 0.13.7 from @dx_tools//:uv";
@@ -271,6 +279,9 @@ impl From<BackendError> for DxError {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
+    pub cargo: Option<String>,
+    pub cargo_detail: Option<String>,
+    pub rustc: Option<String>,
     pub npm: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
@@ -419,6 +430,25 @@ fn npm_env() -> Vec<(String, String)> {
         .collect()
 }
 
+#[must_use]
+#[inline]
+pub fn cargo_binary_label(repo: &str) -> String {
+    format!("@{repo}//rust:cargo_binary")
+}
+
+#[must_use]
+#[inline]
+pub fn cargo_tool_labels(workspace: &Path) -> (String, String) {
+    let repo = dx_module_bazel::rules_dx_repo(workspace);
+    (cargo_binary_label(&repo), rustc_binary_label(&repo))
+}
+
+#[must_use]
+#[inline]
+pub fn rustc_binary_label(repo: &str) -> String {
+    format!("@{repo}//rust:rustc_binary")
+}
+
 /// The hermetic cargo target in the rules_dx repo `repo`.
 #[must_use]
 #[inline]
@@ -518,6 +548,29 @@ fn set_repository<'input>(
             set: set.name.clone(),
             reason,
         })
+}
+
+pub(crate) fn cargo_tools(
+    name: &str,
+    closure: &UvClosure,
+) -> Result<(String, String), BackendError> {
+    let cargo = closure_path(
+        name,
+        closure.cargo.as_ref(),
+        closure.cargo_detail.as_ref(),
+        CARGO_BIN_VAR,
+        CARGO_BIN_WHAT,
+        "cargo",
+    )?;
+    let rustc = closure_path(
+        name,
+        closure.rustc.as_ref(),
+        closure.cargo_detail.as_ref(),
+        RUSTC_BIN_VAR,
+        RUSTC_BIN_WHAT,
+        "cargo",
+    )?;
+    Ok((cargo, rustc))
 }
 
 fn cargo_repository(set: &ResolvedSet) -> Result<&str, BackendError> {
@@ -1000,12 +1053,13 @@ fn closure_path(
     detail: Option<&String>,
     var: &'static str,
     what: &'static str,
+    tool: &'static str,
 ) -> Result<String, BackendError> {
     match path {
         Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
         _ => Err(BackendError::BackendUnavailable {
             set: name.to_owned(),
-            tool: "uv",
+            tool,
             var,
             what,
             detail: detail.cloned(),
@@ -1036,6 +1090,7 @@ pub fn uv_lock_argv(
         closure.uv_detail.as_ref(),
         UV_BIN_VAR,
         UV_BIN_WHAT,
+        "uv",
     )?;
     let python = closure_path(
         name,
@@ -1043,6 +1098,7 @@ pub fn uv_lock_argv(
         closure.python_detail.as_ref(),
         UV_PYTHON_VAR,
         UV_PYTHON_WHAT,
+        "uv",
     )?;
     let mut argv = vec![uv, "lock".to_owned()];
     if check {

@@ -60,7 +60,7 @@ impl ScriptRunner {
             .iter()
             .skip_while(|arg| *arg != "--manifest-path")
             .nth(1)
-            .filter(|_| argv.contains(&backend::cargo_label("rules_dx")))
+            .filter(|_| argv.first() == Some(&fake_pinned("cargo")))
         {
             let dir = Path::new(manifest)
                 .parent()
@@ -198,6 +198,8 @@ impl Runner for ScriptRunner {
         let name = match var {
             "DX_UV_BIN" => "uv",
             "DX_UV_PYTHON" => "python3",
+            "DX_CARGO_BIN" => "cargo",
+            "DX_RUSTC_BIN" => "rustc",
             _ => return dx_process::PinnedVar::Unset,
         };
         if self.pinned {

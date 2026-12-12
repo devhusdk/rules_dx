@@ -209,7 +209,7 @@ fn run_configured_target(
         return;
     }
     let rejected = mode == RunMode::Update && (invocation.offline || invocation.frozen);
-    let closure = closure_for(set.ecosystem, tools, rejected);
+    let closure = closure_for(set.ecosystem, tools, rejected, workspace, invocation);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
         Err(error) => {
@@ -391,9 +391,18 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
     }
 }
 
-fn closure_for(ecosystem: Ecosystem, tools: &mut UvTools<'_>, rejected: bool) -> UvClosure {
+fn closure_for(
+    ecosystem: Ecosystem,
+    tools: &mut UvTools<'_>,
+    rejected: bool,
+    workspace: &Path,
+    invocation: &Invocation,
+) -> UvClosure {
     match ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
+        Ecosystem::Cargo if !rejected => {
+            tools.cargo_closure(workspace, &invocation.bazel_startup_options)
+        }
         Ecosystem::Npm => UvClosure {
             yarn: env::var(backend::YARN_BIN_VAR).ok(),
             npm: env::var(backend::NPM_BIN_VAR).ok(),

@@ -908,10 +908,23 @@ fn refresh_plan(
             Selection::Packages(vec![target.package.clone()]),
             UvClosure::default(),
         ),
-        ConfiguredKind::Cargo
-        | ConfiguredKind::Maven
-        | ConfiguredKind::Cabal
-        | ConfiguredKind::Go => (Selection::Full, UvClosure::default()),
+        ConfiguredKind::Cargo => (
+            Selection::Full,
+            match tools {
+                Some((runner, query_runner)) if !invocation.offline && !invocation.frozen => {
+                    uv_tools::configured_cargo_closure(
+                        runner,
+                        query_runner,
+                        workspace,
+                        &invocation.bazel_startup_options,
+                    )
+                }
+                _ => UvClosure::default(),
+            },
+        ),
+        ConfiguredKind::Maven | ConfiguredKind::Cabal | ConfiguredKind::Go => {
+            (Selection::Full, UvClosure::default())
+        }
         ConfiguredKind::Ruby => {
             let plan = backend::plan_ruby_lock(
                 workspace,

@@ -10,7 +10,7 @@ use super::npm::npm_env;
 use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
-use dx_update::backend;
+use crate::update_live::fake_pinned;
 
 const CARGO_MANIFEST: &str =
     "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
@@ -55,13 +55,7 @@ pub(super) fn cargo_call(startup: &[String], offline: bool, repository: &str) ->
 }
 
 fn cargo_update(harness: &Harness, dir: &str, packages: &[&str]) -> Vec<String> {
-    let mut argv = bazel_verb(&[], "run");
-    argv.extend(dx_process::BAZEL_SETTINGS.map(str::to_owned));
-    argv.extend([
-        backend::cargo_label("rules_dx"),
-        "--".to_owned(),
-        "update".to_owned(),
-    ]);
+    let mut argv = vec![fake_pinned("cargo"), "update".to_owned()];
     for package in packages {
         argv.extend(["-p".to_owned(), (*package).to_owned()]);
     }
@@ -70,6 +64,19 @@ fn cargo_update(harness: &Harness, dir: &str, packages: &[&str]) -> Vec<String> 
         format!("{}/Cargo.toml", harness.workspace.join(dir).display()),
     ]);
     argv
+}
+
+fn cargo_update_env() -> Vec<(String, String)> {
+    let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
+    let home = cache.join("dx").join("update").join("cargo").join("home");
+    vec![
+        ("CARGO_HOME".to_owned(), home.to_string_lossy().into_owned()),
+        ("RUSTC".to_owned(), fake_pinned("rustc")),
+        (
+            "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS".to_owned(),
+            "fallback".to_owned(),
+        ),
+    ]
 }
 
 fn cargo_bytes(harness: &Harness) -> Vec<Vec<u8>> {
@@ -141,8 +148,8 @@ fn consumer_cargo_apply_updates_one_set_and_leaves_the_others() {
         vec![Launch {
             argv: cargo_update(&harness, "consumer-rs/crates", &[]),
             cwd: harness.workspace.clone(),
-            env: Vec::new(),
-            hermetic: false,
+            env: cargo_update_env(),
+            hermetic: true,
         }]
     );
     let after: Vec<Vec<u8>> = others.iter().map(|rel| read_bytes(&harness, rel)).collect();
@@ -164,8 +171,8 @@ fn consumer_cargo_apply_package_updates_one_crate() {
         vec![Launch {
             argv: cargo_update(&harness, "consumer-rs/crates", &["serde"]),
             cwd: harness.workspace,
-            env: Vec::new(),
-            hermetic: false,
+            env: cargo_update_env(),
+            hermetic: true,
         }]
     );
 }
@@ -186,12 +193,12 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
         launches[0].argv,
         cargo_update(&harness, "consumer-rs/crates", &["serde"])
     );
-    assert_eq!(launches[0].env, Vec::<(String, String)>::new());
+    assert_eq!(launches[0].env, cargo_update_env());
     assert_eq!(
         launches[1].argv,
         cargo_update(&harness, "consumer-rs/tools", &[])
     );
-    assert_eq!(launches[1].env, Vec::<(String, String)>::new());
+    assert_eq!(launches[1].env, cargo_update_env());
 }
 
 #[test]

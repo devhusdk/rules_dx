@@ -17,6 +17,7 @@ use dx_output::{
     ActionCounts, ChangeEvent, ChangeKind, DiagnosticEvent, FindingRecord, NoticeEvent, OutputMode,
     Severity, Span, command_started, notice_event, write_event,
 };
+use dx_path::host::Os;
 use dx_plan::args::Invocation;
 use dx_plan::disk;
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
@@ -1373,20 +1374,19 @@ pub fn remove_scratch(path: &Path) {
 
 #[inline]
 #[must_use]
-pub const fn temp_var() -> &'static str {
-    if cfg!(windows) {
-        "TMP or TEMP"
-    } else {
-        "TMPDIR"
+pub const fn temp_var(os: Os) -> &'static str {
+    match os {
+        Os::Windows => "TMP or TEMP",
+        _ => "TMPDIR",
     }
 }
 
 #[must_use]
 #[inline]
-pub fn temp_path_not_utf8() -> String {
+pub fn temp_path_not_utf8(os: Os) -> String {
     format!(
         "temporary event path is not UTF-8; set {} to a directory with a UTF-8 path",
-        temp_var()
+        temp_var(os)
     )
 }
 

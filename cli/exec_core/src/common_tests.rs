@@ -1320,14 +1320,15 @@ fn remove_scratch_returns_and_keeps_a_directory() {
 
 #[test]
 fn temp_path_not_utf8_names_the_variable() {
-    let var = if cfg!(windows) {
-        "TMP or TEMP"
-    } else {
-        "TMPDIR"
-    };
-    let message = temp_path_not_utf8();
-    assert!(message.contains("not UTF-8"), "{message}");
-    assert!(message.contains(var), "{message}");
+    for (os, var) in [
+        (Os::Windows, "TMP or TEMP"),
+        (Os::Linux, "TMPDIR"),
+        (Os::Macos, "TMPDIR"),
+    ] {
+        let message = temp_path_not_utf8(os);
+        assert!(message.contains("not UTF-8"), "{message}");
+        assert!(message.contains(var), "{message}");
+    }
 }
 
 #[test]

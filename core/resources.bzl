@@ -18,8 +18,12 @@ def dx_medium_resources(_os_name, _inputs_size):
     """Resource set for actions whose heaviest tool is an interpreter or BEAM VM, measured below 150 MB on one core."""
     return {"cpu": 1, "memory": 512}
 
+def dx_node_resources(_os_name, _inputs_size):
+    """Resource set for a type-aware node linter, measured below 410 MB and 1.7 cores for a short burst."""
+    return {"cpu": 1, "memory": 640}
+
 def dx_heavy_resources(_os_name, _inputs_size):
-    """Resource set for actions that run a JVM, dotnet, node, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
+    """Resource set for actions that run a JVM, dotnet, compiler or Xcode tool, measured below 500 MB with the JVM tools capped at -Xmx384m."""
     return {"cpu": 2, "memory": 768}
 
 def dx_check_resources(_os_name, _inputs_size):
@@ -34,12 +38,13 @@ def dx_quality_worker_resources(_os_name, _inputs_size):
     """Resource set for a quality plan or parse request."""
     return {"cpu": 0, "memory": 0}
 
-DX_QUALITY_TIERS = ["tiny", "light", "medium", "heavy"]
+DX_QUALITY_TIERS = ["tiny", "light", "medium", "node", "heavy"]
 
 _DX_QUALITY_TIER_RESOURCES = {
     "heavy": dx_heavy_resources,
     "light": dx_light_resources,
     "medium": dx_medium_resources,
+    "node": dx_node_resources,
     "tiny": dx_tiny_resources,
 }
 

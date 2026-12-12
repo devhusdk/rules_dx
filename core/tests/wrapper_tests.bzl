@@ -971,6 +971,20 @@ def wrapper_resource_tags_tests(name):
                 True,
             ),
             expect_equal(
+                "node quality actions reserve one cpu and sit between medium and heavy",
+                [
+                    dx_quality_resource_set(["node"])("linux", 0),
+                    dx_quality_resource_set(["medium", "node"])("linux", 0),
+                    dx_quality_resource_set(["node", "heavy"])("linux", 0),
+                ],
+                [{"cpu": 1, "memory": 640}, {"cpu": 1, "memory": 640}, {"cpu": 2, "memory": 768}],
+            ),
+            expect_equal(
+                "a node and a light quality action fit the smallest CI budget together",
+                dx_quality_resource_set(["node"])("osx", 0)["memory"] + dx_quality_resource_set(["light"])("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
+                True,
+            ),
+            expect_equal(
                 "no quality tier reserves more than the smallest CI budget on any host",
                 [
                     tier + "/" + host

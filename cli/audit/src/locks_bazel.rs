@@ -306,7 +306,7 @@ fn selected_modules(root: &serde_json::Value) -> Result<Vec<Selected>, DxError> 
         }
         let digest = hash
             .as_str()
-            .filter(|text| is_sha256_hex(text))
+            .filter(|text| dx_digest::is_sha256_hex(text))
             .ok_or_else(|| {
                 DxError::failure(format!(
                     "invalid MODULE.bazel.lock: {url} has no sha256 digest"
@@ -505,7 +505,7 @@ fn checked_digest(
         return Ok(Some(value.to_owned()));
     }
     if let Some(sha) = sha256.filter(|text| !text.is_empty()) {
-        if !is_sha256_hex(sha) {
+        if !dx_digest::is_sha256_hex(sha) {
             return Err(DxError::failure(format!(
                 "{label} has a sha256 that is not 64 lowercase hex digits"
             )));
@@ -727,13 +727,6 @@ fn lock_str<'a>(
             "invalid MODULE.bazel.lock: {label} has a {key} that is not a string"
         ))),
     }
-}
-
-fn is_sha256_hex(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 #[must_use]

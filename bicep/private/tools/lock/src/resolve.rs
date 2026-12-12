@@ -230,7 +230,7 @@ pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
 fn hex(digest: &str) -> Option<&str> {
     digest
         .strip_prefix("sha256:")
-        .filter(|hex| dx_lock::is_sha256(hex))
+        .filter(|hex| dx_digest::is_sha256_hex(hex))
 }
 
 fn module_layer(name: &str, manifest: &[u8]) -> Result<String, Error> {

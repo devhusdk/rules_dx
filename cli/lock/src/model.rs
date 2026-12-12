@@ -97,7 +97,7 @@ impl Lock {
             problems.push("inputs is empty".to_owned());
         }
         for (file, digest) in &self.inputs {
-            if !is_sha256(digest) {
+            if !dx_digest::is_sha256_hex(digest) {
                 problems.push(format!("input {file} has no sha256"));
             }
         }
@@ -145,15 +145,6 @@ impl Lock {
         text.push('\n');
         text
     }
-}
-
-#[must_use]
-#[inline]
-pub fn is_sha256(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn name_problem(name: &str) -> Option<&'static str> {
@@ -254,7 +245,7 @@ fn archive_problems(name: &str, archives: &[Archive]) -> Vec<String> {
                 problems.push(format!("package {name} has the URL {url:?}; want https"));
             }
         }
-        if !archive.sha256.is_empty() && !is_sha256(&archive.sha256) {
+        if !archive.sha256.is_empty() && !dx_digest::is_sha256_hex(&archive.sha256) {
             problems.push(format!(
                 "package {name} has the sha256 {:?}; want 64 hex characters",
                 archive.sha256

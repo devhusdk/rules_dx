@@ -296,9 +296,10 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+pub use dx_digest::is_sha256_hex as is_sha256;
 use dx_error::stdio;
 pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
-pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
+pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
 use std::fs;
 use std::thread;

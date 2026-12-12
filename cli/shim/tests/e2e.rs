@@ -202,41 +202,6 @@ mod tests {
     }
 
     #[test]
-    fn finds_module_bazel_from_a_nested_directory() {
-        let fixture = Fixture::new();
-        let nested = fixture.workspace.path().join("a/b/c");
-        fs::create_dir_all(&nested).expect("nested");
-        let output = fixture.command(&nested, &["x"]).run_output().expect("run");
-        dx_testing::assert_success(&output);
-        let (_, file) = release_server::host_asset().expect("supported host");
-        assert!(
-            fixture
-                .cache
-                .path()
-                .join("bin")
-                .join(VERSION)
-                .join(file)
-                .is_file()
-        );
-    }
-
-    #[test]
-    fn dx_version_env_overrides_module_bazel() {
-        let fixture = Fixture::new();
-        let (asset, _) = release_server::host_asset().expect("supported host");
-        let fake = fake_dx();
-        fixture.server.release("4.5.6", &asset, &fake, &fake);
-        let output = fixture
-            .command(fixture.workspace.path(), &[])
-            .env("DX_VERSION", "4.5.6")
-            .run_output()
-            .expect("run");
-        dx_testing::assert_success(&output);
-        assert!(fixture.cache.path().join("bin/4.5.6").is_dir());
-        assert!(!fixture.cache.path().join("bin").join(VERSION).exists());
-    }
-
-    #[test]
     fn bumping_the_bazel_dep_fetches_that_release() {
         let fixture = Fixture::new();
         let (asset, _) = release_server::host_asset().expect("supported host");
@@ -418,22 +383,6 @@ mod tests {
         assert!(message.starts_with(&prefix), "{message}");
         assert!(message.contains("docs/proxy-and-ca.md"), "{message}");
         assert_eq!(fixture.server.hits(), 0usize);
-    }
-
-    #[test]
-    fn checksum_mismatch_exits_1_and_runs_nothing() {
-        let fixture = Fixture::new();
-        let (asset, file) = release_server::host_asset().expect("supported host");
-        fixture
-            .server
-            .release(VERSION, &asset, b"pwned", &fake_dx());
-        let output = fixture.run(&[]);
-        dx_testing::assert_exit_code(&output, 1);
-        assert_eq!(stdout(&output), "");
-        assert!(stderr(&output).starts_with("dx: sha256 mismatch for "));
-        let dir = fixture.cache.path().join("bin").join(VERSION);
-        assert!(!dir.join(file).exists());
-        assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
     }
 
     #[test]

@@ -207,22 +207,9 @@ mod tests {
             .path()
     }
 
-    fn copy_tree(from: &Path, to: &Path) {
-        fs::create_dir_all(to).expect("create dir");
-        for entry in fs::read_dir(from).expect("read dir") {
-            let entry = entry.expect("entry");
-            let target = to.join(entry.file_name());
-            if entry.file_type().expect("file type").is_dir() {
-                copy_tree(&entry.path(), &target);
-            } else {
-                fs::write(&target, fs::read(entry.path()).expect("read")).expect("write");
-            }
-        }
-    }
-
     fn repo() -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
-        copy_tree(base_repo(), dir.path());
+        dx_testing::copy_tree(base_repo(), dir.path());
         dir
     }
 

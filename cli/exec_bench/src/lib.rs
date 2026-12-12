@@ -634,7 +634,9 @@ mod tests {
             status: Some("PASSED".to_owned()),
             cached_locally: None,
             duration_millis: None,
+            size: None,
             strategy: None,
+            timeout_seconds: None,
             files,
         }
     }

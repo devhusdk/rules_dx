@@ -165,9 +165,11 @@ pub struct TestOutcome {
     pub outputs_path: Option<String>,
     pub run: Option<u32>,
     pub shard: Option<u32>,
+    pub size: Option<String>,
     pub status: Option<String>,
     pub superseded: bool,
     pub target: String,
+    pub timeout_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

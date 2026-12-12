@@ -34,8 +34,10 @@ pub struct TestResultRecord {
     pub label: String,
     pub run: u32,
     pub shard: u32,
+    pub size: Option<String>,
     pub status: Option<String>,
     pub strategy: Option<String>,
+    pub timeout_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,8 +122,10 @@ struct TestScan {
     passed_completions: Vec<UnbuiltTest>,
     pending: Vec<PendingResult>,
     shard_counts: HashMap<String, u32>,
+    sizes: HashMap<String, String>,
     summaries: Vec<PendingSummary>,
     test_labels: HashSet<String>,
+    timeouts: HashMap<String, u64>,
 }
 
 fn non_zero(value: i32) -> Option<u64> {
@@ -211,6 +215,12 @@ fn scan_event(scan: &mut TestScan, event: BuildEvent, number: u64) -> Result<(),
         }
         (Id::TargetCompleted(target), completed) if target.aspect.is_empty() => {
             let success = matches!(completed, Some(Payload::Completed(ref done)) if done.success);
+            if let Some(Payload::Completed(ref done)) = completed {
+                let seconds = duration_ms(done.test_timeout.as_ref()).div_euclid(1000);
+                if seconds > 0 {
+                    let _prev = scan.timeouts.insert(target.label.clone(), seconds);
+                }
+            }
             let target = UnbuiltTest {
                 configuration: configuration_of(target.configuration.as_ref()),
                 label: target.label,
@@ -254,6 +264,10 @@ fn scan_configured(scan: &mut TestScan, label: String, plain: bool, configured: 
             .no_coverage_collector
             .insert(label.clone(), rule_language(&configured.target_kind));
     }
+    let _size = scan.sizes.insert(
+        label.clone(),
+        configured.test_size().as_str_name().to_ascii_lowercase(),
+    );
     let _fresh = scan.test_labels.insert(label);
 }
 
@@ -372,8 +386,10 @@ where
             label: result.label.clone(),
             run: result.run,
             shard: result.shard,
+            size: scan.sizes.get(&result.label).cloned(),
             status: result.status.clone(),
             strategy: result.strategy.clone(),
+            timeout_seconds: scan.timeouts.get(&result.label).copied(),
         });
     }
     results.sort_by(|left, right| {
@@ -452,7 +468,9 @@ fn finish_events(
         mnemonics: _mnemonics,
         pending: _pending,
         shard_counts: _shard_counts,
+        sizes: _sizes,
         summaries: _summaries,
+        timeouts: _timeouts,
     } = scan;
     let skipped: Vec<EventGap> = ledger
         .gaps(&["targetCompleted"])

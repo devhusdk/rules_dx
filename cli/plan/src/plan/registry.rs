@@ -112,6 +112,7 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Sarif,
                 StandardFormat::Lcov,
                 StandardFormat::Sources,
+                StandardFormat::Results,
             ],
         },
         Command::Generate

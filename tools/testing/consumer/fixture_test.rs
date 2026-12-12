@@ -4,7 +4,7 @@ use alloc::collections::BTreeMap;
 use core::time::Duration;
 use dx_testing::serde_json;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const PENDING: &str = "tools/testing/consumer/pending.txt";
 
@@ -40,14 +40,15 @@ fn fixture(lang: &str) -> Result<BTreeMap<String, String>, String> {
         .collect())
 }
 
-fn workspace(files: &BTreeMap<String, String>) -> PathBuf {
-    let root = dx_testing::scratch_dir(WORKSPACE);
+fn workspace(files: &BTreeMap<String, String>) -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::scratch(WORKSPACE).expect("consumer scratch");
+    let root = scratch.path().join(WORKSPACE);
     for (rel, text) in files {
         if !written(rel) {
             dx_testing::write(&root.join(rel), text);
         }
     }
-    root
+    scratch
 }
 
 fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
@@ -128,7 +129,8 @@ mod tests {
             files.keys().any(|rel| !written(rel)),
             "{lang}/tests/consumer holds no source file"
         );
-        let root = workspace(&files);
+        let scratch = workspace(&files);
+        let root = scratch.path().join(WORKSPACE);
         let run = init(&root, &accepted_ids(&files)).expect("consumer init");
         let line = format!("init {lang}");
         let pending = dx_testing::read(&dx_testing::env_file("DX_CONSUMER_PENDING"))

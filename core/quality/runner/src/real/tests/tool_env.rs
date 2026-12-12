@@ -2384,7 +2384,7 @@ fn the_plan_and_the_full_runner_agree_on_markdown_siblings() {
 
 #[test]
 fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
-    let scratch = dx_adapter_scratch();
+    let (_parent, scratch) = dx_adapter_scratch();
     let placed = scratch
         .resolve(Path::new("lib/deep/a.ex"))
         .expect("resolve");
@@ -2395,8 +2395,10 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
     );
 }
 
-fn dx_adapter_scratch() -> Scratch {
-    Scratch::create(&dx_testing::scratch_dir("adapter_scratch")).expect("scratch")
+fn dx_adapter_scratch() -> (dx_test_scratch::TempDir, Scratch) {
+    let parent = dx_test_scratch::scratch("adapter_scratch").expect("scratch parent");
+    let scratch = Scratch::create(parent.path()).expect("scratch");
+    (parent, scratch)
 }
 
 #[test]

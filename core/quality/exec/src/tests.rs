@@ -41,8 +41,31 @@ fn joined(base: &Path, parts: &[&str]) -> PathBuf {
         .fold(base.to_owned(), |path, part| path.join(part))
 }
 
-pub(crate) fn temp(name: &str) -> PathBuf {
-    dx_testing::scratch_dir(name)
+pub(crate) struct TempRoot {
+    path: PathBuf,
+    _guard: dx_test_scratch::TempDir,
+}
+
+impl core::ops::Deref for TempRoot {
+    type Target = PathBuf;
+
+    fn deref(&self) -> &PathBuf {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for TempRoot {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+pub(crate) fn temp(name: &str) -> TempRoot {
+    let guard = dx_test_scratch::scratch(name).expect("test scratch");
+    TempRoot {
+        path: guard.path().to_path_buf(),
+        _guard: guard,
+    }
 }
 
 fn command(mode: &str) -> Command {
@@ -1741,7 +1764,9 @@ fn verbatim_prefixes_are_dropped_but_unc_shares_keep_theirs() {
 #[cfg(unix)]
 #[test]
 fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
-    let root = temp(&"long".repeat(30));
+    let scratch = temp("long_root");
+    let root = scratch.join("long".repeat(30));
+    fs::create_dir_all(&root).expect("long root");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
     check.short_tmp = true;

@@ -140,7 +140,10 @@ def consumer_fixture_tests(name, size):
                 "DX_CONSUMER_PENDING": "$(rootpath pending.txt)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
-            deps = ["//tools/testing:dx_testing"],
+            deps = [
+                "//cli/test_scratch:dx_test_scratch",
+                "//tools/testing:dx_testing",
+            ],
         )
     native.test_suite(
         name = name,

@@ -1,0 +1,279 @@
+use super::MODULE_BAZEL;
+use super::discovery::{cargo_manifests, subdirs};
+use super::file_checks::in_dir;
+use super::lock_files::cargo_lock;
+use super::types::{DependencySetsError, ResolvedSet};
+use crate::lock_hubs::pinned_by_rules_jvm_external;
+use dx_ecosystems::Ecosystem;
+use std::fs;
+use std::path::Path;
+
+const MAVEN_SIGNATURES: [&str; 2] = ["__INPUT_ARTIFACTS_HASH", "__RESOLVED_ARTIFACTS_HASH"];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct MavenHub {
+    lock: String,
+    policy: dx_module_bazel::RepinPolicy,
+}
+
+#[must_use]
+#[inline]
+pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<String> {
+    check_cargo_hub(workspace, set).ok()
+}
+
+pub(super) fn check_cargo_hub(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<String, DependencySetsError> {
+    let repository = set.repository.clone().unwrap_or_default();
+    let unsupported = |detail: String| DependencySetsError::UnsupportedCargoHub {
+        detail,
+        name: set.name.clone(),
+        repository: repository.clone(),
+    };
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
+        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
+    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
+        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
+        fs::read_to_string(workspace.join(rel)).map_err(|error| {
+            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
+        })
+    };
+    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
+        .map_err(|error| unsupported(error.to_string()))?;
+    let mut hubs = Vec::new();
+    for (index, module) in modules.iter().enumerate() {
+        let found = module
+            .cargo_hubs()
+            .map_err(|error| unsupported(error.to_string()))?;
+        hubs.extend(
+            found
+                .into_iter()
+                .filter(|hub| hub.name == repository)
+                .map(|hub| (index, hub)),
+        );
+    }
+    let entry = match (hubs.first(), hubs.len()) {
+        (None, _) => {
+            return Err(unsupported(format!(
+                "no crate.from_cargo(name = {repository:?}) tag in {MODULE_BAZEL}"
+            )));
+        }
+        (Some(only), 1) => only,
+        _ => {
+            return Err(unsupported(format!(
+                "{} crate.from_cargo tags are named {repository:?}",
+                hubs.len()
+            )));
+        }
+    };
+    let (index, hub) = (&entry.0, &entry.1);
+    let visible = modules
+        .get(*index)
+        .into_iter()
+        .chain(
+            modules
+                .iter()
+                .enumerate()
+                .filter(|pair| pair.0 != *index)
+                .map(|(_, module)| module),
+        )
+        .find_map(|module| module.cargo_apparent(hub))
+        .ok_or_else(|| {
+            unsupported(format!(
+                "{MODULE_BAZEL} must list {repository:?} in use_repo of the crate extension"
+            ))
+        })?;
+    let label = hub.cargo_lock.ok_or_else(|| {
+        unsupported("the crate.from_cargo tag needs a literal cargo_lock".to_owned())
+    })?;
+    let declared = dx_module_bazel::label_path(label).map_err(unsupported)?;
+    if declared != in_dir(&set.dir, cargo_lock()?) {
+        return Err(unsupported(format!(
+            "cargo_lock {label} is not the set's {} (want {declared})",
+            in_dir(&set.dir, cargo_lock()?)
+        )));
+    }
+    let cargo_toml = hub.cargo_toml.ok_or_else(|| {
+        unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
+    })?;
+    let read =
+        |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
+    let hub_manifests = cargo_manifests(
+        &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
+        &read,
+        &subdirs(workspace),
+    );
+    for manifest in &set.manifests {
+        if !hub_manifests.contains(manifest) {
+            return Err(unsupported(format!(
+                "{manifest} is not a member of crate.from_cargo({repository:?}) cargo_toml"
+            )));
+        }
+    }
+    Ok(visible.to_owned())
+}
+
+#[must_use]
+#[inline]
+pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
+    let catalog = dx_families::hub(Ecosystem::Maven.name()).map(|hub| hub.manifest.as_str());
+    set.ecosystem == Ecosystem::Maven
+        && set.manifests.first().is_some_and(|manifest| {
+            Path::new(manifest)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| Some(name) == catalog)
+                && workspace.join(manifest).is_file()
+        })
+        && !pinned_by_rules_jvm_external(workspace, &set.locks)
+}
+
+#[must_use]
+#[inline]
+pub fn flutter_pub_set(workspace: &Path, ecosystem: Ecosystem, manifests: &[String]) -> bool {
+    ecosystem == Ecosystem::Pub
+        && manifests.first().is_some_and(|manifest| {
+            fs::read_to_string(workspace.join(manifest))
+                .is_ok_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter"))
+        })
+}
+
+pub(super) fn check_maven_hub(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<MavenHub, DependencySetsError> {
+    let repository = set.repository.clone().unwrap_or_default();
+    let unsupported = |detail: String| DependencySetsError::UnsupportedMavenHub {
+        detail,
+        name: set.name.clone(),
+        repository: repository.clone(),
+    };
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
+        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
+    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
+        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
+        fs::read_to_string(workspace.join(rel)).map_err(|error| {
+            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
+        })
+    };
+    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
+        .map_err(|error| unsupported(error.to_string()))?;
+    let mut found = Vec::new();
+    let mut used = false;
+    for module in &modules {
+        let installs = module
+            .maven_installs()
+            .map_err(|error| unsupported(error.to_string()))?;
+        for install in installs {
+            if install.name == repository {
+                found.push((
+                    install.lock_file.map(str::to_owned),
+                    install.fail_if_repin_required,
+                ));
+            }
+        }
+        used |= module.calls_named("use_repo").any(|call| {
+            call.positional.iter().skip(1).any(|value| {
+                matches!(value, dx_module_bazel::Value::Str(literal) if literal.value == repository)
+            })
+        });
+    }
+    let (lock_file, policy) = match (found.first(), found.len()) {
+        (None, _) => {
+            return Err(unsupported(format!(
+                "no maven.install(name = {repository:?}) tag in {MODULE_BAZEL}"
+            )));
+        }
+        (Some(only), 1) => only.clone(),
+        _ => {
+            return Err(unsupported(format!(
+                "{} maven.install tags are named {repository:?}",
+                found.len()
+            )));
+        }
+    };
+    if !used {
+        return Err(unsupported(format!(
+            "{MODULE_BAZEL} must list {repository:?} in use_repo without renaming it"
+        )));
+    }
+    let label = lock_file
+        .ok_or_else(|| unsupported("the maven.install tag needs a literal lock_file".to_owned()))?;
+    let lock = dx_module_bazel::label_path(&label).map_err(unsupported)?;
+    if !set.locks.contains(&lock) {
+        return Err(unsupported(format!(
+            "lock_file {label} is not listed in the set's locks (want {lock})"
+        )));
+    }
+    if !workspace.join(&lock).is_file() {
+        return Err(unsupported(format!(
+            "{lock} does not exist; create an empty file before the first update"
+        )));
+    }
+    Ok(MavenHub { lock, policy })
+}
+
+#[inline]
+pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), DependencySetsError> {
+    match set.ecosystem {
+        Ecosystem::Maven if maven_resolver_set(workspace, set) => Ok(()),
+        Ecosystem::Maven => {
+            let hub = check_maven_hub(workspace, set)?;
+            let unsupported = |detail: String| DependencySetsError::UnsupportedMavenHub {
+                detail,
+                name: set.name.clone(),
+                repository: set.repository.clone().unwrap_or_default(),
+            };
+            match hub.policy {
+                dx_module_bazel::RepinPolicy::Unset | dx_module_bazel::RepinPolicy::True => {}
+                dx_module_bazel::RepinPolicy::False | dx_module_bazel::RepinPolicy::Computed => {
+                    return Err(unsupported(
+                        "fail_if_repin_required must stay true so a stale lock fails the check"
+                            .to_owned(),
+                    ));
+                }
+            }
+            let text = fs::read_to_string(workspace.join(&hub.lock))
+                .map_err(|error| unsupported(format!("cannot read {}: {error}", hub.lock)))?;
+            let signed = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|json| {
+                    let object = json.as_object()?.clone();
+                    Some(MAVEN_SIGNATURES.iter().all(|key| object.contains_key(*key)))
+                })
+                .unwrap_or(false);
+            if !signed {
+                return Err(unsupported(format!(
+                    "{} has no {} signatures; run dx update --apply first",
+                    hub.lock,
+                    MAVEN_SIGNATURES.join(" and ")
+                )));
+            }
+            Ok(())
+        }
+        Ecosystem::Uv
+        | Ecosystem::Npm
+        | Ecosystem::Bazel
+        | Ecosystem::Ruby
+        | Ecosystem::PowerShell
+        | Ecosystem::Cargo
+        | Ecosystem::Nuget
+        | Ecosystem::Go
+        | Ecosystem::Cpan
+        | Ecosystem::Pub
+        | Ecosystem::Julia
+        | Ecosystem::Hex
+        | Ecosystem::Composer
+        | Ecosystem::Dub
+        | Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::LuaRocks
+        | Ecosystem::Opam
+        | Ecosystem::SwiftPm
+        | Ecosystem::Cabal
+        | Ecosystem::Ansible
+        | Ecosystem::Bicep => Ok(()),
+    }
+}

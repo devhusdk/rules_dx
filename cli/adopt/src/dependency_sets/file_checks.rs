@@ -1,0 +1,166 @@
+use super::MODULE_BAZEL;
+use super::backends::hex_backend;
+use super::hubs::{check_cargo_hub, check_maven_hub, maven_resolver_set};
+use super::layouts::{
+    check_ansible_layout, check_cabal_layout, check_composer_layout, check_cpan_layout,
+    check_go_layout, check_julia_layout, check_opam_layout, check_pinned_lock,
+};
+use super::lock_files::{cargo_lock, mix_lock};
+use super::npm::check_npm_layout;
+use super::types::{DependencySetsError, ResolvedSet};
+use super::uv::check_uv_settings;
+use dx_ecosystems::Ecosystem;
+use dx_path::workspace;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::path::PathBuf;
+
+#[inline]
+pub fn check_files(
+    workspace: &Path,
+    set: &ResolvedSet,
+    need_lock: bool,
+) -> Result<(), DependencySetsError> {
+    let missing = |path: &str| DependencySetsError::MissingFile {
+        name: set.name.clone(),
+        path: path.to_owned(),
+        rel: MODULE_BAZEL.to_owned(),
+    };
+    let outside = |path: &str| DependencySetsError::OutsideWorkspace {
+        name: set.name.clone(),
+        path: path.to_owned(),
+        rel: MODULE_BAZEL.to_owned(),
+    };
+    for path in &set.manifests {
+        let _output_3 = resolve_existing(workspace, path, &missing, &outside)?;
+    }
+    for path in &set.locks {
+        if need_lock {
+            let _output_2 = resolve_existing(workspace, path, &missing, &outside)?;
+        } else {
+            match workspace::resolve_target_in_workspace(workspace, path) {
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == ErrorKind::InvalidInput => {
+                    return Err(outside(path));
+                }
+                Err(error) => {
+                    return Err(DependencySetsError::Read {
+                        detail: error.to_string(),
+                        rel: path.clone(),
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn resolve_existing(
+    workspace: &Path,
+    path: &str,
+    missing: &dyn Fn(&str) -> DependencySetsError,
+    outside: &dyn Fn(&str) -> DependencySetsError,
+) -> Result<PathBuf, DependencySetsError> {
+    match workspace::resolve_in_workspace(workspace, path) {
+        Ok(resolved) if resolved.is_file() => Ok(resolved),
+        Ok(_) => Err(missing(path)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Err(missing(path)),
+        Err(error) if error.kind() == ErrorKind::InvalidInput => Err(outside(path)),
+        Err(error) => Err(DependencySetsError::Read {
+            detail: error.to_string(),
+            rel: path.to_owned(),
+        }),
+    }
+}
+
+pub(super) fn uv_workspace_root(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+        .and_then(|table| table.get("tool")?.get("uv")?.get("workspace").map(|_| ()))
+        .is_some()
+}
+
+pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut current = Some(dir);
+    while let Some(here) = current {
+        out.push(here);
+        current = match here.rsplit_once('/') {
+            Some((parent, _)) => Some(parent),
+            None if here != "." => Some("."),
+            None => None,
+        };
+    }
+    out
+}
+
+pub(super) fn opam_lock_inputs(dir: &str, lock_text: &str) -> (Vec<String>, Vec<String>) {
+    let json: serde_json::Value = serde_json::from_str(lock_text).unwrap_or_default();
+    let names: Vec<&str> = json
+        .get("inputs")
+        .and_then(serde_json::Value::as_object)
+        .map(|inputs| inputs.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    let pick = |suffix: &str| {
+        names
+            .iter()
+            .filter(|name| name.ends_with(suffix))
+            .map(|name| in_dir(dir, name))
+            .collect()
+    };
+    (pick(".opam"), pick(".opam.locked"))
+}
+
+pub(super) fn in_dir(dir: &str, file: &str) -> String {
+    match dir {
+        "." => file.to_owned(),
+        _ => format!("{dir}/{file}"),
+    }
+}
+
+#[inline]
+pub fn check_backend_settings(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<(), DependencySetsError> {
+    match set.ecosystem {
+        Ecosystem::Uv => check_uv_settings(workspace, set),
+        Ecosystem::Npm => check_npm_layout(workspace, set),
+        Ecosystem::Cpan => check_cpan_layout(workspace, set),
+        Ecosystem::Hex => match hex_backend(set)? {
+            Some(_) => Ok(()),
+            None => check_pinned_lock(set, mix_lock()?),
+        },
+        Ecosystem::Julia => check_julia_layout(workspace, set),
+        Ecosystem::Composer => check_composer_layout(set),
+        Ecosystem::Opam => check_opam_layout(set),
+        Ecosystem::Ansible => check_ansible_layout(set),
+        Ecosystem::Cabal => check_cabal_layout(workspace, set),
+        Ecosystem::Cargo => {
+            check_pinned_lock(set, cargo_lock()?)?;
+            check_cargo_hub(workspace, set).map(|_| ())
+        }
+        Ecosystem::Maven if maven_resolver_set(workspace, set) => {
+            check_pinned_lock(set, Ecosystem::Maven.lockfile())
+        }
+        Ecosystem::Maven => check_maven_hub(workspace, set).map(|_| ()),
+        Ecosystem::Go => check_go_layout(workspace, set),
+        other @ (Ecosystem::Bazel
+        | Ecosystem::Ruby
+        | Ecosystem::PowerShell
+        | Ecosystem::Nuget
+        | Ecosystem::Pub
+        | Ecosystem::Dub
+        | Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::LuaRocks
+        | Ecosystem::SwiftPm
+        | Ecosystem::Bicep) => match other.lockfiles().first() {
+            Some(lock) if other.lock_required() => check_pinned_lock(set, lock),
+            _ => Ok(()),
+        },
+    }
+}

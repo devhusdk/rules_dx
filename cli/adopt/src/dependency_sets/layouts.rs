@@ -1,0 +1,302 @@
+use super::MODULE_BAZEL;
+use super::file_checks::in_dir;
+use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_manifest};
+use super::types::{DependencySetsError, ResolvedSet};
+use crate::lock_hubs::lock_of;
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+pub(super) fn check_cabal_layout(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<(), DependencySetsError> {
+    check_pinned_lock(set, cabal_freeze()?)?;
+    let Some(sidecar) = set.locks.iter().find(|lock| {
+        Path::new(lock)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    }) else {
+        return Ok(());
+    };
+    let stale = |detail: String| DependencySetsError::StaleCabalLock {
+        detail,
+        lock: sidecar.clone(),
+        name: set.name.clone(),
+    };
+    let freeze = in_dir(&set.dir, cabal_freeze()?);
+    let read = |file: &str| {
+        fs::read_to_string(workspace.join(file))
+            .map_err(|error| stale(format!("cannot read {file}: {error}")))
+    };
+    let freeze_text = read(&freeze)?;
+    let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
+        .map_err(|error| stale(format!("cannot parse it: {error}")))?;
+    let pinned: BTreeSet<String> = freeze_text
+        .replace("constraints:", ",")
+        .split([',', '\n'])
+        .filter_map(|entry| {
+            let (name, version) = entry.trim().strip_prefix("any.")?.split_once(" ==")?;
+            Some(format!("{name} {}", version.trim()))
+        })
+        .collect();
+    let packages = json
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    for package in packages {
+        let (Some(name), Some(version)) = (
+            package.get("name").and_then(serde_json::Value::as_str),
+            package.get("version").and_then(serde_json::Value::as_str),
+        ) else {
+            continue;
+        };
+        if !pinned.contains(&format!("{name} {version}")) {
+            return Err(stale(format!(
+                "it has {name} {version}, but {freeze} does not"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
+    set.locks.iter().find(|lock| {
+        Path::new(lock)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    })
+}
+
+#[must_use]
+#[inline]
+pub fn julia_target_label(workspace: &Path, set: &ResolvedSet, rule: &str) -> Option<String> {
+    target_label_in(workspace, &set.dir, rule)
+}
+
+#[must_use]
+#[inline]
+pub fn target_label_in(workspace: &Path, dir: &str, rule: &str) -> Option<String> {
+    let package = if dir == "." { "" } else { dir };
+    let text = ["BUILD.bazel", "BUILD"]
+        .iter()
+        .find_map(|name| fs::read_to_string(workspace.join(package).join(name)).ok())?;
+    let build = dx_module_bazel::ModuleFile::parse_build(&text).ok()?;
+    let name = build.calls_named(rule).find_map(|call| call.str("name"))?;
+    Some(format!("//{package}:{name}"))
+}
+
+pub(super) fn check_cpan_layout(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<(), DependencySetsError> {
+    check_pinned_lock(set, cpanfile_snapshot()?)?;
+    let Some(lock) = cpan_json_lock(set) else {
+        return Ok(());
+    };
+    let stale = |detail: String| DependencySetsError::StaleCpanLock {
+        detail,
+        lock: lock.clone(),
+        name: set.name.clone(),
+    };
+    let snapshot = in_dir(&set.dir, cpanfile_snapshot()?);
+    let snapshot_text = fs::read_to_string(workspace.join(&snapshot))
+        .map_err(|error| stale(format!("cannot read {snapshot}: {error}")))?;
+    let lock_text = fs::read_to_string(workspace.join(lock))
+        .map_err(|error| stale(format!("cannot read {lock}: {error}")))?;
+    let json: serde_json::Value = serde_json::from_str(&lock_text)
+        .map_err(|error| stale(format!("cannot parse it: {error}")))?;
+    let in_lock: BTreeSet<&str> = json
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|package| {
+            package
+                .get("archives")?
+                .get(0)?
+                .get("strip_prefix")?
+                .as_str()
+        })
+        .collect();
+    let mut in_snapshot = BTreeSet::new();
+    let mut distributions = false;
+    for line in snapshot_text.lines() {
+        let indent = line.len().saturating_sub(line.trim_start().len());
+        match indent {
+            0 => distributions = line.trim() == "DISTRIBUTIONS",
+            2 if distributions => {
+                let _inserted = in_snapshot.insert(line.trim());
+            }
+            _ => {}
+        }
+    }
+    if let Some(missing) = in_snapshot.difference(&in_lock).next() {
+        return Err(stale(format!(
+            "{snapshot} has {missing}, which the lock lacks"
+        )));
+    }
+    if let Some(extra) = in_lock.difference(&in_snapshot).next() {
+        return Err(stale(format!("it has {extra}, which {snapshot} lacks")));
+    }
+    Ok(())
+}
+
+pub(super) fn check_julia_layout(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<(), DependencySetsError> {
+    check_pinned_lock(set, julia_manifest()?)?;
+    check_pinned_lock(set, lock_of("julia")?)?;
+    let manifest = in_dir(&set.dir, julia_manifest()?);
+    let bazel = in_dir(&set.dir, lock_of("julia")?);
+    let stale = |lock: &str, detail: String| DependencySetsError::StaleJuliaLock {
+        detail,
+        lock: lock.to_owned(),
+        name: set.name.clone(),
+    };
+    let read = |file: &str| {
+        fs::read_to_string(workspace.join(file))
+            .map_err(|error| stale(file, format!("cannot read it: {error}")))
+    };
+    let table: toml::Table = toml::from_str(&read(&manifest)?)
+        .map_err(|error| stale(&manifest, format!("cannot parse it: {error}")))?;
+    let mut in_manifest = BTreeMap::new();
+    if let Some(deps) = table.get("deps").and_then(toml::Value::as_table) {
+        for (name, entries) in deps {
+            let versions = entries.as_array().into_iter().flatten();
+            for version in versions.filter_map(|entry| entry.get("version")?.as_str()) {
+                let _output = in_manifest.insert(name.as_str(), version);
+            }
+        }
+    }
+    let json: serde_json::Value = serde_json::from_str(&read(&bazel)?)
+        .map_err(|error| stale(&bazel, format!("cannot parse it: {error}")))?;
+    let in_bazel: BTreeMap<&str, &str> = json
+        .as_object()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|(name, entry)| Some((name.as_str(), entry.get("version")?.as_str()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (name, version) in &in_manifest {
+        match in_bazel.get(name) {
+            Some(other) if other == version => {}
+            Some(other) => {
+                return Err(stale(
+                    &bazel,
+                    format!("it has {name} {other}, but {manifest} has {version}"),
+                ));
+            }
+            None => {
+                return Err(stale(
+                    &bazel,
+                    format!("{manifest} has {name}, which it lacks"),
+                ));
+            }
+        }
+    }
+    if let Some(extra) = in_bazel
+        .keys()
+        .find(|name| !in_manifest.contains_key(*name))
+    {
+        return Err(stale(
+            &bazel,
+            format!("it has {extra}, which {manifest} lacks"),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn check_composer_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
+    check_pinned_lock(set, composer_lock()?)
+}
+
+pub(super) fn check_go_layout(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<(), DependencySetsError> {
+    let unsupported = |detail: String| DependencySetsError::UnsupportedGoLayout {
+        detail,
+        name: set.name.clone(),
+    };
+    check_pinned_lock(set, lock_of("go")?)?;
+    let sum = in_dir(&set.dir, lock_of("go")?);
+    if !matches!(set.locks.as_slice(), [lock] if *lock == sum) {
+        return Err(unsupported(format!(
+            "locks must list exactly {sum} (the run writes the lock only)"
+        )));
+    }
+    let Some(manifest) = set.manifests.first().filter(|_| set.manifests.len() == 1) else {
+        return Err(unsupported(
+            "a go set needs exactly one go manifest".to_owned(),
+        ));
+    };
+    let text = fs::read_to_string(workspace.join(manifest))
+        .map_err(|error| unsupported(format!("cannot read {manifest}: {error}")))?;
+    let parsed = dx_gomod::parse_mod(&text)
+        .map_err(|error| unsupported(format!("cannot parse {manifest}: {error}")))?;
+    for replacement in &parsed.replace {
+        if let dx_gomod::GoReplacementTarget::FilePath(path) = &replacement.target {
+            return Err(unsupported(format!(
+                "{manifest} replaces {} with local path {path}; staging copies only the manifest and the lock",
+                replacement.module
+            )));
+        }
+    }
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
+        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
+    if root.lines().any(|line| {
+        let code = line.split('#').next().unwrap_or("");
+        code.contains("go_env")
+    }) {
+        return Err(unsupported(
+            "go sets use the default public proxy and checksum database and do not read go_deps.config(go_env=...); private modules are not supported"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn check_pinned_lock(set: &ResolvedSet, file: &str) -> Result<(), DependencySetsError> {
+    let lock = in_dir(&set.dir, file);
+    if set.locks.contains(&lock) {
+        return Ok(());
+    }
+    Err(DependencySetsError::MissingPinnedLock {
+        ecosystem: set.ecosystem.name(),
+        name: set.name.clone(),
+        path: lock,
+    })
+}
+
+pub(super) fn check_ansible_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
+    if matches!(set.locks.as_slice(), [lock] if Path::new(lock)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
+    {
+        return Ok(());
+    }
+    Err(DependencySetsError::MissingPinnedLock {
+        ecosystem: set.ecosystem.name(),
+        name: set.name.clone(),
+        path: "lock.json".to_owned(),
+    })
+}
+
+pub(super) fn check_opam_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
+    for manifest in &set.manifests {
+        let lock = format!("{manifest}.locked");
+        if !set.locks.contains(&lock) {
+            return Err(DependencySetsError::MissingPinnedLock {
+                ecosystem: set.ecosystem.name(),
+                name: set.name.clone(),
+                path: lock,
+            });
+        }
+    }
+    Ok(())
+}

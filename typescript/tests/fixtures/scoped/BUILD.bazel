@@ -52,6 +52,7 @@ rust_test(
         "DX_TSCONFIG_GOOD": "$(rootpath :tsconfig_good.json)",
     },
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

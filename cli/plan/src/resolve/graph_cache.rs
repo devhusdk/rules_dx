@@ -404,9 +404,9 @@ mod tests {
     use crate::resolve::FakeQuery;
     use crate::resolve::rule_graph;
     use core::time::Duration;
+    use dx_os_sys_core::fs::link_dir;
     use dx_test_scratch::write_settled as write;
     use dx_testing::cli::strings;
-    use dx_testing::link_dir;
 
     fn graph_argv() -> Vec<String> {
         rule_graph::query_argv(Path::new("/w"), &[])

@@ -4,7 +4,6 @@ mod preview_server;
 #[cfg(test)]
 mod tests {
     use dx_site_check::rendered::asset;
-    use dx_testing::serde_json;
     use std::env;
     use std::fs;
     use std::path::Path;
@@ -92,7 +91,7 @@ mod tests {
     fn asset_route(staged: &Path, logical: &str) -> String {
         let path = asset(staged, logical).unwrap_or_else(|error| panic!("{error}"));
         let relative = path.strip_prefix(staged).expect("asset under the site");
-        dx_testing::posix(relative)
+        dx_path::posix(relative)
     }
 
     fn smoke(browser: &mut Browser, base: &str, staged: &Path) {

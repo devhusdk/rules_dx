@@ -5,10 +5,8 @@ mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
 
     use dx_platforms::HOST_PLATFORMS;
-    use dx_testing::{
-        env_file, read_json, resolve_runfiles,
-        serde_json::{self, Value},
-    };
+    use dx_testing::{env_file, read_json, resolve_runfiles};
+    use serde_json::{self, Value};
 
     const POLICY: &str = "tools/ci/tool_policy.json";
 

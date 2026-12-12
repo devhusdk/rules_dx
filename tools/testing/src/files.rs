@@ -1,5 +1,5 @@
 use core::fmt::Write as _;
-use dx_os_sys_core::fs::symlink_file;
+use dx_os_sys_core::fs::{link_dir, symlink_file};
 use dx_path::without_verbatim;
 use std::collections::BTreeMap;
 use std::fs;
@@ -274,17 +274,6 @@ fn symlink(destination: &Path, link: &Path, source: &Path) {
         symlink_file
     };
     make(destination, link).unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
-}
-
-#[inline]
-pub fn link_dir(target: &Path, link: &Path) -> IoResult<()> {
-    dx_os_sys_core::fs::link_dir(target, link)
-}
-
-#[cfg(windows)]
-#[inline]
-pub fn junction(target: &Path, link: &Path) -> IoResult<()> {
-    link_dir(target, link)
 }
 
 #[track_caller]

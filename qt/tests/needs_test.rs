@@ -89,7 +89,7 @@ mod tests {
     fn pinned_needs(table: &str) -> BTreeMap<String, BTreeSet<String>> {
         let text = fs::read_to_string(dx_testing::env_file("DX_QT_NEEDS")).expect("needs tables");
         let tables: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
-            dx_testing::serde_json::from_str(&text).expect("needs JSON");
+            serde_json::from_str(&text).expect("needs JSON");
         tables.get(table).cloned().expect("table")
     }
 

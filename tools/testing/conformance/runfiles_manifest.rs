@@ -52,7 +52,7 @@ pub(crate) fn manifest_file(runfiles: &str, tmp: &Path) -> PathBuf {
 }
 
 fn manifest_target(path: &Path) -> String {
-    let text = dx_testing::without_verbatim(path)
+    let text = dx_path::without_verbatim(path)
         .to_string_lossy()
         .into_owned();
     if cfg!(windows) {

@@ -123,7 +123,7 @@ mod tests {
         tag(&real);
         let dx = temp.path().join("slot").join(".dx");
         fs::create_dir_all(&dx).unwrap();
-        dx_testing::link_dir(&real, &dx.join("link")).unwrap();
+        dx_os_sys_core::fs::link_dir(&real, &dx.join("link")).unwrap();
         assert_eq!(
             slot_caches(&temp.path().join("slot")),
             Vec::<PathBuf>::new()
@@ -131,7 +131,7 @@ mod tests {
 
         let other = temp.path().join("other");
         fs::create_dir_all(&other).unwrap();
-        dx_testing::link_dir(real.parent().unwrap(), &other.join(".dx")).unwrap();
+        dx_os_sys_core::fs::link_dir(real.parent().unwrap(), &other.join(".dx")).unwrap();
         tag(&real.join("c"));
         assert_eq!(slot_caches(&other), Vec::<PathBuf>::new());
     }

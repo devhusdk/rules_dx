@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use dx_testing::serde_json::Value;
+    use serde_json::Value;
     use std::env;
 
     fn sarif(name: &str) -> Value {

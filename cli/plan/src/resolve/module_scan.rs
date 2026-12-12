@@ -448,7 +448,7 @@ mod tests {
         let e2e = scratch.path().join("e2e");
         let built = dx_test_scratch::tempdir("dx-resolve-module-built-");
         write(built.path(), "out.txt", "1\n").unwrap();
-        dx_testing::link_dir(built.path(), &e2e.join("bazel-out")).unwrap();
+        dx_os_sys_core::fs::link_dir(built.path(), &e2e.join("bazel-out")).unwrap();
         let before = key(&e2e, &[]).unwrap();
         write(built.path(), "out.txt", "22\n").unwrap();
         assert_eq!(key(&e2e, &[]).unwrap(), before, "a build output");

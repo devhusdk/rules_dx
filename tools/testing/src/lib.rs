@@ -18,9 +18,6 @@ pub mod exit_codes;
 pub mod http;
 pub mod package;
 
-pub use dx_path::{posix, posix_str, without_verbatim};
-pub use serde_json;
-
 pub use checks::{
     assert_no_host_compiler, assert_valid_json, contains_bytes, expect_absent, expect_contains,
     must, sha256_file, starlark_const,
@@ -33,14 +30,12 @@ pub use fakes::{
     closed_port_url, fake_generate_bazel_path, hermetic_env, hermetic_tool, hermetic_vars,
     path_prepended, path_value, preset_rc, sidecar_reply, sidecar_tool, stub_tool,
 };
-#[cfg(windows)]
-pub use files::junction;
 #[cfg(unix)]
 pub use files::shell_script;
 pub use files::{
     cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree, empty_git_repo,
-    executable_script, link_dir, path_text, pinned_dir, read, read_bytes, read_json, write,
-    write_at, write_json,
+    executable_script, path_text, pinned_dir, read, read_bytes, read_json, write, write_at,
+    write_json,
 };
 pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning};
 pub use jvm::{classpath, compile_jvm};

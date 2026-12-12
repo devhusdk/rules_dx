@@ -78,14 +78,14 @@ fn scan_rejects_too_many_files() {
 fn scan_rejects_directory_and_broken_symlinks_and_oversize_files() {
     let dir = site(&[("index.html", "x")]);
     let target = site(&[("real.txt", "x")]);
-    dx_testing::link_dir(target.path(), &dir.path().join("link")).expect("symlink");
+    dx_os_sys_core::fs::link_dir(target.path(), &dir.path().join("link")).expect("symlink");
     assert!(matches!(
         pages_scan_site(dir.path()).expect_err("symlink"),
         PagesError::SymlinkNotFile { rel } if rel == "link"
     ));
     let broken = site(&[("index.html", "x")]);
     let gone = site(&[]);
-    dx_testing::link_dir(gone.path(), &broken.path().join("gone")).expect("symlink");
+    dx_os_sys_core::fs::link_dir(gone.path(), &broken.path().join("gone")).expect("symlink");
     gone.close().expect("remove target");
     assert!(matches!(
         pages_scan_site(broken.path()).expect_err("broken"),

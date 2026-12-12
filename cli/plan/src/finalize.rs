@@ -463,9 +463,9 @@ mod tests {
     use super::*;
     use core::error::Error;
     use core::fmt::Write as _;
+    use dx_os_sys_core::fs::link_dir;
     #[cfg(unix)]
     use dx_os_sys_core::fs::symlink_file;
-    use dx_testing::link_dir;
 
     #[test]
     fn apply_within_refuses_a_directory_link_out_of_the_workspace() {

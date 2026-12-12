@@ -6,8 +6,6 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use dx_testing::serde_json;
-
 fn var(name: &str) -> Result<String, String> {
     env::var(name).map_err(|error| format!("{name} must hold the WASI test wiring: {error}"))
 }

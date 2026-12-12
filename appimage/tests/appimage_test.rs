@@ -2,7 +2,7 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
-    use dx_testing::serde_json::Value;
+    use serde_json::Value;
     use std::env;
     use std::fs;
     use std::path::{Path, PathBuf};

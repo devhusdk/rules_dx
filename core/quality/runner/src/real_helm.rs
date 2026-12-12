@@ -155,12 +155,12 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
     let verbs: Vec<&str> = calls.iter().map(|call| call[1].as_str()).collect();
     assert_eq!(verbs, ["lint", "template", "-output"]);
     assert!(
-        dx_testing::posix_str(&calls[0][0]).ends_with("/fake/bin/tool"),
+        dx_path::posix_str(&calls[0][0]).ends_with("/fake/bin/tool"),
         "{}",
         calls[0][0]
     );
     assert!(
-        dx_testing::posix_str(&calls[2][0]).ends_with("/fake/bin/kubeconform"),
+        dx_path::posix_str(&calls[2][0]).ends_with("/fake/bin/kubeconform"),
         "{}",
         calls[2][0]
     );

@@ -19,6 +19,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -113,7 +114,10 @@ rust_test(
         "DX_COLD_START_BYTE_BUDGET": "$(rlocationpath //core/modules:cold_start_byte_budget.json)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
     },
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 analysis_srcs(

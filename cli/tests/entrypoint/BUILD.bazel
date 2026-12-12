@@ -91,7 +91,10 @@ rust_test(
         "DX_INIT_DIR_REAPPLY": "$(rootpath @dx_consumer_scaffold//:init_dir_reapply.txt)",
     },
     tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(

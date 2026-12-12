@@ -180,7 +180,7 @@ fn a_command_reads_the_docker_archive_the_plan_made_from_a_layout() {
 fn linked_fake_tool(root: &Path, link_name: &str) -> PathBuf {
     let tool = PathBuf::from(fake_tool());
     let link = root.join(link_name);
-    dx_testing::link_dir(tool.parent().expect("tool dir"), &link).expect("dir link");
+    dx_os_sys_core::fs::link_dir(tool.parent().expect("tool dir"), &link).expect("dir link");
     link.join(tool.file_name().expect("tool name"))
 }
 

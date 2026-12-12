@@ -152,11 +152,13 @@ rust_test(
     ],
     deps = [
         "//cli/docs_serve:dx_docs_serve",
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/docs/site/browser:dx_site_browser",
         "//tools/docs/site/check:dx_site_check",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -171,6 +173,7 @@ rust_test(
     tags = ["no-coverage"],
     deps = [
         "//cli/docs_serve:dx_docs_serve",
+        "//cli/path:dx_path",
         "//tools/docs/site/check:dx_site_check",
         "//tools/testing:dx_testing",
     ],
@@ -200,6 +203,7 @@ rust_test(
     },
     tags = ["no-coverage"],
     deps = [
+        "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/docs/site/check:dx_site_check",
         "//tools/testing:dx_testing",

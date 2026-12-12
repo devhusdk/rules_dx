@@ -1,4 +1,4 @@
-use dx_testing::serde_json::Value;
+use serde_json::Value;
 
 fn parse_facts(log: &str) -> Result<Value, String> {
     let line = log
@@ -28,7 +28,7 @@ fn verdict(facts: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_testing::serde_json::json;
+    use serde_json::json;
 
     fn line(facts: &Value) -> String {
         format!("noise\ndx-gpu-facts: {facts}\n")

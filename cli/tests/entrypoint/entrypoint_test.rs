@@ -1,5 +1,4 @@
-use dx_testing::serde_json;
-use dx_testing::serde_json::Value;
+use serde_json::Value;
 use std::env;
 use std::fs;
 

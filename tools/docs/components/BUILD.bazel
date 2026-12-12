@@ -80,7 +80,6 @@ rust_test(
         "//tools/docs/ir/ir:documentation_ir",
         "//tools/docs/ir/ir:shard_test_support",
         "//tools/docs/site/aggregate:dx_site_aggregate",
-        "//tools/testing:dx_testing",
     ],
 )
 

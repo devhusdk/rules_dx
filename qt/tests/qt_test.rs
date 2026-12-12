@@ -12,7 +12,7 @@ mod tests {
     use std::process::{Command, Output};
     use std::{env, fs};
 
-    use dx_testing::serde_json::Value;
+    use serde_json::Value;
 
     const LIBRARY_LICENSE: &str =
         "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only";
@@ -573,7 +573,7 @@ mod tests {
         let (_scratch, file) = scratch_file("clean.qml", FORMATTED);
         let run = lint(&file, &[]);
         assert_eq!(run.status.code(), Some(0i32), "{}", run.combined());
-        let report: Value = dx_testing::serde_json::from_str(&run.stdout).expect("JSON report");
+        let report: Value = serde_json::from_str(&run.stdout).expect("JSON report");
         assert_eq!(report["revision"], 6i32);
         assert_eq!(report["files"][0]["success"], true);
         assert_eq!(report["files"][0]["warnings"], Value::Array(Vec::new()));
@@ -589,7 +589,7 @@ mod tests {
             "{}",
             run.combined()
         );
-        let report: Value = dx_testing::serde_json::from_str(&run.stdout).expect("JSON report");
+        let report: Value = serde_json::from_str(&run.stdout).expect("JSON report");
         let warning = &report["files"][0]["warnings"][0];
         assert_eq!(report["files"][0]["success"], false);
         assert_eq!(warning["id"], "unqualified");
@@ -752,7 +752,7 @@ mod tests {
     fn pinned_needs(table: &str) -> BTreeMap<String, BTreeSet<String>> {
         let text = fs::read_to_string(env_file("DX_QT_NEEDS")).expect("needs tables");
         let tables: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
-            dx_testing::serde_json::from_str(&text).expect("needs JSON");
+            serde_json::from_str(&text).expect("needs JSON");
         tables.get(table).cloned().expect("table")
     }
 

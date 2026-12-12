@@ -1,8 +1,8 @@
 use super::support::{impact, packages};
 use crate::load_graph::source::{read, read_cached};
 use core::time::Duration;
+use dx_os_sys_core::fs::link_dir;
 use dx_test_scratch::write;
-use dx_testing::link_dir;
 use std::fs;
 use std::time::SystemTime;
 

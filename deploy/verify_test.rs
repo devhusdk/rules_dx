@@ -5,7 +5,7 @@ mod tests {
     use dx_testing::assert_success;
     use dx_testing::env_file;
     use dx_testing::http::{Reply, RequestLog, requests, serve as serve_with};
-    use dx_testing::serde_json::{Value, json};
+    use serde_json::{Value, json};
     use std::collections;
     use std::env;
     use std::ffi::OsString;

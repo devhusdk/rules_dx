@@ -264,7 +264,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         let text = str::from_utf8(bytes).expect("utf-8");
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
-    let paths: Vec<String> = after.keys().map(|path| dx_testing::posix(path)).collect();
+    let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
     assert_eq!(
         paths,
         [

@@ -477,7 +477,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part8() {
     );
     assert_argv(&zig_fmt_fix(Path::new(BIN), &[zig]), &["fmt"], &[]);
     let perl = Path::new("/scratch/sample.pl");
-    let perl_format = dx_testing::posix_str(PERLCRITIC_FORMAT);
+    let perl_format = dx_path::posix_str(PERLCRITIC_FORMAT);
     assert_argv(
         &perlcritic_check(
             Path::new(BIN),

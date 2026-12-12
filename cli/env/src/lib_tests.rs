@@ -902,7 +902,7 @@ fn dangling_symlink_at_stage_is_replaced() {
         fs::create_dir_all(&dx_dir).expect("dx dir");
         let nowhere = root.join("nowhere");
         fs::create_dir_all(&nowhere).expect("nowhere");
-        dx_testing::link_dir(&nowhere, &dx_dir.join(STAGE_DIR_NAME)).expect("dangling link");
+        link_dir(&nowhere, &dx_dir.join(STAGE_DIR_NAME)).expect("dangling link");
         fs::remove_dir(&nowhere).expect("remove target");
         assert_eq!(refresh(&options), Ok(RefreshOutcome::InstalledFresh));
         scratch.close().expect("cleanup");

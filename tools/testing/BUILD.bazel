@@ -278,7 +278,10 @@ rust_test(
         "DX_MODULE_SRCS_EXCLUDE": " ".join(MODULE_SRCS_EXCLUDE),
         "DX_SOURCE_CLOSURE": "$(rlocationpath :dx_source_closure)",
     },
-    deps = [":dx_testing"],
+    deps = [
+        ":dx_testing",
+        "//cli/path:dx_path",
+    ],
 )
 
 rust_test(

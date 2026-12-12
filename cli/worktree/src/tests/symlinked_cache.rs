@@ -35,7 +35,7 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     )
     .expect("tag");
-    dx_testing::link_dir(&real, &path.join(".dx").join("link")).expect("link");
+    dx_os_sys_core::fs::link_dir(&real, &path.join(".dx").join("link")).expect("link");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert!(plan.caches.is_empty(), "{:?}", plan.caches);
 }

@@ -2,7 +2,6 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::time::Duration;
-use dx_testing::serde_json;
 use std::fs;
 use std::path::Path;
 

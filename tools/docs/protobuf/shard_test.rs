@@ -2,7 +2,6 @@
 mod tests {
     use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
     use documentation_ir::validate_shard;
-    use dx_testing as _;
     use shard_test_support::shard;
 
     const PREFIX: &str = "protobuf:shop:";

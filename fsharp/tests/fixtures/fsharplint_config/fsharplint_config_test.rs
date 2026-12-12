@@ -4,7 +4,7 @@ fn rules(env: &str) -> Vec<String> {
     let text = std::fs::read_to_string(dx_testing::env_file(env)).expect("read lint output");
     text.lines()
         .map(|line| {
-            let record: dx_testing::serde_json::Value = dx_testing::serde_json::from_str(line)
+            let record: serde_json::Value = serde_json::from_str(line)
                 .unwrap_or_else(|err| panic!("bad lint line {line}: {err}"));
             record["rule"].as_str().expect("rule").to_owned()
         })

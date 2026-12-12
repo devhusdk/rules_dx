@@ -3,16 +3,10 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS", "VIS_TOOLS_CLI_TEST")
 
 package(
-    default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
-        "//appimage/private/tools/packer:__pkg__",
-        "//appimage/tests:__pkg__",
-        "//dotnet/private/tools/coverage:__pkg__",
-        "//examples/shared-rust:__pkg__",
-        "//javascript/tests:__pkg__",
-    ],
+    default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_TOOLS_CLI_TEST,
 )
 
 rust_library(

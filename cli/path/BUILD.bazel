@@ -2,7 +2,7 @@ load("@dx_crates//dx_path:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM", "VIS_TOOLS_CLI_TEST")
 
 package(default_visibility = VIS_CLI_PLATFORM)
 
@@ -39,19 +39,7 @@ rust_library(
     ],
     crate_name = "dx_path",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_PLATFORM + [
-        "//android/private/packaging/ops:__pkg__",
-        "//cli/launcher:__pkg__",
-        "//dotnet/private/tools/coverage:__pkg__",
-        "//haskell/private/tools/lock:__pkg__",
-        "//javascript/private/quality/launcher:__pkg__",
-        "//php/private/coverage:__pkg__",
-        "//rego:__subpackages__",
-        "//rust/private/tools/cargo:__pkg__",
-        "//rust/private/tools/clippy_findings:__pkg__",
-        "//rust/private/tools/shard_runner:__pkg__",
-        "//thrift/tests:__pkg__",
-    ],
+    visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
     deps = all_crate_deps(normal = True) + [
         "//rust:prost",
         "@rules_rust//rust/runfiles",

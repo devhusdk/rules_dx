@@ -577,7 +577,7 @@ fn watch_error(error: &notify::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_testing::link_dir;
+    use dx_os_sys_core::fs::link_dir;
     use notify::{Error, Event};
     use notify_debouncer_mini::{DebouncedEvent, DebouncedEventKind};
     use std::thread;

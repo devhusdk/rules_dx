@@ -589,7 +589,9 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     );
     let build = run.build_pid();
     let log = run.dir().join("sigint");
+    let stop_log = run.dir().join("stopped");
     wait_for_file(&mut run, &log);
+    wait_for_file(&mut run, &stop_log);
     let _unused = assert_foreground_build(&run, &pty, build);
     let dx = i32::try_from(run.child.id()).expect("pid fits i32");
     signal(dx, SIGSTOP).expect("SIGSTOP");
@@ -598,7 +600,6 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     });
     assert_eq!(stopped, Ok(Some(SIGSTOP)), "{}", run.context());
     (&pty.master).write_all(b"\x1a").expect("ctrl-z");
-    let stop_log = run.dir().join("stopped");
     let marked = dx_test_wait::watch_until(
         &stop_log,
         "the build stopping",

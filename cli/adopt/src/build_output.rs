@@ -616,12 +616,6 @@ mod tests {
         let _output = dx_test_scratch::git(root, sandbox_of(root), args).unwrap();
     }
 
-    fn write(root: &Path, rel: &str, body: &[u8]) {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(path, body).expect("write");
-    }
-
     fn big() -> Vec<u8> {
         vec![0u8; usize::try_from(MAX_FILE_BYTES + 1).expect("size")]
     }
@@ -629,7 +623,7 @@ mod tests {
     fn repo_on_main() -> Fixture {
         let root = temp();
         git(&root, &["init", "-q", "-b", "main"]);
-        write(&root, "README.md", b"x");
+        dx_testing::write(&root.join("README.md"), b"x");
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "init"]);
         root
@@ -647,20 +641,19 @@ mod tests {
     #[test]
     fn source_paths_named_like_output_pass_on_main_and_branches() {
         let root = repo_on_main();
-        write(&root, "src/main/java/com/acme/target/Foo.java", b"x");
-        write(&root, "build/ci/Dockerfile", b"x");
-        write(
-            &root,
-            &format!(
+        dx_testing::write(&root.join("src/main/java/com/acme/target/Foo.java"), b"x");
+        dx_testing::write(&root.join("build/ci/Dockerfile"), b"x");
+        dx_testing::write(
+            &root.join(format!(
                 "testdata/node_modules/pkg/{}",
                 manifest_of("npm").expect("hub")
-            ),
+            )),
             b"{}",
         );
         git(&root, &["add", "-f", "-A"]);
         git(&root, &["commit", "-q", "-m", "legacy"]);
         git(&root, &["switch", "-q", "-c", "feature"]);
-        write(&root, "src/lib.rs", b"x");
+        dx_testing::write(&root.join("src/lib.rs"), b"x");
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "work"]);
         assert_eq!(found(&root), Vec::<String>::new());
@@ -677,7 +670,7 @@ mod tests {
     fn output_is_flagged_committed_staged_and_untracked() {
         let root = repo_on_main();
         git(&root, &["switch", "-q", "-c", "feature"]);
-        write(&root, "cli/target/debug/dx", b"x");
+        dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
         git(&root, &["add", "-f", "-A"]);
         assert_eq!(found(&root), ["cli/target/debug/dx"]);
@@ -688,21 +681,21 @@ mod tests {
     #[test]
     fn ignored_output_never_counts() {
         let root = repo_on_main();
-        write(&root, ".gitignore", b"target/\n");
-        write(&root, "target/debug/out", b"x");
+        dx_testing::write(&root.join(".gitignore"), b"target/\n");
+        dx_testing::write(&root.join("target/debug/out"), b"x");
         assert_eq!(found(&root), Vec::<String>::new());
     }
 
     #[test]
     fn modified_files_are_only_size_checked() {
         let root = repo_on_main();
-        write(&root, "target/x", b"x");
+        dx_testing::write(&root.join("target/x"), b"x");
         git(&root, &["add", "-f", "-A"]);
         git(&root, &["commit", "-q", "-m", "legacy"]);
         git(&root, &["switch", "-q", "-c", "feature"]);
-        write(&root, "target/x", b"y");
+        dx_testing::write(&root.join("target/x"), b"y");
         assert_eq!(found(&root), Vec::<String>::new());
-        write(&root, "target/x", &big());
+        dx_testing::write(&root.join("target/x"), big());
         assert_eq!(found(&root), ["target/x"]);
     }
 
@@ -710,15 +703,15 @@ mod tests {
     fn allow_file_exempts_both_rules() {
         let root = repo_on_main();
         git(&root, &["switch", "-q", "-c", "feature"]);
-        write(&root, "target/a", b"x");
-        write(&root, "big.bin", &big());
-        write(&root, "vendor/big2.bin", &big());
+        dx_testing::write(&root.join("target/a"), b"x");
+        dx_testing::write(&root.join("big.bin"), big());
+        dx_testing::write(&root.join("vendor/big2.bin"), big());
         let toml = |allow: &str| {
             format!("schema_version = 1\n[large_files]\nallow = [{allow}]\n").into_bytes()
         };
-        write(&root, "dx.toml", &toml("\"target/a\", \"vendor/\""));
+        dx_testing::write(&root.join("dx.toml"), toml("\"target/a\", \"vendor/\""));
         assert_eq!(found(&root), ["big.bin"]);
-        write(&root, "dx.toml", &toml("\"vendor\""));
+        dx_testing::write(&root.join("dx.toml"), toml("\"vendor\""));
         assert_eq!(found(&root), ["big.bin", "target/a", "vendor/big2.bin"]);
     }
 
@@ -726,7 +719,7 @@ mod tests {
     #[test]
     fn symlinks_to_large_files_pass() {
         let root = repo_on_main();
-        write(&root, "outside.bin", &big());
+        dx_testing::write(&root.join("outside.bin"), big());
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "big"]);
         std::os::unix::fs::symlink("outside.bin", root.join("link.bin")).expect("link");
@@ -736,9 +729,9 @@ mod tests {
     #[test]
     fn lfs_files_pass() {
         let root = repo_on_main();
-        write(&root, ".gitattributes", b"*.bin filter=lfs\n");
-        write(&root, "model.bin", &big());
-        write(&root, "other.dat", &big());
+        dx_testing::write(&root.join(".gitattributes"), b"*.bin filter=lfs\n");
+        dx_testing::write(&root.join("model.bin"), big());
+        dx_testing::write(&root.join("other.dat"), big());
         assert_eq!(found(&root), ["other.dat"]);
     }
 
@@ -746,10 +739,10 @@ mod tests {
     fn missing_default_branch_checks_the_working_tree_and_says_so() {
         let root = temp();
         git(&root, &["init", "-q", "-b", "trunk"]);
-        write(&root, "a.rs", b"x");
+        dx_testing::write(&root.join("a.rs"), b"x");
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "init"]);
-        write(&root, "target/x", b"x");
+        dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
         assert!(report.committed_skipped.is_some());
@@ -759,7 +752,7 @@ mod tests {
     fn unborn_head_has_no_note() {
         let root = temp();
         git(&root, &["init", "-q", "-b", "main"]);
-        write(&root, "target/x", b"x");
+        dx_testing::write(&root.join("target/x"), b"x");
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
         assert!(report.committed_skipped.is_none());
@@ -770,7 +763,7 @@ mod tests {
         let root = temp();
         let _captured = run_checked(git_command(&root).arg("--version"), DEFAULT_TIMEOUT)
             .expect("git is installed");
-        write(&root, "target/x", b"x");
+        dx_testing::write(&root.join("target/x"), b"x");
         assert_eq!(scan_isolated(&root), Ok(ScanReport::default()));
     }
 
@@ -809,17 +802,15 @@ mod tests {
         let root = repo_on_main();
         let sandbox = sandbox_of(&root);
         let ambient = sandbox.join("ambient");
-        write(&ambient, "ignore", b"target/\n");
-        write(
-            &ambient,
-            "gitconfig",
+        dx_testing::write(&ambient.join("ignore"), b"target/\n");
+        dx_testing::write(
+            &ambient.join("gitconfig"),
             format!(
                 "[core]\n\texcludesFile = {}\n",
                 ambient.join("ignore").display()
-            )
-            .as_bytes(),
+            ),
         );
-        write(&root, "cli/target/debug/dx", b"x");
+        dx_testing::write(&root.join("cli/target/debug/dx"), b"x");
         let report = scan_with(&root, &|command| {
             let _global = command.env("GIT_CONFIG_GLOBAL", ambient.join("gitconfig"));
             let _xdg = command.env("XDG_CONFIG_HOME", &ambient);

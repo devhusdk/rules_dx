@@ -39,12 +39,6 @@ mod tests {
             .into_owned()
     }
 
-    fn plant(root: &Path, key: &str, body: &[u8]) {
-        let path = root.join(key);
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(&path, body).expect("write");
-    }
-
     fn config_for(program_var: &str) -> PathBuf {
         let config_var = program_var.replace("_PROGRAM", "_CONFIG");
         let config = program(&config_var);
@@ -110,7 +104,7 @@ mod tests {
             .map(|&(key, value)| manifest_line(key, value))
             .collect();
         let manifest = dir.join("MANIFEST");
-        fs::write(&manifest, text).expect("write manifest");
+        dx_testing::write(&manifest, text);
         manifest
     }
 
@@ -119,7 +113,7 @@ mod tests {
         let decoy_dir = scratch("decoy").unwrap();
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
-            plant(decoy, &real.key, b"decoy");
+            dx_testing::write(&decoy.join(&real.key), b"decoy");
         }
         let out_dir = scratch("own").unwrap();
         let out = out_dir.path();
@@ -143,7 +137,7 @@ mod tests {
         let tree_dir = scratch("tree").unwrap();
         let tree = tree_dir.path();
         for real in archive_inputs() {
-            plant(tree, &real.key, &bytes(&real.path));
+            dx_testing::write(&tree.join(&real.key), bytes(&real.path));
         }
         let out_dir = scratch("tree-out").unwrap();
         let out = out_dir.path();
@@ -154,7 +148,7 @@ mod tests {
         let decoy_dir = scratch("decoy-tree").unwrap();
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
-            plant(decoy, &real.key, b"decoy");
+            dx_testing::write(&decoy.join(&real.key), b"decoy");
         }
         let tarball = decoy.join(input("DX_TARBALL").key);
         let decoy_out_dir = scratch("decoy-out").unwrap();

@@ -494,15 +494,6 @@ mod tests {
         manifest(serde_json::json!([]), serde_json::json!([]))
     }
 
-    fn write(dir: &Path, rel: &str, bytes: &[u8]) -> PathBuf {
-        let path = dir.join(rel);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("parents");
-        }
-        fs::write(&path, bytes).expect("write file");
-        path
-    }
-
     fn evaluated(value: &serde_json::Value) -> Report {
         let mut report = evaluate(value).expect("manifest evaluates");
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
@@ -530,16 +521,16 @@ mod tests {
         let dir = scratch.path();
         let tree = dir.join("probe_test.runfiles");
         for (rel, bytes) in tree_files {
-            let _unused = write(&tree, rel, bytes);
+            let _unused = dx_testing::write_at(&tree, rel, bytes);
         }
         let manifest_bytes = serde_json::to_string(manifest_value)
             .map_err(|error| bad(format!("manifest json: {error}")))?;
-        let _unused = write(
+        let _unused = dx_testing::write_at(
             &tree,
             "_main/pkg/case.starlark_manifest.json",
             manifest_bytes.as_bytes(),
         );
-        let exe = write(dir, "probe_test", b"stand-in");
+        let exe = dx_testing::write_at(dir, "probe_test", b"stand-in");
         run_with(&exe, "_main/pkg/case.starlark_manifest.json")
     }
 
@@ -745,12 +736,12 @@ mod tests {
     fn file_entries_check_every_needle_against_raw_bytes() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(
+        let _unused = dx_testing::write_at(
             dir,
             "_main/pkg/answer.txt",
             b"answer=42\nnote \"quoted\" $HOME `tap` \\ done\n",
         );
-        let _shape = write(dir, "_main/pkg/shape.txt", b"shape=circle\n");
+        let _shape = dx_testing::write_at(dir, "_main/pkg/shape.txt", b"shape=circle\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -776,7 +767,7 @@ mod tests {
     fn a_missing_substring_reports_needle_and_path() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/present.txt", b"here\n");
+        let _unused = dx_testing::write_at(dir, "_main/pkg/present.txt", b"here\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -796,8 +787,8 @@ mod tests {
     fn a_multiline_needle_matches_only_contiguous_lines() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/joined.txt", b"a\nb\n");
-        let _split = write(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
+        let _unused = dx_testing::write_at(dir, "_main/pkg/joined.txt", b"a\nb\n");
+        let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -820,7 +811,7 @@ mod tests {
     fn a_missing_multiline_needle_reports_only_the_missing_line() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/block.txt", b"a\nb\nc\n");
+        let _unused = dx_testing::write_at(dir, "_main/pkg/block.txt", b"a\nb\nc\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -840,7 +831,7 @@ mod tests {
     fn an_out_of_order_needle_line_is_reported() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _split = write(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
+        let _split = dx_testing::write_at(dir, "_main/pkg/split.txt", b"a\nx\nb\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -882,7 +873,7 @@ mod tests {
     fn endings_report(bytes: &[u8], kind: &str) -> Report {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/t.txt", bytes);
+        let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", bytes);
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -924,7 +915,7 @@ mod tests {
     fn an_unknown_line_ending_kind_is_an_error() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/t.txt", b"a\n");
+        let _unused = dx_testing::write_at(dir, "_main/pkg/t.txt", b"a\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -941,7 +932,7 @@ mod tests {
     fn a_file_entry_without_needles_is_an_error() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let _unused = write(dir, "_main/pkg/empty.txt", b"x\n");
+        let _unused = dx_testing::write_at(dir, "_main/pkg/empty.txt", b"x\n");
         let value = manifest(
             serde_json::json!([]),
             serde_json::json!([
@@ -1068,7 +1059,7 @@ mod tests {
     fn run_with_rejects_an_unknown_manifest_key() {
         let scratch = dx_test_scratch::scratch("starlark-harness").unwrap();
         let dir = scratch.path();
-        let exe = write(dir, "probe_test", b"stand-in");
+        let exe = dx_testing::write_at(dir, "probe_test", b"stand-in");
         fs::create_dir_all(dir.join("probe_test.runfiles/_main/pkg")).expect("empty tree");
         let error = run_with(&exe, "_main/pkg/absent.json").expect_err("unknown key");
         assert!(

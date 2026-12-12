@@ -375,6 +375,7 @@ rust_test(
     size = "small",
     crate = ":starlark_harness",
     deps = [
+        ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],

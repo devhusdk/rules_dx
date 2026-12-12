@@ -2,7 +2,6 @@
 mod tests {
     use documentation_ir::proto::Relations;
     use dx_testing::CommandExt as _;
-    use std::fs;
     use std::path::PathBuf;
     use std::process::Command;
 
@@ -78,10 +77,10 @@ mod tests {
                 "book.toml",
                 "[book]\ntitle = \"demo\"\nauthors = [\"rules_dx\"]\n",
             );
-            site.write_bytes("shard.ir.pb", &shard(&[ID]));
+            site.write("shard.ir.pb", shard(&[ID]));
             site.write(
                 "api.md",
-                &format!("# API Reference\n\n- [`docs_fixture::shapes::Circle::area`]({PAGE})\n"),
+                format!("# API Reference\n\n- [`docs_fixture::shapes::Circle::area`]({PAGE})\n"),
             );
             site.write("guide.md", "# Guide\n\n## Getting Started\n\nText.\n");
             site
@@ -100,19 +99,8 @@ mod tests {
             ])
         }
 
-        fn write(&self, rel: &str, text: &str) {
-            dx_testing::write(&self.root.join(rel), text);
-        }
-
-        fn write_bytes(&self, rel: &str, bytes: &[u8]) {
-            let path = self.root.join(rel);
-            let parent = path
-                .parent()
-                .unwrap_or_else(|| panic!("{} has a parent", path.display()));
-            fs::create_dir_all(parent)
-                .unwrap_or_else(|error| panic!("create {}: {error}", parent.display()));
-            fs::write(&path, bytes)
-                .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+        fn write(&self, rel: &str, contents: impl AsRef<[u8]>) {
+            dx_testing::write(&self.root.join(rel), contents);
         }
     }
 
@@ -279,7 +267,7 @@ mod tests {
     #[test]
     fn a_shard_without_symbols_fails() {
         let site = Site::new("dx-site-check-shard");
-        site.write_bytes("shard.ir.pb", &shard(&[]));
+        site.write("shard.ir.pb", shard(&[]));
         let _unused12 = site.standard().expect_refusal("shard names no symbols");
     }
 
@@ -309,7 +297,7 @@ mod tests {
             ..Symbol::default()
         });
         let bytes = encode_shard(&ir).unwrap_or_else(|error| panic!("encode shard: {error:?}"));
-        site.write_bytes("shard.ir.pb", &bytes);
+        site.write("shard.ir.pb", &bytes);
         let _unused14 = site
             .standard()
             .expect_refusal("missing API page for rust:docs_fixture:area");

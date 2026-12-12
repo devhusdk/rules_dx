@@ -27,7 +27,7 @@ def dx_diagnostics_test(name, language, data, env, **kwargs):
         srcs = [Label("//tools/testing:%s_diagnostics_test.rs" % language)],
         data = data,
         env = env,
-        deps = [Label("//tools/testing:dx_testing")],
+        deps = [Label("//tools/testing:dx_testing")] + ([Label("//cli/test_scratch:dx_test_scratch")] if language == "java" else []),
         **kwargs
     )
 

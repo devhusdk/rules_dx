@@ -93,14 +93,15 @@ cc_static_library(
             "{{\"linux_x86_64_gnu.2.28\": {{\"url\": \"file://{}\", \"sha256\": \"{sha256}\"}}}}\n",
             archive.display()
         );
-        let rules = dx_testing::scratch_dir("rules_dx");
+        let rules_scratch = dx_test_scratch::scratch("rules_dx").expect("scratch");
+        let rules = rules_scratch.path();
         let source = dx_testing::must(
             dx_testing::rules_dx_runfiles(),
             "find the rules_dx runfiles",
         );
-        shadow(&source, &rules, Path::new(INDEX), &index);
+        shadow(&source, rules, Path::new(INDEX), &index);
 
-        let case = Case::consumer_at("prebuilt_runtimes_consumer", &rules, USER_PATCHES);
+        let case = Case::consumer_at("prebuilt_runtimes_consumer", rules, USER_PATCHES);
         let _include = dx_testing::must(
             compose::write_user_patches(case.root(), &[]),
             "write the rules_dx patches",

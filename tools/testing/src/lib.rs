@@ -348,7 +348,8 @@ pub fn compile_jvm(
     sources: &[PathBuf],
     classpath_vars: &[&str],
 ) -> Run {
-    let out = path_text(&scratch_dir(&format!("classes-{label}")));
+    let classes = dx_test_scratch::scratch(&format!("classes-{label}")).expect("scratch");
+    let out = path_text(classes.path());
     let path = classpath(classpath_vars);
     let names: Vec<String> = sources
         .iter()

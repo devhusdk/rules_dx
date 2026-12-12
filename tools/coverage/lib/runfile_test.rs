@@ -31,7 +31,8 @@ mod tests {
     }
 
     fn launch_in(name: &str, repo: &str, key: &str, coverage: Option<&Path>) -> Launch {
-        let dir = dx_testing::scratch_dir(name);
+        let scratch = dx_test_scratch::scratch(name).expect("scratch");
+        let dir = scratch.path();
         let upstream = env::current_exe().expect("the test binary path");
         let manifest = dir.join("MANIFEST");
         let mapping = dir.join("_repo_mapping");

@@ -1,0 +1,309 @@
+use super::{scratch_dir, write_artifact};
+use crate::{
+    BcrError, PROVENANCE_BUILDER_RELEASE, SbomError, basename, lock_entries, parse_notice_manifest,
+    pretty_json, render_bcr_source, render_provenance, render_spdx, render_spdx_full,
+    render_spdx_with_crates, runtimes, write_bcr_source, write_provenance, write_spdx_locked,
+};
+use alloc::collections::BTreeMap;
+use core::error::Error;
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn lock_entries_read_each_ecosystem() {
+    let npm = r#"{"lockfileVersion":3,"packages":{"":{},"node_modules/a":{"version":"1.0.0"}}}"#;
+    let entries = lock_entries("npm", npm).expect("npm");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        (entries[0].package.as_str(), entries[0].version.as_str()),
+        ("a", "1.0.0")
+    );
+    let go = "module m\n\ngo 1.22\n\nrequire github.com/x/y v1.2.3\n";
+    let entries_second = lock_entries("go", go).expect("go");
+    assert_eq!(entries_second[0].set, "go");
+    let err = lock_entries("cargo", "").expect_err("cargo is not a lock kind");
+    assert!(matches!(err, SbomError::LockKind { .. }), "got {err:?}");
+    assert_eq!(
+        err.to_string(),
+        "unknown lock kind 'cargo': want npm, go, maven or pip"
+    );
+    let err_second = lock_entries("npm", "not json").expect_err("bad npm lock");
+    assert!(
+        matches!(err_second, SbomError::Lock(_)),
+        "got {err_second:?}"
+    );
+}
+
+#[test]
+fn lock_entries_render_as_package_urls() {
+    let go = "module m\n\ngo 1.22\n\nrequire github.com/x/y v1.2.3\n";
+    let entries = lock_entries("go", go).expect("go");
+    let text = render_spdx_with_crates("a", "00", "a", "s", &entries).expect("render");
+    assert!(text.contains("pkg:golang/github.com/x/y@v1.2.3"), "{text}");
+}
+
+#[test]
+fn basename_rejects_missing_name() {
+    let err = basename(Path::new("/")).expect_err("root has no basename");
+    assert!(matches!(err, SbomError::Basename { .. }), "got {err:?}");
+    assert_eq!(err.to_string(), "path / has no UTF-8 basename");
+    assert_eq!(
+        basename(Path::new("/tmp/artifact.bin")).expect("base"),
+        "artifact.bin"
+    );
+}
+
+#[test]
+fn spdx_bytes_match_python_golden() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let text = render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render");
+    assert!(text.ends_with('\n'));
+    assert!(!text.ends_with("\r\n"));
+    let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+    assert_eq!(value["spdxVersion"], serde_json::json!("SPDX-2.3"));
+    assert_eq!(value["dataLicense"], serde_json::json!("CC0-1.0"));
+    assert_eq!(value["SPDXID"], serde_json::json!("SPDXRef-DOCUMENT"));
+    assert_eq!(value["name"], serde_json::json!("dx-artifact.bin"));
+    assert_eq!(
+        value["documentNamespace"],
+        serde_json::json!(format!(
+            "https://github.com/devhusdk/rules_dx/releases/artifact.bin-{digest}"
+        ))
+    );
+    assert!(text.contains("\"filesAnalyzed\": false"));
+    assert!(text.contains(&format!("pkg:generic/dx@{digest}")));
+    assert!(text.contains("Organization: rules_dx"));
+    assert!(!text.contains("verificationCode"), "{text}");
+    assert!(!text.contains("packageVerificationCode"), "{text}");
+    assert!(!text.contains("null"), "{text}");
+    assert_eq!(
+        value["relationships"],
+        serde_json::json!([{
+            "relatedSpdxElement": "SPDXRef-Package",
+            "relationshipType": "DESCRIBES",
+            "spdxElementId": "SPDXRef-DOCUMENT",
+        }])
+    );
+}
+
+#[test]
+fn spdx_lists_inventory_crates() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let manifest = "zed|cargo|2.0.0|MIT||\nalpha|cargo|1.0.0|MIT OR Apache-2.0||\n";
+    let crates = parse_notice_manifest(manifest).expect("manifest");
+    let text =
+        render_spdx_with_crates("artifact.bin", digest, "dx", "rules_dx", &crates).expect("render");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let packages = value["packages"].as_array().expect("packages");
+    let ids: Vec<&str> = packages
+        .iter()
+        .map(|pkg| pkg["SPDXID"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "SPDXRef-Package",
+            "SPDXRef-Crate-alpha-1.0.0",
+            "SPDXRef-Crate-zed-2.0.0"
+        ]
+    );
+    assert_eq!(packages[1]["licenseDeclared"], "MIT OR Apache-2.0");
+    assert_eq!(
+        packages[2]["externalRefs"][0]["referenceLocator"],
+        "pkg:cargo/zed@2.0.0"
+    );
+    let rels = value["relationships"].as_array().expect("relationships");
+    assert_eq!(rels.len(), 3);
+    assert_eq!(rels[1]["relationshipType"], "CONTAINS");
+    assert_eq!(rels[2]["relatedSpdxElement"], "SPDXRef-Crate-zed-2.0.0");
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+}
+
+#[test]
+fn spdx_lists_runtimes_with_file_hashes() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let record = |name: &str, redistribution: &str, files: Vec<runtimes::RuntimeFile>| {
+        runtimes::RuntimeRecord {
+            name: name.to_owned(),
+            version: "1.2".to_owned(),
+            redistribution: redistribution.to_owned(),
+            source: "fixture".to_owned(),
+            files,
+            notice: None,
+        }
+    };
+    let records = [
+        record("libc", "os_supplied", Vec::new()),
+        record(
+            "libz",
+            "app_local",
+            vec![runtimes::RuntimeFile {
+                name: "libz.so".to_owned(),
+                sha256: "ab".repeat(32),
+            }],
+        ),
+    ];
+    let text =
+        render_spdx_full("artifact.bin", digest, "dx", "rules_dx", &[], &records).expect("render");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let packages = value["packages"].as_array().expect("packages");
+    assert_eq!(packages.len(), 3);
+    assert_eq!(packages[1]["name"], "libc");
+    assert_eq!(packages[1]["supplier"], "Organization: fixture");
+    assert!(
+        packages[1]["comment"]
+            .as_str()
+            .unwrap()
+            .contains("operating system")
+    );
+    assert_eq!(packages[2]["versionInfo"], "1.2");
+    let files = value["files"].as_array().expect("files");
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[1]["fileName"], "libz.so");
+    assert_eq!(files[1]["checksums"][0]["checksumValue"], "ab".repeat(32));
+    let rels = value["relationships"].as_array().expect("relationships");
+    assert_eq!(rels.len(), 4);
+    assert_eq!(rels[3]["spdxElementId"], "SPDXRef-Runtime-libz-1.2");
+    assert_eq!(rels[3]["relationshipType"], "CONTAINS");
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+    assert_eq!(
+        render_spdx_full("artifact.bin", digest, "dx", "rules_dx", &[], &[]).expect("render"),
+        render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render")
+    );
+}
+
+#[test]
+fn release_spdx_passes_spdx_2_3_schema() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let text = render_spdx("artifact.bin", digest, "dx", "rules_dx").expect("render");
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+}
+
+#[test]
+fn provenance_bytes_match_python_golden() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let text =
+        render_provenance("artifact.bin", digest, PROVENANCE_BUILDER_RELEASE).expect("render");
+    assert!(text.ends_with('\n'));
+    let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+    assert_eq!(
+        value["_type"],
+        serde_json::json!("https://in-toto.io/Statement/v1")
+    );
+    assert_eq!(
+        value["predicateType"],
+        serde_json::json!("https://slsa.dev/provenance/v1")
+    );
+    assert_eq!(
+        value["subject"][0]["digest"]["sha256"],
+        serde_json::json!(digest)
+    );
+    assert_eq!(
+        value["subject"][0]["name"],
+        serde_json::json!("artifact.bin")
+    );
+    assert_eq!(
+        value["predicate"]["runDetails"]["builder"]["id"],
+        serde_json::json!(PROVENANCE_BUILDER_RELEASE)
+    );
+}
+
+#[test]
+fn bcr_bytes_match_python_golden() {
+    let text = render_bcr_source("rules_dx", "1.2.3").expect("render");
+    assert_eq!(
+        text,
+        "{\n  \"docs_url\": \"https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/rules_dx-1.2.3.docs.tar.gz\",\n  \"integrity\": \"<integrity-filled-at-release>\",\n  \"strip_prefix\": \"rules_dx-1.2.3\",\n  \"url\": \"https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/rules_dx-1.2.3.tar.gz\"\n}\n"
+    );
+}
+
+#[test]
+fn render_escapes_non_ascii_like_python() {
+    let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+    let text = render_spdx("artifact.bin", digest, "dx", "caf\u{e9}").expect("render");
+    assert!(text.contains("caf\\u00e9"));
+    assert!(!text.contains("caf\u{e9}"));
+    let astral = render_bcr_source("rules_dx\u{1F600}", "1.2.3").expect("render");
+    assert!(astral.contains("\\ud83d\\ude00"));
+    assert_eq!(dx_fingerprint::ensure_ascii("caf\u{e9}"), "caf\\u00e9");
+    let value = serde_json::json!({"name": "caf\u{e9}"});
+    let central = dx_fingerprint::to_json_ascii_pretty(&value).expect("central pretty");
+    assert!(central.contains("caf\\u00e9"));
+    assert_eq!(pretty_json(&value).expect("render"), central);
+}
+
+#[test]
+fn bcr_render_errors_keep_their_source() {
+    let tuple_keys = BTreeMap::from([((1u8, 2u8), "pair")]);
+    let error = BcrError::Render(
+        pretty_json(&tuple_keys).expect_err("tuple keys are not JSON object keys"),
+    );
+    let text = error.to_string();
+    assert!(text.starts_with("cannot render JSON: "), "{text}");
+    assert!(text.contains("key must be a string"), "{text}");
+    assert!(Error::source(&error).is_some());
+}
+
+#[test]
+fn write_helpers_round_trip_digests() {
+    let scratch = scratch_dir();
+    let src = write_artifact(scratch.path(), "artifact.bin", b"hello world\n");
+    let digest = dx_digest::sha256_file_hex(&src).expect("digest");
+    let spdx_out = scratch.path().join("out.spdx.json");
+    write_spdx_locked(&src, &spdx_out, "dx", "rules_dx", None, None, &[]).expect("write spdx");
+    let spdx_text = fs::read_to_string(&spdx_out).expect("read spdx");
+    assert_eq!(
+        spdx_text,
+        render_spdx("artifact.bin", &digest, "dx", "rules_dx").expect("render")
+    );
+    let prov_out = scratch.path().join("out.prov.json");
+    write_provenance(&src, &prov_out, PROVENANCE_BUILDER_RELEASE).expect("write prov");
+    let prov_text = fs::read_to_string(&prov_out).expect("read prov");
+    assert_eq!(
+        prov_text,
+        render_provenance("artifact.bin", &digest, PROVENANCE_BUILDER_RELEASE).expect("render")
+    );
+    let bcr_out = scratch.path().join("out.source.json");
+    write_bcr_source(&bcr_out, "rules_dx", "1.2.3").expect("write bcr");
+    assert_eq!(
+        fs::read_to_string(&bcr_out).expect("read bcr"),
+        render_bcr_source("rules_dx", "1.2.3").expect("render")
+    );
+    let err = write_bcr_source(&src.join("out.source.json"), "rules_dx", "1.2.3")
+        .expect_err("parent is a file");
+    assert!(matches!(err, BcrError::Io(_)), "got {err:?}");
+    let err_second = write_spdx_locked(
+        &scratch.path().join("missing"),
+        &spdx_out,
+        "dx",
+        "s",
+        None,
+        None,
+        &[],
+    )
+    .expect_err("missing artifact");
+    assert!(
+        matches!(err_second, SbomError::Hash { .. }),
+        "got {err_second:?}"
+    );
+    assert!(
+        err_second.to_string().starts_with("cannot hash "),
+        "got {err_second}"
+    );
+    let err_third =
+        write_provenance(&scratch.path().join("missing"), &prov_out, "b").expect_err("bad builder");
+    assert!(
+        matches!(err_third, SbomError::Builder { .. }),
+        "got {err_third:?}"
+    );
+    let err_fourth = write_provenance(
+        &scratch.path().join("missing"),
+        &prov_out,
+        PROVENANCE_BUILDER_RELEASE,
+    )
+    .expect_err("missing artifact");
+    assert!(
+        matches!(err_fourth, SbomError::Hash { .. }),
+        "got {err_fourth:?}"
+    );
+}

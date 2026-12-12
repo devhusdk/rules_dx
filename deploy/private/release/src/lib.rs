@@ -1754,5 +1754,5 @@ pub fn notice_verify_files(
 }
 
 #[cfg(test)]
-#[path = "release_lib_tests.rs"]
+#[path = "release_lib_tests/mod.rs"]
 mod tests;

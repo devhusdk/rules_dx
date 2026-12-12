@@ -510,7 +510,7 @@ pub(crate) fn archive_image(
 #[inline]
 pub fn hash_file(src: &Path, dst: &Path) -> io::Result<()> {
     let base = basename(src)?;
-    let line = format!("{}  {base}\n", dx_digest::sha256_file_hex(src)?);
+    let line = dx_digest::sha256sum_line(&dx_digest::sha256_file_hex(src)?, &base);
     fs::write(dst, line.as_bytes())?;
     Ok(())
 }

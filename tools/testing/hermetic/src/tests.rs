@@ -2819,3 +2819,18 @@ fn host_bash_is_resolved_only_on_windows() {
         Err("no MSYS bash: set BAZEL_SH".to_owned())
     );
 }
+
+#[test]
+fn msvc_denies_apply_only_to_msvc_windows() {
+    assert!(msvc_denies_apply(Os::Windows, true));
+    assert!(!msvc_denies_apply(Os::Windows, false));
+    assert!(!msvc_denies_apply(Os::Linux, true));
+    assert!(!msvc_denies_apply(Os::Macos, true));
+}
+
+#[test]
+fn host_msvc_denies_is_empty_off_windows() {
+    assert_eq!(host_msvc_denies(Os::Linux, true), Vec::<PathBuf>::new());
+    assert_eq!(host_msvc_denies(Os::Macos, true), Vec::<PathBuf>::new());
+    assert_eq!(host_msvc_denies(Os::Windows, false), Vec::<PathBuf>::new());
+}

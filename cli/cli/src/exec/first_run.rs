@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use dx_path::host::Os;
 use dx_plan::args::{Command, Invocation};
 use std::fs;
 
@@ -68,6 +69,10 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
     false
 }
 
+fn output_root_detectable(os: Os) -> bool {
+    os != Os::Windows
+}
+
 #[inline]
 pub fn first_run(
     workspace: &Path,
@@ -75,7 +80,7 @@ pub fn first_run(
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<bool> {
     let set = |name: &str| env_get(name).is_some_and(|value| !value.is_empty());
-    if cfg!(windows) || set("TEST_TMPDIR") || set("BAZEL_TEST") {
+    if !output_root_detectable(Os::host()) || set("TEST_TMPDIR") || set("BAZEL_TEST") {
         return None;
     }
     let mut roots = None;
@@ -92,7 +97,7 @@ pub fn first_run(
     let roots_2 = match roots {
         Some(roots_inner) => roots_inner,
         None if rc_moves_output_root(workspace, env_get) => return None,
-        None => dx_worktree::host::default_output_roots(env_get, dx_path::host::Os::host()),
+        None => dx_worktree::host::default_output_roots(env_get, Os::host()),
     };
     Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
@@ -141,6 +146,13 @@ mod tests {
     use super::*;
     use alloc::collections::BTreeMap;
     use dx_output::OutputMode;
+
+    #[test]
+    fn output_root_detection_is_skipped_only_on_windows() {
+        assert!(output_root_detectable(Os::Linux));
+        assert!(output_root_detectable(Os::Macos));
+        assert!(!output_root_detectable(Os::Windows));
+    }
 
     struct Host {
         _scratch: dx_test_scratch::TempDir,

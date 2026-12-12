@@ -1387,3 +1387,13 @@ fn print_phase_splits_the_tally_per_phase_and_shows_the_url_once() {
     );
     assert_eq!(tally.total().map(|counts| counts.process_total), Some(2));
 }
+
+#[test]
+fn windows_env_keys_are_forwarded_only_for_windows() {
+    assert_eq!(
+        windows_env_keys(Os::Windows),
+        ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"]
+    );
+    assert_eq!(windows_env_keys(Os::Linux), Vec::<&str>::new());
+    assert_eq!(windows_env_keys(Os::Macos), Vec::<&str>::new());
+}

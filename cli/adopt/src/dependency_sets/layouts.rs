@@ -165,8 +165,12 @@ pub(super) fn check_julia_layout(
     let mut in_manifest = BTreeMap::new();
     if let Some(deps) = table.get("deps").and_then(toml::Value::as_table) {
         for (name, entries) in deps {
-            let versions = entries.as_array().into_iter().flatten();
-            for version in versions.filter_map(|entry| entry.get("version")?.as_str()) {
+            let fetched = entries
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|entry| entry.get("git-tree-sha1").is_some());
+            for version in fetched.filter_map(|entry| entry.get("version")?.as_str()) {
                 let _output = in_manifest.insert(name.as_str(), version);
             }
         }

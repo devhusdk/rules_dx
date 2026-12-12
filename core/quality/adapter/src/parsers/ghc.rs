@@ -13,6 +13,15 @@ pub fn parse_ghc(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_ghc_for(output, code, files, cfg!(windows))
+}
+
+fn parse_ghc_for(
+    output: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    windows: bool,
+) -> Result<Vec<FileFinding>, ParseError> {
     let mut found = Vec::new();
     for raw in as_text(TOOL, output)?.lines() {
         let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw.trim()) else {
@@ -63,12 +72,12 @@ pub fn parse_ghc(
             }
             continue;
         };
-        let native = native_slashes(path);
+        let native = native_slashes(path, windows);
         let name = native.strip_prefix("./").unwrap_or(&native);
         let Some(file) = files
             .iter()
             .copied()
-            .find(|file| native_slashes(file) == name)
+            .find(|file| native_slashes(file, windows) == name)
         else {
             if severity == ToolSeverity::Error {
                 return Err(ParseError::UnknownFile {
@@ -102,8 +111,8 @@ pub fn parse_ghc(
     Ok(found)
 }
 
-fn native_slashes(path: &str) -> alloc::borrow::Cow<'_, str> {
-    if cfg!(windows) && path.contains('\\') {
+fn native_slashes(path: &str, windows: bool) -> alloc::borrow::Cow<'_, str> {
+    if windows && path.contains('\\') {
         alloc::borrow::Cow::Owned(path.replace('\\', "/"))
     } else {
         alloc::borrow::Cow::Borrowed(path)
@@ -210,9 +219,7 @@ mod tests {
     #[test]
     fn ghc_backslash_separates_only_on_windows() {
         let text = line("hs\\\\A.hs", "Error", "1", "e");
-        assert_eq!(
-            parse_ghc(text.as_bytes(), Some(1i32), &[FILE]).is_ok(),
-            cfg!(windows)
-        );
+        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], true).is_ok());
+        assert!(parse_ghc_for(text.as_bytes(), Some(1i32), &[FILE], false).is_err());
     }
 }

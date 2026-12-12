@@ -1725,9 +1725,14 @@ fn assert_wrappers(
     let spawned_path = spawned_env.iter().position(|pair| pair.0 == "PATH");
     if case.path_tools.is_empty() || case.tool_id == "pkl_lsp" {
         let mut host = Vec::new();
-        let _made =
-            super::super::tool_env::plan(case.tool_id, &case_tool(case, root).0, None, &mut host)
-                .expect("tool env plan");
+        let _made = super::super::tool_env::plan(
+            case.tool_id,
+            &case_tool(case, root).0,
+            None,
+            &mut host,
+            cfg!(windows),
+        )
+        .expect("tool env plan");
         let expected = host
             .iter()
             .find(|pair| pair.0 == "PATH")
@@ -2392,4 +2397,36 @@ fn staged_paths_join_one_component_at_a_time_as_the_scratch_does() {
 
 fn dx_adapter_scratch() -> Scratch {
     Scratch::create(&dx_testing::scratch_dir("adapter_scratch")).expect("scratch")
+}
+
+#[test]
+fn windows_only_env_rows_apply_only_when_planning_for_windows() {
+    let planned = |windows: bool| {
+        let mut env = Vec::new();
+        let made =
+            super::super::tool_env::plan("latexindent", &plain_tool(), None, &mut env, windows)
+                .expect("tool env plan");
+        (env, made)
+    };
+    let lc_all = |env: &[(OsString, OsString)]| {
+        env.iter()
+            .find(|pair| pair.0 == "LC_ALL")
+            .map(|pair| text_of(&pair.1))
+    };
+    let (windows_env, windows_made) = planned(true);
+    assert_eq!(lc_all(&windows_env).as_deref(), Some("C"));
+    assert!(
+        windows_made
+            .dirs
+            .iter()
+            .any(|dir| dir.ends_with("dx-latexindent-par"))
+    );
+    let (other_env, other_made) = planned(false);
+    assert_eq!(lc_all(&other_env), None);
+    assert!(
+        other_made
+            .dirs
+            .iter()
+            .all(|dir| !dir.ends_with("dx-latexindent-par"))
+    );
 }

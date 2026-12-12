@@ -25,7 +25,7 @@ mod tests {
         let dir = scratch.path();
         let source = dx_testing::env_file("DX_SHARED_CONSUMER_RELEASE");
         let bin = dir.join(source.file_name().expect("binary file name"));
-        let _copied = fs::copy(&source, &bin).expect("relocate");
+        dx_testing::copy_executable(&source, &bin);
         let board_file = dir.join("board.txt");
         fs::write(&board_file, "[ ] Relocate the release\n").expect("write board");
         let board = board_file.to_str().expect("utf8 path");

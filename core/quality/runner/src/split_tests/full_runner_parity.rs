@@ -1,0 +1,293 @@
+use super::fixtures::{Fixture, Tool, check_argv, edited, parsed, planned_from, tool_request};
+use super::plan_parse::bind_config;
+use super::routes::COMPILE_SOURCE;
+use super::tool_plans::full_runner_result;
+use crate::entry::SourcePaths;
+use crate::request::RequestTool;
+use crate::split::tool_paths;
+use quality_exec::schema::{Capture, Plan};
+use quality_preflight::terraform_preflight::SUBCOMMAND;
+use quality_result::proto::QualityResult;
+use serde_json::json;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn helm_chart_request(kubeconform: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    let chart = Tool {
+        class: "helm",
+        file: "charts/app/Chart.yaml",
+        id: "helm",
+    };
+    let (dir, root, request) = tool_request(&chart, "lint", "name: renamed\nversion: 0.1.0\n");
+    let write = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    };
+    let helm = stub_binary(&root, "helm");
+    let kube = stub_binary(&root, kubeconform);
+    let context = write(
+        "ctx/context.json",
+        r#"{"schema_version":1,"chart_root":"charts/app","values":["charts/app/values.yaml"],"release":"rel","namespace":"ns"}"#,
+    );
+    let config = write(
+        "ctx/schemas.kubeconform.json",
+        r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#,
+    );
+    let schema = write("ctx/pod-v1.json", "{}");
+    let deploy = write(
+        "charts/app/templates/deploy.yaml",
+        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+    );
+    let values = write("charts/app/values.yaml", "replicas: 2\n");
+    edited(&request, |doc| {
+        doc["stages"][0]["sources"] = json!([
+            "charts/app/Chart.yaml",
+            "charts/app/templates/deploy.yaml",
+            "charts/app/values.yaml"
+        ]);
+        doc["sources"] = json!([
+            {"workspace": "charts/app/Chart.yaml", "exec": root.join("charts/app/Chart.yaml").to_str().unwrap()},
+            {"workspace": "charts/app/templates/deploy.yaml", "exec": deploy.to_str().unwrap()},
+            {"workspace": "charts/app/values.yaml", "exec": values.to_str().unwrap()},
+        ]);
+        doc["tools"]["helm"] = json!({
+            "binary": helm.to_str().unwrap(),
+            "config": "charts/schemas.kubeconform.json",
+            "env": [],
+            "upstream": [],
+            "path_tools": [{"name": "kubeconform", "binary": kube.to_str().unwrap()}],
+            "files": [
+                {"mirror_rel": "dx-helm/context.json", "exec": context.to_str().unwrap()},
+                {"mirror_rel": "charts/schemas.kubeconform.json", "exec": config.to_str().unwrap()},
+                {"mirror_rel": "charts/schemas.kubeconform/core/pod-v1.json", "exec": schema.to_str().unwrap()},
+            ],
+        });
+    });
+    (dir, root, request)
+}
+
+fn split_and_full(
+    dir: dx_test_scratch::TempDir,
+    root: PathBuf,
+    request: PathBuf,
+) -> (QualityResult, QualityResult, Plan) {
+    let (plan_path, planned) = planned_from(&root, &request);
+    let capture_path = root.join("capture.json");
+    quality_exec::run_files(
+        &plan_path,
+        &capture_path,
+        &env::current_dir().unwrap(),
+        &root.join("scratch"),
+    )
+    .unwrap();
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let ran = Capture::from_json(&fs::read(&capture_path).unwrap()).unwrap();
+    let split = parsed(&fixture, &ran).unwrap();
+    let full = full_runner_result(&fixture.root, &fixture.request);
+    (split, full, planned)
+}
+
+fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
+    let (dir, root, request) = helm_chart_request(kubeconform);
+    split_and_full(dir, root, request)
+}
+
+#[test]
+fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
+    let (split, full, planned) = helm_results("kubeconform-invalid");
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 3, "lint, template and the document check");
+    assert!(steps[1].stdout_to.is_some(), "the template output is kept");
+    assert!(
+        steps[2].if_ok && steps[2].rendered.is_some(),
+        "{:?}",
+        steps[2]
+    );
+    assert!(
+        !full.initial_diagnostics.is_empty(),
+        "the full runner reports the invalid document"
+    );
+    assert_eq!(split.initial_diagnostics, full.initial_diagnostics);
+    assert_eq!(split.terminal_diagnostics, full.terminal_diagnostics);
+    let (clean_split, clean_full, _planned) = helm_results("kubeconform-clean");
+    assert_eq!(clean_full.initial_diagnostics, Vec::new());
+    assert_eq!(clean_split.initial_diagnostics, Vec::new());
+}
+
+fn stub_binary(root: &Path, mode: &str) -> PathBuf {
+    let dir = root.join("bin");
+    fs::create_dir_all(&dir).unwrap();
+    dx_testing::stub_tool(&dir, mode)
+}
+
+fn assert_same_findings(split: &QualityResult, full: &QualityResult, id: &str) {
+    assert!(
+        !full.initial_diagnostics.is_empty(),
+        "{id}: the full runner reports nothing"
+    );
+    assert_eq!(split.initial_diagnostics, full.initial_diagnostics, "{id}");
+    assert_eq!(
+        split.terminal_diagnostics, full.terminal_diagnostics,
+        "{id}"
+    );
+}
+
+#[test]
+fn opa_typecheck_reports_through_plan_and_parse_what_the_full_runner_reports() {
+    let opa = Tool {
+        class: "rego",
+        file: "policy/a.rego",
+        id: "opa",
+    };
+    let (dir, root, request) = tool_request(&opa, "typecheck", COMPILE_SOURCE);
+    let binary = stub_binary(&root, "opa");
+    edited(&request, |doc| {
+        doc["tools"]["opa"]["binary"] = json!(binary.to_str().unwrap());
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let argv = check_argv(&planned);
+    assert_eq!(argv.get(1).map(String::as_str), Some("check"), "{argv:?}");
+    assert_same_findings(&split, &full, "opa");
+}
+
+#[test]
+fn graphql_eslint_typecheck_plans_the_typecheck_flag_and_matches_the_full_runner() {
+    let graphql = Tool {
+        class: "graphql",
+        file: "api/a.graphql",
+        id: "graphql_eslint",
+    };
+    let (dir, root, request) = tool_request(&graphql, "typecheck", COMPILE_SOURCE);
+    bind_config(&root, &request, "graphql_eslint");
+    let binary = stub_binary(&root, "graphql-eslint");
+    edited(&request, |doc| {
+        doc["tools"]["graphql_eslint"]["binary"] = json!(binary.to_str().unwrap());
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let argv = check_argv(&planned);
+    assert!(argv.iter().any(|arg| arg == "--typecheck"), "{argv:?}");
+    assert_same_findings(&split, &full, "graphql_eslint");
+}
+
+#[test]
+fn graphql_eslint_lint_does_not_plan_the_typecheck_flag() {
+    let graphql = Tool {
+        class: "graphql",
+        file: "api/a.graphql",
+        id: "graphql_eslint",
+    };
+    let (_dir, root, request) = tool_request(&graphql, "lint", "type Query { a: Int }\n");
+    bind_config(&root, &request, "graphql_eslint");
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    assert!(!argv.iter().any(|arg| arg == "--typecheck"), "{argv:?}");
+}
+
+#[test]
+fn terraform_typecheck_validates_each_module_and_matches_the_full_runner() {
+    let terraform = Tool {
+        class: "terraform",
+        file: "mod/main.tf",
+        id: "terraform",
+    };
+    let (dir, root, request) = tool_request(&terraform, "typecheck", COMPILE_SOURCE);
+    let binary = stub_binary(&root, "terraform");
+    let preflight = stub_binary(&root, "succeed");
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["terraform"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["path_tools"] = json!([{
+            "name": SUBCOMMAND,
+            "binary": preflight.to_str().unwrap(),
+        }]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    let steps = &planned.stages[0].checks;
+    assert_eq!(steps.len(), 3, "preflight, init and validate");
+    assert_same_findings(&split, &full, "terraform");
+}
+
+#[test]
+fn dialyzer_analyses_the_staged_beams_and_matches_the_full_runner() {
+    let dialyzer = Tool {
+        class: "erlang",
+        file: "src/a.erl",
+        id: "dialyzer",
+    };
+    let (dir, root, request) = tool_request(&dialyzer, "typecheck", COMPILE_SOURCE);
+    let binary = stub_binary(&root, "dialyzer");
+    let beam = root.join("a.beam");
+    fs::write(&beam, "").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["dialyzer"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["files"] =
+            json!([{"mirror_rel": "dx-dialyzer/owned/a.beam", "exec": beam.to_str().unwrap()}]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    assert_eq!(planned.stages[0].checks.len(), 1);
+    assert_same_findings(&split, &full, "dialyzer");
+}
+
+#[test]
+fn dialyzer_plans_the_beams_inside_an_owned_directory() {
+    let dialyzer = Tool {
+        class: "erlang",
+        file: "src/a.erl",
+        id: "dialyzer",
+    };
+    let (dir, root, request) = tool_request(&dialyzer, "typecheck", COMPILE_SOURCE);
+    let binary = stub_binary(&root, "dialyzer");
+    let ebin = root.join("ebin");
+    fs::create_dir_all(&ebin).unwrap();
+    fs::write(ebin.join("a.beam"), "").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"]["dialyzer"];
+        entry["binary"] = json!(binary.to_str().unwrap());
+        entry["files"] =
+            json!([{"mirror_rel": "dx-dialyzer/owned/0/ebin", "exec": ebin.to_str().unwrap()}]);
+    });
+    let (split, full, planned) = split_and_full(dir, root, request);
+    assert_eq!(planned.stages[0].checks.len(), 1);
+    assert_same_findings(&split, &full, "dialyzer");
+}
+
+#[test]
+fn only_tools_that_read_staged_names_have_directories_expanded() {
+    let root = dx_test_scratch::tempdir("split_named_files");
+    let hie = root.path().join("hie");
+    fs::create_dir_all(&hie).unwrap();
+    fs::write(hie.join("a.hie"), "").unwrap();
+    let tool = RequestTool {
+        args: Vec::new(),
+        binary: None,
+        config_rel: None,
+        dep_lists: Vec::new(),
+        dialect: None,
+        edition: None,
+        env: Vec::new(),
+        file_lists: Vec::new(),
+        files: vec![("weeder.hie/0".to_owned(), hie.display().to_string())],
+        path_tools: Vec::new(),
+        search_paths: Vec::new(),
+        upstream: Vec::new(),
+    };
+    let sources = SourcePaths::of(&[]);
+    let names = |tool_id: &str| -> Vec<String> {
+        tool_paths(tool_id, &tool, &sources)
+            .unwrap()
+            .into_iter()
+            .map(|pair| pair.0)
+            .collect()
+    };
+    assert_eq!(names("weeder"), ["weeder.hie/0/a.hie"]);
+    assert_eq!(names("scalafix"), ["weeder.hie/0"]);
+}

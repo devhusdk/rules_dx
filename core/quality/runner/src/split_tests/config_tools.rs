@@ -1,0 +1,467 @@
+use super::fixtures::{
+    Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, planned_from, run,
+    scratch_path, tool_request, tool_staged_args,
+};
+use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
+use crate::split::plan;
+use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
+use serde_json::json;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[test]
+fn every_tool_has_a_split_row() {
+    let split: Vec<&str> = crate::real::split_tool_ids().collect();
+    for &id in crate::real::REAL_TOOLS {
+        assert!(split.contains(&id), "{id} has no split row");
+    }
+}
+
+#[test]
+fn no_two_modules_register_the_same_split_tool() {
+    let mut seen = std::collections::BTreeSet::new();
+    for id in crate::real::split_tool_ids() {
+        assert!(
+            seen.insert(id),
+            "{id} has a split row in more than one module"
+        );
+    }
+    assert!(!seen.is_empty(), "no split rows are registered");
+}
+
+fn with_tool_files(request: &Path, tool_id: &str, files: &[(&str, &Path)]) {
+    edited(request, |doc| {
+        doc["tools"][tool_id]["files"] = json!(
+            files
+                .iter()
+                .map(|item| {
+                    let rel = &item.0;
+                    let exec = &item.1;
+                    json!({"mirror_rel": rel, "exec": exec.to_str().unwrap()})
+                })
+                .collect::<Vec<_>>()
+        );
+    });
+}
+
+#[test]
+fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
+    let (dir, root, request) = tool_request(
+        &TAPLO,
+        "typecheck",
+        "#:schema https://example.com/s.json\na = 1\n",
+    );
+    let schemas = root.join("schemas.json");
+    fs::write(
+        &schemas,
+        r#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#,
+    )
+    .unwrap();
+    let schema = root.join("s.json");
+    fs::write(&schema, "{}").unwrap();
+    with_tool_files(
+        &request,
+        "taplo",
+        &[
+            ("dx-taplo-schemas/schemas.json", &schemas),
+            ("dx-taplo-schemas/s.json", &schema),
+        ],
+    );
+    let (plan_path, planned) = planned_from(&root, &request);
+    let args = check_argv(&planned);
+    let pinned = format!("{SCRATCH_URL}/dx-taplo-schemas/s.json");
+    assert!(args.contains(&pinned), "{args:?}");
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(
+        tool_staged_args(&fixture, &TAPLO),
+        0i32,
+        Vec::new(),
+    )]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new(),
+        "parse sees the same stand-in, so the schema is not reported offline"
+    );
+}
+
+#[test]
+fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+    let chart = Tool {
+        class: "helm",
+        file: "charts/app/templates/pod.yaml",
+        id: "trivy_config",
+    };
+    let (dir, root, request) = tool_request(&chart, "lint", "kind: Pod\n");
+    let context = root.join("context.json");
+    fs::write(&context, r#"{"chart_root":"charts/app"}"#).unwrap();
+    with_tool_files(
+        &request,
+        "trivy_config",
+        &[("dx-helm/context.json", &context)],
+    );
+    let (plan_path, planned) = planned_from(&root, &request);
+    let checks = &planned.stages[0].checks;
+    assert_eq!(checks.len(), 1, "one scan over the chart, not one per file");
+    let argv = &checks[0].command.argv;
+    let scanned = scratch_path(SCRATCH, "charts/app");
+    assert_eq!(argv.last(), Some(&scanned), "{argv:?}");
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
+    ran.stdout = br#"{"Results":[{"Target":"templates/pod.yaml","Misconfigurations":[{"ID":"KSV001","Title":"privileged","Severity":"HIGH","CauseMetadata":{"StartLine":3}}]}]}"#.to_vec();
+    let mut found = capture(vec![ran]);
+    found.convergence = Convergence::Stable;
+    found.rounds = 1;
+    let result = parsed(&fixture, &found).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    assert_eq!(
+        result.initial_diagnostics[0].path,
+        "charts/app/templates/pod.yaml"
+    );
+}
+
+#[test]
+fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
+    let scala = Tool {
+        class: "scala",
+        file: "a/A.scala",
+        id: "scalafix",
+    };
+    let (_dir, root, request) = tool_request(&scala, "lint", "object A\n");
+    let conf = root.join("scalafix.conf");
+    fs::write(&conf, "rules = [ExplicitResultTypes]\n").unwrap();
+    let jar = root.join("a.jar");
+    fs::write(&jar, "").unwrap();
+    with_tool_files(
+        &request,
+        "scalafix",
+        &[("scalafix.conf", &conf), ("dx-scalafix/owned/a.jar", &jar)],
+    );
+    edited(&request, |doc| {
+        doc["tools"]["scalafix"]["config"] = json!("scalafix.conf");
+    });
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let stage = &planned.stages[0];
+    let check = check_argv(&planned).join(" ");
+    let fix = stage.fix.as_ref().expect("scalafix plans a fixer");
+    let fixer = fix.command.argv.join(" ");
+    assert!(check.contains("dx-scalafix/owned/a.jar"), "{check}");
+    assert!(fixer.contains("dx-scalafix/owned/a.jar"), "{fixer}");
+    assert!(
+        !fix.command.make_extracts.is_empty(),
+        "the fixer extracts the semanticdb it reads"
+    );
+}
+
+#[test]
+fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
+    let bicep = Tool {
+        class: "bicep",
+        file: "infra/a.bicep",
+        id: "trivy_config",
+    };
+    let files = [
+        ("infra/a.bicep", "param a string\n"),
+        ("infra/b.bicep", "param b\n"),
+    ];
+    let fixture = batched_fixture(&bicep, "lint", &files);
+    edited(&fixture.request, |doc| {
+        doc["tools"]["trivy_config"]["path_tools"] =
+            json!([{"name": "bicep", "binary": "external/bicep/bicep", "args": []}]);
+    });
+    let plan_path = fixture.root.join("plan.json");
+    plan(
+        fixture.request.to_str().unwrap(),
+        plan_path.to_str().unwrap(),
+    )
+    .unwrap();
+    let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
+    let checks = &planned.stages[0].checks;
+    assert_eq!(checks.len(), 3, "a build per file, then one scan");
+    let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
+    assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
+    assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
+    assert!(
+        checks[2].optional && checks[2].stdout_to.is_none(),
+        "{:?}",
+        checks[2]
+    );
+    assert_eq!(
+        checks[2].command.argv.last().map(String::as_str),
+        Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())
+    );
+    let args = |at: usize| checks[at].command.argv[1..].to_vec();
+    let mut built = run(args(0), 0i32, Vec::new());
+    built.stdout = b"{}".to_vec();
+    let broken = run(
+        args(1),
+        1i32,
+        b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
+    );
+    let mut scanned = run(args(2), 0i32, Vec::new());
+    scanned.stdout = br#"{"Results":[{"Target":"0.json","Misconfigurations":[{"ID":"AVD-AZU-0001","Title":"open","Severity":"HIGH","CauseMetadata":{"StartLine":9}}]}]}"#.to_vec();
+    let mut found = capture(vec![built, broken, scanned]);
+    found.convergence = Convergence::Stable;
+    found.rounds = 1;
+    let result = parsed(&fixture, &found).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    assert_eq!(result.initial_diagnostics[0].path, "infra/a.bicep");
+}
+
+#[test]
+fn fortitude_checks_free_form_files_and_spawns_nothing_for_fixed_form_ones() {
+    let fortran = Tool {
+        class: "fortran",
+        file: "a.f90",
+        id: "fortitude",
+    };
+    let mixed = batched_fixture(
+        &fortran,
+        "lint",
+        &[
+            ("a.f90", "program a\nend program a\n"),
+            ("old.f", "      END\n"),
+        ],
+    );
+    let mixed_plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+    let argv = check_argv(&mixed_plan);
+    assert!(argv.contains(&scratch_path(SCRATCH, "a.f90")), "{argv:?}");
+    assert!(!argv.iter().any(|arg| arg.ends_with("old.f")), "{argv:?}");
+    let fixed_only = batched_fixture(&fortran, "lint", &[("old.f", "      END\n")]);
+    let fixed_plan = Plan::from_json(&fs::read(&fixed_only.plan).unwrap()).unwrap();
+    assert!(
+        fixed_plan.stages[0].checks.is_empty(),
+        "{:?}",
+        fixed_plan.stages[0]
+    );
+    let mut none = capture(Vec::new());
+    none.convergence = Convergence::Stable;
+    none.rounds = 1;
+    assert_eq!(
+        parsed(&fixed_only, &none).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn cue_parse_sees_the_module_the_resolves_declare() {
+    let (dir, root, request) = tool_request(&CUE, "typecheck", "package pkg\n");
+    let module = root.join("module.cue");
+    fs::write(&module, "module: \"example.test\"\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] =
+            json!([{"workspace": "cue.mod/module.cue", "exec": module.to_str().unwrap()}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    assert_eq!(
+        step.argv.last().map(String::as_str),
+        Some("./pkg:pkg"),
+        "{:?}",
+        step.argv
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+    fs::remove_file(&module).unwrap();
+    let error = parsed(&fixture, &clean).unwrap_err();
+    assert!(
+        error.contains("cannot read resolve \"cue.mod/module.cue\""),
+        "{error}"
+    );
+}
+
+#[test]
+fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
+    let qml = Tool {
+        class: "qml",
+        file: "app/Main.qml",
+        id: "qmllint",
+    };
+    let (dir, root, request) = tool_request(&qml, "lint", "import QtQuick\nItem {}\n");
+    let qmldir = root.join("qmldir");
+    fs::write(&qmldir, "module Thing\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] =
+            json!([{"workspace": "qml/Thing/qmldir", "exec": qmldir.to_str().unwrap()}]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let step = &planned.stages[0].checks[0].command;
+    let at = step.argv.iter().position(|arg| arg == "-I").unwrap();
+    assert_eq!(
+        step.argv[at + 1],
+        scratch_path(SCRATCH, "qml"),
+        "{:?}",
+        step.argv
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let filename = json!(scratch_path(SCRATCH_JSON, "app/Main.qml"));
+    let report = format!(
+        r#"{{"files":[{{"filename":{filename},"success":true,"warnings":[]}}],"revision":6}}"#
+    );
+    let mut checked = run(step.argv[1..].to_vec(), 0i32, Vec::new());
+    checked.stdout = report.into_bytes();
+    let mut clean = capture(vec![checked]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+fn pkl_lsp_request(companions: &[&str]) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    let pkl = Tool {
+        class: "pkl",
+        file: "a/a.pkl",
+        id: "pkl_lsp",
+    };
+    let (dir, root, request) = tool_request(&pkl, "lint", "retries = 3\n");
+    let helpers: Vec<serde_json::Value> = companions
+        .iter()
+        .map(|name| json!({"name": name, "binary": format!("external/{name}/{name}")}))
+        .collect();
+    edited(&request, |doc| {
+        doc["tools"]["pkl_lsp"]["path_tools"] = json!(helpers);
+    });
+    (dir, root, request)
+}
+
+#[test]
+fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
+    let (dir, root, request) = pkl_lsp_request(&["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"]);
+    let (plan_path, planned) = planned_from(&root, &request);
+    let command = &planned.stages[0].checks[0].command;
+    assert_eq!(command.path_tools, Vec::new(), "no PATH wrappers");
+    assert_eq!(command.make_dirs, vec![joined(".dx-pkl-lsp/home")]);
+    let java = Path::new(EXECROOT)
+        .join("external/java/java")
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(command.argv[4], java);
+    assert_eq!(command.resolve_args, vec![java]);
+    assert_eq!(
+        command.argv[5],
+        format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(command.argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn pkl_lsp_without_a_companion_has_no_plan() {
+    let (_dir, root, request) = pkl_lsp_request(&["java", "pkl-lsp.jar"]);
+    let err = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("pkl_lsp needs the pkl-lsp-natives.jar companion"),
+        "{err:?}"
+    );
+}
+
+pub(super) fn argv_pairs(argv: &[String], flag: &str) -> Vec<String> {
+    argv.windows(2)
+        .filter(|pair| pair[0] == flag)
+        .map(|pair| pair[1].clone())
+        .collect()
+}
+
+#[test]
+fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
+    let (dir, root, request) = tool_request(&FSHARPLINT, "lint", "module A\n");
+    let context = root.join("context.json");
+    fs::write(&context, FSHARPLINT_CONTEXT).unwrap();
+    let lib = root.join("lib.dll");
+    fs::write(&lib, [0u8, 159, 146, 150]).unwrap();
+    with_tool_files(
+        &request,
+        "fsharplint",
+        &[
+            ("dx-fsharplint/context.json", &context),
+            ("dx-fsharplint/ref/0-lib.dll", &lib),
+        ],
+    );
+    let (plan_path, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    let source = scratch_path(SCRATCH, "src/a.fs");
+    let wanted = [
+        ("--compile", source.clone()),
+        ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
+        ("--define", "DEBUG".to_owned()),
+        ("--langversion", "8.0".to_owned()),
+    ];
+    for (flag, value) in wanted {
+        assert_eq!(argv_pairs(&argv, flag), vec![value], "{argv:?}");
+    }
+    assert_eq!(argv.last(), Some(&source));
+    assert_eq!(
+        planned.stages[0].tool_files.len(),
+        2,
+        "exec stages the context and the assembly"
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut clean = capture(vec![run(argv[1..].to_vec(), 0i32, Vec::new())]);
+    clean.convergence = Convergence::Stable;
+    clean.rounds = 1;
+    assert_eq!(
+        parsed(&fixture, &clean).unwrap().initial_diagnostics,
+        Vec::new()
+    );
+}
+
+#[test]
+fn fsharplint_refuses_a_target_without_a_compile_context() {
+    let (_dir, root, request) = tool_request(&FSHARPLINT, "lint", "module A\n");
+    let err = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(format!("{err:?}").contains("compile context"), "{err:?}");
+}

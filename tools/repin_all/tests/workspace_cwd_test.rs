@@ -33,11 +33,10 @@ mod tests {
 
     #[cfg(windows)]
     fn install_fake_dx(path: &Path) {
-        fs::write(
+        dx_testing::write(
             path,
             "@echo off\r\nfor %%V in (RUNFILES_DIR RUNFILES_MANIFEST_FILE BUILD_WORKING_DIRECTORY) do if not defined %%V set \"%%V=unset\"\r\n> \"%FAKE_DX_LOG%\" echo %CD%\r\n>> \"%FAKE_DX_LOG%\" echo %*\r\n>> \"%FAKE_DX_LOG%\" echo %RUNFILES_DIR%^|%RUNFILES_MANIFEST_FILE%^|%BUILD_WORKING_DIRECTORY%\r\nexit /b 7\r\n",
-        )
-        .expect("fake dx");
+        );
     }
 
     fn setup(scratch: &Path) -> Setup {

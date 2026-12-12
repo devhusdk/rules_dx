@@ -224,18 +224,16 @@ mod tests {
     fn fake_gh(dir: &Path, marker: &Path) {
         fs::create_dir_all(dir).expect("fake bin");
         let shown = marker.display();
-        fs::write(
-            dir.join("gh"),
+        dx_testing::write(
+            &dir.join("gh"),
             format!(
                 "#!/bin/sh\n[ \"$1 $2\" = \"release view\" ] && exit 1\necho ran > '{shown}'\n"
             ),
-        )
-        .expect("fake gh");
-        fs::write(
-            dir.join("gh.cmd"),
+        );
+        dx_testing::write(
+            &dir.join("gh.cmd"),
             format!("@if \"%1 %2\"==\"release view\" exit /b 1\r\n@echo ran> \"{shown}\"\r\n"),
-        )
-        .expect("fake gh");
+        );
         dx_os_sys_core::fs::set_executable(&dir.join("gh")).expect("chmod");
     }
 

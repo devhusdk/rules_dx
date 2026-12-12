@@ -112,6 +112,7 @@ fn cache_key(argv: &[String]) -> Option<Vec<String>> {
 mod tests {
     use super::*;
     use crate::resolve::FakeQuery;
+    use crate::resolve::rule_graph::QUERY_FLAGS;
 
     struct Failing;
 
@@ -136,20 +137,9 @@ mod tests {
     fn graph_argv(startup: &[&str]) -> Vec<String> {
         let mut argv: Vec<String> = vec!["bazel".to_owned()];
         argv.extend(startup.iter().map(|item| (*item).to_owned()));
-        argv.extend(
-            [
-                "query",
-                "--keep_going",
-                "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
-                "--noproto:default_values",
-                "--noproto:locations",
-                "--noproto:instantiation_stack",
-                "--",
-                "kind('rule', //...)",
-            ]
-            .map(str::to_owned),
-        );
+        argv.push("query".to_owned());
+        argv.extend(QUERY_FLAGS.map(str::to_owned));
+        argv.push("kind('rule', //...)".to_owned());
         assert!(is_graph_query(&argv), "{argv:?}");
         argv
     }

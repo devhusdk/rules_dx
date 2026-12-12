@@ -381,6 +381,7 @@ pub(crate) fn owners_in_graph(
 mod tests {
     use super::*;
     use crate::resolve::query::quote_label;
+    use crate::resolve::rule_graph::QUERY_FLAGS;
     use crate::resolve::{SelectionContext, resolve, resolve_for_test_with_selection, resolve_run};
     use dx_process::Scope;
     use dx_test_scratch::write;
@@ -499,23 +500,10 @@ mod tests {
         let calls = query.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].1, workspace, "query runs in the workspace");
-        assert_eq!(
-            calls[0].0,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "query",
-                "--keep_going",
-                "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
-                "--noproto:default_values",
-                "--noproto:locations",
-                "--noproto:instantiation_stack",
-                "--",
-                "kind('rule', //...)",
-            ])
-        );
+        let mut expected = strings(&["bazel", "--nohome_rc", "--nosystem_rc", "query"]);
+        expected.extend(strings(&QUERY_FLAGS));
+        expected.push("kind('rule', //...)".to_owned());
+        assert_eq!(calls[0].0, expected);
     }
 
     #[test]

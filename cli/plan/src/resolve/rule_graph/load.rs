@@ -59,6 +59,7 @@ impl RuleGraph {
             source_readers: HashMap::new(),
             generators: HashMap::new(),
             unloaded,
+            upstreams: HashMap::new(),
         };
         for record in parse_records(&text, expression)?.into_iter().flatten() {
             let Record {
@@ -71,6 +72,7 @@ impl RuleGraph {
                 opt_in,
                 release,
                 kind,
+                upstream,
             } = record;
             if name.starts_with('@') {
                 graph.link_back_into_main_repo(&name, &inputs);
@@ -92,6 +94,9 @@ impl RuleGraph {
                     .entry(read)
                     .or_default()
                     .push(name.clone());
+            }
+            if !upstream.is_empty() {
+                let _unused = graph.upstreams.insert(name.clone(), upstream);
             }
             if let Some(parent) = generator {
                 let _unused = graph.generators.insert(name.clone(), parent);

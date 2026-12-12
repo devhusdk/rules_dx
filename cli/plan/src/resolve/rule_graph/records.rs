@@ -35,6 +35,7 @@ fn record_of(value: &Value) -> Option<Record> {
             opt_in: false,
             release: false,
             kind: None,
+            upstream: Vec::new(),
         });
     }
     let tags = tags_of(rule);
@@ -55,7 +56,8 @@ fn record_of(value: &Value) -> Option<Record> {
         });
     Some(Record {
         produced: strings_of(rule, "ruleOutput"),
-        reads: source_edge_labels(rule),
+        reads: edge_labels(rule, &SOURCE_EDGES),
+        upstream: edge_labels(rule, &["upstream"]),
         generator: attribute(rule, "generator_name")
             .and_then(|generator| generator.get("stringValue"))
             .and_then(Value::as_str)
@@ -101,7 +103,7 @@ fn attribute<'a>(rule: &'a Value, wanted: &str) -> Option<&'a Value> {
         .find(|attribute| attribute.get("name").and_then(Value::as_str) == Some(wanted))
 }
 
-fn source_edge_labels(rule: &Value) -> Vec<String> {
+fn edge_labels(rule: &Value, edges: &[&str]) -> Vec<String> {
     let attributes = rule.get("attribute").and_then(Value::as_array);
     attributes
         .into_iter()
@@ -110,7 +112,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
             attribute
                 .get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| SOURCE_EDGES.contains(&name))
+                .is_some_and(|name| edges.contains(&name))
         })
         .flat_map(|attribute| {
             let branches = attribute

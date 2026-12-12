@@ -145,3 +145,47 @@ fn manual_tests_the_graph_reaches_are_selected() {
         ["//a:hand_test"]
     );
 }
+
+fn forward_test(name: &str, upstream: &str) -> String {
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {
+            "name": name,
+            "ruleClass": "_rust_forward_test",
+            "ruleInput": [upstream],
+            "attribute": [{"name": "upstream", "stringValue": upstream}],
+        },
+    })
+    .to_string()
+}
+
+#[test]
+fn a_manual_upstream_that_a_selected_test_forwards_is_left_out() {
+    let graph = graph(&[
+        graph_rule_of_kind("//a:lib", "rust_library", &["//a:a.rs"], &[]),
+        graph_rule_of_kind(
+            "//a:unit_test_upstream",
+            "rust_test",
+            &["//a:lib"],
+            &["manual"],
+        ),
+        forward_test("//a:unit_test", "//a:unit_test_upstream"),
+        graph_rule_of_kind("//a:hand_test", "rust_test", &["//a:lib"], &["manual"]),
+        graph_rule_of_kind("//a:plain_test_upstream", "rust_test", &["//a:lib"], &[]),
+        forward_test("//a:plain_test", "//a:plain_test_upstream"),
+    ]);
+    let seeds = strings(&["//a:a.rs"]);
+    assert_eq!(
+        graph.affected_tests(&seeds, &graph.affected(&seeds)),
+        [
+            "//a:hand_test",
+            "//a:plain_test",
+            "//a:plain_test_upstream",
+            "//a:unit_test"
+        ]
+    );
+    assert_eq!(
+        graph.tests_of(&strings(&["//a:unit_test_upstream"])),
+        ["//a:unit_test_upstream"]
+    );
+}

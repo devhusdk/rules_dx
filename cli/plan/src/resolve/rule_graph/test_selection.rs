@@ -2,6 +2,7 @@ use super::records::is_test_kind;
 use super::scope::in_scopes;
 use super::{Reached, RuleGraph};
 use crate::args::{TagFilter, takes_coverage};
+use std::collections::HashSet;
 
 impl RuleGraph {
     #[must_use]
@@ -29,6 +30,13 @@ impl RuleGraph {
             .collect();
         tests.sort();
         tests.dedup();
+        let forwarded: HashSet<&str> = tests
+            .iter()
+            .filter_map(|test| self.upstreams.get(test))
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        tests.retain(|test| !(self.manual.contains(test) && forwarded.contains(test.as_str())));
         tests
     }
 

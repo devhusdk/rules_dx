@@ -64,6 +64,7 @@ pub struct RuleGraph {
     source_readers: HashMap<String, Vec<String>>,
     test_tags: HashMap<String, Vec<String>>,
     unloaded: Option<Unloaded>,
+    upstreams: HashMap<String, Vec<String>>,
     users: HashMap<String, Vec<String>>,
 }
 
@@ -96,6 +97,7 @@ struct Record {
     produced: Vec<String>,
     reads: Vec<String>,
     release: bool,
+    upstream: Vec<String>,
 }
 
 fn expression(workspace: &Path) -> &'static str {

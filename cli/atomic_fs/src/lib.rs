@@ -15,8 +15,8 @@ use std::time::Instant;
 #[cfg(test)]
 use dx_testing::CommandExt as _;
 pub use managed::{
-    EntryKind, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, materialize_file,
-    materialize_file_with, remove_managed, replace_pointer,
+    EntryKind, LeafError, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, link_leaf,
+    materialize_file, materialize_file_with, remove_managed, replace_pointer,
 };
 #[cfg(test)]
 use std::env;

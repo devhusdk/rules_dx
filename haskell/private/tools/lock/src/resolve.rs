@@ -495,7 +495,7 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
                 "{STACK_LOCK}: {snapshot} is not an https URL"
             )));
         }
-        if !dx_lock::is_sha256(pin) {
+        if !dx_digest::is_sha256_hex(pin) {
             return Err(Error::new(format!(
                 "{STACK_LOCK}: {snapshot} has the pin {pin:?}, not a sha256"
             )));
@@ -505,7 +505,7 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
         if let Some(pin) = package
             .cabal_sha256
             .as_ref()
-            .filter(|pin| !dx_lock::is_sha256(pin))
+            .filter(|pin| !dx_digest::is_sha256_hex(pin))
         {
             return Err(Error::new(format!(
                 "{STACK_LOCK}: {}-{} has the pin {pin:?}, not a sha256",

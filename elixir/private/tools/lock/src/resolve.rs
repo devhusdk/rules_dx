@@ -350,7 +350,7 @@ fn option<'term>(options: &'term [Term], key: &str) -> Option<&'term Term> {
 
 fn package(name: &str, version: &str, sha256: &str, deps: Vec<String>) -> Result<Package, Error> {
     let lowered = sha256.to_ascii_lowercase();
-    if !dx_lock::is_sha256(&lowered) {
+    if !dx_digest::is_sha256_hex(&lowered) {
         return Err(Error::new(format!(
             "{name} {version} has no sha256 checksum"
         )));

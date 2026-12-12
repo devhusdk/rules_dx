@@ -296,7 +296,6 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
-pub use dx_digest::is_sha256_hex as is_sha256;
 use dx_error::stdio;
 pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
@@ -640,7 +639,7 @@ fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<St
     let mut failures = Vec::new();
     for url in &archive.urls {
         match fetch.sha256(url) {
-            Ok(digest) if is_sha256(&digest) => return Ok(digest),
+            Ok(digest) if dx_digest::is_sha256_hex(&digest) => return Ok(digest),
             Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
             Err(error) => failures.push(format!("{url}: {error}")),
         }

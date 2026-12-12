@@ -124,7 +124,7 @@ pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_os_sys_core::fs::{link_dir, symlink_file};
+    use dx_os_sys_core::fs::{link_dir, link_file};
     use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -154,7 +154,7 @@ mod tests {
     fn install(env: &Path, root: &Path, key: &str) -> PathBuf {
         let artifact = root.join(format!("bazel-out-{key}"));
         fs::write(&artifact, "#!/bin/sh\n").expect("artifact");
-        symlink_file(&artifact, &env.join("artifacts").join(key)).expect("symlink");
+        link_file(&artifact, &env.join("artifacts").join(key)).expect("symlink");
         artifact
     }
 

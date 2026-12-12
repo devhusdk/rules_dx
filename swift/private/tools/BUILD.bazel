@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
-load("//core:platform_key.bzl", "on_os", "platform_constraints", "platform_name")
+load("//core:platform_key.bzl", "on_aarch64", "on_os", "platform_constraints", "platform_name")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//powershell:defs.bzl", "powershell_test")
@@ -12,10 +12,10 @@ package(default_visibility = ["//:__subpackages__"])
 
 swift_format_tool(
     name = "swift_format_linux",
-    srcs = select({
-        "@platforms//cpu:aarch64": ["@dx_swift_linux_aarch64//:files"],
-        "//conditions:default": ["@dx_swift_linux_x86_64//:files"],
-    }),
+    srcs = on_aarch64(
+        ["@dx_swift_linux_aarch64//:files"],
+        ["@dx_swift_linux_x86_64//:files"],
+    ),
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -115,18 +115,12 @@ swift_xcode_launcher(
 
 swift_host_launcher(
     name = "swift_linux",
-    data = select({
-        "@platforms//cpu:aarch64": ["@dx_swift_linux_aarch64//:files"],
-        "//conditions:default": ["@dx_swift_linux_x86_64//:files"],
-    }),
-    linker = select({
-        "@platforms//cpu:aarch64": "@dx_swift_linux_aarch64//:usr/bin/ld",
-        "//conditions:default": "@dx_swift_linux_x86_64//:usr/bin/ld",
-    }),
-    swift = select({
-        "@platforms//cpu:aarch64": "@dx_swift_linux_aarch64//:usr/bin/swift",
-        "//conditions:default": "@dx_swift_linux_x86_64//:usr/bin/swift",
-    }),
+    data = on_aarch64(
+        ["@dx_swift_linux_aarch64//:files"],
+        ["@dx_swift_linux_x86_64//:files"],
+    ),
+    linker = on_aarch64("@dx_swift_linux_aarch64//:usr/bin/ld", "@dx_swift_linux_x86_64//:usr/bin/ld"),
+    swift = on_aarch64("@dx_swift_linux_aarch64//:usr/bin/swift", "@dx_swift_linux_x86_64//:usr/bin/swift"),
     target_compatible_with = ["@platforms//os:linux"],
 )
 

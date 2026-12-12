@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -155,7 +156,17 @@ pub fn known_native<'input>(
     files: &[&'input str],
     path: &str,
 ) -> Result<&'input str, ParseError> {
-    if cfg!(windows) {
+    known_native_for(tool, files, path, Os::host())
+}
+
+#[inline]
+fn known_native_for<'input>(
+    tool: &'static str,
+    files: &[&'input str],
+    path: &str,
+    os: Os,
+) -> Result<&'input str, ParseError> {
+    if os == Os::Windows {
         known_spelled(tool, files, path)
     } else {
         known(tool, files, path)
@@ -232,13 +243,21 @@ pub fn prefixed<'input>(
     line: &'input str,
     files: &[&'input str],
 ) -> Option<(&'input str, &'input str)> {
+    prefixed_for(line, files, Os::host())
+}
+
+fn prefixed_for<'input>(
+    line: &'input str,
+    files: &[&'input str],
+    os: Os,
+) -> Option<(&'input str, &'input str)> {
     files
         .iter()
         .copied()
         .filter_map(|file| {
             let head = line.get(..file.len())?;
             let same = head == file
-                || (cfg!(windows) && dx_path::posix_str(head) == dx_path::posix_str(file));
+                || (os == Os::Windows && dx_path::posix_str(head) == dx_path::posix_str(file));
             if !same {
                 return None;
             }
@@ -829,11 +848,12 @@ pub fn strip_ansi(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use dx_path::host::Os;
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native,
-        known_relative, lines, located, missing, numbered, path_row_col, prefixed,
+        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native_for,
+        known_relative, lines, located, missing, numbered, path_row_col, prefixed, prefixed_for,
         require_findings, row_col,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -855,12 +875,18 @@ mod tests {
     #[test]
     fn a_path_in_host_slashes_names_its_checked_file() {
         let files = ["src/a.js"];
-        assert_eq!(known_native("biome", &files, "src/a.js"), Ok("src/a.js"));
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert_eq!(
+                known_native_for("biome", &files, "src/a.js", os),
+                Ok("src/a.js")
+            );
+            assert!(known_native_for("biome", &files, "src/b.js", os).is_err());
+        }
+        assert!(known_native_for("biome", &files, "src\\a.js", Os::Linux).is_err());
         assert_eq!(
-            known_native("biome", &files, "src\\a.js").is_ok(),
-            cfg!(windows)
+            known_native_for("biome", &files, "src\\a.js", Os::Windows),
+            Ok("src/a.js")
         );
-        assert!(known_native("biome", &files, "src/b.js").err().is_some());
     }
 
     #[test]
@@ -917,12 +943,11 @@ mod tests {
     #[test]
     fn prefixed_reads_backslashes_only_on_windows() {
         let files = ["m/a.py"];
-        let found = prefixed(r"m\a.py:1: x", &files);
-        if cfg!(windows) {
-            assert_eq!(found, Some(("m/a.py", "1: x")));
-        } else {
-            assert_eq!(found, None);
-        }
+        assert_eq!(
+            prefixed_for(r"m\a.py:1: x", &files, Os::Windows),
+            Some(("m/a.py", "1: x"))
+        );
+        assert_eq!(prefixed_for(r"m\a.py:1: x", &files, Os::Linux), None);
     }
 
     #[test]

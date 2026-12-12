@@ -2201,8 +2201,14 @@ fn windows_limit_is_tighter_for_launchers() {
         assert!(LAUNCHER_COMMAND_LINE_LIMIT < WINDOWS_COMMAND_LINE_LIMIT);
     }
     assert_eq!(
-        native_argv_limit(OsStr::new("tool")).is_some(),
-        cfg!(windows)
+        argv_limit_for(OsStr::new("tool"), Os::Windows),
+        Some(WINDOWS_COMMAND_LINE_LIMIT)
+    );
+    assert_eq!(argv_limit_for(OsStr::new("tool"), Os::Linux), None);
+    assert_eq!(argv_limit_for(OsStr::new("tool"), Os::Macos), None);
+    assert_eq!(
+        native_argv_limit(OsStr::new("tool")),
+        argv_limit_for(OsStr::new("tool"), Os::host())
     );
 }
 

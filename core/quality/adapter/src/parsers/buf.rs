@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, as_text, code_name, known, rewrite_format};
@@ -92,6 +93,16 @@ pub fn parse_buf_lint(
     files: &[&str],
     context: &[(&str, &str)],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_buf_lint_for(stdout, code, files, context, Os::host())
+}
+
+fn parse_buf_lint_for(
+    stdout: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    context: &[(&str, &str)],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "buf";
     let text = core::str::from_utf8(stdout).map_err(|err| ParseError::Shape {
         detail: err.to_string(),
@@ -126,7 +137,7 @@ pub fn parse_buf_lint(
             continue;
         }
         let checked = known(TOOL, files, &record.path)?;
-        let message = if cfg!(windows) {
+        let message = if os == Os::Windows {
             posix_directories(&record.kind, record.message)
         } else {
             record.message
@@ -219,6 +230,22 @@ mod tests {
             posix_directories("FIELD_LOWER_SNAKE_CASE", r"a\b".to_owned()),
             r"a\b"
         );
+    }
+
+    #[test]
+    fn buf_lint_rewrites_package_directory_separators_only_on_windows() {
+        let record = r#"{"path": "proto/hello.proto", "start_line": 4, "start_column": 3, "type": "PACKAGE_DIRECTORY_MATCH", "message": "directory \"a\\b\""}"#;
+        let files = ["proto/hello.proto"];
+        let message = |os| {
+            parse_buf_lint_for(record.as_bytes(), Some(100i32), &files, &[], os)
+                .expect("parsed")
+                .remove(0)
+                .finding
+                .message
+        };
+        assert_eq!(message(Os::Windows), "directory \"a/b\"");
+        assert_eq!(message(Os::Linux), "directory \"a\\b\"");
+        assert_eq!(message(Os::Macos), "directory \"a\\b\"");
     }
 
     #[test]

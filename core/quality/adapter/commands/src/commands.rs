@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
@@ -3164,10 +3165,14 @@ pub fn windows_argv_limit(program: &OsStr) -> Option<usize> {
 
 #[must_use]
 pub fn native_argv_limit(program: &OsStr) -> Option<usize> {
-    if cfg!(windows) {
-        windows_argv_limit(program)
-    } else {
-        None
+    argv_limit_for(program, Os::host())
+}
+
+#[must_use]
+pub fn argv_limit_for(program: &OsStr, os: Os) -> Option<usize> {
+    match os {
+        Os::Windows => windows_argv_limit(program),
+        _ => None,
     }
 }
 

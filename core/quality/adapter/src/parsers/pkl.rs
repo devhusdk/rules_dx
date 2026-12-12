@@ -1,6 +1,9 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_native, known_native_for,
+    unformatted_at,
 };
+use dx_path::host::Os;
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -16,6 +19,16 @@ pub fn parse_pkl(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_pkl_for(stdout, stderr, code, files, Os::host())
+}
+
+fn parse_pkl_for(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     let listed = as_text(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
     let mut findings = Vec::new();
@@ -25,7 +38,7 @@ pub fn parse_pkl(
         .map(str::trim)
         .filter(|line| !line.is_empty())
     {
-        let file = known_native(TOOL, files, line)?;
+        let file = known_native_for(TOOL, files, line, os)?;
         if seen.contains(&file) {
             continue;
         }
@@ -37,7 +50,7 @@ pub fn parse_pkl(
         Some(11) if !findings.is_empty() && errors.trim().is_empty() => Ok(findings),
         Some(1) => {
             let before = findings.len();
-            findings.extend(format_errors(errors, files)?);
+            findings.extend(format_errors(errors, files, os)?);
             if findings.len() == before {
                 return Err(ParseError::shape(TOOL, "exit 1 with no located errors"));
             }
@@ -50,7 +63,7 @@ pub fn parse_pkl(
     }
 }
 
-fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
+fn format_errors(stderr: &str, files: &[&str], os: Os) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = Vec::new();
     let mut closed = false;
     for line in stderr
@@ -77,7 +90,7 @@ fn format_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
                 format!("unrecognized error output: {line}"),
             ));
         };
-        let file = known_native(TOOL, files, path)?;
+        let file = known_native_for(TOOL, files, path, os)?;
         let (text, row, column) = split_location(message);
         findings.push(finding(
             TOOL,
@@ -318,15 +331,17 @@ mod tests {
     #[test]
     fn pkl_backslash_paths_resolve_only_on_windows() {
         let files = ["m/a.pkl"];
-        let listed = parse_pkl(b"m\\a.pkl\nm/a.pkl\n", b"", Some(11i32), &files);
         let stderr = b"Could not format `m\\a.pkl`: x at (2:3 - 2:4)\nAn error occurred during formatting.\n";
-        let located = parse_pkl(b"", stderr, Some(1i32), &files);
-        if cfg!(windows) {
-            assert_eq!(listed.expect("ok").len(), 1);
-            assert_eq!(located.expect("ok")[0].file, "m/a.pkl");
-        } else {
-            assert!(matches!(listed, Err(ParseError::UnknownFile { .. })));
-            assert!(matches!(located, Err(ParseError::UnknownFile { .. })));
+        for os in [Os::Windows, Os::Linux, Os::Macos] {
+            let listed = parse_pkl_for(b"m\\a.pkl\nm/a.pkl\n", b"", Some(11i32), &files, os);
+            let located = parse_pkl_for(b"", stderr, Some(1i32), &files, os);
+            if os == Os::Windows {
+                assert_eq!(listed.expect("ok").len(), 1);
+                assert_eq!(located.expect("ok")[0].file, "m/a.pkl");
+            } else {
+                assert!(matches!(listed, Err(ParseError::UnknownFile { .. })));
+                assert!(matches!(located, Err(ParseError::UnknownFile { .. })));
+            }
         }
     }
 

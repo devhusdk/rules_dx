@@ -1,3 +1,4 @@
+use dx_path::host::Os;
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,
@@ -31,6 +32,16 @@ pub fn parse_prettier_check_with_sources(
     files: &[&str],
     source: impl Fn(&str) -> Option<String>,
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_prettier_check_for(stderr, code, files, source, Os::host())
+}
+
+fn parse_prettier_check_for(
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    source: impl Fn(&str) -> Option<String>,
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     let text =
         core::str::from_utf8(stderr).map_err(|err| ParseError::shape(TOOL, err.to_string()))?;
     let mut findings = Vec::new();
@@ -46,7 +57,7 @@ pub fn parse_prettier_check_with_sources(
                 continue;
             }
             place_svelte_error(frame.take(), &mut findings, &source);
-            syntax_error(error.trim_start(), files, &mut findings)?;
+            syntax_error(error.trim_start(), files, &mut findings, os)?;
             continue;
         }
         place_svelte_error(frame.take(), &mut findings, &source);
@@ -77,9 +88,10 @@ fn syntax_error(
     text: &str,
     files: &[&str],
     findings: &mut Vec<FileFinding>,
+    os: Os,
 ) -> Result<(), ParseError> {
     let named = files.iter().find_map(|file| {
-        let native = if cfg!(windows) {
+        let native = if os == Os::Windows {
             file.replace('/', "\\")
         } else {
             (*file).to_owned()
@@ -371,6 +383,21 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean_noise.is_empty(), "{clean_noise:?}");
+    }
+
+    #[test]
+    fn prettier_native_backslash_syntax_error_names_a_file_only_on_windows() {
+        let stderr = b"[error] a\\bad.json5: SyntaxError: JSON5: invalid end of input at 2:1\n";
+        let files = ["a/bad.json5"];
+        let windows = parse_prettier_check_for(stderr, Some(2i32), &files, |_| None, Os::Windows)
+            .expect("parsed");
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].file, "a/bad.json5");
+        for os in [Os::Linux, Os::Macos] {
+            let error = parse_prettier_check_for(stderr, Some(2i32), &files, |_| None, os)
+                .expect_err("backslash spelling is foreign");
+            assert!(matches!(error, ParseError::Shape { .. }), "{error:?}");
+        }
     }
 
     #[test]

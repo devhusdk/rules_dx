@@ -160,7 +160,7 @@ pub fn known_native<'input>(
 }
 
 #[inline]
-fn known_native_for<'input>(
+pub fn known_native_for<'input>(
     tool: &'static str,
     files: &[&'input str],
     path: &str,

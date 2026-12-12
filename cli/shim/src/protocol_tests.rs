@@ -13,7 +13,7 @@ mod non_utf8 {
 
     #[test]
     fn cache_dir_is_used_as_is() {
-        let root = cache_root(&env_of("DX_CACHE_DIR"), false)
+        let root = cache_root(&env_of("DX_CACHE_DIR"), Os::Linux)
             .expect("root")
             .expect("set");
         assert_eq!(root, PathBuf::from(bad()));
@@ -21,7 +21,7 @@ mod non_utf8 {
 
     #[test]
     fn home_is_not_reported_unset() {
-        let root = cache_root(&env_of("HOME"), false)
+        let root = cache_root(&env_of("HOME"), Os::Linux)
             .expect("root")
             .expect("set");
         assert_eq!(root, PathBuf::from(bad()).join(".cache").join("dx"));
@@ -242,34 +242,35 @@ fn windows_cache_file_has_exe_but_asset_does_not() {
 
 #[test]
 fn cache_root_precedence() {
-    type Case<'case> = (&'case [(&'case str, &'case str)], bool, Option<&'case str>);
+    type Case<'case> = (&'case [(&'case str, &'case str)], Os, Option<&'case str>);
     let all = [
         ("DX_CACHE_DIR", "/dx"),
         ("XDG_CACHE_HOME", "/xdg"),
         ("HOME", "/home/u"),
         ("USERPROFILE", "/profile"),
     ];
-    let cases: [Case<'_>; 10] = [
-        (&all, false, Some("/dx")),
-        (&all, true, Some("/dx")),
-        (&all[1..], false, Some("/xdg/dx")),
-        (&all[1..], true, Some("/xdg/dx")),
-        (&all[2..], false, Some("/home/u/.cache/dx")),
-        (&all[2..], true, Some("/profile/.cache/dx")),
+    let cases: [Case<'_>; 11] = [
+        (&all, Os::Linux, Some("/dx")),
+        (&all, Os::Windows, Some("/dx")),
+        (&all[1..], Os::Linux, Some("/xdg/dx")),
+        (&all[1..], Os::Windows, Some("/xdg/dx")),
+        (&all[2..], Os::Linux, Some("/home/u/.cache/dx")),
+        (&all[2..], Os::Macos, Some("/home/u/.cache/dx")),
+        (&all[2..], Os::Windows, Some("/profile/.cache/dx")),
         (
             &[("DX_CACHE_DIR", ""), ("XDG_CACHE_HOME", ""), ("HOME", "/h")],
-            false,
+            Os::Linux,
             Some("/h/.cache/dx"),
         ),
-        (&[("USERPROFILE", "/p")], false, None),
-        (&[("HOME", "/h")], true, None),
-        (&[], false, None),
+        (&[("USERPROFILE", "/p")], Os::Linux, None),
+        (&[("HOME", "/h")], Os::Windows, None),
+        (&[], Os::Linux, None),
     ];
-    for (pairs, windows, want) in cases {
+    for (pairs, os, want) in cases {
         assert_eq!(
-            cache_root(&env(pairs), windows).expect("root"),
+            cache_root(&env(pairs), os).expect("root"),
             want.map(PathBuf::from),
-            "{pairs:?} windows={windows}"
+            "{pairs:?} os={os:?}"
         );
     }
 }
@@ -278,12 +279,12 @@ fn cache_root_precedence() {
 fn relative_xdg_cache_home_is_ignored() {
     for xdg in ["rel", ".cache", "./x"] {
         assert_eq!(
-            cache_root(&env(&[("XDG_CACHE_HOME", xdg), ("HOME", "/h")]), false).expect("root"),
+            cache_root(&env(&[("XDG_CACHE_HOME", xdg), ("HOME", "/h")]), Os::Linux).expect("root"),
             Some(PathBuf::from("/h/.cache/dx")),
             "{xdg}"
         );
         assert_eq!(
-            cache_root(&env(&[("XDG_CACHE_HOME", xdg)]), false).expect("root"),
+            cache_root(&env(&[("XDG_CACHE_HOME", xdg)]), Os::Linux).expect("root"),
             None,
             "{xdg}"
         );
@@ -293,7 +294,8 @@ fn relative_xdg_cache_home_is_ignored() {
 #[test]
 fn relative_dx_cache_dir_is_rejected_or_absolutized() {
     for dir in ["rel", ".cache/dx", "./x"] {
-        let err = cache_root(&env(&[("DX_CACHE_DIR", dir), ("HOME", "/h")]), false).expect_err(dir);
+        let err =
+            cache_root(&env(&[("DX_CACHE_DIR", dir), ("HOME", "/h")]), Os::Linux).expect_err(dir);
         assert_eq!(err.code, EXIT_USAGE);
         assert!(err.message.contains("DX_CACHE_DIR"), "{}", err.message);
         assert!(err.message.contains(dir), "{}", err.message);
@@ -362,8 +364,12 @@ fn non_utf8_module_is_an_error() {
 
 #[test]
 fn relative_home_is_rejected() {
-    for (name, windows) in [("HOME", false), ("USERPROFILE", true)] {
-        let err = cache_root(&env(&[(name, "rel")]), windows).expect_err(name);
+    for (name, os) in [
+        ("HOME", Os::Linux),
+        ("HOME", Os::Macos),
+        ("USERPROFILE", Os::Windows),
+    ] {
+        let err = cache_root(&env(&[(name, "rel")]), os).expect_err(name);
         assert_eq!(err.code, EXIT_USAGE);
         assert!(err.message.contains(name), "{}", err.message);
     }

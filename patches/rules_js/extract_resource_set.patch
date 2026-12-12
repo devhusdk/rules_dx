@@ -1,0 +1,29 @@
+Upstream: aspect-build/rules_js#3113, aspect-build/rules_js#3114
+diff --git a/npm/private/npm_package_store.bzl b/npm/private/npm_package_store.bzl
+index dab5c134..90f88cba 100644
+--- a/npm/private/npm_package_store.bzl
++++ b/npm/private/npm_package_store.bzl
+@@ -262,6 +262,7 @@ def _npm_package_store_impl(ctx):
+                     mnemonic = "NpmPackageExtract",
+                     progress_message = "Extracting npm package {}@{}".format(package, version),
+                     execution_requirements = _EXTRACT_EXECUTION_REQUIREMENTS,
++                    resource_set = utils.extract_resource_set,
+                     toolchain = Label("@tar.bzl//tar/toolchain:type"),
+ 
+                     # Always override the locale to give better hermeticity.
+diff --git a/npm/private/utils.bzl b/npm/private/utils.bzl
+index 0f0c4ba5..cec38fc1 100644
+--- a/npm/private/utils.bzl
++++ b/npm/private/utils.bzl
+@@ -394,7 +394,11 @@ def _package_store_prefix(repo_name, package):
+         prefix = "../{}/{}".format(repo_name, prefix)
+     return prefix
+ 
++def _extract_resource_set(_os_name, _inputs_size):
++    return {"cpu": 0.25, "memory": 32}
++
+ utils = struct(
++    extract_resource_set = _extract_resource_set,
+     sorted_map = _sorted_map,
+     friendly_name = _friendly_name,
+     link_to_importer = _link_to_importer,

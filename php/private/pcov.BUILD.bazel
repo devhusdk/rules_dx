@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:platform_key.bzl", "on_os")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -15,10 +16,10 @@ cc_binary(
         "-DZEND_ENABLE_STATIC_TSRMLS_CACHE=1",
         "-Ipcov-1.0.12",
     ],
-    linkopts = select({
-        "@platforms//os:macos": ["-Wl,-undefined,dynamic_lookup"],
-        "//conditions:default": [],
-    }),
+    linkopts = on_os(
+        [],
+        macos = ["-Wl,-undefined,dynamic_lookup"],
+    ),
     linkshared = True,
     deps = [
         "@dx_php_pcre2//:headers",

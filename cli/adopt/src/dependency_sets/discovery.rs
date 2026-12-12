@@ -5,7 +5,7 @@ use super::lock_files::{
 };
 use super::types::{DependencySet, DependencySetsError, Registry};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir};
-use super::{MODULE_BAZEL, STACK_LOCK};
+use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
 use crate::lock_hubs::{lock_of, manifest_of};
 use core::slice;
 use dx_ecosystems::Ecosystem;
@@ -75,7 +75,7 @@ fn module_sets(
 ) -> Result<(), DependencySetsError> {
     cargo_maven_sets(module, read, dirs, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
-    cpan_pub_hex_composer_sets(module, sets)?;
+    cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_sets(module, read, sets)?;
     opam_cabal_ansible_bicep_sets(module, read, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
@@ -178,6 +178,7 @@ fn npm_uv_go_ruby_sets(
 
 fn cpan_pub_hex_composer_sets(
     module: &dx_module_bazel::ModuleFile,
+    read: &dyn Fn(&str) -> Result<String, String>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| dx_module_bazel::label_path(label).map_err(module_failure);
@@ -202,12 +203,20 @@ fn cpan_pub_hex_composer_sets(
         )?);
     }
     for entry in module.mix_locks().map_err(hub)? {
-        let dir = manifest_dir(slice::from_ref(&path(entry.lock)?));
+        let lock = path(entry.lock)?;
+        let dir = manifest_dir(slice::from_ref(&lock));
+        let mix = in_dir(&dir, manifest_of("hex")?);
+        let rebar = in_dir(&dir, REBAR_CONFIG);
+        let (manifest, state) = if read(&mix).is_err() && read(&rebar).is_ok() {
+            (rebar, REBAR_LOCK)
+        } else {
+            (mix, mix_lock()?)
+        };
         sets.push(hub_set(
             entry.name,
             Ecosystem::Hex,
-            vec![in_dir(&dir, manifest_of("hex")?)],
-            vec![in_dir(&dir, mix_lock()?)],
+            vec![manifest],
+            vec![in_dir(&dir, state), lock],
         )?);
     }
     for tag in module.composer_locks().map_err(hub)? {

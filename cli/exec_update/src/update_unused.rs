@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use core::mem;
-use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
@@ -397,17 +396,10 @@ pub(super) fn find(
 }
 
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
-    let locks = set.ecosystem.lockfiles();
-    let wanted = match (set.ecosystem, hex_backend(set)?) {
-        (Ecosystem::Hex, Some(HexBackend::Rebar3)) => dependency_sets::REBAR_LOCK,
-        (Ecosystem::Hex, _) => dependency_sets::mix_lock()?,
-        _ => return Ok(locks.first().map_or("", String::as_str)),
-    };
-    Ok(locks
-        .iter()
-        .map(String::as_str)
-        .find(|name| *name == wanted)
-        .unwrap_or(wanted))
+    if set.ecosystem == Ecosystem::Hex {
+        return dx_adopt::lock_hubs::lock_of("hex");
+    }
+    Ok(set.ecosystem.lockfiles().first().map_or("", String::as_str))
 }
 
 pub(super) fn find_missing(

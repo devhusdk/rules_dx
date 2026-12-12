@@ -1,7 +1,8 @@
-use super::{no_head, ws};
+use super::{dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, StagedRun, StagedTool,
-    UvClosure, check_configured, go_whole_graph, host_env_refusal, plan_configured, strings,
+    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, Run, StagedRun,
+    StagedTool, UvClosure, check_configured, go_whole_graph, host_env_refusal, plan_configured,
+    resolver_run_argv, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
@@ -44,6 +45,7 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
             "third_party/go/go.sum".to_owned(),
         ],
         outputs: vec!["third_party/go/go.sum".to_owned()],
+        refresh: Vec::new(),
     };
     let closure = UvClosure::default();
     assert_eq!(
@@ -84,13 +86,25 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     assert_eq!(expected.tool_name(), "go");
 }
 
+fn hub_refresh(head: &BazelHead, dir: &str, tail: &[&str]) -> Run {
+    let mut argv = resolver_run_argv(head, "@rules_dx//elixir/private/tools/lock", &dir_arg(dir));
+    argv.extend(strings(tail));
+    Run {
+        argv,
+        env: Vec::new(),
+    }
+}
+
 fn hex_set() -> ResolvedSet {
     ResolvedSet {
         name: "deps".to_owned(),
         ecosystem: Ecosystem::Hex,
         dir: "third_party/elixir".to_owned(),
         manifests: vec!["third_party/elixir/mix.exs".to_owned()],
-        locks: vec!["third_party/elixir/hex.lock.json".to_owned()],
+        locks: vec![
+            "third_party/elixir/mix.lock".to_owned(),
+            "third_party/elixir/hex.lock.json".to_owned(),
+        ],
         repository: None,
     }
 }
@@ -101,7 +115,10 @@ fn rebar_set() -> ResolvedSet {
         ecosystem: Ecosystem::Hex,
         dir: "third_party/erlang".to_owned(),
         manifests: vec!["third_party/erlang/rebar.config".to_owned()],
-        locks: vec!["third_party/erlang/rebar.lock".to_owned()],
+        locks: vec![
+            "third_party/erlang/rebar.lock".to_owned(),
+            "third_party/erlang/hex.lock.json".to_owned(),
+        ],
         repository: None,
     }
 }
@@ -151,6 +168,10 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
         );
     }
     assert_eq!(check.tool_name(), "rebar3");
+    assert_eq!(
+        check.refresh,
+        [hub_refresh(&head, "third_party/erlang", &["--check"])]
+    );
 
     let packages = Selection::Packages(vec!["cowboy".to_owned(), "ranch".to_owned()]);
     let Ok(BackendPlan::Staged(update)) =
@@ -171,6 +192,7 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
         all.argv_head[all.argv_head.len() - 2..],
         strings(&["upgrade", "--all"])
     );
+    assert_eq!(all.refresh, [hub_refresh(&head, "third_party/erlang", &[])]);
     assert_eq!(
         plan_configured(ws(), &set, &Selection::Full, true, false, &head, &closure),
         Err(BackendError::OfflineRequired {
@@ -218,13 +240,14 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
         argv[target + 1..],
         strings(&["@rules_dx//elixir/private/tools:mix", "--", "deps.get"])
     );
-    assert_eq!(check.outputs, ["third_party/elixir/hex.lock.json"]);
+    assert_eq!(check.outputs, ["third_party/elixir/mix.lock"]);
     assert_eq!(
         check.inputs,
-        [
-            "third_party/elixir/mix.exs",
-            "third_party/elixir/hex.lock.json"
-        ]
+        ["third_party/elixir/mix.exs", "third_party/elixir/mix.lock"]
+    );
+    assert_eq!(
+        check.refresh,
+        [hub_refresh(&head, "third_party/elixir", &["--check"])]
     );
     let env = check.env(scratch);
     assert!(env.contains(&("MIX_HOME".to_owned(), scratch_arg("mix_home"))));
@@ -251,6 +274,7 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
         all.argv_head[all.argv_head.len() - 2..],
         strings(&["deps.update", "--all"])
     );
+    assert_eq!(all.refresh, [hub_refresh(&head, "third_party/elixir", &[])]);
 }
 
 #[test]

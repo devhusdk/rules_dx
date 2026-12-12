@@ -30,6 +30,11 @@ pub(super) fn check_cabal_layout(
             .map_err(|error| stale(format!("cannot read {file}: {error}")))
     };
     let freeze_text = read(&freeze)?;
+    let mut project_text = String::new();
+    for manifest in &set.manifests {
+        project_text.push_str(&read(manifest)?);
+    }
+    let sources = project_packages(&project_text);
     let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
     let pinned: BTreeSet<String> = freeze_text
@@ -45,7 +50,10 @@ pub(super) fn check_cabal_layout(
         .and_then(serde_json::Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    for package in packages {
+    for package in packages
+        .iter()
+        .filter(|package| !from_project(package, &sources))
+    {
         let (Some(name), Some(version)) = (
             package.get("name").and_then(serde_json::Value::as_str),
             package.get("version").and_then(serde_json::Value::as_str),
@@ -59,6 +67,34 @@ pub(super) fn check_cabal_layout(
         }
     }
     Ok(())
+}
+
+fn project_packages(project: &str) -> BTreeSet<&str> {
+    let mut sources = BTreeSet::new();
+    let mut inside = false;
+    for line in project.lines() {
+        if let Some(rest) = line.strip_prefix("packages:") {
+            inside = true;
+            sources.extend(rest.split_whitespace());
+        } else if inside && line.starts_with([' ', '\t']) {
+            sources.extend(line.split_whitespace());
+        } else {
+            inside = false;
+        }
+    }
+    sources
+}
+
+fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
+    package
+        .get("archives")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|archive| archive.get("urls")?.as_array())
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .any(|url| sources.contains(url))
 }
 
 fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {

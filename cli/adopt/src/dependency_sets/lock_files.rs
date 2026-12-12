@@ -20,7 +20,7 @@ pub fn gemfile_lock() -> Result<&'static str, AdoptError> {
 
 #[inline]
 pub fn mix_lock() -> Result<&'static str, AdoptError> {
-    lock_of("hex")
+    state_of("hex")
 }
 
 #[inline]

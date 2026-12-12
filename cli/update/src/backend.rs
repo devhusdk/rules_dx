@@ -126,6 +126,7 @@ pub struct StagedRun {
     pub env: Vec<(String, String)>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
+    pub refresh: Vec<Run>,
     pub tool: StagedTool,
 }
 
@@ -834,8 +835,9 @@ fn hex_lock_missing() -> Result<&'static str, BackendError> {
         return Ok(text);
     }
     let text = format!(
-        "a hex set must list {} in locks; rebar.lock sets are not refreshed",
-        lock_hubs::lock_of("hex")?
+        "a hex set must list {} or {} in locks",
+        dependency_sets::mix_lock()?,
+        dependency_sets::REBAR_LOCK
     );
     Ok(TEXT.get_or_init(|| text))
 }
@@ -847,7 +849,7 @@ fn hex_whole_lock() -> Result<&'static str, BackendError> {
     }
     let text = format!(
         "mix deps.get checks the whole {}; select the set without a package",
-        lock_hubs::lock_of("hex")?
+        dependency_sets::mix_lock()?
     );
     Ok(TEXT.get_or_init(|| text))
 }
@@ -902,6 +904,7 @@ fn go_staged(
         env: Vec::new(),
         inputs,
         outputs: vec![sum],
+        refresh: Vec::new(),
         tool: StagedTool::GoModDownload,
     })
 }
@@ -947,6 +950,7 @@ fn hex_staged(
         env: Vec::new(),
         inputs,
         outputs: vec![lock],
+        refresh: Vec::new(),
         tool: StagedTool::MixDeps,
     })
 }
@@ -985,6 +989,7 @@ fn rebar_staged(
         env: Vec::new(),
         inputs,
         outputs: vec![lock],
+        refresh: Vec::new(),
         tool: StagedTool::Rebar3,
     })
 }

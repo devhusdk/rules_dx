@@ -514,55 +514,52 @@ fn run_staged(
             return;
         }
     };
-    match mode {
+    let ok = match mode {
+        RunMode::Check if differing.is_empty() => (SetStatus::Current, current_line(set)),
         RunMode::Check => {
-            if differing.is_empty() {
-                record_named(
-                    attempted,
-                    details,
-                    &set.name,
-                    SetStatus::Current,
-                    current_line(set),
-                );
-            } else {
-                let paths: Vec<&str> = differing
-                    .iter()
-                    .map(|rel_row| {
-                        let (ref rel, _) = *rel_row;
-                        rel.as_str()
-                    })
-                    .collect();
+            let paths: Vec<&str> = differing
+                .iter()
+                .map(|rel_row| {
+                    let (ref rel, _) = *rel_row;
+                    rel.as_str()
+                })
+                .collect();
+            record_named(
+                attempted,
+                details,
+                &set.name,
+                SetStatus::Failed,
+                format!(
+                    "failed to {verb} {}: stale generated locks: {}; run `dx update {}`",
+                    set.name,
+                    paths.join(", "),
+                    set.name
+                ),
+            );
+            return;
+        }
+        RunMode::Update => match write_outputs(workspace, differing) {
+            Ok(()) => (SetStatus::Updated, success_line(set, &target.request)),
+            Err(error) => {
                 record_named(
                     attempted,
                     details,
                     &set.name,
                     SetStatus::Failed,
-                    format!(
-                        "failed to {verb} {}: stale generated locks: {}; run `dx update {}`",
-                        set.name,
-                        paths.join(", "),
-                        set.name
-                    ),
+                    format!("failed to {verb} {}: {error}", set.name),
                 );
+                return;
             }
-        }
-        RunMode::Update => match write_outputs(workspace, differing) {
-            Ok(()) => record_named(
-                attempted,
-                details,
-                &set.name,
-                SetStatus::Updated,
-                success_line(set, &target.request),
-            ),
-            Err(error) => record_named(
-                attempted,
-                details,
-                &set.name,
-                SetStatus::Failed,
-                format!("failed to {verb} {}: {error}", set.name),
-            ),
         },
+    };
+    let guarded = (mode == RunMode::Check).then(|| CheckGuard::take(workspace, set));
+    let launched = launch_all(runner, workspace, &run.refresh);
+    let (status, message) = runner_status(launched, verb, &set.name, ok);
+    if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
+        record_check_wrote(attempted, details, set, verb, &wrote);
+        return;
     }
+    record_named(attempted, details, &set.name, status, message);
 }
 
 fn display_summary(resolved: &[ResolvedTarget], mode: RunMode) -> String {

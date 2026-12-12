@@ -1,6 +1,6 @@
 use super::found;
 use crate::dependency_sets::layouts::{check_ansible_layout, check_julia_layout};
-use crate::dependency_sets::{Ecosystem, ResolvedSet, discover};
+use crate::dependency_sets::{Ecosystem, HexBackend, ResolvedSet, discover, hex_backend};
 use std::fs;
 
 #[test]
@@ -114,7 +114,26 @@ fn elixir_mix_tags_become_hex_sets() {
     let set = registry.find("deps").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::Hex);
     assert_eq!(set.manifests, ["third_party/elixir/mix.exs"]);
-    assert_eq!(set.locks, ["third_party/elixir/hex.lock.json"]);
+    assert_eq!(
+        set.locks,
+        [
+            "third_party/elixir/mix.lock",
+            "third_party/elixir/hex.lock.json"
+        ]
+    );
+}
+
+#[test]
+fn a_hex_lock_beside_rebar_config_becomes_a_rebar_set() {
+    let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"erl\", lock = \"//erl:hex.lock.json\")\n";
+    let registry = found(module, &[("erl/rebar.config", "{deps, []}.\n")]);
+    let set = registry.find("erl").expect("set");
+    assert_eq!(set.manifests, ["erl/rebar.config"]);
+    assert_eq!(set.locks, ["erl/rebar.lock", "erl/hex.lock.json"]);
+    assert_eq!(
+        hex_backend(&ResolvedSet::of(set)),
+        Ok(Some(HexBackend::Rebar3))
+    );
 }
 
 #[test]

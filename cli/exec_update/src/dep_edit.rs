@@ -706,11 +706,22 @@ fn refresh_staged(
                 error.kind(),
                 format!("failed to refresh {subject}: {error} ({kept}); {next}"),
             )
-        }),
+        })?,
         Err(super::staged::StagedError { message, .. }) => {
-            Err(DxError::failure(format!("{message} ({kept}); {next}")))
+            return Err(DxError::failure(format!("{message} ({kept}); {next}")));
         }
     }
+    run.refresh.iter().try_for_each(|refresh| {
+        launch_refresh(
+            runner,
+            &refresh.argv,
+            &refresh.env,
+            workspace,
+            subject,
+            "updater",
+            kept,
+        )
+    })
 }
 
 fn launch_refresh(

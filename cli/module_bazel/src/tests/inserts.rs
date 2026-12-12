@@ -1,0 +1,271 @@
+use super::parse;
+use super::tag;
+use crate::Arg;
+use crate::ModuleError;
+use crate::ModuleFile;
+
+const MAVEN_HEAD: &str = "bazel_dep(name = \"rules_jvm_external\", version = \"6.0\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
+const NPM_BZL: &str = "@aspect_rules_js//npm:extensions.bzl";
+
+fn insert_dep(source: &str) -> Result<String, ModuleError> {
+    ModuleFile::parse(source)?.insert_bazel_dep("demo", "1.2.3")
+}
+
+#[test]
+fn insert_bazel_dep_lands_after_the_last_dep_and_keeps_other_bytes() {
+    for (before, after) in [
+        (
+            "module(name = \"m\")\n\nbazel_dep(name = \"a\", version = \"1.0\")\nbazel_dep(name = \"b\", version = \"1.0\")  # pinned\n\nuse_repo(x, \"y\")\n",
+            "module(name = \"m\")\n\nbazel_dep(name = \"a\", version = \"1.0\")\nbazel_dep(name = \"b\", version = \"1.0\")  # pinned\nbazel_dep(name = \"demo\", version = \"1.2.3\")\n\nuse_repo(x, \"y\")\n",
+        ),
+        (
+            "bazel_dep(\r\n    name = \"a\",\r\n    version = \"1.0\",\r\n)\r\n",
+            "bazel_dep(\r\n    name = \"a\",\r\n    version = \"1.0\",\r\n)\r\nbazel_dep(name = \"demo\", version = \"1.2.3\")\r\n",
+        ),
+        (
+            "module(\n    name = \"m\",\n)\n\nregister_toolchains(\"//x\")\n",
+            "module(\n    name = \"m\",\n)\n\nbazel_dep(name = \"demo\", version = \"1.2.3\")\n\nregister_toolchains(\"//x\")\n",
+        ),
+        (
+            "bazel_dep(name = \"a\", version = \"1.0\")",
+            "bazel_dep(name = \"a\", version = \"1.0\")\nbazel_dep(name = \"demo\", version = \"1.2.3\")\n",
+        ),
+        ("", "bazel_dep(name = \"demo\", version = \"1.2.3\")\n"),
+        (
+            "# root\n",
+            "# root\n\nbazel_dep(name = \"demo\", version = \"1.2.3\")\n",
+        ),
+    ] {
+        assert_eq!(insert_dep(before).as_deref(), Ok(after), "{before:?}");
+    }
+}
+
+#[test]
+fn insert_bazel_dep_rejects_declared_and_unsafe_names() {
+    assert_eq!(
+        insert_dep("bazel_dep(name = \"demo\", version = \"1.0.0\")\n"),
+        Err(ModuleError::AlreadyDeclared {
+            name: "demo".to_owned()
+        })
+    );
+    assert_eq!(
+        insert_dep(
+            "bazel_dep(name = \"demo\", version = \"1.0.0\")\nbazel_dep(name = \"demo\", version = \"1.0.0\")\n"
+        ),
+        Err(ModuleError::AlreadyDeclared {
+            name: "demo".to_owned()
+        })
+    );
+    assert!(matches!(
+        insert_dep("bazel_dep(name = NAME, version = \"1.0.0\")\n"),
+        Err(ModuleError::ComputedName { line: _line })
+    ));
+    assert!(matches!(
+        parse("").insert_bazel_dep("de\"mo", "1.0.0"),
+        Err(ModuleError::UnsafeString { value: _value })
+    ));
+}
+
+fn insert_artifact(body: &str) -> Result<String, ModuleError> {
+    ModuleFile::parse(&format!("{MAVEN_HEAD}{body}"))?.insert_maven_artifact("g:a:1.0.0")
+}
+
+#[test]
+fn insert_maven_artifact_appends_to_the_default_install() {
+    for (before, after) in [
+        (
+            "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n)\n",
+            "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"g:a:1.0.0\",\n    ],\n)\n",
+        ),
+        (
+            "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\"\n    ],\n)\n",
+            "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n        \"g:a:1.0.0\"\n    ],\n)\n",
+        ),
+        (
+            "maven.install(artifacts = ['junit:junit:4.13.2'])\n",
+            "maven.install(artifacts = ['junit:junit:4.13.2', 'g:a:1.0.0'])\n",
+        ),
+        (
+            "maven.install(\r\n    artifacts = [\r\n        \"junit:junit:4.13.2\",  # test\r\n    ],\r\n)\r\n",
+            "maven.install(\r\n    artifacts = [\r\n        \"junit:junit:4.13.2\",  # test\r\n        \"g:a:1.0.0\",\r\n    ],\r\n)\r\n",
+        ),
+        (
+            "maven.install(artifacts = [\"junit:junit:4.13.2\"])\nother = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nother.install(name = \"other\", artifacts = [\"x:y:1\"])\n",
+            "maven.install(artifacts = [\"junit:junit:4.13.2\", \"g:a:1.0.0\"])\nother = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nother.install(name = \"other\", artifacts = [\"x:y:1\"])\n",
+        ),
+    ] {
+        let expected = format!("{MAVEN_HEAD}{after}");
+        assert_eq!(insert_artifact(before), Ok(expected), "{before:?}");
+    }
+}
+
+fn insert_in(repository: &str, body: &str) -> Result<String, ModuleError> {
+    ModuleFile::parse(&format!("{MAVEN_HEAD}{body}"))?
+        .insert_maven_artifact_in(repository, "g:a:1.0.0")
+}
+
+#[test]
+fn insert_maven_artifact_in_targets_the_named_install() {
+    let body = "maven.install(artifacts = [\"junit:junit:4.13.2\"])\nmaven.install(name = \"tools\", artifacts = [\"x:y:1\"])\n";
+    assert_eq!(
+        insert_in("tools", body),
+        Ok(format!(
+            "{MAVEN_HEAD}maven.install(artifacts = [\"junit:junit:4.13.2\"])\nmaven.install(name = \"tools\", artifacts = [\"x:y:1\", \"g:a:1.0.0\"])\n"
+        ))
+    );
+    assert_eq!(
+        insert_in("maven", body),
+        Ok(format!(
+            "{MAVEN_HEAD}maven.install(artifacts = [\"junit:junit:4.13.2\", \"g:a:1.0.0\"])\nmaven.install(name = \"tools\", artifacts = [\"x:y:1\"])\n"
+        ))
+    );
+}
+
+#[test]
+fn insert_maven_artifact_in_fails_closed() {
+    for (repository, body) in [
+        ("tools", "maven.install(artifacts = [\"a:b:1\"])\n"),
+        (
+            "tools",
+            "maven.install(name = \"tools\", artifacts = [\"a:b:1\"])\nmaven.install(name = \"tools\", artifacts = [\"c:d:1\"])\n",
+        ),
+        (
+            "tools",
+            "maven.install(name = \"tools\", artifacts = ARTIFACTS)\n",
+        ),
+        ("tools", "maven.install(name = \"tools\", artifacts = [])\n"),
+    ] {
+        assert!(insert_in(repository, body).is_err(), "{body:?}");
+    }
+}
+
+#[test]
+fn insert_maven_artifact_fails_closed_on_unclear_lists() {
+    for body in [
+        "",
+        "maven.install(artifacts = [])\n",
+        "maven.install(artifacts = ARTIFACTS)\n",
+        "maven.install(artifacts = [\"a:b:1\"] + EXTRA)\n",
+        "maven.install(artifacts = [\"a:b:1\"])\nmaven.install(name = \"maven\", artifacts = [\"c:d:1\"])\n",
+        "maven.install(name = NAME, artifacts = [\"a:b:1\"])\n",
+        "maven.install(**KW)\n",
+    ] {
+        assert!(insert_artifact(body).is_err(), "{body:?}");
+    }
+}
+
+#[test]
+fn insert_extension_block_appends_and_keeps_other_bytes() {
+    let before = "bazel_dep(name = \"a\", version = \"1.0\")  # keep\n";
+    let file = ModuleFile::parse(before).expect("parse");
+    let mut item = tag("npm_translate_lock", "name", "npm");
+    item.args.push((
+        "list".to_owned(),
+        Arg::List(vec!["x".to_owned(), "y".to_owned()]),
+    ));
+    let out = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &["npm"])
+        .expect("insert");
+    assert_eq!(
+        out,
+        format!(
+            "{before}\nnpm = use_extension(\"{NPM_BZL}\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"npm\",\n    list = [\n        \"x\",\n        \"y\",\n    ],\n)\nuse_repo(npm, \"npm\")\n"
+        )
+    );
+}
+
+#[test]
+fn insert_extension_block_renders_a_dict_argument() {
+    let file = ModuleFile::parse("").expect("parse");
+    let mut item = tag("annotation", "crate", "*");
+    item.args.push((
+        "env".to_owned(),
+        Arg::Dict(vec![
+            ("A".to_owned(), "$(X)".to_owned()),
+            ("B".to_owned(), "y".to_owned()),
+        ]),
+    ));
+    let out = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[item], &[])
+        .expect("insert");
+    assert!(
+        out.contains("npm.annotation(\n    crate = \"*\",\n    env = {\n        \"A\": \"$(X)\",\n        \"B\": \"y\",\n    },\n)\n"),
+        "{out}"
+    );
+    let mut bad = tag("annotation", "crate", "*");
+    bad.args.push((
+        "env".to_owned(),
+        Arg::Dict(vec![("A".to_owned(), "\"".to_owned())]),
+    ));
+    let _unused = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[bad], &[])
+        .unwrap_err();
+}
+
+#[test]
+fn insert_extension_block_reuses_a_binding_and_skips_imported_repos() {
+    let before = format!("npm = use_extension(\"{NPM_BZL}\", \"npm\")\nuse_repo(npm, \"old\")\n");
+    let file = ModuleFile::parse(&before).expect("parse");
+    let out = file
+        .insert_extension_block(
+            "npm",
+            NPM_BZL,
+            "npm",
+            &[tag("npm_translate_lock", "name", "npm")],
+            &["old", "npm"],
+        )
+        .expect("insert");
+    assert_eq!(
+        out,
+        format!(
+            "{before}\nnpm.npm_translate_lock(\n    name = \"npm\",\n)\nuse_repo(npm, \"npm\")\n"
+        )
+    );
+}
+
+#[test]
+fn insert_extension_block_refuses_a_binding_bound_to_another_extension() {
+    let before = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";
+    let file = ModuleFile::parse(before).expect("parse");
+    let err = file
+        .insert_extension_block(
+            "npm",
+            "@rules_dx//javascript:extensions.bzl",
+            "npm",
+            &[],
+            &["npm"],
+        )
+        .expect_err("binding taken");
+    assert!(matches!(err, ModuleError::NoInsertPoint { .. }), "{err:?}");
+}
+
+#[test]
+fn insert_extension_block_follows_crlf() {
+    let file = ModuleFile::parse("module(name = \"m\")\r\n").expect("parse");
+    let out = file
+        .insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", "n")], &[])
+        .expect("insert");
+    assert!(!out.replace("\r\n", "").contains('\n'), "{out:?}");
+}
+
+#[test]
+fn insert_extension_block_refuses_unsafe_values() {
+    let file = ModuleFile::parse("").expect("parse");
+    for bad in ["a\"b", "a\\b", "a\nb"] {
+        let result =
+            file.insert_extension_block("npm", NPM_BZL, "npm", &[tag("t", "name", bad)], &[]);
+        assert!(
+            matches!(result, Err(ModuleError::UnsafeString { value: _value })),
+            "{bad:?}"
+        );
+        let list_result = file.insert_extension_block("npm", NPM_BZL, "npm", &[], &[bad]);
+        assert!(
+            matches!(
+                list_result,
+                Err(ModuleError::UnsafeString { value: _value })
+            ),
+            "{bad:?}"
+        );
+    }
+}

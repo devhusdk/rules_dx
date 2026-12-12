@@ -37,7 +37,7 @@ pub use run_temp::{
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-pub use workflow::{WorkflowVerb, plan_workflow, workflow_protected};
+pub use workflow::{WorkflowVerb, plan_workflow};
 
 pub(crate) const BEP_FLAG_NAME: &str = "build_event_binary_file";
 

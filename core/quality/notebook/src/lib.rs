@@ -15,7 +15,7 @@ use core::error::Error;
 use core::iter::Peekable;
 use core::str;
 use core::str::CharIndices;
-pub use outputs::{CELL_OUTPUTS, EXECUTION_COUNT, OutputFinding, output_findings, strip_outputs};
+pub use outputs::{OutputFinding, output_findings, strip_outputs};
 
 const MAX_DEPTH: usize = 128;
 

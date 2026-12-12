@@ -1,9 +1,9 @@
 use crate::{Cell, Notebook, NotebookError, Span};
 use core::cmp::Reverse;
 
-pub const CELL_OUTPUTS: &str = "cell-outputs";
+pub(crate) const CELL_OUTPUTS: &str = "cell-outputs";
 
-pub const EXECUTION_COUNT: &str = "execution-count";
+pub(crate) const EXECUTION_COUNT: &str = "execution-count";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputFinding {

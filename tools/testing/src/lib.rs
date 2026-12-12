@@ -718,20 +718,7 @@ fn module_runfile() -> Result<PathBuf, String> {
 
 fn opened_runfiles() -> &'static Result<dx_path::Resolver, String> {
     static OPENED: OnceLock<Result<dx_path::Resolver, String>> = OnceLock::new();
-    OPENED.get_or_init(|| {
-        let declared = env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty());
-        let resolved = dx_path::Resolver::for_environment();
-        if declared {
-            return resolved.map_err(|error| error.to_string());
-        }
-        resolved
-            .or_else(|error| {
-                env::current_exe()
-                    .and_then(|exe| dx_path::Resolver::for_executable(&exe))
-                    .map_err(|_unlocated| error)
-            })
-            .map_err(|error| error.to_string())
-    })
+    OPENED.get_or_init(|| dx_path::Resolver::for_process().map_err(|error| error.to_string()))
 }
 
 #[must_use]

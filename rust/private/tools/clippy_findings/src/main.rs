@@ -84,23 +84,12 @@ fn targets(spec: &str) -> Result<Vec<Target>, String> {
         .collect()
 }
 
-fn open_runfiles() -> io::Result<dx_path::Resolver> {
-    let resolved = dx_path::Resolver::for_environment();
-    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
-        return resolved;
-    }
-    resolved.or_else(|error| {
-        env::current_exe()
-            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
-            .map_err(|_unlocated| error)
-    })
-}
-
 fn measure(keys: &[String]) -> Result<Counts, String> {
     if keys.is_empty() {
         return Err(format!("{LINTED_ENV} names no diagnostics file"));
     }
-    let resolver = open_runfiles().map_err(|error| format!("cannot open runfiles: {error}"))?;
+    let resolver = dx_path::Resolver::for_process()
+        .map_err(|error| format!("cannot open runfiles: {error}"))?;
     let mut counts = Counts::new();
     for key in keys {
         let path = resolver

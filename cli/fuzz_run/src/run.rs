@@ -200,12 +200,7 @@ fn locate(arg: &str) -> PathBuf {
 }
 
 fn resolver() -> Option<dx_path::Resolver> {
-    dx_path::Resolver::for_environment()
-        .or_else(|_unset| {
-            let exe = env::current_exe()?;
-            dx_path::Resolver::for_executable(&exe)
-        })
-        .ok()
+    dx_path::Resolver::for_process().ok()
 }
 
 fn from_user(arg: &str) -> PathBuf {

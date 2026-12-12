@@ -55,21 +55,9 @@ fn main() -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1u8))
 }
 
-fn open_runfiles() -> io::Result<dx_path::Resolver> {
-    let resolved = dx_path::Resolver::for_environment();
-    if env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|value| !value.is_empty()) {
-        return resolved;
-    }
-    resolved.or_else(|error| {
-        env::current_exe()
-            .and_then(|exe| dx_path::Resolver::for_executable(&exe))
-            .map_err(|_unlocated| error)
-    })
-}
-
 fn resolve_dx() -> Option<PathBuf> {
     let rel = env::var("DX_REPIN_DX").ok().filter(|rel| !rel.is_empty())?;
-    let resolver = open_runfiles().ok()?;
+    let resolver = dx_path::Resolver::for_process().ok()?;
     resolver.lookup(&rel).ok().filter(|path| path.exists())
 }
 

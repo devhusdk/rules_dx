@@ -1,0 +1,19 @@
+Upstream: grpc/grpc#43785
+--- a/_spawn_patch.py
++++ b/_spawn_patch.py
+@@ -27,7 +27,8 @@
+ 
+ MAX_COMMAND_LENGTH = 8191
+ 
+-_classic_spawn = ccompiler.CCompiler.spawn
++_compiler_method = "call" if hasattr(ccompiler.CCompiler, "call") else "spawn"
++_classic_spawn = getattr(ccompiler.CCompiler, _compiler_method)
+ 
+ 
+ def escape_arg(arg):
+@@ -120,4 +121,4 @@
+ def monkeypatch_spawn():
+     """Monkeypatching is dumb, but it's either that or we become maintainers of
+     something much, much bigger."""
+-    ccompiler.CCompiler.spawn = _commandfile_spawn
++    setattr(ccompiler.CCompiler, _compiler_method, _commandfile_spawn)

@@ -1,0 +1,134 @@
+use crate::resolve::QueryFailure;
+use alloc::collections::{BTreeMap, BTreeSet};
+use dx_process::SettinglessVerb;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+mod load;
+mod ownership;
+mod reach;
+mod records;
+mod rule_selection;
+mod scope;
+mod test_selection;
+#[cfg(test)]
+mod tests;
+mod unloaded;
+
+pub(crate) use scope::{apparent_repo_matches, is_pattern};
+
+const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
+
+const EXPRESSION: &str = "kind('rule', //...)";
+
+const ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
+
+const SOURCE_EDGES: [&str; 6] = [
+    "aspect_hints",
+    "beam",
+    "beam_files_dir",
+    "crate",
+    "dx_tfm_variants",
+    "upstream",
+];
+
+const FORWARDING_KINDS: [&str; 2] = ["filegroup", "genrule"];
+
+const UNCHECKED_KINDS: [&str; 5] = [
+    "filegroup",
+    "genquery",
+    "genrule",
+    "starlark_doc_extract",
+    "test_suite",
+];
+
+pub const QUERY_FLAGS: [&str; 7] = [
+    "--keep_going",
+    "--output=streamed_jsonproto",
+    "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
+    "--noproto:default_values",
+    "--noproto:locations",
+    "--noproto:instantiation_stack",
+    "--",
+];
+
+#[derive(Debug)]
+pub struct RuleGraph {
+    filter_tags: HashMap<String, Vec<String>>,
+    generators: HashMap<String, String>,
+    inputs: BTreeMap<String, Vec<String>>,
+    kinds: HashMap<String, String>,
+    manual: HashSet<String>,
+    opt_in: HashSet<String>,
+    release: HashSet<String>,
+    source_readers: HashMap<String, Vec<String>>,
+    test_tags: HashMap<String, Vec<String>>,
+    unloaded: Option<Unloaded>,
+    users: HashMap<String, Vec<String>>,
+}
+
+#[derive(Debug)]
+struct Unloaded {
+    expression: &'static str,
+    failure: QueryFailure,
+    packages: BTreeSet<String>,
+}
+
+struct Reached<'a> {
+    reached: HashSet<&'a str>,
+    seeds: &'a [String],
+}
+
+struct Kind {
+    class: String,
+    size: Option<String>,
+    suite: bool,
+    tags: Vec<String>,
+}
+
+struct Record {
+    generator: Option<String>,
+    inputs: Vec<String>,
+    kind: Option<Kind>,
+    manual: bool,
+    name: String,
+    opt_in: bool,
+    produced: Vec<String>,
+    reads: Vec<String>,
+    release: bool,
+}
+
+fn expression(workspace: &Path) -> &'static str {
+    if dx_adopt::is_rules_dx_root(workspace) {
+        ROOT_EXPRESSION
+    } else {
+        EXPRESSION
+    }
+}
+
+pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
+    argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
+    argv.push(expression(workspace).to_owned());
+    argv
+}
+
+pub(crate) fn is_graph_query(argv: &[String]) -> bool {
+    let Some((last, flags)) = argv.split_last() else {
+        return false;
+    };
+    let Some(head_len) = flags.len().checked_sub(QUERY_FLAGS.len()) else {
+        return false;
+    };
+    let (head, have) = flags.split_at(head_len);
+    [EXPRESSION, ROOT_EXPRESSION].contains(&last.as_str())
+        && have
+            .iter()
+            .zip(QUERY_FLAGS)
+            .all(|(have, want)| have == want)
+        && head
+            .iter()
+            .skip(1)
+            .find(|arg| !arg.starts_with('-'))
+            .is_some_and(|verb| verb == SettinglessVerb::Query.name())
+}

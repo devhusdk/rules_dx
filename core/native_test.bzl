@@ -21,4 +21,4 @@ _native_forward_test = dx_executable_forward_rule(
 
 def native_test(name, src, visibility = None, **kwargs):
     """A skylib native_test that reserves the CPUs and memory its size implies."""
-    dx_wrap_test(name, _native_test, _native_forward_test, None, visibility = visibility, upstream_env = True, src = src, **kwargs)
+    dx_wrap_test(name, _native_test, _native_forward_test, None, visibility = visibility, src = src, **kwargs)

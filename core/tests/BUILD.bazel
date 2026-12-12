@@ -20,6 +20,7 @@ load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
+load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_tests")
 load(":packaging_tests.bzl", "packaging_unit_tests")
 load(":pins_tests.bzl", "pins_tests")
@@ -109,6 +110,8 @@ jammy_runtime_tests(
     name = "jammy_runtime",
     size = "small",
 )
+
+native_test_tests(name = "native_test_env")
 
 no_coverage_tests(name = "no_coverage")
 
@@ -320,6 +323,7 @@ real_source_target(
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
         "lock_hub_tests.bzl",
+        "native_test_tests.bzl",
         "no_coverage_tests.bzl",
         "packaging_tests.bzl",
         "pins_tests.bzl",

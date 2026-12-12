@@ -67,7 +67,7 @@ pub(crate) fn supported_execution_keys() -> Vec<String> {
 pub fn bench_host() -> String {
     let (os, arch) = protocol::host_platform();
     let model = match os {
-        "macos" => protocol::read_sysctl("machdep.cpu.brand_string"),
+        "macos" => dx_process_core::host::read_sysctl("machdep.cpu.brand_string"),
         "windows" => env::var("PROCESSOR_IDENTIFIER").ok(),
         _ => fs::read_to_string("/proc/cpuinfo")
             .ok()

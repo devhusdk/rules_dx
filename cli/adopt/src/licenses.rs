@@ -1,8 +1,9 @@
 use alloc::collections::BTreeSet;
-use std::env::consts::{ARCH, OS};
+use std::env::consts::OS;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use dx_process_core::host::host_arch;
 use serde_json::Value;
 
 use crate::families::file_extensions;
@@ -60,7 +61,8 @@ pub fn known_license_ids() -> BTreeSet<String> {
 #[must_use]
 #[inline]
 pub fn host_platform() -> Option<&'static str> {
-    platform_key(OS, ARCH)
+    let arch = host_arch()?;
+    platform_key(OS, arch.as_str())
 }
 
 #[must_use]

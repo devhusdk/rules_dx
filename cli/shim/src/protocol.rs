@@ -1,16 +1,12 @@
 use core::fmt::{self, Display, Formatter};
-use core::time::Duration;
-use std::env;
 use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use dx_path::host::{Arch, Os, home_for, home_var, host_arch};
-use dx_path::lookup;
-use dx_process_core::capture;
+use dx_process_core::host;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
@@ -18,7 +14,6 @@ pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
 pub const SHIM_VERSION: &str = "0.0.3";
 pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
-const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub type EnvGet<'env> = &'env dyn Fn(&str) -> Option<OsString>;
 
@@ -241,20 +236,9 @@ pub fn effective_arch(
 
 #[inline]
 #[must_use]
-pub fn read_sysctl(key: &str) -> Option<String> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let joined = lookup::join_around([], &path, ["/usr/sbin".into(), "/sbin".into()]).ok()?;
-    let mut command = Command::new("sysctl");
-    let _configured = command.args(["-n", key]).env("PATH", joined);
-    let output = capture::run_captured(&mut command, SYSCTL_TIMEOUT).ok()?;
-    String::from_utf8(output.stdout).ok()
-}
-
-#[inline]
-#[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
     let (os, arch) = (OS, ARCH);
-    (os, effective_arch(os, arch, &read_sysctl))
+    (os, effective_arch(os, arch, &host::read_sysctl))
 }
 
 #[inline]

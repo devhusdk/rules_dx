@@ -12,15 +12,13 @@ use dx_output::OutputMode;
 use dx_path::host::Os;
 use dx_path::state;
 use dx_plan::args::Invocation;
-use dx_plan::plan::{BuildPlan, WorkflowVerb, bep_path, plan_workflow};
-use dx_plan::platform::platform_key;
+use dx_plan::plan::{BuildPlan, WorkflowVerb, bep_path, host_platform_key, plan_workflow};
 use dx_plan::resolve::{
     ResolvedScope, SelectionContext, exclude, resolve_for_test_with_selection, run_label_query_file,
 };
 use dx_process::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::env::consts;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read as _};
 use std::path::{Path, PathBuf};
@@ -161,7 +159,7 @@ fn github_json(github: &GitHub, url: &str) -> Result<Value, DxError> {
 }
 
 fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result<Vec<u8>, DxError> {
-    let platform = platform_key(Os::host().as_str(), consts::ARCH)
+    let platform = host_platform_key()
         .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
     let repo_error = |error: dx_http::Error| DxError::failure(error.to_string());
     let runs = github_json(

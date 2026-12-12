@@ -47,7 +47,7 @@ impl Watch {
             bin.join(dx_path::host::host_filename("bazel")),
         )
         .expect("fake bazel");
-        let mut command = Command::new(dx_binary());
+        let mut command = Command::new(dx_testing::dx_binary());
         let _unused_2 = command
             .args(["watch", "run", "//app:bin"])
             .current_dir(&workspace)
@@ -130,10 +130,6 @@ impl Drop for Watch {
             eprintln!("wait watch: {error}");
         }
     }
-}
-
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
 }
 
 fn path_with(bin: &Path) -> OsString {

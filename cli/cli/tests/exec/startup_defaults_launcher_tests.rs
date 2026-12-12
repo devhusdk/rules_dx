@@ -29,12 +29,8 @@ fn sample_module() -> String {
     )
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
 fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (Option<i32>, String, String) {
-    let mut command = assert_cmd::Command::new(dx_binary());
+    let mut command = assert_cmd::Command::new(dx_testing::dx_binary());
     let _unused = command.current_dir(dir).env("BAZEL_SH", "bash");
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);

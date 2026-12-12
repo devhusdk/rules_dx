@@ -206,10 +206,6 @@ enum Sender {
     Unattributed,
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
 fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
     let mut command = dx_session(base, words, probe_args, "");
     let _unused = command.process_group(0);
@@ -236,7 +232,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
     dx_testing::executable_script(&bazel, FAKE_BAZEL);
     let log = base.join("bazel.log");
     fs::write(&log, "").expect("log");
-    let mut command = Command::new(dx_binary());
+    let mut command = Command::new(dx_testing::dx_binary());
     let _unused = command
         .args(words)
         .current_dir(&workspace)
@@ -625,7 +621,7 @@ fn the_terminal_returns_to_dx_after_a_build() {
     let session = dx_session(&base, &["build", "//..."], "", "");
     let script = format!(
         "{} build //... && exec {} --require-foreground",
-        dx_binary().display(),
+        dx_testing::dx_binary().display(),
         dx_testing::process_probe().display()
     );
     let mut command = Command::new("/bin/sh");

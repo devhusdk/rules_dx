@@ -835,6 +835,13 @@ pub fn read_runfiles(rel: &str) -> String {
 #[must_use]
 #[track_caller]
 #[inline]
+pub fn dx_binary() -> PathBuf {
+    resolve_runfiles("cli/cli/dx")
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
 pub fn resolve_runfiles(rel: &str) -> PathBuf {
     find_runfile(rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
 }

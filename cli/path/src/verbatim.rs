@@ -108,8 +108,6 @@ const fn is_absolute_spelling(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
-    use std::ffi::OsStr;
 
     #[test]
     fn without_verbatim_drops_the_prefix_whatever_the_host() {
@@ -142,18 +140,20 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt as _;
-        let path = Path::new(OsStr::from_bytes(b"/srv/\xff"));
-        assert_eq!(without_verbatim(path), path);
+    fn non_text_name() -> OsString {
+        use std::os::unix::ffi::OsStringExt as _;
+        OsString::from_vec(b"/srv/\xff".to_vec())
     }
 
     #[cfg(windows)]
+    fn non_text_name() -> OsString {
+        use std::os::windows::ffi::OsStringExt as _;
+        OsString::from_wide(&[0xD800])
+    }
+
     #[test]
     fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::windows::ffi::OsStringExt as _;
-        let text = OsString::from_wide(&[0xD800]);
+        let text = non_text_name();
         let path = Path::new(&text);
         assert_eq!(without_verbatim(path), path);
     }

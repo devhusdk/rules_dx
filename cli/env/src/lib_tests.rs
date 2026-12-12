@@ -627,91 +627,60 @@ fn unmanaged_states_refuse_without_mutation() {
 }
 
 #[cfg(unix)]
+fn block_removal(path: &Path) -> Option<fs::File> {
+    fs::write(path, b"").expect("stale entry");
+    None
+}
+
+#[cfg(windows)]
+fn block_removal(path: &Path) -> Option<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    fs::create_dir_all(path).expect("stale entry");
+    let held = path.join("held.txt");
+    fs::write(&held, b"held").expect("held file");
+    Some(
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&held)
+            .expect("hold the file open"),
+    )
+}
+
 #[test]
 fn stale_prev_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-prev-file-").unwrap();
+    let scratch = dx_test_scratch::scratch("dx-env-test-stale-prev-").unwrap();
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
     assert!(matches!(refresh(&opts), Ok(RefreshOutcome::InstalledFresh)));
     let dx = state::local_dir(&root.join("ws"));
-    fs::write(dx.join(PREV_DIR_NAME), b"").expect("stale prev");
+    let held = block_removal(&dx.join(PREV_DIR_NAME));
     let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale")
     ));
+    drop(held);
     dx_atomic_fs::discard_dir(&root);
 }
 
-#[cfg(unix)]
 #[test]
 fn stale_stage_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-stage-file-").unwrap();
+    let scratch = dx_test_scratch::scratch("dx-env-test-stale-stage-").unwrap();
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
-    fs::write(dx.join(STAGE_DIR_NAME), b"").expect("stale stage");
+    let held = block_removal(&dx.join(STAGE_DIR_NAME));
     let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale staging")
     ));
+    drop(held);
     dx_atomic_fs::discard_dir(&root);
-}
-
-#[cfg(windows)]
-fn hold_open(path: &Path) -> fs::File {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    fs::write(path, b"held").expect("held file");
-    fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(path)
-        .expect("hold the file open")
-}
-
-#[cfg(windows)]
-#[test]
-fn stale_prev_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-prev-held-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
-    let opts = options(&root, staged_bin, metadata);
-    assert!(matches!(refresh(&opts), Ok(RefreshOutcome::InstalledFresh)));
-    let dx = state::local_dir(&root.join("ws"));
-    let prev = dx.join(PREV_DIR_NAME);
-    fs::create_dir_all(&prev).expect("stale prev");
-    let held = hold_open(&prev.join("held.txt"));
-    let error = refresh(&opts).unwrap_err();
-    assert!(matches!(
-        error,
-        EnvError::Install { reason } if reason.contains("cannot clear stale")
-    ));
-    drop(held);
-    let _unused: io::Result<()> = fs::remove_dir_all(&root);
-}
-
-#[cfg(windows)]
-#[test]
-fn stale_stage_undeletable_reports_install() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-stale-stage-held-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
-    let opts = options(&root, staged_bin, metadata);
-    let dx = state::local_dir(&root.join("ws"));
-    let stage = dx.join(STAGE_DIR_NAME);
-    fs::create_dir_all(&stage).expect("stale stage");
-    let held = hold_open(&stage.join("held.txt"));
-    let error = refresh(&opts).unwrap_err();
-    assert!(matches!(
-        error,
-        EnvError::Install { reason } if reason.contains("cannot clear stale staging")
-    ));
-    drop(held);
-    let _unused: io::Result<()> = fs::remove_dir_all(&root);
 }
 
 #[test]

@@ -1,0 +1,32 @@
+Upstream: aspect-build/rules_py (issue and PR needed: keep Bazel placeholders such as __BAZEL_XCODE_SDKROOT__ unabsolutized)
+diff --git a/uv/private/pep517_whl/cc_layer.bzl b/uv/private/pep517_whl/cc_layer.bzl
+--- a/uv/private/pep517_whl/cc_layer.bzl
++++ b/uv/private/pep517_whl/cc_layer.bzl
+@@ -36,13 +36,13 @@
+     if not flag:
+         return flag
+     if not flag.startswith("-"):
+-        if "/" in flag and not flag.startswith("/"):
++        if "/" in flag and not flag.startswith(("/", "__BAZEL_")):
+             return _EXECROOT_MARKER + "/" + flag
+         return flag
+     for pfx in _PATH_FLAG_PREFIXES:
+         if flag.startswith(pfx) and len(flag) > len(pfx):
+             rest = flag[len(pfx):]
+-            if rest and not rest.startswith("/") and "/" in rest:
++            if rest and not rest.startswith(("/", "__BAZEL_")) and "/" in rest:
+                 return pfx + _EXECROOT_MARKER + "/" + rest
+ 
+     # `-resource-dir=`, `-fsanitize-ignorelist=`, `-Wl,--opt=` and similar
+diff --git a/uv/private/pep517_whl/tools/build_helper.py b/uv/private/pep517_whl/tools/build_helper.py
+--- a/uv/private/pep517_whl/tools/build_helper.py
++++ b/uv/private/pep517_whl/tools/build_helper.py
+@@ -75,6 +75,8 @@
+     unpacked sdist. Centralizing the policy keeps the two paths in lockstep
+     and gives future toolchains (FC, RUSTC, ...) a single primitive to call.
+     """
++    if value.startswith("__BAZEL_"):
++        return value
+     return path.abspath(value) if value and not path.isabs(value) else value
+ 
+ 

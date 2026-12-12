@@ -2731,6 +2731,7 @@ single_version_override(
         "//patches/rules_py:python_version_universal.patch",
         "//patches/rules_py:interpreter_exports_python_bin.patch",
         "//patches/rules_py:hub_unknown_dep_group.patch",
+        "//patches/rules_py:bazel_placeholders.patch",
     ],
     version = "2.0.0-alpha.11",
 )

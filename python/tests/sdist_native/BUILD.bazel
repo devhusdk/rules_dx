@@ -3,6 +3,7 @@ load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_library", "python_test")
+load(":placeholder_tests.bzl", "placeholder_tests")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -70,6 +71,18 @@ python_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+python_test(
+    name = "build_helper_placeholder_test",
+    size = "small",
+    srcs = ["build_helper_placeholder_test.py"],
+    data = ["@rules_py//uv/private/pep517_whl/tools:build_helper.py"],
+    env = {"BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)"},
+    main = "build_helper_placeholder_test.py",
+    runner = "plain",
+)
+
+placeholder_tests(name = "placeholder_tests")
+
 sdist_action_tests(
     name = "sdist_action_tests",
     target = "@sdist_build__sdist_native__python_geohash__0_8_5//:whl",
@@ -80,6 +93,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "placeholder_tests.bzl",
         "sdist_action_tests.bzl",
     ],
     tags = ["corpus"],

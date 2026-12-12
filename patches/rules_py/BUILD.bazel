@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
+    "bazel_placeholders.patch",
     "external_repo_pytest_paths.patch",
     "host_interpreter_windows_arm64.patch",
     "host_libc_glibc.patch",

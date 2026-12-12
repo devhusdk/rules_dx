@@ -1,6 +1,6 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:platform_key.bzl", "platform_settings")
+load("//core:platform_key.bzl", "on_windows", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -58,8 +58,12 @@ rust_test(
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
         ":conformance_quality",
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
-    ],
+    ] + on_windows(
+        ["//cli/os_sys_core:dx_os_sys_core"],
+        [],
+    ),
 )
 
 conformance_defs_tests(

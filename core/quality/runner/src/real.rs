@@ -228,7 +228,7 @@ impl RealBackend {
         }
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
-        let socket_dir = if cfg!(unix) && tool_env::short_tmp(tool_id) {
+        let socket_dir = if uses_short_socket_dir(Os::host(), tool_env::short_tmp(tool_id)) {
             let short = quality_exec::scratch::ShortTmp::create()
                 .map_err(|err| execution(tool_id, format!("socket dir: {err}")))?;
             for &mut (ref key, ref mut value) in &mut env {
@@ -626,18 +626,38 @@ mod real_tools;
 #[path = "real_weeder.rs"]
 mod real_weeder;
 
+fn uses_short_socket_dir(os: Os, tool_wants_short: bool) -> bool {
+    os != Os::Windows && tool_wants_short
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         REAL_TOOLS, absolute_argv, launcher_env, parsed, resolves_launcher, spawn_argv, tool_env,
+        uses_short_socket_dir,
     };
     use crate::RunnerError;
     use alloc::collections::{BTreeMap, BTreeSet};
+    use dx_path::host::Os;
     use quality_exec::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
     use quality_finding::common::ParseError;
+
+    #[test]
+    fn short_socket_dirs_are_for_unix_hosts_whose_tool_asks() {
+        for (os, wants, expected) in [
+            (Os::Linux, true, true),
+            (Os::Linux, false, false),
+            (Os::Macos, true, true),
+            (Os::Macos, false, false),
+            (Os::Windows, true, false),
+            (Os::Windows, false, false),
+        ] {
+            assert_eq!(uses_short_socket_dir(os, wants), expected, "{os:?} {wants}");
+        }
+    }
 
     fn out(scratch: &dx_test_scratch::TempDir) -> PathBuf {
         scratch.path().join("out")

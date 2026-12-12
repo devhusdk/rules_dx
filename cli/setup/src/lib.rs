@@ -12,6 +12,7 @@ use dx_atomic_fs::commit::{
 use dx_atomic_fs::lease::GenerationUse;
 use dx_atomic_fs::{EntryKind, PointerKind, classify, create_pointer};
 use dx_digest::blake3 as digest;
+use dx_path::host::Os;
 use dx_path::state;
 use dx_roots::{ExactScopeError, resolve_exact_target};
 
@@ -213,12 +214,12 @@ fn expected_generated_target(pair: &SetupPair) -> String {
     format!("../../{}/{}/", GENERATED_DIR_NAME, pair.generated.as_str())
 }
 
-fn is_layout_target(target: &Path, base: &Path, want: &str) -> bool {
+fn is_layout_target(target: &Path, base: &Path, want: &str, os: Os) -> bool {
     if target.is_absolute() {
         return normal_components(target) == normal_components(&base.join(want));
     }
     target.to_str().is_some_and(|text| {
-        if cfg!(windows) {
+        if os == Os::Windows {
             text.replace('\\', "/") == want
         } else {
             text == want
@@ -342,10 +343,12 @@ pub fn read_current_pair(workspace_root: &Path) -> Result<Option<SetupPair>, Com
         &environment_target,
         &current,
         &expected_environment_target(&pair),
+        Os::host(),
     ) && is_layout_target(
         &generated_target,
         &current,
         &expected_generated_target(&pair),
+        Os::host(),
     );
     if !in_layout {
         return Err(CommitError::CurrentInvalid {
@@ -356,7 +359,7 @@ pub fn read_current_pair(workspace_root: &Path) -> Result<Option<SetupPair>, Com
         });
     }
     let want = setup_hex(&pair);
-    if !is_layout_target(&pointer_target, setups_dir_of(&current), &want) {
+    if !is_layout_target(&pointer_target, setups_dir_of(&current), &want, Os::host()) {
         return Err(CommitError::CurrentInvalid {
             reason: format!(
                 "{} points at {}, want setup {want:?}; refusing foreign or digest-spoofed state",
@@ -381,8 +384,13 @@ fn ensure_setup_record(setups_dir: &Path, pair: &SetupPair) -> Result<PathBuf, C
                 reason: format!("existing record {} is malformed: {error}", record.display()),
             }
         })?;
-        if !is_layout_target(&environment, &record, &expected_environment_target(pair))
-            || !is_layout_target(&generated, &record, &expected_generated_target(pair))
+        let host = Os::host();
+        if !is_layout_target(
+            &environment,
+            &record,
+            &expected_environment_target(pair),
+            host,
+        ) || !is_layout_target(&generated, &record, &expected_generated_target(pair), host)
         {
             return Err(CommitError::RecordMismatch {
                 reason: format!(

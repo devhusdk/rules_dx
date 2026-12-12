@@ -778,16 +778,24 @@ fn current_links_outside_the_layout_fail_closed() {
 fn layout_targets_match_either_separator_only_on_windows() {
     let want = "../../environments/abc/";
     let base = Path::new("/ws/.dx/local/setups/current");
-    assert!(is_layout_target(Path::new(want), base, want));
-    assert_eq!(
-        is_layout_target(Path::new(r"..\..\environments\abc\"), base, want),
-        cfg!(windows)
-    );
-    assert!(!is_layout_target(
-        Path::new("../../elsewhere/abc/"),
-        base,
-        want
-    ));
+    let cases = [
+        (Os::Linux, want, true),
+        (Os::Macos, want, true),
+        (Os::Windows, want, true),
+        (Os::Linux, r"..\..\environments\abc\", false),
+        (Os::Macos, r"..\..\environments\abc\", false),
+        (Os::Windows, r"..\..\environments\abc\", true),
+        (Os::Linux, "../../elsewhere/abc/", false),
+        (Os::Macos, "../../elsewhere/abc/", false),
+        (Os::Windows, "../../elsewhere/abc/", false),
+    ];
+    for (os, target, expected) in cases {
+        assert_eq!(
+            is_layout_target(Path::new(target), base, want, os),
+            expected,
+            "{os:?} {target}"
+        );
+    }
 }
 
 #[test]
@@ -797,17 +805,20 @@ fn absolute_layout_targets_match_the_resolved_layout() {
     assert!(is_layout_target(
         Path::new("/ws/.dx/local/environments/abc"),
         base,
-        want
+        want,
+        Os::host()
     ));
     assert!(!is_layout_target(
         Path::new("/ws/.dx/local/environments/other"),
         base,
-        want
+        want,
+        Os::host()
     ));
     assert!(!is_layout_target(
         Path::new("/elsewhere/environments/abc"),
         base,
-        want
+        want,
+        Os::host()
     ));
 }
 

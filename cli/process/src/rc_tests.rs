@@ -1590,11 +1590,27 @@ fn without_a_nested_shared_test_env_no_writable_path_is_added() {
     assert_eq!(nested_options(&policy, "test", &[]), Vec::<String>::new());
 }
 
-#[cfg(windows)]
 #[test]
-fn windows_gets_no_nested_writable_path() {
-    let policy = Machine::local().file("/ws/.bazelrc", NESTED_RC).policy();
-    assert_eq!(policy.nested_shared, None);
+fn only_unix_hosts_get_a_nested_writable_path() {
+    let shared = env::temp_dir().join("dx-nested");
+    let machine = Machine::local().file(
+        "/ws/.bazelrc",
+        &format!("test --test_env=DX_NESTED_SHARED={}\n", shared.display()),
+    );
+    let lines = sections::load_rc(
+        &|name| machine.env.get(name).cloned(),
+        Path::new("/ws"),
+        &|path| machine.files.get(path).cloned(),
+        true,
+        &[],
+    );
+    for (os, expected) in [
+        (Os::Linux, Some(shared.clone())),
+        (Os::Macos, Some(shared)),
+        (Os::Windows, None),
+    ] {
+        assert_eq!(nested_shared_dir(&lines, os), expected, "{os:?}");
+    }
 }
 
 #[test]

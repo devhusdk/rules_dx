@@ -5,6 +5,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//appimage:defs.bzl", "appimage_package")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -236,10 +237,10 @@ dedup_action_test(
 
 filegroup(
     name = "runtime_native",
-    srcs = select({
-        "@platforms//cpu:aarch64": ["@dx_appimage_tools//:runtime_aarch64"],
-        "//conditions:default": ["@dx_appimage_tools//:runtime_x86_64"],
-    }),
+    srcs = on_aarch64(
+        ["@dx_appimage_tools//:runtime_aarch64"],
+        ["@dx_appimage_tools//:runtime_x86_64"],
+    ),
     target_compatible_with = _LINUX,
 )
 

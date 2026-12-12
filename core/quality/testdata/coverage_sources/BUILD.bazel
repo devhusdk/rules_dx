@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//d:defs.bzl", "d_test")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
@@ -75,10 +76,10 @@ coverage_fixture(
 
 coverage_fixture(
     name = "arm_only_lib",
-    srcs = ["common.cc"] + select({
-        "@platforms//cpu:aarch64": ["arm.cc"],
-        "//conditions:default": [],
-    }),
+    srcs = ["common.cc"] + on_aarch64(
+        ["arm.cc"],
+        [],
+    ),
 )
 
 perl_test(

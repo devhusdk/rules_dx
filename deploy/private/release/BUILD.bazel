@@ -213,6 +213,7 @@ rust_test(
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",

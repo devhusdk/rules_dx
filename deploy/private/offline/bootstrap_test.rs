@@ -171,14 +171,12 @@ mod tests {
             "installed bytes must come from the bundle: {launcher}"
         );
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            let mode = fs::metadata(&installed[0])
-                .expect("launcher metadata")
-                .permissions()
-                .mode();
-            assert_ne!(mode & 0o111, 0u32, "installed launcher stays executable");
-        }
+        assert!(
+            dx_os_sys_core::fs::is_executable(
+                &fs::metadata(&installed[0]).expect("launcher metadata")
+            ),
+            "installed launcher stays executable"
+        );
         assert!(!home.join("workspace/.dx").exists());
     }
 

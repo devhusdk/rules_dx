@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 
 use url::Url;
 
+use crate::drive_rooted;
 use crate::host::Os;
-use crate::verbatim::without_verbatim;
+use crate::verbatim::without_verbatim_str;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UriError {
@@ -23,23 +24,169 @@ pub enum UriError {
 
 #[inline]
 pub fn uri(path: &Path) -> Result<String, UriError> {
-    if !path.is_absolute() {
-        return Err(UriError::NotAbsolute {
-            path: path.to_string_lossy().into_owned(),
-        });
-    }
-    let encoded: Option<String> = Url::from_file_path(path).map(Url::into).ok();
-    let read_back = without_verbatim(path);
-    match encoded {
-        Some(uri) if uri_to_path(&uri).ok().as_deref() == Some(read_back.as_path()) => Ok(uri),
-        _ => Err(UriError::NotEncodable {
-            path: path.to_string_lossy().into_owned(),
-        }),
-    }
+    uri_for(path.as_os_str().as_encoded_bytes(), Os::host())
 }
 
 #[inline]
 pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
+    let bytes = uri_to_path_bytes(uri, Os::host())?;
+    path_from_bytes(bytes).ok_or_else(|| UriError::NotLocalPath {
+        uri: uri.to_owned(),
+    })
+}
+
+#[cfg(unix)]
+fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt as _;
+    Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+}
+
+#[cfg(not(unix))]
+fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+    String::from_utf8(bytes).ok().map(PathBuf::from)
+}
+
+struct Root {
+    authority: String,
+    lead: String,
+    native: Vec<u8>,
+    segments: Vec<Vec<u8>>,
+}
+
+fn is_separator(byte: u8, os: Os) -> bool {
+    byte == b'/' || (matches!(os, Os::Windows) && byte == b'\\')
+}
+
+fn components(rest: &[u8], os: Os) -> Vec<Vec<u8>> {
+    rest.split(|&byte| is_separator(byte, os))
+        .filter(|part| !part.is_empty() && *part != b".")
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+
+fn root_of(path: &[u8], os: Os) -> Result<Root, UriError> {
+    let lossy = || String::from_utf8_lossy(path).into_owned();
+    let not_absolute = || UriError::NotAbsolute { path: lossy() };
+    if !matches!(os, Os::Windows) {
+        let rest = path.strip_prefix(b"/").ok_or_else(not_absolute)?;
+        return Ok(Root {
+            authority: String::new(),
+            lead: String::new(),
+            native: Vec::new(),
+            segments: components(rest, os),
+        });
+    }
+    let Ok(text) = core::str::from_utf8(path) else {
+        return Err(UriError::NotEncodable { path: lossy() });
+    };
+    let plain = without_verbatim_str(text);
+    let bytes = plain.as_bytes();
+    if drive_rooted(&plain) {
+        let (drive, rest) = bytes.split_at(2);
+        return Ok(Root {
+            authority: String::new(),
+            lead: format!("/{}", String::from_utf8_lossy(drive)),
+            native: drive.to_vec(),
+            segments: components(rest, os),
+        });
+    }
+    let unc = bytes
+        .strip_prefix(b"//")
+        .or_else(|| bytes.strip_prefix(br"\\"))
+        .or_else(|| bytes.strip_prefix(br"\/"))
+        .or_else(|| bytes.strip_prefix(br"/\"))
+        .ok_or_else(not_absolute)?;
+    let (server, rest) = match unc.iter().position(|&byte| is_separator(byte, os)) {
+        Some(end) => unc.split_at(end),
+        None => (unc, &b""[..]),
+    };
+    if matches!(server, b"" | b"." | b"?") {
+        return Err(UriError::NotEncodable { path: lossy() });
+    }
+    let segments = components(rest, os);
+    if segments.is_empty() {
+        return Err(not_absolute());
+    }
+    let mut native = br"\\".to_vec();
+    native.extend_from_slice(server);
+    Ok(Root {
+        authority: String::from_utf8_lossy(server).into_owned(),
+        lead: String::new(),
+        native,
+        segments,
+    })
+}
+
+fn push_escaped(out: &mut String, segment: &[u8]) {
+    const HEX: &[u8] = b"0123456789ABCDEF";
+    for &byte in segment {
+        if byte <= b' ' || byte >= 0x7f || b"\"#<>?^`{}/%\\".contains(&byte) {
+            out.push('%');
+            for nibble in [byte >> 4, byte & 0xf] {
+                out.extend(HEX.get(usize::from(nibble)).map(|&digit| char::from(digit)));
+            }
+        } else {
+            out.push(char::from(byte));
+        }
+    }
+}
+
+fn hex_pair(pair: &[u8]) -> Option<u8> {
+    let [high, low] = pair else {
+        return None;
+    };
+    let value = char::from(*high).to_digit(16)? * 16 + char::from(*low).to_digit(16)?;
+    u8::try_from(value).ok()
+}
+
+fn unescape(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        let decoded = tail.get(..2).filter(|_| byte == b'%').and_then(hex_pair);
+        if let Some(value) = decoded {
+            out.push(value);
+            rest = tail.get(2..).unwrap_or_default();
+        } else {
+            out.push(byte);
+            rest = tail;
+        }
+    }
+    out
+}
+
+pub(crate) fn uri_for(path: &[u8], os: Os) -> Result<String, UriError> {
+    let root = root_of(path, os)?;
+    let separator = if matches!(os, Os::Windows) {
+        b'\\'
+    } else {
+        b'/'
+    };
+    let mut spelled = format!("file://{}{}", root.authority, root.lead);
+    let mut native = root.native;
+    for segment in &root.segments {
+        spelled.push('/');
+        push_escaped(&mut spelled, segment);
+        native.push(separator);
+        native.extend_from_slice(segment);
+    }
+    if root.segments.is_empty() {
+        spelled.push('/');
+        native.push(separator);
+    }
+    let normalized = Url::parse(&spelled).map(String::from).ok();
+    match normalized {
+        Some(uri) if uri_to_path_bytes(&uri, os).ok() == Some(native) => Ok(uri),
+        _ => Err(UriError::NotEncodable {
+            path: String::from_utf8_lossy(path).into_owned(),
+        }),
+    }
+}
+
+pub(crate) fn uri_to_path_bytes(uri: &str, os: Os) -> Result<Vec<u8>, UriError> {
+    let not_local = || UriError::NotLocalPath {
+        uri: uri.to_owned(),
+    };
     let parsed = Url::parse(uri).map_err(|error| UriError::Malformed {
         reason: error.to_string(),
         uri: uri.to_owned(),
@@ -53,18 +200,53 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
         .split_once(':')
         .is_some_and(|(_, rest)| rest.starts_with('/'));
     if !rooted || parsed.query().is_some() || parsed.fragment().is_some() {
-        return Err(UriError::NotLocalPath {
-            uri: uri.to_owned(),
-        });
+        return Err(not_local());
     }
-    if has_escaped_separator(parsed.path(), Os::host()) {
-        return Err(UriError::NotLocalPath {
-            uri: uri.to_owned(),
-        });
+    if has_escaped_separator(parsed.path(), os) {
+        return Err(not_local());
     }
-    parsed.to_file_path().map_err(|()| UriError::NotLocalPath {
-        uri: uri.to_owned(),
-    })
+    let host = parsed.host_str().filter(|host| !host.is_empty());
+    let mut segments = parsed.path_segments().ok_or_else(not_local)?;
+    if !matches!(os, Os::Windows) {
+        if host.is_some() {
+            return Err(not_local());
+        }
+        let mut bytes = Vec::new();
+        for segment in segments {
+            bytes.push(b'/');
+            bytes.extend(unescape(segment));
+        }
+        if bytes.is_empty() {
+            bytes.push(b'/');
+        }
+        return Ok(bytes);
+    }
+    let mut text = if let Some(host) = host {
+        format!(r"\\{host}")
+    } else {
+        let drive = segments
+            .next()
+            .and_then(drive_letter)
+            .ok_or_else(not_local)?;
+        format!("{drive}:")
+    };
+    for segment in segments {
+        text.push('\\');
+        let Ok(decoded) = String::from_utf8(unescape(segment)) else {
+            return Err(not_local());
+        };
+        text.push_str(&decoded);
+    }
+    if text.len() == 2 {
+        text.push('\\');
+    }
+    Ok(text.into_bytes())
+}
+
+fn drive_letter(segment: &str) -> Option<char> {
+    let mut chars = segment.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    matches!(chars.as_str(), ":" | "%3a" | "%3A").then_some(letter)
 }
 
 fn has_escaped_separator(path: &str, os: Os) -> bool {
@@ -79,9 +261,10 @@ fn has_escaped_separator(path: &str, os: Os) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
-    use std::ffi::OsStr;
     use std::fs;
+
+    const UNIX: [Os; 2] = [Os::Linux, Os::Macos];
+    const EVERY_OS: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
 
     #[test]
     fn encoded_backslash_separates_components_only_on_windows() {
@@ -98,18 +281,6 @@ mod tests {
             assert!(has_escaped_separator("/a/b%2fc", os), "os: {os:?}");
             assert!(has_escaped_separator("/a/b%00c", os), "os: {os:?}");
             assert!(!has_escaped_separator("/a/b%20c", os), "os: {os:?}");
-        }
-    }
-
-    fn uri_of(text: &str) -> String {
-        uri(Path::new(text)).expect("absolute")
-    }
-
-    fn root() -> (&'static str, &'static str) {
-        if matches!(Os::host(), Os::Windows) {
-            (r"C:\tmp", "/C:/tmp")
-        } else {
-            ("/tmp", "/tmp")
         }
     }
 
@@ -132,174 +303,203 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn uri_escapes_each_character_a_reader_has_to_decode() {
-        assert_eq!(uri_of(r"C:\tmp\a b.py"), "file:///C:/tmp/a%20b.py");
-        assert_eq!(uri_of(r"\\?\C:\tmp\a b.py"), "file:///C:/tmp/a%20b.py");
-        assert_eq!(
-            uri_of(r"\\?\UNC\srv\share\a#b.py"),
-            "file://srv/share/a%23b.py"
-        );
-        assert_eq!(uri_of(r"\\srv\share\a b.py"), "file://srv/share/a%20b.py");
-    }
+    const WINDOWS_URIS: &[(&str, &str)] = &[
+        (r"C:\tmp\a b.py", "file:///C:/tmp/a%20b.py"),
+        (r"\\?\C:\tmp\a b.py", "file:///C:/tmp/a%20b.py"),
+        (r"\\?\UNC\srv\share\a#b.py", "file://srv/share/a%23b.py"),
+        (r"\\srv\share\a b.py", "file://srv/share/a%20b.py"),
+    ];
 
-    #[cfg(not(windows))]
+    const UNIX_URIS: &[(&str, &str)] = &[
+        ("/", "file:///"),
+        ("/tmp/a.py", "file:///tmp/a.py"),
+        ("/tmp/a b.py", "file:///tmp/a%20b.py"),
+        ("/tmp/a%20b.py", "file:///tmp/a%2520b.py"),
+        ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
+        ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
+        ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
+        (
+            "/tmp/\u{65e5}\u{672c}.py",
+            "file:///tmp/%E6%97%A5%E6%9C%AC.py",
+        ),
+    ];
+
     #[test]
     fn uri_escapes_each_character_a_reader_has_to_decode() {
-        for (path, want) in [
-            ("/", "file:///"),
-            ("/tmp/a.py", "file:///tmp/a.py"),
-            ("/tmp/a b.py", "file:///tmp/a%20b.py"),
-            ("/tmp/a%20b.py", "file:///tmp/a%2520b.py"),
-            ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
-            ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
-            ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
-            (
-                "/tmp/\u{65e5}\u{672c}.py",
-                "file:///tmp/%E6%97%A5%E6%9C%AC.py",
-            ),
-        ] {
-            assert_eq!(uri_of(path), want, "path: {path:?}");
+        for (path, want) in WINDOWS_URIS {
+            assert_eq!(
+                uri_for(path.as_bytes(), Os::Windows).expect(path),
+                *want,
+                "path: {path:?}"
+            );
+        }
+        for os in UNIX {
+            for (path, want) in UNIX_URIS {
+                assert_eq!(
+                    uri_for(path.as_bytes(), os).expect(path),
+                    *want,
+                    "os: {os:?} path: {path:?}"
+                );
+            }
         }
     }
 
     #[test]
     fn uri_keeps_every_component_it_was_given() {
-        let (native, spelled) = root();
-        let path = Path::new(native).join(".").join("a.py");
-        let uri = uri(&path).expect("absolute");
-        assert_eq!(uri, format!("file://{spelled}/a.py"));
-        assert_eq!(
-            uri_to_path(&uri).expect("local"),
-            Path::new(native).join("a.py")
-        );
+        for (os, text, spelled, native) in [
+            (
+                Os::Windows,
+                r"C:\tmp\.\a.py",
+                "file:///C:/tmp/a.py",
+                r"C:\tmp\a.py",
+            ),
+            (Os::Linux, "/tmp/./a.py", "file:///tmp/a.py", "/tmp/a.py"),
+            (Os::Macos, "/tmp/./a.py", "file:///tmp/a.py", "/tmp/a.py"),
+        ] {
+            let uri = uri_for(text.as_bytes(), os).expect("absolute");
+            assert_eq!(uri, spelled, "os: {os:?}");
+            assert_eq!(
+                uri_to_path_bytes(&uri, os).expect("local"),
+                native.as_bytes(),
+                "os: {os:?}"
+            );
+        }
     }
 
     #[test]
     fn uri_has_no_spelling_for_a_path_a_reader_resolves_differently() {
-        let (native, _) = root();
-        for text in [
-            format!("{native}/../a.py"),
-            format!("{native}/a/../../a.py"),
+        for (os, native) in [
+            (Os::Windows, r"C:\tmp"),
+            (Os::Linux, "/tmp"),
+            (Os::Macos, "/tmp"),
         ] {
-            assert_eq!(
-                uri(Path::new(&text)).expect_err(&text),
-                UriError::NotEncodable { path: text.clone() },
-                "path: {text:?}"
-            );
+            for text in [
+                format!("{native}/../a.py"),
+                format!("{native}/a/../../a.py"),
+            ] {
+                assert_eq!(
+                    uri_for(text.as_bytes(), os).expect_err(&text),
+                    UriError::NotEncodable { path: text.clone() },
+                    "os: {os:?} path: {text:?}"
+                );
+            }
         }
     }
 
     #[test]
     fn uri_has_no_spelling_for_a_relative_path() {
-        for text in ["", "a.py", "./a.py", "../a.py", "sub/a.py", "C:a.py"] {
-            assert_eq!(
-                uri(Path::new(text)).expect_err(text),
-                UriError::NotAbsolute {
-                    path: text.to_owned()
-                },
-                "path: {text:?}"
-            );
+        for os in EVERY_OS {
+            for text in ["", "a.py", "./a.py", "../a.py", "sub/a.py", "C:a.py"] {
+                assert_eq!(
+                    uri_for(text.as_bytes(), os).expect_err(text),
+                    UriError::NotAbsolute {
+                        path: text.to_owned()
+                    },
+                    "os: {os:?} path: {text:?}"
+                );
+            }
         }
     }
 
-    #[cfg(windows)]
+    const WINDOWS_PATHS: &[(&str, &str)] = &[
+        ("file:///C:/tmp/a.py", r"C:\tmp\a.py"),
+        ("file:///C:/tmp/a%20b.py", r"C:\tmp\a b.py"),
+        ("file:///C:/tmp/a%2520b.py", r"C:\tmp\a%20b.py"),
+        ("file:///C%3A/tmp/a%20b.py", r"C:\tmp\a b.py"),
+        ("file:///C:/tmp/t%C3%A4st.py", "C:\\tmp\\t\u{e4}st.py"),
+        ("file://localhost/C:/tmp/a.py", r"C:\tmp\a.py"),
+        ("file://srv/share/a%23b.py", r"\\srv\share\a#b.py"),
+    ];
+
+    const UNIX_PATHS: &[(&str, &str)] = &[
+        ("file:///", "/"),
+        ("file:/tmp/a.py", "/tmp/a.py"),
+        ("file:///tmp/a.py", "/tmp/a.py"),
+        ("file:///tmp/a%20b.py", "/tmp/a b.py"),
+        ("file:///tmp/a%2520b.py", "/tmp/a%20b.py"),
+        ("file:///tmp/a%23b.py", "/tmp/a#b.py"),
+        ("file:///tmp/a%3Fb.py", "/tmp/a?b.py"),
+        ("file:///tmp/t%C3%A4st.py", "/tmp/t\u{e4}st.py"),
+        ("file://localhost/tmp/a.py", "/tmp/a.py"),
+        ("file:///C:/tmp/a.py", "/C:/tmp/a.py"),
+    ];
+
     #[test]
     fn uri_to_path_decodes_the_escapes_uri_writes() {
-        for (uri, want) in [
-            ("file:///C:/tmp/a.py", r"C:\tmp\a.py"),
-            ("file:///C:/tmp/a%20b.py", r"C:\tmp\a b.py"),
-            ("file:///C:/tmp/a%2520b.py", r"C:\tmp\a%20b.py"),
-            ("file:///C%3A/tmp/a%20b.py", r"C:\tmp\a b.py"),
-            ("file:///C:/tmp/t%C3%A4st.py", r"C:\tmp\täst.py"),
-            ("file://localhost/C:/tmp/a.py", r"C:\tmp\a.py"),
-            ("file://srv/share/a%23b.py", r"\\srv\share\a#b.py"),
-        ] {
+        for (uri, want) in WINDOWS_PATHS {
             assert_eq!(
-                uri_to_path(uri).expect(uri),
-                PathBuf::from(want),
+                uri_to_path_bytes(uri, Os::Windows).expect(uri),
+                want.as_bytes(),
                 "uri: {uri:?}"
             );
         }
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn uri_to_path_decodes_the_escapes_uri_writes() {
-        for (uri, want) in [
-            ("file:///", "/"),
-            ("file:/tmp/a.py", "/tmp/a.py"),
-            ("file:///tmp/a.py", "/tmp/a.py"),
-            ("file:///tmp/a%20b.py", "/tmp/a b.py"),
-            ("file:///tmp/a%2520b.py", "/tmp/a%20b.py"),
-            ("file:///tmp/a%23b.py", "/tmp/a#b.py"),
-            ("file:///tmp/a%3Fb.py", "/tmp/a?b.py"),
-            ("file:///tmp/t%C3%A4st.py", "/tmp/t\u{e4}st.py"),
-            ("file://localhost/tmp/a.py", "/tmp/a.py"),
-            ("file:///C:/tmp/a.py", "/C:/tmp/a.py"),
-        ] {
-            assert_eq!(
-                uri_to_path(uri).expect(uri),
-                PathBuf::from(want),
-                "uri: {uri:?}"
-            );
+        for os in UNIX {
+            for (uri, want) in UNIX_PATHS {
+                assert_eq!(
+                    uri_to_path_bytes(uri, os).expect(uri),
+                    want.as_bytes(),
+                    "os: {os:?} uri: {uri:?}"
+                );
+            }
         }
     }
 
     #[test]
     fn uri_to_path_rejects_uris_that_name_no_local_path() {
-        for uri in ["", "/tmp/a.py", "a.py"] {
-            assert_eq!(
-                uri_to_path(uri).expect_err(uri),
-                UriError::Malformed {
-                    reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
-                    uri: uri.to_owned(),
-                },
-                "uri: {uri:?}"
-            );
-        }
-        for uri in ["bytestream://remote/cache/a.pb", "https://example.com/a.pb"] {
-            assert_eq!(
-                uri_to_path(uri).expect_err(uri),
-                UriError::NotAFileUri {
-                    uri: uri.to_owned()
-                },
-                "uri: {uri:?}"
-            );
-        }
-        for uri in [
-            "file:a.py",
-            "file:tmp/a.py",
-            "file:///tmp/a.py?x=1",
-            "file:///tmp/a%23b.py#frag",
-        ] {
-            assert_eq!(
-                uri_to_path(uri).expect_err(uri),
-                UriError::NotLocalPath {
-                    uri: uri.to_owned()
-                },
-                "uri: {uri:?}"
-            );
+        for os in EVERY_OS {
+            for uri in ["", "/tmp/a.py", "a.py"] {
+                assert_eq!(
+                    uri_to_path_bytes(uri, os).expect_err(uri),
+                    UriError::Malformed {
+                        reason: url::ParseError::RelativeUrlWithoutBase.to_string(),
+                        uri: uri.to_owned(),
+                    },
+                    "os: {os:?} uri: {uri:?}"
+                );
+            }
+            for uri in ["bytestream://remote/cache/a.pb", "https://example.com/a.pb"] {
+                assert_eq!(
+                    uri_to_path_bytes(uri, os).expect_err(uri),
+                    UriError::NotAFileUri {
+                        uri: uri.to_owned()
+                    },
+                    "os: {os:?} uri: {uri:?}"
+                );
+            }
+            for uri in [
+                "file:a.py",
+                "file:tmp/a.py",
+                "file:///tmp/a.py?x=1",
+                "file:///tmp/a%23b.py#frag",
+            ] {
+                assert_eq!(
+                    uri_to_path_bytes(uri, os).expect_err(uri),
+                    UriError::NotLocalPath {
+                        uri: uri.to_owned()
+                    },
+                    "os: {os:?} uri: {uri:?}"
+                );
+            }
         }
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn uri_to_path_rejects_a_remote_host_on_unix() {
-        assert_eq!(
-            uri_to_path("file://otherhost/out/a.pb").expect_err("remote host"),
-            UriError::NotLocalPath {
-                uri: "file://otherhost/out/a.pb".to_owned()
-            }
-        );
+        for os in UNIX {
+            assert_eq!(
+                uri_to_path_bytes("file://otherhost/out/a.pb", os).expect_err("remote host"),
+                UriError::NotLocalPath {
+                    uri: "file://otherhost/out/a.pb".to_owned()
+                },
+                "os: {os:?}"
+            );
+        }
     }
 
-    #[cfg(windows)]
     #[test]
     fn uri_to_path_rejects_a_path_without_a_drive_on_windows() {
         assert_eq!(
-            uri_to_path("file:///tmp/a.py").expect_err("no drive"),
+            uri_to_path_bytes("file:///tmp/a.py", Os::Windows).expect_err("no drive"),
             UriError::NotLocalPath {
                 uri: "file:///tmp/a.py".to_owned()
             }
@@ -366,24 +566,26 @@ mod tests {
 
     #[test]
     fn uri_to_path_refuses_an_escaped_separator_or_nul() {
-        for uri in ["file:///tmp/a%2Fb", "file:///tmp/a%00b"] {
-            assert_eq!(
-                uri_to_path(uri).expect_err(uri),
-                UriError::NotLocalPath {
-                    uri: uri.to_owned()
-                },
-                "{uri}"
-            );
+        for os in EVERY_OS {
+            for uri in ["file:///tmp/a%2Fb", "file:///tmp/a%00b"] {
+                assert_eq!(
+                    uri_to_path_bytes(uri, os).expect_err(uri),
+                    UriError::NotLocalPath {
+                        uri: uri.to_owned()
+                    },
+                    "os: {os:?} uri: {uri}"
+                );
+            }
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn uri_round_trips_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt as _;
-        let path = Path::new(OsStr::from_bytes(b"/srv/\xff.pb"));
-        let spelled = uri(path).expect("absolute");
-        assert_eq!(spelled, "file:///srv/%FF.pb");
-        assert_eq!(uri_to_path(&spelled).expect("local"), path);
+        for os in UNIX {
+            let path: &[u8] = b"/srv/\xff.pb";
+            let spelled = uri_for(path, os).expect("absolute");
+            assert_eq!(spelled, "file:///srv/%FF.pb", "os: {os:?}");
+            assert_eq!(uri_to_path_bytes(&spelled, os).expect("local"), path);
+        }
     }
 }

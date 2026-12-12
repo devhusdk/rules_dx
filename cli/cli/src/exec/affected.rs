@@ -15,6 +15,7 @@ mod tests {
     use std::io::ErrorKind;
     use std::path::PathBuf;
     use std::process::Command as Process;
+    use std::sync::OnceLock;
 
     const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
 
@@ -178,20 +179,37 @@ mod tests {
         );
     }
 
+    static BASE_REPO: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
+
+    fn base_repo() -> &'static Path {
+        BASE_REPO
+            .get_or_init(|| {
+                let dir = dx_test_scratch::scratch("dx-cli-base-").expect("tempdir");
+                let root = dir.path();
+                drop(
+                    dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
+                        .unwrap(),
+                );
+                write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
+                write(root, "a/BUILD.bazel", "").unwrap();
+                write(root, "a/a.txt", "a\n").unwrap();
+                write(root, "a/b.txt", "b\n").unwrap();
+                drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+                drop(
+                    dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap(),
+                );
+                drop(
+                    dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"])
+                        .unwrap(),
+                );
+                dir
+            })
+            .path()
+    }
+
     fn repo() -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-cli-").expect("tempdir");
-        let root = dir.path();
-        drop(
-            dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"])
-                .unwrap(),
-        );
-        write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
-        write(root, "a/BUILD.bazel", "").unwrap();
-        write(root, "a/a.txt", "a\n").unwrap();
-        write(root, "a/b.txt", "b\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
+        dx_testing::copy_tree(base_repo(), dir.path());
         dir
     }
 

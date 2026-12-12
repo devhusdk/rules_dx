@@ -92,26 +92,29 @@ impl Watch {
     }
 
     fn until(&mut self, what: &str, done: impl Fn(&Path) -> bool) {
-        let state = self.state.clone();
-        let child = &mut self.child;
-        let mut exited = None;
-        let waited =
-            dx_test_wait::watch_until(&state.join("event"), what, Duration::from_secs(30), || {
-                exited = child.try_wait().ok().flatten();
-                done(&state) || exited.is_some()
-            });
-        if let Some(status) = exited.filter(|_| !done(&self.state)) {
-            panic!("dx exited ({status:?}) before {what}");
-        }
-        assert!(
-            waited.is_ok(),
-            "{waited:?}\n{}\nstate: {:?}",
-            self.stderr(),
-            fs::read_dir(&self.state).map(|dir| dir
-                .filter_map(Result::ok)
-                .map(|entry| entry.file_name())
-                .collect::<Vec<_>>())
+        let event = self.state.join("event");
+        let waited = dx_test_wait::until_or_exited(
+            self,
+            |relaunch| &mut relaunch.child,
+            &event,
+            what,
+            Duration::from_secs(30),
+            |relaunch| done(&relaunch.state),
         );
+        match waited {
+            Err(dx_test_wait::Stopped::Exited(status)) => {
+                panic!("dx exited ({status:?}) before {what}");
+            }
+            Err(dx_test_wait::Stopped::Limit(error)) => panic!(
+                "Err({error:?})\n{}\nstate: {:?}",
+                self.stderr(),
+                fs::read_dir(&self.state).map(|dir| dir
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name())
+                    .collect::<Vec<_>>())
+            ),
+            Ok(()) => {}
+        }
     }
 }
 

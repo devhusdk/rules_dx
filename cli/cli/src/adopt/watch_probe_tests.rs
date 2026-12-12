@@ -213,32 +213,29 @@ impl Probe {
 
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let log = self.log.clone();
-        let mut exited = None;
-        let waited = {
-            let this = &mut *self;
-            dx_test_wait::watch_until(&log, what, Duration::from_secs(30), || {
-                if done(this) {
-                    return true;
-                }
-                exited = this.child.try_wait().ok().flatten();
-                exited.is_some()
-            })
-        };
-        if let Some(status) = exited.filter(|_| !done(self)) {
-            panic!(
+        let waited = dx_test_wait::until_or_exited(
+            self,
+            |probe| &mut probe.child,
+            &log,
+            what,
+            Duration::from_secs(30),
+            done,
+        );
+        match waited {
+            Err(dx_test_wait::Stopped::Exited(status)) => panic!(
                 "dx exited ({status:?}) before {what}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
                 self.log(),
                 self.stdout(),
                 self.stderr()
-            );
+            ),
+            Err(dx_test_wait::Stopped::Limit(error)) => panic!(
+                "Err({error:?})\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
+                self.log(),
+                self.stdout(),
+                self.stderr()
+            ),
+            Ok(()) => {}
         }
-        assert!(
-            waited.is_ok(),
-            "{waited:?}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
-            self.log(),
-            self.stdout(),
-            self.stderr()
-        );
     }
 }
 

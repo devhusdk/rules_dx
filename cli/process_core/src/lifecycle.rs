@@ -1130,5 +1130,5 @@ where
 }
 
 #[cfg(test)]
-#[path = "lifecycle_tests.rs"]
+#[path = "lifecycle_tests/mod.rs"]
 mod lifecycle_tests;

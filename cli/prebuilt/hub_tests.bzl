@@ -104,8 +104,11 @@ def _checks():
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
-    consumer_dx = dx_subcommand_build(consumer = True)
-    root_dx = dx_subcommand_build(consumer = False)
+    all_pinned = plan_assets("dx", "1.2.3", _ALL_PINNED, URL_TEMPLATE, {})
+    consumer_dx = dx_subcommand_build(True, all_pinned)
+    partial_dx = dx_subcommand_build(True, pinned)
+    unpinned_dx = dx_subcommand_build(True, unpinned)
+    root_dx = dx_subcommand_build(False, all_pinned)
     python_root = plan_root([_mod("app", True, assets = [_tag(name = "yamllint", os = "macos", cpu = "aarch64")])], tools = ["dx"] + sorted(PYTHON_BUNDLE_TOOLS))
     python_mirror = [a for tool, assets in sorted(plan_python_tools("1.2.3", {}, URL_TEMPLATE, python_root.overrides).items()) for a in assets if a.repo]
     return [
@@ -311,6 +314,10 @@ def _checks():
         expect_contains("an unpinned hub aliases the source go tools", unpinned_build, 'name = "dx_govet",\n    actual = "@rules_dx//go/private/tools/analysis/dx_go:dx_govet",'),
         expect_contains("the root hub aliases the source go tools", alias_build(SOURCE_LABEL), 'name = "dx_modfmt",\n    actual = "@rules_dx//go/private/tools/analysis/dx_go:dx_modfmt",'),
         expect_equal("the consumer dx package serves each subcommand and argv0 tool from the one dx asset", consumer_dx.count('    actual = "//:dx",'), len(DX_SUBCOMMANDS) + len(DX_ARGV0_TOOLS)),
+        expect_contains("an unpinned consumer serves msvc_lib from its own binary", unpinned_dx, 'name = "msvc_lib",\n    actual = "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",'),
+        expect_false("an unpinned consumer never aliases the hub dx", "//:dx" in unpinned_dx),
+        expect_contains("a partly pinned consumer serves msvc_lib from dx where pinned", partial_dx, '"//:windows_x86_64": "//:dx",'),
+        expect_contains("a partly pinned consumer serves msvc_lib from its own binary elsewhere", partial_dx, '"//conditions:default": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",'),
         expect_contains("a consumer argv0 tool aliases the hub dx", consumer_dx, 'name = "ghc_musl",\n    actual = "//:dx",'),
         expect_contains("a root argv0 tool aliases its own binary", root_dx, 'name = "ghc_musl",\n    actual = "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",'),
         expect_contains("a consumer subcommand aliases the hub dx", consumer_dx, 'name = "lua_lock",\n    actual = "//:dx",'),

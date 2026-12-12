@@ -774,6 +774,7 @@ mod tests {
     use dx_plan::args;
     use dx_plan::args::AGENT_QUIET_FLAGS;
     use dx_plan::plan;
+    use dx_plan::resolve::rule_graph::QUERY_FLAGS;
     use dx_testing::cli;
     use flate2::Compression;
     use flate2::write::GzEncoder;
@@ -1591,25 +1592,19 @@ mod tests {
         assert_eq!(run.code, 0i32, "{run:?}");
         let queries = harness.query.calls.borrow();
         assert_eq!(queries.len(), 1, "one rule graph query");
-        assert_eq!(
-            queries[0],
-            vec![
-                "bazel".to_owned(),
-                "--nohome_rc".to_owned(),
-                "--nosystem_rc".to_owned(),
-                "--output_base=/tmp/a".to_owned(),
-                "--output_user_root=/tmp/b".to_owned(),
-                "query".to_owned(),
-                "--keep_going".to_owned(),
-                "--output=streamed_jsonproto".to_owned(),
-                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream".to_owned(),
-                "--noproto:default_values".to_owned(),
-                "--noproto:locations".to_owned(),
-                "--noproto:instantiation_stack".to_owned(),
-                "--".to_owned(),
-                "kind('rule', //...)".to_owned(),
-            ]
-        );
+        let mut expected: Vec<String> = [
+            "bazel",
+            "--nohome_rc",
+            "--nosystem_rc",
+            "--output_base=/tmp/a",
+            "--output_user_root=/tmp/b",
+            "query",
+        ]
+        .map(str::to_owned)
+        .into();
+        expected.extend(QUERY_FLAGS.map(str::to_owned));
+        expected.push("kind('rule', //...)".to_owned());
+        assert_eq!(queries[0], expected);
         assert_eq!(run.argv.len(), 1, "{run:?}");
         let build = &run.argv[0];
         let verb = build

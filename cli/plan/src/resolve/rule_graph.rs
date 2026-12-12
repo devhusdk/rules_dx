@@ -35,7 +35,7 @@ const UNCHECKED_KINDS: [&str; 5] = [
     "test_suite",
 ];
 
-const QUERY_FLAGS: [&str; 7] = [
+pub const QUERY_FLAGS: [&str; 7] = [
     "--keep_going",
     "--output=streamed_jsonproto",
     "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",

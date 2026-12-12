@@ -10,6 +10,11 @@ fn kinds(outcome: &CheckOutcome) -> Vec<(u32, FindingKind)> {
         .collect()
 }
 
+fn assert_clean(text: &str) {
+    let outcome = check_markdown(text);
+    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+}
+
 #[test]
 fn multiple_h1_is_a_finding() {
     let outcome = check_markdown("# One\n\n# Two\n");
@@ -71,8 +76,7 @@ fn unclosed_tilde_fence_is_a_finding() {
 #[test]
 fn fence_info_with_extra_words_has_language() {
     let text = "# T\n\n```rust foo\ncode\n```\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
@@ -85,68 +89,58 @@ fn unclosed_fence_hides_rest_of_document() {
 #[test]
 fn indented_code_content_is_suppressed() {
     let text = "# T\n\n    [gone](gone.md)\n\n    ## Fake\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn links_inside_fences_and_code_spans_are_ignored() {
     let text = "# T\n\n```text\n[gone](gone.md)\n```\n\n`[gone](gone.md)`\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn html_block_content_is_ignored() {
     let text = "# T\n\n<div>\n# Fake\n[gone](gone.md)\n</div>\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn blockquote_heading_is_not_a_heading() {
-    let outcome = check_markdown("> # Quoted\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("> # Quoted\n");
 }
 
 #[test]
 fn bare_brackets_without_definition_are_literal_text() {
     let text = "# T\n\nA [bracket] aside.\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn tilde_run_inside_backtick_fence_is_content() {
     let text = "# T\n\n```rust\n~~~\n```\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn empty_h1_counts_as_the_single_h1() {
-    let outcome = check_markdown("#\n\nText.\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("#\n\nText.\n");
 }
 
 #[test]
 fn multiline_code_span_hides_autolink() {
     let text = "# T\n\nRun (`dump <pkg> [-o out]\n[-f]`, more).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn span_closer_misread_as_opener_is_fixed_across_lines() {
     let text = "# T\n\nUnset under `bazel\ntest`. Resolve `$WS/<short_path>` here.\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn bare_hash_anchor_links_to_top() {
-    let outcome = check_markdown("# T\n\nBack to [top](#).\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\nBack to [top](#).\n");
 }
 
 #[test]
@@ -168,8 +162,7 @@ fn slug_matches_github_fixtures() {
 #[test]
 fn unicode_anchors_resolve() {
     let text = "# T\n\n## \u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\n\n## \u{4f60}\u{597d}\n\nSee [ru](#\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}) and [zh](#\u{4f60}\u{597d}).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
     let emoji_text = "# T\n\n## \u{1f604} emoji\n\n## \u{c6}\u{fa}\u{171}\n\nSee [e](#-emoji) and [a](#\u{e6}\u{fa}\u{171}).\n";
     let emoji_outcome = check_markdown(emoji_text);
     assert!(
@@ -182,77 +175,65 @@ fn unicode_anchors_resolve() {
 #[test]
 fn indented_fence_and_heading_are_literal_text() {
     let text = "# T\n\n    ```\n    code\n    ```\n\n    ## Not a heading\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn backtick_in_info_string_is_not_a_fence() {
-    let outcome = check_markdown("# T\n\n```a`b\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\n```a`b\n");
 }
 
 #[test]
 fn hash_without_space_is_not_a_heading() {
-    let outcome = check_markdown("# T\n\n#Nope\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\n#Nope\n");
 }
 
 #[test]
 fn closing_hashes_strip_from_heading_text() {
     let text = "# T\n\n## Title ##\n\nSee [t](#title).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn hash_inside_heading_text_is_kept() {
     let text = "# T\n\n## C# basics\n\nSee [c](#c-basics).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 #[test]
 fn empty_definition_label_is_not_a_definition() {
-    let outcome = check_markdown("# T\n\n[]: other.md\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\n[]: other.md\n");
 }
 
 #[test]
 fn definition_without_target_is_not_a_definition() {
-    let outcome = check_markdown("# T\n\n[ref]:\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\n[ref]:\n");
 }
 
 #[test]
 fn autolink_without_close_is_literal_text() {
-    let outcome = check_markdown("# T\n\na < b\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\na < b\n");
 }
 
 #[test]
 fn unclosed_bracket_is_literal_text() {
-    let outcome = check_markdown("# T\n\nSee [unclosed here.\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\nSee [unclosed here.\n");
 }
 
 #[test]
 fn unclosed_paren_target_is_literal_text() {
-    let outcome = check_markdown("# T\n\nSee [x](other.md\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\nSee [x](other.md\n");
 }
 
 #[test]
 fn unclosed_reference_label_is_literal_text() {
-    let outcome = check_markdown("# T\n\nSee [x][label\n");
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean("# T\n\nSee [x][label\n");
 }
 
 #[test]
 fn mismatched_code_span_run_skips_gracefully() {
     let text = "# T\n\n``code` and [ok](#t).\n";
-    let outcome = check_markdown(text);
-    assert!(outcome.findings.is_empty(), "{:?}", outcome.findings);
+    assert_clean(text);
 }
 
 fn cli_files(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {

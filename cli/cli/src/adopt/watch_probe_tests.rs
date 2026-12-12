@@ -9,8 +9,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Instant;
 
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
 log="$FAKE_BAZEL_LOG"
@@ -147,7 +145,11 @@ impl Probe {
         for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
             fs::create_dir_all(dir).expect("probe dir");
         }
-        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+        fs::write(
+            workspace.join("MODULE.bazel"),
+            dx_cli_testing::SAMPLE_MODULE,
+        )
+        .expect("module");
         fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::create_dir_all(workspace.join("src")).expect("src");

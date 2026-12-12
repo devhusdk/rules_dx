@@ -6,8 +6,6 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 struct Watch {
     _scratch: dx_test_scratch::TempDir,
     child: Child,
@@ -36,7 +34,11 @@ impl Watch {
         }
         fs::create_dir_all(workspace.join("src")).expect("src");
         fs::create_dir_all(workspace.join("app")).expect("app");
-        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+        fs::write(
+            workspace.join("MODULE.bazel"),
+            dx_cli_testing::SAMPLE_MODULE,
+        )
+        .expect("module");
         fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");

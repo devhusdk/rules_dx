@@ -112,7 +112,7 @@ mod tests {
     #[cfg(windows)]
     impl Drop for Base {
         fn drop(&mut self) {
-            drop(fs::remove_dir(&self.0));
+            drop(fs::remove_dir_all(&self.0));
         }
     }
 
@@ -120,8 +120,7 @@ mod tests {
     fn short_base(scratch: &Path) -> Base {
         let volume = scratch.ancestors().last().unwrap_or(scratch);
         let base = volume.join(format!("dxr{}", std::process::id()));
-        dx_testing::link_dir(scratch, &base)
-            .unwrap_or_else(|err| panic!("junction {}: {err}", base.display()));
+        fs::create_dir_all(&base).unwrap_or_else(|err| panic!("create {}: {err}", base.display()));
         Base(base)
     }
 

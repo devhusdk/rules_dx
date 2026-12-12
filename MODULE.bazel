@@ -2740,6 +2740,7 @@ single_version_override(
     patches = [
         "//patches/rules_js:manifest_only_runfiles.patch",
         "//patches/rules_js:hub_links_defs.patch",
+        "//patches/rules_js:extract_resource_set.patch",
     ],
     version = "3.6.1",
 )

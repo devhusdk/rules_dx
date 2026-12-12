@@ -23,8 +23,8 @@ def dx_syntax_resources(_os_name, _inputs_size):
     return {"cpu": 1, "memory": 512}
 
 def dx_quality_worker_resources(_os_name, _inputs_size):
-    """Resource set for a quality plan or parse request in a persistent worker."""
-    return {"cpu": 0.25, "memory": 64}
+    """Resource set for a quality plan or parse request."""
+    return {"cpu": 0, "memory": 0}
 
 DX_QUALITY_TIERS = ["light", "medium", "heavy"]
 

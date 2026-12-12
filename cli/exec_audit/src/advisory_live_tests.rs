@@ -11,8 +11,7 @@ const TODAY: &str = "2026-01-15";
 
 fn mirror(root: &Path, url: &str, body: &[u8]) {
     let path = root.join(url.strip_prefix("https://").expect("https source"));
-    fs::create_dir_all(path.parent().expect("parent")).expect("mirror dir");
-    fs::write(path, body).expect("mirror file");
+    dx_testing::write(&path, body);
 }
 
 fn base(root: &Path) -> String {

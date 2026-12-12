@@ -653,6 +653,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
+        "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
 )

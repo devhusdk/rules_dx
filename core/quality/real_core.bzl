@@ -951,16 +951,13 @@ def real_bundle_error(capability, members):
             owners[name] = (shard_name, shard)
     return ""
 
-def _toolchain_key(entry):
-    return str(entry.toolchain_type) if hasattr(entry, "toolchain_type") else str(entry)
-
 def real_merged_toolchains(lists):
     """Unions toolchain type requirements in first-seen order; a type any list requires stays mandatory."""
     order = []
     chosen = {}
     for entries in lists:
         for entry in entries:
-            key = _toolchain_key(entry)
+            key = str(entry.toolchain_type)
             if key not in chosen:
                 order.append(key)
                 chosen[key] = entry

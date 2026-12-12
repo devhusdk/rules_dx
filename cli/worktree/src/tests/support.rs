@@ -883,9 +883,10 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 }
 
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
-    let info = fixture.main.join(".git").join("info");
-    fs::create_dir_all(&info).expect("info");
-    fs::write(info.join("exclude"), ".dx/local/\n.dx/bazelrc\n").expect("exclude");
+    dx_testing::write(
+        &fixture.main.join(".git/info/exclude"),
+        ".dx/local/\n.dx/bazelrc\n",
+    );
 }
 
 #[cfg(unix)]

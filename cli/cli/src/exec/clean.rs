@@ -239,9 +239,7 @@ mod tests {
     }
 
     fn fill(harness: &Harness, name: &str) {
-        let dir = local(harness, name);
-        fs::create_dir_all(&dir).expect("dir");
-        fs::write(dir.join("data"), "x").expect("data");
+        dx_testing::write(&local(harness, name).join("data"), "x");
     }
 
     #[test]

@@ -11,13 +11,12 @@ use std::path::Path;
 use super::tests_lock_inputs::base;
 
 pub(super) fn cache_put(workspace: &Path, text: &str) -> String {
-    use std::fs;
     let hash = dx_digest::sha256_hex(text.as_bytes());
-    let dir = workspace
-        .join("cache/content_addressable/sha256")
-        .join(&hash);
-    fs::create_dir_all(&dir).expect("cache dir");
-    fs::write(dir.join("file"), text).expect("cache file");
+    let _file = dx_testing::write_at(
+        workspace,
+        &format!("cache/content_addressable/sha256/{hash}/file"),
+        text,
+    );
     hash
 }
 

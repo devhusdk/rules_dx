@@ -36,8 +36,7 @@ fn set_age(path: &Path, now: u64, age: u64) {
 fn config(base: &Path, name: &str, now: u64, age: u64) -> PathBuf {
     let dir = base.join("execroot/_main/bazel-out").join(name);
     let file = dir.join("bin/pkg/out.txt");
-    fs::create_dir_all(file.parent().expect("parent")).expect("config");
-    fs::write(&file, "x").expect("output");
+    dx_testing::write(&file, "x");
     for path in [file.as_path(), &dir.join("bin/pkg"), &dir.join("bin"), &dir] {
         set_age(path, now, age);
     }

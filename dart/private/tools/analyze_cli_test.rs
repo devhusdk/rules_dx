@@ -47,11 +47,7 @@ mod tests {
         }
 
         fn write(&self, rel: &str, text: &str) -> PathBuf {
-            let path = rel
-                .split('/')
-                .fold(self.root.clone(), |acc, part| acc.join(part));
-            fs::write(&path, text).expect("write");
-            path
+            dx_testing::write_at(&self.root, rel, text)
         }
     }
 

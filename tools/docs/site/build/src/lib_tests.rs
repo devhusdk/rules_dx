@@ -14,11 +14,9 @@ fn message(result: Result<(), BuildError>) -> String {
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> String {
-    let path = name
-        .split('/')
-        .fold(dir.to_path_buf(), |joined, part| joined.join(part));
-    dx_testing::write(&path, text);
-    path.to_string_lossy().into_owned()
+    dx_testing::write_at(dir, name, text)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn page(route: &str, path: &str) -> Page {

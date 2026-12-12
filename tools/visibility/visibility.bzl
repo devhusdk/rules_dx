@@ -49,12 +49,6 @@ VIS_CLI_PLATFORM = VIS_CLI_WIDE + [
     "//tools:__subpackages__",
 ]
 
-VIS_CLI_DOCS_GENERATION_QUALITY = VIS_CLI + [
-    "//tools/docs:__subpackages__",
-    "//core/codegen:__subpackages__",
-    "//core/quality:__subpackages__",
-]
-
 VIS_ENV_SHARD = VIS_CLI + [
     "//core/env:__pkg__",
     "//core/env:__subpackages__",

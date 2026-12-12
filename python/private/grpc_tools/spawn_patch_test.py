@@ -1,11 +1,10 @@
-"""The grpcio-tools spawn patch applies to the sdist and hooks call when it exists."""
+"""The grpcio-tools spawn patch applies to the upstream module and hooks call when it exists."""
 
 import importlib.util
 import os
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import types
 from collections.abc import Callable
@@ -41,18 +40,18 @@ def compiler_class(methods: tuple[str, ...], log: list[str]) -> type:
 
 
 def patched_module(
-    sdist: Path, patch: Path, root: Path, compiler: type
+    upstream: Path, patch: Path, root: Path, compiler: type
 ) -> types.ModuleType:
-    """Apply the patch to the sdist's spawn module and import it against a compiler.
+    """Apply the patch to the upstream spawn module and import it against a compiler.
 
     Parameters
     ----------
-    sdist
-        The grpcio-tools source archive.
+    upstream
+        The verbatim upstream `_spawn_patch.py`.
     patch
         The patch file to apply with `patch -p1`.
     root
-        A scratch directory to unpack into.
+        A scratch directory to copy the module into.
     compiler
         The class that stands in for `distutils.ccompiler.CCompiler`.
 
@@ -65,13 +64,8 @@ def patched_module(
     patch_tool = shutil.which("patch")
     if patch_tool is None:
         sys.exit("patch is not on PATH")
-    with tarfile.open(sdist) as tar:
-        tar.extract(
-            next(m for m in tar if m.name.endswith("/_spawn_patch.py")),
-            root,
-            filter="data",
-        )
-    source = next(root.glob("*/_spawn_patch.py")).parent
+    source = root
+    shutil.copy(upstream, source / "_spawn_patch.py")
     subprocess.run(
         [patch_tool, "--no-backup-if-mismatch", "-p1", "-i", str(patch)],
         cwd=source,
@@ -110,13 +104,13 @@ def check(
         The methods the patch must leave alone.
 
     """
-    sdist = Path(os.environ["SDIST"]).resolve()
+    upstream = Path(os.environ["UPSTREAM"]).resolve()
     patch = Path(os.environ["PATCH"]).resolve()
     log: list[str] = []
     compiler = compiler_class(methods, log)
     originals = {method: getattr(compiler, method) for method in methods}
     with tempfile.TemporaryDirectory() as tmp:
-        module = patched_module(sdist, patch, Path(tmp), compiler)
+        module = patched_module(upstream, patch, Path(tmp), compiler)
     module.monkeypatch_spawn()
     if getattr(compiler, hooked) is originals[hooked]:
         sys.exit(f"{name}: {hooked} was not hooked")

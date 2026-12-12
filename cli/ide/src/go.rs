@@ -1,6 +1,5 @@
 use crate::{Ctx, Plugin};
 use dx_error::DxError;
-#[cfg(unix)]
 use dx_os_sys::fs::set_executable;
 use dx_path::host::Os;
 use dx_process_core::shell::quote;

@@ -2,7 +2,6 @@ use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
 use crate::{Ctx, Plugin};
-#[cfg(unix)]
 use dx_os_sys::fs::set_executable;
 use std::fs;
 

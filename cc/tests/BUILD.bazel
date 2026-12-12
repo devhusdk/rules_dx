@@ -189,10 +189,10 @@ rust_test(
         "@llvm//tools:clang-tidy",
     ],
     env = {
-        "DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)",
-        "DX_IDENTITY": "$(rootpath //cc/private/tools/context:identity)",
-        "DX_IDENTITY_EXEC": "$(rootpath //cc/private/tools/context:identity_exec)",
-        "DX_GENERATED_HEADER": "$(rootpath //cc/tests/fixtures/compilation_db:limits_h)",
+        "DX_CLANG_TIDY": "$(rlocationpath @llvm//tools:clang-tidy)",
+        "DX_IDENTITY": "$(rlocationpath //cc/private/tools/context:identity)",
+        "DX_IDENTITY_EXEC": "$(rlocationpath //cc/private/tools/context:identity_exec)",
+        "DX_GENERATED_HEADER": "$(rlocationpath //cc/tests/fixtures/compilation_db:limits_h)",
     },
     target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [

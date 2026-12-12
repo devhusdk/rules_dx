@@ -3,14 +3,13 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::fs;
     use std::path::Path;
     use std::process::Command;
 
     const WARNING: &str = "initialization of immutable value 'unused'";
 
-    fn compile(swift: &str, source: &Path, module_cache: &Path, flags: &[&str]) -> (bool, String) {
+    fn compile(swift: &Path, source: &Path, module_cache: &Path, flags: &[&str]) -> (bool, String) {
         let output = Command::new(swift)
             .arg("--driver-mode=swiftc")
             .arg("-typecheck")
@@ -30,8 +29,8 @@ mod tests {
 
     #[test]
     fn warnings_as_errors_fails_a_swift_warning() {
-        let swift = env::var("DX_SWIFT").expect("DX_SWIFT");
-        let fixture = env::var("DX_FIXTURE").expect("DX_FIXTURE");
+        let swift = dx_testing::env_file("DX_SWIFT");
+        let fixture = dx_testing::env_file("DX_FIXTURE");
         let tmp = dx_testing::scratch_dir("warnings");
         let source = tmp.join("warn.swift");
         let module_cache = tmp.join("module-cache");

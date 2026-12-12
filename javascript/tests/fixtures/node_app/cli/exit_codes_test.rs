@@ -4,11 +4,11 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::assert_exit_code;
     use dx_testing::exit_codes::{Cli, stderr, stdout};
+    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
-    use std::{env, fs};
 
     fn registry_at(bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Output {
         let mut command = registry_cli().command(bin, args, working_dir);
@@ -32,12 +32,7 @@ mod tests {
     }
 
     fn registry_bin() -> PathBuf {
-        let rel = env::var("REGISTRY_BIN").expect("path env is set");
-        env::current_dir()
-            .map(|cwd| cwd.join(&rel))
-            .ok()
-            .filter(|candidate| candidate.exists())
-            .unwrap_or_else(|| dx_testing::env_file("REGISTRY_BIN"))
+        dx_testing::env_file("REGISTRY_BIN")
     }
 
     fn registry(args: &[&str], working_dir: Option<&Path>) -> Output {

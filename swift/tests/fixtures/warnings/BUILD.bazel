@@ -18,8 +18,8 @@ rust_test(
         "//swift/private/tools:swift",
     ],
     env = {
-        "DX_FIXTURE": "$(rootpath warn.swift.fixture)",
-        "DX_SWIFT": "$(rootpath //swift/private/tools:swift)",
+        "DX_FIXTURE": "$(rlocationpath warn.swift.fixture)",
+        "DX_SWIFT": "$(rlocationpath //swift/private/tools:swift)",
     },
     target_compatible_with = only_on([
         "@platforms//os:linux",

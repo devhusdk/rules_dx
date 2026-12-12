@@ -239,7 +239,7 @@ rust_test(
     srcs = ["native_call_bin_test.rs"],
     data = [":native_call_bin"],
     edition = "2021",
-    env = {"NATIVE_CALL_BIN": "$(rootpath :native_call_bin)"},
+    env = {"NATIVE_CALL_BIN": "$(rlocationpath :native_call_bin)"},
     deps = ["//tools/testing:dx_testing"],
 )
 

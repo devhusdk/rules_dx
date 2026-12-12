@@ -3,17 +3,21 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::process::Command;
 
     fn readelf(flag: &str, library: &str) -> String {
-        let tool = env::var("DX_READELF").expect("DX_READELF");
-        let path = env::var(library).unwrap_or_else(|_| panic!("{library}"));
+        let tool = dx_testing::env_rlocation("DX_READELF");
+        let path = dx_testing::env_file(library);
         let output = Command::new(tool)
-            .args([flag, &path])
+            .arg(flag)
+            .arg(&path)
             .run_output()
             .expect("run llvm-readelf");
-        assert!(output.status.success(), "llvm-readelf {flag} {path} failed");
+        assert!(
+            output.status.success(),
+            "llvm-readelf {flag} {} failed",
+            path.display()
+        );
         String::from_utf8(output.stdout).expect("utf8 output")
     }
 

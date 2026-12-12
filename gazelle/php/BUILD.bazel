@@ -102,8 +102,8 @@ rust_test(
         ":builtins_dump_child",
     ],
     env = {
-        "DX_PHP_BUILTINS_DUMP": "$(rootpath :builtins_dump)",
-        "DX_PHP_BUILTINS_LIST": "$(rootpath builtins.txt)",
+        "DX_PHP_BUILTINS_DUMP": "$(rlocationpath :builtins_dump)",
+        "DX_PHP_BUILTINS_LIST": "$(rlocationpath builtins.txt)",
     },
     deps = ["//tools/testing:dx_testing"],
 )

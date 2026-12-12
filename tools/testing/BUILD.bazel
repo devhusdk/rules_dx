@@ -354,6 +354,7 @@ rust_test(
     name = "locks_test",
     size = "small",
     crate = ":locks",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 rust_binary(

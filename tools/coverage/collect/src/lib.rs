@@ -454,16 +454,10 @@ mod tests {
         );
     }
 
-    fn scratch_dir(name: &str) -> PathBuf {
-        let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-        let dir = base.join(name);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn remove_scratch_removes_a_file() {
-        let file = scratch_dir("remove_scratch_file").join("merged.profdata");
+        let scratch = dx_test_scratch::scratch("dx-collect-file-").unwrap();
+        let file = scratch.path().join("merged.profdata");
         fs::write(&file, "data").unwrap();
         remove_scratch(&file);
         assert!(!file.exists());
@@ -471,7 +465,8 @@ mod tests {
 
     #[test]
     fn remove_scratch_removes_a_directory_tree() {
-        let dir = scratch_dir("remove_scratch_tree").join("profile");
+        let scratch = dx_test_scratch::scratch("dx-collect-tree-").unwrap();
+        let dir = scratch.path().join("profile");
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("nested").join("a.profraw"), "data").unwrap();
         remove_scratch(&dir);
@@ -480,7 +475,8 @@ mod tests {
 
     #[test]
     fn remove_scratch_ignores_a_missing_path() {
-        let missing = scratch_dir("remove_scratch_missing").join("absent");
+        let scratch = dx_test_scratch::scratch("dx-collect-missing-").unwrap();
+        let missing = scratch.path().join("absent");
         remove_scratch(&missing);
         assert!(!missing.exists());
     }

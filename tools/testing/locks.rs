@@ -99,17 +99,10 @@ mod tests {
         }
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = env::var_os("TEST_TMPDIR")
-            .map_or_else(env::temp_dir, PathBuf::from)
-            .join(name);
-        fs::create_dir_all(&dir).expect("scratch");
-        dir
-    }
-
     #[test]
     fn a_fresh_record_fails_on_other_bytes_and_restores_the_checked_in_lock() {
-        let dir = scratch("fresh");
+        let scratch = dx_test_scratch::scratch("dx-locks-fresh-").expect("scratch");
+        let dir = scratch.path();
         let lock = dir.join(LOCK);
         let record = |text: &'static str| {
             let lock_path = lock.clone();
@@ -119,11 +112,11 @@ mod tests {
             }
         };
         fs::write(&lock, "old").expect("lock");
-        fresh(&dir, &record("old")).expect("same bytes");
-        let differs = fresh(&dir, &record("new")).expect_err("other bytes");
+        fresh(dir, &record("old")).expect("same bytes");
+        let differs = fresh(dir, &record("new")).expect_err("other bytes");
         assert!(differs.contains(REFRESH), "{differs}");
         assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
-        let failed = fresh(&dir, &|| Err("bazel failed".to_owned())).expect_err("bazel failed");
+        let failed = fresh(dir, &|| Err("bazel failed".to_owned())).expect_err("bazel failed");
         assert_eq!(failed, "bazel failed");
         assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
     }

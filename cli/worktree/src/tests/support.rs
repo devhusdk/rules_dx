@@ -534,8 +534,8 @@ impl Fixture {
         let main = root.join("repo");
         let cache = root.join("cache");
         let template = template();
-        copy_tree(&template.join("origin.git"), &origin);
-        copy_tree(&template.join("repo"), &main);
+        dx_testing::copy_tree(&template.join("origin.git"), &origin);
+        dx_testing::copy_tree(&template.join("repo"), &main);
         let config = main.join(".git").join("config");
         let text = fs::read_to_string(&config).expect("template config");
         let template_url = config_value(&template.join("origin.git"));
@@ -729,19 +729,6 @@ pub(crate) fn config_value(path: &Path) -> String {
     path.to_string_lossy()
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
-}
-
-pub(crate) fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).expect("copy dir");
-    for found in fs::read_dir(from).expect("read template") {
-        let entry = found.expect("template entry");
-        let target = to.join(entry.file_name());
-        if entry.file_type().expect("entry type").is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            let _unused20 = fs::copy(entry.path(), &target).expect("copy template file");
-        }
-    }
 }
 
 pub(crate) fn who(session: &str, pid: u32) -> Who {

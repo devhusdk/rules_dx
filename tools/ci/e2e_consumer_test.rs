@@ -61,7 +61,7 @@ mod tests {
             let launcher = self.flags.join(" ");
             let host = host_path();
             let mut command = self.case.command(
-                &dx_testing::env_file("DX_BIN"),
+                &dx_testing::dx_binary(),
                 &[("DX_LAUNCHER_BAZEL_FLAGS", &launcher), ("PATH", &host)],
             );
             let _configured = command.current_dir(&dir).args(&args).stdin(Stdio::null());

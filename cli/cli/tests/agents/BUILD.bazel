@@ -19,7 +19,6 @@ rust_test(
     ],
     env = {
         "DX_AGENTS_MD": "$(rootpath //:AGENTS.md)",
-        "DX_BIN": "$(rootpath //cli/cli:dx)",
         "DX_CLAUDE_SETTINGS": "$(rootpath //:.claude/settings.json)",
         "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
     },

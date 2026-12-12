@@ -5,7 +5,7 @@ use core::str;
 use dx_plan::args::parse_with;
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::CommandExt as _;
-use dx_testing::{env_file, resolve_runfiles};
+use dx_testing::{dx_binary, env_file, resolve_runfiles};
 use dx_testing::{read, write};
 use std::env;
 use std::fs;
@@ -22,7 +22,7 @@ fn dx(root: &Path, home: &Path, args: &[&str]) -> Out {
 }
 
 fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) -> Out {
-    let bin = env_file("DX_BIN");
+    let bin = dx_binary();
     let path = dx_testing::fake_generate_bazel_path(
         &home.parent().expect("base").join("fake-bin"),
         &env_file("DX_FAKE_GENERATE"),

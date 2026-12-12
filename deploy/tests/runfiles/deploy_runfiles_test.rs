@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::iter;
     use dx_path::Resolver;
     use dx_test_scratch::scratch;
     use dx_testing::CommandExt as _;
@@ -8,7 +7,6 @@ mod tests {
     use dx_testing::assert_success;
     use dx_testing::exit_codes::stderr;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
-    use std::env;
     use std::fs;
     use std::path::{self, Path, PathBuf};
     use std::process::{Command, Output};
@@ -259,10 +257,7 @@ mod tests {
         let bin = root.join("bin");
         fake_gh(&bin, &marker);
         let out = root.join("out");
-        let path = env::join_paths(
-            iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-        )
-        .expect("PATH");
+        let path = dx_testing::path_prepended([bin]);
         let config = config_for("DX_GITHUB_PROGRAM");
         let run = dx_testing::run(
             &program("DX_GITHUB_PROGRAM"),

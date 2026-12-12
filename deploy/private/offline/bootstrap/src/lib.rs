@@ -449,13 +449,8 @@ fn install(
             want.to_owned(),
         ));
     }
-    #[cfg(unix)]
-    {
-        use std::fs::Permissions;
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&target, Permissions::from_mode(0o755))
-            .map_err(|cause| BootstrapError::Permissions(target.clone(), cause))?;
-    }
+    dx_os_sys_core::fs::set_executable(&target)
+        .map_err(|cause| BootstrapError::Permissions(target.clone(), cause))?;
     Ok(target)
 }
 

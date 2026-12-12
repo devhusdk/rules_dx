@@ -16,8 +16,6 @@ use std::env::consts::EXE_SUFFIX;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::path;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -738,7 +736,6 @@ impl Session {
         );
         let bazel = dir.join("bazel");
         write(&bazel, &script)?;
-        #[cfg(unix)]
         executable(&bazel)?;
         Ok(dir)
     }
@@ -2316,10 +2313,8 @@ pub fn consumer_build(text: &str, repo_name: &str) -> String {
     format!("{}\n", joined.trim_end())
 }
 
-#[cfg(unix)]
 fn executable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, Permissions::from_mode(0o755))
+    dx_os_sys_core::fs::set_executable(path)
         .map_err(|err| format!("cannot mark {} executable: {err}", path.display()))
 }
 
@@ -3013,12 +3008,10 @@ fn run_all(
         .join("bin")
         .join(dx_path::host::host_filename("bazelisk"));
     copy(&found, &bazelisk)?;
-    #[cfg(unix)]
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");
     let shim_path = root.join("bin").join(shim_name(Os::host()));
     write(&shim_path, shim(Os::host()))?;
-    #[cfg(unix)]
     executable(&shim_path)?;
     let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
     let real_home = real_home(

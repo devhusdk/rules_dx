@@ -30,6 +30,7 @@ rust_library(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//deploy/private:dx_deploy_tools",
     ],
@@ -48,6 +49,7 @@ rust_test(
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",

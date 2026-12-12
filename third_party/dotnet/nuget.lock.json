@@ -1684,10 +1684,10 @@
       {
         "archives": [
           {
-            "sha256": "f8bd8dab68027301bd6ec687790780b7def236affd8ad467fd61385ef144d6dc",
+            "sha256": "9589431d649152a932530cdd4899c5941e9d7eb7250e53e8ee7f1d262190bc2e",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/fsharp.compiler.service/43.14.102/fsharp.compiler.service.43.14.102.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/fsharp.compiler.service/43.12.201/fsharp.compiler.service.43.12.201.nupkg"
             ]
           }
         ],
@@ -1705,7 +1705,7 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-YIDuDsaa1gYzligC/cfe/7FRZH/+ZeLzExb1xzeNKMqLUYx1GeTpTjYKMq+fakXoZwo7zcBIdpoHP5q0HS7JHw=="
+          "nuget_sha512": "sha512-fd26LtdYfeAIZuohdSxQ3MDtBd3zOYKFPGW0WbusyL0x1bryBHAdPBIAUk0G6AyYGORjKbE+kwofFAsRwJ3xOA=="
         },
         "name": "FSharp.Compiler.Service",
         "provides": [
@@ -1714,7 +1714,7 @@
           "FSharp.DependencyManager.Nuget",
           "FSharp.DependencyManager.Nuget.resources"
         ],
-        "version": "43.14.102"
+        "version": "43.12.201"
       },
       {
         "archives": [
@@ -1745,10 +1745,10 @@
       {
         "archives": [
           {
-            "sha256": "c08223a9d32beb5282ea43676aa8475fe5dd45b91bd5637c41b9f9f0056b6e3f",
+            "sha256": "373c5d44980bfb9450a549bc63a31cd30eec6a4c6a4e1bfaa87a4ffaed31e71d",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/fsharp.core/11.0.102/fsharp.core.11.0.102.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/fsharp.core/10.1.201/fsharp.core.10.1.201.nupkg"
             ]
           }
         ],
@@ -1757,14 +1757,14 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-ayKaBUwvuY/rNuXn2BKwehjpy87uegj5+ItM1+XgIbFvN+vTMW5PeAKMY+TPhGqdl3TRepf2EUoEYTXZfTnowA=="
+          "nuget_sha512": "sha512-p0vqeLdOwZfjz4hvh8GWjI7jJSX2UPqXIlW0Odn2+oJZx14jY2lBhwppbrtujcfSt6nNJRBVU4n068AUezaHdw=="
         },
         "name": "FSharp.Core",
         "provides": [
           "FSharp.Core",
           "FSharp.Core.resources"
         ],
-        "version": "11.0.102"
+        "version": "10.1.201"
       },
       {
         "archives": [
@@ -1829,10 +1829,10 @@
       {
         "archives": [
           {
-            "sha256": "32fa778482cad26bf1840c796f926a0be8c7f09f9a2d2300936dd9fea56228d1",
+            "sha256": "63ad3a7a6ca227e6604b9347e7bf16511c9269573fca8d8e03bad66ce1f9ee30",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo/0.76.0/ionide.projinfo.0.76.0.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo/0.70.2/ionide.projinfo.0.70.2.nupkg"
             ]
           }
         ],
@@ -1845,21 +1845,21 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-XNcS/69+pQxA0bwp/Ie7P+l7QioI9P0BZgiZelOKKVm8ijAnTbgxb1sbqL2uXXBPfQWbfT1ZTiyexyyhChOngw=="
+          "nuget_sha512": "sha512-cY6WybDVY9YyT7i6fMtbVfAhVRuG9L4CdnA0vaxP34y9cgDMRHTR6NU1vkAeNNQZWsY7kBXoyTP3Xlsk7oFb9g=="
         },
         "name": "Ionide.ProjInfo",
         "provides": [
           "Ionide.ProjInfo"
         ],
-        "version": "0.76.0"
+        "version": "0.70.2"
       },
       {
         "archives": [
           {
-            "sha256": "f2456bcb2083a171f6eacc197901513f7ccb963fb6eca07ab5c66a978ee03266",
+            "sha256": "b9f0e4bf3b50642b464dd7a0b081486e2c564ef209c26370862b3691bd8e154f",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo.fcs/0.76.0/ionide.projinfo.fcs.0.76.0.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo.fcs/0.70.2/ionide.projinfo.fcs.0.70.2.nupkg"
             ]
           }
         ],
@@ -1872,21 +1872,21 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-Wz1XVKD3hFfi8u4bu+QcNeCR66PBB6YggtqGqVLpN8IZAJoS60XFRbXdGIKfd1Q02VtQJr+WaHR9KfuVenggQA=="
+          "nuget_sha512": "sha512-FdZ/xi/WkweWPO7VYBQopRIMvp+YoXthd4x5wGiyQSIcMcF/8+KcDQl91YOMCGcfwzWdaeEHe2xwi5VsPHFQSA=="
         },
         "name": "Ionide.ProjInfo.FCS",
         "provides": [
           "Ionide.ProjInfo.FCS"
         ],
-        "version": "0.76.0"
+        "version": "0.70.2"
       },
       {
         "archives": [
           {
-            "sha256": "b46f9c3ef9f195b7cd133bc0b57bfb83072b51eccf6b6326422058cd81f09bc2",
+            "sha256": "dc2faf9fb44e8065b18da1da00269410d61c02df6362b9eab8179b4367a8d72d",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo.projectsystem/0.76.0/ionide.projinfo.projectsystem.0.76.0.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/ionide.projinfo.projectsystem/0.70.2/ionide.projinfo.projectsystem.0.70.2.nupkg"
             ]
           }
         ],
@@ -1899,13 +1899,13 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-5UloVguzwFF7nXdK9cmn46trRWfp0hXYQOfcH/1tII5pOG2T4tZ1YFFK71Y7RC9j3fpkHBsNbxIB7iwtLP45BA=="
+          "nuget_sha512": "sha512-dkP8L6yAN7xC5fpILbGOhT2NAVBRkvw6dSDVBShp7UTPMGU9H0UrgbmT1hUQjsDM6/wHFrB2Rmr3IJOQh+ctlw=="
         },
         "name": "Ionide.ProjInfo.ProjectSystem",
         "provides": [
           "Ionide.ProjInfo.ProjectSystem"
         ],
-        "version": "0.76.0"
+        "version": "0.70.2"
       },
       {
         "archives": [
@@ -4616,8 +4616,8 @@
     ]
   },
   "inputs": {
-    "paket.dependencies": "f2f9bdb956a748ca6eeea65f362fc774caf2224b746d374c62506cd5983a3809",
-    "paket.lock": "505deadd603388a65af1510aa6bee7596b33e70578a53f2c5a30dce09d930dd2"
+    "paket.dependencies": "97ee8545b9184885f76414ac9d0040e4918f63e456968a091c868f67e081549c",
+    "paket.lock": "650ecd058b0809f86ce409757b96aa52624ae37a7bb8546ca457ef49ee8bb939"
   },
   "packages": [],
   "schema": 1

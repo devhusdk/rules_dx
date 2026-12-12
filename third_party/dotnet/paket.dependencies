@@ -23,11 +23,11 @@ source https://api.nuget.org/v3/index.json
 framework: net10.0
 
 nuget FSharpLint.Core 0.27.2
-nuget FSharp.Compiler.Service 43.14.102
-nuget FSharp.Core 11.0.102
-nuget Ionide.ProjInfo 0.76.0
-nuget Ionide.ProjInfo.FCS 0.76.0
-nuget Ionide.ProjInfo.ProjectSystem 0.76.0
+nuget FSharp.Compiler.Service 43.12.201
+nuget FSharp.Core 10.1.201
+nuget Ionide.ProjInfo 0.70.2
+nuget Ionide.ProjInfo.FCS 0.70.2
+nuget Ionide.ProjInfo.ProjectSystem 0.70.2
 nuget Microsoft.Build 18.9.6
 nuget Microsoft.Build.Framework 18.9.6
 nuget Microsoft.Build.Tasks.Core 18.9.6

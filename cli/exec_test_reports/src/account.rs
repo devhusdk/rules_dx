@@ -543,6 +543,8 @@ pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) 
         shard: Some(result.shard),
         attempt: Some(result.attempt),
         duration_millis: result.duration_millis,
+        size: result.size.clone(),
+        timeout_seconds: result.timeout_seconds,
         ..TestOutcome::default()
     }
 }

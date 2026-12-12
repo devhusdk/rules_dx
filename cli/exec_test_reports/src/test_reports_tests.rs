@@ -224,7 +224,9 @@ fn parse_cases_stamps_run_and_configuration() {
         status: Some("PASSED".to_owned()),
         cached_locally: None,
         duration_millis: None,
+        size: None,
         strategy: None,
+        timeout_seconds: None,
         files: Vec::new(),
     };
     let cases = super::parse_cases(&result, MINIMAL_TEST_XML.as_bytes()).expect("cases");
@@ -408,7 +410,9 @@ fn coverage_run(statuses: &[(&str, &str)]) -> TestEvents {
                     status: Some((*status).to_owned()),
                     cached_locally: None,
                     duration_millis: None,
+                    size: None,
                     strategy: None,
+                    timeout_seconds: None,
                     files: vec![dx_bep::TestResultFile {
                         name: "coverage.dat".to_owned(),
                         exec_path: Path::new("bazel-testlogs")

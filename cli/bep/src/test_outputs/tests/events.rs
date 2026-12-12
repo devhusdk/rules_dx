@@ -248,3 +248,22 @@ fn a_test_result_without_outputs_still_counts() {
     assert_eq!(events.results.len(), 1);
     assert_eq!(events.results[0].files, Vec::<TestResultFile>::new());
 }
+
+#[test]
+fn events_carry_the_test_size_and_timeout_of_each_result() {
+    let stream = [
+        r#"{"id":{"targetConfigured":{"label":"//a:t"}},"configured":{"testSize":"LARGE"}}"#.to_owned(),
+        r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":true,"testTimeout":"900s"}}"#.to_owned(),
+        test_result("//a:t", &[("test.xml", &out_uri("a.xml"))]),
+        test_result("//a:other", &[("test.xml", &out_uri("b.xml"))]),
+    ]
+    .join("\n");
+    let events = collect_test_events(bep(&stream), || None).expect("events");
+    let plain = &events.results[0];
+    assert_eq!(plain.label, "//a:other");
+    assert_eq!((plain.size.as_deref(), plain.timeout_seconds), (None, None));
+    let sized = &events.results[1];
+    assert_eq!(sized.label, "//a:t");
+    assert_eq!(sized.size.as_deref(), Some("large"));
+    assert_eq!(sized.timeout_seconds, Some(900));
+}

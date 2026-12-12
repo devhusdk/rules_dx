@@ -162,6 +162,8 @@ fn outcome_fields(
         let _unused106 = map.insert("final".to_owned(), Value::Bool(false));
     }
     opt_u64(map, "duration_millis", outcome.duration_millis);
+    opt_str(map, "size", outcome.size.as_ref());
+    opt_u64(map, "timeout_seconds", outcome.timeout_seconds);
     opt_u64(map, "cases_total", outcome.cases_total);
     opt_u64(map, "cases_failed", outcome.cases_failed.filter(|n| *n > 0));
     opt_u64(map, "cases_error", outcome.cases_error.filter(|n| *n > 0));

@@ -9,6 +9,7 @@ dx check --apply --affected
 dx check --apply //pkg/...
 dx check --diff //pkg/...
 dx check --output json --report sarif=out.sarif //pkg/...
+dx check --affected --report results=results.json
 ```
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
@@ -16,7 +17,7 @@ dx check --output json --report sarif=out.sarif //pkg/...
 ## Usage
 
 ```text
-dx check [--here] [--coverage] [--affected [--since <ref>|--base <ref>] [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources=<dest>] [scope...] [-- bazel-options...]
+dx check [--here] [--coverage] [--affected [--since <ref>|--base <ref>] [--plan-only] [--lint-scope direct|closure]] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -41,6 +42,7 @@ Args after `--` go to Bazel.
 | `--report sarif=<dest>` | Merge the `lint` and `typecheck` findings into one SARIF file. Repeatable. `-` (stdout) is rejected. |
 | `--report lcov=<dest>` | With `--coverage`, write the lcov report of the coverage phase. Without `--coverage`, exits `2`. |
 | `--report sources=<dest>` | With `--coverage`, write the coverage sources report of the coverage phase. Without `--coverage`, exits `2`. |
+| `--report results=<dest>` | Write the test results of the `test` phase, with each test's time, shard, size and timeout. With the `coverage` phase, its results go to `<dest>` with `.coverage` before the extension. Not written when no tests run. `-` (stdout) is rejected. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
 | `-q, --quiet` | Hide summaries, phase lines and the BES results line. |
@@ -133,6 +135,8 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 `--report sarif=<dest>` writes one SARIF file with the `lint` and `typecheck` findings. Results carry `partialFingerprints`, `ruleIndex` and `fixes`. A phase that ran but left no readable SARIF is a `collection_failed` error and marks the report incomplete.
 
 `--report lcov=<dest>` and `--report sources=<dest>` write the reports of the `coverage` phase, as in [`dx coverage`](build-test-coverage.md). Without a `coverage` phase, they are not written.
+
+`--report results=<dest>` writes the `results` report of the `test` phase, as in [`dx test`](build-test-coverage.md#reports). The `coverage` phase writes its own file next to it, named with `.coverage` before the extension. A phase that runs no tests writes no file.
 
 ## Exit codes
 

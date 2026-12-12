@@ -56,8 +56,22 @@ jobs:
       - name: dx check
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+          DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
           SCOPE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '--affected --base=HEAD^1' || (matrix.platform == 'linux_x86_64' && '--coverage' || ' ') }}
         run: tools/ci/check.sh
+      - name: Summarize the slowest tests
+        if: ${{ always() }}
+        env:
+          DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
+        run: |
+          mkdir -p "${DX_RESULTS_DIR}"
+          tools/ci/test_timings.sh "${DX_RESULTS_DIR}" 25 >> "${GITHUB_STEP_SUMMARY}"
+      - name: Upload the test timings
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-scanned
+        with:
+          name: test-timings-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dx-test-results
       - name: Check the Bazel profiles hold no secret
         id: scan-profiles
         if: ${{ always() }}

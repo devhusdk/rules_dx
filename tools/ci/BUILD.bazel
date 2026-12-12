@@ -535,6 +535,7 @@ rust_test(
     crate_root = "check_forwarding_test.rs",
     data = [
         "check.sh",
+        "test_timings.sh",
         "//.github:workflows",
     ],
     env = {"DX_WORKFLOWS": "$(rootpaths //.github:workflows)"},
@@ -578,6 +579,23 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "test_timings_test",
+    size = "small",
+    srcs = ["test_timings_test.rs"],
+    crate_name = "test_timings_test",
+    crate_root = "test_timings_test.rs",
+    data = ["test_timings.sh"],
+    env = {
+        "DX_TEST_TIMINGS_SCRIPT": "$(rootpath test_timings.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 foreign_repos_test(
     name = "foreign_repos_flipped",
     foreign = foreign_repos("macos"),
@@ -598,6 +616,7 @@ real_source_target(
     shell_srcs = [
         "check.sh",
         "small_arm_mac.sh",
+        "test_timings.sh",
     ],
     tags = [
         "corpus",

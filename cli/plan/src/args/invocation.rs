@@ -477,7 +477,36 @@ impl Invocation {
             .iter()
             .filter(|report| matches!(report.format.as_str(), "lcov" | "sources"))
             .cloned()
+            .chain(self.results_reports(".coverage"))
             .collect()
+    }
+
+    fn test_reports(&self) -> Vec<ReportRequest> {
+        self.reports
+            .iter()
+            .filter(|report| report.format == "results")
+            .cloned()
+            .collect()
+    }
+
+    fn results_reports(&self, infix: &str) -> impl Iterator<Item = ReportRequest> {
+        self.reports
+            .iter()
+            .filter(|report| report.format == "results")
+            .map(move |report| {
+                let path = Path::new(&report.destination);
+                let stem = path
+                    .file_stem()
+                    .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+                let name = path.extension().map_or_else(
+                    || format!("{stem}{infix}"),
+                    |extension| format!("{stem}{infix}.{}", extension.to_string_lossy()),
+                );
+                ReportRequest {
+                    format: report.format.clone(),
+                    destination: path.with_file_name(name).to_string_lossy().into_owned(),
+                }
+            })
     }
 
     #[inline]
@@ -626,7 +655,7 @@ impl Invocation {
                 self.test_phase(
                     Command::Test,
                     &handoff.tests,
-                    Vec::new(),
+                    self.test_reports(),
                     self.bazel_options.clone(),
                 ),
                 self.test_phase(
@@ -644,7 +673,7 @@ impl Invocation {
                                 self.test_phase(
                                     Command::Test,
                                     &self.targets,
-                                    Vec::new(),
+                                    self.test_reports(),
                                     self.bazel_options.clone(),
                                 ),
                                 None,
@@ -655,7 +684,7 @@ impl Invocation {
                                 self.test_phase(
                                     Command::Test,
                                     &self.targets,
-                                    Vec::new(),
+                                    self.test_reports(),
                                     test_options,
                                 ),
                                 self.test_phase(
@@ -675,7 +704,7 @@ impl Invocation {
                 self.test_phase(
                     Command::Test,
                     &self.targets,
-                    Vec::new(),
+                    self.test_reports(),
                     self.bazel_options.clone(),
                 ),
                 None,
@@ -1042,6 +1071,36 @@ mod tests {
                 "--test_tag_filters=-audit,-{}",
                 COVERAGE_EXCLUDED_TAGS.join(",-")
             )]
+        );
+    }
+
+    #[test]
+    fn results_report_goes_to_both_test_phases_under_distinct_paths() {
+        let mut check = invocation_for(Command::Check, &["//a:x"]);
+        check.reports = vec![ReportRequest {
+            format: "results".to_owned(),
+            destination: "out/timings.json".to_owned(),
+        }];
+        check.affected_handoff = Some(AffectedHandoff {
+            tests: vec!["//a:plain_test".to_owned()],
+            coverage_tests: vec!["//a:x_test".to_owned()],
+            ..AffectedHandoff::default()
+        });
+        let request = check.umbrella_request().expect("umbrella");
+        let destinations = |phase: &Invocation| {
+            phase
+                .reports
+                .iter()
+                .map(|report| report.destination.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            destinations(&request.test.expect("test phase")),
+            ["out/timings.json"]
+        );
+        assert_eq!(
+            destinations(&request.coverage.expect("coverage phase")),
+            ["out/timings.coverage.json"]
         );
     }
 

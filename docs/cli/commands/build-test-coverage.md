@@ -195,7 +195,7 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 | Report | Commands | Content |
 | --- | --- | --- |
 | `junit` | `test` | JUnit XML. |
-| `results` | `test`, `coverage` | JSON with every test result. |
+| `results` | `check`, `test`, `coverage` | JSON with every test result. |
 | `failures` | `build`, `test`, `coverage` | JSON with this run's failures. Written on success with an empty list. |
 | `lcov` | `coverage` | Combined LCOV. |
 | `sources` | `coverage` | JSON with the owned, absent, and orphan sources. |
@@ -205,7 +205,7 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 - Two reports with the same path fail before anything runs.
 - With `--output=json` and no `results` report, `dx test` writes `.dx/local/results.json`.
 
-The `results` file has `record_version`, `exit_code`, `run_id`, `complete`, and `results`. `run_id` matches `command_finished.run_id`.
+The `results` file has `record_version`, `exit_code`, `run_id`, `complete`, and `results`. `run_id` matches `command_finished.run_id`. Each result has `target`, `outcome`, `shard`, `duration_millis`, and, when Bazel reports them, `size` (`small`, `medium`, `large` or `enormous`) and `timeout_seconds`. A cached result keeps the time of the run that produced it.
 
 The `failures` file has `record_version`, `exit_code`, `complete`, `truncated`, `failures_omitted`, and `failures`. When the build events are cut short or unreadable, it adds `problem` with the reason and sets `complete` to `false`. It lists at most 200 failures. `failures_omitted` counts the rest, and any omitted failure sets `complete` to `false`.
 

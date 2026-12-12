@@ -14,6 +14,7 @@ java_import(
 java_binary(
     name = "google_java_format",
     jvm_flags = [
+        "-Xmx384m",
         "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
         "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
         "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
@@ -38,19 +39,24 @@ java_binary(
 
 java_binary(
     name = "pmd",
+    jvm_flags = ["-Xmx384m"],
     main_class = "net.sourceforge.pmd.cli.PmdCli",
     runtime_deps = ["@jvm_pmd_dist//:lib"],
 )
 
 java_binary(
     name = "scalafix",
-    jvm_flags = ["--sun-misc-unsafe-memory-access=allow"],
+    jvm_flags = [
+        "-Xmx384m",
+        "--sun-misc-unsafe-memory-access=allow",
+    ],
     main_class = "scalafix.cli.Cli",
     runtime_deps = ["@dx_scalafix//:ch_epfl_scala_scalafix_cli_2_13_18"],
 )
 
 java_binary(
     name = "spotbugs",
+    jvm_flags = ["-Xmx384m"],
     main_class = "edu.umd.cs.findbugs.LaunchAppropriateUI",
     runtime_deps = ["@jvm_spotbugs_dist//:lib"],
 )
@@ -62,6 +68,7 @@ java_import(
 
 java_binary(
     name = "ktfmt",
+    jvm_flags = ["-Xmx384m"],
     main_class = "com.facebook.ktfmt.cli.Main",
     runtime_deps = [":ktfmt_import"],
 )
@@ -73,7 +80,10 @@ java_import(
 
 java_binary(
     name = "detekt",
-    jvm_flags = ["--sun-misc-unsafe-memory-access=allow"],
+    jvm_flags = [
+        "-Xmx384m",
+        "--sun-misc-unsafe-memory-access=allow",
+    ],
     main_class = "io.gitlab.arturbosch.detekt.cli.Main",
     runtime_deps = [":detekt_import"],
 )

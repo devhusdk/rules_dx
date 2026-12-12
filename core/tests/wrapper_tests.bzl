@@ -1,7 +1,7 @@
 """Unit tests proving optional-provider forwarding warns instead of silently skipping."""
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
-load("//core:resources.bzl", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
+load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_test_resource_tags", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_quality_srcs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
@@ -806,6 +806,8 @@ def wrapper_symlink_naming_tests(name):
         ],
     )
 
+_SMALLEST_CI_BUDGET_MB = 1400
+
 def wrapper_resource_tags_tests(name):
     starlark_test(
         name = name,
@@ -932,7 +934,29 @@ def wrapper_resource_tags_tests(name):
                     dx_quality_resource_set(["light", "heavy"])("linux", 0),
                     dx_quality_resource_set(["medium", "light"])("linux", 0),
                 ],
-                [{"cpu": 2, "memory": 2048}, {"cpu": 1, "memory": 1024}],
+                [{"cpu": 2, "memory": 768}, {"cpu": 1, "memory": 512}],
+            ),
+            expect_equal(
+                "medium and heavy quality actions grow on macOS",
+                [
+                    dx_quality_resource_set(["medium"])("osx", 0),
+                    dx_quality_resource_set(["heavy"])("osx", 0),
+                ],
+                [{"cpu": 1, "memory": 1024}, {"cpu": 2, "memory": 1280}],
+            ),
+            expect_equal(
+                "no quality tier reserves more than the smallest CI budget on any host",
+                [
+                    tier + "/" + host
+                    for tier in DX_QUALITY_TIERS
+                    for host in ["linux", "osx", "windows"]
+                    if dx_quality_resource_set([tier])(host, 0)["memory"] > _SMALLEST_CI_BUDGET_MB
+                ] + [
+                    "syntax/" + host
+                    for host in ["linux", "osx", "windows"]
+                    if dx_syntax_resources(host, 0)["memory"] > _SMALLEST_CI_BUDGET_MB
+                ],
+                [],
             ),
             expect_equal(
                 "quality actions with no launched tool are light",

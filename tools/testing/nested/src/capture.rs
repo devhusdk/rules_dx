@@ -1,0 +1,105 @@
+use crate::command::command_head;
+use core::time::Duration;
+use dx_path::host::Os;
+#[cfg(unix)]
+use dx_process_core::lifecycle::Exit;
+use dx_testing::Run;
+use std::env;
+#[cfg(windows)]
+use std::process;
+use std::process::Command;
+#[cfg(unix)]
+use std::process::ExitStatus;
+use std::time::Instant;
+
+pub(crate) const fn call_deadline_floor(os: Os) -> Duration {
+    Duration::from_secs(match os {
+        Os::Windows => 1500,
+        _ => 300,
+    })
+}
+
+const CALL_DEADLINE_MARGIN: Duration = Duration::from_secs(30);
+
+pub(crate) fn call_deadline(os: Os, test_timeout: Option<&str>) -> Duration {
+    let floor = call_deadline_floor(os);
+    test_timeout
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .map(|secs| Duration::from_secs(secs).saturating_sub(CALL_DEADLINE_MARGIN))
+        .map_or(floor, |limit| limit.max(floor))
+}
+
+fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> {
+    use dx_process_core::lifecycle::{
+        CapturePolicy, ChildOutcome, CleanupBudget, Descendants, run_command_until,
+    };
+    let outcome = run_command_until(
+        command,
+        &CapturePolicy::new(usize::MAX),
+        limit,
+        Descendants::Detachable,
+        CleanupBudget::STANDARD,
+        &|| None,
+    )
+    .map_err(|error| format!("{command:?} did not start: {error}"))?;
+    match outcome {
+        ChildOutcome::Finished {
+            exit,
+            stdout,
+            stderr,
+        } => Ok(Run {
+            status: exit_status(exit),
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        }),
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } | _ => Err(format!(
+            "{command:?} did not finish within {}s and was stopped",
+            limit.as_secs()
+        )),
+    }
+}
+
+#[cfg(unix)]
+fn exit_status(exit: Exit) -> ExitStatus {
+    use std::os::unix::process::ExitStatusExt as _;
+    match exit {
+        Exit::Code(code) => ExitStatus::from_raw((code & 0xff) << 8i32),
+        Exit::Signal(signal) => ExitStatus::from_raw(signal),
+        _ => ExitStatus::from_raw(1i32 << 8i32),
+    }
+}
+
+#[cfg(windows)]
+fn exit_status(exit: dx_process_core::lifecycle::Exit) -> process::ExitStatus {
+    use std::os::windows::process::ExitStatusExt as _;
+    let code = exit.code().unwrap_or(1);
+    process::ExitStatus::from_raw(code.cast_unsigned())
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn capture(mut command: Command, what: &str) -> Run {
+    let limit = call_deadline(Os::host(), env::var("TEST_TIMEOUT").ok().as_deref());
+    let head = command_head(&command);
+    let started = Instant::now();
+    let run = output_within(&mut command, limit);
+    eprintln!(
+        "nested {what}: {:.1}s: {head}",
+        started.elapsed().as_secs_f64()
+    );
+    if let Ok(done) = &run
+        && let Some(summary) = process_summary(&done.combined())
+    {
+        eprintln!("nested {what}: {summary}");
+    }
+    run.unwrap_or_else(|error| panic!("run {what}: {error}"))
+}
+
+#[must_use]
+fn process_summary(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .rev()
+        .find(|line| line.starts_with("INFO: ") && line.contains(" processes: "))
+}

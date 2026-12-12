@@ -4,8 +4,11 @@ use dx_testing::CommandExt as _;
 use std::env;
 use std::process::{self, Command};
 
-fn installed_target(link: &Path) -> PathBuf {
-    fs::canonicalize(fs::read_link(link).expect("installed link")).expect("installed target")
+fn assert_installed_as(link: &Path, target: &Path) {
+    assert_eq!(
+        fs::read(link).expect("installed bytes"),
+        fs::read(target).expect("target bytes")
+    );
 }
 
 fn plan(bin_name: &str, owner: &str) -> ToolPlan {
@@ -29,7 +32,7 @@ fn write_staged(root: &Path, tools: &[(&str, &str, &[&str])]) -> (PathBuf, PathB
         dx_testing::copy_executable(&dx_testing::env_file("DX_STUB_TOOL"), &real);
         for host in hosts {
             dx_atomic_fs::discard_file(staged_bin.join(host));
-            symlink_file(&real, &staged_bin.join(host)).expect("stage link");
+            link_entry(&real, &staged_bin.join(host), host::Os::host()).expect("stage link");
         }
         let host_list = hosts
             .iter()
@@ -64,7 +67,7 @@ fn options(root: &Path, staged_bin: PathBuf, metadata: PathBuf) -> RefreshOption
 }
 
 fn refresh_ok(options: &RefreshOptions) -> RefreshOutcome {
-    refresh(options, &probe_symlink).expect("refresh succeeds")
+    refresh(options).expect("refresh succeeds")
 }
 
 #[test]
@@ -346,9 +349,6 @@ fn error_display_names_every_variant() {
             path: dir,
             reason: "r".to_owned(),
         },
-        EnvError::SymlinkUnsupported {
-            detail: "d".to_owned(),
-        },
         EnvError::Install {
             reason: "r".to_owned(),
         },
@@ -392,7 +392,7 @@ fn workspace_missing() {
     let mut opts = options(&root, staged_bin, metadata);
     opts.workspace_root = root.join("no-such-dir");
     assert!(matches!(
-        refresh(&opts, &probe_symlink),
+        refresh(&opts),
         Err(EnvError::WorkspaceRoot { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
@@ -405,12 +405,12 @@ fn staged_inputs_fail_before_workspace_mutation() {
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let missing_metadata = options(&root, staged_bin, root.join("nope.json"));
     assert!(matches!(
-        refresh(&missing_metadata, &probe_symlink),
+        refresh(&missing_metadata),
         Err(EnvError::Staged { .. })
     ));
     let missing_bin = options(&root, root.join("nope"), metadata);
     assert!(matches!(
-        refresh(&missing_bin, &probe_symlink),
+        refresh(&missing_bin),
         Err(EnvError::Staged { .. })
     ));
     assert!(!root.join("ws").join(".dx").exists());
@@ -425,16 +425,10 @@ fn staged_rejects_non_link_and_dangling() {
     fs::remove_file(staged_bin.join("a")).expect("remove link");
     fs::write(staged_bin.join("a"), "regular file, not a link").expect("clobber link");
     let opts = options(&root, staged_bin.clone(), metadata);
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Staged { .. })));
     fs::remove_file(staged_bin.join("a")).expect("remove clobber");
-    symlink_file(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { .. })
-    ));
+    link_dir(&root.join("dangling-target"), &staged_bin.join("a")).expect("dangling link");
+    assert!(matches!(refresh(&opts), Err(EnvError::Staged { .. })));
     assert_ne!(
         parse_staged(&text, false).expect("valid metadata"),
         Vec::<ToolPlan>::new()
@@ -450,10 +444,7 @@ fn fresh_install_noop_and_replacement() {
     let opts = options(&root, staged_bin, metadata);
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
     let bin = state::local_dir(&root.join("ws")).join("bin");
-    assert_eq!(
-        installed_target(&bin.join("a")),
-        fs::canonicalize(root.join("targets").join("alpha")).expect("canonical target")
-    );
+    assert_installed_as(&bin.join("a"), &root.join("targets").join("alpha"));
     assert_eq!(refresh_ok(&opts), RefreshOutcome::AlreadyCurrent);
     let (next_bin, next_metadata, _) = write_staged(
         &root,
@@ -482,10 +473,7 @@ fn workspace_path_with_spaces_installs() {
     opts.os = env::consts::OS;
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
     let link = state::local_dir(&root.join("ws")).join("bin").join(&host);
-    assert_eq!(
-        installed_target(&link),
-        fs::canonicalize(&target).expect("canonical target")
-    );
+    assert_installed_as(&link, &target);
     let output = Command::new(&link)
         .run_output()
         .expect("run installed tool");
@@ -518,7 +506,7 @@ fn missing_link_is_repaired() {
 fn dangling_link_is_repaired() {
     let (scratch, bin, opts) = installed_fixture("dx-env-test-dangling-");
     fs::remove_file(bin.join("a")).expect("remove link");
-    symlink_file(&scratch.path().join("gone"), &bin.join("a")).expect("dangling link");
+    link_dir(&scratch.path().join("gone"), &bin.join("a")).expect("dangling link");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
     assert!(bin.join("a").exists());
 }
@@ -529,12 +517,9 @@ fn changed_target_is_repaired() {
     let other = scratch.path().join("other");
     fs::write(&other, "x").expect("other target");
     fs::remove_file(bin.join("a")).expect("remove link");
-    symlink_file(&other, &bin.join("a")).expect("stale link");
+    link_entry(&other, &bin.join("a"), host::Os::host()).expect("stale link");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
-    assert_eq!(
-        installed_target(&bin.join("a")),
-        fs::canonicalize(scratch.path().join("targets").join("a")).expect("target")
-    );
+    assert_installed_as(&bin.join("a"), &scratch.path().join("targets").join("a"));
 }
 
 #[test]
@@ -545,12 +530,14 @@ fn moved_output_base_is_repaired() {
     fs::create_dir_all(&moved).expect("targets2");
     fs::write(moved.join("a"), "x").expect("new a");
     fs::remove_file(opts.staged_bin.join("a")).expect("remove staged");
-    symlink_file(&moved.join("a"), &opts.staged_bin.join("a")).expect("restage");
+    link_entry(
+        &moved.join("a"),
+        &opts.staged_bin.join("a"),
+        host::Os::host(),
+    )
+    .expect("restage");
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledReplacement);
-    assert_eq!(
-        installed_target(&bin.join("a")),
-        fs::canonicalize(moved.join("a")).expect("canonical")
-    );
+    assert_installed_as(&bin.join("a"), &moved.join("a"));
 }
 
 #[test]
@@ -558,7 +545,7 @@ fn foreign_entry_refuses_without_mutation() {
     let (_scratch, bin, opts) = installed_fixture("dx-env-test-foreign-");
     fs::write(bin.join("stray"), "mine").expect("stray");
     fs::remove_file(bin.join("b")).expect("remove link");
-    let error = refresh(&opts, &probe_symlink).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Unmanaged { detail, .. } if detail.contains("stray")
@@ -572,10 +559,7 @@ fn failed_repair_keeps_installed_tree() {
     let (scratch, bin, opts) = installed_fixture("dx-env-test-failed-repair-");
     fs::remove_file(bin.join("b")).expect("remove link");
     fs::remove_file(opts.staged_bin.join("b")).expect("break staged");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Staged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Staged { .. })));
     assert!(bin.join("a").exists());
     assert!(bin.join(MARKER_FILE_NAME).exists());
     drop(scratch);
@@ -585,10 +569,7 @@ fn failed_repair_keeps_installed_tree() {
 fn corrupt_marker_on_installed_tree_refuses() {
     let (_scratch, bin, opts) = installed_fixture("dx-env-test-corrupt-");
     fs::write(bin.join(MARKER_FILE_NAME), b"garbage").expect("corrupt");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Unmanaged { .. })));
     assert!(bin.join("a").exists());
 }
 
@@ -617,31 +598,22 @@ fn unmanaged_states_refuse_without_mutation() {
     fs::create_dir_all(&dx).expect("dx dir");
 
     fs::write(dx.join("bin"), "not a directory").expect("file bin");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Unmanaged { .. })));
     assert_eq!(
         fs::read(dx.join("bin")).expect("untouched"),
         b"not a directory".to_vec()
     );
     fs::remove_file(dx.join("bin")).expect("remove file bin");
 
-    symlink_file(&root.join("elsewhere"), &dx.join("bin")).expect("symlink bin");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { .. })
-    ));
-    fs::remove_file(dx.join("bin")).expect("remove symlink bin");
+    link_dir(&root.join("elsewhere"), &dx.join("bin")).expect("symlink bin");
+    assert!(matches!(refresh(&opts), Err(EnvError::Unmanaged { .. })));
+    dx_atomic_fs::managed::remove_managed(&dx.join("bin")).expect("remove symlink bin");
 
     fs::create_dir_all(dx.join("bin")).expect("bare bin dir");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Unmanaged { .. })));
 
     fs::write(dx.join("bin").join(MARKER_FILE_NAME), b"garbage").expect("garbage marker");
-    let error = refresh(&opts, &probe_symlink).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(error, EnvError::Unmanaged { .. }));
     assert!(matches!(
         error,
@@ -650,10 +622,7 @@ fn unmanaged_states_refuse_without_mutation() {
 
     fs::remove_file(dx.join("bin").join(MARKER_FILE_NAME)).expect("remove garbage");
     fs::create_dir_all(dx.join("bin").join(MARKER_FILE_NAME)).expect("marker dir");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Unmanaged { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::Unmanaged { .. })));
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -664,13 +633,10 @@ fn stale_prev_undeletable_reports_install() {
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Ok(RefreshOutcome::InstalledFresh)
-    ));
+    assert!(matches!(refresh(&opts), Ok(RefreshOutcome::InstalledFresh)));
     let dx = state::local_dir(&root.join("ws"));
     fs::write(dx.join(PREV_DIR_NAME), b"").expect("stale prev");
-    let error = refresh(&opts, &|_: &Path| Ok(())).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale")
@@ -688,7 +654,7 @@ fn stale_stage_undeletable_reports_install() {
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
     fs::write(dx.join(STAGE_DIR_NAME), b"").expect("stale stage");
-    let error = refresh(&opts, &|_: &Path| Ok(())).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale staging")
@@ -714,15 +680,12 @@ fn stale_prev_undeletable_reports_install() {
     let root = scratch.path().to_path_buf();
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Ok(RefreshOutcome::InstalledFresh)
-    ));
+    assert!(matches!(refresh(&opts), Ok(RefreshOutcome::InstalledFresh)));
     let dx = state::local_dir(&root.join("ws"));
     let prev = dx.join(PREV_DIR_NAME);
     fs::create_dir_all(&prev).expect("stale prev");
     let held = hold_open(&prev.join("held.txt"));
-    let error = refresh(&opts, &|_: &Path| Ok(())).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale")
@@ -742,7 +705,7 @@ fn stale_stage_undeletable_reports_install() {
     let stage = dx.join(STAGE_DIR_NAME);
     fs::create_dir_all(&stage).expect("stale stage");
     let held = hold_open(&stage.join("held.txt"));
-    let error = refresh(&opts, &|_: &Path| Ok(())).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot clear stale staging")
@@ -763,6 +726,7 @@ fn duplicate_host_name_reports_install() {
         &root.join("stage"),
         &[("dup".to_owned(), target_a), ("dup".to_owned(), target_b)],
         &[7u8; 32],
+        host::Os::Linux,
     )
     .unwrap_err();
     assert!(matches!(
@@ -783,6 +747,7 @@ fn marker_named_host_leaves_its_target_intact() {
         &root.join("stage"),
         &[(MARKER_FILE_NAME.to_owned(), target.clone())],
         &[7u8; 32],
+        host::Os::Linux,
     )
     .unwrap_err();
     assert!(matches!(
@@ -835,7 +800,7 @@ fn busy_lock_fails_after_deadline() {
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let mut opts = options(&root, staged_bin, metadata);
     opts.lock_timeout = Duration::from_millis(1);
-    let error = refresh(&opts, &probe_symlink).unwrap_err();
+    let error = refresh(&opts).unwrap_err();
     assert!(matches!(error, EnvError::Busy { .. }));
     let pid = format!("pid {}", process::id());
     let text = error.to_string();
@@ -843,11 +808,6 @@ fn busy_lock_fails_after_deadline() {
     assert!(
         text.ends_with("wait for it to finish, then retry"),
         "{text}"
-    );
-    assert!(
-        !state::local_dir(&root.join("ws"))
-            .join("symlink.probe")
-            .exists()
     );
     drop(held);
     dx_atomic_fs::discard_dir(&root);
@@ -862,10 +822,7 @@ fn lock_open_failure_aborts() {
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
     fs::create_dir_all(dx.join(COMMIT_LOCK_FILE_NAME)).expect("lock is a directory");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::LockFailed { .. })
-    ));
+    assert!(matches!(refresh(&opts), Err(EnvError::LockFailed { .. })));
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -877,52 +834,7 @@ fn dx_creation_failure_aborts() {
     let opts = options(&root, staged_bin, metadata);
     fs::create_dir_all(root.join("ws")).expect("ws dir");
     fs::write(root.join("ws").join(".dx"), "file blocks dir").expect("file dx");
-    assert!(matches!(
-        refresh(&opts, &probe_symlink),
-        Err(EnvError::Install { .. })
-    ));
-    dx_atomic_fs::discard_dir(&root);
-}
-
-#[test]
-fn probe_failure_reports_before_mutation() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-probe-fail-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let win_root = root.join("win");
-    fs::create_dir_all(&win_root).expect("win root");
-    let (win_bin, win_metadata, _) = write_staged(&win_root, &[("a", "//o:a", &["a.exe"])]);
-    let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
-    let failing = |_: &Path| -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::PermissionDenied, "denied"))
-    };
-    let mut windows_opts = options(&root, win_bin, win_metadata);
-    windows_opts.os = "windows";
-    let error = refresh(&windows_opts, &failing).unwrap_err();
-    assert!(matches!(error, EnvError::SymlinkUnsupported { .. }));
-    assert!(matches!(
-        &error,
-        EnvError::SymlinkUnsupported { detail }
-            if detail.contains("SeCreateSymbolicLinkPrivilege") && !detail.contains("SeBackupPrivilege")
-    ));
-    assert!(matches!(
-        error,
-        EnvError::SymlinkUnsupported { detail } if detail.contains("Developer Mode")
-    ));
-    let mut other_opts = options(&root, staged_bin, metadata);
-    other_opts.os = "other";
-    let other_error = refresh(&other_opts, &failing).unwrap_err();
-    assert!(matches!(
-        other_error,
-        EnvError::SymlinkUnsupported { detail } if detail.contains("no changes were made")
-    ));
-    assert!(!state::local_dir(&root.join("ws")).join("bin").exists());
-    drop(
-        acquire_commit_lock(
-            &ManagedRoot::new(state::local_dir(&root.join("ws"))),
-            Duration::from_millis(1),
-        )
-        .expect("lock released after probe failure"),
-    );
+    assert!(matches!(refresh(&opts), Err(EnvError::Install { .. })));
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -949,58 +861,17 @@ fn uncreatable_staging_reports_install() {
     let staged = vec![("a".to_owned(), target)];
     let blocker = root.join("blocker");
     fs::write(&blocker, "file blocks dir").expect("blocker file");
-    let error = stage_tree(&blocker.join(STAGE_DIR_NAME), &staged, &[7u8; 32]).unwrap_err();
+    let error = stage_tree(
+        &blocker.join(STAGE_DIR_NAME),
+        &staged,
+        &[7u8; 32],
+        host::Os::Linux,
+    )
+    .unwrap_err();
     assert!(matches!(
         error,
         EnvError::Install { reason } if reason.contains("cannot create staging")
     ));
-    dx_atomic_fs::discard_dir(&root);
-}
-
-#[test]
-fn default_probe_accepts_writable_dir() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-probe-ok-").unwrap();
-    let root = scratch.path().to_path_buf();
-    probe_symlink(&root).expect("probe succeeds");
-    assert!(!root.join("symlink.probe").exists());
-    dx_atomic_fs::discard_dir(&root);
-}
-
-#[test]
-fn default_probe_replaces_stale_probe() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-probe-stale-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let file_dir = root.join("file");
-    let link_dir = root.join("link");
-    fs::create_dir_all(&file_dir).expect("file dir");
-    fs::create_dir_all(&link_dir).expect("link dir");
-    fs::write(file_dir.join("symlink.probe"), "stale").expect("stale file");
-    symlink_file(Path::new("missing"), &link_dir.join("symlink.probe")).expect("dangling link");
-    probe_symlink(&file_dir).expect("probe replaces file");
-    probe_symlink(&link_dir).expect("probe replaces dangling link");
-    for dir in [&file_dir, &link_dir] {
-        let absent = fs::symlink_metadata(dir.join("symlink.probe"))
-            .err()
-            .map(|error| error.kind());
-        assert_eq!(absent, Some(io::ErrorKind::NotFound));
-    }
-    dx_atomic_fs::discard_dir(&root);
-}
-
-#[test]
-fn refresh_succeeds_with_stale_probe() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-refresh-stale-probe-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
-    let opts = options(&root, staged_bin, metadata);
-    let dx = state::local_dir(&root.join("ws"));
-    fs::create_dir_all(&dx).expect("dx dir");
-    fs::write(dx.join("symlink.probe"), "stale").expect("stale probe");
-    assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
-    let absent = fs::symlink_metadata(dx.join("symlink.probe"))
-        .err()
-        .map(|error| error.kind());
-    assert_eq!(absent, Some(io::ErrorKind::NotFound));
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -1014,21 +885,10 @@ fn empty_logical_names_are_rejected() {
 }
 
 #[test]
-fn probe_fails_when_the_stale_probe_cannot_be_removed() {
-    let scratch = dx_test_scratch::scratch("dx-env-test-probe-stuck-").unwrap();
-    let root = scratch.path().to_path_buf();
-    let stuck = root.join("symlink.probe");
-    fs::create_dir_all(stuck.join("inner")).expect("non-empty probe dir");
-    let error = probe_symlink(&root).unwrap_err();
-    assert_ne!(error.to_string(), "");
-    dx_atomic_fs::discard_dir(&root);
-}
-
-#[test]
 fn verify_installed_reports_an_unlistable_tree() {
     let scratch = dx_test_scratch::scratch("dx-env-test-verify-missing-").unwrap();
     let root = scratch.path().to_path_buf();
-    let error = verify_installed(&root.join("missing"), &[]).unwrap_err();
+    let error = verify_installed(&root.join("missing"), &[], host::Os::Linux).unwrap_err();
     assert!(matches!(error, EnvError::Unmanaged { .. }));
     assert!(
         error.to_string().contains("cannot list installed tree"),
@@ -1075,10 +935,151 @@ fn dangling_symlink_at_stage_is_replaced() {
         fs::create_dir_all(&nowhere).expect("nowhere");
         dx_testing::link_dir(&nowhere, &dx_dir.join(STAGE_DIR_NAME)).expect("dangling link");
         fs::remove_dir(&nowhere).expect("remove target");
-        assert_eq!(
-            refresh(&options, &probe_symlink),
-            Ok(RefreshOutcome::InstalledFresh)
-        );
+        assert_eq!(refresh(&options), Ok(RefreshOutcome::InstalledFresh));
         scratch.close().expect("cleanup");
     }
+}
+
+fn link_fixture(root: &Path) -> (PathBuf, PathBuf) {
+    let file = root.join("tool");
+    let dir = root.join("tooldir");
+    fs::write(&file, b"payload").expect("file");
+    fs::create_dir_all(&dir).expect("dir");
+    fs::write(dir.join("inner"), b"inner").expect("inner");
+    (file, dir)
+}
+
+#[test]
+fn windows_file_links_are_hard_links() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-hard-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let link = scratch.path().join("link");
+    link_entry(&file, &link, host::Os::Windows).expect("link");
+    assert!(!fs::symlink_metadata(&link).expect("meta").is_symlink());
+    assert_eq!(fs::read(&link).expect("read"), b"payload");
+    fs::write(&file, b"changed").expect("rewrite");
+    assert_eq!(fs::read(&link).expect("shared inode"), b"changed");
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_file_links_are_symlinks() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-sym-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let link = scratch.path().join("link");
+    link_entry(&file, &link, host::Os::Linux).expect("link");
+    assert_eq!(fs::read_link(&link).expect("symlink"), file);
+}
+
+#[test]
+fn directory_targets_are_linked_as_directories_on_both_arms() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-dirlink-").unwrap();
+    let (_, dir) = link_fixture(scratch.path());
+    for (name, os) in [("win", host::Os::Windows), ("unix", host::Os::Linux)] {
+        let link = scratch.path().join(name);
+        link_entry(&dir, &link, os).expect("link");
+        assert_eq!(
+            fs::read(link.join("inner")).expect("through link"),
+            b"inner"
+        );
+    }
+}
+
+#[test]
+fn windows_link_entry_keeps_existing_entries() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-exists-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let link = scratch.path().join("link");
+    fs::write(&link, b"mine").expect("existing");
+    let error = link_entry(&file, &link, host::Os::Windows).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&link).expect("untouched"), b"mine");
+}
+
+#[test]
+fn windows_link_entry_reports_an_uncreatable_destination() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-copy-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let link = scratch.path().join("missing").join("link");
+    let error = link_entry(&file, &link, host::Os::Windows).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+}
+
+#[test]
+fn installed_copies_match_by_content_only_on_windows() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-match-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let copy = scratch.path().join("copy");
+    let other = scratch.path().join("other");
+    fs::write(&copy, b"payload").expect("copy");
+    fs::write(&other, b"different").expect("other");
+    let target = fs::canonicalize(&file).expect("canonical");
+    assert!(installed_matches(&copy, &target, host::Os::Windows));
+    assert!(!installed_matches(&copy, &target, host::Os::Linux));
+    assert!(!installed_matches(&other, &target, host::Os::Windows));
+    assert!(!installed_matches(
+        &scratch.path().join("absent"),
+        &target,
+        host::Os::Windows
+    ));
+}
+
+#[test]
+fn installed_symlinks_match_on_both_arms() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-match-sym-").unwrap();
+    let (_, dir) = link_fixture(scratch.path());
+    let link = scratch.path().join("link");
+    link_dir(&dir, &link).expect("link");
+    let target = fs::canonicalize(&dir).expect("canonical");
+    assert!(installed_matches(&link, &target, host::Os::Linux));
+    assert!(installed_matches(&link, &target, host::Os::Windows));
+}
+
+#[test]
+fn windows_stage_tree_hard_links_and_verifies_current() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-stage-win-").unwrap();
+    let (file, _) = link_fixture(scratch.path());
+    let stage = scratch.path().join("stage");
+    let staged = vec![(
+        "tool".to_owned(),
+        fs::canonicalize(&file).expect("canonical"),
+    )];
+    stage_tree(&stage, &staged, &[7u8; 32], host::Os::Windows).expect("stage");
+    assert!(
+        !fs::symlink_metadata(stage.join("tool"))
+            .expect("meta")
+            .is_symlink()
+    );
+    assert_eq!(
+        verify_installed(&stage, &staged, host::Os::Windows),
+        Ok(true)
+    );
+    assert_eq!(
+        verify_installed(&stage, &staged, host::Os::Linux),
+        Ok(false)
+    );
+}
+
+#[test]
+fn staged_hard_links_and_copies_are_accepted_only_on_windows() {
+    let scratch = dx_test_scratch::scratch("dx-env-test-staged-plain-").unwrap();
+    let root = scratch.path();
+    let (file, _) = link_fixture(root);
+    let staged_bin = root.join("staged");
+    fs::create_dir_all(&staged_bin).expect("staged");
+    link_entry(&file, &staged_bin.join("hard"), host::Os::Windows).expect("hard link");
+    fs::write(staged_bin.join("copy"), b"payload").expect("copy");
+    let tools = ["hard", "copy"].map(|name| plan(name, "o"));
+    let canonical = |name: &str| fs::canonicalize(staged_bin.join(name)).expect("canonical");
+    assert_eq!(
+        read_staged_links(&staged_bin, &tools, host::Os::Windows),
+        Ok(vec![
+            ("hard".to_owned(), canonical("hard")),
+            ("copy".to_owned(), canonical("copy")),
+        ])
+    );
+    assert!(matches!(
+        read_staged_links(&staged_bin, &tools, host::Os::Linux),
+        Err(EnvError::Staged { .. })
+    ));
 }

@@ -26,16 +26,15 @@ fn release_frees_the_slot_and_the_next_add_reuses_it_without_leftovers() {
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
     fs::write(rebuilt_state(&first.path).join("scratch.log"), "x").expect("scratch");
-    let _unused34 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     let released = ops::release(&pool, &host, &me, &first.path, true).expect("release");
     assert_eq!(released.slot, Some(1));
     assert_eq!(
-        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
         ""
     );
     let row = ops::list(&pool, &host, false)
@@ -50,7 +49,7 @@ fn release_frees_the_slot_and_the_next_add_reuses_it_without_leftovers() {
     assert_eq!(second.path, first.path);
     assert!(!rebuilt_state(&second.path).exists());
     assert_eq!(
-        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&second.path, &second.path, &["branch", "--show-current"]),
         "feature/b"
     );
 }
@@ -62,18 +61,17 @@ fn release_frees_a_slot_whose_lease_record_is_missing() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    let _unused35 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     pool.remove(added.slot);
     let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
     assert_eq!(released.slot, Some(added.slot));
     assert!(!released.already_free);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         ""
     );
     let row = ops::list(&pool, &host, false)
@@ -142,7 +140,7 @@ fn release_of_a_record_less_slot_keeps_the_holder_check() {
     let err = ops::release(&pool, &host, &other, &added.path, false).expect_err("refused");
     assert_eq!(err.code, "slot_leased");
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
     let _unused42 = ops::release(&pool, &host, &other, &added.path, true).expect("forced");
@@ -174,12 +172,11 @@ fn release_refuses_commits_that_are_on_no_remote_unless_forced() {
     dx_test_scratch::commit_all(&added.path, &added.path, "local");
     let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("unpushed");
     assert_eq!(refused.code, "unpushed_commits");
-    let _unused45 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     let _unused46 =
         ops::release(&pool, &host, &me, &added.path, false).expect("pushed work releases");
 }
@@ -226,7 +223,7 @@ fn a_stale_lease_does_not_release_the_slot_leased_again_after_it() {
     assert!(record.held);
     assert_eq!(record.branch.as_deref(), Some("worktree-c"));
     assert_eq!(
-        dx_test_scratch::git(&again.path, &again.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&again.path, &again.path, &["branch", "--show-current"]),
         "worktree-c"
     );
     assert_eq!(host.shutdown_count(), shutdowns);
@@ -241,12 +238,11 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
     let first = agent("s1", "a1", 10);
     let second = agent("s1", "a2", 10);
     let added = ops::add(&pool, &host, &first, &create("feature/a")).expect("add");
-    let _unused49 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     let mine = ops::add(&pool, &host, &first, &existing("feature/a")).expect("mine");
     assert!(mine.reused);
     let refused = ops::release(&pool, &host, &second, &added.path, false).expect_err("not yours");
@@ -285,7 +281,7 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
     assert!(adopted.reused);
     assert_eq!(adopted.slot, added.slot);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
     assert!(pool.record(added.slot).expect("record").held_by(&second));
@@ -314,12 +310,11 @@ fn a_process_in_a_slot_with_a_gone_holder_blocks_a_release_by_another_session() 
     let host = FakeHost::new();
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    let _unused74 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     host.occupy(&first.path);
     let other = who("s2", 20);
     let refused = ops::release(&pool, &host, &other, &first.path, false).expect_err("pinned");
@@ -376,7 +371,7 @@ fn release_of_a_slot_waits_for_the_pool_lock() {
     let record = pool.record(added.slot).expect("record");
     assert!(record.held);
     assert_eq!(
-        dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
     );
 }
@@ -438,12 +433,11 @@ fn refusals_name_the_next_step() {
         "{}",
         unheld.message
     );
-    let _unused194 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["remote", "remove", "origin"],
-    )
-    .unwrap();
+    ));
     let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
     assert_eq!(no_default.code, "no_default_branch");
     assert!(

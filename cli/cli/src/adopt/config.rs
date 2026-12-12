@@ -476,8 +476,11 @@ mod tests {
     #[test]
     fn json_override_is_one_event_with_the_written_file() {
         let scratch = workspace(FILES);
-        let _unused = dx_test_scratch::git(scratch.path(), scratch.path(), &["init", "-q"])
-            .expect("git init");
+        drop(dx_test_scratch::git_ok(
+            scratch.path(),
+            scratch.path(),
+            &["init", "-q"],
+        ));
         let (code, out) = run(
             scratch.path(),
             &["config", "override", "hlint", "--output=json"],
@@ -497,8 +500,11 @@ mod tests {
     #[test]
     fn diff_of_a_fresh_override_shows_no_header() {
         let scratch = workspace(FILES);
-        let _unused = dx_test_scratch::git(scratch.path(), scratch.path(), &["init", "-q"])
-            .expect("git init");
+        drop(dx_test_scratch::git_ok(
+            scratch.path(),
+            scratch.path(),
+            &["init", "-q"],
+        ));
         assert_eq!(
             run(scratch.path(), &["config", "override", "hlint"]).0,
             0i32

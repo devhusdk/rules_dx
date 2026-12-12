@@ -944,32 +944,39 @@ mod tests {
             let origin = root.join("origin.git");
             let work = root.join("work");
             fs::create_dir_all(&work).expect("mkdir");
-            let _unused5 = dx_test_scratch::git(
+            drop(dx_test_scratch::git_ok(
                 root,
                 root,
                 &["init", "-q", "--bare", "-b", "main", "origin.git"],
-            )
-            .unwrap();
-            let _unused6 =
-                dx_test_scratch::git(&work, &work, &["init", "-q", "-b", "main"]).unwrap();
+            ));
+            drop(dx_test_scratch::git_ok(
+                &work,
+                &work,
+                &["init", "-q", "-b", "main"],
+            ));
             fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
-            let _unused7 = dx_test_scratch::git(&work, &work, &["add", "-A"]).unwrap();
-            let _unused8 =
-                dx_test_scratch::git(&work, &work, &["commit", "-q", "-m", "init"]).unwrap();
-            let _unused9 = dx_test_scratch::git(
+            drop(dx_test_scratch::git_ok(&work, &work, &["add", "-A"]));
+            drop(dx_test_scratch::git_ok(
+                &work,
+                &work,
+                &["commit", "-q", "-m", "init"],
+            ));
+            drop(dx_test_scratch::git_ok(
                 &work,
                 &work,
                 &["remote", "add", "origin", origin.to_str().expect("utf8")],
-            )
-            .unwrap();
-            let _unused10 =
-                dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
+            ));
+            drop(dx_test_scratch::git_ok(
+                &work,
+                &work,
+                &["push", "-q", "origin", "main"],
+            ));
         });
         let dir = dx_test_scratch::tempdir("dx-exec-update-test-update-pr-");
         dx_testing::copy_tree(base, dir.path());
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");
-        let _unused11 = dx_test_scratch::git(
+        drop(dx_test_scratch::git_ok(
             &work,
             &work,
             &[
@@ -978,8 +985,7 @@ mod tests {
                 "origin",
                 origin.to_str().expect("utf8"),
             ],
-        )
-        .unwrap();
+        ));
         if let Some(message) = hook {
             let stub = origin
                 .join("hooks")
@@ -1099,16 +1105,14 @@ mod tests {
         assert!(argv.contains("pr create --base main --head dx-update/cargo"));
         assert!(argv.contains("cargo:serde 1.0.0 -> 2.0.0"));
         assert!(argv.contains(&format!("| {} | 1 | 0 |", Ecosystem::Cargo.lockfile())));
-        let pushed = dx_test_scratch::git(
+        let pushed = dx_test_scratch::git_ok(
             &fx.origin,
             &fx.origin,
             &["rev-parse", "--verify", "dx-update/cargo"],
-        )
-        .unwrap();
+        );
         assert!(!pushed.trim().is_empty(), "expected non-empty");
         assert_eq!(
-            dx_test_scratch::git(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
-                .unwrap()
+            dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
                 .trim(),
             "main"
         );
@@ -1373,8 +1377,7 @@ mod tests {
         let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
         let remote =
-            dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"])
-                .unwrap();
+            dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"]);
         assert!(remote.trim().is_empty(), "{:?}", remote.trim());
         assert_eq!(
             program(&fx.tools.git, &fx.work, &["status", "--porcelain"])
@@ -1383,8 +1386,7 @@ mod tests {
             ""
         );
         assert_eq!(
-            dx_test_scratch::git(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
-                .unwrap()
+            dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
                 .trim(),
             "main"
         );
@@ -1486,20 +1488,21 @@ mod tests {
             .expect("publish")
         };
         let _unused15 = publish_once(&mut step);
-        let _unused16 = dx_test_scratch::git(
+        drop(dx_test_scratch::git_ok(
             &fx.work,
             &fx.work,
             &["commit", "-q", "--allow-empty", "-m", "moved"],
-        )
-        .unwrap();
-        let _unused17 =
-            dx_test_scratch::git(&fx.work, &fx.work, &["push", "-q", "origin", "main"]).unwrap();
+        ));
+        drop(dx_test_scratch::git_ok(
+            &fx.work,
+            &fx.work,
+            &["push", "-q", "origin", "main"],
+        ));
         let second = publish_once(&mut step);
         assert_eq!(second[0].result, Ok("updated #7".into()));
-        let main = dx_test_scratch::git(&fx.work, &fx.work, &["rev-parse", "main"]).unwrap();
+        let main = dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
         let parent =
-            dx_test_scratch::git(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"])
-                .unwrap();
+            dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
         assert_eq!(parent.trim(), main.trim());
         let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert_eq!(argv.matches("pr edit").count(), 2);
@@ -1522,17 +1525,18 @@ mod tests {
             .expect("publish")
         };
         let _unused18 = publish_once(&mut step);
-        let _unused19 =
-            dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "-D", "dx-update/cargo"])
-                .unwrap();
+        drop(dx_test_scratch::git_ok(
+            &fx.origin,
+            &fx.origin,
+            &["branch", "-D", "dx-update/cargo"],
+        ));
         let second = publish_once(&mut step);
         assert!(second[0].result.is_ok(), "{:?}", second[0].result);
-        let pushed = dx_test_scratch::git(
+        let pushed = dx_test_scratch::git_ok(
             &fx.origin,
             &fx.origin,
             &["rev-parse", "--verify", "dx-update/cargo"],
-        )
-        .unwrap();
+        );
         assert!(!pushed.trim().is_empty(), "expected non-empty");
     }
 
@@ -1592,24 +1596,33 @@ mod tests {
         if let Some(index_next) = index {
             fs::write(dir.join("serde"), index_next).expect("index");
         }
-        let _unused20 = dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
-        let _unused21 = dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
-        let _unused22 = dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["init", "-q", "-b", "main"],
+        ));
+        drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "-q", "-m", "init"],
+        ));
         let origin = harness.temp.join("origin.git");
-        let _unused23 = dx_test_scratch::git(
+        drop(dx_test_scratch::git_ok(
             &harness.temp,
             &harness.temp,
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
-        )
-        .unwrap();
-        let _unused24 = dx_test_scratch::git(
+        ));
+        drop(dx_test_scratch::git_ok(
             root,
             root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
-        )
-        .unwrap();
-        let _unused25 =
-            dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
+        ));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["push", "-q", "origin", "main"],
+        ));
         let mut words = vec!["update".to_owned(), "--pr".to_owned()];
         if json {
             words.push("--output=json".to_owned());
@@ -1688,24 +1701,33 @@ mod tests {
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, text).expect("write");
         }
-        let _unused26 = dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
-        let _unused27 = dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
-        let _unused28 = dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["init", "-q", "-b", "main"],
+        ));
+        drop(dx_test_scratch::git_ok(root, root, &["add", "-A"]));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "-q", "-m", "init"],
+        ));
         let origin = harness.temp.join("origin.git");
-        let _unused29 = dx_test_scratch::git(
+        drop(dx_test_scratch::git_ok(
             &harness.temp,
             &harness.temp,
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
-        )
-        .unwrap();
-        let _unused30 = dx_test_scratch::git(
+        ));
+        drop(dx_test_scratch::git_ok(
             root,
             root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
-        )
-        .unwrap();
-        let _unused31 =
-            dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
+        ));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["push", "-q", "origin", "main"],
+        ));
         let words = ["update".to_owned(), "--pr".to_owned()];
         let inv = args::parse(&words).expect("parse");
         let runner = TestEnv::runner();
@@ -1958,11 +1980,10 @@ mod tests {
         );
         let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("--head dx-update/github-actions"));
-        let remote = dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "--list"]).unwrap();
+        let remote = dx_test_scratch::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
         assert!(!remote.contains("github-actions"));
         assert_eq!(
-            dx_test_scratch::git(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
-                .unwrap()
+            dx_test_scratch::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"])
                 .trim(),
             "main"
         );

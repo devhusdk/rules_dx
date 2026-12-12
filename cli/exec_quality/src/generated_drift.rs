@@ -132,7 +132,7 @@ mod tests {
                 &mut dx_adopt::detected_families,
             )
             .expect("sync");
-            let _unused3 = dx_test_scratch::git(repo, repo, &["init", "--quiet"]).unwrap();
+            drop(dx_test_scratch::git_ok(repo, repo, &["init", "--quiet"]));
             dx_test_scratch::commit_all(repo, repo, "base");
         });
         let scratch = dx_test_scratch::tempdir("dx-drift-");
@@ -162,9 +162,12 @@ mod tests {
         let scratch = committed_in("e2e");
         let repo = scratch.path();
         dx_test_scratch::write(repo, BASE, "root\n").unwrap();
-        let _unused6 = dx_test_scratch::git(repo, repo, &["add", BASE]).unwrap();
-        let _unused7 =
-            dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "root"]).unwrap();
+        drop(dx_test_scratch::git_ok(repo, repo, &["add", BASE]));
+        drop(dx_test_scratch::git_ok(
+            repo,
+            repo,
+            &["commit", "--quiet", "-m", "root"],
+        ));
         let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
         dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
@@ -187,7 +190,7 @@ mod tests {
         let root = scratch.path();
         let planned = fs::read(root.join(BASE)).unwrap();
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        let _unused12 = dx_test_scratch::git(root, root, &["add", BASE]).unwrap();
+        drop(dx_test_scratch::git_ok(root, root, &["add", BASE]));
         fs::write(root.join(BASE), planned).unwrap();
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
         assert_eq!(rules(root, &[]), want);
@@ -200,7 +203,7 @@ mod tests {
         let runner = Git::default();
         let found = findings(root, &runner, &[]);
         assert!(found.is_empty(), "{found:?}");
-        let tracked = dx_test_scratch::git(root, root, &["ls-files", "--", ".dx"]).unwrap();
+        let tracked = dx_test_scratch::git_ok(root, root, &["ls-files", "--", ".dx"]);
         assert!(tracked.lines().count() > 2, "{tracked}");
         assert_eq!(*runner.verbs.borrow(), ["ls-files", "diff"]);
     }
@@ -210,9 +213,12 @@ mod tests {
         let scratch = committed();
         let root = scratch.path();
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        let _unused8 = dx_test_scratch::git(root, root, &["add", BASE]).unwrap();
-        let _unused9 =
-            dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "edit"]).unwrap();
+        drop(dx_test_scratch::git_ok(root, root, &["add", BASE]));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "-m", "edit"],
+        ));
         let _unused10 = dx_generate::sync(
             root,
             dx_generate::Mode::Full,
@@ -227,8 +233,11 @@ mod tests {
     fn untracked_dx_is_not_drift() {
         let scratch = committed();
         let root = scratch.path();
-        let _unused11 =
-            dx_test_scratch::git(root, root, &["rm", "--quiet", "--cached", "-r", ".dx"]).unwrap();
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["rm", "--quiet", "--cached", "-r", ".dx"],
+        ));
         dx_test_scratch::write(root, BASE, "edited\n").unwrap();
         assert!(
             rules(root, &[BASE.to_owned()]).is_empty(),

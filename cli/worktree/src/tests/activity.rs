@@ -139,12 +139,11 @@ fn a_dead_holder_with_a_dirty_tree_keeps_its_slot() {
     host.live(20);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
-    let _unused80 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &first.path,
         &first.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
@@ -173,13 +172,16 @@ fn a_dead_holder_with_unpushed_commits_keeps_its_slot() {
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
     fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    let _unused81 = dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]).unwrap();
-    let _unused82 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
+        &first.path,
+        &first.path,
+        &["add", "a.txt"],
+    ));
+    drop(dx_test_scratch::git_ok(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
-    )
-    .unwrap();
+    ));
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
     assert!(
@@ -202,13 +204,16 @@ fn a_dead_holder_with_unpushed_commits_and_a_dirty_tree_reports_the_dirty_tree()
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     host.advance(ops::STOP_GRACE_SECS);
     fs::write(first.path.join("a.txt"), "work\n").expect("write");
-    let _unused83 = dx_test_scratch::git(&first.path, &first.path, &["add", "a.txt"]).unwrap();
-    let _unused84 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
+        &first.path,
+        &first.path,
+        &["add", "a.txt"],
+    ));
+    drop(dx_test_scratch::git_ok(
         &first.path,
         &first.path,
         &["commit", "--quiet", "-m", "work"],
-    )
-    .unwrap();
+    ));
     fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, State::Held);
@@ -362,13 +367,16 @@ fn a_doubtful_scan_reuses_only_a_slot_whose_ignored_files_are_disposable() {
         let _unused = ops::release(&pool, &host, &me, path, true).expect("release");
     }
     fs::write(added[0].join("local.txt"), "x").expect("local");
-    let _unused1 = dx_test_scratch::git(&added[0], &added[0], &["add", "local.txt"]).unwrap();
-    let _unused2 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
+        &added[0],
+        &added[0],
+        &["add", "local.txt"],
+    ));
+    drop(dx_test_scratch::git_ok(
         &added[0],
         &added[0],
         &["commit", "--quiet", "-m", "local only"],
-    )
-    .unwrap();
+    ));
     let common = fixture.main.join(".git").join("info");
     fs::create_dir_all(&common).expect("info");
     fs::write(common.join("exclude"), "scratch.log\n").expect("exclude");

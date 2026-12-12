@@ -1,4 +1,4 @@
-use dx_test_scratch::{git, git_program, isolate_git, tempdir};
+use dx_test_scratch::{git_ok, git_program, isolate_git, tempdir};
 use dx_testing::CommandExt as _;
 use std::fs;
 use std::path::Path;
@@ -39,7 +39,7 @@ fn isolate_git_drops_identity_and_date_overrides() {
     let sandbox = tempdir("git-identity");
     let root = sandbox.path().join("repo");
     fs::create_dir_all(&root).unwrap();
-    let _init = git(&root, sandbox.path(), &["init", "-q"]).unwrap();
+    drop(git_ok(&root, sandbox.path(), &["init", "-q"]));
     let mut commit = git_in(&root);
     let _commit_args: &mut Command = commit.args([
         "-c",
@@ -63,12 +63,11 @@ fn isolate_git_drops_identity_and_date_overrides() {
     let _commit_sandbox = isolate_git(&mut commit, sandbox.path());
     assert!(commit.run_status().unwrap().success());
     assert_eq!(
-        git(
+        git_ok(
             &root,
             sandbox.path(),
             &["log", "-1", "--format=%an <%ae> %cn <%ce>"]
-        )
-        .unwrap(),
+        ),
         "dx <dx@example.com> dx <dx@example.com>"
     );
 }

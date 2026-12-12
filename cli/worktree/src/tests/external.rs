@@ -17,7 +17,7 @@ fn a_slot_removed_with_git_worktree_remove_is_forgotten_and_its_number_reused() 
     let host = FakeHost::new();
     let me = who("s1", 10);
     let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-    let _unused86 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -27,14 +27,13 @@ fn a_slot_removed_with_git_worktree_remove_is_forgotten_and_its_number_reused() 
             "--force",
             &first.path.to_string_lossy(),
         ],
-    )
-    .unwrap();
+    ));
     let listing = ops::list(&pool, &host, false).expect("list");
     assert!(listing.rows.iter().all(|row| row.slot.is_none()));
     let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("add b");
     assert_eq!(second.slot, 1);
     assert_eq!(
-        dx_test_scratch::git(&second.path, &second.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&second.path, &second.path, &["branch", "--show-current"]),
         "feature/b"
     );
 }
@@ -45,7 +44,7 @@ fn hand_made_checkouts_are_listed_as_external() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = fixture.cache.parent().expect("parent").join("hand");
-    let _unused87 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -56,8 +55,7 @@ fn hand_made_checkouts_are_listed_as_external() {
             "by-hand",
             &hand.to_string_lossy(),
         ],
-    )
-    .unwrap();
+    ));
     let listing = ops::list(&pool, &host, false).expect("list");
     let row = listing
         .rows
@@ -94,12 +92,11 @@ fn release_removes_a_clean_pushed_external_worktree() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    let _unused187 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    )
-    .unwrap();
+    ));
     host.serve(74, &hand);
     let released =
         ops::release(&pool, &host, &who("s1", 10), &hand, false).expect("release external");
@@ -110,17 +107,15 @@ fn release_removes_a_clean_pushed_external_worktree() {
     assert_eq!(host.shutdown_count(), 1);
     assert_eq!(host.servers(), Vec::<Server>::new());
     assert!(
-        !dx_test_scratch::git(&fixture.main, &fixture.main, &["worktree", "list"])
-            .unwrap()
+        !dx_test_scratch::git_ok(&fixture.main, &fixture.main, &["worktree", "list"])
             .contains("by-hand")
     );
     assert!(
-        dx_test_scratch::git(
+        dx_test_scratch::git_ok(
             &fixture.main,
             &fixture.main,
             &["branch", "--list", "by-hand"]
         )
-        .unwrap()
         .contains("by-hand")
     );
 }
@@ -131,12 +126,11 @@ fn release_reports_busy_when_an_external_worktree_cannot_be_deleted() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    let _unused188 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    )
-    .unwrap();
+    ));
     host.stick(&hand);
     let refused = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("busy");
     assert_eq!(refused.code, "busy");
@@ -150,12 +144,11 @@ fn release_refuses_a_dirty_or_unpushed_external_worktree_until_forced() {
     let host = FakeHost::new();
     let me = who("s1", 10);
     let hand = hand_checkout(&fixture, "by-hand");
-    let _unused189 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    )
-    .unwrap();
+    ));
     fs::write(hand.join("wip.txt"), "x").expect("wip");
     let dirty = ops::release(&pool, &host, &me, &hand, false).expect_err("dirty");
     assert_eq!(dirty.code, "dirty_slot");
@@ -177,12 +170,11 @@ fn release_rechecks_an_external_worktree_after_taking_the_lock() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let hand = hand_checkout(&fixture, "by-hand");
-    let _unused193 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &hand,
         &hand,
         &["push", "--quiet", "-u", "origin", "by-hand"],
-    )
-    .unwrap();
+    ));
     *host.edit_on_scan.lock().expect("edit") = Some(hand.join("late.txt"));
     let dirty = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("dirty");
     assert_eq!(dirty.code, "dirty_slot");
@@ -202,15 +194,17 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let locked = hand_checkout(&fixture, "locked-merged");
     let serving = hand_checkout(&fixture, "serving-merged");
     for hand in [&locked, &serving] {
-        let _unused201 =
-            dx_test_scratch::git(hand, hand, &["push", "--quiet", "-u", "origin", "HEAD"]).unwrap();
+        drop(dx_test_scratch::git_ok(
+            hand,
+            hand,
+            &["push", "--quiet", "-u", "origin", "HEAD"],
+        ));
     }
-    let _unused202 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["worktree", "lock", &locked.to_string_lossy()],
-    )
-    .unwrap();
+    ));
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 1,
@@ -224,8 +218,11 @@ fn prune_removes_clean_external_worktrees_on_merged_branches_only() {
     let dirty = hand_checkout(&fixture, "dirty-merged");
     fs::write(open.join("c.txt"), "z").expect("c");
     dx_test_scratch::commit_all(&open, &open, "open work");
-    let _unused205 =
-        dx_test_scratch::git(&open, &open, &["push", "--quiet", "-u", "origin", "open"]).unwrap();
+    drop(dx_test_scratch::git_ok(
+        &open,
+        &open,
+        &["push", "--quiet", "-u", "origin", "open"],
+    ));
     fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
     let base = roots.join("merged-base");
@@ -277,10 +274,16 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
     let hand = hand_checkout(&fixture, "topic");
     fs::write(hand.join("t.txt"), "t").expect("t");
     dx_test_scratch::commit_all(&hand, &hand, "topic");
-    let _unused209 =
-        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "-u", "origin", "topic"]).unwrap();
-    let _unused210 =
-        dx_test_scratch::git(&hand, &hand, &["push", "--quiet", "origin", "topic:kept"]).unwrap();
+    drop(dx_test_scratch::git_ok(
+        &hand,
+        &hand,
+        &["push", "--quiet", "-u", "origin", "topic"],
+    ));
+    drop(dx_test_scratch::git_ok(
+        &hand,
+        &hand,
+        &["push", "--quiet", "origin", "topic:kept"],
+    ));
     let follower = tracking_checkout(&fixture, "follower", "origin/topic");
     assert_eq!(
         ops::prune_plan(&pool, &host, ops::Trigger::LowDisk)
@@ -288,18 +291,16 @@ fn prune_removes_external_worktrees_whose_upstream_branch_was_deleted() {
             .externals,
         Vec::<PruneExternal>::new()
     );
-    let _unused211 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["push", "--quiet", "origin", "--delete", "topic"],
-    )
-    .unwrap();
-    let _unused212 = dx_test_scratch::git(
+    ));
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "--prune", "origin"],
-    )
-    .unwrap();
+    ));
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.externals.len(), 1);
     assert_eq!(plan.externals[0].path, hand);
@@ -320,12 +321,11 @@ fn prune_lists_detached_external_worktrees_as_removable_or_kept() {
     let side = detached_checkout(&fixture, "side", "origin/main");
     fs::write(side.join("s.txt"), "s").expect("s");
     dx_test_scratch::commit_all(&side, &side, "side");
-    let _unused219 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &side,
         &side,
         &["push", "--quiet", "origin", "HEAD:refs/heads/side"],
-    )
-    .unwrap();
+    ));
     let dirty = detached_checkout(&fixture, "dirty", "origin/main");
     fs::write(dirty.join("wip.txt"), "x").expect("wip");
     let roots = fixture.cache.join("bazel-root");
@@ -539,9 +539,7 @@ fn prune_keeps_an_external_worktree_on_a_branch_touched_within_the_grace_period(
     outlive_grace(&host);
     let hand = upstream_deleted_checkout(&fixture);
     let admin = PathBuf::from(
-        dx_test_scratch::git(&hand, &hand, &["rev-parse", "--absolute-git-dir"])
-            .unwrap()
-            .trim(),
+        dx_test_scratch::git_ok(&hand, &hand, &["rev-parse", "--absolute-git-dir"]).trim(),
     );
     let removable = |seen: &FakeHost| {
         ops::prune_plan(&pool, seen, ops::Trigger::LowDisk)

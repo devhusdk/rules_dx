@@ -104,20 +104,18 @@ fn release_keeps_the_lease_when_the_shutdown_was_interrupted() {
     assert_eq!(error.signal, Some(15i32));
     assert!(pool.records().iter().all(|record| record.held));
     assert_eq!(
-        dx_test_scratch::git(
+        dx_test_scratch::git_ok(
             &left_value.path,
             &left_value.path,
             &["branch", "--show-current"]
-        )
-        .unwrap(),
+        ),
         "feature/a"
     );
-    let listed = dx_test_scratch::git(
+    let listed = dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["worktree", "list", "--porcelain"],
-    )
-    .unwrap();
+    );
     assert!(!listed.contains("dx: free"));
 }
 

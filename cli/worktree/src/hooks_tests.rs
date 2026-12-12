@@ -583,12 +583,11 @@ fn a_stopped_subagent_leaves_its_slot_reclaimable_by_another_agent() {
     let first = agent("s1", "a1", 10);
     let second = agent("s1", "a2", 10);
     let added = ops::add(&pool, &host, &first, &create("feature/a")).expect("add");
-    let _unused149 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &added.path,
         &added.path,
         &["push", "--quiet", "-u", "origin", "feature/a"],
-    )
-    .unwrap();
+    ));
     let held = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("live");
     assert_eq!(held.code, "branch_held");
     let stop = serde_json::json!({"agent_id": "a2"});
@@ -743,7 +742,7 @@ fn create_prints_a_slot_path_and_remove_frees_it() {
     let path = created.path;
     assert!(path.starts_with(&fixture.cache));
     assert_eq!(
-        dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&path, &path, &["branch", "--show-current"]),
         "worktree-agent-one"
     );
     let removal = serde_json::json!({"worktree_path": path});
@@ -767,18 +766,17 @@ fn create_returns_fetch_failed_when_origin_cannot_be_fetched() {
     let host = FakeHost::new();
     host.live(10);
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    let _unused150 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    )
-    .unwrap();
+    ));
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
     assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
     assert_eq!(created.warnings[0].code, "fetch_failed");
     assert_eq!(
-        dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-one"
     );
 }
@@ -1056,21 +1054,19 @@ fn a_main_session_claims_its_own_hook_created_slot() {
 fn create_skips_an_agent_branch_that_exists_only_on_origin() {
     let fixture = Fixture::new();
     let clone = fixture.clone_origin();
-    let _unused153 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &clone,
         &clone,
         &["checkout", "--quiet", "-b", "worktree-agent-two"],
-    )
-    .unwrap();
+    ));
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
     dx_test_scratch::commit_all(&clone, &clone, "agent work");
-    let _unused156 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &clone,
         &clone,
         &["push", "--quiet", "origin", "worktree-agent-two"],
-    )
-    .unwrap();
-    let pushed = dx_test_scratch::git(&clone, &clone, &["rev-parse", "HEAD"]).unwrap();
+    ));
+    let pushed = dx_test_scratch::git_ok(&clone, &clone, &["rev-parse", "HEAD"]);
     let pool = fixture.pool();
     let host = FakeHost::new();
     let me = who("s1", 10);
@@ -1078,19 +1074,18 @@ fn create_skips_an_agent_branch_that_exists_only_on_origin() {
     let path = hook::create(&pool, &host, &me, &input)
         .expect("create")
         .path;
-    let base =
-        dx_test_scratch::git(&fixture.main, &fixture.main, &["rev-parse", "origin/main"]).unwrap();
+    let base = dx_test_scratch::git_ok(&fixture.main, &fixture.main, &["rev-parse", "origin/main"]);
     assert_ne!(base, pushed);
     assert_eq!(
-        dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap(),
+        dx_test_scratch::git_ok(&path, &path, &["rev-parse", "HEAD"]),
         base
     );
     assert_eq!(
-        dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&path, &path, &["branch", "--show-current"]),
         "worktree-agent-two-2"
     );
     assert_eq!(
-        dx_test_scratch::git(
+        dx_test_scratch::git_ok(
             &path,
             &path,
             &[
@@ -1098,8 +1093,7 @@ fn create_skips_an_agent_branch_that_exists_only_on_origin() {
                 "--format=%(upstream)",
                 "refs/heads/worktree-agent-two-2"
             ]
-        )
-        .unwrap(),
+        ),
         ""
     );
     let removal = serde_json::json!({"worktree_path": path});
@@ -1108,19 +1102,25 @@ fn create_skips_an_agent_branch_that_exists_only_on_origin() {
         .expect("create again")
         .path;
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["branch", "--show-current"]),
         "worktree-agent-two-2"
     );
 }
 
 fn push_agent_branch(fixture: &Fixture, branch: &str) -> PathBuf {
     let clone = fixture.clone_origin();
-    let _unused158 =
-        dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "-b", branch]).unwrap();
+    drop(dx_test_scratch::git_ok(
+        &clone,
+        &clone,
+        &["checkout", "--quiet", "-b", branch],
+    ));
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
     dx_test_scratch::commit_all(&clone, &clone, "agent work");
-    let _unused161 =
-        dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", branch]).unwrap();
+    drop(dx_test_scratch::git_ok(
+        &clone,
+        &clone,
+        &["push", "--quiet", "origin", branch],
+    ));
     clone
 }
 
@@ -1138,15 +1138,15 @@ fn a_second_create_with_a_held_name_gets_the_next_branch() {
     assert_ne!(first.slot, same.slot);
     assert_ne!(same.slot, other.slot);
     assert_eq!(
-        dx_test_scratch::git(&first.path, &first.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
         "worktree-agent-two"
     );
     assert_eq!(
-        dx_test_scratch::git(&same.path, &same.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&same.path, &same.path, &["branch", "--show-current"]),
         "worktree-agent-two-2"
     );
     assert_eq!(
-        dx_test_scratch::git(&other.path, &other.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&other.path, &other.path, &["branch", "--show-current"]),
         "worktree-agent-two-3"
     );
 }
@@ -1184,9 +1184,11 @@ fn concurrent_creates_with_one_name_get_different_branches(shared_session: bool)
     for result in results {
         let added = result.expect("create");
         slots.push(added.slot);
-        branches.push(
-            dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
-        );
+        branches.push(dx_test_scratch::git_ok(
+            &added.path,
+            &added.path,
+            &["branch", "--show-current"],
+        ));
     }
     slots.sort_unstable();
     slots.dedup();
@@ -1210,13 +1212,12 @@ fn concurrent_creates_with_one_name_from_separate_sessions_get_different_branche
 fn create_ignores_a_deleted_origin_branch() {
     let fixture = Fixture::new();
     let clone = push_agent_branch(&fixture, "worktree-agent-two");
-    let _unused162 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "origin"],
-    )
-    .unwrap();
-    let _unused163 = dx_test_scratch::git(
+    ));
+    drop(dx_test_scratch::git_ok(
         &clone,
         &clone,
         &[
@@ -1226,8 +1227,7 @@ fn create_ignores_a_deleted_origin_branch() {
             "--delete",
             "worktree-agent-two",
         ],
-    )
-    .unwrap();
+    ));
     let pool = fixture.pool();
     let host = FakeHost::new();
     let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
@@ -1235,10 +1235,10 @@ fn create_ignores_a_deleted_origin_branch() {
         .expect("create")
         .path;
     assert_eq!(
-        dx_test_scratch::git(&path, &path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&path, &path, &["branch", "--show-current"]),
         "worktree-agent-two"
     );
-    let _unused164 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &[
@@ -1246,52 +1246,54 @@ fn create_ignores_a_deleted_origin_branch() {
             "--verify",
             "refs/remotes/origin/worktree-agent-two",
         ],
-    )
-    .unwrap();
+    ));
 }
 
 #[test]
 fn create_falls_back_to_local_refs_when_origin_is_unreachable() {
     let fixture = Fixture::new();
     let _unused165 = push_agent_branch(&fixture, "worktree-agent-two");
-    let _unused166 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "origin"],
-    )
-    .unwrap();
+    ));
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    let _unused167 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    )
-    .unwrap();
+    ));
     let pool = fixture.pool();
     let host = FakeHost::new();
     let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
     assert_eq!(created.warnings[0].code, "fetch_failed");
     assert_eq!(
-        dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-two-2"
     );
 }
 
 fn advance_origin_main(fixture: &Fixture) {
     let clone = fixture.clone_origin();
-    let _unused168 =
-        dx_test_scratch::git(&clone, &clone, &["checkout", "--quiet", "main"]).unwrap();
+    drop(dx_test_scratch::git_ok(
+        &clone,
+        &clone,
+        &["checkout", "--quiet", "main"],
+    ));
     fs::write(clone.join("later.txt"), "l\n").expect("write");
     dx_test_scratch::commit_all(&clone, &clone, "later");
-    let _unused171 =
-        dx_test_scratch::git(&clone, &clone, &["push", "--quiet", "origin", "main"]).unwrap();
-    let _unused172 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
+        &clone,
+        &clone,
+        &["push", "--quiet", "origin", "main"],
+    ));
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["fetch", "--quiet", "origin"],
-    )
-    .unwrap();
+    ));
 }
 
 #[test]
@@ -1311,7 +1313,7 @@ fn create_skips_a_local_agent_branch_already_behind_the_base() {
         .expect("create again")
         .path;
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["branch", "--show-current"]),
         "worktree-agent-one-2"
     );
 }
@@ -1328,13 +1330,12 @@ fn create_resumes_a_local_agent_branch_with_unmerged_commits() {
         .path;
     fs::write(path.join("work.txt"), "w\n").expect("write");
     dx_test_scratch::commit_all(&path, &path, "work");
-    let _unused176 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &path,
         &path,
         &["push", "--quiet", "origin", "worktree-agent-one"],
-    )
-    .unwrap();
-    let work = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap();
+    ));
+    let work = dx_test_scratch::git_ok(&path, &path, &["rev-parse", "HEAD"]);
     let removal = serde_json::json!({"worktree_path": path});
     let _unused177 = hook::remove(&pool, &host, &me, &removal).expect("remove");
     advance_origin_main(&fixture);
@@ -1342,11 +1343,11 @@ fn create_resumes_a_local_agent_branch_with_unmerged_commits() {
         .expect("create again")
         .path;
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["branch", "--show-current"]),
         "worktree-agent-one"
     );
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["rev-parse", "HEAD"]),
         work
     );
 }
@@ -1361,33 +1362,31 @@ fn a_local_agent_branch_wins_over_origin() {
     let path = hook::create(&pool, &host, &me, &input)
         .expect("create")
         .path;
-    let local = dx_test_scratch::git(&path, &path, &["rev-parse", "HEAD"]).unwrap();
+    let local = dx_test_scratch::git_ok(&path, &path, &["rev-parse", "HEAD"]);
     let removal = serde_json::json!({"worktree_path": path});
     let _unused178 = hook::remove(&pool, &host, &me, &removal).expect("remove");
     let clone = fixture.clone_origin();
-    let _unused179 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &clone,
         &clone,
         &["checkout", "--quiet", "-b", "worktree-agent-one"],
-    )
-    .unwrap();
+    ));
     fs::write(clone.join("agent.txt"), "a\n").expect("write");
     dx_test_scratch::commit_all(&clone, &clone, "agent work");
-    let _unused182 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &clone,
         &clone,
         &["push", "--quiet", "origin", "worktree-agent-one"],
-    )
-    .unwrap();
+    ));
     let again = hook::create(&pool, &host, &me, &input)
         .expect("create again")
         .path;
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["branch", "--show-current"]),
         "worktree-agent-one"
     );
     assert_eq!(
-        dx_test_scratch::git(&again, &again, &["rev-parse", "HEAD"]).unwrap(),
+        dx_test_scratch::git_ok(&again, &again, &["rev-parse", "HEAD"]),
         local
     );
 }

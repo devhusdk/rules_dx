@@ -192,10 +192,11 @@ mod tests {
                 write(root, "a/a.txt", "a\n").unwrap();
                 write(root, "a/b.txt", "b\n").unwrap();
                 dx_test_scratch::commit_all(root, root, "base");
-                drop(
-                    dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"])
-                        .unwrap(),
-                );
+                drop(dx_test_scratch::git_ok(
+                    root,
+                    root,
+                    &["checkout", "--quiet", "-b", "topic"],
+                ));
                 dir
             })
             .path()
@@ -393,10 +394,18 @@ mod tests {
     fn a_check_with_only_excluded_changes_skips_generate() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "main"],
+        ));
         write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
         dx_test_scratch::commit_all(root, root, "exclude");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-B", "topic"],
+        ));
         write(root, "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(root, Command::Check, &[&graph()]);
         assert!(!plan.targets.is_empty(), "expected non-empty");
@@ -539,18 +548,23 @@ mod tests {
     fn commits_repo(subject: &str) -> dx_test_scratch::TempDir {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "main"],
+        ));
         write(root, "dx.toml", COMMITS_ON).unwrap();
         dx_test_scratch::commit_all(root, root, "chore: config");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
-        drop(
-            dx_test_scratch::git(
-                root,
-                root,
-                &["commit", "--quiet", "--allow-empty", "-m", subject],
-            )
-            .unwrap(),
-        );
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-B", "topic"],
+        ));
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "--allow-empty", "-m", subject],
+        ));
         dir
     }
 
@@ -644,7 +658,11 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "committed\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "-am", "topic"],
+        ));
         write(root, "a/b.txt", "unstaged\n").unwrap();
         write(root, "a/new.txt", "new\n").unwrap();
         let graph = graph();
@@ -660,9 +678,17 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "first\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "first"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "-am", "first"],
+        ));
         write(root, "a/b.txt", "second\n").unwrap();
-        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "second"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["commit", "--quiet", "-am", "second"],
+        ));
         let runner = GitRunner::new(&[]);
         let base = since_base(root, &runner, "HEAD~1").expect("base");
         let graph = graph();
@@ -713,7 +739,11 @@ mod tests {
     fn renames_count_both_paths_and_keep_owners() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["mv", "a/a.txt", "a/c.txt"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["mv", "a/a.txt", "a/c.txt"],
+        ));
         let graph = graph();
         let (plan, _) = run(root, Command::Lint, &[&graph]);
         assert_eq!(plan.changed_files, ["a/a.txt", "a/c.txt"]);
@@ -771,7 +801,11 @@ mod tests {
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
         dx_test_scratch::commit_all(root, root, "defs");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -809,7 +843,11 @@ mod tests {
         write(root, "defs.scl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.scl\", \"x\")\n").unwrap();
         dx_test_scratch::commit_all(root, root, "defs");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, "defs.scl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -884,7 +922,11 @@ mod tests {
         write(root, "lua/tests/consumer/hello.lua", "print(1)\n").unwrap();
         write(root, "tools/testing/consumer/BUILD.bazel", "").unwrap();
         dx_test_scratch::commit_all(root, root, "base");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-b", "topic"],
+        ));
         dir
     }
 
@@ -960,11 +1002,19 @@ mod tests {
     fn an_unowned_file_under_a_package_without_rules_selects_nothing() {
         let dir = repo();
         let root = dir.path();
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "main"],
+        ));
         write(root, "vendored/BUILD.bazel", "").unwrap();
         write(root, "vendored/notes.txt", "a\n").unwrap();
         dx_test_scratch::commit_all(root, root, "vendored");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-B", "topic"],
+        ));
         write(root, "vendored/notes.txt", "b\n").unwrap();
         let graph = graph();
         let (plan, _) = run(root, Command::Test, &[&graph]);
@@ -987,7 +1037,11 @@ mod tests {
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
         dx_test_scratch::commit_all(root, root, "base");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-b", "topic"],
+        ));
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         for command in [Command::Build, Command::Test, Command::Check, Command::Lint] {
@@ -1221,7 +1275,11 @@ mod tests {
         let root = dir.path();
         write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
         dx_test_scratch::commit_all(root, root, "policy");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, "a/a.txt", "changed\n").unwrap();
         for (user, user_label, reason) in [
             (
@@ -1260,7 +1318,11 @@ mod tests {
         )
         .unwrap();
         dx_test_scratch::commit_all(root, root, "aspect");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = rules_graph(&[
             json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
@@ -1327,7 +1389,11 @@ mod tests {
             write(root, "rust/private/quality/rust_clippy.bzl", "CLIPPY = 1\n").unwrap();
             write(root, "python/private/quality/python.bzl", "PY = 1\n").unwrap();
             dx_test_scratch::commit_all(root, root, "aspects");
-            drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+            drop(dx_test_scratch::git_ok(
+                root,
+                root,
+                &["branch", "--force", "main"],
+            ));
             write(root, changed, "CHANGED = 1\n").unwrap();
             let graph = rules_graph(&[
                 json!({"name": "//rs:lib", "ruleClass": "rust_library", "ruleInput": ["//rs:lib.rs"]}),
@@ -1449,7 +1515,11 @@ mod tests {
             write(root, "core/shared.bzl", "S = 1\n").unwrap();
             write(root, "core/env_only.bzl", "E = 1\n").unwrap();
             dx_test_scratch::commit_all(root, root, "aspects");
-            drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+            drop(dx_test_scratch::git_ok(
+                root,
+                root,
+                &["branch", "--force", "main"],
+            ));
             write(root, changed, "CHANGED = 1\n").unwrap();
             let graph = rules_graph(&[
                 json!({"name": "//rs:lib", "ruleClass": "rust_library", "ruleInput": ["//rs:lib.rs"]}),
@@ -1662,7 +1732,11 @@ mod tests {
         .unwrap();
         write(root, lock, &cargo_lock("1.0.1")).unwrap();
         dx_test_scratch::commit_all(root, root, "crates");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, lock, &cargo_lock("1.0.2")).unwrap();
         (dir, lock)
     }
@@ -1858,7 +1932,11 @@ mod tests {
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
         dx_test_scratch::commit_all(root, root, "defs");
-        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["branch", "--force", "main"],
+        ));
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
         let _runs = plan_only_matches_the_started_event_of_the_build(root, "build", &[&graph]);
@@ -1925,7 +2003,11 @@ mod tests {
         write(root, "lib/MODULE.bazel", "module(name = \"lib\")\n").unwrap();
         write(root, "lib/l.txt", "l\n").unwrap();
         dx_test_scratch::commit_all(root, root, "base");
-        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
+        drop(dx_test_scratch::git_ok(
+            root,
+            root,
+            &["checkout", "--quiet", "-b", "topic"],
+        ));
         let workspace = root.join("sub");
         (dir, workspace)
     }

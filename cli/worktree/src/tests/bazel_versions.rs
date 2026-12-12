@@ -29,12 +29,11 @@ fn an_add_writes_no_git_config_or_git_hook_into_the_main_checkout() {
 #[test]
 fn bazel_clean_is_refused_only_in_a_slot() {
     let fixture = Fixture::new();
-    let _unused254 = dx_test_scratch::git(
+    drop(dx_test_scratch::git_ok(
         &fixture.main,
         &fixture.main,
         &["config", "dx.primary", "protected"],
-    )
-    .expect("config");
+    ));
     let pool = fixture.pool();
     let host = FakeHost::new();
     host.live(10);

@@ -60,7 +60,16 @@ uuid = "b27032c2-a3e7-50c8-80cd-2d36dbcbfd21"
 version = "1.0.0"
 
 [[deps.LibCURL_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "LibSSH2_jll", "Libdl", "OpenSSL_jll", "Zlib_jll", "Zstd_jll", "nghttp2_jll"]
+deps = [
+  "Artifacts",
+  "CompilerSupportLibraries_jll",
+  "LibSSH2_jll",
+  "Libdl",
+  "OpenSSL_jll",
+  "Zlib_jll",
+  "Zstd_jll",
+  "nghttp2_jll",
+]
 uuid = "deac9b47-8bc7-5906-a0fe-35ac56dc84c0"
 version = "8.22.0+0"
 
@@ -70,12 +79,26 @@ uuid = "76f85450-5226-5b5a-8eaa-529ad045b433"
 version = "1.11.0"
 
 [[deps.LibGit2_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "LibSSH2_jll", "Libdl", "OpenSSL_jll", "PCRE2_jll", "Zlib_jll"]
+deps = [
+  "Artifacts",
+  "CompilerSupportLibraries_jll",
+  "LibSSH2_jll",
+  "Libdl",
+  "OpenSSL_jll",
+  "PCRE2_jll",
+  "Zlib_jll",
+]
 uuid = "e37daf67-58a4-590a-8e99-b0245dd2ffc5"
 version = "1.9.7+0"
 
 [[deps.LibSSH2_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl", "OpenSSL_jll", "Zlib_jll"]
+deps = [
+  "Artifacts",
+  "CompilerSupportLibraries_jll",
+  "Libdl",
+  "OpenSSL_jll",
+  "Zlib_jll",
+]
 uuid = "29816b5a-b9ab-546f-933c-edad1886dfa8"
 version = "1.11.104+0"
 
@@ -117,15 +140,32 @@ uuid = "efcefdf7-47ab-520b-bdef-62a2eaa19f15"
 version = "10.47.0+0"
 
 [[deps.Pkg]]
-deps = ["Artifacts", "Dates", "Downloads", "FileWatching", "LibGit2", "Libdl", "Logging", "Markdown", "Printf", "Random", "SHA", "TOML", "Tar", "UUIDs", "Zstd_jll", "p7zip_jll"]
+deps = [
+  "Artifacts",
+  "Dates",
+  "Downloads",
+  "FileWatching",
+  "LibGit2",
+  "Libdl",
+  "Logging",
+  "Markdown",
+  "Printf",
+  "Random",
+  "SHA",
+  "TOML",
+  "Tar",
+  "UUIDs",
+  "Zstd_jll",
+  "p7zip_jll",
+]
 uuid = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
 version = "1.13.0"
 
-    [deps.Pkg.extensions]
-    REPLExt = "REPL"
+[deps.Pkg.extensions]
+REPLExt = "REPL"
 
-    [deps.Pkg.weakdeps]
-    REPL = "3fa0cd96-eef1-5676-8a61-b3b8758bbffb"
+[deps.Pkg.weakdeps]
+REPL = "3fa0cd96-eef1-5676-8a61-b3b8758bbffb"
 
 [[deps.Preferences]]
 deps = ["TOML"]

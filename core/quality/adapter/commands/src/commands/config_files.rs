@@ -1,0 +1,252 @@
+use super::{Invocation, OsString, Path, assemble, fixed, invocation, optional_flag};
+
+const BUILDIFIER_CHECK_ARGS: &[&str] = &["--mode=check", "--format=json", "--lint=warn"];
+
+const BUILDIFIER_FIX_ARGS: &[&str] = &["--mode=fix", "--lint=fix"];
+
+const BUILDIFIER_BARE_FLAG: &str = "--config=off";
+
+const RUSTFMT_PREFIX: &str = "--edition";
+
+const RUSTFMT_MIDDLE: &[&str] = &[
+    "--color=never",
+    "--config",
+    "skip_children=true",
+    "--config-path",
+];
+
+const RUSTFMT_CHECK_FLAG: &str = "--check";
+
+const TAPLO_LINT_BASE: &[&str] = &["lint", "--colors=never", "--no-auto-config"];
+
+const TAPLO_FORMAT_BASE: &[&str] = &["format", "--colors=never", "--no-auto-config"];
+
+const TAPLO_FORMAT_CHECK_FLAG: &[&str] = &["--check"];
+
+const TAPLO_CONFIG_FLAG: &str = "-c";
+
+const TAPLO_SCHEMA_FLAG: &str = "--schema";
+
+const TOMBI_REPORT_ARGS: &[&str] = &[
+    "--offline",
+    "--diagnostics-format",
+    "json",
+    "--diagnostics-file",
+];
+
+const TOMBI_FIX_ARGS: &[&str] = &["format", "--offline"];
+
+const VALE_FIXED: &[&str] = &["--output=JSON", "--no-color", "--no-global", "--no-wrap"];
+
+const LYCHEE_FIXED: &[&str] = &[
+    "--offline",
+    "--format",
+    "json",
+    "--no-progress",
+    "--include-fragments",
+    "--no-ignore",
+];
+
+const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";
+
+pub(super) fn buildifier(
+    binary: &Path,
+    mode_args: &[&str],
+    files: &[&Path],
+    config_dir_rel: Option<&str>,
+) -> Invocation {
+    config_dir_rel.map_or_else(
+        || {
+            let mut args = mode_args.to_vec();
+            args.push(BUILDIFIER_BARE_FLAG);
+            invocation(binary, &args, files, "")
+        },
+        |dir| invocation(binary, mode_args, files, dir),
+    )
+}
+
+#[must_use]
+pub fn buildifier_check(
+    binary: &Path,
+    files: &[&Path],
+    config_dir_rel: Option<&str>,
+) -> Invocation {
+    buildifier(binary, BUILDIFIER_CHECK_ARGS, files, config_dir_rel)
+}
+
+#[must_use]
+pub fn buildifier_fix(binary: &Path, files: &[&Path], config_dir_rel: Option<&str>) -> Invocation {
+    buildifier(binary, BUILDIFIER_FIX_ARGS, files, config_dir_rel)
+}
+
+pub fn rustfmt(
+    binary: &Path,
+    files: &[&Path],
+    config: &Path,
+    edition: &str,
+    check: bool,
+) -> Invocation {
+    let mut head = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from(RUSTFMT_PREFIX),
+        OsString::from(edition),
+    ];
+    head.extend(RUSTFMT_MIDDLE.iter().map(OsString::from));
+    head.push(config.as_os_str().to_owned());
+    if check {
+        head.push(OsString::from(RUSTFMT_CHECK_FLAG));
+    }
+    assemble(binary, head, files, "")
+}
+
+#[must_use]
+pub fn taplo_lint(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    scratch_root: &Path,
+) -> Invocation {
+    let schema = taplo_lint_schema_url(scratch_root);
+    optional_flag(
+        binary,
+        TAPLO_LINT_BASE,
+        TAPLO_CONFIG_FLAG,
+        config,
+        &[TAPLO_SCHEMA_FLAG, &schema],
+        files,
+        "",
+    )
+}
+
+fn taplo_lint_schema_url(scratch_root: &Path) -> String {
+    let path = scratch_root.join(TAPLO_LINT_SCHEMA_REL);
+    let path = path.to_string_lossy();
+    if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    }
+}
+
+#[must_use]
+pub fn taplo_typecheck(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    schema: Option<&str>,
+) -> Invocation {
+    let pinned: Vec<&str> = schema
+        .map(|url| vec![TAPLO_SCHEMA_FLAG, url])
+        .unwrap_or_default();
+    optional_flag(
+        binary,
+        TAPLO_LINT_BASE,
+        TAPLO_CONFIG_FLAG,
+        config,
+        &pinned,
+        files,
+        "",
+    )
+}
+
+pub fn taplo_format(
+    binary: &Path,
+    files: &[&Path],
+    config: Option<&Path>,
+    check: bool,
+) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(TAPLO_FORMAT_BASE.iter().map(OsString::from));
+    if check {
+        head.extend(TAPLO_FORMAT_CHECK_FLAG.iter().map(OsString::from));
+    }
+    if let Some(path) = config {
+        head.push(OsString::from(TAPLO_CONFIG_FLAG));
+        head.push(path.as_os_str().to_owned());
+    }
+    assemble(binary, head, files, "")
+}
+
+#[must_use]
+pub fn tombi_lint(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    tombi_report(binary, &["lint"], files, report, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_format_check(
+    binary: &Path,
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    tombi_report(
+        binary,
+        &["format", "--check"],
+        files,
+        report,
+        config_dir_rel,
+    )
+}
+
+fn tombi_report(
+    binary: &Path,
+    command: &[&str],
+    files: &[&Path],
+    report: &Path,
+    config_dir_rel: &str,
+) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(command.iter().map(OsString::from));
+    head.extend(TOMBI_REPORT_ARGS.iter().map(OsString::from));
+    head.push(report.as_os_str().to_owned());
+    assemble(binary, head, files, config_dir_rel)
+}
+
+#[must_use]
+pub fn tombi_fix(binary: &Path, files: &[&Path], config_dir_rel: &str) -> Invocation {
+    fixed(binary, TOMBI_FIX_ARGS, files, config_dir_rel)
+}
+
+pub fn vale_check(binary: &Path, ini: &Path, files: &[&Path], ini_dir_rel: &str) -> Invocation {
+    let mut head = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--config"),
+        ini.as_os_str().to_owned(),
+    ];
+    head.extend(VALE_FIXED.iter().map(OsString::from));
+    assemble(binary, head, files, ini_dir_rel)
+}
+
+pub fn lychee_check(
+    binary: &Path,
+    files: &[&Path],
+    root: &Path,
+    online: bool,
+    config: Option<&Path>,
+) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    if let Some(path) = config {
+        head.push(OsString::from("--config"));
+        head.push(path.as_os_str().to_owned());
+    }
+    head.extend(
+        LYCHEE_FIXED
+            .iter()
+            .filter(|flag| !online || **flag != "--offline")
+            .map(OsString::from),
+    );
+    if online {
+        for scheme in ["http", "https"] {
+            head.push(OsString::from("--scheme"));
+            head.push(OsString::from(scheme));
+        }
+    }
+    head.push(OsString::from("--root-dir"));
+    head.push(root.as_os_str().to_owned());
+    assemble(binary, head, files, "")
+}

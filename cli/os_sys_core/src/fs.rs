@@ -204,13 +204,14 @@ mod junction {
 
     pub(super) fn create(target: &Path, link: &Path) -> io::Result<()> {
         let absolute = if target.is_relative() {
-            link.parent().unwrap_or(Path::new("")).join(target)
+            link.parent()
+                .map_or_else(|| target.to_path_buf(), |parent| parent.join(target))
         } else {
             target.to_path_buf()
         };
         let absolute = std::path::absolute(absolute)?;
         let buffer = mount_point_buffer(&absolute)?;
-        fs::create_dir(link)?;
+        fs::DirBuilder::new().create(link)?;
         let result = set_reparse_point(link, &buffer);
         if result.is_err() {
             drop(fs::remove_dir(link));

@@ -2,6 +2,7 @@
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/modules:langs.bzl", "LANGS")
@@ -116,16 +117,9 @@ _RUNNER_SRCS = [_RUNNER, _RUNFILES_MANIFEST]
 
 _RUNNER_DEPS = [_CONFORMANCE_QUALITY, Label("//tools/testing:dx_testing")]
 
-_CROSS = Label("//tools/testing/conformance:cross_test.rs")
+CASE_FILTER = "tests::conformance_case"
 
-_CROSS_SRCS = [_CROSS, _RUNFILES_MANIFEST]
-
-_CROSS_DEPS = [
-    Label("//cli/test_scratch:dx_test_scratch"),
-    Label("//tools/testing:dx_testing"),
-    Label("//tools/testing/image:dx_testing_image"),
-    Label("//tools/testing/msix:dx_testing_msix"),
-]
+_CROSS_RUNNER = Label("//tools/testing/conformance:cross_runner")
 
 _FLAG = Label("//tools/testing/conformance/subject:subject")
 
@@ -143,6 +137,30 @@ def _cross_select(value, cross_lint = None):
     if cross_lint != None:
         branches |= cross_lint_branches(cross_lint)
     return select(branches)
+
+def _case(name, runner, data, env, **kwargs):
+    """Declares one conformance case: a native_test that runs only the runner's ignored case fn."""
+    native_test(
+        name = name,
+        src = runner,
+        args = ["--ignored", "--exact", CASE_FILTER],
+        data = data,
+        env = env,
+        **kwargs
+    )
+
+def dx_cross_case(name, subject, platform, **kwargs):
+    """Declares a cross case asserting every image in subject targets platform."""
+    _case(
+        name = name,
+        runner = _CROSS_RUNNER,
+        data = [subject],
+        env = {
+            "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % subject,
+            "DX_CONFORMANCE_TEXT": platform,
+        },
+        **kwargs
+    )
 
 def _env(mode, subject, text, pattern):
     return {
@@ -615,15 +633,26 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     for test, (subject, mode, text) in runs.items():
         if test == "lock_test":
             continue
+        if mode == "cross":
+            _case(
+                name = prefix + test,
+                runner = _CROSS_RUNNER,
+                data = _cross_select(lambda _target: [subject], []),
+                env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}),
+                size = size,
+                target_compatible_with = _compatible_with(lang, test, not_applicable) + cross_tests_compatible_with(),
+                **kwargs
+            )
+            continue
         rust_test(
             name = prefix + test,
-            srcs = _CROSS_SRCS if mode == "cross" else _RUNNER_SRCS,
-            crate_root = _CROSS if mode == "cross" else _RUNNER,
-            data = _cross_select(lambda _target: [subject], []) if text == None else [subject],
-            deps = _CROSS_DEPS if mode == "cross" else _RUNNER_DEPS,
-            env = _cross_select(lambda target: _env(mode, subject, target, failing_pattern) | ({"DX_CONFORMANCE_CROSS_RUNFILE": cross_runfile} if cross_runfile else {}), {}) if text == None else _env(mode, subject, text, failing_pattern),
+            srcs = _RUNNER_SRCS,
+            crate_root = _RUNNER,
+            data = [subject],
+            deps = _RUNNER_DEPS,
+            env = _env(mode, subject, text, failing_pattern),
             size = size,
-            target_compatible_with = _compatible_with(lang, test, not_applicable) + (cross_tests_compatible_with() if mode == "cross" else []),
+            target_compatible_with = _compatible_with(lang, test, not_applicable),
             **kwargs
         )
 

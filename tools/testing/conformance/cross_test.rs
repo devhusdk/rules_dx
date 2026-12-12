@@ -6,13 +6,27 @@ mod tests {
     use std::{env, fs, path::Path};
 
     #[test]
-    fn subject_matches_platform() {
+    #[ignore = "conformance case"]
+    fn conformance_case() {
         let key = env::var("DX_CONFORMANCE_SUBJECT").expect("DX_CONFORMANCE_SUBJECT must be set");
         let platform = env::var("DX_CONFORMANCE_TEXT").unwrap_or_default();
         match env::var("DX_CONFORMANCE_CROSS_RUNFILE") {
             Ok(name) => assert_runfile_image(&name, &platform),
             Err(_) => assert_image(&key, &platform),
         }
+    }
+
+    #[test]
+    fn case_filter_names_conformance_case() {
+        let filter =
+            env::var("DX_CONFORMANCE_CASE_FILTER").expect("DX_CONFORMANCE_CASE_FILTER must be set");
+        let crate_name = module_path!().split("::").next().unwrap_or_default();
+        let path = std::any::type_name_of_val(&conformance_case);
+        assert_eq!(
+            path.strip_prefix(crate_name)
+                .and_then(|rest| rest.strip_prefix("::")),
+            Some(filter.as_str())
+        );
     }
 
     fn expected_image(platform: &str) -> (&'static str, &'static str) {

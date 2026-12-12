@@ -1111,7 +1111,7 @@ pub fn sidecar_tool(dir: &Path, stdout: &str, stderr: &str, exit: i32) -> PathBu
     copy_executable(&env_file("DX_STUB_TOOL"), &tool);
     write(&tool.with_extension("stdout"), stdout);
     write(&tool.with_extension("stderr"), stderr);
-    write(&tool.with_extension("exit"), &exit.to_string());
+    write(&tool.with_extension("exit"), exit.to_string());
     tool
 }
 
@@ -1122,7 +1122,7 @@ pub fn sidecar_reply(tool: &Path, key: &str, stdout: &str, stderr: &str, exit: i
     write(&tool.with_extension(format!("{key}.stderr")), stderr);
     write(
         &tool.with_extension(format!("{key}.exit")),
-        &exit.to_string(),
+        exit.to_string(),
     );
 }
 
@@ -1370,20 +1370,20 @@ fn workspace_root() -> Option<PathBuf> {
 
 #[track_caller]
 #[inline]
-pub fn write(path: &Path, text: &str) {
+pub fn write(path: &Path, contents: impl AsRef<[u8]>) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .unwrap_or_else(|error| panic!("mkdir {}: {error}", parent.display()));
     }
-    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(path, contents).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 #[must_use]
 #[track_caller]
 #[inline]
-pub fn write_at(root: &Path, rel: &str, text: &str) -> PathBuf {
+pub fn write_at(root: &Path, rel: &str, contents: impl AsRef<[u8]>) -> PathBuf {
     let path = root.join(rel);
-    write(&path, text);
+    write(&path, contents);
     path
 }
 

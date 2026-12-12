@@ -178,8 +178,11 @@ pub fn parse_clang_tidy(
             || line.starts_with("Suppressed ")
             || line.starts_with("Use -header-filter=")
             || line.starts_with("Use -system-headers")
-            || seen
         {
+            continue;
+        }
+        if seen {
+            context.push(line);
             continue;
         }
         return Err(missing(TOOL, "location", line));
@@ -240,6 +243,25 @@ mod tests {
             "{trimmed}"
         );
         assert!(trimmed.contains("..."), "{trimmed}");
+    }
+
+    #[test]
+    fn a_failed_run_keeps_the_compiler_errors_after_a_located_diagnostic() {
+        let error = "error: cannot find CUDA installation [clang-diagnostic-error]";
+        for newline in ["\n", "\r\n"] {
+            let log = format!(
+                "D:/a/_bazel/execroot/_main/external/cuda/x.h:1:1: warning: odd [clang-diagnostic-x]{newline}{error}{newline}Error while processing D:/a/x.cu.{newline}"
+            );
+            let message = parse_clang_tidy(log.as_bytes(), Some(1i32), &["a/y.cu"])
+                .expect_err("a failed run")
+                .to_string();
+            assert!(message.contains(error), "{message}");
+            assert!(
+                message.contains("Error while processing D:/a/x.cu."),
+                "{message}"
+            );
+            assert!(!message.contains('\r'), "{message}");
+        }
     }
 
     #[test]

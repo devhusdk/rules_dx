@@ -401,6 +401,59 @@ mod tests {
         );
     }
 
+    fn binary() -> std::path::PathBuf {
+        runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"))
+    }
+
+    #[test]
+    fn binary_exits_non_zero_and_reports_on_rejection() {
+        let case = CASES
+            .iter()
+            .find(|case| case.status() == 1i32)
+            .expect("a rejected case");
+        let scratch = dx_test_scratch::scratch("input-validation-reject").unwrap();
+        let output = scratch.path().join("outputs");
+        let mut command = Command::new(binary());
+        for name in INPUTS {
+            let _unused = command.env_remove(name);
+        }
+        for &(key, value) in case.input {
+            let _unused = command.env(key, value);
+        }
+        let done = command
+            .env("GITHUB_OUTPUT", &output)
+            .run_output()
+            .expect("run input_validation_bin");
+        assert!(!done.status.success(), "{} exited zero", case.name);
+        let stderr = String::from_utf8_lossy(&done.stderr);
+        for says in case.says {
+            assert!(
+                stderr.contains(says),
+                "{} never reported [{says}]: {stderr}",
+                case.name
+            );
+        }
+        assert!(
+            !output.exists(),
+            "{} wrote outputs beside its rejection",
+            case.name
+        );
+    }
+
+    #[test]
+    fn deployables_mode_prints_labels() {
+        let good = Command::new(binary())
+            .arg("deployables")
+            .env("DX_DEPLOYABLES", r#"["//pkg:npm", "//pkg:gh"]"#)
+            .run_output()
+            .expect("run input_validation_bin");
+        dx_testing::assert_success(&good);
+        assert_eq!(
+            String::from_utf8_lossy(&good.stdout),
+            "//pkg:npm\n//pkg:gh\n"
+        );
+    }
+
     #[test]
     fn every_input_has_a_rejected_case() {
         let rejected: Vec<&str> = CASES

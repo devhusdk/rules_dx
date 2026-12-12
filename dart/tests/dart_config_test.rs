@@ -4,7 +4,6 @@ use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::thread;
 
 use dx_test_scratch::TempDir;
 use dx_testing::{env_file, resolve_runfiles};
@@ -261,19 +260,6 @@ fn codes(diagnostics: &[Value]) -> Set {
         .collect()
 }
 
-fn for_each_parallel<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
-    let check = &check;
-    thread::scope(|scope| {
-        let tasks: Vec<_> = items
-            .iter()
-            .map(|item| scope.spawn(move || check(item)))
-            .collect();
-        for task in tasks {
-            task.join().expect("analyze case thread");
-        }
-    });
-}
-
 fn options(extra: &[&str]) -> String {
     let mut text = config_text();
     for rule in extra {
@@ -336,7 +322,7 @@ fn config_has_no_incompatible_lints() {
 
 #[test]
 fn every_exclusion_is_incompatible_with_a_config_lint() {
-    for_each_parallel(EXCLUDED, |&(rule, reason)| {
+    dx_testing::for_each_parallel(EXCLUDED, |&(rule, reason)| {
         let (_scratch, root) = project(
             &format!("exclusion_{rule}"),
             &options(&[rule]),
@@ -361,7 +347,7 @@ fn config_reports_style_bugs_and_implicit_downcasts() {
         ("bug", BUG_DIRTY, "unawaited_futures"),
         ("cast", CAST_DIRTY, "invalid_assignment"),
     ];
-    for_each_parallel(&cases, |&(name, source, code)| {
+    dx_testing::for_each_parallel(&cases, |&(name, source, code)| {
         let (_scratch, root) = project(name, &options(&[]), source);
         let found = codes(&analyze(&root));
         assert!(found.contains(code), "{code}: {found:?}");

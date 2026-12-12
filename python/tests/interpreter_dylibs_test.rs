@@ -12,10 +12,6 @@ const MACHO_MAGIC: [[u8; 4]; 3] = [
 ];
 const MODULES: &str = "import ctypes, decimal, hashlib, lzma, readline, sqlite3, ssl, zlib";
 
-fn runfiles() -> PathBuf {
-    PathBuf::from(std::env::var_os("RUNFILES_DIR").expect("RUNFILES_DIR"))
-}
-
 fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("read runfiles").flatten() {
         let path = entry.path();
@@ -49,8 +45,7 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 fn otool(flag: &str, image: &Path) -> String {
-    let llvm_otool = std::env::var_os("LLVM_OTOOL").expect("LLVM_OTOOL");
-    let done = Command::new(runfiles().join(llvm_otool))
+    let done = Command::new(dx_testing::env_rlocation("LLVM_OTOOL"))
         .arg(flag)
         .arg(image)
         .run_output()
@@ -118,7 +113,10 @@ fn resolve(image: &Path, dep: &str, rpaths: &[String]) -> Option<PathBuf> {
 
 fn interpreter_images() -> Vec<PathBuf> {
     let mut files = Vec::new();
-    walk(&runfiles(), &mut files);
+    walk(
+        &dx_testing::rlocation(REPO).expect("interpreter repository is in the runfiles"),
+        &mut files,
+    );
     let images: Vec<PathBuf> = files
         .into_iter()
         .filter(|path| path.to_string_lossy().contains(REPO) && is_macho(path))

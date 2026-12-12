@@ -72,6 +72,8 @@ rust_test(
     size = "small",
     srcs = ["collections_hub_test.rs"],
     data = ["@dx_ansible_test_collections//:collections"],
+    env = {"DX_ANSIBLE_HUB": "$(rlocationpaths @dx_ansible_test_collections//:collections)"},
+    deps = ["//tools/testing:dx_testing"],
 )
 
 real_source_target(

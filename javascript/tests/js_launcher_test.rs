@@ -1,7 +1,6 @@
 #[cfg(unix)]
 mod probe {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
@@ -30,17 +29,7 @@ exit "${PROBE_EXIT:-0}"
     }
 
     fn declared(key: &str) -> PathBuf {
-        let value = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
-        let relative = Path::new(&value);
-        let mut candidates = vec![relative.to_path_buf()];
-        if let Ok(root) = env::var("TEST_SRCDIR") {
-            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
-            candidates.push(Path::new(&root).join(workspace).join(relative));
-        }
-        candidates
-            .into_iter()
-            .find(|candidate| candidate.is_file())
-            .unwrap_or_else(|| panic!("{key} names no built binary"))
+        dx_testing::env_rlocation(key)
     }
 
     fn run_launcher(

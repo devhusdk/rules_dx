@@ -59,7 +59,7 @@ fn options(root: &Path, staged_bin: PathBuf, metadata: PathBuf) -> RefreshOption
     fs::create_dir_all(root.join("ws")).expect("create workspace");
     RefreshOptions::new(
         Duration::from_secs(10),
-        "linux",
+        host::Os::Linux,
         staged_bin,
         metadata,
         root.join("ws"),
@@ -470,7 +470,7 @@ fn workspace_path_with_spaces_installs() {
         write_staged(&root, &[("succeed", "//o:succeed", &[host.as_str()])]);
     let target = root.join("targets").join("succeed");
     let mut opts = options(&root, staged_bin, metadata);
-    opts.os = env::consts::OS;
+    opts.os = host::Os::host();
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
     let link = state::local_dir(&root.join("ws")).join("bin").join(&host);
     assert_installed_as(&link, &target);

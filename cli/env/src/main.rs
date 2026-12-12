@@ -126,7 +126,7 @@ fn run() -> Result<(), DxError> {
     };
     let options = RefreshOptions::new(
         lock_timeout,
-        Os::host().as_str(),
+        Os::host(),
         staged_bin,
         metadata.clone(),
         start,

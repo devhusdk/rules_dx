@@ -94,7 +94,7 @@ impl From<CommitError> for EnvError {
 #[non_exhaustive]
 pub struct RefreshOptions {
     pub lock_timeout: Duration,
-    pub os: &'static str,
+    pub os: host::Os,
     pub staged_bin: PathBuf,
     pub staged_metadata: PathBuf,
     pub workspace_root: PathBuf,
@@ -105,7 +105,7 @@ impl RefreshOptions {
     #[must_use]
     pub const fn new(
         lock_timeout: Duration,
-        os: &'static str,
+        os: host::Os,
         staged_bin: PathBuf,
         staged_metadata: PathBuf,
         workspace_root: PathBuf,
@@ -332,7 +332,7 @@ pub fn refresh(options: &RefreshOptions) -> Result<RefreshOutcome, EnvError> {
             options.staged_metadata.display()
         ),
     })?;
-    let tools = parse_staged(&text, options.os == "windows")?;
+    let tools = parse_staged(&text, options.os == host::Os::Windows)?;
     let os = host::Os::host();
     let staged = read_staged_links(&options.staged_bin, &tools, os)?;
     if !options.workspace_root.is_dir() {

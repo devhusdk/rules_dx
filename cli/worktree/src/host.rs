@@ -1932,7 +1932,7 @@ mod tests {
         assert_eq!(server.rss_bytes, 5);
         assert_eq!(server.workspace, Some(PathBuf::from(r"C:\w")));
         assert_eq!(server.output_base, Some(PathBuf::from(r"C:\x")));
-        assert!(server_from(9, 5, r"C:\other.exe", Os::Windows).is_none());
+        assert_eq!(server_from(9, 5, r"C:\other.exe", Os::Windows), None);
     }
 
     #[test]
@@ -2357,13 +2357,13 @@ mod tests {
             output_base: None,
             ..server.clone()
         };
-        assert!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_base).is_none());
+        assert_eq!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_base), None);
         let no_root = Server {
             output_user_root: None,
             install_base: None,
             ..server
         };
-        assert!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_root).is_none());
+        assert_eq!(shutdown_argv(Path::new("/bin/bazel"), &[], &no_root), None);
     }
 
     #[test]
@@ -3108,7 +3108,7 @@ mod tests {
         fn the_own_process_reads_as_its_own_user_and_not_shielded() {
             let own = ProcOwner::read(Path::new("/proc/self")).expect("own");
             assert_eq!(own.file_uid, Some(own.uid));
-            assert!(own.permitted.is_some());
+            assert_ne!(own.permitted, None);
             assert!(!own.shielded_from(&own));
         }
 

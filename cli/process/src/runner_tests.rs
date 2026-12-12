@@ -207,7 +207,7 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
 fn free_disk_bytes_delegates() {
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    assert!(runner().free_disk_bytes(cwd).is_some());
+    assert_ne!(runner().free_disk_bytes(cwd), None);
 }
 
 #[test]
@@ -422,7 +422,7 @@ fn holding_forwards_every_runner_call() {
         holding.tool_version(Path::new("/nonexistent-dx-tool")),
         None
     );
-    assert!(holding.free_disk_bytes(cwd).is_some());
+    assert_ne!(holding.free_disk_bytes(cwd), None);
 }
 
 #[test]

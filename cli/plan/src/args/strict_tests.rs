@@ -146,10 +146,9 @@ fn strict_repeated_flags_are_last_wins() {
             .here
     );
     assert!(parse(&strings(&["build", "-vv"])).expect("verbose").verbose);
-    assert!(
-        parse(&strings(&["build", "--debug", "--release"])).is_err(),
-        "repeatable flags must not weaken the build_mode conflict"
-    );
+    let err = parse(&strings(&["build", "--debug", "--release"]))
+        .expect_err("repeatable flags must not weaken the build_mode conflict");
+    assert_usage("build --debug --release", err, &["cannot be used with"]);
 }
 
 #[test]
@@ -159,7 +158,8 @@ fn bazel_is_not_a_command() {
         vec!["bazel", "build", "//...", "--", "--jobs=4"],
         vec!["bazel", "--help"],
     ] {
-        assert!(parse(&strings(&words)).is_err(), "words: {words:?}");
+        let err = parse(&strings(&words)).expect_err("bazel is not a command");
+        assert_usage(&words, err, &["unrecognized subcommand 'bazel'"]);
     }
 }
 

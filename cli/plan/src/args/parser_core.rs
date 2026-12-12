@@ -24,8 +24,8 @@ fn bare_command_parses_with_defaults() {
 fn coverage_minimums_are_not_flags() {
     for flag in ["--min-coverage", "--min-changed-line-coverage"] {
         let words = strings(&["coverage", &format!("{flag}=80")]);
-        let got = parse(&words);
-        assert!(got.is_err(), "{flag}: {got:?}");
+        let err = parse(&words).expect_err("minimums are config only");
+        assert_usage(&words, err, &[&format!("unexpected argument '{flag}'")]);
     }
     let bare = parse(&strings(&["coverage"])).expect("parse");
     assert_eq!(bare.coverage_minimums, dx_config::CoverageConfig::default());
@@ -763,10 +763,18 @@ fn fail_on_takes_levels_only() {
     ] {
         for command in ["security", "coverage", "update", "lint", "bench"] {
             let word = format!("--fail-on={value}");
-            assert!(
-                parse(&strings(&[command, &word])).is_err(),
-                "{command} {word}"
-            );
+            let err = parse(&strings(&[command, &word])).expect_err("level words only");
+            let want = if command == "bench" {
+                ArgsError::UnsupportedOption {
+                    command: "bench",
+                    option: "--fail-on".to_owned(),
+                }
+            } else {
+                ArgsError::BadFailOn {
+                    value: (*value).to_owned(),
+                }
+            };
+            assert_eq!(err, want, "{command} {word}");
         }
     }
     drop(parse(&strings(&["security", "--fail-on=warning"])).unwrap());
@@ -836,8 +844,11 @@ fn lint_online_sets_the_request_flag_and_no_build_option() {
 fn unused_is_not_a_command_and_none_is_not_a_fail_on_value() {
     drop(parse(&strings(&["unused"])).unwrap_err());
     for other in ["lint", "check", "update", "security"] {
-        assert!(
-            parse(&strings(&[other, "--fail-on=none"])).is_err(),
+        assert_eq!(
+            parse(&strings(&[other, "--fail-on=none"])),
+            Err(ArgsError::BadFailOn {
+                value: "none".to_owned()
+            }),
             "{other} must reject --fail-on=none"
         );
     }

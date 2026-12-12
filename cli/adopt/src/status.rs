@@ -10,6 +10,7 @@ use dx_path::host::{Arch, Os};
 use dx_path::lookup::find_in;
 use dx_platforms::HOST_PLATFORMS;
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
+use dx_process_core::host::host_arch;
 use dx_semver::Version;
 use dx_versions::{
     RULES_RS_VERSION as CONSUMER_RULES_RS_VERSION, RUST_VERSION as CONSUMER_RUST_VERSION,
@@ -633,7 +634,7 @@ pub fn observed_status_checks(
         bazel_check(root, var_os("PATH")),
         module_check(root),
         init_plan_check(root),
-        host_check(OS, ARCH),
+        host_check(OS, host_arch().map_or(ARCH, Arch::as_str)),
         exec_tools_check(root),
         tools,
         pin_check(pinned),

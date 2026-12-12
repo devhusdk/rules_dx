@@ -12,6 +12,7 @@ rust_library(
     srcs = [
         "src/capture.rs",
         "src/groups.rs",
+        "src/host.rs",
         "src/lib.rs",
         "src/lifecycle.rs",
         "src/shell.rs",
@@ -65,6 +66,7 @@ rust_test(
         "src/capture_tests.rs",
         "src/groups.rs",
         "src/groups_tests.rs",
+        "src/host.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/lifecycle.rs",

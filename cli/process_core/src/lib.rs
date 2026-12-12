@@ -4,6 +4,7 @@ extern crate alloc;
 
 pub mod capture;
 pub mod groups;
+pub mod host;
 pub mod lifecycle;
 #[cfg(unix)]
 pub mod procs;

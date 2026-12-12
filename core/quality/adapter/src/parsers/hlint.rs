@@ -1,6 +1,7 @@
+use dx_path::host::Os;
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native_for};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "hlint";
@@ -56,6 +57,17 @@ pub fn parse_hlint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_hlint_for(stdout, stderr, code, files, Os::host())
+}
+
+#[inline]
+pub fn parse_hlint_for(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     if String::from_utf8_lossy(stderr).contains("error while loading shared libraries") {
         return Err(ParseError::shape(
             TOOL,
@@ -84,7 +96,7 @@ pub fn parse_hlint(
         if hint.start_line == 0 || hint.start_column == 0 {
             return Err(ParseError::shape(TOOL, "zero start position".to_owned()));
         }
-        let checked = known_native(TOOL, files, &hint.file)?;
+        let checked = known_native_for(TOOL, files, &hint.file, os)?;
         let end = (hint.end_line != 0 && hint.end_column != 0).then_some(TextPosition {
             line: hint.end_line,
             column: hint.end_column,
@@ -246,15 +258,17 @@ mod tests {
         assert!(text.contains("--@rules_dx//config:tool_hlint"), "{text}");
     }
 
-    #[cfg(windows)]
     #[test]
-    fn hlint_accepts_either_separator_on_windows() {
+    fn hlint_accepts_either_separator_on_every_os() {
         let files = ["C:\\s\\haskell\\B.hs"];
         let report = SYNTAX.replace("/s/haskell/B.hs", "C:/s/haskell/B.hs");
-        assert!(
-            parse_hlint(report.as_bytes(), b"", Some(1), &files)
-                .ok()
-                .is_some()
-        );
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(
+                parse_hlint_for(report.as_bytes(), b"", Some(1), &files, os)
+                    .ok()
+                    .is_some(),
+                "{os:?}"
+            );
+        }
     }
 }

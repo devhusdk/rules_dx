@@ -264,9 +264,8 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn sqlfluff_accepts_either_separator_on_windows() {
+    fn sqlfluff_accepts_either_separator() {
         let files = ["C:\\s\\sql\\a.sql"];
         let report = r#"[{"filepath":"C:/s/sql/a.sql","violations":[]}]"#;
         assert!(

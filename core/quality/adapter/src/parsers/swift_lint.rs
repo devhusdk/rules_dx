@@ -1,7 +1,9 @@
+use dx_path::host::Os;
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, located};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, located_for};
 
 const TOOL: &str = "swift_lint";
 
@@ -12,13 +14,24 @@ pub fn parse_swift_lint(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_swift_lint_for(stdout, stderr, code, files, Os::host())
+}
+
+#[inline]
+pub fn parse_swift_lint_for(
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     if !as_text(TOOL, stdout)?.trim().is_empty() {
         return Err(shape("unexpected stdout".to_owned()));
     }
     let text = as_text(TOOL, stderr)?;
     let mut out = Vec::new();
     for line in text.lines() {
-        out.push(diagnostic(line, files)?);
+        out.push(diagnostic(line, files, os)?);
     }
     match (code, out.is_empty()) {
         (Some(0), true) | (Some(1), false) => Ok(out),
@@ -35,9 +48,9 @@ fn shape(detail: String) -> ParseError {
     ParseError::Shape { detail, tool: TOOL }
 }
 
-fn diagnostic(line: &str, files: &[&str]) -> Result<FileFinding, ParseError> {
+fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseError> {
     let bad = |detail: &str| shape(format!("{detail}: {line}"));
-    let (file, rest) = located(TOOL, line, files)?;
+    let (file, rest) = located_for(TOOL, line, files, os)?;
     let mut parts = rest.splitn(3, ':');
     let (Some(row), Some(col), Some(tail)) = (parts.next(), parts.next(), parts.next()) else {
         return Err(bad("line outside swift-format's grammar"));
@@ -170,12 +183,21 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn swift_lint_accepts_forward_slashes_for_a_backslashed_file_on_windows() {
+    fn swift_lint_reads_forward_slashes_for_a_backslashed_file_only_on_windows() {
         let line = b"C:/s/a.swift:2:27: error: [DoNotUseSemicolons] remove ';'\n";
-        let found = parse_swift_lint(b"", line, Some(1), &["C:\\s\\a.swift"]).expect("parsed");
-        assert_eq!(found[0].file, "C:\\s\\a.swift");
-        assert_eq!(found[0].finding.start.column, 27);
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let parsed = parse_swift_lint_for(b"", line, Some(1), &["C:\\s\\a.swift"], os);
+            if os == Os::Windows {
+                let found = parsed.expect("parsed");
+                assert_eq!(found[0].file, "C:\\s\\a.swift");
+                assert_eq!(found[0].finding.start.column, 27);
+            } else {
+                assert!(
+                    matches!(parsed, Err(ParseError::UnknownFile { .. })),
+                    "{os:?}: {parsed:?}"
+                );
+            }
+        }
     }
 }

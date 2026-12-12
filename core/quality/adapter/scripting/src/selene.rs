@@ -1,6 +1,7 @@
+use dx_path::host::Os;
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known_native};
+use quality_finding::common::{FileFinding, ParseError, code_name, known_native_for};
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "selene";
@@ -60,6 +61,16 @@ pub fn parse_selene(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_selene_for(stdout, code, files, Os::host())
+}
+
+#[inline]
+pub fn parse_selene_for(
+    stdout: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
@@ -79,7 +90,7 @@ pub fn parse_selene(
         let Line::Diagnostic(diagnostic) = parsed else {
             continue;
         };
-        let checked = known_native(TOOL, files, &diagnostic.primary_label.filename)?;
+        let checked = known_native_for(TOOL, files, &diagnostic.primary_label.filename, os)?;
         let span = &diagnostic.primary_label.span;
         let finding = FileFinding {
             file: checked.to_owned(),
@@ -248,15 +259,17 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn selene_accepts_either_separator_on_windows() {
+    fn selene_accepts_either_separator_on_every_os() {
         let files = ["C:\\s\\lua\\a.lua"];
         let report = DIRTY.replace("/s/lua/a.lua", "C:/s/lua/a.lua");
-        assert!(
-            parse_selene(report.as_bytes(), Some(1), &files)
-                .ok()
-                .is_some()
-        );
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(
+                parse_selene_for(report.as_bytes(), Some(1), &files, os)
+                    .ok()
+                    .is_some(),
+                "{os:?}"
+            );
+        }
     }
 }

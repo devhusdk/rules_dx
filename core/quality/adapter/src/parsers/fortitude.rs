@@ -1,6 +1,7 @@
+use dx_path::host::Os;
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, known_native};
+use super::common::{FileFinding, ParseError, code_name, known_native_for};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "fortitude";
@@ -49,6 +50,16 @@ pub fn parse_fortitude(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_fortitude_for(stdout, code, files, Os::host())
+}
+
+#[inline]
+pub fn parse_fortitude_for(
+    stdout: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
             TOOL,
@@ -72,7 +83,7 @@ pub fn parse_fortitude(
     }
     let mut findings = Vec::with_capacity(diagnostics.len());
     for diagnostic in &diagnostics {
-        let checked = known_native(TOOL, files, &diagnostic.filename)?;
+        let checked = known_native_for(TOOL, files, &diagnostic.filename, os)?;
         findings.push(FileFinding {
             file: checked.to_owned(),
             finding: Finding {
@@ -183,15 +194,17 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
-    fn fortitude_accepts_either_separator_on_windows() {
+    fn fortitude_accepts_either_separator_on_every_os() {
         let files = ["C:\\s\\fortran\\a.f90"];
         let report = DIRTY.replace("/s/fortran/a.f90", "C:/s/fortran/a.f90");
-        assert!(
-            parse_fortitude(report.as_bytes(), Some(1), &files)
-                .ok()
-                .is_some()
-        );
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(
+                parse_fortitude_for(report.as_bytes(), Some(1), &files, os)
+                    .ok()
+                    .is_some(),
+                "{os:?}"
+            );
+        }
     }
 }

@@ -220,7 +220,17 @@ pub fn located<'input>(
     line: &'input str,
     files: &[&'input str],
 ) -> Result<(&'input str, &'input str), ParseError> {
-    if let Some(found) = prefixed(line, files) {
+    located_for(tool, line, files, Os::host())
+}
+
+#[inline]
+pub fn located_for<'input>(
+    tool: &'static str,
+    line: &'input str,
+    files: &[&'input str],
+    os: Os,
+) -> Result<(&'input str, &'input str), ParseError> {
+    if let Some(found) = prefixed_for(line, files, os) {
         return Ok(found);
     }
     if !line.contains(':') {
@@ -651,6 +661,18 @@ pub fn diff_format(
     files: &[&str],
     exit: DiffExit,
 ) -> Result<Vec<FileFinding>, ParseError> {
+    diff_format_for(tool, bytes, code, files, exit, Os::host())
+}
+
+#[inline]
+pub fn diff_format_for(
+    tool: &'static str,
+    bytes: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    exit: DiffExit,
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(tool, bytes)?;
     let paths = diff_paths(text);
     if paths.is_empty() {
@@ -668,7 +690,7 @@ pub fn diff_format(
             tool,
         });
     }
-    unformatted(tool, files, &paths)
+    unformatted(tool, files, &paths, os)
 }
 
 #[inline]
@@ -791,13 +813,14 @@ fn unformatted(
     tool: &'static str,
     files: &[&str],
     paths: &[String],
+    os: Os,
 ) -> Result<Vec<FileFinding>, ParseError> {
     paths
         .iter()
         .map(|path| {
             Ok(unformatted_at(
                 tool,
-                known_native(tool, files, path)?,
+                known_native_for(tool, files, path, os)?,
                 1,
                 1,
                 ColumnEncoding::Scalars,
@@ -1303,19 +1326,21 @@ mod tests {
         assert_eq!(findings[0].file, "a/x.go");
     }
 
-    #[cfg(windows)]
     #[test]
     fn diff_format_matches_a_checked_file_spelled_with_backslashes() {
         let diff = b"--- D:/w/x.go.orig\n+++ D:/w/x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let findings = super::diff_format(
-            "t",
-            diff,
-            Some(1i32),
-            &["D:\\w\\x.go"],
-            super::DiffExit::One,
-        )
-        .expect("parsed");
-        assert_eq!(findings[0].file, "D:\\w\\x.go");
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let findings = super::diff_format_for(
+                "t",
+                diff,
+                Some(1i32),
+                &["D:\\w\\x.go"],
+                super::DiffExit::One,
+                os,
+            )
+            .expect("parsed");
+            assert_eq!(findings[0].file, "D:\\w\\x.go", "{os:?}");
+        }
     }
 
     #[test]

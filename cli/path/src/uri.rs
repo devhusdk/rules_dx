@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use url::Url;
 
+use crate::host::Os;
 use crate::verbatim::without_verbatim;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -56,17 +57,22 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
             uri: uri.to_owned(),
         });
     }
-    let escaped_separator = parsed.path().split('/').any(|part| {
-        let upper = part.to_ascii_uppercase();
-        upper.contains("%2F") || (cfg!(windows) && upper.contains("%5C")) || upper.contains("%00")
-    });
-    if escaped_separator {
+    if has_escaped_separator(parsed.path(), Os::host()) {
         return Err(UriError::NotLocalPath {
             uri: uri.to_owned(),
         });
     }
     parsed.to_file_path().map_err(|()| UriError::NotLocalPath {
         uri: uri.to_owned(),
+    })
+}
+
+fn has_escaped_separator(path: &str, os: Os) -> bool {
+    path.split('/').any(|part| {
+        let upper = part.to_ascii_uppercase();
+        upper.contains("%2F")
+            || (matches!(os, Os::Windows) && upper.contains("%5C"))
+            || upper.contains("%00")
     })
 }
 
@@ -77,12 +83,30 @@ mod tests {
     use std::ffi::OsStr;
     use std::fs;
 
+    #[test]
+    fn encoded_backslash_separates_components_only_on_windows() {
+        assert!(has_escaped_separator("/a/b%5Cc", Os::Windows));
+        assert!(has_escaped_separator("/a/b%5cc", Os::Windows));
+        assert!(!has_escaped_separator("/a/b%5Cc", Os::Linux));
+        assert!(!has_escaped_separator("/a/b%5Cc", Os::Macos));
+    }
+
+    #[test]
+    fn encoded_slash_and_nul_never_name_one_component() {
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            assert!(has_escaped_separator("/a/b%2Fc", os), "os: {os:?}");
+            assert!(has_escaped_separator("/a/b%2fc", os), "os: {os:?}");
+            assert!(has_escaped_separator("/a/b%00c", os), "os: {os:?}");
+            assert!(!has_escaped_separator("/a/b%20c", os), "os: {os:?}");
+        }
+    }
+
     fn uri_of(text: &str) -> String {
         uri(Path::new(text)).expect("absolute")
     }
 
     fn root() -> (&'static str, &'static str) {
-        if cfg!(windows) {
+        if matches!(Os::host(), Os::Windows) {
             (r"C:\tmp", "/C:/tmp")
         } else {
             ("/tmp", "/tmp")
@@ -90,7 +114,7 @@ mod tests {
     }
 
     fn escapes() -> &'static [(&'static str, &'static str)] {
-        if cfg!(windows) {
+        if matches!(Os::host(), Os::Windows) {
             &[
                 ("a b.pb", "a%20b.pb"),
                 ("a%20b.pb", "a%2520b.pb"),

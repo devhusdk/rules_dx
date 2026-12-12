@@ -65,7 +65,7 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     let home_dir = root.with_file_name("home");
     fs::create_dir_all(&home_dir).map_err(|error| format!("{}: {error}", home_dir.display()))?;
     let home = dx_testing::path_text(&home_dir);
-    let dx = dx_testing::env_file("DX_BIN");
+    let dx = dx_testing::dx_binary();
     let bin_dir = root.with_file_name("bin");
     drop(dx_testing::fake_generate_bazel_path(
         &bin_dir,

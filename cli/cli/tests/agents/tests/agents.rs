@@ -29,7 +29,7 @@ mod tests {
         fs::create_dir_all(&bin).expect("dx bin dir");
         let link = bin.join(dx_path::host::host_filename("dx"));
         if !link.exists() {
-            dx_testing::copy_executable(&env_file("DX_BIN"), &link);
+            dx_testing::copy_executable(&dx_testing::dx_binary(), &link);
         }
         dx_testing::path_prepended([bin])
     }
@@ -39,7 +39,7 @@ mod tests {
         assert_eq!(words.next(), Some("dx"), "{command}");
         let args: Vec<&str> = words.collect();
         run_with(
-            env_file("DX_BIN").to_str().expect("utf8"),
+            dx_testing::dx_binary().to_str().expect("utf8"),
             &args,
             cwd,
             env,
@@ -96,7 +96,7 @@ mod tests {
     }
 
     fn init(root: &Path, env: &Env) {
-        let dx = env_file("DX_BIN");
+        let dx = dx_testing::dx_binary();
         let path = dx_testing::fake_generate_bazel_path(
             &env.base.join("fake-bin"),
             &env_file("DX_FAKE_GENERATE"),
@@ -505,7 +505,7 @@ mod tests {
     fn hooks_ignore_bad_defaults_and_bad_input() {
         let (_guard, root, env) = hook_repo("dx-agents-hooks-");
 
-        let dx_bin = env_file("DX_BIN");
+        let dx_bin = dx_testing::dx_binary();
         let dx = dx_bin.to_str().expect("utf8");
         let bad = [("DX_OUTPUT", "yaml")];
         let run = |args: &[&str], stdin: &str| run_env(dx, args, &root, &env, stdin, &bad);
@@ -566,7 +566,7 @@ mod tests {
         let base = root.parent().expect("base");
         let runfiles = base.join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
-        let dx_bin = env_file("DX_BIN");
+        let dx_bin = dx_testing::dx_binary();
         let dx = dx_bin.to_str().expect("utf8");
         let user_dir = [
             ("BUILD_WORKSPACE_DIRECTORY", root.to_str().expect("utf8")),

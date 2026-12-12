@@ -26,7 +26,6 @@ rust_test(
         "@dx_tools//:uv",
     ],
     env = {
-        "DX_BIN": "$(rootpath //cli/cli:dx)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "UV_SETS_PYTHON": "$(rootpath //cli/update:python_interpreter)",
         "UV_SETS_UV": "$(rootpath @dx_tools//:uv)",

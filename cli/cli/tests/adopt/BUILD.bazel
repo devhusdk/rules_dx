@@ -21,7 +21,6 @@ rust_test(
         "//rust/tests/fixtures/adopt_rust:Cargo.toml",
     ],
     env = {
-        "DX_BIN": "$(rootpath //cli/cli:dx)",
         "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
         "DX_POLYGLOT_CARGO_LOCK": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.lock)",
         "DX_POLYGLOT_CARGO_TOML": "$(rootpath //rust/tests/fixtures/adopt_rust:Cargo.toml)",

@@ -110,7 +110,6 @@ rust_test(
     size = "small",
     srcs = ["python_init_adopt_test.rs"],
     data = ["//cli/cli:dx"],
-    env = {"DX_BIN": "$(rootpath //cli/cli:dx)"},
     tags = ["consumer-row:python"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",

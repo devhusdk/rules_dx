@@ -104,7 +104,8 @@ with zipfile.ZipFile(path, "w") as z:
                 .iter()
                 .map(|(key, value)| (*key, value.as_str()))
                 .collect();
-            run(&env_file("DX_BIN"), &full, &envs).unwrap_or_else(|error| panic!("run dx: {error}"))
+            run(&dx_testing::dx_binary(), &full, &envs)
+                .unwrap_or_else(|error| panic!("run dx: {error}"))
         }
 
         fn lock(&self, dir: &str) -> Option<Vec<u8>> {

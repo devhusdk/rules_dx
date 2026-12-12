@@ -132,7 +132,6 @@ def consumer_fixture_tests(name, size):
                 "@dx_consumer_fixtures//:%s.json" % lang,
             ],
             env = {
-                "DX_BIN": "$(rootpath //cli/cli:dx)",
                 "DX_FAKE_GENERATE": "$(rootpath //cli/cli/tests/fake_generate)",
                 "DX_GAZELLE_BIN": "$(rootpath @dx_gazelle//:gazelle)",
                 "DX_FAKE_GAZELLE_ARGS": " ".join(GENERATE_EXCLUDES),

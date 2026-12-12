@@ -77,7 +77,6 @@ E2E_CONSUMER_DATA = [
 ]
 
 E2E_CONSUMER_ENV = {
-    "DX_BIN": "$(rootpath //cli/cli:dx)",
     "DX_E2E_JSON": "$(rlocationpath @dx_consumer_fixtures//:e2e.json)",
 }
 

@@ -1,7 +1,7 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
 load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
-load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_forwarded_run_environment")
+load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_data_coverage_info", "dx_forwarded_run_environment")
 
 visibility(["//cc/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
 
@@ -52,8 +52,8 @@ def dx_gcov_tool(cc_toolchain):
             return f
     fail("the gcc toolchain does not ship gcov at " + gcov_path)
 
-def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None):
-    """Returns coverage providers that collect native LLVM or gcov coverage."""
+def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None):
+    """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set."""
     collector = ctx.executable._collect_cc_coverage
     cc_toolchain = _cc_toolchain(ctx)
     gcov_tool = None
@@ -74,10 +74,12 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         llvm_cov = llvm_cov or (None if macos else toolchain_cov) or ctx.executable._llvm_cov
         llvm_profdata = llvm_profdata or (None if macos else toolchain_profdata) or ctx.executable._llvm_profdata
         metadata = [collector, llvm_cov, llvm_profdata] + ([cc_cov, cc_profdata] if cc_cov else [])
+    infos = [upstream[DxDataCoverageInfo]] if DxDataCoverageInfo in upstream else []
+    if data != None:
+        infos.append(dx_data_coverage_info(data))
     transitive = []
-    if DxDataCoverageInfo in upstream:
-        data = upstream[DxDataCoverageInfo]
-        transitive = [data.metadata_files, data.instrumented_files]
+    for info in infos:
+        transitive += [info.metadata_files, info.instrumented_files]
     instrumented = coverage_common.instrumented_files_info(
         ctx,
         dependency_attributes = ["upstream"],
@@ -88,7 +90,7 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
     if gcov:
         env["GCOV"] = gcov_tool.path
     else:
-        if DxDataCoverageInfo not in upstream:
+        if not infos:
             env["DX_COVERAGE_CLANG_OBJECTS"] = "test_binary"
         env["LLVM_COV"] = llvm_cov.path
         env["LLVM_PROFDATA"] = llvm_profdata.path

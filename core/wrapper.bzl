@@ -167,12 +167,22 @@ def dx_upstream(ctx):
     """Returns the upstream target, unwrapping a transitioned attribute."""
     return single_target(ctx.attr.upstream)
 
-def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = []):
-    """Builds the executable DefaultInfo symlinking the upstream binary or a replacement executable, with sibling_files symlinked next to it."""
+def dx_upstream_executable(upstream, what, allow_file = False):
+    """Returns the executable of upstream, or with allow_file its only file when it has no executable."""
+    info = upstream[DefaultInfo]
+    if info.files_to_run.executable != None:
+        return info.files_to_run.executable
+    if not allow_file:
+        fail(what + ": upstream target has no executable: " + str(upstream.label))
+    files = info.files.to_list()
+    if len(files) != 1:
+        fail("%s: upstream %s has no executable and %d files; want an executable target or a single executable file" % (what, upstream.label, len(files)))
+    return files[0]
+
+def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
+    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
     upstream = dx_upstream(ctx)[DefaultInfo]
-    exe = upstream.files_to_run.executable
-    if exe == None:
-        fail(what + ": upstream target has no executable: " + str(dx_upstream(ctx).label))
+    exe = dx_upstream_executable(dx_upstream(ctx), what, allow_file)
     directory = ctx.label.name + ".siblings/" if sibling_files else ""
     link = dx_symlink_executable(ctx, executable if executable != None else exe, directory)
     siblings = []
@@ -230,12 +240,16 @@ DxDataCoverageInfo = provider(
     },
 )
 
-def _dx_data_coverage_aspect_impl(_target, ctx):
-    infos = [dep[InstrumentedFilesInfo] for dep in getattr(ctx.rule.attr, "data", []) if InstrumentedFilesInfo in dep]
-    return [DxDataCoverageInfo(
+def dx_data_coverage_info(data):
+    """Returns the DxDataCoverageInfo of the data targets."""
+    infos = [dep[InstrumentedFilesInfo] for dep in data if InstrumentedFilesInfo in dep]
+    return DxDataCoverageInfo(
         instrumented_files = depset(transitive = [info.instrumented_files for info in infos]),
         metadata_files = depset(transitive = [info.metadata_files for info in infos]),
-    )]
+    )
+
+def _dx_data_coverage_aspect_impl(_target, ctx):
+    return [dx_data_coverage_info(getattr(ctx.rule.attr, "data", []))]
 
 dx_data_coverage_aspect = aspect(
     implementation = _dx_data_coverage_aspect_impl,
@@ -249,11 +263,13 @@ def dx_forward_data_attr():
         allow_files = True,
     )}
 
-def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstream_cfg = None, upstream_aspects = None):
+def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstream_cfg = None, upstream_aspects = None, upstream_allow_files = False):
     """Builds the common srcs/upstream attribute dict for forwarders."""
     upstream_attr_kwargs = {
         "mandatory": True,
     }
+    if upstream_allow_files:
+        upstream_attr_kwargs["allow_files"] = True
     if upstream_aspects != None:
         upstream_attr_kwargs["aspects"] = upstream_aspects
     if upstream_cfg != None:
@@ -338,6 +354,7 @@ def dx_forward_spec(
         instrument_srcs = False,
         upstream_cfg = None,
         upstream_aspects = None,
+        upstream_allow_files = False,
         toolchains = [],
         validate = None,
         coverage_runfiles = None,
@@ -359,6 +376,7 @@ def dx_forward_spec(
         instrument_srcs = instrument_srcs,
         upstream_cfg = upstream_cfg,
         upstream_aspects = upstream_aspects,
+        upstream_allow_files = upstream_allow_files,
         toolchains = toolchains,
         validate = validate,
         coverage_runfiles = coverage_runfiles,
@@ -369,7 +387,7 @@ def dx_forward_spec(
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["extra_providers", "instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "optional_providers", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -394,6 +412,7 @@ def _dx_forward_rule_attrs(language, spec):
         extra_attrs = spec.extra_attrs,
         upstream_cfg = spec.upstream_cfg,
         upstream_aspects = spec.upstream_aspects,
+        upstream_allow_files = spec.upstream_allow_files,
     )
     attrs.update(_dx_tool_attrs(language.quality_tools))
     return attrs
@@ -540,7 +559,7 @@ def dx_executable_forward_rule(language, kind, spec):
         launcher_info = launcher(ctx) if launcher != None else None
         if launcher_info != None and coverage_executable != None:
             fail(what + ": a launcher cannot replace a coverage executable: " + str(ctx.label))
-        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [])
+        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files)
         binary = None
         if launcher_info != None:
             binary = default_info.files.to_list()[0]

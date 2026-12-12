@@ -8,13 +8,13 @@
 source https://api.nuget.org/v3/index.json
 framework: net10.0
 
-nuget FSharp.Core 10.1.201
-nuget xunit.v3 4.0.2
-nuget xunit.analyzers 2.2.0
-nuget coverlet.console 10.1.0
-nuget Google.Protobuf 3.37.0-rc3
+nuget FSharp.Core 11.0.102
+nuget xunit.v3 4.0.4
+nuget xunit.analyzers 2.4.0
+nuget coverlet.console 10.1.1
+nuget Google.Protobuf 3.37.0
 nuget BenchmarkDotNet 0.15.8
-nuget Pragmastat = 3.2.4
+nuget Pragmastat = 14.0.1
 nuget SharpFuzz 2.3.0
 nuget SharpFuzz.CommandLine 2.3.0
 
@@ -22,17 +22,17 @@ group fsharplint
 source https://api.nuget.org/v3/index.json
 framework: net10.0
 
-nuget FSharpLint.Core 0.27.0
-nuget FSharp.Compiler.Service 43.9.201
-nuget FSharp.Core 9.0.201
-nuget Ionide.ProjInfo 0.70.2
-nuget Ionide.ProjInfo.FCS 0.70.2
-nuget Ionide.ProjInfo.ProjectSystem 0.70.2
-nuget Microsoft.Build 17.14.28
-nuget Microsoft.Build.Framework 17.14.28
-nuget Microsoft.Build.Tasks.Core 17.14.28
-nuget Microsoft.Build.Utilities.Core 17.14.28
-nuget Microsoft.NET.StringTools 17.14.28
+nuget FSharpLint.Core 0.27.2
+nuget FSharp.Compiler.Service 43.14.102
+nuget FSharp.Core 11.0.102
+nuget Ionide.ProjInfo 0.76.0
+nuget Ionide.ProjInfo.FCS 0.76.0
+nuget Ionide.ProjInfo.ProjectSystem 0.76.0
+nuget Microsoft.Build 18.13.1
+nuget Microsoft.Build.Framework 18.13.1
+nuget Microsoft.Build.Tasks.Core 18.13.1
+nuget Microsoft.Build.Utilities.Core 18.13.1
+nuget Microsoft.NET.StringTools 18.13.1
 
 group referencetrimmer
 source https://api.nuget.org/v3/index.json
@@ -44,7 +44,7 @@ group docs_csharp
 source https://api.nuget.org/v3/index.json
 framework: net10.0
 
-nuget Docfx.Dotnet 2.81.0
+nuget Docfx.Dotnet 2.82.0
 nuget Microsoft.Build = 18.9.6
 nuget Microsoft.Build.Framework = 18.9.6
 nuget Microsoft.NET.StringTools = 18.9.6

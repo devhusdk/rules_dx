@@ -110,7 +110,6 @@ rust_library(
         "//cli/ide:dx_ide",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

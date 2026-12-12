@@ -60,10 +60,7 @@ rust_test(
     crate_name = "fill_pins_test",
     crate_root = "tests/fill_pins_test.rs",
     data = ["//.github:workflows"],
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ) + [
+    deps = [
         ":fill_pins",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",

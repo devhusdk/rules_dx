@@ -8,7 +8,7 @@ mod tests {
     use std::env;
     use std::fs;
     use std::path::Path;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use super::preview_server::{Server, firefox_binary, search_query, user_site};
     use dx_site_browser::{Browser, wait_for};
@@ -78,17 +78,15 @@ mod tests {
         }
     }
 
-    fn waits_for(browser: &mut Browser, base: &str) -> bool {
+    fn waits_for(browser: &mut Browser, base: &str, staged: &Path) -> bool {
         let probe = format!("{base}index.html");
-        let deadline = Instant::now() + READINESS_DEADLINE;
-        loop {
-            if browser.navigate(base).is_ok() && fetch(browser, &probe).status == 200 {
-                return true;
-            }
-            if Instant::now() >= deadline {
-                return false;
-            }
-        }
+        dx_test_wait::watch_until(
+            &staged.join("index.html"),
+            "the site answering HTTP 200",
+            READINESS_DEADLINE,
+            || browser.navigate(base).is_ok() && fetch(browser, &probe).status == 200,
+        )
+        .is_ok()
     }
 
     fn asset_route(staged: &Path, logical: &str) -> String {
@@ -99,7 +97,7 @@ mod tests {
 
     fn smoke(browser: &mut Browser, base: &str, staged: &Path) {
         assert!(
-            waits_for(browser, base),
+            waits_for(browser, base, staged),
             "the site at {base} answered no HTTP 200 within {}s",
             READINESS_DEADLINE.as_secs()
         );

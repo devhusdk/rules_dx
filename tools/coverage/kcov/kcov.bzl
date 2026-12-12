@@ -1,6 +1,7 @@
 """Runs a native test under kcov and writes its LCOV report for Bazel coverage."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform_key.bzl", "target_is_os")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
@@ -27,7 +28,7 @@ def dx_kcov_attrs():
 
 def dx_kcov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upstream"]):
     """Returns coverage providers that run the upstream test under kcov over sources."""
-    if not ctx.target_platform_has_constraint(ctx.attr._dx_kcov_linux[platform_common.ConstraintValueInfo]):
+    if not target_is_os(ctx, "_dx_kcov_linux"):
         return None
     kcov = ctx.attr._dx_kcov[DefaultInfo].files_to_run.executable
     if kcov == None:

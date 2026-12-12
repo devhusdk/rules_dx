@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 _PUBLIC = ["//visibility:public"]
@@ -112,10 +113,7 @@ rust_test(
     name = "runtime_test",
     srcs = ["runtime_test.rs"],
     env = {"DX_WASI_NOTE": "declared"},
-    runtime = select({
-        "@platforms//os:windows": "custom_runtime.cmd",
-        "//conditions:default": "custom_runtime.sh",
-    }),
+    runtime = on_windows("custom_runtime.cmd", "custom_runtime.sh"),
     tags = ["block-network"],
     wasm = "wasi",
 )

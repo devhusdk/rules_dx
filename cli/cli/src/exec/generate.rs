@@ -1830,7 +1830,6 @@ use dx_plan::resolve::source_stamp::SourceStamp;
 use dx_plan::resolve::{GraphCache, ResolvedScope, resolve_for_generate};
 use dx_process::root_lock::{Freshness, RefreshError};
 use dx_update::backend;
-use std::env;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -2102,7 +2101,7 @@ fn module_flags(head: &dx_process::BazelHead) -> Vec<String> {
 }
 
 fn user_rcs() -> Vec<PathBuf> {
-    let home = env::var_os("HOME").map(|home| Path::new(&home).join(".bazelrc"));
+    let home = dx_process::home_dir().map(|home| home.join(".bazelrc"));
     home.into_iter()
         .chain([PathBuf::from("/etc/bazel.bazelrc")])
         .collect()

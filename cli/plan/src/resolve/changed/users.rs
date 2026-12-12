@@ -4,7 +4,7 @@ use alloc::collections::BTreeSet;
 
 use super::scope::{push_aspect_widened, push_widened, rdeps_scope};
 use super::types::{AspectWidening, Implicit, WidenedScope};
-use crate::resolve::RuleGraph;
+use crate::resolve::{RuleGraph, implicit_cache};
 
 pub(super) struct Users<'a> {
     pub(super) aspect_labels: &'a [String],
@@ -19,7 +19,7 @@ impl Users<'_> {
         workspace: &Path,
         aspect_labels: &[String],
     ) -> &'cell Result<dx_adopt::ImplicitDependencies, dx_error::DxError> {
-        cell.get_or_init(|| dx_adopt::implicit_dependencies(workspace, aspect_labels))
+        cell.get_or_init(|| implicit_cache::implicit_dependencies(workspace, aspect_labels))
     }
 
     pub(super) fn widen(

@@ -11,6 +11,7 @@ pub(crate) mod extension_scope;
 pub(crate) mod fake_query;
 pub mod graph_cache;
 pub mod graph_memo;
+pub mod implicit_cache;
 pub mod info_cache;
 pub(crate) mod lock_inputs;
 pub(crate) mod module_diff;

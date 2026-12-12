@@ -839,16 +839,19 @@ pub fn preset_sets_settings(preset: &str, repo: &str) -> bool {
 }
 
 fn launcher_head(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
-    let opts = policy.startup_opts();
-    let mut argv = Vec::with_capacity(
-        2usize
-            .saturating_add(opts.len())
-            .saturating_add(startup_options.len()),
-    );
-    argv.push(launcher_argv0().to_owned());
-    for opt in opts {
-        argv.push((*opt).to_owned());
-    }
+    let mut argv = vec![launcher_argv0().to_owned()];
+    argv.extend(startup_args(policy, startup_options));
+    argv
+}
+
+#[must_use]
+#[inline]
+pub fn startup_args(policy: &BazelRcPolicy, startup_options: &[String]) -> Vec<String> {
+    let mut argv: Vec<String> = policy
+        .startup_opts()
+        .iter()
+        .map(|opt| (*opt).to_owned())
+        .collect();
     argv.extend(policy.slot_startup_options());
     argv.extend(startup_options.iter().cloned());
     argv

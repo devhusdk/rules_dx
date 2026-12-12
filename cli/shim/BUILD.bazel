@@ -26,7 +26,9 @@ rust_library(
         "//cli/os_sys:dx_os_sys",
         "//cli/host_env:dx_host_env",
         "//cli/path:dx_path",
+        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/worktree:dx_worktree",
     ],
 )
 
@@ -66,7 +68,9 @@ rust_test(
         "//cli/os_sys:dx_os_sys",
         "//cli/host_env:dx_host_env",
         "//cli/path:dx_path",
+        "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/worktree:dx_worktree",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )

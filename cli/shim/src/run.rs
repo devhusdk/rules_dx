@@ -10,6 +10,9 @@ use crate::head;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_path::host::Os;
+use dx_process::rc::{self, BazelRcPolicy};
+use dx_process::slot_pool::{Lane, worktree_lane};
+use dx_worktree::pool::lease_for_dir;
 use std::env;
 use std::io;
 use std::io::ErrorKind;
@@ -124,16 +127,16 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     })?;
     match resolve(&env_get, &cwd)? {
         Launch::Bazel { own } => {
-            if let Some(root) = protocol::find_module_file(&cwd)
-                .as_deref()
-                .and_then(Path::parent)
+            let module_file = protocol::find_module_file(&cwd);
+            let root = module_file.as_deref().and_then(Path::parent);
+            if let Some(root) = root
                 && head::runs_from_head(own, root, &args)
             {
                 let cache = cache_dir(&env_get, Os::host())?;
                 let bin = head::dx_from_head(root, &head::build_dir(&cache, root))?;
                 return exec(&bin, args);
             }
-            from_source(own, args)
+            from_source(own, root.unwrap_or(&cwd), args)
         }
         Launch::Release(resolved) => {
             let bin = fetch(&env_get, &resolved)?;
@@ -206,11 +209,29 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
     }
 }
 
-fn from_source(own: bool, args: Vec<OsString>) -> Result<i32, LaunchError> {
+fn startup_args(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    lane: Option<Lane>,
+) -> Vec<String> {
+    let policy = BazelRcPolicy::from_env_in(env_get, workspace, read_file, lane);
+    dx_process::startup_args(&policy, &[])
+}
+
+fn source_argv(startup: Vec<String>, own: bool, args: Vec<OsString>) -> Vec<OsString> {
     let target = if own { OWN_DX } else { DX };
-    let mut full: Vec<OsString> = vec!["run".into(), target.into(), "--".into()];
+    let mut full: Vec<OsString> = startup.into_iter().map(OsString::from).collect();
+    full.extend([OsString::from("run"), target.into(), "--".into()]);
     full.extend(args);
-    exec(Path::new("bazel"), full)
+    full
+}
+
+fn from_source(own: bool, workspace: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
+    let env_get = |name: &str| env::var(name).ok();
+    let lane = lease_for_dir(workspace).map(|_| worktree_lane(&env_get));
+    let startup = startup_args(&env_get, workspace, &rc::read_file, lane);
+    exec(Path::new("bazel"), source_argv(startup, own, args))
 }
 
 #[cfg(unix)]
@@ -269,6 +290,29 @@ mod tests {
     fn bazel_runs_the_root_dx_alias_or_the_own_binary() {
         assert_eq!(DX, "@rules_dx//:dx");
         assert_eq!(OWN_DX, "//cli/cli:dx");
+    }
+
+    #[test]
+    fn the_shim_and_dx_launch_bazel_with_the_same_startup_options() {
+        let env = |name: &str| (name == "HOME").then(|| "/home/dx".to_owned());
+        let workspace = Path::new("/ws");
+        let none = |_: &Path| None;
+        for lane in [None, Some(worktree_lane(&env))] {
+            let dx = BazelRcPolicy::from_env_in(&env, workspace, &none, lane).command_head(
+                &[],
+                "run",
+                &[],
+            );
+            let shim = source_argv(
+                startup_args(&env, workspace, &none, lane),
+                false,
+                Vec::new(),
+            );
+            let verb = dx.iter().position(|arg| arg == "run").expect("run verb");
+            let want: Vec<OsString> = dx[1..verb].iter().map(OsString::from).collect();
+            assert_eq!(shim[..verb - 1], want[..]);
+            assert_eq!(shim[verb - 1], "run");
+        }
     }
 
     #[test]

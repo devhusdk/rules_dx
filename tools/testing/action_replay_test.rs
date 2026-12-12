@@ -5,8 +5,14 @@ mod tests {
     use std::env;
     use std::fs;
     use std::io::{self, Write as _};
+    use std::iter;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+
+    type Replayed = Result<Vec<(String, Vec<u8>)>, String>;
 
     fn text(value: &Value) -> String {
         value.as_str().unwrap_or_default().to_owned()
@@ -129,11 +135,7 @@ mod tests {
         Base(scratch.to_path_buf())
     }
 
-    fn replay(
-        action: &Value,
-        tools: &Value,
-        root: &Path,
-    ) -> Result<Vec<(String, Vec<u8>)>, String> {
+    fn replay(action: &Value, tools: &Value, root: &Path) -> Replayed {
         let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
         let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
         for input in list(&action["inputs"]) {
@@ -217,20 +219,39 @@ mod tests {
         let base = short_base(&dx_testing::scratch_dir("replay"));
         let scratch = base.0.as_path();
         let actions = list(&manifest["actions"]);
+        let jobs = actions.len() * 2;
+        let next = AtomicUsize::new(0);
+        let results: Mutex<Vec<Option<Replayed>>> =
+            Mutex::new(iter::repeat_n(None, jobs).collect());
+        let workers = thread::available_parallelism().map_or(1, usize::from);
+        thread::scope(|scope| {
+            for _ in 0..workers.min(jobs) {
+                let _handle = scope.spawn(|| {
+                    loop {
+                        let job = next.fetch_add(1, Ordering::Relaxed);
+                        if job >= jobs {
+                            break;
+                        }
+                        let (index, side) =
+                            (job / 2, if job.is_multiple_of(2) { "a" } else { "b" });
+                        let done = replay(
+                            &actions[index],
+                            &manifest["tools"],
+                            &scratch.join(format!("{index}{side}")),
+                        );
+                        results.lock().unwrap()[job] = Some(done);
+                    }
+                });
+            }
+        });
+        let mut done = results.into_inner().unwrap().into_iter();
         let mut problems = Vec::new();
-        for (index, action) in actions.iter().enumerate() {
+        for action in actions {
             let name = format!("{} {}", text(&action["label"]), text(&action["mnemonic"]));
-            let first = replay(
-                action,
-                &manifest["tools"],
-                &scratch.join(format!("{index}a")),
-            );
-            let second = replay(
-                action,
-                &manifest["tools"],
-                &scratch.join(format!("{index}b")),
-            );
-            match (first, second) {
+            match (
+                done.next().flatten().unwrap(),
+                done.next().flatten().unwrap(),
+            ) {
                 (Ok(one), Ok(two)) => problems.extend(
                     one.iter()
                         .zip(&two)

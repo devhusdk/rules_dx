@@ -1104,5 +1104,5 @@ pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-#[path = "rc_tests.rs"]
+#[path = "rc_tests/mod.rs"]
 mod rc_tests;

@@ -1,16 +1,10 @@
 #[cfg(test)]
 mod tests {
-    use std::env;
     use std::path;
     #[test]
     fn builtins_list_matches_hermetic_php() {
-        let dump = dx_testing::resolve_runfiles(
-            &env::var("DX_PHP_BUILTINS_DUMP")
-                .expect("DX_PHP_BUILTINS_DUMP must name builtins_dump"),
-        );
-        let list = dx_testing::resolve_runfiles(
-            &env::var("DX_PHP_BUILTINS_LIST").expect("DX_PHP_BUILTINS_LIST must name builtins.txt"),
-        );
+        let dump = dx_testing::env_file("DX_PHP_BUILTINS_DUMP");
+        let list = dx_testing::env_file("DX_PHP_BUILTINS_LIST");
         let list = path::absolute(&list).expect("builtins.txt path must resolve");
         let list = list.to_str().expect("builtins.txt path must be UTF-8");
         let run =

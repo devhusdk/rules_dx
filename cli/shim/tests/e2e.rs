@@ -75,13 +75,13 @@ mod tests {
     }
 
     fn fake_dx() -> Vec<u8> {
-        fs::read(env::var("DX_FAKE_BIN").expect("DX_FAKE_BIN")).expect("fake dx")
+        fs::read(dx_testing::env_file("DX_FAKE_BIN")).expect("fake dx")
     }
 
     fn launcher_bin() -> PathBuf {
-        let raw = env::var("DX_SHIM_BIN")
-            .ok()
-            .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(str::to_owned))
+        let raw = env::var_os("DX_SHIM_BIN")
+            .map(|_| dx_testing::env_file("DX_SHIM_BIN"))
+            .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(PathBuf::from))
             .expect("DX_SHIM_BIN");
         fs::canonicalize(raw).expect("launcher binary")
     }

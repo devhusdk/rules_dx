@@ -39,7 +39,7 @@ rust_test(
     ],
     env = {
         "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
-        "DX_INPUT_VALIDATION": "$(rootpath //tools/ci/input_validation:input_validation_bin)",
+        "DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -171,7 +171,7 @@ rust_test(
         "//tools/testing/stub_tool",
     ],
     env = {
-        "DX_DOCS_SCOPE_BIN": "$(rootpath //tools/ci/docs_scope:docs_scope_bin)",
+        "DX_DOCS_SCOPE_BIN": "$(rlocationpath //tools/ci/docs_scope:docs_scope_bin)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [

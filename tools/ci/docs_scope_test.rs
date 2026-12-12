@@ -2,7 +2,6 @@
 mod tests {
     use docs_scope::lint_argv;
     use dx_process_core::capture::run_captured;
-    use std::env;
     use std::fs;
     use std::process::Command;
     use std::time::Duration;
@@ -84,7 +83,7 @@ mod tests {
         );
         let log = scratch.path().join("argv.log");
         let path = dx_testing::path_prepended([bin]);
-        let exe = dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap());
+        let exe = dx_testing::env_file("DX_DOCS_SCOPE_BIN");
         let done = run_captured(
             Command::new(exe)
                 .current_dir(scratch.path())
@@ -111,7 +110,7 @@ mod tests {
         );
         assert_eq!(lines.last(), Some(&"--config=ci"));
         let bad = run_captured(
-            Command::new(dx_testing::runfiles_root().join(env::var("DX_DOCS_SCOPE_BIN").unwrap()))
+            Command::new(dx_testing::env_file("DX_DOCS_SCOPE_BIN"))
                 .current_dir(scratch.path())
                 .env("DX_DOCS_SCOPE", "//...;id"),
             TIMEOUT,

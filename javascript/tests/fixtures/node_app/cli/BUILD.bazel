@@ -60,8 +60,8 @@ rust_test(
         "//javascript/tests/fixtures/node_app/registry:packages.json",
     ],
     env = {
-        "REGISTRY_BIN": "$(rootpath :registry)",
-        "REGISTRY_JSON": "$(rootpath //javascript/tests/fixtures/node_app/registry:packages.json)",
+        "REGISTRY_BIN": "$(rlocationpath :registry)",
+        "REGISTRY_JSON": "$(rlocationpath //javascript/tests/fixtures/node_app/registry:packages.json)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",

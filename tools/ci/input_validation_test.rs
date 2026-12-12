@@ -4,14 +4,13 @@ extern crate alloc;
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
     use std::path::Path;
     use std::process::Command;
 
-    use dx_testing::{env_text, read_runfiles, runfiles_root};
+    use dx_testing::{env_file, env_text, read_runfiles};
     use input_validation::{MATRIX_CHECKS, hosts};
     use serde_json::Value;
 
@@ -379,8 +378,7 @@ mod tests {
         let expected = validate_case(case).expect("accepted case").outputs;
         let scratch = dx_test_scratch::scratch("input-validation").unwrap();
         let output = scratch.path().join("outputs");
-        let bin =
-            runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"));
+        let bin = env_file("DX_INPUT_VALIDATION");
         let mut command = Command::new(bin);
         for name in INPUTS {
             let _unused = command.env_remove(name);
@@ -402,7 +400,7 @@ mod tests {
     }
 
     fn binary() -> std::path::PathBuf {
-        runfiles_root().join(env::var("DX_INPUT_VALIDATION").expect("DX_INPUT_VALIDATION"))
+        env_file("DX_INPUT_VALIDATION")
     }
 
     #[test]

@@ -3,13 +3,11 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
-    use std::path::PathBuf;
     use std::process::Command;
 
     #[test]
     fn binary_linked_with_cc_library_prints_sum() {
-        let bin = PathBuf::from(env::var("NATIVE_CALL_BIN").unwrap());
+        let bin = dx_testing::env_file("NATIVE_CALL_BIN");
         let output = Command::new(&bin)
             .run_output()
             .expect("run native_call_bin");

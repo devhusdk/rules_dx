@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use std::env;
     use std::fs;
     use std::path::PathBuf;
     use std::process::Command;
@@ -25,16 +24,14 @@ mod tests {
 
     #[test]
     fn the_selected_toolchain_reports_a_gnu_driver() {
-        let built =
-            cc_context::read_identities(&[env_path("DX_IDENTITY"), env_path("DX_IDENTITY_EXEC")])
-                .expect("identity");
+        let built = cc_context::read_identities(&[
+            dx_testing::env_file("DX_IDENTITY"),
+            dx_testing::env_file("DX_IDENTITY_EXEC"),
+        ])
+        .expect("identity");
         assert_eq!(built.len(), 2);
         assert!(built.iter().all(|i| i.driver == cc_context::Driver::Gnu));
         assert!(built.iter().any(|i| i.configuration.contains("-exec")));
-    }
-
-    fn env_path(name: &str) -> PathBuf {
-        PathBuf::from(env::var(name).unwrap_or_else(|_| panic!("{name}")))
     }
 
     fn stage(name: &str) -> Env {
@@ -42,7 +39,8 @@ mod tests {
         let tree = root.path().join("execroot");
         fs::create_dir_all(&tree).expect("execroot");
         let tidy = root.path().join("clang-tidy");
-        let _tidy_bytes = fs::copy(env_path("DX_CLANG_TIDY"), &tidy).expect("clang-tidy staged");
+        let _tidy_bytes =
+            fs::copy(dx_testing::env_rlocation("DX_CLANG_TIDY"), &tidy).expect("clang-tidy staged");
         let source = tree.join("cc/tests/fixtures/compilation_db");
         fs::create_dir_all(&source).expect("source dir");
         let _probe_bytes = fs::copy(
@@ -53,8 +51,11 @@ mod tests {
         let generated =
             tree.join("bazel-out/k8-fastbuild/bin/cc/tests/fixtures/compilation_db/generated");
         fs::create_dir_all(&generated).expect("generated dir");
-        let _header_bytes = fs::copy(env_path("DX_GENERATED_HEADER"), generated.join("limits.h"))
-            .expect("generated header staged");
+        let _header_bytes = fs::copy(
+            dx_testing::env_file("DX_GENERATED_HEADER"),
+            generated.join("limits.h"),
+        )
+        .expect("generated header staged");
         Env { root, tidy, tree }
     }
 

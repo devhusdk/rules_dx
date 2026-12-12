@@ -7,6 +7,7 @@ use std::path::{self, Component, Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
+use dx_path::host::{Os, host_filename_for};
 use dx_process_core::capture;
 pub use tempfile::TempDir;
 
@@ -161,18 +162,26 @@ pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Co
     cmd
 }
 
-fn git_beside_bash(bash: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+fn git_beside_bash(bash: &Path, os: Os, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let bin = bash.parent().filter(|dir| dir.ends_with("usr/bin"))?;
-    let git = bin.parent()?.parent()?.join("bin").join("git.exe");
+    let git = bin
+        .parent()?
+        .parent()?
+        .join("bin")
+        .join(host_filename_for("git", os));
     exists(&git).then_some(git)
 }
 
 #[must_use]
 #[inline]
 pub fn git_program() -> PathBuf {
-    env::var_os("BAZEL_SH")
-        .filter(|_| cfg!(windows))
-        .and_then(|bash| git_beside_bash(Path::new(&bash), &|path| path.is_file()))
+    git_program_for(Os::host(), env::var_os("BAZEL_SH"), &|path| path.is_file())
+}
+
+fn git_program_for(os: Os, bazel_sh: Option<OsString>, exists: &dyn Fn(&Path) -> bool) -> PathBuf {
+    bazel_sh
+        .filter(|_| os == Os::Windows)
+        .and_then(|bash| git_beside_bash(Path::new(&bash), os, exists))
         .unwrap_or_else(|| PathBuf::from("git"))
 }
 
@@ -305,16 +314,34 @@ mod tests {
         let git = Path::new("/git/bin/git.exe");
         let exists = |path: &Path| path == git;
         assert_eq!(
-            git_beside_bash(Path::new("/git/usr/bin/bash.exe"), &exists).as_deref(),
+            git_beside_bash(Path::new("/git/usr/bin/bash.exe"), Os::Windows, &exists).as_deref(),
             Some(git)
         );
         assert_eq!(
-            git_beside_bash(Path::new("/msys64/usr/bin/bash.exe"), &exists),
+            git_beside_bash(Path::new("/msys64/usr/bin/bash.exe"), Os::Windows, &exists),
             None
         );
         assert_eq!(
-            git_beside_bash(Path::new("/git/bin/bash.exe"), &exists),
+            git_beside_bash(Path::new("/git/bin/bash.exe"), Os::Windows, &exists),
             None
+        );
+    }
+
+    #[test]
+    fn git_program_follows_the_os() {
+        let exists = |path: &Path| path == Path::new("/git/bin/git.exe");
+        let bash = || Some(OsString::from("/git/usr/bin/bash.exe"));
+        assert_eq!(
+            git_program_for(Os::Windows, bash(), &exists),
+            Path::new("/git/bin/git.exe")
+        );
+        assert_eq!(
+            git_program_for(Os::Windows, None, &exists),
+            Path::new("git")
+        );
+        assert_eq!(
+            git_program_for(Os::Linux, bash(), &exists),
+            Path::new("git")
         );
     }
 

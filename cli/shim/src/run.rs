@@ -71,11 +71,10 @@ pub(crate) fn resolve_on(
 
 fn cache_dir(env_get: protocol::EnvGet<'_>, os: Os) -> Result<PathBuf, LaunchError> {
     protocol::cache_root(env_get, os)?.ok_or_else(|| {
-        LaunchError::failure(if os == Os::Windows {
-            "USERPROFILE is not set; set DX_CACHE_DIR"
-        } else {
-            "HOME is not set; set DX_CACHE_DIR"
-        })
+        LaunchError::failure(format!(
+            "{} is not set; set DX_CACHE_DIR",
+            dx_path::host::home_var(os)
+        ))
     })
 }
 
@@ -251,6 +250,20 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
 mod tests {
     use super::*;
     use std::io::Read as _;
+
+    #[test]
+    fn a_missing_home_names_the_variable_of_each_os() {
+        for os in [Os::Linux, Os::Macos, Os::Windows] {
+            let error = cache_dir(&|_| None, os).expect_err("no home");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "dx: {} is not set; set DX_CACHE_DIR",
+                    dx_path::host::home_var(os)
+                )
+            );
+        }
+    }
 
     #[test]
     fn bazel_runs_the_root_dx_alias_or_the_own_binary() {
